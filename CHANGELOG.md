@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Changed
+- Security linting: gosec runs as part of golangci-lint (`.golangci.yml`; also `make gosec`), and checkov scans the Dockerfiles, GitHub Actions workflows and rendered Helm chart (`.checkov.yaml`, `make checkov`, and in CI). Each skipped rule records why. `make lint` now fails when golangci-lint is missing instead of skipping it. The Helm test Pod and the mirror verify CronJob now set resource requests and limits.
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added

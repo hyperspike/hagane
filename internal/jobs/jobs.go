@@ -160,7 +160,7 @@ func Backoff(attempt int, base, max time.Duration) time.Duration {
 
 func (w *Worker) backoff(attempt int) time.Duration {
 	d := Backoff(attempt, w.cfg.BackoffBase, w.cfg.BackoffMax)
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64()))
+	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) //nolint:gosec // G404: retry jitter
 }
 
 // Run polls until ctx is cancelled.

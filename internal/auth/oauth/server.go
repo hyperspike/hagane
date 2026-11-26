@@ -24,7 +24,7 @@ import (
 // origin as the MCP endpoint, so its issuer is the deployment's origin.
 const (
 	pathAuthorize = "/oauth/authorize"
-	pathToken     = "/oauth/token"
+	pathToken     = "/oauth/token" //nolint:gosec // G101: a URL path, not a credential
 	pathJWKS      = "/oauth/jwks"
 	pathRegister  = "/oauth/register"
 	pathRevoke    = "/oauth/revoke"

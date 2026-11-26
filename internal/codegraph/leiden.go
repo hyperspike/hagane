@@ -111,7 +111,7 @@ func leiden(g *weightedGraph, opts leidenOptions) []int32 {
 	if n == 0 || g.total == 0 {
 		return membership
 	}
-	rng := rand.New(rand.NewPCG(opts.Seed, 0x9e3779b97f4a7c15))
+	rng := rand.New(rand.NewPCG(opts.Seed, 0x9e3779b97f4a7c15)) //nolint:gosec // G404: seeded for reproducible communities
 	best := modularity(g, membership, gamma)
 	for range passes {
 		next := leidenPass(g, slices.Clone(membership), gamma, rng)

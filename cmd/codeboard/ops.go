@@ -64,7 +64,7 @@ func serveOps(ctx context.Context, logger *slog.Logger, m *telemetry.Metrics, li
 		check(func() error { return err })(w, r)
 	})
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() {
+	go func() { //nolint:gosec // G118: shutdown runs after ctx is done, so it needs a fresh context
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()

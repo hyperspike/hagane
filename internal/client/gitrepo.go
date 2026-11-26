@@ -62,7 +62,7 @@ func gitDirOf(root string) (string, error) {
 	if fi.IsDir() {
 		return dotGit, nil
 	}
-	b, err := os.ReadFile(dotGit)
+	b, err := os.ReadFile(dotGit) //nolint:gosec // G304: the .git file of the user's own checkout
 	if err != nil {
 		return "", err
 	}

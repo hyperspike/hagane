@@ -119,7 +119,7 @@ var providerID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 // LoadConfig reads and statically validates the configuration file. It does
 // not read secrets or contact providers; see New and Server.Ready.
 func LoadConfig(path, publicURL string) (*Config, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: operator-supplied config path
 	if err != nil {
 		return nil, fmt.Errorf("sso config: %w", err)
 	}

@@ -32,6 +32,9 @@ spec:
               args: ["mirror", "verify"]
               securityContext:
                 {{- toYaml .Values.securityContext | nindent 16 }}
+              # The same git work as the mirror Deployment, so the same budget.
+              resources:
+                {{- toYaml .Values.mirror.resources | nindent 16 }}
               env:
                 - name: DATABASE_URL
                   valueFrom:

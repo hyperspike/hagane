@@ -6,9 +6,13 @@ SQLC_VERSION := v1.31.1
 # out of the server's module graph.
 BUF_VERSION := v1.75.0
 BUF := go run github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
+# checkov runs from a pinned PyPI release with uv; override CHECKOV to use an
+# installed copy.
+CHECKOV_VERSION := 3.4.11
+CHECKOV ?= uvx --from checkov==$(CHECKOV_VERSION) checkov
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint dev-idp-up dev-idp-down
+.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint gosec checkov dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -83,9 +87,20 @@ BUF_AGAINST ?= .git\#branch=main
 buf-breaking: ## Fail on breaking protobuf changes against BUF_AGAINST (default: main)
 	$(BUF) breaking --against '$(BUF_AGAINST)'
 
-lint: buf-lint ## go vet, buf lint and golangci-lint (if installed)
+lint: buf-lint ## go vet, buf lint and golangci-lint (includes gosec)
 	go vet ./...
-	@if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else echo "golangci-lint not installed; skipped"; fi
+	golangci-lint run ./...
+
+gosec: ## gosec only, through golangci-lint (rules and exclusions in .golangci.yml)
+	golangci-lint run --enable-only gosec ./...
+
+# The chart needs values to render, so checkov scans the rendered manifests.
+checkov: ## checkov over the Dockerfiles, GitHub Actions and the rendered Helm chart (needs uv and helm)
+	$(CHECKOV) --config-file .checkov.yaml -d . --framework dockerfile github_actions
+	@mkdir -p bin/checkov-helm
+	helm template t deploy/helm/codeboard -f deploy/helm/codeboard/ci/solo-values.yaml > bin/checkov-helm/solo.yaml
+	helm template t deploy/helm/codeboard -f deploy/helm/codeboard/ci/full-values.yaml > bin/checkov-helm/full.yaml
+	$(CHECKOV) --config-file .checkov.yaml -d bin/checkov-helm --framework kubernetes
 
 dev-idp-up: ## Start the disposable Keycloak + Dex stack for SSO development
 	./deploy/dev-idp/setup.sh

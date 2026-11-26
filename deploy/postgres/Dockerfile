@@ -10,6 +10,7 @@
 ARG RUST_IMAGE=docker.io/library/rust:1.96.0-bookworm@sha256:5e2214abe154fe26e39f64488952e5c991eeed1d6d6da7cc8381ae83927f0cfc
 ARG POSTGRES_IMAGE=docker.io/pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
 
+# checkov:skip=CKV_DOCKER_7: the image ARGs above pin tags and digests
 FROM ${RUST_IMAGE} AS builder
 
 ARG PG_MAJOR=18

@@ -123,5 +123,5 @@ func (c *credentialed) Do(req *http.Request) (*http.Response, error) {
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
 	}
-	return c.hc.Do(req)
+	return c.hc.Do(req) //nolint:gosec // G704: the request targets the configured Codeboard server
 }

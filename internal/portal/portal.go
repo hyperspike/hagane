@@ -313,7 +313,7 @@ func (p *Portal) cookiePath() string {
 }
 
 func (p *Portal) setCookie(w http.ResponseWriter, name, value, path string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge,
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge, //nolint:gosec // G124: Secure is configurable for plain-HTTP development
 		HttpOnly: true, Secure: p.secure, SameSite: http.SameSiteLaxMode})
 }
 

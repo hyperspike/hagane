@@ -114,7 +114,7 @@ func (s *Server) consent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cookie(name, value, path string) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // G124: Secure follows the issuer scheme so plain-HTTP development works
 		Name: name, Value: value, Path: path, MaxAge: int(loginTTL / time.Second),
 		HttpOnly: true, Secure: strings.HasPrefix(s.cfg.Issuer, "https://"), SameSite: http.SameSiteLaxMode,
 	}
@@ -278,5 +278,5 @@ func (s *Server) finishWithError(w http.ResponseWriter, r *http.Request, a *auth
 		q.Set("state", a.state)
 	}
 	u.RawQuery = q.Encode()
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	http.Redirect(w, r, u.String(), http.StatusFound) //nolint:gosec // G710: redirect URI validated against the client registration
 }

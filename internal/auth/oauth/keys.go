@@ -92,7 +92,7 @@ func LoadKeyring(dir, active string) (*Keyring, error) {
 }
 
 func readKey(path string) (*signingKey, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: operator-supplied key path
 	if err != nil {
 		return nil, err
 	}

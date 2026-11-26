@@ -91,6 +91,9 @@ jobs:
         run: make helm-lint
       - name: Alert rules (promtool check and unit tests)
         run: make check-alerts
+      - uses: astral-sh/setup-uv@v6
+      - name: checkov (Dockerfiles, GitHub Actions, rendered chart)
+        run: make checkov
       - name: Container image builds
         run: docker build -t codeboard:ci .
       # The gitleaks CLI rather than gitleaks-action, which needs a paid
