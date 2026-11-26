@@ -157,12 +157,15 @@ func (g *graphTools) register(s *mcp.Server) {
 }
 
 // graphResult marks a result as untrusted code graph data, like memoryResult.
-func graphResult(v any) *mcp.CallToolResult {
+func graphResult(v any) *mcp.CallToolResult { return noticeResult(GraphNotice, v) }
+
+// noticeResult marks a result as untrusted content with notice first.
+func noticeResult(notice string, v any) *mcp.CallToolResult {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return errorResult(err)
 	}
-	n, _ := json.Marshal(GraphNotice)
+	n, _ := json.Marshal(notice)
 	if len(b) > 2 && b[0] == '{' {
 		b = append(append([]byte("{\n  \"notice\": "), n...), append([]byte(","), b[1:]...)...)
 	}

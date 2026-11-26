@@ -11,6 +11,38 @@ import (
 	pgvector "github.com/pgvector/pgvector-go"
 )
 
+type Agent struct {
+	ID                  uuid.UUID
+	PrincipalID         uuid.UUID
+	Name                string
+	Serial              string
+	CredentialHash      []byte
+	Ephemeral           bool
+	Repo                *string
+	Branch              *string
+	CreatedAt           time.Time
+	LastSeenAt          time.Time
+	CredentialRotatedAt *time.Time
+	RetiredAt           *time.Time
+}
+
+type AgentPresence struct {
+	AgentID     uuid.UUID
+	PrincipalID uuid.UUID
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	LastSeenAt  time.Time
+}
+
+type AgentSession struct {
+	ID          uuid.UUID
+	AgentID     uuid.UUID
+	PrincipalID uuid.UUID
+	StartedAt   time.Time
+	LastSeenAt  time.Time
+	EndedAt     *time.Time
+}
+
 type Approval struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID
@@ -371,6 +403,7 @@ type Principal struct {
 	DisplayName string
 	CreatedAt   time.Time
 	DisabledAt  *time.Time
+	Handle      *string
 }
 
 type PrincipalIdentity struct {
@@ -395,6 +428,11 @@ type PromotionRequest struct {
 	DecidedAt          *time.Time
 	ResultMemoryID     *uuid.UUID
 	CreatedAt          time.Time
+}
+
+type ReleasedHandle struct {
+	Handle     string
+	ReleasedAt time.Time
 }
 
 type RevisionOverride struct {

@@ -30,11 +30,16 @@ type Attribution struct {
 	ServerVersion   string `json:"server_version,omitempty"`
 	RequestID       string `json:"request_id,omitempty"`
 	TraceID         string `json:"trace_id,omitempty"`
+	// Agent is the calling agent's handle (@person/agent-serial), public
+	// like client names. AgentID and SessionID go to the audit log only.
+	Agent     string `json:"agent,omitempty"`
+	AgentID   string `json:"agent_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 }
 type attributionKey struct{}
 
 func WithAttribution(ctx context.Context, a Attribution) context.Context {
-	for _, p := range []*string{&a.Channel, &a.AuthMethod, &a.ClientName, &a.ClientVersion, &a.ClientSource, &a.ApplicationName, &a.OAuthClientID, &a.CredentialID, &a.CredentialLabel, &a.Tool, &a.ProtocolVersion, &a.ServerVersion, &a.RequestID, &a.TraceID} {
+	for _, p := range []*string{&a.Channel, &a.AuthMethod, &a.ClientName, &a.ClientVersion, &a.ClientSource, &a.ApplicationName, &a.OAuthClientID, &a.CredentialID, &a.CredentialLabel, &a.Tool, &a.ProtocolVersion, &a.ServerVersion, &a.RequestID, &a.TraceID, &a.Agent, &a.AgentID, &a.SessionID} {
 		*p = strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) {
 				return -1
@@ -64,6 +69,8 @@ func (a Attribution) Public() Attribution {
 	a.CredentialLabel = ""
 	a.RequestID = ""
 	a.TraceID = ""
+	a.AgentID = ""
+	a.SessionID = ""
 	return a
 }
 func attributionJSON(ctx context.Context) []byte {

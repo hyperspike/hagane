@@ -13,7 +13,7 @@ import (
 )
 
 const createPrincipal = `-- name: CreatePrincipal :one
-INSERT INTO principals (kind, display_name) VALUES ($1, $2) RETURNING id, kind, display_name, created_at, disabled_at
+INSERT INTO principals (kind, display_name) VALUES ($1, $2) RETURNING id, kind, display_name, created_at, disabled_at, handle
 `
 
 type CreatePrincipalParams struct {
@@ -30,6 +30,7 @@ func (q *Queries) CreatePrincipal(ctx context.Context, arg CreatePrincipalParams
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.DisabledAt,
+		&i.Handle,
 	)
 	return i, err
 }
@@ -54,7 +55,7 @@ func (q *Queries) DeletePrincipalIdentity(ctx context.Context, arg DeletePrincip
 }
 
 const getPrincipal = `-- name: GetPrincipal :one
-SELECT id, kind, display_name, created_at, disabled_at FROM principals WHERE id = $1
+SELECT id, kind, display_name, created_at, disabled_at, handle FROM principals WHERE id = $1
 `
 
 func (q *Queries) GetPrincipal(ctx context.Context, id uuid.UUID) (Principal, error) {
@@ -66,12 +67,13 @@ func (q *Queries) GetPrincipal(ctx context.Context, id uuid.UUID) (Principal, er
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.DisabledAt,
+		&i.Handle,
 	)
 	return i, err
 }
 
 const getPrincipalByIdentity = `-- name: GetPrincipalByIdentity :one
-SELECT p.id, p.kind, p.display_name, p.created_at, p.disabled_at FROM principal_identities i
+SELECT p.id, p.kind, p.display_name, p.created_at, p.disabled_at, p.handle FROM principal_identities i
 JOIN principals p ON p.id = i.principal_id
 WHERE i.issuer = $1 AND i.subject = $2
 `
@@ -90,6 +92,7 @@ func (q *Queries) GetPrincipalByIdentity(ctx context.Context, arg GetPrincipalBy
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.DisabledAt,
+		&i.Handle,
 	)
 	return i, err
 }
@@ -266,7 +269,7 @@ func (q *Queries) ListPrincipalIdentities(ctx context.Context, principalID uuid.
 }
 
 const listPrincipals = `-- name: ListPrincipals :many
-SELECT id, kind, display_name, created_at, disabled_at FROM principals ORDER BY created_at
+SELECT id, kind, display_name, created_at, disabled_at, handle FROM principals ORDER BY created_at
 `
 
 func (q *Queries) ListPrincipals(ctx context.Context) ([]Principal, error) {
@@ -284,6 +287,7 @@ func (q *Queries) ListPrincipals(ctx context.Context) ([]Principal, error) {
 			&i.DisplayName,
 			&i.CreatedAt,
 			&i.DisabledAt,
+			&i.Handle,
 		); err != nil {
 			return nil, err
 		}

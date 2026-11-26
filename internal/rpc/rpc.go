@@ -24,6 +24,9 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/google/uuid"
+
+	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
@@ -50,15 +53,24 @@ type Options struct {
 	MaxIngestBytes int64
 	// IngestLimiter rate-limits ingests per principal; nil means no limit.
 	IngestLimiter *ratelimit.Limiter
+	// AgentLimiter rate-limits AgentService calls per principal; nil means
+	// no limit.
+	AgentLimiter *ratelimit.Limiter
 	// OnAuthFailure is called for every rejected credential (audit).
 	OnAuthFailure func(r *http.Request, kind, reason string)
 	// ServerVersion is recorded in client attribution.
 	ServerVersion string
 }
 
+// Services are the domain services behind the RPCs.
+type Services struct {
+	Graphs *codegraph.Service
+	Agents *agents.Service
+}
+
 // Handler returns the RPC handler to mount at Prefix. There is no
 // unauthenticated mode.
-func Handler(graphs *codegraph.Service, authn auth.Authenticator, opts Options) http.Handler {
+func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -66,7 +78,8 @@ func Handler(graphs *codegraph.Service, authn auth.Authenticator, opts Options) 
 		opts.MaxIngestBytes = DefaultMaxIngestBytes
 	}
 	server := connect.NewServer()
-	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: graphs, logger: opts.Logger})
+	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, logger: opts.Logger})
+	codeboardv1connect.RegisterAgentServiceHandler(server, &agentService{agents: svc.Agents})
 
 	inner := http.NewServeMux()
 	connecthttp.Mount(inner, server, connecthttp.WithReadMaxBytes(int(opts.MaxIngestBytes)))
@@ -74,27 +87,68 @@ func Handler(graphs *codegraph.Service, authn auth.Authenticator, opts Options) 
 	m := &middleware{
 		next:   http.StripPrefix(strings.TrimSuffix(Prefix, "/"), inner),
 		authn:  authn,
+		agents: svc.Agents,
 		opts:   opts,
 		errors: connecthttp.NewErrorWriter(),
 		procedures: map[string]procedure{
 			codeboardv1connect.GraphServiceIngestProcedure: {
-				tool: "graph_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.IngestLimiter,
+				tool: "graph_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.IngestLimiter, agent: agentOptional,
+			},
+			// Register reads the agent credential itself: a stale one is
+			// the service's answer to give, not the middleware's.
+			codeboardv1connect.AgentServiceRegisterProcedure: {
+				tool: "agent_register", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentPassThrough,
+			},
+			codeboardv1connect.AgentServiceHeartbeatProcedure: {
+				tool: "agent_heartbeat", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentSession,
+			},
+			codeboardv1connect.AgentServiceEndSessionProcedure: {
+				tool: "agent_end_session", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentSession,
+			},
+			codeboardv1connect.AgentServiceRotateCredentialProcedure: {
+				tool: "agent_rotate_credential", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentRequired,
+			},
+			codeboardv1connect.AgentServiceListAgentsProcedure: {
+				tool: "agent_list_own", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentOptional,
+			},
+			codeboardv1connect.AgentServiceRetireAgentProcedure: {
+				tool: "agent_retire", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentOptional,
 			},
 		},
 	}
 	return m
 }
 
+// smallBody caps the requests of procedures with small messages.
+const smallBody = 64 << 10
+
+// agentPolicy says what a procedure does with the agent headers.
+type agentPolicy int
+
+const (
+	// agentOptional verifies an agent credential when one is sent (for
+	// attribution) and refuses a stale one; none is a principal-only call.
+	agentOptional agentPolicy = iota
+	// agentRequired needs a valid agent credential.
+	agentRequired
+	// agentSession needs a valid agent credential and a live session.
+	agentSession
+	// agentPassThrough leaves the credential to the handler (Register).
+	agentPassThrough
+)
+
 // procedure holds the per-procedure policy the middleware applies.
 type procedure struct {
 	tool     string // attribution tool name
 	maxBytes int64  // cap on the request body as sent
 	limiter  *ratelimit.Limiter
+	agent    agentPolicy
 }
 
 type middleware struct {
 	next       http.Handler
 	authn      auth.Authenticator
+	agents     *agents.Service
 	opts       Options
 	errors     *connecthttp.ErrorWriter
 	procedures map[string]procedure
@@ -144,6 +198,11 @@ func (m *middleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var agentToken string
+	p, agentToken, ok = m.agent(w, r, proc, p)
+	if !ok {
+		return
+	}
 	if r.ContentLength > proc.maxBytes {
 		m.fail(w, r, connect.NewError(connect.CodeResourceExhausted, "request body too large"), http.StatusRequestEntityTooLarge)
 		return
@@ -162,8 +221,66 @@ func (m *middleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx = memory.WithAttribution(ctx, a)
 	ctx = withPrincipal(ctx, p)
+	if agentToken != "" {
+		ctx = context.WithValue(ctx, agentTokenKey{}, agentToken)
+	}
 	m.next.ServeHTTP(w, r.WithContext(ctx))
 }
+
+// agent applies the procedure's agent policy. It returns the principal,
+// with its agent and session when verified, the raw agent credential for a
+// pass-through procedure, and false when it has already answered.
+func (m *middleware) agent(w http.ResponseWriter, r *http.Request, proc procedure, p memory.Principal) (memory.Principal, string, bool) {
+	token := strings.TrimSpace(r.Header.Get(agents.HeaderAgentToken))
+	session := strings.TrimSpace(r.Header.Get(agents.HeaderSession))
+	if proc.agent == agentPassThrough {
+		return p, token, true
+	}
+	if token == "" {
+		if proc.agent == agentOptional && session == "" {
+			return p, "", true
+		}
+		m.fail(w, r, agentError(agents.ReasonUnknown), http.StatusUnauthorized)
+		return p, "", false
+	}
+	var sid uuid.UUID
+	if session != "" {
+		parsed, err := uuid.Parse(session)
+		if err != nil {
+			m.fail(w, r, agentError(agents.ReasonSessionOther), http.StatusUnauthorized)
+			return p, "", false
+		}
+		sid = parsed
+	} else if proc.agent == agentSession {
+		m.fail(w, r, agentError(agents.ReasonSessionOther), http.StatusUnauthorized)
+		return p, "", false
+	}
+	verified, _, err := m.agents.Authenticate(r.Context(), p, token, sid)
+	var ae *agents.Error
+	switch {
+	case errors.As(err, &ae):
+		m.fail(w, r, agentError(ae.Reason), http.StatusUnauthorized)
+		return p, "", false
+	case err != nil:
+		m.opts.Logger.Error("agent authentication failed", "err", err)
+		m.fail(w, r, connect.NewError(connect.CodeInternal, "internal error"), http.StatusInternalServerError)
+		return p, "", false
+	}
+	return verified, "", true
+}
+
+// agentError is a refused agent credential or session, with the reason as
+// a google.rpc.ErrorInfo detail so the client knows to register again.
+func agentError(reason string) *connect.Error {
+	e := connect.NewError(connect.CodeUnauthenticated, "agent credential or session refused: "+reason)
+	if d, err := connectproto.NewErrorDetail(&errdetails.ErrorInfo{Reason: reason, Domain: ErrorDomain}); err == nil {
+		e = e.WithDetail(d)
+	}
+	return e
+}
+
+// ErrorDomain is the google.rpc.ErrorInfo domain of Codeboard's errors.
+const ErrorDomain = "codeboard.dev"
 
 // fail writes err in the caller's RPC protocol, or as a plain HTTP status
 // when the request is not an RPC at all.
@@ -197,6 +314,14 @@ func retryLater(wait time.Duration) *connect.Error {
 }
 
 type principalKey struct{}
+
+type agentTokenKey struct{}
+
+// agentToken is the agent credential a pass-through procedure received.
+func agentToken(ctx context.Context) string {
+	t, _ := ctx.Value(agentTokenKey{}).(string)
+	return t
+}
 
 func withPrincipal(ctx context.Context, p memory.Principal) context.Context {
 	return context.WithValue(ctx, principalKey{}, p)

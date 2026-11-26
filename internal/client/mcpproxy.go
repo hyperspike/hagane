@@ -19,6 +19,8 @@ type ProxyOptions struct {
 	Server, Token string
 	UserAgent     string
 	Version       string
+	// Identity, when set, adds the agent headers to forwarded calls.
+	Identity *Identity
 	// Defaults supplies arguments the agent left out, by name ("scope",
 	// "repo", "ref"), for tools whose input schema declares them. It is
 	// called per tool call, so "ref" follows branch switches.
@@ -36,12 +38,14 @@ const clientInstructions = "This Codeboard server runs locally beside your sessi
 
 type bearerTransport struct {
 	token, userAgent string
+	identity         *Identity
 	base             http.RoundTripper
 }
 
 func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
+	setAgentHeaders(r.Header, b.identity)
 	if b.userAgent != "" {
 		r.Header.Set("User-Agent", b.userAgent)
 	}
@@ -96,7 +100,7 @@ func connectRemote(ctx context.Context, o ProxyOptions, logger *slog.Logger) (*m
 	for attempt, wait := 0, time.Second; attempt < 4; attempt, wait = attempt+1, wait*2 {
 		s, err := c.Connect(ctx, &mcp.StreamableClientTransport{
 			Endpoint:   endpoint,
-			HTTPClient: &http.Client{Transport: bearerTransport{token: o.Token, userAgent: o.UserAgent, base: http.DefaultTransport}},
+			HTTPClient: &http.Client{Transport: bearerTransport{token: o.Token, userAgent: o.UserAgent, identity: o.Identity, base: http.DefaultTransport}},
 		}, nil)
 		if err == nil {
 			return s, nil

@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
+	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/rpc"
 	codeboardv1 "vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1"
@@ -29,9 +30,12 @@ type API struct {
 	HTTP  *http.Client
 	// UserAgent identifies the client in the server's attribution.
 	UserAgent string
+	// Identity, when set, is the agent and session every call acts as.
+	Identity *Identity
 
 	once  sync.Once
 	graph codeboardv1connect.GraphServiceClient
+	agent codeboardv1connect.AgentServiceClient
 }
 
 // IngestConflict is an ABORTED ingest: the graph's head moved, or it was
@@ -57,19 +61,80 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("codeboard server: %s: %s", e.Code, e.Message)
 }
 
-func (a *API) graphClient() codeboardv1connect.GraphServiceClient {
+func (a *API) clients() {
 	a.once.Do(func() {
 		hc := a.HTTP
 		if hc == nil {
 			hc = &http.Client{Timeout: 5 * time.Minute}
 		}
 		base := strings.TrimRight(a.Base, "/") + strings.TrimSuffix(rpc.Prefix, "/")
-		transport := connecthttp.NewTransport(&credentialed{hc: hc, token: a.Token, userAgent: a.UserAgent}, base,
-			connecthttp.WithSendGzip())
-		a.graph = codeboardv1connect.NewGraphServiceClient(connect.NewClient(transport))
+		cred := &credentialed{hc: hc, token: a.Token, userAgent: a.UserAgent, identity: a.Identity}
+		transport := connecthttp.NewTransport(cred, base, connecthttp.WithSendGzip())
+		c := connect.NewClient(transport)
+		a.graph = codeboardv1connect.NewGraphServiceClient(c)
+		a.agent = codeboardv1connect.NewAgentServiceClient(c)
 	})
+}
+
+func (a *API) graphClient() codeboardv1connect.GraphServiceClient {
+	a.clients()
 	return a.graph
 }
+
+func (a *API) agentClient() codeboardv1connect.AgentServiceClient {
+	a.clients()
+	return a.agent
+}
+
+// Register creates an agent, or re-attaches to the one whose credential is
+// token, and starts a session. A refused credential is *AgentRefused.
+func (a *API) Register(ctx context.Context, token string, req *codeboardv1.RegisterRequest) (*codeboardv1.RegisterResponse, error) {
+	res, err := a.agentClient().Register(context.WithValue(ctx, registerKey{}, token), req)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res, nil
+}
+
+// Heartbeat keeps the current session live.
+func (a *API) Heartbeat(ctx context.Context) error {
+	_, err := a.agentClient().Heartbeat(ctx, &codeboardv1.HeartbeatRequest{})
+	return apiError(err)
+}
+
+// EndSession ends the current session.
+func (a *API) EndSession(ctx context.Context) error {
+	_, err := a.agentClient().EndSession(ctx, &codeboardv1.EndSessionRequest{})
+	return apiError(err)
+}
+
+// ListAgents lists the caller's own agents.
+func (a *API) ListAgents(ctx context.Context, includeRetired bool) ([]*codeboardv1.Agent, error) {
+	res, err := a.agentClient().ListAgents(ctx, &codeboardv1.ListAgentsRequest{IncludeRetired: includeRetired})
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res.GetAgents(), nil
+}
+
+// RetireAgent retires one of the caller's own agents.
+func (a *API) RetireAgent(ctx context.Context, id string) error {
+	_, err := a.agentClient().RetireAgent(ctx, &codeboardv1.RetireAgentRequest{AgentId: id})
+	return apiError(err)
+}
+
+// RotateCredential replaces the current agent's credential.
+func (a *API) RotateCredential(ctx context.Context) (string, error) {
+	res, err := a.agentClient().RotateCredential(ctx, &codeboardv1.RotateCredentialRequest{})
+	if err != nil {
+		return "", apiError(err)
+	}
+	return res.GetAgentToken(), nil
+}
+
+// registerKey carries, for a Register call, the agent credential to send
+// in place of the Identity's (and no session).
+type registerKey struct{}
 
 // Ingest sends one ingest, gzip-compressed.
 func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.IngestResult, error) {
@@ -84,12 +149,19 @@ func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.I
 	return rpc.IngestResult(res)
 }
 
-// apiError turns a failed RPC into *IngestConflict or *APIError. Transport
-// failures (no connection, a cancelled context) are returned unchanged.
+// apiError turns a failed RPC into *IngestConflict, *AgentRefused or
+// *APIError. Transport failures (no connection, a cancelled context) are
+// returned unchanged.
 func apiError(err error) error {
+	if err == nil {
+		return nil
+	}
 	var ce *connect.Error
 	if !errors.As(err, &ce) || !ce.IsRemote() {
 		return err
+	}
+	if re := agentRefusal(err); re != nil {
+		return re
 	}
 	out := &APIError{Code: ce.Code(), Message: ce.Message()}
 	for _, d := range ce.Details() {
@@ -109,17 +181,26 @@ func apiError(err error) error {
 	return out
 }
 
-// credentialed adds the bearer token and User-Agent to every request. The
-// token goes only to the server URL the transport was built with.
+// credentialed adds the bearer token, the agent headers and User-Agent to
+// every request. Credentials go only to the server URL the transport was
+// built with.
 type credentialed struct {
 	hc        *http.Client
 	token     string
 	userAgent string
+	identity  *Identity
 }
 
 func (c *credentialed) Do(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.Header.Set("Authorization", "Bearer "+c.token)
+	if t, ok := req.Context().Value(registerKey{}).(string); ok {
+		if t != "" {
+			req.Header.Set(agents.HeaderAgentToken, t)
+		}
+	} else {
+		setAgentHeaders(req.Header, c.identity)
+	}
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
 	}

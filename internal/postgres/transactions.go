@@ -23,6 +23,9 @@ type Tx struct {
 type Actor struct {
 	ID         uuid.UUID
 	AuthMethod string
+	// AgentID is the acting agent, verified from an agent credential
+	// (cb_agent()); uuid.Nil for a principal-only call.
+	AgentID uuid.UUID
 }
 
 // WithTx runs fn in a transaction as the given principal with no auth
@@ -70,8 +73,12 @@ func withTx(ctx context.Context, pool *pgxpool.Pool, opts pgx.TxOptions, a Actor
 	if a.ID != uuid.Nil {
 		principal = a.ID.String()
 	}
-	if _, err = tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true)",
-		principal, a.AuthMethod); err != nil {
+	agent := ""
+	if a.AgentID != uuid.Nil {
+		agent = a.AgentID.String()
+	}
+	if _, err = tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true), set_config('app.agent_id', $3, true)",
+		principal, a.AuthMethod, agent); err != nil {
 		return fmt.Errorf("set principal: %w", err)
 	}
 	if err = fn(Tx{Tx: tx, Q: db.New(tx)}); err != nil {

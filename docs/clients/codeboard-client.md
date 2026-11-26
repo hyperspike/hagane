@@ -57,7 +57,44 @@ Design and guarantees: [the client decision](../decisions/client.md).
 | `codeboard client sync` | Sync the checked-out commit once and print the outcome |
 | `codeboard client watch` | Commit sync only, in the foreground |
 | `codeboard client mcp` | MCP on stdio only |
+| `codeboard client agents list [--all]` | List your agents and their live sessions |
+| `codeboard client agents retire AGENT_ID` | Retire one of your agents for good |
+| `codeboard client agents enroll --name NAME [--scope PATH]` | Create a CI pipeline's agent and print its credential once |
+| `codeboard client agents rotate` | Replace the credential in `CODEBOARD_AGENT_TOKEN` |
 | `codeboard graph extract [--json]` | Extract locally and print it; sends nothing |
+
+## Agents
+
+`run`, `watch` and `mcp` act as this worktree's **agent**, with a handle
+such as `@dan/codeboard-9f3a1c2e` (see `docs/decisions/client-identity.md`).
+
+- **First start in a worktree:** the client registers a new agent. It keeps
+  the agent's credential in a 0600 file in your cache directory
+  (`~/.cache/codeboard/agents` on Linux).
+- **Sessions:** every session in the same worktree shares that agent, each
+  as its own session. A linked worktree is a separate agent.
+- **What the server records:** your forwarded tool calls carry the agent,
+  so revisions record its handle.
+- **Refused agent:** if the server refuses the stored agent (it was
+  retired), the client registers a new one and logs it. It never carries on
+  under the old one.
+- **Sleep and restarts:** heartbeats keep the session live. After a long
+  sleep the session has ended, and the client starts a new one.
+- **Environment:**
+  - `CODEBOARD_AGENT_NAME` names a new agent. The default is the repository
+    name.
+  - `CODEBOARD_AGENT_EPHEMERAL=1` registers a one-off agent, retired at exit.
+  - `CODEBOARD_AGENT_TOKEN` is an enrolled CI agent's credential. It is
+    never written to disk, and if the server refuses it, the client stops
+    instead of creating an agent.
+
+**For CI**, enrol one agent per pipeline with the pipeline's service token,
+and store the printed credential as the pipeline's `CODEBOARD_AGENT_TOKEN`
+secret:
+
+```sh
+CODEBOARD_TOKEN=<service token> codeboard client agents enroll --name deploy --scope acme/platform
+```
 
 ## What gets sent
 
@@ -77,5 +114,9 @@ Design and guarantees: [the client decision](../decisions/client.md).
   environment through; check the `env` block.
 - **Sync skipped, "not an ancestor":** fetch and check out the latest commit
   of the branch.
+- **"registering a new agent" in the log:** the stored agent was retired
+  or its credential rotated elsewhere. The new agent has a new handle.
+- **`CODEBOARD_AGENT_TOKEN was refused`:** the enrolled agent was retired,
+  or its credential was rotated. Enrol again and update the secret.
 - **Logs:** they go to stderr (the MCP client's server log); stdout carries
   MCP.

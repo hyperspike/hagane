@@ -33,10 +33,16 @@ type Principal struct {
 	// human maintainer's token.
 	AuthMethod  string      `json:"auth_method"`
 	Attribution Attribution `json:"-"`
+	// AgentID and SessionID identify the calling agent and session when the
+	// call carried a verified agent credential (docs/decisions/
+	// client-identity.md). They never add scope permissions; RLS uses the
+	// agent only to isolate agent-private data.
+	AgentID   uuid.UUID `json:"-"`
+	SessionID uuid.UUID `json:"-"`
 }
 
 func (p Principal) actor() postgres.Actor {
-	return postgres.Actor{ID: p.ID, AuthMethod: p.AuthMethod}
+	return postgres.Actor{ID: p.ID, AuthMethod: p.AuthMethod, AgentID: p.AgentID}
 }
 
 // browserReview reports whether p may complete a review: a human principal

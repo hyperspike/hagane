@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
@@ -72,7 +73,20 @@ type Options struct {
 	Observer ToolObserver
 	// Graph, when set, registers the read-only code graph tools.
 	Graph *codegraph.Service
+	// Agents, when set, verifies agent credentials sent with tool calls
+	// (Codeboard-Agent-Token, Codeboard-Session) and registers agent_list.
+	// Without it those headers are refused.
+	Agents *agents.Service
 }
+
+// agentRefusalKey holds, in TokenInfo.Extra, why a call's agent credential
+// or session was refused; rejectAgents answers it.
+const agentRefusalKey = "codeboard_agent_refusal"
+
+// HeaderAgentError names the reason an agent credential or session was
+// refused on a 401 from /mcp (agent_unknown, agent_retired,
+// session_ended, session_unknown).
+const HeaderAgentError = "Codeboard-Agent-Error"
 
 // ToolObserver records tool calls. outcome is ok, tool_error (a result with
 // isError, such as not_found or validation) or error (a protocol error).
@@ -103,7 +117,7 @@ func Handler(svc *memory.Service, srch *search.Service, authn auth.Authenticator
 		JSONResponse: true,
 		Logger:       opts.Logger,
 	})
-	verifier := func(ctx context.Context, token string, _ *http.Request) (*sdkauth.TokenInfo, error) {
+	verifier := func(ctx context.Context, token string, r *http.Request) (*sdkauth.TokenInfo, error) {
 		p, exp, err := authn.Authenticate(ctx, token)
 		if errors.Is(err, auth.ErrInsufficientScope) {
 			// A valid token without the scope: the middleware's scope check
@@ -123,11 +137,22 @@ func Handler(svc *memory.Service, srch *search.Service, authn auth.Authenticator
 			opts.Logger.Error("authentication failed", "err", err)
 			return nil, err
 		}
+		extra := map[string]any{principalKey: p}
+		verified, reason, err := verifyAgent(ctx, opts.Agents, p, r)
+		switch {
+		case err != nil:
+			opts.Logger.Error("agent authentication failed", "err", err)
+			return nil, err
+		case reason != "":
+			extra[agentRefusalKey] = reason
+		default:
+			extra[principalKey] = verified
+		}
 		return &sdkauth.TokenInfo{
 			Scopes:     []string{RequiredScope},
 			UserID:     p.ID.String(),
 			Expiration: exp,
-			Extra:      map[string]any{principalKey: p},
+			Extra:      extra,
 		}, nil
 	}
 	var bearer *sdkauth.RequireBearerTokenOptions
@@ -137,7 +162,7 @@ func Handler(svc *memory.Service, srch *search.Service, authn auth.Authenticator
 	if opts.MaxBodyBytes <= 0 {
 		opts.MaxBodyBytes = DefaultMaxBodyBytes
 	}
-	limited := rateLimit(opts.Limiter, h)
+	limited := rejectAgents(rateLimit(opts.Limiter, h))
 	authed := sdkauth.RequireBearerToken(verifier, bearer)(limited)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > opts.MaxBodyBytes {
@@ -146,6 +171,56 @@ func Handler(svc *memory.Service, srch *search.Service, authn auth.Authenticator
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, opts.MaxBodyBytes)
 		authed.ServeHTTP(w, r)
+	})
+}
+
+// verifyAgent checks the agent headers of an authenticated request. It
+// returns the principal with its agent and session, or the refusal reason.
+// A request without the headers is a principal-only call.
+func verifyAgent(ctx context.Context, svc *agents.Service, p memory.Principal, r *http.Request) (memory.Principal, string, error) {
+	if r == nil {
+		return p, "", nil
+	}
+	token := strings.TrimSpace(r.Header.Get(agents.HeaderAgentToken))
+	session := strings.TrimSpace(r.Header.Get(agents.HeaderSession))
+	if token == "" && session == "" {
+		return p, "", nil
+	}
+	if token == "" || svc == nil {
+		return p, agents.ReasonUnknown, nil
+	}
+	var sid uuid.UUID
+	if session != "" {
+		parsed, err := uuid.Parse(session)
+		if err != nil {
+			return p, agents.ReasonSessionOther, nil
+		}
+		sid = parsed
+	}
+	verified, _, err := svc.Authenticate(ctx, p, token, sid)
+	var ae *agents.Error
+	if errors.As(err, &ae) {
+		return p, ae.Reason, nil
+	}
+	if err != nil {
+		return p, "", err
+	}
+	return verified, "", nil
+}
+
+// rejectAgents answers 401 with the reason when a request's agent
+// credential or session was refused. Refusing, rather than serving the call
+// as principal-only, keeps a misconfigured client from misattributing work.
+func rejectAgents(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ti := sdkauth.TokenInfoFromContext(r.Context()); ti != nil {
+			if reason, ok := ti.Extra[agentRefusalKey].(string); ok {
+				w.Header().Set(HeaderAgentError, reason)
+				http.Error(w, "agent credential or session refused: "+reason, http.StatusUnauthorized)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -181,6 +256,9 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	t.register(s)
 	if opts.Graph != nil {
 		(&graphTools{t: t, graph: opts.Graph}).register(s)
+	}
+	if opts.Agents != nil {
+		(&agentTools{t: t, agents: opts.Agents}).register(s)
 	}
 	s.AddReceivingMiddleware(observeTools(opts.Observer))
 	registerResources(s, svc)

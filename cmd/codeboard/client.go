@@ -15,6 +15,7 @@ import (
 )
 
 const clientUsage = `usage: codeboard client run|sync|watch|mcp [flags] [DIR]
+       codeboard client agents list|retire|enroll|rotate [flags]
 
 Runs beside a coding session in the git repository containing DIR (default .).
 
@@ -24,12 +25,20 @@ Runs beside a coding session in the git repository containing DIR (default .).
   sync   extract the checked-out commit and send it once, then exit
   watch  keep the code graph in sync, without the MCP server
   mcp    serve the MCP server only
+  agents list, retire, enrol (CI) or rotate agents; see "client agents"
 
 flags:
   --server URL   Codeboard server (CODEBOARD_SERVER)
   --scope PATH   scope that owns this repository's graph (CODEBOARD_SCOPE)
   --repo NAME    repository name on the server (CODEBOARD_REPO; default:
                  the repository directory's name)
+
+run, watch and mcp act as this worktree's agent (@person/agent-serial). The
+agent's credential is kept in a 0600 file in the user's cache directory; a
+refused one is replaced by a new agent. Environment:
+  CODEBOARD_AGENT_NAME       name for a new agent (default: the repository)
+  CODEBOARD_AGENT_TOKEN      an enrolled agent's credential (CI); never stored
+  CODEBOARD_AGENT_EPHEMERAL  1 to register a one-off agent, retired at exit
 
 The credential is read from CODEBOARD_TOKEN only, never from a flag. Logs go
 to stderr; stdout carries MCP.`
@@ -40,6 +49,8 @@ func clientCmd(ctx context.Context, args []string) error {
 	}
 	mode := args[0]
 	switch mode {
+	case "agents":
+		return clientAgentsCmd(ctx, args[1:])
 	case "run", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
@@ -76,8 +87,28 @@ func clientCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger,
-		API: &client.API{Base: *server, Token: token, UserAgent: ua}}
+	identity := &client.Identity{}
+	api := &client.API{Base: *server, Token: token, UserAgent: ua, Identity: identity}
+	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger, API: api}
+	if mode != "sync" {
+		agent, err := newAgent(api, *server, repo, *repoName, *scope, logger)
+		if err != nil {
+			return err
+		}
+		if err := agent.Register(ctx); err != nil {
+			if os.Getenv("CODEBOARD_AGENT_TOKEN") != "" {
+				return err
+			}
+			// Signals and agent attribution need the agent; graph sync and
+			// the forwarded tools work without it.
+			logger.Warn("running without an agent identity", "err", err)
+		} else {
+			actx, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() { agent.Run(actx); close(done) }()
+			defer func() { stop(); <-done }()
+		}
+	}
 
 	switch mode {
 	case "sync":
@@ -93,6 +124,7 @@ func clientCmd(ctx context.Context, args []string) error {
 	}
 
 	opts := client.ProxyOptions{Server: *server, Token: token, UserAgent: ua, Version: mcp.Version, Logger: logger,
+		Identity: identity,
 		Defaults: func() map[string]string {
 			d := map[string]string{"scope": *scope, "repo": *repoName}
 			if h, err := repo.Head(); err == nil && h.Ref != "HEAD" {

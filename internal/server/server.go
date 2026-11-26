@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -124,12 +125,17 @@ func New(opts Options) *Server {
 	svc.Logger = opts.Logger
 	graphs := codegraph.NewService(opts.Pool, svc)
 	graphs.Semantic = opts.CodeSearch
+	agentSvc := agents.New(opts.Pool)
 	mcpOpts.Graph = graphs
+	mcpOpts.Agents = agentSvc
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room
 	// for a burst of catch-up commits.
-	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(graphs, chain, rpc.Options{
+	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc}, chain, rpc.Options{
 		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
+		// Registration and heartbeats: one client start or one heartbeat
+		// a minute per session, with room for many sessions.
+		AgentLimiter:  ratelimit.New(2, 60),
 		ServerVersion: mcp.Version,
 		OnAuthFailure: func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
 	})))

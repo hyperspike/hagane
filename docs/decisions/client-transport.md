@@ -34,6 +34,10 @@ written on purpose (`connect.NewError`). Handlers are registered on a
 - `codeboard.v1.GraphService`
   - `Ingest(IngestRequest) returns (IngestResponse)`: unary. It replaces
     `POST /api/v1/graph/ingest` with the same fields and the same semantics.
+- `codeboard.v1.AgentService` (added with `docs/decisions/client-identity.md`):
+  registration, heartbeats, session end, credential rotation, and listing
+  and retiring your own agents. Agent calls carry `Codeboard-Agent-Token`
+  and `Codeboard-Session` next to the bearer credential.
 - `codeboard.v1.SignalService`
   - `Subscribe(SubscribeRequest) returns (stream SignalEvent)`: server
     streaming. The request carries the agent id, the scopes and a resume

@@ -1,9 +1,25 @@
 # Decision: client identity — principals, agents and sessions
 
-Status: accepted, 2026-11-26. Nothing below is implemented yet. It settles
-the "client identity" open question in
-`docs/decisions/codeboard-architecture.md`, which signals and todos depend
-on.
+Status: accepted, 2026-11-26. It settles the "client identity" open
+question in `docs/decisions/codeboard-architecture.md`, which signals and
+todos depend on.
+
+Implemented (2026-11-26):
+
+- **Schema:** migration `00015_agents.sql` adds `principals.handle`,
+  `released_handles`, `agents`, `agent_sessions` and `agent_presence`, with
+  forced RLS and `cb_agent()` (`app.agent_id`).
+- **Service:** `internal/agents`.
+- **RPC:** `codeboard.v1.AgentService` (`proto/codeboard/v1/agent.proto`).
+- **Server checks:** agent credentials are checked on `/rpc` and `/mcp`.
+- **MCP tool:** `agent_list`.
+- **Client:** registers, sends heartbeats, ends its session at exit and
+  provides `codeboard client agents`.
+- **Tests:** `integration/security/agents_test.go` and
+  `integration/agents_test.go`.
+
+Not built yet: signals, deliveries and handle resolution in `to`; todos;
+the 90-day retirement sweep and its metrics; and the hook.
 
 ## Problem
 
@@ -47,9 +63,14 @@ Three levels:
   start presents the stored credential. A principal credential alone can
   create new agents but can never take over an existing one, even one of
   its own principal's.
-- **Stale agents are refused, never adopted.** An unknown, revoked or
-  retired agent credential fails with `Unauthenticated`, with a reason of
-  `agent_unknown`, `agent_revoked` or `agent_retired`.
+- **Stale agents are refused, never adopted.** An unknown or retired agent
+  credential fails with `Unauthenticated`, with a reason of `agent_unknown`
+  or `agent_retired`. A rotated-away credential is no longer stored, so it
+  reads as `agent_unknown`. A refused session reads as `session_ended` or
+  `session_unknown`.
+  - On `/rpc` the reason is a `google.rpc.ErrorInfo` detail (domain
+    `codeboard.dev`). On `/mcp` it is a 401 with a `Codeboard-Agent-Error`
+    header.
   - The client then registers a fresh agent and logs that it did.
   - It never keeps working under the stale identity, and the server never
     guesses which agent was meant.
@@ -298,9 +319,17 @@ id: a short fingerprint that tells apart agents whose names look the same.
 - Todo claims do not wait for retirement. A todo claimed by an agent idle
   for 7 days goes back to open (settled with the todos design).
 - A disabled principal's agents cannot be addressed or registered.
-- A principal can list, revoke and retire their own agents with `codeboard
-  client agents`. Revoking replaces the agent credential and keeps the
-  identity; retiring ends it.
+- A principal can list and retire their own agents with `codeboard client
+  agents`. Retiring ends the agent and needs only the principal credential,
+  because it takes nothing over.
+- **Rotating** replaces an agent's credential and keeps its identity. It
+  needs the agent's current credential (`codeboard client agents rotate`
+  with `CODEBOARD_AGENT_TOKEN`).
+  - A principal credential alone cannot rotate. That would hand a PAT
+    holder an existing agent's identity, which agent credentials exist to
+    prevent.
+  - So "revoking" a lost credential means retiring the agent and enrolling
+    a new one.
 
 ## Storage
 
@@ -338,8 +367,8 @@ These go in `integration/security/`:
   - The same holds through the replay after a stream reconnect.
 - A principal credential alone cannot attach to an existing agent.
 - An agent credential presented with another principal's PAT is refused.
-- Revoked, retired and unknown agent credentials are refused with their
-  reason, and nothing is written.
+- Rotated-away, retired and unknown agent credentials are refused with
+  their reason, and nothing is written.
 - A session id belonging to another agent, or to an ended session, is
   refused.
 - Two enrolled CI agents under one service principal cannot read each
