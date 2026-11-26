@@ -131,11 +131,11 @@ func commonPrefix(a, b string) int {
 }
 
 type file struct {
-	ix     *index
-	rel    string
-	tree   *ts.Tree
+	ix   *index
+	rel  string
+	tree *ts.Tree
 	// attrs are the attribute names already declared per class.
-	attrs map[*resolve.Def]map[string]bool
+	attrs  map[*resolve.Def]map[string]bool
 	mod    *resolve.Module
 	dotted string
 }
@@ -148,8 +148,11 @@ func (f *file) module() *resolve.Module {
 	f.mod.Summary = docstring(root)
 	f.block(root, nil, true)
 	root.Walk(func(n ts.Node) bool {
-		if n.Kind() == "comment" {
+		switch n.Kind() {
+		case "comment":
 			f.mod.Comments = append(f.mod.Comments, resolve.Comment{Line: n.StartLine(), Pos: n.StartByte(), Text: n.Text()})
+		case "call", "subscript":
+			envAccess(f.mod, n)
 		}
 		return true
 	})
@@ -638,3 +641,63 @@ func clipLine(s string) string {
 	}
 	return s
 }
+
+// Environment access: os.environ (or a from-imported environ) subscripted
+// by a string, and the functions below called with a string first.
+var (
+	envObjects = map[string]bool{"os.environ": true, "environ": true}
+	envCalls   = map[string]bool{ // true: the call sets the variable
+		"os.getenv": false, "getenv": false, "os.environ.get": false, "environ.get": false,
+		"os.environ.setdefault": false, "environ.setdefault": false,
+		"os.putenv": true, "putenv": true, "os.unsetenv": true, "unsetenv": true,
+		"os.environ.pop": true, "environ.pop": true,
+		"monkeypatch.setenv": true, "monkeypatch.delenv": true,
+	}
+)
+
+// envAccess records n if it reads or sets an environment variable. A
+// subscript sets the variable when it is assigned or deleted.
+func envAccess(m *resolve.Module, n ts.Node) {
+	switch n.Kind() {
+	case "subscript":
+		if !envObjects[compact(n.ChildByField("value").Text())] {
+			return
+		}
+		name, ok := plainString(n.ChildByField("subscript"))
+		if !ok {
+			return
+		}
+		p := n.Parent()
+		sets := (p.Kind() == "assignment" || p.Kind() == "augmented_assignment") && n.Field() == "left" ||
+			p.Kind() == "delete_statement" || p.Kind() == "expression_list" && p.Parent().Kind() == "delete_statement"
+		m.AddEnv(name, n.StartLine(), sets)
+	case "call":
+		sets, ok := envCalls[compact(n.ChildByField("function").Text())]
+		if !ok {
+			return
+		}
+		args := n.ChildByField("arguments").NamedChildren()
+		if len(args) == 0 {
+			return
+		}
+		if name, ok := plainString(args[0]); ok {
+			m.AddEnv(name, n.StartLine(), sets)
+		}
+	}
+}
+
+// plainString is the text of a string literal with no interpolation.
+func plainString(n ts.Node) (string, bool) {
+	if n.IsNull() || n.Kind() != "string" || n.HasChild("interpolation") {
+		return "", false
+	}
+	var b strings.Builder
+	for _, c := range n.NamedChildren() {
+		if c.Kind() == "string_content" {
+			b.WriteString(c.Text())
+		}
+	}
+	return b.String(), b.Len() > 0
+}
+
+func compact(s string) string { return strings.Join(strings.Fields(s), "") }

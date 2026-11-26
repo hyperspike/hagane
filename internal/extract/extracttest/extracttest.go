@@ -30,6 +30,8 @@ func Run(t *testing.T, x extract.Extractor, root string) Graph {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Environment variables get their nodes from Link, as in Extract.
+	files = extract.Link(extract.Options{Root: root}, files, nil)
 	g := Graph{Files: files, Warnings: warnings, Nodes: map[string]codegraph.Node{}, NodeFile: map[string]string{},
 		Edges: map[string]codegraph.Edge{}}
 	for _, f := range files {
@@ -58,6 +60,7 @@ func Run(t *testing.T, x extract.Extractor, root string) Graph {
 	if err != nil {
 		t.Fatal(err)
 	}
+	again = extract.Link(extract.Options{Root: root}, again, nil)
 	a, _ := json.Marshal(files)
 	b, _ := json.Marshal(again)
 	if string(a) != string(b) {

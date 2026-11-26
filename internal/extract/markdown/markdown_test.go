@@ -121,3 +121,21 @@ func TestIncludeLimitsLinkTargets(t *testing.T) {
 		}
 	}
 }
+
+// Documents mention environment variables that code reads; a mention alone
+// creates no variable.
+func TestDocumentsMentionEnvironment(t *testing.T) {
+	g := extracttest.Run(t, withGo{}, "testdata/envrepo")
+	g.WantEdges(t, map[string]string{
+		"cmd/shop::main -references-> env:SHOP_URL":           ex,
+		"README.md::configuration -references-> env:SHOP_URL": inf,
+	})
+	if e := g.Edges["README.md::configuration -references-> env:SHOP_URL"]; e.Line != 5 {
+		t.Errorf("mention on line %d, want 5 (the first)", e.Line)
+	}
+	for _, k := range []string{"env:SHOP_UNUSED", "env:MAX"} {
+		if _, ok := g.Nodes[k]; ok {
+			t.Errorf("unexpected node %s", k)
+		}
+	}
+}

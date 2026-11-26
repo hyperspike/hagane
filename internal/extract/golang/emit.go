@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 )
 
 // Edge confidence. Type-checked facts are certain; interface satisfaction is
@@ -37,12 +38,16 @@ type emitter struct {
 	// types to their keys, built on first use per package.
 	fields  map[*types.Var]string
 	indexed map[*types.Package]bool
+	// wrappers caches envWrapper by function position (-1: not one);
+	// byFile maps token files to their ASTs, built on first use.
+	wrappers map[token.Pos]int
+	byFile   map[*token.File]*ast.File
 }
 
 func newEmitter(s *state) *emitter {
 	e := &emitter{s: s, ids: map[string]string{}, recs: map[string]*codegraph.File{}, keyFile: map[string]string{},
 		fields: map[*types.Var]string{}, indexed: map[*types.Package]bool{},
-		edges: map[edgeID]codegraph.Edge{}}
+		edges: map[edgeID]codegraph.Edge{}, wrappers: map[token.Pos]int{}}
 	for ip, p := range s.pkgs {
 		e.ids[ip] = dirID(p.dir)
 		e.ids[ip+"_test"] = dirID(p.dir) + "_test"
@@ -470,6 +475,7 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		e.extracted(src, dst, kind, e.line(id.Pos()))
 		return true
 	})
+	e.envRefs(info, n, src)
 }
 
 func calleeIdent(x ast.Expr) *ast.Ident {
@@ -604,14 +610,14 @@ func validType(t types.Type) bool {
 
 // files assembles the per-file records: each edge goes to the file that
 // defines its source node, and edges to keys that were never emitted are
-// dropped.
+// dropped, except environment variables, whose nodes extract.Link adds.
 func (e *emitter) files() []codegraph.File {
 	for _, ed := range e.edges {
 		srcFile, ok := e.keyFile[ed.Src]
 		if !ok {
 			continue
 		}
-		if _, ok := e.keyFile[ed.Dst]; !ok {
+		if _, ok := e.keyFile[ed.Dst]; !ok && !strings.HasPrefix(ed.Dst, extract.EnvKey("")) {
 			continue
 		}
 		r := e.recs[srcFile]

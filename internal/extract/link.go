@@ -31,6 +31,10 @@ type Ref struct {
 	// Span, instead of Path, is code text that may name a symbol
 	// ("extract.Extractor", "net::Conn") or a repository path.
 	Span string
+	// Env, instead of Path or Span, is a mention of an environment
+	// variable. It resolves only to a variable some extractor linked (see
+	// EnvKey).
+	Env string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -57,8 +61,13 @@ var (
 // Link resolves refs against files and returns files with the resolved
 // edges added, each under the file of its source. A ref to a corpus file
 // that no extractor handled adds a bare file node for it, so the edge is
-// kept. Unresolvable refs are dropped. Output is sorted.
+// kept. Unresolvable refs are dropped. Environment variables that edges
+// target get their nodes in EnvPath. Output is sorted.
 func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
+	if ef, ok := envFile(files); ok {
+		files = append(files, ef)
+		slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	}
 	if len(refs) == 0 {
 		return files
 	}
@@ -122,6 +131,14 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.Span != "" {
 		l.span(r)
+		return
+	}
+	if r.Env != "" {
+		if k := EnvKey(r.Env); EnvName(r.Env) {
+			if _, ok := l.keyFile[k]; ok {
+				l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
+			}
+		}
 		return
 	}
 	dst := l.target(r.Path, r.Fragment)

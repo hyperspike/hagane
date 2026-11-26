@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 )
 
 // Self and Super start a Use or Ref path that names a member of the
@@ -76,8 +77,26 @@ type Module struct {
 	// Uses at module level (outside any declaration), attributed to the
 	// file node.
 	Uses []Use
+	// Env are the environment variables the file reads or sets, each
+	// attributed to the innermost declaration spanning its line.
+	Env []Env
 
 	seen map[useKey]bool
+}
+
+// Env is a read or write of an environment variable named by a literal:
+// os.environ["X"], process.env.X, std::env::var("X").
+type Env struct {
+	Name string
+	Line int
+	Sets bool
+}
+
+// AddEnv records an environment access if name can be a variable.
+func (m *Module) AddEnv(name string, line int, sets bool) {
+	if extract.EnvName(name) {
+		m.Env = append(m.Env, Env{name, line, sets})
+	}
 }
 
 // useKey identifies a use for de-duplication: one per path, start module
@@ -241,6 +260,7 @@ func Resolve(modules []*Module) ([]codegraph.File, []string) {
 	for _, m := range c.order {
 		c.resolveUses(m)
 		c.rationale(m)
+		c.env(m)
 	}
 	return c.files(), c.warnings
 }
@@ -769,15 +789,38 @@ func (c *Corpus) extracted(src, dst, kind string, line int) {
 	c.edge(src, dst, kind, line, codegraph.ProvenanceExtracted, certain)
 }
 
+// env links a module's environment accesses to their variables, from the
+// innermost declaration spanning each line, else the file. extract.Link
+// adds the variables' nodes.
+func (c *Corpus) env(m *Module) {
+	for _, a := range m.Env {
+		src, span := m.Path, 0
+		for _, d := range m.Defs {
+			if c.keys[d.Key] != d || d.StartLine > a.Line || max(d.EndLine, d.StartLine) < a.Line {
+				continue
+			}
+			if s := d.EndLine - d.StartLine; src == m.Path || s < span {
+				src, span = d.Key, s
+			}
+		}
+		kind := extract.EnvReads
+		if a.Sets {
+			kind = extract.EnvSets
+		}
+		c.extracted(src, extract.EnvKey(a.Name), kind, a.Line)
+	}
+}
+
 // files assembles the per-file records: each edge goes to the file that
-// defines its source node, and edges to keys never emitted are dropped.
+// defines its source node, and edges to keys never emitted are dropped,
+// except environment variables, whose nodes extract.Link adds.
 func (c *Corpus) files() []codegraph.File {
 	for _, ed := range c.edges {
 		srcFile, ok := c.keyFile[ed.Src]
 		if !ok {
 			continue
 		}
-		if _, ok := c.keyFile[ed.Dst]; !ok {
+		if _, ok := c.keyFile[ed.Dst]; !ok && !strings.HasPrefix(ed.Dst, extract.EnvKey("")) {
 			continue
 		}
 		r := c.recs[srcFile]

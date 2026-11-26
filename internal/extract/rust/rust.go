@@ -455,6 +455,9 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 			}
 			return false
 		}
+		if k := n.Kind(); k == "call_expression" || k == "macro_invocation" {
+			envAccess(r.mod, n)
+		}
 		return true
 	})
 	for _, d := range r.mod.Defs {
@@ -1104,4 +1107,48 @@ func lineCount(src []byte) int {
 		n++
 	}
 	return n
+}
+
+// Environment access: std::env functions called with a string literal
+// first, and env!/option_env! with a string literal.
+var envCalls = map[string]bool{ // true: the call sets the variable
+	"std::env::var": false, "env::var": false, "std::env::var_os": false, "env::var_os": false,
+	"std::env::set_var": true, "env::set_var": true, "std::env::remove_var": true, "env::remove_var": true,
+}
+
+func envAccess(m *resolve.Module, n ts.Node) {
+	var lit ts.Node
+	sets := false
+	switch n.Kind() {
+	case "call_expression":
+		s, ok := envCalls[strings.Join(strings.Fields(n.ChildByField("function").Text()), "")]
+		if !ok {
+			return
+		}
+		if args := n.ChildByField("arguments").NamedChildren(); len(args) > 0 {
+			lit, sets = args[0], s
+		}
+	case "macro_invocation":
+		switch strings.TrimPrefix(n.ChildByField("macro").Text(), "std::") {
+		case "env", "option_env":
+		default:
+			return
+		}
+		if tt := n.ChildOfKind("token_tree"); !tt.IsNull() {
+			if c := tt.NamedChildren(); len(c) > 0 {
+				lit = c[0]
+			}
+		}
+	}
+	if lit.IsNull() || lit.Kind() != "string_literal" {
+		return
+	}
+	var b strings.Builder
+	for _, c := range lit.NamedChildren() {
+		if c.Kind() != "string_content" {
+			return // escapes: not a plain name
+		}
+		b.WriteString(c.Text())
+	}
+	m.AddEnv(b.String(), n.StartLine(), sets)
 }

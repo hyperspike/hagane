@@ -217,7 +217,11 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 			d.link(owner, string(v.Destination), d.lineOf(v, src))
 		case *ast.CodeSpan:
 			if s := strings.TrimSpace(string(plain(v, src))); s != "" {
-				d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: d.lineOf(v, src), Span: s})
+				r := extract.Ref{Src: owner, Kind: "references", Line: d.lineOf(v, src), Span: s}
+				if name, ok := extract.EnvMention(s); ok {
+					r.Span, r.Env = "", name
+				}
+				d.refs = append(d.refs, r)
 			}
 			return ast.WalkSkipChildren, nil
 		case *ast.FencedCodeBlock, *ast.CodeBlock, *ast.HTMLBlock:

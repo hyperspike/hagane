@@ -41,7 +41,7 @@ curl -sS https://codeboard.example.com/rpc/codeboard.v1.GraphService/Ingest \
   "commit": "<40 or 64 hex>",
   "base_commit": "<the graph head this was computed against; omit for a new graph>",
   "full": false,
-  "extractor": "codeboard/5",
+  "extractor": "codeboard/6",
   "files": [
     {
       "path": "internal/pay/retry.go",

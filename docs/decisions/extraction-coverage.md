@@ -8,6 +8,7 @@ from Java down were added from `graphify-parity.md`.
 | Type | Status |
 | --- | --- |
 | Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
+| Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
 | HTML, CSS | done (`internal/extract/web`) |
 | YAML, SQL, Terraform, Protocol Buffers, ASN.1 | in progress |
 | C, C++, Bash, Perl, OpenAPI, JSON, XML, PDF, images, Java, C#, Swift | planned |
@@ -135,6 +136,8 @@ Existing kinds, plus one new one (`defines`), with these meanings:
   existing languages.
 - **`defines`** (new kind): a C/C++ definition → its declaration. See C and
   C++.
+- **`configures`** (new kind): code or configuration sets an environment
+  variable. Reads are `references`. See Environment variables.
 
 ### C and C++
 
@@ -551,11 +554,9 @@ code, through the same linking pass:
 - **Generated code ↔ schema.** The same rule shape covers protobuf services
   to connect-go handlers (see Open questions) and
   OpenAPI operations to handlers.
-- **Environment variables.** An `env` node per variable name
-  (`CODEBOARD_OLLAMA_URL`), linking where code reads it (`os.Getenv`,
-  `process.env`, `std::env::var`), where deployment sets it (Helm
-  templates, Compose, Actions `env:`), and where documentation names it.
-  This connects a setting from its docs to the code that reads it.
+- **Environment variables.** Done for code and documents; deployment
+  (Helm templates, Compose, Actions `env:`) comes with YAML. See
+  Environment variables below.
 - **Infrastructure ↔ code.** Compose and Kubernetes objects reference the
   Dockerfiles and images they build or run; Actions steps that run a
   repository script (`run: ./scripts/x.sh`) reference it, as Bash does.
@@ -565,11 +566,65 @@ code, through the same linking pass:
   naming rules are `extracted`; matches by name are `inferred` (60) or
   `ambiguous` (25).
 
+### Environment variables
+
+Implemented in `internal/extract/env.go`, with detection in each language
+and `resolve.Module.AddEnv` for the tree-sitter ones.
+
+- **Nodes:** one `env` node per variable, keyed `env:NAME`
+  (`env:CODEBOARD_OLLAMA_URL`), with the name as name and qualified name.
+  Only names, never values, enter the graph.
+- **Where they live:** a variable belongs to no file, so `extract.Link`
+  puts every variable some edge targets into one synthetic file,
+  `.codeboard/env` (`extract.EnvPath`). It sits under a hidden directory,
+  which `SkipDir` prunes, so no corpus file can collide with it. Ingest
+  upserts nodes by key, so edges from unchanged files survive when the file
+  changes; clients diff it by hash like any other file.
+- **Edges:** `references` where code reads a variable, `configures` where
+  code or configuration sets it, from the innermost declaration spanning
+  the access (else the file).
+  - **Go:** `os.Getenv`, `os.LookupEnv`, `os.Setenv`, `os.Unsetenv` (and
+    `syscall`'s), and `Setenv(name, value)` methods (`t.Setenv`), with a
+    constant name, literal or named: `extracted`. Packages outside the
+    corpus are empty to the type checker, so these are recognised through
+    the import, not their `types.Func`. A call with a constant to a corpus
+    function that passes one of its parameters straight to `os.Getenv`
+    (`func env(key, def string) string`) is `extracted` too. A computed name
+    (a loop over a map of names) links the function's upper-case string
+    constants, `inferred` 60.
+  - **Python:** `os.environ[...]` (and a from-imported `environ`),
+    `os.getenv`, `environ.get`, `setdefault`, `putenv`, `unsetenv`, `pop`
+    and pytest's `monkeypatch.setenv` / `delenv`, with a plain string
+    literal. Assignment to or `del` of a subscript sets.
+  - **TypeScript/JavaScript:** members of `process.env`, `import.meta.env`
+    and `Bun.env`, dotted, subscripted by a string or destructured
+    (`const { A, B: b, C = "x" } = process.env`); `Deno.env.get`, `has`,
+    `set` and `delete`. Assignment and `delete` set.
+  - **Rust:** `std::env::var`, `var_os`, `set_var` and `remove_var` (also as
+    `env::...`) with a string literal, and `env!` / `option_env!`.
+  - Names computed at run time in Python, TypeScript and Rust give no edge.
+- **Documents:** a Markdown code span that looks like a variable (upper
+  case with an underscore: `CODEBOARD_TOKEN`, `$X_Y`, `${X_Y}`,
+  `X_Y=value`) is a `Ref.Env`. It resolves, `inferred` 60, only to a
+  variable some extractor linked, so a constant named in prose
+  (`MAX_FILES`) never becomes a variable. Fenced code blocks are skipped,
+  as for code spans.
+- **For new extractors:** emit an edge to `extract.EnvKey(name)` with kind
+  `extract.EnvReads` or `extract.EnvSets`; `Link` creates the node.
+  Documents and other weak mentions use `Ref{Env: name}` instead.
+- **Measured on this repository:** 88 variables. Go: 99 extracted edges
+  (11 of them `configures`, mostly `t.Setenv` in tests) and 12 inferred,
+  all real reads through loops over maps of names. TypeScript: 5, from the
+  Playwright configuration and specs. Markdown: 163 mentions. Every
+  `CODEBOARD_*` string in Go code is linked except name prefixes and an
+  `onnx`-tagged test, which the fixed build context excludes.
+
 ### Versioning and limits
 
 - **`extract.Version` bumps with each type,** since unchanged trees gain
   files and edges: `codeboard/3` with Markdown, `codeboard/4` with HTML and
-  CSS (`codeboard/5` came with fields, `code-extraction.md`).
+  CSS (`codeboard/5` came with fields, `code-extraction.md`), `codeboard/6`
+  with environment variables.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by

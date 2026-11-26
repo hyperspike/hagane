@@ -329,8 +329,11 @@ func (f *file) module() *resolve.Module {
 	root := f.tree.Root()
 	f.statements(root, nil)
 	root.Walk(func(n ts.Node) bool {
-		if n.Kind() == "comment" {
+		switch n.Kind() {
+		case "comment":
 			f.mod.Comments = append(f.mod.Comments, resolve.Comment{Line: n.StartLine(), Pos: n.StartByte(), Text: n.Text()})
+		case "member_expression", "subscript_expression", "call_expression", "variable_declarator":
+			envAccess(f.mod, n)
 		}
 		return true
 	})
@@ -1087,3 +1090,71 @@ func clipLine(s string) string {
 	}
 	return s
 }
+
+// Environment access: a member of process.env, import.meta.env or Bun.env
+// (dotted, subscripted by a string, or destructured), and Deno.env calls
+// with a string first.
+var (
+	envObjects = map[string]bool{"process.env": true, "import.meta.env": true, "Bun.env": true}
+	envCalls   = map[string]bool{"Deno.env.get": false, "Deno.env.has": false, "Deno.env.set": true, "Deno.env.delete": true}
+)
+
+// envAccess records n if it reads or sets an environment variable. A
+// member sets the variable when it is assigned or deleted.
+func envAccess(m *resolve.Module, n ts.Node) {
+	switch n.Kind() {
+	case "member_expression", "subscript_expression":
+		if !envObjects[compact(n.ChildByField("object").Text())] {
+			return
+		}
+		var name string
+		if n.Kind() == "member_expression" {
+			if p := n.ChildByField("property"); p.Kind() == "property_identifier" {
+				name = p.Text()
+			}
+		} else {
+			name = unquote(n.ChildByField("index"))
+		}
+		if name == "" {
+			return
+		}
+		p := n.Parent()
+		sets := p.Kind() == "assignment_expression" && n.Field() == "left" ||
+			p.Kind() == "augmented_assignment_expression" && n.Field() == "left" ||
+			p.Kind() == "unary_expression" && strings.HasPrefix(p.Text(), "delete")
+		m.AddEnv(name, n.StartLine(), sets)
+	case "call_expression":
+		sets, ok := envCalls[compact(n.ChildByField("function").Text())]
+		if !ok {
+			return
+		}
+		if args := n.ChildByField("arguments").NamedChildren(); len(args) > 0 {
+			if name := unquote(args[0]); name != "" {
+				m.AddEnv(name, n.StartLine(), sets)
+			}
+		}
+	case "variable_declarator":
+		pat := n.ChildByField("name")
+		if pat.Kind() != "object_pattern" || !envObjects[compact(n.ChildByField("value").Text())] {
+			return
+		}
+		for _, c := range pat.NamedChildren() {
+			switch c.Kind() {
+			case "shorthand_property_identifier_pattern":
+				m.AddEnv(c.Text(), c.StartLine(), false)
+			case "pair_pattern":
+				if k := c.ChildByField("key"); k.Kind() == "property_identifier" {
+					m.AddEnv(k.Text(), c.StartLine(), false)
+				} else if name := unquote(k); name != "" {
+					m.AddEnv(name, c.StartLine(), false)
+				}
+			case "object_assignment_pattern":
+				if l := c.ChildByField("left"); l.Kind() == "shorthand_property_identifier_pattern" {
+					m.AddEnv(l.Text(), c.StartLine(), false)
+				}
+			}
+		}
+	}
+}
+
+func compact(s string) string { return strings.Join(strings.Fields(s), "") }
