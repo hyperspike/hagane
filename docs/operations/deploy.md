@@ -91,3 +91,9 @@ pgGraph loads a graph copy per backend (up to `graph.memory_limit_mb`, default 2
 ## Verified on
 
 A disposable k3d cluster (k3s v1.36, Traefik, kube-router NetworkPolicy, PostgreSQL 18 + pgvector in-cluster, Keycloak 26, Ollama 0.13 CPU, Gitea 1.25 for the mirror, Jaeger and Prometheus): `deploy/dev-k3d/`. No production cluster was used for these measurements; see the MicroK8s notes above for single-node values.
+
+### Agents and signals
+
+`serve` retires idle agents hourly (`docs/decisions/client-identity.md`). `CODEBOARD_AGENT_RETIRE_AFTER` sets the period: it defaults to `90d` and must be at least 7 days. Days (`90d`) and Go durations (`2160h`) both work. To sweep once by hand as the operator, run `codeboard agents sweep [--retire-after 90d]`. The metrics for reviewing the period (`codeboard_agent_*`, `codeboard_agents_*`) are on serve's metrics listener.
+
+Signal streams (`codeboard.v1.SignalService/Subscribe` under `/rpc`) are long-lived. Each replica holds one extra database connection for `LISTEN`, outside the pool limits. Streams send a heartbeat every 25 s, and draining ends them with UNAVAILABLE so clients reconnect elsewhere. Behind a proxy, allow idle periods longer than 25 s on `/rpc`. The Helm chart does not set a longer ingress read timeout yet.

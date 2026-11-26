@@ -85,3 +85,15 @@ WHERE agent_id = @agent_id AND ended_at IS NULL
 INSERT INTO agent_presence (agent_id, principal_id, org_id, scope_id)
 VALUES (@agent_id, @principal_id, @org_id, @scope_id)
 ON CONFLICT (agent_id, scope_id) DO UPDATE SET last_seen_at = now();
+
+-- name: SweepAgents :one
+SELECT cb_sweep_agents(make_interval(secs => @retire_after_seconds::double precision))::jsonb AS result;
+
+-- name: AgentStats :one
+SELECT cb_agent_stats()::jsonb AS result;
+
+-- name: LastRetiredWithName :one
+-- When the principal's most recent retired agent with this name retired,
+-- for the retirement review (a worktree coming back as a new agent).
+SELECT coalesce(max(retired_at), 'epoch'::timestamptz)::timestamptz AS retired_at FROM agents
+WHERE principal_id = cb_principal() AND name = @name AND retired_at IS NOT NULL;

@@ -64,6 +64,10 @@ type Options struct {
 	// SignalHeartbeat is the signal stream's heartbeat interval (default
 	// rpc.DefaultStreamHeartbeat; tests shorten it).
 	SignalHeartbeat time.Duration
+	// AgentRetireAfter is the agent retirement period (default
+	// agents.DefaultRetireAfter, at least agents.MinRetireAfter). A
+	// negative value turns the sweep off (tests that sweep by hand).
+	AgentRetireAfter time.Duration
 	// Portal configures the web portal. DisablePortal turns it off.
 	Portal        portal.Config
 	DisablePortal bool
@@ -82,6 +86,23 @@ type Server struct {
 	portal  *portal.Portal
 	ready   *readiness
 	hub     *signals.Hub
+
+	agents      *agents.Service
+	retireAfter time.Duration
+	logger      *slog.Logger
+}
+
+// agentObserver feeds the agent retirement review metrics.
+type agentObserver struct{ m *telemetry.Metrics }
+
+func (o agentObserver) AgentReattached(d time.Duration)      { o.m.AgentReattached(d) }
+func (o agentObserver) AgentReplacedRetired(d time.Duration) { o.m.AgentReplacedRetired(d) }
+func (o agentObserver) AgentSweep(r agents.SweepResult, st agents.Stats) {
+	if r.Skipped {
+		return
+	}
+	o.m.AgentSweepCounts(r.SessionsEnded, r.EphemeralRetired, r.IdleRetired, st.LiveAgents,
+		[3]int64{st.Idle7d, st.Idle30d, st.Idle60d}, [3]int64{st.Waiting7d, st.Waiting30d, st.Waiting60d})
 }
 
 // New builds the server. It does not fail on SSO problems: a missing or
@@ -131,6 +152,13 @@ func New(opts Options) *Server {
 	graphs := codegraph.NewService(opts.Pool, svc)
 	graphs.Semantic = opts.CodeSearch
 	agentSvc := agents.New(opts.Pool)
+	if opts.Metrics != nil {
+		agentSvc.Observer = agentObserver{opts.Metrics}
+	}
+	s.agents, s.retireAfter, s.logger = agentSvc, opts.AgentRetireAfter, opts.Logger
+	if s.retireAfter == 0 {
+		s.retireAfter = agents.DefaultRetireAfter
+	}
 	mcpOpts.Graph = graphs
 	mcpOpts.Agents = agentSvc
 	signalSvc := signals.New(opts.Pool)
@@ -344,6 +372,9 @@ func buildSSO(opts Options) (*oauth.Server, error) {
 // Start begins background work (upstream discovery).
 func (s *Server) Start(ctx context.Context) {
 	s.hub.Start(ctx)
+	if s.retireAfter > 0 {
+		go s.agents.RunSweeps(ctx, s.retireAfter, agents.SweepEvery, s.logger)
+	}
 	if s.sso != nil {
 		s.sso.Start(ctx)
 	}

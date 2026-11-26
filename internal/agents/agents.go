@@ -133,6 +133,8 @@ type Registration struct {
 // Service manages agents.
 type Service struct {
 	pool *pgxpool.Pool
+	// Observer, when set, receives the retirement review measurements.
+	Observer Observer
 }
 
 // New returns the service.
@@ -149,6 +151,8 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 	}
 	repo, branch := optional(in.Repo), optional(in.Branch)
 	var out Registration
+	// Retirement review measurements, reported only once committed.
+	var reattachedIdle, replacedRetired time.Duration
 	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		var agentID uuid.UUID
 		if in.Credential != "" {
@@ -157,6 +161,9 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 				return err
 			}
 			agentID = id
+			if before, err := tx.Q.GetAgent(ctx, id); err == nil {
+				reattachedIdle = time.Since(before.LastSeenAt)
+			}
 		} else {
 			// A first agent gives the principal a handle if it has none.
 			if _, err := tx.Q.ClaimPrincipalHandle(ctx, NormalizeName(p.DisplayName)); err != nil {
@@ -165,6 +172,9 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 			name, err := freeName(ctx, tx.Q, p.ID, firstNonEmpty(in.Name, in.Repo, "agent"))
 			if err != nil {
 				return err
+			}
+			if at, err := tx.Q.LastRetiredWithName(ctx, name); err == nil && at.After(time.Unix(0, 0)) {
+				replacedRetired = time.Since(at)
 			}
 			secret, hash, err := newCredential()
 			if err != nil {
@@ -209,6 +219,14 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 		}
 		return nil
 	})
+	if err == nil && s.Observer != nil {
+		if reattachedIdle > 0 {
+			s.Observer.AgentReattached(reattachedIdle)
+		}
+		if replacedRetired > 0 {
+			s.Observer.AgentReplacedRetired(replacedRetired)
+		}
+	}
 	return out, err
 }
 

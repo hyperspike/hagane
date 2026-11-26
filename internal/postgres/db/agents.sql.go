@@ -24,6 +24,17 @@ func (q *Queries) AgentByCredential(ctx context.Context, hash []byte) (uuid.UUID
 	return id, err
 }
 
+const agentStats = `-- name: AgentStats :one
+SELECT cb_agent_stats()::jsonb AS result
+`
+
+func (q *Queries) AgentStats(ctx context.Context) ([]byte, error) {
+	row := q.db.QueryRow(ctx, agentStats)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
+}
+
 const claimPrincipalHandle = `-- name: ClaimPrincipalHandle :one
 
 SELECT cb_claim_principal_handle($1::text)::text AS handle
@@ -192,6 +203,20 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) (Inser
 		&i.RetiredAt,
 	)
 	return i, err
+}
+
+const lastRetiredWithName = `-- name: LastRetiredWithName :one
+SELECT coalesce(max(retired_at), 'epoch'::timestamptz)::timestamptz AS retired_at FROM agents
+WHERE principal_id = cb_principal() AND name = $1 AND retired_at IS NOT NULL
+`
+
+// When the principal's most recent retired agent with this name retired,
+// for the retirement review (a worktree coming back as a new agent).
+func (q *Queries) LastRetiredWithName(ctx context.Context, name string) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastRetiredWithName, name)
+	var retired_at time.Time
+	err := row.Scan(&retired_at)
+	return retired_at, err
 }
 
 const listAgentsInScope = `-- name: ListAgentsInScope :many
@@ -394,6 +419,17 @@ func (q *Queries) StartAgentSession(ctx context.Context, arg StartAgentSessionPa
 	var i StartAgentSessionRow
 	err := row.Scan(&i.ID, &i.StartedAt)
 	return i, err
+}
+
+const sweepAgents = `-- name: SweepAgents :one
+SELECT cb_sweep_agents(make_interval(secs => $1::double precision))::jsonb AS result
+`
+
+func (q *Queries) SweepAgents(ctx context.Context, retireAfterSeconds float64) ([]byte, error) {
+	row := q.db.QueryRow(ctx, sweepAgents, retireAfterSeconds)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
 }
 
 const touchAgent = `-- name: TouchAgent :exec

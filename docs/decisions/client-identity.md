@@ -38,8 +38,10 @@ Rules settled while building signals:
 - Every unresolvable address fails with the same "no recipient" error, so
   sending reveals nothing about who exists.
 
-Not built yet: todos, the 90-day retirement sweep and its metrics, and the
-Helm ingress read timeout for the stream.
+The retirement sweep followed (migration `00017_agent_sweep.sql`,
+`internal/agents/sweep.go`, `integration/security/sweep_test.go`).
+
+Not built yet: todos, and the Helm ingress read timeout for the stream.
 
 ## Problem
 
@@ -336,6 +338,30 @@ id: a short fingerprint that tells apart agents whose names look the same.
   If agents commonly come back after long gaps, the window grows. If almost
   none come back after a few weeks, and dead agents hold signals or claims,
   it shrinks.
+- **How the sweep runs:** `serve` runs it hourly through
+  `cb_sweep_agents`, a `SECURITY DEFINER` function, and `codeboard agents
+  sweep` runs it once as the operator. One replica sweeps at a time; the
+  others skip.
+  - The function fixes its own rules: the session lifetime is constant, and
+    the period must be at least 7 days. A caller can therefore never retire
+    an agent that has a live session, or one idle for less than a week.
+  - Each pass ends sessions whose client stopped without ending them,
+    recording them as ended when they lapsed.
+  - It retires ephemeral agents with no session left, then agents idle for
+    the period with no live session. Each retirement is audited with no
+    actor.
+- **Metrics on serve's metrics listener:**
+  - The first measurement is `codeboard_agent_reattach_idle_seconds`.
+  - The second is `codeboard_agent_replaced_retired_seconds`: a new agent
+    taking a name the same person's agent had when it retired.
+  - The third is `codeboard_agent_signals_waiting{over="7d|30d|60d"}`. Todo
+    claims will join it with the todos.
+  - Context for all three: `codeboard_agents_live`,
+    `codeboard_agents_idle{over=...}`, `codeboard_agents_retired_total{reason}`
+    and `codeboard_agent_sessions_lapsed_total`.
+  - The gauges are totals across tenants, like pgGraph's status functions.
+    They are never shown to users, and the ingress never routes the metrics
+    listener.
 - Todo claims do not wait for retirement. A todo claimed by an agent idle
   for 7 days goes back to open (settled with the todos design).
 - A disabled principal's agents cannot be addressed or registered.

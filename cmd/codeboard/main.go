@@ -66,6 +66,8 @@ commands:
                                 one-way git mirror (see docs/operations/mirror.md)
   graph worker|extract          code graph maintenance (CODEBOARD_GRAPH_DATABASE_URL); local extraction
   client run|sync|watch|mcp     run beside a coding session: sync the code graph on commits, serve MCP on stdio
+  client agents|hook            manage your agents; add pending signals to an agent's context
+  agents sweep                  retire idle agents now (serve sweeps hourly; CODEBOARD_AGENT_RETIRE_AFTER, default 90d)
 
 Configuration comes from the environment: DATABASE_URL (operator role),
 CODEBOARD_APP_DATABASE_URL (serve), CODEBOARD_WORKER_DATABASE_URL (worker), CODEBOARD_LISTEN,
@@ -129,6 +131,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 		return graphCmd(ctx, args)
 	case "client":
 		return clientCmd(ctx, args)
+	case "agents":
+		return agentsCmd(ctx, args)
 	case "healthcheck":
 		return healthcheck(ctx, args)
 	case "version":
@@ -258,6 +262,10 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	agentRetireAfter, err := retireAfter()
+	if err != nil {
+		return err
+	}
 	metrics, stopTracing, err := startTelemetry(ctx, "serve", logger)
 	if err != nil {
 		return err
@@ -276,6 +284,7 @@ func serve(ctx context.Context, args []string) error {
 			SSOConfigPath: os.Getenv("CODEBOARD_SSO_CONFIG"), PublicURL: os.Getenv("CODEBOARD_PUBLIC_URL"),
 			RatePerSecond: rate, RateBurst: burst,
 			Portal: pcfg, DisablePortal: pdisabled, Metrics: metrics, TrustedProxies: trusted,
+			AgentRetireAfter: agentRetireAfter,
 		})
 		handler.Start(ctx)
 		serveOps(ctx, logger, metrics, nil, handler.Ready)
