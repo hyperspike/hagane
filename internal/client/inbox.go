@@ -300,7 +300,7 @@ func (a *Agent) Subscribe(ctx context.Context, inbox Inbox, hostSession string) 
 		} else if err != nil {
 			logger.Debug("signal stream ended", "err", err)
 		}
-		wait := backoff + time.Duration(rand.Int64N(int64(backoff)))
+		wait := backoff + time.Duration(rand.Int64N(int64(backoff))) //nolint:gosec // G404: retry jitter, not a secret
 		select {
 		case <-ctx.Done():
 			return
