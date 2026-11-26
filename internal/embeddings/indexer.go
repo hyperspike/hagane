@@ -63,7 +63,14 @@ func NewIndexer(ctx context.Context, pool *pgxpool.Pool, p EmbeddingProvider) (*
 // CheckRegistered verifies the model exists in embedding_models, enabled,
 // with the configured dimensions.
 func CheckRegistered(ctx context.Context, pool *pgxpool.Pool, m Model) error {
-	reg, err := db.New(pool).GetEmbeddingModel(ctx, m.Name)
+	// A read-only transaction: serve calls this on the app pool, where the
+	// TxGuard flags any statement outside a transaction.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("check embedding model: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	reg, err := db.New(tx).GetEmbeddingModel(ctx, m.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("embedding model %q is not registered; run `codeboard embeddings add-model --name %s --dimensions %d`",
 			m.Name, m.Name, m.Dimensions)

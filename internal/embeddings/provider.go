@@ -1,5 +1,6 @@
-// Package embeddings turns memory text into vectors. Providers are pluggable;
-// local Ollama is the first implementation. Each provider serves exactly one
+// Package embeddings turns memory text into vectors. Providers are pluggable:
+// Ollama over HTTP, or an in-process ONNX model (Local, build tag onnx).
+// Each provider serves exactly one
 // model, and a model's dimensions are part of its identity: vectors from
 // different models are never stored in, or compared within, one index.
 package embeddings
@@ -68,6 +69,12 @@ var knownModels = map[string]Defaults{
 		Model: Model{Name: "qwen3-embedding:0.6b", Dimensions: 1024,
 			QueryPrefix: "Instruct: Given a question about a software team's decisions and conventions, retrieve the relevant knowledge record\nQuery: "},
 		MinSimilarity: 0.50, ConflictSimilarity: 0.70,
+	},
+	// Runs in-process through the onnx provider (KnownLocal), not Ollama.
+	"bge-small-en-v1.5": {
+		Model: Model{Name: "bge-small-en-v1.5", Dimensions: 384,
+			QueryPrefix: "Represent this sentence for searching relevant passages: "},
+		MinSimilarity: 0.60, ConflictSimilarity: 0.75,
 	},
 }
 

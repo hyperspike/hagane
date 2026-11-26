@@ -25,24 +25,60 @@ import (
 
 // embeddingSettings is the retrieval configuration read from the environment.
 type embeddingSettings struct {
+	kind               string // "", providerOllama or providerONNX
 	ollamaURL          string
+	local              embeddings.LocalConfig
 	model              embeddings.Model
 	minSimilarity      float64
 	conflictSimilarity float64
 }
 
+const (
+	providerOllama = "ollama"
+	providerONNX   = "onnx"
+)
+
 // loadEmbeddingSettings reads:
 //
-//	CODEBOARD_OLLAMA_URL                 Ollama base URL; unset disables embeddings
-//	CODEBOARD_EMBEDDING_MODEL            model name (default nomic-embed-text)
+//	CODEBOARD_EMBEDDING_PROVIDER         ollama | onnx (default ollama when CODEBOARD_OLLAMA_URL
+//	                                     is set; otherwise embeddings are disabled)
+//	CODEBOARD_OLLAMA_URL                 Ollama base URL
+//	CODEBOARD_EMBEDDING_MODEL            model name (default nomic-embed-text; bge-small-en-v1.5 for onnx)
 //	CODEBOARD_EMBEDDING_DIMENSIONS       required for models without built-in defaults
 //	CODEBOARD_EMBEDDING_QUERY_PREFIX     overrides the model's query instruction
 //	CODEBOARD_EMBEDDING_DOCUMENT_PREFIX  overrides the model's document instruction
 //	CODEBOARD_VECTOR_MIN_SIMILARITY      vector candidate floor (model default)
 //	CODEBOARD_CONFLICT_SIMILARITY        conflict-candidate threshold (model default; 0 disables)
+//
+// and for the onnx provider (only in binaries built with the onnx tag):
+//
+//	CODEBOARD_ONNX_MODEL_DIR             directory with model.onnx and vocab.txt (required)
+//	CODEBOARD_ONNXRUNTIME_LIB            onnxruntime shared library (default: loader search path)
+//	CODEBOARD_ONNX_THREADS               intra-op threads (default: onnxruntime's choice)
+//	CODEBOARD_ONNX_CONCURRENCY           simultaneous inference calls (default 1)
+//	CODEBOARD_ONNX_POOLING               cls | mean (model default; required for unknown models)
+//	CODEBOARD_ONNX_MAX_TOKENS            input truncation in tokens (model default, else 512)
+//	CODEBOARD_ONNX_LOWERCASE             true for uncased vocabularies (model default, else false)
 func loadEmbeddingSettings() (embeddingSettings, error) {
-	s := embeddingSettings{ollamaURL: os.Getenv("CODEBOARD_OLLAMA_URL")}
-	name := env("CODEBOARD_EMBEDDING_MODEL", "nomic-embed-text")
+	s := embeddingSettings{ollamaURL: os.Getenv("CODEBOARD_OLLAMA_URL"), kind: os.Getenv("CODEBOARD_EMBEDDING_PROVIDER")}
+	switch s.kind {
+	case "":
+		if s.ollamaURL != "" {
+			s.kind = providerOllama
+		}
+	case providerOllama:
+		if s.ollamaURL == "" {
+			return s, errors.New("CODEBOARD_EMBEDDING_PROVIDER=ollama needs CODEBOARD_OLLAMA_URL")
+		}
+	case providerONNX:
+	default:
+		return s, fmt.Errorf("CODEBOARD_EMBEDDING_PROVIDER %q must be %s or %s", s.kind, providerOllama, providerONNX)
+	}
+	defModel := "nomic-embed-text"
+	if s.kind == providerONNX {
+		defModel = "bge-small-en-v1.5"
+	}
+	name := env("CODEBOARD_EMBEDDING_MODEL", defModel)
 	known, ok := embeddings.KnownModel(name)
 	s.model = embeddings.Model{Name: name}
 	if ok {
@@ -74,21 +110,73 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 			*dst = f
 		}
 	}
-	return s, s.model.Validate()
+	if err := s.model.Validate(); err != nil {
+		return s, err
+	}
+	if s.kind == providerONNX {
+		return s, s.loadLocal()
+	}
+	return s, nil
 }
 
-// provider returns the configured embedding provider, or nil when no Ollama
-// URL is set. Calls are traced and, with m, measured.
-func (s embeddingSettings) provider(m *telemetry.Metrics, purpose string) (embeddings.EmbeddingProvider, error) {
-	if s.ollamaURL == "" {
-		return nil, nil
+// loadLocal reads the CODEBOARD_ONNX_* settings over the model's defaults.
+func (s *embeddingSettings) loadLocal() error {
+	c, ok := embeddings.KnownLocal(s.model.Name)
+	if !ok {
+		c = embeddings.LocalConfig{MaxTokens: 512}
 	}
-	p, err := embeddings.NewOllama(s.ollamaURL, s.model, &http.Client{Timeout: 60 * time.Second, Transport: telemetry.Transport(nil)})
+	c.ModelDir, c.LibraryPath = os.Getenv("CODEBOARD_ONNX_MODEL_DIR"), os.Getenv("CODEBOARD_ONNXRUNTIME_LIB")
+	if c.ModelDir == "" {
+		return errors.New("CODEBOARD_EMBEDDING_PROVIDER=onnx needs CODEBOARD_ONNX_MODEL_DIR")
+	}
+	if v := os.Getenv("CODEBOARD_ONNX_POOLING"); v != "" {
+		c.Pooling = embeddings.Pooling(v)
+	}
+	if v := os.Getenv("CODEBOARD_ONNX_LOWERCASE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("CODEBOARD_ONNX_LOWERCASE: %w", err)
+		}
+		c.Lowercase = b
+	}
+	var err error
+	for key, dst := range map[string]*int{
+		"CODEBOARD_ONNX_THREADS":     &c.Threads,
+		"CODEBOARD_ONNX_CONCURRENCY": &c.Concurrency,
+		"CODEBOARD_ONNX_MAX_TOKENS":  &c.MaxTokens,
+	} {
+		if *dst, err = envInt(key, *dst); err != nil {
+			return err
+		}
+	}
+	if c.Pooling == "" {
+		return fmt.Errorf("model %s has no built-in ONNX settings; set CODEBOARD_ONNX_POOLING", s.model.Name)
+	}
+	s.local = c
+	return c.Validate()
+}
+
+// provider returns the configured embedding provider, or nil when embeddings
+// are disabled. Calls are traced (Ollama) and, with m, measured.
+func (s embeddingSettings) provider(m *telemetry.Metrics, purpose string) (embeddings.EmbeddingProvider, error) {
+	var p embeddings.EmbeddingProvider
+	var err error
+	switch s.kind {
+	case "":
+		return nil, nil
+	case providerONNX:
+		p, err = embeddings.NewLocal(s.model, s.local)
+	default:
+		p, err = embeddings.NewOllama(s.ollamaURL, s.model, &http.Client{Timeout: 60 * time.Second, Transport: telemetry.Transport(nil)})
+	}
 	if err != nil {
 		return nil, err
 	}
 	return observe(p, m, purpose), nil
 }
+
+// noProvider explains why embeddings are disabled.
+const noProvider = "no embedding provider: set CODEBOARD_OLLAMA_URL, or CODEBOARD_EMBEDDING_PROVIDER=onnx in an onnx build"
 
 func envDuration(key string, def time.Duration) (time.Duration, error) {
 	v := os.Getenv(key)
@@ -115,9 +203,9 @@ func envInt(key string, def int) (int, error) {
 }
 
 // newSearch builds the search service for serve. Embeddings are optional:
-// without CODEBOARD_OLLAMA_URL every search is full-text only. A configured
-// model must be registered with matching dimensions, or serve refuses to
-// start. Ollama itself may be down; searches then fall back per request.
+// without a provider every search is full-text only. A configured model must
+// be registered with matching dimensions, or serve refuses to start. Ollama
+// itself may be down; searches then fall back per request.
 //
 //	CODEBOARD_QUERY_EMBED_TIMEOUT   query embedding timeout (default 2s)
 //	CODEBOARD_HNSW_ITERATIVE_SCAN   off | relaxed_order | strict_order (default relaxed_order)
@@ -142,13 +230,13 @@ func newSearch(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, m *
 	cfg := search.Config{Provider: p, QueryTimeout: timeout, EFSearch: ef,
 		IterativeScan: os.Getenv("CODEBOARD_HNSW_ITERATIVE_SCAN"), MinVectorSimilarity: s.minSimilarity, Logger: logger}
 	if p == nil {
-		logger.Warn("CODEBOARD_OLLAMA_URL is not set; search is full-text only")
+		logger.Warn(noProvider + "; search is full-text only")
 		return search.New(pool, cfg), nil
 	}
 	if err := embeddings.CheckRegistered(ctx, pool, s.model); err != nil {
 		return nil, err
 	}
-	logger.Info("hybrid search enabled", "model", s.model.Name, "dimensions", s.model.Dimensions)
+	logger.Info("hybrid search enabled", "provider", s.kind, "model", s.model.Name, "dimensions", s.model.Dimensions)
 	return search.New(pool, cfg), nil
 }
 
@@ -179,7 +267,7 @@ func workerCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if p == nil {
-		return errors.New("CODEBOARD_OLLAMA_URL is not set; the worker needs an embedding provider")
+		return errors.New(noProvider + "; the worker needs one")
 	}
 	cfg, err := jobsConfig(logger)
 	if err != nil {

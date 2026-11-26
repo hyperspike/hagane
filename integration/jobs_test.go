@@ -526,3 +526,20 @@ func TestConcurrentWorkersClaimEachJobOnce(t *testing.T) {
 		t.Fatalf("succeeded %d, attempts %d; want 40 and 40", succeeded, attempts)
 	}
 }
+
+// serve runs the model check on the app pool before any request, so it must
+// stay inside a transaction like every other app-pool statement.
+func TestCheckRegisteredOnAppPoolPassesTxGuard(t *testing.T) {
+	ctx := context.Background()
+	tr := newTree(t)
+	tr.db.Guard.Reset()
+	if err := embeddings.CheckRegistered(ctx, tr.db.App, tr.embedder.Model()); err != nil {
+		t.Fatal(err)
+	}
+	if err := embeddings.CheckRegistered(ctx, tr.db.App, embeddings.Model{Name: "unregistered", Dimensions: 8}); err == nil {
+		t.Fatal("unregistered model accepted")
+	}
+	if n := tr.db.Guard.Violations(); n != 0 {
+		t.Fatalf("CheckRegistered ran %d statements outside a transaction on the app pool", n)
+	}
+}

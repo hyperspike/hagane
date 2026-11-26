@@ -36,7 +36,7 @@ migrate: build ## Apply migrations to DATABASE_URL
 run: build ## Serve MCP on 127.0.0.1:8080 as cb_app (applies migrations first; run make dev-roles once)
 	CODEBOARD_APP_DATABASE_URL=$${CODEBOARD_APP_DATABASE_URL:-postgres://cb_app:cb-app-dev@127.0.0.1:55432/codeboard?sslmode=disable} ./bin/codeboard serve --migrate
 
-worker: build ## Run the embedding worker as cb_worker (needs CODEBOARD_OLLAMA_URL)
+worker: build ## Run the embedding worker as cb_worker (needs CODEBOARD_OLLAMA_URL; onnx needs bin/codeboard-onnx)
 	CODEBOARD_WORKER_DATABASE_URL=$${CODEBOARD_WORKER_DATABASE_URL:-postgres://cb_worker:cb-worker-dev@127.0.0.1:55432/codeboard?sslmode=disable} ./bin/codeboard worker
 
 graph-worker: build ## Run code graph maintenance as cb_graph (run make dev-roles once)
@@ -134,3 +134,11 @@ backup-drill: ## pgBackRest restore drill in throwaway containers
 loadtest: ## Build the load-test tool (see docs/operations/load-test-report.md)
 	go build -o bin/loadtest ./loadtest
 
+
+.PHONY: build-onnx test-onnx
+
+build-onnx: ## Build bin/codeboard-onnx with the in-process ONNX embedding provider (cgo; see docs/decisions/local-embeddings.md)
+	CGO_ENABLED=1 go build -tags onnx -o bin/codeboard-onnx ./cmd/codeboard
+
+test-onnx: ## ONNX provider tests (needs CODEBOARD_TEST_ONNX_MODEL_DIR and CODEBOARD_ONNXRUNTIME_LIB)
+	CGO_ENABLED=1 go test -tags onnx -race -count=1 ./internal/embeddings/ ./cmd/codeboard/

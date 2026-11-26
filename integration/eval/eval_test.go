@@ -6,6 +6,14 @@
 //	CODEBOARD_EVAL_MODELS=nomic-embed-text,qwen3-embedding:0.6b \
 //	make eval
 //
+// Models with built-in ONNX settings (bge-small-en-v1.5) run in-process
+// instead, in a binary built with the onnx tag:
+//
+//	CODEBOARD_ONNX_MODEL_DIR=/models/bge-small-en-v1.5 \
+//	CODEBOARD_ONNXRUNTIME_LIB=/usr/lib/libonnxruntime.so.1.31.0 \
+//	CODEBOARD_EVAL_MODELS=bge-small-en-v1.5 \
+//	go test -tags onnx -count=1 -v -timeout 60m ./integration/eval/
+//
 // CODEBOARD_EVAL_CONFLICT sets the conflict threshold the worker uses while
 // embedding (default: the model's built-in default), so the stored
 // candidates can be checked against the offline sweep. Results are written to
@@ -124,8 +132,8 @@ type Report struct {
 
 func TestRetrievalEval(t *testing.T) {
 	url, models := os.Getenv("CODEBOARD_OLLAMA_URL"), os.Getenv("CODEBOARD_EVAL_MODELS")
-	if url == "" || models == "" {
-		t.Skip("set CODEBOARD_OLLAMA_URL and CODEBOARD_EVAL_MODELS to run the retrieval evaluation")
+	if (url == "" && os.Getenv("CODEBOARD_ONNX_MODEL_DIR") == "") || models == "" {
+		t.Skip("set CODEBOARD_EVAL_MODELS and CODEBOARD_OLLAMA_URL (or CODEBOARD_ONNX_MODEL_DIR) to run the retrieval evaluation")
 	}
 	raw, err := os.ReadFile("dataset.json")
 	if err != nil {
@@ -163,6 +171,29 @@ type fixture struct {
 	kinds  map[string]string
 }
 
+// newProvider runs models with built-in ONNX settings in-process and every
+// other model through Ollama.
+func newProvider(t *testing.T, url string, model embeddings.Model) embeddings.EmbeddingProvider {
+	t.Helper()
+	if cfg, ok := embeddings.KnownLocal(model.Name); ok {
+		cfg.ModelDir, cfg.LibraryPath = os.Getenv("CODEBOARD_ONNX_MODEL_DIR"), os.Getenv("CODEBOARD_ONNXRUNTIME_LIB")
+		p, err := embeddings.NewLocal(model, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = p.Close() })
+		return p
+	}
+	if url == "" {
+		t.Fatalf("model %s needs CODEBOARD_OLLAMA_URL", model.Name)
+	}
+	p, err := embeddings.NewOllama(url, model, &http.Client{Timeout: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func evaluate(t *testing.T, url, name string, ds *dataset) Report {
 	ctx := context.Background()
 	defaults, ok := embeddings.KnownModel(name)
@@ -178,10 +209,7 @@ func evaluate(t *testing.T, url, name string, ds *dataset) Report {
 		t.Fatal(err)
 	}
 	f := load(t, ctx, pool, ds)
-	provider, err := embeddings.NewOllama(url, model, &http.Client{Timeout: 5 * time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
+	provider := newProvider(t, url, model)
 
 	rep := Report{Model: name, Dimensions: model.Dimensions, Memories: len(ds.Memories), Modes: map[string]Metrics{}}
 	rep.StoredThreshold = defaults.ConflictSimilarity
@@ -240,7 +268,7 @@ func evaluate(t *testing.T, url, name string, ds *dataset) Report {
 			rep.UnanswerableTop = append(rep.UnanswerableTop, round(*res.Results[0].VectorSimilarity))
 		}
 	}
-	for _, th := range []float64{0, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75} {
+	for _, th := range []float64{0, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85} {
 		cfg := base
 		cfg.MinVectorSimilarity = th
 		s := search.New(pool, cfg)
@@ -323,8 +351,8 @@ func approve(t *testing.T, ctx context.Context, pool *pgxpool.Pool, actor, id uu
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO approvals (org_id, memory_id, revision, event_id, decision, reviewer_id)
-		VALUES ($1, $2, $3, $4, 'approved', $5)`, org, id, rev, ev.ID, actor); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO approvals (org_id, scope_id, memory_id, revision, event_id, decision, reviewer_id)
+		VALUES ($1, $2, $3, $4, $5, 'approved', $6)`, org, scope, id, rev, ev.ID, actor); err != nil {
 		t.Fatal(err)
 	}
 }

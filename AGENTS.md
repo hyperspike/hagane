@@ -10,7 +10,7 @@ Use the Go version in `go.mod` and Docker.
 
 - `make build`: build `bin/codeboard`.
 - `make db-up dev-roles`: start PostgreSQL, migrate, and create development roles; then `make run` serves locally.
-- `make worker`: run embeddings processing; requires `CODEBOARD_OLLAMA_URL`.
+- `make worker`: run embeddings processing; requires `CODEBOARD_OLLAMA_URL` (or `CODEBOARD_EMBEDDING_PROVIDER=onnx` in a `make build-onnx` binary).
 - `make test`: run unit and integration tests with PostgreSQL and the race detector.
 - `make test-unit`: run package tests without database setup.
 - `make lint`: run `go vet` and golangci-lint when installed.

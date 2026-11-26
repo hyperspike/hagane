@@ -15,7 +15,7 @@ This repository holds both the service code and its planning material ([`proposa
 - **Versioned memories** of five types (`fact`, `decision`, `convention`, `lesson`, `context`), with immutable revisions and lifecycle events, optimistic concurrency, supersession and archival.
 - **Hierarchical scopes** (organization → team → project; levels and depth are configurable). Memories are inherited downward only, and each result says where it came from (`origin_scope`, `inherited`).
 - **Hybrid search**: PostgreSQL full-text, typo-tolerant pg_trgm title matching and pgvector similarity, fused with Reciprocal Rank Fusion and filtered to the caller's scope chain before ranking. Without a reachable embedding provider, search falls back to full-text and says so in the response.
-- **Durable embedding jobs**: a transactional outbox in PostgreSQL and a worker with retries, backoff and dead-lettering. Embeddings come from a local [Ollama](https://ollama.com).
+- **Durable embedding jobs**: a transactional outbox in PostgreSQL and a worker with retries, backoff and dead-lettering. Embeddings come from a local [Ollama](https://ollama.com), or in-process from an ONNX model in an `onnx` build.
 - **MCP over Streamable HTTP** with eight tools and four resource views. Serves protocol 2026-07-28 and older clients that use the `initialize` handshake.
 - **Authentication**: personal access tokens (shown once, stored hashed, expiring, revocable), and optional SSO where Codeboard is the OAuth 2.1 authorization server for MCP clients and delegates sign-in to any OpenID Connect provider. There is no unauthenticated mode.
 - **Web portal** at `/portal` for browsing, searching, reviewing, approving and promoting memories ([user guide](docs/portal.md)).
@@ -144,6 +144,18 @@ The worker embeds new revisions and backfills existing memories at startup. Chec
 
 To add another embedding model, use `codeboard embeddings add-model --name <model>` (see [embedding models](docs/decisions/embedding-models.md)).
 
+### Without Ollama: in-process ONNX (optional)
+
+A binary built with the `onnx` tag (`make build-onnx`, cgo) can embed in-process with `bge-small-en-v1.5` (384 dimensions) instead of calling Ollama. It needs the onnxruntime 1.31.0 shared library and the model's `onnx/model.onnx` and `vocab.txt` in one directory. The default binary stays static and pure Go, and refuses `CODEBOARD_EMBEDDING_PROVIDER=onnx`.
+
+```bash
+./bin/codeboard embeddings add-model --name bge-small-en-v1.5
+export CODEBOARD_EMBEDDING_PROVIDER=onnx CODEBOARD_ONNX_MODEL_DIR=/models/bge-small-en-v1.5 \
+  CODEBOARD_ONNXRUNTIME_LIB=/usr/lib/libonnxruntime.so.1.31.0
+```
+
+Set them for both `serve` and the worker. Settings, threads and measurements: [local embeddings](docs/decisions/local-embeddings.md).
+
 ### Configuration reference
 
 | Variable | Default | Used by |
@@ -159,8 +171,11 @@ To add another embedding model, use `codeboard embeddings add-model --name <mode
 | `CODEBOARD_PUBLIC_URL` | none; the exact browser origin, used as the OAuth issuer with SSO | serve |
 | `CODEBOARD_RATE_LIMIT`, `CODEBOARD_RATE_BURST` | `20`/s, `60` per principal | serve |
 | `CODEBOARD_TRUSTED_PROXIES` | none | serve |
+| `CODEBOARD_EMBEDDING_PROVIDER` | `ollama` when `CODEBOARD_OLLAMA_URL` is set, else none (full-text only); `onnx` needs an onnx build | serve, worker |
 | `CODEBOARD_OLLAMA_URL` | unset (full-text only) | serve, worker |
-| `CODEBOARD_EMBEDDING_MODEL` | `nomic-embed-text` | serve, worker |
+| `CODEBOARD_EMBEDDING_MODEL` | `nomic-embed-text` (`bge-small-en-v1.5` with `onnx`) | serve, worker |
+| `CODEBOARD_ONNX_MODEL_DIR`, `CODEBOARD_ONNXRUNTIME_LIB` | none; the model directory and onnxruntime library (`onnx` only) | serve, worker |
+| `CODEBOARD_ONNX_THREADS`, `_CONCURRENCY`, `_POOLING`, `_MAX_TOKENS`, `_LOWERCASE` | onnxruntime default, `1`, then the model's defaults | serve, worker |
 | `CODEBOARD_EMBEDDING_DIMENSIONS` | from the model's defaults | serve, worker |
 | `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
 | `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
@@ -304,7 +319,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules CI and reviewers enforce.
 
 - Personal proof of concept, maintained by one person, with no support commitment. No tagged version yet. Versioning policy: [CONTRIBUTING.md](CONTRIBUTING.md#versioning-policy).
 - Not yet used by more than one real person. The only multi-identity evidence uses synthetic test identities.
-- Embeddings need a reachable Ollama; without one, search is full-text only.
+- Embeddings need a reachable Ollama, or an `onnx` build with a local model; without either, search is full-text only.
 - Git mirrors are operator-only. Users browse history through the service.
 - Measured gaps against the performance targets are listed in the [load-test report](docs/operations/load-test-report.md).
 - No external security review has been done, and none is planned. See [SECURITY.md](SECURITY.md) and the [threat model](docs/security/threat-model.md) for residual risks.

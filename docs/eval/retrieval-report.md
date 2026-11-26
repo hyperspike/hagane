@@ -73,3 +73,15 @@ The defaults are 0.75 for nomic and 0.70 for qwen (bold). **The precision values
 - No judgments of graded relevance; a result counts only if it is labeled relevant.
 - Two models only, both through Ollama. Long memories (truncated at the model context) are not represented.
 - The latency figures mix network and model time on one machine. The search-latency target (p95 < 500 ms warmed, excluding query embedding) is assessed by the index benchmark (`docs/decisions/vector-index-strategy.md`), not here.
+
+## Addendum: bge-small-en-v1.5 in-process (2026-11-26)
+
+Run in-process through the `onnx` provider; raw results in `results-bge-small-en-v1.5.json`, discussion in `docs/decisions/local-embeddings.md`. Hybrid search now has three retrievers (with trigram), so only the vector-only row compares directly with the tables above.
+
+| Mode | recall@5 | MRR |
+| --- | --- | --- |
+| Vector only | 0.952 | 0.550 |
+| Hybrid, no floor | 0.940 | 0.840 |
+| Hybrid, floor 0.60 (default) | 0.964 | 0.894 |
+
+Conflict threshold 0.75: 5 detected, precision 0.80, recall 0.50; the stored candidates matched the offline computation. Query embedding took about 8 ms on a Ryzen 9 5950X.
