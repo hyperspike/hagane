@@ -145,8 +145,11 @@ func (l *linker) target(p, frag string) string {
 		}
 		return p
 	}
-	if _, ok := l.keyFile[p+"::"+frag]; ok {
-		return p + "::" + frag
+	// Markdown sections are "path::slug", HTML anchors "path::#id".
+	for _, k := range []string{p + "::" + frag, p + "::#" + frag} {
+		if _, ok := l.keyFile[k]; ok {
+			return k
+		}
 	}
 	return p
 }

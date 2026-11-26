@@ -1,0 +1,648 @@
+// Package web extracts HTML pages and CSS stylesheets with tree-sitter.
+//
+// Pages give a file node (summarised by its <title>), an anchor node per
+// element id (`site/docs.html::#install`), imports of their scripts and
+// stylesheets, and references from links, images and frames. Stylesheets
+// give selector nodes for class and id selectors (`web/app.css::.btn`),
+// custom property variables (`::--accent`) and keyframes (`::@spin`).
+//
+// A page's class attributes link to the selectors that style them: those
+// in the page's own <style> blocks and in the stylesheets it loads (with
+// their @imports) are extracted; otherwise a selector unique in the corpus
+// is inferred, and two or three are ambiguous. var() and animation names
+// resolve the same way. Paths go through extract.Link, so a page can import
+// a script another extractor produced. See
+// docs/decisions/extraction-coverage.md.
+package web
+
+import (
+	"context"
+	"html"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
+	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
+)
+
+// Extractor is the HTML and CSS extractor.
+type Extractor struct{}
+
+// Name implements extract.Extractor.
+func (Extractor) Name() string { return "web" }
+
+// Extract implements extract.Extractor. Run alone, paths resolve only to
+// HTML and CSS files and bare file nodes; extract.Extract resolves them
+// against every extractor.
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, refs, warnings, err := x.ExtractRefs(ctx, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return extract.Link(opts, files, refs), warnings, nil
+}
+
+const (
+	maxSummary   = 1000
+	maxSignature = 300
+	maxName      = 1024
+	confCertain  = 100
+	confUnique   = 60
+	confAmbig    = 25
+	maxAmbiguous = 3
+)
+
+var (
+	cssIdent  = regexp.MustCompile(`^-?[_a-zA-Z\x{80}-\x{10FFFF}][_a-zA-Z0-9\x{80}-\x{10FFFF}-]*$`)
+	templateX = regexp.MustCompile(`\{\{.*?\}\}|\{%.*?%\}`)
+	// cssURL matches url() in any spelling; the grammar turns unquoted
+	// relative ones (url(../a.png)) into errors.
+	cssURL = regexp.MustCompile(`(?i)\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]*))\s*\)`)
+)
+
+func language(name string) string {
+	lower := strings.ToLower(name)
+	switch {
+	case strings.HasSuffix(lower, ".html"), strings.HasSuffix(lower, ".htm"):
+		return "html"
+	case strings.HasSuffix(lower, ".css") && !strings.HasSuffix(lower, ".min.css"):
+		return "css"
+	}
+	return ""
+}
+
+// ExtractRefs implements extract.Linker.
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
+	fsys := extract.FSOf(opts)
+	var paths []string
+	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return language(name) != "" },
+		func(rel string) error { paths = append(paths, rel); return nil }); err != nil {
+		return nil, nil, nil, err
+	}
+	if len(paths) == 0 {
+		return nil, nil, nil, nil
+	}
+	docs, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(p string) *ts.Language {
+		if language(p) == "html" {
+			return ts.HTML
+		}
+		return ts.CSS
+	}, func(rel string, tree *ts.Tree) *doc {
+		d := newDoc(rel, language(rel), tree)
+		if d.lang == "html" {
+			d.page(tree.Root())
+		} else {
+			d.sheet(tree.Root(), 0)
+		}
+		return d
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var parsed []*doc
+	for i, d := range docs {
+		if ok[i] {
+			parsed = append(parsed, d)
+		}
+	}
+	if err := parseInlineStyles(ctx, parsed); err != nil {
+		return nil, nil, nil, err
+	}
+	c := newCorpus(parsed)
+	c.resolve()
+	files := make([]codegraph.File, 0, len(parsed))
+	var refs []extract.Ref
+	for _, d := range parsed {
+		files = append(files, d.finish())
+		refs = append(refs, d.refs...)
+	}
+	return files, refs, warnings, nil
+}
+
+// parseInlineStyles parses pages' <style> blocks with one CSS parser, after
+// the pages themselves, in path order.
+func parseInlineStyles(ctx context.Context, docs []*doc) error {
+	var p *ts.Parser
+	defer func() {
+		if p != nil {
+			p.Close(ctx)
+		}
+	}()
+	for _, d := range docs {
+		for _, s := range d.styles {
+			if p == nil {
+				var err error
+				if p, err = ts.NewParser(ctx, ts.CSS); err != nil {
+					return err
+				}
+			}
+			tree, err := p.Parse(ctx, s.src)
+			if err != nil {
+				// A trap costs this block; the next gets a fresh parser.
+				p.Close(ctx)
+				p = nil
+				continue
+			}
+			d.sheet(tree.Root(), s.line-1)
+		}
+		d.styles = nil
+	}
+	return nil
+}
+
+// use is a reference to a CSS name: a class from a page, or a variable or
+// keyframes from a declaration.
+type use struct {
+	src, kind, name string // kind: "." (class), "--" (variable), "@" (keyframes)
+	line            int
+}
+
+type style struct {
+	src  []byte
+	line int
+}
+
+// doc is one file being extracted.
+type doc struct {
+	rel, lang string
+	nodes     []codegraph.Node
+	index     map[string]int // key -> nodes index
+	edges     map[[3]string]codegraph.Edge
+	refs      []extract.Ref
+	uses      []use
+	// defs maps "." / "--" / "@" + name to the key defining it here.
+	defs map[string]string
+	// sheets are the stylesheets a page loads, or a stylesheet's @imports.
+	sheets []string
+	styles []style
+}
+
+func newDoc(rel, lang string, tree *ts.Tree) *doc {
+	d := &doc{rel: rel, lang: lang, index: map[string]int{}, edges: map[[3]string]codegraph.Edge{}, defs: map[string]string{}}
+	root := tree.Root()
+	d.node(codegraph.Node{Key: rel, Kind: "file", Name: path.Base(rel), StartLine: 1, EndLine: max(root.EndLine(), 1)})
+	return d
+}
+
+// node adds n, or widens nothing and keeps the first if its key exists.
+func (d *doc) node(n codegraph.Node) bool {
+	if _, dup := d.index[n.Key]; dup {
+		return false
+	}
+	n.Name = clip(n.Name, maxName)
+	n.Signature = clip(n.Signature, maxSignature)
+	n.Summary = clip(n.Summary, maxSummary)
+	d.index[n.Key] = len(d.nodes)
+	d.nodes = append(d.nodes, n)
+	return true
+}
+
+func (d *doc) edge(src, dst, kind, provenance string, confidence, line int) {
+	if src == dst {
+		return
+	}
+	id := [3]string{src, dst, kind}
+	if prev, ok := d.edges[id]; ok && (prev.Confidence > confidence || prev.Confidence == confidence && prev.Line <= line) {
+		return
+	}
+	d.edges[id] = codegraph.Edge{Src: src, Dst: dst, Kind: kind, Provenance: provenance, Confidence: confidence, Line: line}
+}
+
+func (d *doc) contains(key string, line int) {
+	d.edge(d.rel, key, "contains", codegraph.ProvenanceExtracted, confCertain, line)
+}
+
+func (d *doc) ref(src, kind, dest string, line int) (string, bool) {
+	target, frag, ok := extract.LocalLink(d.rel, html.UnescapeString(dest))
+	if ok {
+		d.refs = append(d.refs, extract.Ref{Src: src, Kind: kind, Line: line, Path: target, Fragment: frag})
+	}
+	return target, ok
+}
+
+func (d *doc) finish() codegraph.File {
+	f := codegraph.File{Path: d.rel, Language: d.lang, Nodes: d.nodes}
+	for _, e := range d.edges {
+		f.Edges = append(f.Edges, e)
+	}
+	slices.SortFunc(f.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortFunc(f.Edges, func(a, b codegraph.Edge) int {
+		if x := strings.Compare(a.Src, b.Src); x != 0 {
+			return x
+		}
+		if x := strings.Compare(a.Dst, b.Dst); x != 0 {
+			return x
+		}
+		return strings.Compare(a.Kind, b.Kind)
+	})
+	return f
+}
+
+// Elements whose attribute is a reference, by tag and attribute.
+var refAttrs = map[string][]string{
+	"a": {"href"}, "area": {"href"}, "img": {"src"}, "iframe": {"src"}, "frame": {"src"}, "embed": {"src"},
+	"source": {"src"}, "track": {"src"}, "video": {"src", "poster"}, "audio": {"src"}, "object": {"data"},
+	"form": {"action"}, "input": {"src"},
+}
+
+// page walks an HTML document.
+func (d *doc) page(root ts.Node) {
+	var walk func(n ts.Node, owner string)
+	walk = func(n ts.Node, owner string) {
+		switch n.Kind() {
+		case "element", "script_element", "style_element":
+			tag := n.FirstChild()
+			if tag.Kind() == "start_tag" || tag.Kind() == "self_closing_tag" {
+				owner = d.tag(tag, n, owner)
+			}
+			if n.Kind() == "style_element" {
+				for _, c := range n.NamedChildren() {
+					if c.Kind() == "raw_text" {
+						d.styles = append(d.styles, style{src: []byte(c.Text()), line: c.StartLine()})
+					}
+				}
+				return
+			}
+			if n.Kind() == "script_element" {
+				return // inline scripts are not parsed yet
+			}
+			if d.nodes[0].Summary == "" && tagName(tag) == "title" {
+				d.nodes[0].Summary = clip(flatten(templateX.ReplaceAllString(innerText(n, tag), " ")), maxSummary)
+			}
+		}
+		for _, c := range n.NamedChildren() {
+			walk(c, owner)
+		}
+	}
+	walk(root, d.rel)
+}
+
+// tag records a start tag's id, class and references, and returns the key
+// that references inside the element come from: its anchor, if it has an
+// id.
+func (d *doc) tag(tag, el ts.Node, owner string) string {
+	name := tagName(tag)
+	line := tag.StartLine()
+	attrs := map[string]string{}
+	for _, a := range tag.NamedChildren() {
+		if a.Kind() != "attribute" {
+			continue
+		}
+		var k, v string
+		for _, c := range a.NamedChildren() {
+			switch c.Kind() {
+			case "attribute_name":
+				k = strings.ToLower(c.Text())
+			case "attribute_value":
+				v = c.Text()
+			case "quoted_attribute_value":
+				for _, q := range c.NamedChildren() {
+					if q.Kind() == "attribute_value" {
+						v = q.Text()
+					}
+				}
+			}
+		}
+		if _, seen := attrs[k]; k != "" && !seen {
+			attrs[k] = v
+		}
+	}
+	if id := strings.TrimSpace(html.UnescapeString(attrs["id"])); id != "" && !strings.ContainsAny(id, " \t\n{}%$<>") {
+		key := d.rel + "::#" + id
+		if d.node(codegraph.Node{Key: key, Kind: "anchor", Name: "#" + id, QualifiedName: d.rel + "#" + id,
+			Signature: "<" + name + " id=\"" + id + "\">", StartLine: line, EndLine: max(el.EndLine(), line)}) {
+			d.contains(key, line)
+		}
+		owner = key
+	}
+	for _, cls := range strings.Fields(templateX.ReplaceAllString(html.UnescapeString(attrs["class"]), " ")) {
+		if cssIdent.MatchString(cls) {
+			d.uses = append(d.uses, use{src: owner, kind: ".", name: cls, line: line})
+		}
+	}
+	switch name {
+	case "script":
+		if v, ok := attrs["src"]; ok {
+			d.ref(d.rel, "imports", v, line)
+		}
+	case "link":
+		rel := strings.Fields(strings.ToLower(attrs["rel"]))
+		if v, ok := attrs["href"]; ok {
+			if slices.Contains(rel, "stylesheet") {
+				if target, ok := d.ref(d.rel, "imports", v, line); ok {
+					d.sheets = append(d.sheets, target)
+				}
+			} else {
+				d.ref(d.rel, "references", v, line)
+			}
+		}
+	}
+	for _, a := range refAttrs[name] {
+		if v, ok := attrs[a]; ok {
+			d.ref(owner, "references", v, line)
+		}
+	}
+	return owner
+}
+
+func tagName(tag ts.Node) string {
+	for _, c := range tag.NamedChildren() {
+		if c.Kind() == "tag_name" {
+			return strings.ToLower(c.Text())
+		}
+	}
+	return ""
+}
+
+// innerText is an element's source between its tags, unescaped.
+func innerText(el, start ts.Node) string {
+	end := el.EndByte()
+	if kids := el.NamedChildren(); len(kids) > 0 && kids[len(kids)-1].Kind() == "end_tag" {
+		end = kids[len(kids)-1].StartByte()
+	}
+	from, text := start.EndByte()-el.StartByte(), el.Text()
+	if from < 0 || end-el.StartByte() > len(text) || from > end-el.StartByte() {
+		return ""
+	}
+	return html.UnescapeString(text[from : end-el.StartByte()])
+}
+
+// sheet walks a stylesheet, whole or a page's <style> block, whose lines
+// start after off.
+func (d *doc) sheet(root ts.Node, off int) {
+	var prevComment ts.Node
+	var walk func(n ts.Node, src string)
+	walk = func(n ts.Node, src string) {
+		for _, c := range n.NamedChildren() {
+			switch c.Kind() {
+			case "comment":
+				prevComment = c
+				continue
+			case "import_statement":
+				if v := importTarget(c); v != "" {
+					if target, ok := d.ref(d.rel, "imports", v, c.StartLine()+off); ok {
+						d.sheets = append(d.sheets, target)
+					}
+				}
+			case "rule_set":
+				walk(c, d.rule(c, off, prevComment, src))
+			case "declaration":
+				d.declaration(c, off, src)
+			case "keyframes_statement":
+				for _, k := range c.NamedChildren() {
+					if k.Kind() == "keyframes_name" {
+						key := d.rel + "::@" + k.Text()
+						if d.node(codegraph.Node{Key: key, Kind: "keyframes", Name: k.Text(), Signature: "@keyframes " + k.Text(),
+							StartLine: c.StartLine() + off, EndLine: c.EndLine() + off}) {
+							d.contains(key, c.StartLine()+off)
+							d.defs["@"+k.Text()] = key
+						}
+					}
+				}
+			default:
+				walk(c, src)
+			}
+			prevComment = ts.Node{}
+		}
+	}
+	walk(root, d.rel)
+}
+
+// rule records a rule set's class and id selectors and returns the key its
+// declarations' uses come from: its first selector, else src.
+func (d *doc) rule(r ts.Node, off int, comment ts.Node, src string) string {
+	sels := r.ChildByField("selectors")
+	if sels.IsNull() {
+		for _, c := range r.NamedChildren() {
+			if c.Kind() == "selectors" {
+				sels = c
+			}
+		}
+	}
+	summary := ""
+	if !comment.IsNull() && comment.EndLine() >= r.StartLine()-1 {
+		summary = flatten(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(comment.Text()), "/*"), "*/"))
+	}
+	first := ""
+	var visit func(n ts.Node)
+	visit = func(n ts.Node) {
+		var name string
+		switch n.Kind() {
+		case "class_selector":
+			for _, c := range n.NamedChildren() {
+				if c.Kind() == "class_name" {
+					name = "." + c.Text()
+				}
+			}
+		case "id_selector":
+			for _, c := range n.NamedChildren() {
+				if c.Kind() == "id_name" {
+					name = "#" + c.Text()
+				}
+			}
+		}
+		if name != "" {
+			key := d.rel + "::" + name
+			if d.node(codegraph.Node{Key: key, Kind: "selector", Name: name, Signature: flatten(sels.Text()),
+				Summary: summary, StartLine: r.StartLine() + off, EndLine: r.EndLine() + off}) {
+				d.contains(key, r.StartLine()+off)
+			}
+			if name[0] == '.' {
+				d.defs[name] = key
+			}
+			if first == "" {
+				first = key
+			}
+		}
+		for _, c := range n.NamedChildren() {
+			visit(c)
+		}
+	}
+	visit(sels)
+	if first == "" {
+		return src
+	}
+	return first
+}
+
+// declaration records a custom property definition and the var(),
+// animation and url() references in a declaration's value.
+func (d *doc) declaration(n ts.Node, off int, src string) {
+	prop := ""
+	for _, c := range n.NamedChildren() {
+		if c.Kind() == "property_name" {
+			prop = c.Text()
+		}
+	}
+	line := n.StartLine() + off
+	if strings.HasPrefix(prop, "--") {
+		key := d.rel + "::" + prop
+		if d.node(codegraph.Node{Key: key, Kind: "variable", Name: prop, Signature: flatten(strings.TrimSuffix(n.Text(), ";")),
+			StartLine: line, EndLine: n.EndLine() + off}) {
+			d.contains(key, line)
+			d.defs[prop] = key
+		}
+	}
+	animation := prop == "animation" || prop == "animation-name"
+	var visit func(v ts.Node, top bool)
+	visit = func(v ts.Node, top bool) {
+		switch v.Kind() {
+		case "call_expression":
+			fn, arg := "", ""
+			for _, c := range v.NamedChildren() {
+				switch c.Kind() {
+				case "function_name":
+					fn = strings.ToLower(c.Text())
+				case "arguments":
+					arg = argument(c)
+				}
+			}
+			switch fn {
+			case "var":
+				if strings.HasPrefix(arg, "--") {
+					d.uses = append(d.uses, use{src: src, kind: "--", name: arg, line: v.StartLine() + off})
+				}
+			}
+		case "plain_value":
+			if animation && top && cssIdent.MatchString(v.Text()) {
+				d.uses = append(d.uses, use{src: src, kind: "@", name: v.Text(), line: v.StartLine() + off})
+			}
+		}
+		for _, c := range v.NamedChildren() {
+			visit(c, false)
+		}
+	}
+	for _, c := range n.NamedChildren() {
+		if c.Kind() != "property_name" {
+			visit(c, true)
+		}
+	}
+	text := n.Text()
+	for _, m := range cssURL.FindAllStringSubmatchIndex(text, -1) {
+		for g := 2; g < len(m); g += 2 {
+			if m[g] >= 0 && m[g+1] > m[g] {
+				d.ref(src, "references", text[m[g]:m[g+1]], line+strings.Count(text[:m[0]], "\n"))
+			}
+		}
+	}
+}
+
+// importTarget is an @import's location: a string or url().
+func importTarget(n ts.Node) string {
+	for _, c := range n.NamedChildren() {
+		switch c.Kind() {
+		case "string_value":
+			return stringValue(c)
+		case "call_expression":
+			for _, a := range c.NamedChildren() {
+				if a.Kind() == "arguments" {
+					return argument(a)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// argument is a call's first argument as written: url(../a/b.png) parses
+// as several values, so the text is taken up to the first comma.
+func argument(args ts.Node) string {
+	t := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(args.Text()), "("), ")")
+	if i := strings.IndexByte(t, ','); i >= 0 {
+		t = t[:i]
+	}
+	return strings.Trim(strings.TrimSpace(t), `"'`)
+}
+
+func stringValue(n ts.Node) string {
+	if n.Kind() == "string_value" {
+		return strings.Trim(n.Text(), `"'`)
+	}
+	return strings.TrimSpace(n.Text())
+}
+
+// corpus resolves CSS names across every parsed file.
+type corpus struct {
+	docs   []*doc
+	byPath map[string]*doc
+	global map[string][]string // "." / "--" / "@" + name -> defining keys
+}
+
+func newCorpus(docs []*doc) *corpus {
+	c := &corpus{docs: docs, byPath: map[string]*doc{}, global: map[string][]string{}}
+	for _, d := range docs {
+		c.byPath[d.rel] = d
+		for name, key := range d.defs {
+			c.global[name] = append(c.global[name], key)
+		}
+	}
+	for _, keys := range c.global {
+		slices.Sort(keys)
+	}
+	return c
+}
+
+// visible is d with the stylesheets it loads, transitively.
+func (c *corpus) visible(d *doc) []*doc {
+	seen := map[string]bool{d.rel: true}
+	out := []*doc{d}
+	for i := 0; i < len(out); i++ {
+		for _, s := range out[i].sheets {
+			if t := c.byPath[s]; t != nil && t.lang == "css" && !seen[s] {
+				seen[s] = true
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
+func (c *corpus) resolve() {
+	for _, d := range c.docs {
+		if len(d.uses) == 0 {
+			continue
+		}
+		vis := c.visible(d)
+		for _, u := range d.uses {
+			name := u.kind + u.name
+			if u.kind == "--" {
+				name = u.name
+			}
+			var local []string
+			for _, v := range vis {
+				if k, ok := v.defs[name]; ok {
+					local = append(local, k)
+				}
+			}
+			if len(local) > 0 {
+				for _, k := range local {
+					d.edge(u.src, k, "references", codegraph.ProvenanceExtracted, confCertain, u.line)
+				}
+				continue
+			}
+			switch g := c.global[name]; {
+			case len(g) == 1:
+				d.edge(u.src, g[0], "references", codegraph.ProvenanceInferred, confUnique, u.line)
+			case len(g) > 1 && len(g) <= maxAmbiguous:
+				for _, k := range g {
+					d.edge(u.src, k, "references", codegraph.ProvenanceAmbiguous, confAmbig, u.line)
+				}
+			}
+		}
+	}
+}
+
+func flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && n < len(s) && (s[n]&0xC0) == 0x80 {
+		n--
+	}
+	return s[:n]
+}

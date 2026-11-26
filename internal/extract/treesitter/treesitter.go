@@ -45,6 +45,8 @@ var (
 	TypeScript = &Language{name: "typescript"}
 	TSX        = &Language{name: "tsx"}
 	Rust       = &Language{name: "rust"}
+	HTML       = &Language{name: "html"}
+	CSS        = &Language{name: "css"}
 )
 
 // Name is the grammar's name.

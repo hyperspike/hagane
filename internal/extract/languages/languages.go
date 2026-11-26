@@ -8,9 +8,10 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract/python"
 	"vouchersecurity.com/codeboard/internal/extract/rust"
 	"vouchersecurity.com/codeboard/internal/extract/typescript"
+	"vouchersecurity.com/codeboard/internal/extract/web"
 )
 
 // All is every language extractor, in a fixed order.
 func All() []extract.Extractor {
-	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, markdown.Extractor{}}
+	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, markdown.Extractor{}, web.Extractor{}}
 }

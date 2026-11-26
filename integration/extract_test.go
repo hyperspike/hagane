@@ -26,7 +26,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	for _, file := range res.Files {
 		langs[file.Language] = true
 	}
-	for _, l := range []string{"go", "typescript", "python", "markdown"} {
+	for _, l := range []string{"go", "typescript", "python", "markdown", "html", "css"} {
 		if !langs[l] {
 			t.Errorf("no %s files extracted from this repository", l)
 		}

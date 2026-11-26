@@ -4,7 +4,7 @@ Status: accepted, 2026-11-26. Code: `internal/extract`,
 `internal/extract/{golang,python,typescript,rust}`, shared resolution in
 `internal/extract/resolve`, parsing in `internal/extract/treesitter`.
 CLI: `codeboard graph extract [--json] [DIR]`. Extractor version
-`codeboard/3`. Markdown and cross-language linking:
+`codeboard/4`. Markdown, HTML, CSS and cross-language linking:
 `docs/decisions/extraction-coverage.md`.
 
 Clients extract the code graph locally and send it to the server

@@ -14,7 +14,6 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -228,42 +227,11 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 	})
 }
 
-// link records a local link destination, relative to the document (or to
-// the repository root when it starts with "/").
+// link records a local link destination (see extract.LocalLink).
 func (d *doc) link(owner, dest string, line int) {
-	dest = strings.TrimSpace(dest)
-	if dest == "" || strings.HasPrefix(dest, "//") {
-		return
+	if target, frag, ok := extract.LocalLink(d.rel, dest); ok {
+		d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: line, Path: target, Fragment: frag})
 	}
-	if u, err := url.Parse(dest); err != nil || u.Scheme != "" || u.Host != "" {
-		return
-	}
-	frag := ""
-	if i := strings.IndexByte(dest, '#'); i >= 0 {
-		dest, frag = dest[:i], dest[i+1:]
-	}
-	if i := strings.IndexByte(dest, '?'); i >= 0 {
-		dest = dest[:i]
-	}
-	if p, err := url.PathUnescape(dest); err == nil {
-		dest = p
-	}
-	if f, err := url.PathUnescape(frag); err == nil {
-		frag = f
-	}
-	var target string
-	switch {
-	case dest == "":
-		target = d.rel
-	case strings.HasPrefix(dest, "/"):
-		target = path.Clean(strings.TrimPrefix(dest, "/"))
-	default:
-		target = path.Join(path.Dir(d.rel), dest)
-	}
-	if target == "." || target == ".." || strings.HasPrefix(target, "../") {
-		return
-	}
-	d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: line, Path: target, Fragment: frag})
 }
 
 // lineOf is n's line: its own position, else its first text, else its

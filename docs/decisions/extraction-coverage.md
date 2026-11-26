@@ -1,8 +1,8 @@
 # Decision: extracting C, C++, shell, Perl, web, schema and document files
 
-Status: proposed, 2026-11-26. Step 1 (cross-language linking and Markdown)
-is implemented: `internal/extract/link.go`, `internal/extract/markdown`.
-The rest is not yet. It extends
+Status: proposed, 2026-11-26. Steps 1 and 2 are implemented: cross-language
+linking and Markdown (`internal/extract/link.go`, `internal/extract/markdown`),
+then HTML and CSS (`internal/extract/web`). The rest is not yet. It extends
 `docs/decisions/code-extraction.md` (the extractor model) and
 `docs/decisions/tree-sitter-runtime.md` (how grammars run).
 
@@ -204,44 +204,92 @@ Existing kinds, plus one new one (`defines`), with these meanings:
 
 ### CSS
 
+Implemented with HTML in one extractor, `web` (`internal/extract/web`),
+because a page's classes resolve against the stylesheets it loads.
+
 - **Nodes:**
-  - `selector` nodes for class and id selectors (`web/app.css::.btn`). Every
-    rule for the same selector in a file merges into one node.
+  - `selector` nodes for class and id selectors (`web/app.css::.btn`).
+    Every class in a compound or combined selector counts
+    (`.btn:hover, .btn.active` gives `.btn` and `.active`); pseudo-classes
+    (`:root`, `:hover`) do not. Rules for the same selector in a file merge
+    into one node, which keeps the first rule's lines, selector text
+    (signature) and preceding comment (summary).
   - `variable` nodes for custom properties (`web/app.css::--accent`), and
-    `keyframes` for `@keyframes` names.
+    `keyframes` for `@keyframes` names (`web/app.css::@spin`).
   - Element and attribute selectors are not nodes. There would be too many,
     with too little identity.
 - **Edges:**
   - `@import` is `imports`.
-  - `var(--x)` is a `references` edge to the variable: `extracted` when
-    defined in this file or an imported one, else unique in the corpus
-    (`inferred` 60).
-- SCSS and Less are out of scope. They have their own grammars, and could
-  follow later in the same shape.
+  - `var(--x)` and `animation` / `animation-name` values are `references`
+    from the rule's first selector (or the file) to the variable or
+    keyframes: `extracted` when defined in this file or one it imports,
+    transitively, else by name across the corpus (`inferred` 60, two or
+    three `ambiguous` 25).
+  - `url()` in any declaration (backgrounds, fonts) is a `references` path.
+    It is matched with a regular expression over the declaration, because
+    the grammar turns unquoted relative URLs (`url(../a.png)`) into errors.
+- `.min.css` is skipped. SCSS and Less are out of scope; they have their own
+  grammars, and could follow later in the same shape.
 
 ### HTML
 
 - **Nodes:**
-  - The file node, with the document's `<title>` as its summary.
+  - The file node, with the document's `<title>` as its summary (entities
+    decoded, template actions removed).
   - `anchor` nodes for elements with an `id`
-    (`site/docs.html::#install`), so `docs.html#install` links resolve.
+    (`site/docs.html::#install`, spanning the element), so
+    `docs.html#install` links resolve. The linker tries `path::#fragment`
+    after `path::fragment`.
 - **Edges:**
-  - `<script src>` and `<link rel="stylesheet">` are `imports`.
-  - `<a href>`, `<img src>`, `<iframe src>` and `<form action>` are
-    `references`, when local.
-  - `class="a b"` gives `references` edges to the `.a` and `.b` selector
-    nodes, preferring stylesheets the page imports (`extracted`), then by
-    unique name (`inferred` 60, `ambiguous` 25).
-- **Inline `<script>` and `<style>` bodies** are parsed with the
-  JavaScript and CSS front ends. Their declarations belong to the HTML file
-  (`site/index.html::init`), with lines offset to the page.
+  - `<script src>` and `<link rel="stylesheet">` are `imports` from the
+    file. Other `<link>`s (icons, manifests, preloads) are `references`.
+  - `href`, `src`, `poster`, `data` and `action` on `a`, `area`, `img`,
+    `iframe`, `frame`, `embed`, `source`, `track`, `video`, `audio`,
+    `object`, `form` and `input` are `references`, when local. They come
+    from the innermost enclosing element with an id, else the file, so a
+    link inside `<section id="install">` belongs to that section.
+  - `class="a b"` gives `references` edges to the `.a` and `.b` selectors,
+    from the same source. Selectors in the page's own `<style>` blocks and
+    in the stylesheets it loads (with their imports) are `extracted`; else
+    by name across the corpus (`inferred` 60, two or three `ambiguous` 25).
+  - Destinations are resolved by `extract.LocalLink`, shared with Markdown.
+    External URLs, `data:` URLs and template expressions (`{{...}}`,
+    `{%...%}`, `${...}`) are not edges.
+- **Inline `<style>` blocks** are parsed with the CSS front end after the
+  pages, and their selectors and variables belong to the page
+  (`site/index.html::.hero`), with lines offset to the page.
+- **Inline `<script>` bodies are not parsed yet.** Their declarations would
+  need the TypeScript front end to accept a fragment with a line offset.
 - **Template languages are not parsed.**
   - Go `html/template` files (this repository's portal) and Jinja-style
     files still parse as HTML, because their actions are text to the HTML
-    grammar.
+    grammar. Classes inside actions (`{{if .On}}active{{end}}`) still
+    count, since they are applied when the condition holds.
+  - Templates usually load stylesheets by their served URL
+    (`/static/portal.css`), not their repository path, so their classes
+    resolve by name (`inferred`), as the portal's do.
   - `{{define}}` / `{{template}}` links between templates are a possible
     later addition.
   - `.vue` and `.svelte` are out of scope.
+- **Not linked yet:** HTML ids to CSS id selectors (`#main` in both).
+
+**Measured** (32-thread x86-64, 8 parse workers):
+
+| Corpus | Files | HTML/CSS bytes | Time | Peak RSS | Nodes | Edges |
+| --- | --- | --- | --- | --- | --- | --- |
+| This repository | 335 | under 1 MB | 0.36 s | not measured | 4,282 | 16,015 |
+| `/usr/share/gtk-doc` | 2,699 | 74 MB | 6.4 s | 1.2 GB | 21,706 | 114,491 |
+
+Both runs use every extractor (`codeboard graph extract`). The web
+extractor alone takes 5.7 s of gtk-doc's 6.4 s.
+
+- On this repository: 56 selectors, 18 anchors, 73 extracted and 99
+  inferred references from pages and stylesheets.
+- On gtk-doc, 82% of CPU time is in the WebAssembly parser. The HTML
+  grammar runs at about 1.6 MB/s per core, half Python's 3.5 MB/s. Per-file
+  parse caching (`code-extraction.md`, Next) is the remedy for large
+  documentation trees.
+- The two grammars add 309 KB of WebAssembly to the binary.
 
 ### Markdown
 
@@ -422,9 +470,9 @@ gets a file node, so links into it resolve, and nothing else.
 
 ### Versioning and limits
 
-- **`extract.Version` becomes `codeboard/3`** when the first of these ships,
-  since unchanged trees gain files and edges. Each later type bumps it
-  again.
+- **`extract.Version` bumps with each type:** `codeboard/3` with Markdown,
+  `codeboard/4` with HTML and CSS, since unchanged trees gain files and
+  edges.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by

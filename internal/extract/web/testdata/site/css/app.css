@@ -1,0 +1,10 @@
+@import "base.css";
+
+/* Primary action button. */
+.btn {
+  color: var(--accent);
+  background: url(../img/bg.png);
+  animation: spin 1s linear;
+}
+
+.btn:hover, .btn.active { color: var(--unknown); }

@@ -3,7 +3,8 @@
 Status: accepted, 2026-11-26. Code: `internal/extract/treesitter`.
 Rebuild: `make grammars`.
 
-Python, TypeScript/JavaScript and Rust are parsed with tree-sitter grammars.
+Python, TypeScript/JavaScript, Rust, HTML and CSS are parsed with tree-sitter
+grammars.
 The grammars are compiled to WebAssembly and run by
 [wazero](https://github.com/tetratelabs/wazero), a pure-Go runtime. The
 client stays a static `CGO_ENABLED=0` binary that cross-compiles with plain
@@ -91,7 +92,9 @@ identical output (1,531,394 named nodes).
     - runtime: `go-tree-sitter` v0.25.0;
     - `tree-sitter-python` v0.25.0;
     - `tree-sitter-typescript` v0.23.2;
-    - `tree-sitter-rust` v0.24.2.
+    - `tree-sitter-rust` v0.24.2;
+    - `tree-sitter-html` v0.23.2 (92 KB as WebAssembly);
+    - `tree-sitter-css` v0.25.0 (217 KB).
   - It compiles them with clang's wasm32 target and writes
     `wasm/LICENSES.txt` (all MIT).
   - The `.wasm` files are committed, like sqlc output. Rebuilding with the

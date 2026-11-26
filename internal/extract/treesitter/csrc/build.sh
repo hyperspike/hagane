@@ -15,6 +15,8 @@ RUNTIME=github.com/tree-sitter/go-tree-sitter@v0.25.0
 PYTHON=github.com/tree-sitter/tree-sitter-python@v0.25.0
 TYPESCRIPT=github.com/tree-sitter/tree-sitter-typescript@v0.23.2
 RUST=github.com/tree-sitter/tree-sitter-rust@v0.24.2
+HTML=github.com/tree-sitter/tree-sitter-html@v0.23.2
+CSS=github.com/tree-sitter/tree-sitter-css@v0.25.0
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/../wasm
@@ -26,6 +28,8 @@ rt=$(dir $RUNTIME)
 py=$(dir $PYTHON)
 ts=$(dir $TYPESCRIPT)
 rs=$(dir $RUST)
+html=$(dir $HTML)
+css=$(dir $CSS)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -49,12 +53,15 @@ build python tree_sitter_python "$work/python/src"
 build typescript tree_sitter_typescript "$ts/typescript/src"
 build tsx tree_sitter_tsx "$ts/tsx/src"
 build rust tree_sitter_rust "$rs/src"
+build html tree_sitter_html "$html/src"
+build css tree_sitter_css "$css/src"
 
 {
 	echo "Third-party code compiled into these modules."
 	echo
 	for m in "tree-sitter runtime ($RUNTIME)|$rt/LICENSE" "tree-sitter-python ($PYTHON, patched: csrc/python-lazy-imports.patch)|$py/LICENSE" \
-		"tree-sitter-typescript ($TYPESCRIPT)|$ts/LICENSE" "tree-sitter-rust ($RUST)|$rs/LICENSE"; do
+		"tree-sitter-typescript ($TYPESCRIPT)|$ts/LICENSE" "tree-sitter-rust ($RUST)|$rs/LICENSE" \
+		"tree-sitter-html ($HTML)|$html/LICENSE" "tree-sitter-css ($CSS)|$css/LICENSE"; do
 		echo "== ${m%%|*}"
 		echo
 		cat "${m#*|}"
