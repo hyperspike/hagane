@@ -1,0 +1,272 @@
+package extract
+
+import (
+	"context"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+)
+
+// Ref is a reference an extractor cannot resolve on its own, because its
+// target may be another extractor's node: a document linking to code, or a
+// page loading a stylesheet. Extract resolves refs once every extractor has
+// run. See docs/decisions/extraction-coverage.md.
+type Ref struct {
+	// Src is the key of the referring node.
+	Src string
+	// Kind is the edge kind, e.g. "references" or "imports".
+	Kind string
+	// Line is where the reference is, in Src's file.
+	Line int
+	// Path is a clean repository-relative target, a file or directory.
+	// Fragment, optional, is a GitHub line anchor ("L40", "L40-L52") or a
+	// key suffix: Path "docs/a.md" with Fragment "usage" names the node
+	// "docs/a.md::usage".
+	Path, Fragment string
+	// Span, instead of Path, is code text that may name a symbol
+	// ("extract.Extractor", "net::Conn") or a repository path.
+	Span string
+}
+
+// Linker is an Extractor whose output includes refs for Extract to resolve.
+type Linker interface {
+	Extractor
+	ExtractRefs(ctx context.Context, opts Options) ([]codegraph.File, []Ref, []string, error)
+}
+
+// Confidence of resolved refs, matching the code extractors' tiers.
+const (
+	linkCertain   = 100
+	linkUnique    = 60
+	linkAmbiguous = 25
+	// maxSpanCandidates is the most symbols a code span may match and still
+	// give (ambiguous) edges.
+	maxSpanCandidates = 3
+)
+
+var (
+	lineFragment = regexp.MustCompile(`^L([0-9]+)(?:-L?[0-9]+)?$`)
+	identPath    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)+$`)
+)
+
+// Link resolves refs against files and returns files with the resolved
+// edges added, each under the file of its source. A ref to a corpus file
+// that no extractor handled adds a bare file node for it, so the edge is
+// kept. Unresolvable refs are dropped. Output is sorted.
+func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
+	if len(refs) == 0 {
+		return files
+	}
+	l := &linker{opts: opts, fsys: FSOf(opts), files: files, keyFile: map[string]int{},
+		spans: map[string][]lineSpan{}, edges: map[[3]string]int{}}
+	for i, f := range files {
+		for _, n := range f.Nodes {
+			l.keyFile[n.Key] = i
+			if n.Kind != "file" && n.StartLine > 0 {
+				l.spans[f.Path] = append(l.spans[f.Path], lineSpan{n.Key, n.StartLine, n.EndLine})
+			}
+		}
+		for j, e := range f.Edges {
+			l.edges[[3]string{e.Src, e.Dst, e.Kind}] = -1 - j // already present
+		}
+	}
+	for _, r := range refs {
+		l.resolve(r)
+	}
+	out := l.files
+	for _, i := range l.touched {
+		e := out[i].Edges
+		slices.SortFunc(e, func(a, b codegraph.Edge) int {
+			if x := strings.Compare(a.Src, b.Src); x != 0 {
+				return x
+			}
+			if x := strings.Compare(a.Dst, b.Dst); x != 0 {
+				return x
+			}
+			return strings.Compare(a.Kind, b.Kind)
+		})
+	}
+	slices.SortFunc(out, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	return out
+}
+
+type lineSpan struct {
+	key        string
+	start, end int
+}
+
+type linker struct {
+	opts    Options
+	fsys    fs.FS
+	files   []codegraph.File
+	keyFile map[string]int // key -> index in files
+	spans   map[string][]lineSpan
+	// edges maps (src, dst, kind) to its index in its file's Edges; existing
+	// edges are negative and never replaced.
+	edges   map[[3]string]int
+	touched []int
+	bare    map[string]bool // bare file nodes tried, and whether added
+	// suffixes maps dotted qualified-name suffixes of two or more segments
+	// to the keys that end with them; built on the first span.
+	suffixes map[string][]string
+}
+
+func (l *linker) resolve(r Ref) {
+	if _, ok := l.keyFile[r.Src]; !ok {
+		return
+	}
+	if r.Span != "" {
+		l.span(r)
+		return
+	}
+	dst := l.target(r.Path, r.Fragment)
+	if dst != "" {
+		l.edge(r, dst, codegraph.ProvenanceExtracted, linkCertain)
+	}
+}
+
+// target finds the node a path and fragment name.
+func (l *linker) target(p, frag string) string {
+	if _, ok := l.keyFile[p]; !ok && !l.bareFile(p) {
+		return ""
+	}
+	if frag == "" {
+		return p
+	}
+	if m := lineFragment.FindStringSubmatch(frag); m != nil {
+		line, _ := strconv.Atoi(m[1])
+		if k := l.innermost(p, line); k != "" {
+			return k
+		}
+		return p
+	}
+	if _, ok := l.keyFile[p+"::"+frag]; ok {
+		return p + "::" + frag
+	}
+	return p
+}
+
+// innermost is the narrowest non-file node of file p that spans line.
+func (l *linker) innermost(p string, line int) string {
+	best, span := "", 0
+	for _, n := range l.spans[p] {
+		if n.start > line || max(n.end, n.start) < line {
+			continue
+		}
+		s := n.end - n.start
+		if best == "" || s < span || s == span && n.key < best {
+			best, span = n.key, s
+		}
+	}
+	return best
+}
+
+// bareFile adds a file node for a corpus file no extractor produced.
+func (l *linker) bareFile(p string) bool {
+	if l.bare == nil {
+		l.bare = map[string]bool{}
+	}
+	if ok, tried := l.bare[p]; tried {
+		return ok
+	}
+	l.bare[p] = false
+	if p == "." || p == "" || strings.HasPrefix(p, "../") || path.IsAbs(p) {
+		return false
+	}
+	for d := path.Dir(p); d != "."; d = path.Dir(d) {
+		if SkipDir(d) {
+			return false
+		}
+	}
+	if l.opts.Include != nil && !l.opts.Include(p) {
+		return false
+	}
+	st, err := fs.Stat(l.fsys, p)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	l.files = append(l.files, codegraph.File{Path: p, Nodes: []codegraph.Node{{Key: p, Kind: "file", Name: path.Base(p)}}})
+	l.keyFile[p] = len(l.files) - 1
+	l.bare[p] = true
+	return true
+}
+
+// span resolves a code span: a repository path, else a symbol whose
+// qualified name ends with the span's segments.
+func (l *linker) span(r Ref) {
+	s := strings.TrimSuffix(strings.TrimSpace(r.Span), "()")
+	if p := path.Clean(strings.TrimPrefix(s, "./")); strings.Contains(s, "/") && !strings.HasPrefix(p, "../") && !path.IsAbs(p) {
+		if _, ok := l.keyFile[p]; ok {
+			l.edge(r, p, codegraph.ProvenanceExtracted, linkCertain)
+		}
+		return
+	}
+	if !identPath.MatchString(s) {
+		return
+	}
+	if l.suffixes == nil {
+		l.buildSuffixes()
+	}
+	cands := l.suffixes[strings.ReplaceAll(s, "::", ".")]
+	switch {
+	case len(cands) == 1:
+		l.edge(r, cands[0], codegraph.ProvenanceInferred, linkUnique)
+	case len(cands) > 1 && len(cands) <= maxSpanCandidates:
+		for _, c := range cands {
+			l.edge(r, c, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+		}
+	}
+}
+
+func (l *linker) buildSuffixes() {
+	l.suffixes = map[string][]string{}
+	for i := range l.files {
+		for _, n := range l.files[i].Nodes {
+			q := n.QualifiedName
+			if n.Kind == "file" || !identPath.MatchString(q) {
+				continue
+			}
+			segs := strings.Split(strings.ReplaceAll(q, "::", "."), ".")
+			for j := 0; j+2 <= len(segs); j++ {
+				k := strings.Join(segs[j:], ".")
+				if c := l.suffixes[k]; !slices.Contains(c, n.Key) {
+					l.suffixes[k] = append(c, n.Key)
+				}
+			}
+		}
+	}
+	for _, c := range l.suffixes {
+		slices.Sort(c)
+	}
+}
+
+// edge adds src -> dst under src's file, keeping the strongest duplicate.
+func (l *linker) edge(r Ref, dst, provenance string, confidence int) {
+	if dst == r.Src {
+		return
+	}
+	fi := l.keyFile[r.Src]
+	id := [3]string{r.Src, dst, r.Kind}
+	e := codegraph.Edge{Src: r.Src, Dst: dst, Kind: r.Kind, Provenance: provenance, Confidence: confidence, Line: r.Line}
+	if j, ok := l.edges[id]; ok {
+		if j < 0 {
+			return
+		}
+		prev := l.files[fi].Edges[j]
+		if prev.Confidence > confidence || prev.Confidence == confidence && prev.Line <= r.Line {
+			return
+		}
+		l.files[fi].Edges[j] = e
+		return
+	}
+	l.edges[id] = len(l.files[fi].Edges)
+	l.files[fi].Edges = append(l.files[fi].Edges, e)
+	if !slices.Contains(l.touched, fi) {
+		l.touched = append(l.touched, fi)
+	}
+}

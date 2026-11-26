@@ -1,6 +1,8 @@
-# Decision: extracting C, C++, shell, Perl, web and document files
+# Decision: extracting C, C++, shell, Perl, web, schema and document files
 
-Status: proposed, 2026-11-26. Nothing below is implemented yet. It extends
+Status: proposed, 2026-11-26. Step 1 (cross-language linking and Markdown)
+is implemented: `internal/extract/link.go`, `internal/extract/markdown`.
+The rest is not yet. It extends
 `docs/decisions/code-extraction.md` (the extractor model) and
 `docs/decisions/tree-sitter-runtime.md` (how grammars run).
 
@@ -8,7 +10,8 @@ Status: proposed, 2026-11-26. Nothing below is implemented yet. It extends
 
 The client extracts Go, Python, TypeScript/JavaScript and Rust. Repositories
 also hold C and C++, shell and Perl scripts, web front ends (HTML, CSS), and
-documentation: Markdown, PDFs and images, plus JSON and XML configuration.
+documentation (Markdown, PDFs and images), interface definitions (Protocol
+Buffers, ASN.1 and OpenAPI), and JSON and XML configuration.
 Today those files are invisible to the graph. So an agent cannot get from a
 design document to the code it describes, from a page to its scripts and
 styles, or from a C caller to its callee.
@@ -44,6 +47,9 @@ This repository shows the gap. It has 100 Markdown files, and
 | CSS | `.css` | tree-sitter-css | `css` |
 | HTML | `.html`, `.htm` | tree-sitter-html | `html` |
 | Markdown | `.md`, `.markdown` | goldmark (pure Go, CommonMark + GFM) | `markdown` |
+| Protocol Buffers | `.proto` | `bufbuild/protocompile` parser (pure Go) | `protobuf` |
+| ASN.1 | `.asn`, `.asn1` | small hand-written parser of module notation | `asn1` |
+| OpenAPI | `.yaml`, `.yml`, `.json` with a top-level `openapi` or `swagger` key | `go.yaml.in/yaml/v3` nodes (JSON is YAML) | `openapi` |
 | JSON | `.json` | `encoding/json` token stream | `json` |
 | XML | `.xml` and recognised manifests | `encoding/xml` | `xml` |
 | PDF | `.pdf` | pure-Go reader, to be chosen (see Open questions) | `pdf` |
@@ -58,6 +64,15 @@ This repository shows the gap. It has 100 Markdown files, and
 - **Why goldmark and not tree-sitter-markdown:** the tree-sitter grammar is
   split into block and inline grammars that must be stitched together, and
   is not CommonMark-exact. goldmark is, and needs no module.
+- **Why protocompile for `.proto`:** Buf's compiler front end (Apache-2.0),
+  the same parser as the `buf` the Makefile runs. It is a new dependency:
+  `buf` runs with `go run`, outside `go.mod`. It gives an AST with positions
+  and comments. tree-sitter's proto grammars are community
+  ones and lag the language (editions).
+- **Why hand-written for ASN.1:** neither tree-sitter nor Go has a
+  maintained parser of X.680 notation (`encoding/asn1` handles DER values,
+  not schemas). Only module structure is needed (below), which a scanner
+  over tokens, comments and balanced braces handles.
 - **Why the standard library for JSON and XML:** only recognised files get
   more than a file node (below), so a general grammar buys nothing. Decoder
   input offsets give line numbers.
@@ -231,8 +246,10 @@ Existing kinds, plus one new one (`defines`), with these meanings:
 ### Markdown
 
 - **Nodes:**
-  - **File node:** its name is the first H1 if there is one. Its summary is
-    the first paragraph.
+  - **File node:** named by its file name, like every other file node, so
+    `graph_find` finds `README.md`. Its summary is the document's first
+    paragraph. The H1 is a section node, which is what `graph_search`
+    embeds.
   - **`section` per heading:** keyed by the GitHub anchor slug
     (`docs/decisions/rls.md::decision`, with `-1`, `-2` for repeats), so
     links with fragments resolve. The qualified name is the heading path
@@ -257,8 +274,8 @@ Existing kinds, plus one new one (`defines`), with these meanings:
   - Single bare identifiers are not matched. Too many are common words or
     shell commands.
   - Spans inside fenced code blocks are not matched.
-- **Front matter** (YAML or TOML) is skipped. A `title` key, if present,
-  names the file node.
+- **Front matter** (YAML or TOML) is blanked before parsing, keeping line
+  numbers, so it never parses as a heading.
 - **Rationale markers** in prose (`NOTE:`, `WHY:`) are not rationale nodes.
   They are aimed at code comments, and a document's whole text is already
   rationale.
@@ -275,18 +292,107 @@ gets a file node, so links into it resolve, and nothing else.
   are `imports`. JSON with comments is accepted, as the TypeScript extractor
   already does.
 - **JSON Schema** (has `$schema`):
-  - `$defs` / `definitions` entries are `schema` nodes, with their
-    `description` as summary.
-  - Relative `$ref`s are `references` to the definition node or file.
+  - `$defs` / `definitions` entries are `schema` nodes keyed by JSON
+    Pointer (`schemas/user.json::/$defs/Address`), with their `description`
+    as summary.
+  - `$ref`s are `references`. A `$ref`'s fragment is a JSON Pointer, so
+    `other.json#/$defs/Address` resolves through the linker's key-suffix
+    rule with no special case.
 - **Maven `pom.xml`:** `<modules>` entries are `imports` to the child
   `pom.xml`.
 - **MSBuild (`.csproj`, `.fsproj`, `.vbproj`, `.props`, `.targets`):**
   `ProjectReference` and `Import` are `imports`.
 - **XSD and XSLT:** `include` / `import` with a relative location, and
   XInclude `href`, are `imports`.
-- **OpenAPI documents** (operations as nodes, keyed by `operationId`, with
-  their `summary`) would be valuable, but are deferred to keep this
-  proposal bounded.
+- OpenAPI documents have their own section below.
+
+### Protocol Buffers
+
+- **Nodes:**
+  - `package` (the proto package) and the file node.
+  - `message`, `enum` and `service`. Nested messages and enums nest by
+    name.
+  - `rpc` per service method, and `field` per message field and enum value.
+    Fields are what schema questions ask about ("which messages carry a
+    `scope_id`?").
+  - Keys are file-based, with proto names inside:
+    `proto/codeboard/v1/graph.proto::GraphService.Ingest`,
+    `...::IngestRequest.files`. Qualified names are full proto names
+    (`codeboard.v1.GraphService.Ingest`).
+  - Signatures: `rpc Ingest(IngestRequest) returns (IngestResponse)`, and
+    `repeated File files = 3` for fields. Leading comments are summaries.
+- **Edges:**
+  - `import "x/y.proto"` is `imports`. Import paths are relative to an
+    include root, so they resolve by the roots in `buf.yaml` /
+    `buf.work.yaml` when present (`extracted`), else by unique path suffix
+    in the corpus (`inferred` 60). `google/protobuf/*` well-known types are
+    not in the corpus and give no edge.
+  - Field types and rpc request/response types are `references` to the
+    message or enum. Names resolve by protobuf scoping rules (innermost
+    scope outwards, then the package, then imported packages), so they are
+    `extracted`.
+  - `service -method-> rpc` and `message -contains-> field`, as for code.
+  - `extend` blocks attach their fields to the extended message with a
+    `references` edge.
+- **Generated code is not linked to its schema yet.** An edge from
+  `GraphService.Ingest` to the Go handler that implements it
+  (`internal/rpc::graphService.Ingest`) would be valuable. It needs per-
+  plugin naming rules (connect-go, grpc-go, protoc-gen-go), so it is an
+  open question.
+
+### ASN.1
+
+- **Nodes:**
+  - `module` per module definition
+    (`specs/pkix.asn::PKIX1Explicit88`), with its OID in `attrs.oid` when
+    given.
+  - `type` per type assignment (`Name ::= SEQUENCE { ... }`), `value` per
+    value assignment, and `class` per information object class. Keys sit
+    under the module: `specs/pkix.asn::PKIX1Explicit88.Certificate`. A file
+    may define several modules.
+  - Signatures: the assignment's right-hand side up to its first `{`, e.g.
+    `Certificate ::= SEQUENCE`. The comment block (`--`) above an
+    assignment is its summary.
+- **Edges:**
+  - `IMPORTS a, b FROM OtherModule` is `imports` from module to module.
+    Modules are found by name across the corpus (`extracted` if unique,
+    `ambiguous` 25 for two or three, matched by OID first when both sides
+    state one).
+  - Type references in a definition's body (component types,
+    `SEQUENCE OF X`, parameterised types) are `references`: to an imported
+    name through its module (`extracted`), to a local assignment
+    (`extracted`), and otherwise not at all.
+  - `module -contains-> assignment`.
+- **Out of scope:** X.208 macros, and deeper semantics (tagging,
+  constraints, value checking). The extractor reads structure, not
+  encodings.
+
+### OpenAPI
+
+- **Detection:** a `.yaml`, `.yml` or `.json` file whose top-level mapping
+  has an `openapi` (3.x) or `swagger` (2.0) key. Other YAML is not
+  extracted, except as a bare link target.
+- **Nodes keyed by JSON Pointer,** like JSON Schema, so `$ref`s resolve
+  without special cases:
+  - `operation` per path and method:
+    `api/openapi.yaml::/paths/~1users~1{id}/get`. Its name is the
+    `operationId`, or `GET /users/{id}` without one. The qualified name is
+    `GET /users/{id}`, and the summary is `summary`, else the first
+    paragraph of `description`. Parameters and the response codes go in the
+    signature (`GET /users/{id}(id) -> 200, 404`).
+  - `schema` per `components/schemas` (3.x) or `definitions` (2.0) entry,
+    with its `description` as summary.
+  - `parameter`, `response`, `requestBody` and `securityScheme` entries
+    under `components` are nodes too, since `$ref`s target them.
+  - The file node's summary is `info.title` and `info.summary`.
+- **Edges:**
+  - Every `$ref` is a `references` edge from the enclosing operation or
+    component. Local (`#/components/schemas/User`) and relative-file
+    (`./schemas/user.yaml#/User`) refs both resolve through the linker,
+    `extracted`.
+  - `tags` are not nodes. They are labels, and stay in `attrs.tags`.
+- **Links to handlers are an open question,** as for protobuf services: an
+  `operationId` often matches a handler name, but by convention only.
 
 ### PDF
 
@@ -333,9 +439,12 @@ gets a file node, so links into it resolve, and nothing else.
    at once: documents gain edges to code.
 2. **HTML and CSS,** which share the class/selector linking.
 3. **C and Bash.**
-4. **Recognised JSON and XML, and images,** which are small.
-5. **C++ and Perl.** These are the largest grammar and the weakest grammar.
-6. **PDF,** after the library question is settled.
+4. **Protocol Buffers and OpenAPI.** This repository has a `.proto` file,
+   and both reuse the JSON Pointer and linker rules.
+5. **Recognised JSON and XML, and images,** which are small.
+6. **ASN.1,** which needs its own parser.
+7. **C++ and Perl.** These are the largest grammar and the weakest grammar.
+8. **PDF,** after the library question is settled.
 
 ## Rejected alternatives
 
@@ -364,5 +473,12 @@ gets a file node, so links into it resolve, and nothing else.
 - **tree-sitter-perl** is a community grammar. Check before adopting it
   that a pinned release builds with the current runtime, and how often it
   errors on CPAN code.
+- **Schemas to implementations.** Linking protobuf rpcs and OpenAPI
+  operations to the code that serves them needs per-generator naming rules
+  (connect-go, grpc-go, oapi-codegen). Worth doing once agents ask "what
+  serves this endpoint?".
+- **ASN.1 corpus.** Choose test modules: the PKIX RFC modules (RFC 5912)
+  and 3GPP specifications are both large and use parameterised types and
+  information object classes.
 - **Go templates** (`{{define}}` / `{{template}}`) as nodes and edges:
   worth it for this repository's portal. It needs its own small parser.

@@ -5,8 +5,11 @@
 // can diff extractions to send only changed files.
 //
 // Languages plug in as Extractors. Go uses the standard library's parser and
-// type checker (internal/extract/golang); other languages will use
-// tree-sitter. See docs/decisions/code-extraction.md.
+// type checker (internal/extract/golang); other code languages use
+// tree-sitter (internal/extract/treesitter). Documents such as Markdown are
+// Linkers: their references to other languages' nodes are resolved after
+// every extractor has run (Link). See docs/decisions/code-extraction.md and
+// docs/decisions/extraction-coverage.md.
 package extract
 
 import (
@@ -23,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/2"
+const Version = "codeboard/3"
 
 // Options configures an extraction.
 type Options struct {
@@ -55,12 +58,25 @@ type Extractor interface {
 	Extract(ctx context.Context, opts Options) ([]codegraph.File, []string, error)
 }
 
-// Extract runs every extractor and merges their files.
+// Extract runs every extractor, merges their files, then resolves the refs
+// Linkers returned against all of them.
 func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Result, error) {
 	res := &Result{}
 	seen := map[string]string{}
+	var refs []Ref
 	for _, x := range extractors {
-		files, warnings, err := x.Extract(ctx, opts)
+		var (
+			files    []codegraph.File
+			warnings []string
+			err      error
+		)
+		if lx, ok := x.(Linker); ok {
+			var r []Ref
+			files, r, warnings, err = lx.ExtractRefs(ctx, opts)
+			refs = append(refs, r...)
+		} else {
+			files, warnings, err = x.Extract(ctx, opts)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s extractor: %w", x.Name(), err)
 		}
@@ -76,6 +92,7 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 		}
 	}
 	slices.SortFunc(res.Files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	res.Files = Link(opts, res.Files, refs)
 	return res, nil
 }
 

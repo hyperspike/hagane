@@ -11,8 +11,8 @@ import (
 )
 
 // TestExtractAndIngestThisRepository: the extractors' output for a real
-// codebase (this one: Go, plus the TypeScript end-to-end tests and Python
-// tooling) passes ingest validation, resolves every edge, and answers graph
+// codebase (this one: Go, plus the TypeScript end-to-end tests, Python
+// tooling and Markdown documentation) passes ingest validation, resolves every edge, and answers graph
 // queries.
 func TestExtractAndIngestThisRepository(t *testing.T) {
 	res, err := extract.Extract(context.Background(), extract.Options{Root: ".."}, languages.All()...)
@@ -26,7 +26,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	for _, file := range res.Files {
 		langs[file.Language] = true
 	}
-	for _, l := range []string{"go", "typescript", "python"} {
+	for _, l := range []string{"go", "typescript", "python", "markdown"} {
 		if !langs[l] {
 			t.Errorf("no %s files extracted from this repository", l)
 		}
