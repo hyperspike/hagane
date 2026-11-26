@@ -63,6 +63,8 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 - **Planned MCP graph tools** (named after graphify's `serve.py`):
   `graph_query`, `graph_node`, `graph_neighbors`, `graph_path`,
   `graph_affected`, `graph_hubs`, `graph_community`, `graph_stats`.
+  `graph_report` (graphify's `GRAPH_REPORT.md`) is also done
+  (`docs/decisions/code-graph-report.md`).
 
 ### pgGraph caveats to design around
 

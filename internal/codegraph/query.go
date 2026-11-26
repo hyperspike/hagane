@@ -622,26 +622,33 @@ type EdgeCount struct {
 
 // GraphStats counts a graph's files, nodes and edges.
 func (s *Service) GraphStats(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Stats, error) {
-	st := Stats{Nodes: map[string]int64{}}
+	var st Stats
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		var err error
-		if st.Files, err = q.CodeFileCount(ctx, g.ID); err != nil {
-			return err
-		}
-		nodes, err := q.CodeNodeKindCounts(ctx, g.ID)
-		if err != nil {
-			return err
-		}
-		for _, n := range nodes {
-			st.Nodes[n.Kind] = n.Nodes
-		}
-		edges, err := q.CodeEdgeKindCounts(ctx, g.ID)
-		for _, e := range edges {
-			st.Edges = append(st.Edges, EdgeCount{Kind: e.Kind, Provenance: e.Provenance, Edges: e.Edges})
-		}
+		st, err = graphStats(ctx, q, g)
 		return err
 	})
 	return g, st, err
+}
+
+func graphStats(ctx context.Context, q *db.Queries, g Graph) (Stats, error) {
+	st := Stats{Nodes: map[string]int64{}}
+	var err error
+	if st.Files, err = q.CodeFileCount(ctx, g.ID); err != nil {
+		return st, err
+	}
+	nodes, err := q.CodeNodeKindCounts(ctx, g.ID)
+	if err != nil {
+		return st, err
+	}
+	for _, n := range nodes {
+		st.Nodes[n.Kind] = n.Nodes
+	}
+	edges, err := q.CodeEdgeKindCounts(ctx, g.ID)
+	for _, e := range edges {
+		st.Edges = append(st.Edges, EdgeCount{Kind: e.Kind, Provenance: e.Provenance, Edges: e.Edges})
+	}
+	return st, err
 }
 
 // presentKinds narrows requested edge kinds to those present in the graph:

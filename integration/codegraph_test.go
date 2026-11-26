@@ -560,3 +560,49 @@ func TestCodeGraphCommunities(t *testing.T) {
 		t.Fatalf("isolated node kept a community: %+v, %v", n.Node, err)
 	}
 }
+
+func TestCodeGraphReport(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
+
+	// Before analytics: stats only.
+	g, r, err := f.graphs.GraphReport(ctx, f.writer, ref)
+	if err != nil || !g.AnalyticsPending || r.Stats.Files != 5 || len(r.Communities) != 0 || len(r.Surprises) != 0 {
+		t.Fatalf("pending report: %+v, %v", r, err)
+	}
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g, r, err = f.graphs.GraphReport(ctx, f.writer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Hubs) == 0 || len(r.Communities) != 2 {
+		t.Fatalf("hubs %v, communities %v", r.Hubs, r.Communities)
+	}
+	// The one call between the clusters is the surprise.
+	if len(r.Surprises) != 1 {
+		t.Fatalf("surprises: %+v", r.Surprises)
+	}
+	s := r.Surprises[0]
+	if s.Src.Key != "ledger/post.go::Settle" || s.Dst.Key != "billing/invoice.go::Create" || s.Kind != "calls" ||
+		s.PairEdges != 1 || s.Expected < 10 || !strings.HasPrefix(s.Src.Label, "ledger") || !strings.Contains(s.Why, "1 edge(s)") {
+		t.Fatalf("surprise: %+v", s)
+	}
+	tools := map[string]bool{}
+	for _, q := range r.Questions {
+		tools[q.Tool] = true
+	}
+	if !tools["graph_affected"] || !tools["graph_community"] || !tools["graph_node"] {
+		t.Fatalf("questions: %+v", r.Questions)
+	}
+	if md := r.Markdown(g); !strings.Contains(md, "## Surprising connections") || !strings.Contains(md, "`ledger/post.go::Settle` calls") {
+		t.Fatalf("markdown:\n%s", md)
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, _, err := f.graphs.GraphReport(ctx, outsider, ref); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}

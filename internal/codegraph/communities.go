@@ -146,9 +146,11 @@ func stableCommunities(part []int32, prev []*int32, strength []float64) []int32 
 // Community is one detected community of a graph.
 type Community struct {
 	ID int `json:"id"`
-	// Label is generated without a model: the directory most members live
-	// in and the names of the most-connected members.
-	Label     string `json:"label"`
+	// Label is generated without a model: the directory most of its ten
+	// most-connected members live in, and the names of the top three.
+	Label string `json:"label"`
+	// Directory is where most of its nodes live, which in a community that
+	// uses generated code can differ from the label's.
 	Directory string `json:"directory"`
 	Size      int64  `json:"size"`
 	Files     int64  `json:"files"`
@@ -174,6 +176,7 @@ type CommunityDetail struct {
 
 const (
 	communityTop   = 5
+	communityHubs  = 10 // members whose directories name the label
 	communityLabel = 3
 	maxLinkedShown = 10
 )
@@ -279,7 +282,7 @@ func communitySummaries(ctx context.Context, q *db.Queries, graph uuid.UUID, onl
 	for i, r := range rows {
 		ids[i] = r.Community
 	}
-	tops, err := q.CodeCommunityTop(ctx, db.CodeCommunityTopParams{GraphID: graph, Communities: ids, Per: communityTop})
+	tops, err := q.CodeCommunityTop(ctx, db.CodeCommunityTopParams{GraphID: graph, Communities: ids, Per: communityHubs})
 	if err != nil {
 		return nil, err
 	}
@@ -290,18 +293,42 @@ func communitySummaries(ctx context.Context, q *db.Queries, graph uuid.UUID, onl
 	out := make([]Community, len(rows))
 	for i, r := range rows {
 		c := Community{ID: int(r.Community), Directory: r.Directory, Size: r.Size, Files: r.Files, Top: []string{}}
-		var names []string
+		var names, dirs []string
 		for j, t := range top[r.Community] {
-			c.Top = append(c.Top, t.Key)
+			if j < communityTop {
+				c.Top = append(c.Top, t.Key)
+			}
 			if j < communityLabel && !slices.Contains(names, t.Name) {
 				names = append(names, t.Name)
 			}
+			dirs = append(dirs, dirOf(t.FilePath))
 		}
-		c.Label = r.Directory
+		c.Label = mostCommon(dirs, r.Directory)
 		if len(names) > 0 {
 			c.Label += ": " + strings.Join(names, ", ")
 		}
 		out[i] = c
 	}
 	return out, nil
+}
+
+func dirOf(file string) string {
+	if i := strings.LastIndexByte(file, '/'); i > 0 {
+		return file[:i]
+	}
+	return "."
+}
+
+// mostCommon is the most frequent string, the earliest on ties, or def
+// when there are none.
+func mostCommon(ss []string, def string) string {
+	best, bestN := def, 0
+	n := map[string]int{}
+	for _, s := range ss {
+		n[s]++
+		if n[s] > bestN {
+			best, bestN = s, n[s]
+		}
+	}
+	return best
 }

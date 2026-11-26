@@ -239,9 +239,82 @@ func (q *Queries) CodeCommunityMembers(ctx context.Context, arg CodeCommunityMem
 	return items, nil
 }
 
+const codeCommunityPairs = `-- name: CodeCommunityPairs :many
+SELECT least(a.community, b.community)::integer AS a, greatest(a.community, b.community)::integer AS b,
+       count(*)::bigint AS edges
+FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
+WHERE e.graph_id = $1 AND a.community <> b.community AND NOT (e.kind = ANY($2::text[]))
+GROUP BY 1, 2
+`
+
+type CodeCommunityPairsParams struct {
+	GraphID      uuid.UUID
+	ExcludeKinds []string
+}
+
+type CodeCommunityPairsRow struct {
+	A     int32
+	B     int32
+	Edges int64
+}
+
+// Edges between each pair of communities, lower community first.
+func (q *Queries) CodeCommunityPairs(ctx context.Context, arg CodeCommunityPairsParams) ([]CodeCommunityPairsRow, error) {
+	rows, err := q.db.Query(ctx, codeCommunityPairs, arg.GraphID, arg.ExcludeKinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeCommunityPairsRow
+	for rows.Next() {
+		var i CodeCommunityPairsRow
+		if err := rows.Scan(&i.A, &i.B, &i.Edges); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeCommunityStrengths = `-- name: CodeCommunityStrengths :many
+SELECT community::integer AS community, sum(degree)::bigint AS strength
+FROM code_nodes
+WHERE graph_id = $1 AND community IS NOT NULL
+GROUP BY community
+`
+
+type CodeCommunityStrengthsRow struct {
+	Community int32
+	Strength  int64
+}
+
+// Sum of node degrees per community, for the report's null model.
+func (q *Queries) CodeCommunityStrengths(ctx context.Context, graphID uuid.UUID) ([]CodeCommunityStrengthsRow, error) {
+	rows, err := q.db.Query(ctx, codeCommunityStrengths, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeCommunityStrengthsRow
+	for rows.Next() {
+		var i CodeCommunityStrengthsRow
+		if err := rows.Scan(&i.Community, &i.Strength); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeCommunityTop = `-- name: CodeCommunityTop :many
-SELECT community::integer AS community, key, name
-FROM (SELECT community, key, name, row_number() OVER (PARTITION BY community ORDER BY degree DESC, key) AS rn
+SELECT community::integer AS community, key, name, file_path
+FROM (SELECT community, key, name, file_path, row_number() OVER (PARTITION BY community ORDER BY degree DESC, key) AS rn
       FROM code_nodes
       WHERE graph_id = $1 AND community = ANY($2::integer[]) AND kind <> 'file') t
 WHERE rn <= $3::bigint
@@ -258,6 +331,7 @@ type CodeCommunityTopRow struct {
 	Community int32
 	Key       string
 	Name      string
+	FilePath  string
 }
 
 // The most-connected members of each given community, @per each, files
@@ -271,7 +345,12 @@ func (q *Queries) CodeCommunityTop(ctx context.Context, arg CodeCommunityTopPara
 	var items []CodeCommunityTopRow
 	for rows.Next() {
 		var i CodeCommunityTopRow
-		if err := rows.Scan(&i.Community, &i.Key, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.Community,
+			&i.Key,
+			&i.Name,
+			&i.FilePath,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -353,6 +432,105 @@ func (q *Queries) CodeEdgesAmong(ctx context.Context, arg CodeEdgesAmongParams) 
 			&i.Confidence,
 			&i.OriginPath,
 			&i.Line,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeEdgesBetweenCommunities = `-- name: CodeEdgesBetweenCommunities :many
+SELECT e.kind, e.provenance, e.confidence, e.origin_path, e.line, a.id, a.org_id, a.scope_id, a.graph_id, a.key, a.kind, a.name, a.qualified_name, a.file_path, a.language, a.start_line, a.end_line, a.signature, a.summary, a.attrs, a.community, a.degree, a.hub_score, a.updated_at, b.id, b.org_id, b.scope_id, b.graph_id, b.key, b.kind, b.name, b.qualified_name, b.file_path, b.language, b.start_line, b.end_line, b.signature, b.summary, b.attrs, b.community, b.degree, b.hub_score, b.updated_at
+FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
+JOIN (SELECT unnest($1::integer[]) AS pa, unnest($2::integer[]) AS pb) p
+  ON p.pa = least(a.community, b.community) AND p.pb = greatest(a.community, b.community)
+WHERE e.graph_id = $3 AND NOT (e.kind = ANY($4::text[]))
+ORDER BY a.key, b.key, e.kind
+LIMIT $5
+`
+
+type CodeEdgesBetweenCommunitiesParams struct {
+	PairA        []int32
+	PairB        []int32
+	GraphID      uuid.UUID
+	ExcludeKinds []string
+	MaxRows      int32
+}
+
+type CodeEdgesBetweenCommunitiesRow struct {
+	Kind       string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+	CodeNode   CodeNode
+	CodeNode_2 CodeNode
+}
+
+// The edges joining given community pairs (@pair_a[i] < @pair_b[i]).
+func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdgesBetweenCommunitiesParams) ([]CodeEdgesBetweenCommunitiesRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgesBetweenCommunities,
+		arg.PairA,
+		arg.PairB,
+		arg.GraphID,
+		arg.ExcludeKinds,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgesBetweenCommunitiesRow
+	for rows.Next() {
+		var i CodeEdgesBetweenCommunitiesRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Provenance,
+			&i.Confidence,
+			&i.OriginPath,
+			&i.Line,
+			&i.CodeNode.ID,
+			&i.CodeNode.OrgID,
+			&i.CodeNode.ScopeID,
+			&i.CodeNode.GraphID,
+			&i.CodeNode.Key,
+			&i.CodeNode.Kind,
+			&i.CodeNode.Name,
+			&i.CodeNode.QualifiedName,
+			&i.CodeNode.FilePath,
+			&i.CodeNode.Language,
+			&i.CodeNode.StartLine,
+			&i.CodeNode.EndLine,
+			&i.CodeNode.Signature,
+			&i.CodeNode.Summary,
+			&i.CodeNode.Attrs,
+			&i.CodeNode.Community,
+			&i.CodeNode.Degree,
+			&i.CodeNode.HubScore,
+			&i.CodeNode.UpdatedAt,
+			&i.CodeNode_2.ID,
+			&i.CodeNode_2.OrgID,
+			&i.CodeNode_2.ScopeID,
+			&i.CodeNode_2.GraphID,
+			&i.CodeNode_2.Key,
+			&i.CodeNode_2.Kind,
+			&i.CodeNode_2.Name,
+			&i.CodeNode_2.QualifiedName,
+			&i.CodeNode_2.FilePath,
+			&i.CodeNode_2.Language,
+			&i.CodeNode_2.StartLine,
+			&i.CodeNode_2.EndLine,
+			&i.CodeNode_2.Signature,
+			&i.CodeNode_2.Summary,
+			&i.CodeNode_2.Attrs,
+			&i.CodeNode_2.Community,
+			&i.CodeNode_2.Degree,
+			&i.CodeNode_2.HubScore,
+			&i.CodeNode_2.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

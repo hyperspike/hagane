@@ -362,7 +362,7 @@ func TestGraphMCPTools(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"graph_list", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-		"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_stats"} {
+		"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_stats"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tool %s not listed", want)
 		}
@@ -443,6 +443,15 @@ func TestGraphMCPTools(t *testing.T) {
 	if again := ok("graph_community", map[string]any{"community": id}); again["community"].(map[string]any)["size"] != comm["community"].(map[string]any)["size"] {
 		t.Fatalf("graph_community by number: %v", again)
 	}
+	if rep := ok("graph_report", nil)["report"].(map[string]any); len(rep["hubs"].([]any)) == 0 || rep["stats"] == nil {
+		t.Fatalf("graph_report: %v", rep)
+	}
+	if md, _ := ok("graph_report", map[string]any{"format": "markdown"})["markdown"].(string); !strings.HasPrefix(md, "# Graph report: ") {
+		t.Fatalf("graph_report markdown: %q", md)
+	}
+	if out, isErr := call(t, cs, "graph_report", map[string]any{"format": "xml"}); !isErr || errCode(out) != "invalid_argument" {
+		t.Fatalf("graph_report with a bad format: %v", out)
+	}
 	stats := ok("graph_stats", nil)["stats"].(map[string]any)
 	if stats["files"] != float64(4) {
 		t.Fatalf("graph_stats: %v", stats)
@@ -468,6 +477,7 @@ func TestGraphMCPTools(t *testing.T) {
 		"graph_traverse":  {"scope": "acme/platform/payments", "node": "main.go::main"},
 		"graph_path":      {"scope": "acme/platform/payments", "from": "main.go::main", "to": "util.go::Clean"},
 		"graph_community": {"scope": "acme/platform/payments"},
+		"graph_report":    {"scope": "acme/platform/payments"},
 	} {
 		out, isErr := call(t, other, name, args)
 		if !isErr || errCode(out) != "not_found" {

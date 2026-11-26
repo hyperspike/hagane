@@ -49,8 +49,11 @@ subsystem a symbol belongs to and how far it reaches.
   - its size and number of files;
   - the directory most of its nodes are in;
   - its five most-connected non-file members;
-  - a label made from the directory and up to three member names, e.g.
-    `internal/codegraph: Service, Ingest, Traverse`.
+  - a label made from the directory most of its ten most-connected
+    members are in, plus the names of the top three, e.g.
+    `internal/codegraph: Service, Ingest, Traverse`. The label uses the
+    members' directory, not the directory with the most nodes, because
+    generated code (sqlc rows) can outnumber a community's real centre.
 
   Reads go through the app role and RLS like every other graph read.
 - **`graph_community`.**

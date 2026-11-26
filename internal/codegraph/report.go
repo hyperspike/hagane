@@ -1,0 +1,395 @@
+package codegraph
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+)
+
+// Report sizes.
+const (
+	reportHubs        = 10
+	reportCommunities = 10
+	reportSurprises   = 10
+	// A community pair is a candidate for surprising connections only when
+	// it has at most this many edges...
+	maxSurprisePairEdges = 3
+	// ...and at most this share of the edges the null model expects.
+	maxSurpriseRatio = 0.5
+	maxSurprisePairs = 40
+)
+
+// structuralKinds are left out of surprising connections. contains and
+// method only say where a declaration is. imports join file and package
+// nodes, which sit in whichever community their neighbours pull them
+// into, and repeat what the importing declarations' own edges say.
+var structuralKinds = []string{"contains", "method", "imports"}
+
+// Report is an overview of one graph for an agent starting work in a
+// repository: what it holds, what everything flows through, how it
+// clusters, which links between clusters are unexpected, and what to ask
+// next. It is graphify's GRAPH_REPORT.md as a tool result.
+type Report struct {
+	Stats       Stats       `json:"stats"`
+	Hubs        []NodeView  `json:"hubs"`
+	Communities []Community `json:"communities"`
+	Surprises   []Surprise  `json:"surprising_connections"`
+	Questions   []Question  `json:"questions"`
+}
+
+// Surprise is an edge between two communities that are otherwise barely
+// connected.
+type Surprise struct {
+	Src        ReportNode `json:"src"`
+	Dst        ReportNode `json:"dst"`
+	Kind       string     `json:"edge_kind"`
+	Provenance string     `json:"provenance"`
+	Confidence int        `json:"confidence"`
+	File       string     `json:"file"`
+	Line       int        `json:"line,omitempty"`
+	// PairEdges is how many edges join the two communities; Expected is
+	// how many a random graph with the same degrees would have.
+	PairEdges int64   `json:"pair_edges"`
+	Expected  float64 `json:"expected"`
+	Score     float64 `json:"score"`
+	Why       string  `json:"why"`
+}
+
+// ReportNode names a node in a report.
+type ReportNode struct {
+	Key       string `json:"key"`
+	Kind      string `json:"kind"`
+	File      string `json:"file"`
+	Community int    `json:"community"`
+	Label     string `json:"community_label"`
+}
+
+// Question is a suggested next question, with the tool call that answers
+// it.
+type Question struct {
+	Question string         `json:"question"`
+	Tool     string         `json:"tool"`
+	Args     map[string]any `json:"args"`
+}
+
+// GraphReport builds a graph's report. Communities, hubs and surprises are
+// empty until the graph worker has processed the graph
+// (Graph.AnalyticsPending).
+func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Report, error) {
+	var r Report
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		var err error
+		if r.Stats, err = graphStats(ctx, q, g); err != nil {
+			return err
+		}
+		// Fields that everything reads (a generated Queries.db) and test
+		// helpers are plumbing, not what a newcomer should look at first.
+		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member"},
+			MaxRows: reportHubs * 4})
+		if err != nil {
+			return err
+		}
+		for _, n := range hubs {
+			if len(r.Hubs) < reportHubs && !isTest(n.Attrs) {
+				r.Hubs = append(r.Hubs, nodeView(n, true))
+			}
+		}
+		if r.Communities, err = communitySummaries(ctx, q, g.ID, nil, reportCommunities); err != nil {
+			return err
+		}
+		if r.Surprises, err = surprises(ctx, q, g, reportSurprises); err != nil {
+			return err
+		}
+		r.Questions = questions(r)
+		return nil
+	})
+	r.Hubs = nonNilSlice(r.Hubs)
+	r.Communities = nonNilSlice(r.Communities)
+	r.Surprises = nonNilSlice(r.Surprises)
+	r.Questions = nonNilSlice(r.Questions)
+	return g, r, err
+}
+
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// pairKey is an unordered pair of communities, lower first.
+type pairKey struct{ a, b int32 }
+
+// surprises finds edges between community pairs that have few edges and far
+// fewer than a configuration-model graph with the same degrees would
+// expect, then ranks those edges by how unexpected the pair is, how sure
+// the edge is and how far apart its ends are in the tree. Test code is
+// left out: tests reach across the whole code base by design.
+func surprises(ctx context.Context, q *db.Queries, g Graph, limit int) ([]Surprise, error) {
+	strengths, err := q.CodeCommunityStrengths(ctx, g.ID)
+	if err != nil || len(strengths) < 2 {
+		return nil, err
+	}
+	k := map[int32]float64{}
+	total := 0.0
+	for _, s := range strengths {
+		k[s.Community] = float64(s.Strength)
+		total += float64(s.Strength)
+	}
+	pairs, err := q.CodeCommunityPairs(ctx, db.CodeCommunityPairsParams{GraphID: g.ID, ExcludeKinds: structuralKinds})
+	if err != nil {
+		return nil, err
+	}
+	type cand struct {
+		pairKey
+		n        int64
+		expected float64
+	}
+	var cands []cand
+	for _, p := range pairs {
+		exp := k[p.A] * k[p.B] / total
+		if p.Edges <= maxSurprisePairEdges && float64(p.Edges) <= maxSurpriseRatio*exp {
+			cands = append(cands, cand{pairKey{p.A, p.B}, p.Edges, exp})
+		}
+	}
+	slices.SortFunc(cands, func(x, y cand) int {
+		return cmp.Or(cmp.Compare(y.expected/float64(y.n), x.expected/float64(x.n)), cmp.Compare(x.a, y.a), cmp.Compare(x.b, y.b))
+	})
+	if len(cands) > maxSurprisePairs {
+		cands = cands[:maxSurprisePairs]
+	}
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	as, bs := make([]int32, len(cands)), make([]int32, len(cands))
+	byPair := map[pairKey]cand{}
+	for i, c := range cands {
+		as[i], bs[i] = c.a, c.b
+		byPair[c.pairKey] = c
+	}
+	edges, err := q.CodeEdgesBetweenCommunities(ctx, db.CodeEdgesBetweenCommunitiesParams{GraphID: g.ID,
+		PairA: as, PairB: bs, ExcludeKinds: structuralKinds, MaxRows: int32(maxSurprisePairs * maxSurprisePairEdges * 2)})
+	if err != nil {
+		return nil, err
+	}
+	ids := map[int32]bool{}
+	var out []Surprise
+	for _, e := range edges {
+		if isTest(e.CodeNode.Attrs) || isTest(e.CodeNode_2.Attrs) || e.CodeNode.Community == nil || e.CodeNode_2.Community == nil {
+			continue
+		}
+		ca, cb := *e.CodeNode.Community, *e.CodeNode_2.Community
+		c := byPair[pairKey{min(ca, cb), max(ca, cb)}]
+		sp := Surprise{
+			Src:  ReportNode{Key: e.CodeNode.Key, Kind: e.CodeNode.Kind, File: e.CodeNode.FilePath, Community: int(ca)},
+			Dst:  ReportNode{Key: e.CodeNode_2.Key, Kind: e.CodeNode_2.Kind, File: e.CodeNode_2.FilePath, Community: int(cb)},
+			Kind: e.Kind, Provenance: e.Provenance, Confidence: int(e.Confidence), File: e.OriginPath, Line: intOf(e.Line),
+			PairEdges: c.n, Expected: math.Round(c.expected*10) / 10,
+		}
+		sp.Score = surpriseScore(c.expected, c.n, sp.Confidence, sp.Src.File, sp.Dst.File)
+		out = append(out, sp)
+		ids[ca], ids[cb] = true, true
+	}
+	slices.SortFunc(out, func(x, y Surprise) int {
+		return cmp.Or(cmp.Compare(y.Score, x.Score), strings.Compare(x.Src.Key, y.Src.Key), strings.Compare(x.Dst.Key, y.Dst.Key))
+	})
+	// One edge per community pair keeps the list varied.
+	seen := map[pairKey]bool{}
+	out = slices.DeleteFunc(out, func(s Surprise) bool {
+		p := pairKey{int32(min(s.Src.Community, s.Dst.Community)), int32(max(s.Src.Community, s.Dst.Community))}
+		dup := seen[p]
+		seen[p] = true
+		return dup
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	var only []int32
+	for id := range ids {
+		only = append(only, id)
+	}
+	slices.Sort(only)
+	labels, err := communitySummaries(ctx, q, g.ID, only, len(only))
+	if err != nil {
+		return nil, err
+	}
+	label := map[int]string{}
+	for _, c := range labels {
+		label[c.ID] = c.Label
+	}
+	for i := range out {
+		s := &out[i]
+		s.Src.Label, s.Dst.Label = label[s.Src.Community], label[s.Dst.Community]
+		s.Score = math.Round(s.Score*100) / 100
+		s.Why = fmt.Sprintf("%s and %s are joined by %d edge(s) where about %.0f would be expected for communities this size",
+			quoteLabel(s.Src.Label, s.Src.Community), quoteLabel(s.Dst.Label, s.Dst.Community), s.PairEdges, s.Expected)
+	}
+	return out, nil
+}
+
+// surpriseScore ranks an edge between two communities: the log of how far
+// below expectation their link count is, scaled by the edge's confidence
+// and raised by the tree distance between its files (0 for the same
+// directory, 1 for different top-level directories).
+func surpriseScore(expected float64, n int64, confidence int, srcFile, dstFile string) float64 {
+	if n <= 0 {
+		return 0
+	}
+	return math.Log1p(expected/float64(n)) * float64(confidence) / 100 * (1 + treeDistance(srcFile, dstFile))
+}
+
+// treeDistance is the share of directory levels two files do not share,
+// in [0, 1].
+func treeDistance(a, b string) float64 {
+	da, db := dirParts(a), dirParts(b)
+	n := max(len(da), len(db))
+	if n == 0 {
+		return 0
+	}
+	common := 0
+	for common < len(da) && common < len(db) && da[common] == db[common] {
+		common++
+	}
+	return float64(n-common) / float64(n)
+}
+
+func dirParts(file string) []string {
+	d := path.Dir(file)
+	if d == "." || d == "/" {
+		return nil
+	}
+	return strings.Split(d, "/")
+}
+
+func isTest(attrs []byte) bool {
+	if len(attrs) == 0 {
+		return false
+	}
+	var a struct {
+		Test bool `json:"test"`
+	}
+	return json.Unmarshal(attrs, &a) == nil && a.Test
+}
+
+func quoteLabel(label string, id int) string {
+	if label == "" {
+		return fmt.Sprintf("community %d", id)
+	}
+	return fmt.Sprintf("community %d (%s)", id, label)
+}
+
+// questions suggests what to ask next, each with the call that answers it.
+func questions(r Report) []Question {
+	var out []Question
+	for _, h := range r.Hubs[:min(3, len(r.Hubs))] {
+		out = append(out, Question{Question: fmt.Sprintf("What depends on %s, and what would a change to it break?", h.Key),
+			Tool: "graph_affected", Args: map[string]any{"node": h.Key}})
+	}
+	for _, c := range r.Communities[:min(2, len(r.Communities))] {
+		out = append(out, Question{Question: fmt.Sprintf("What is in community %d (%s), and what does it connect to?", c.ID, c.Label),
+			Tool: "graph_community", Args: map[string]any{"community": c.ID}})
+	}
+	for _, s := range r.Surprises[:min(3, len(r.Surprises))] {
+		out = append(out, Question{Question: fmt.Sprintf("Why does %s %s %s?", s.Src.Key, verb(s.Kind), s.Dst.Key),
+			Tool: "graph_node", Args: map[string]any{"node": s.Src.Key}})
+	}
+	return out
+}
+
+func verb(kind string) string {
+	switch kind {
+	case "calls":
+		return "call"
+	case "imports":
+		return "import"
+	case "inherits":
+		return "inherit from"
+	case "implements":
+		return "implement"
+	case "embeds":
+		return "embed"
+	}
+	return "use"
+}
+
+// Markdown renders a report like graphify's GRAPH_REPORT.md.
+func (r Report) Markdown(g Graph) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Graph report: %s@%s\n\n", mdCell(g.Repo), mdCell(g.Ref))
+	if g.HeadCommit != "" {
+		fmt.Fprintf(&b, "Commit `%s`, extractor `%s`.", shortSHA(g.HeadCommit), g.Extractor)
+	}
+	if g.AnalyticsPending {
+		b.WriteString(" Analytics are still being computed; hubs and communities may be missing or stale.")
+	}
+	b.WriteString("\n\n## Size\n\n")
+	nodes, edges := int64(0), int64(0)
+	for _, n := range r.Stats.Nodes {
+		nodes += n
+	}
+	for _, e := range r.Stats.Edges {
+		edges += e.Edges
+	}
+	fmt.Fprintf(&b, "%d files, %d nodes, %d edges.\n\n", r.Stats.Files, nodes, edges)
+	kinds := make([]string, 0, len(r.Stats.Nodes))
+	for k := range r.Stats.Nodes {
+		kinds = append(kinds, k)
+	}
+	slices.SortFunc(kinds, func(x, y string) int {
+		return cmp.Or(cmp.Compare(r.Stats.Nodes[y], r.Stats.Nodes[x]), strings.Compare(x, y))
+	})
+	b.WriteString("| Node kind | Count |\n| --- | --- |\n")
+	for _, k := range kinds {
+		fmt.Fprintf(&b, "| %s | %d |\n", k, r.Stats.Nodes[k])
+	}
+	if len(r.Hubs) > 0 {
+		b.WriteString("\n## Hubs\n\nThe most-connected declarations:\n\n| Node | Kind | Degree |\n| --- | --- | --- |\n")
+		for _, h := range r.Hubs {
+			fmt.Fprintf(&b, "| %s | %s | %d |\n", mdCell(mdCode(h.Key)), h.Kind, h.Degree)
+		}
+	}
+	if len(r.Communities) > 0 {
+		b.WriteString("\n## Communities\n\n| # | Label | Nodes | Files |\n| --- | --- | --- | --- |\n")
+		for _, c := range r.Communities {
+			fmt.Fprintf(&b, "| %d | %s | %d | %d |\n", c.ID, mdCell(c.Label), c.Size, c.Files)
+		}
+	}
+	if len(r.Surprises) > 0 {
+		b.WriteString("\n## Surprising connections\n\n")
+		for _, s := range r.Surprises {
+			fmt.Fprintf(&b, "- %s %s %s (%s, %d): %s.\n", mdCode(s.Src.Key), s.Kind, mdCode(s.Dst.Key), s.Provenance, s.Confidence, mdCell(s.Why))
+		}
+	}
+	if len(r.Questions) > 0 {
+		b.WriteString("\n## Questions to ask\n\n")
+		for _, q := range r.Questions {
+			args, _ := json.Marshal(q.Args)
+			fmt.Fprintf(&b, "- %s %s\n", mdCell(q.Question), mdCode(q.Tool+" "+string(args)))
+		}
+	}
+	return b.String()
+}
+
+func mdCell(s string) string { return strings.NewReplacer("|", `\|`, "\n", " ").Replace(s) }
+
+// mdCode puts untrusted text in a code span it cannot close.
+func mdCode(s string) string {
+	return "`" + strings.NewReplacer("`", "'", "\n", " ").Replace(s) + "`"
+}
+
+func shortSHA(s string) string {
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
+}

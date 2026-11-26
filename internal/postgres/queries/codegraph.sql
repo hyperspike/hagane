@@ -211,8 +211,8 @@ LIMIT @max_rows;
 -- The most-connected members of each given community, @per each, files
 -- excluded.
 -- name: CodeCommunityTop :many
-SELECT community::integer AS community, key, name
-FROM (SELECT community, key, name, row_number() OVER (PARTITION BY community ORDER BY degree DESC, key) AS rn
+SELECT community::integer AS community, key, name, file_path
+FROM (SELECT community, key, name, file_path, row_number() OVER (PARTITION BY community ORDER BY degree DESC, key) AS rn
       FROM code_nodes
       WHERE graph_id = @graph_id AND community = ANY(@communities::integer[]) AND kind <> 'file') t
 WHERE rn <= @per::bigint
@@ -236,4 +236,29 @@ FROM (SELECT b.community AS other
       WHERE b.graph_id = @graph_id AND b.community = @community::integer AND a.community <> @community::integer) l
 GROUP BY other
 ORDER BY edges DESC, other
+LIMIT @max_rows;
+
+-- Sum of node degrees per community, for the report's null model.
+-- name: CodeCommunityStrengths :many
+SELECT community::integer AS community, sum(degree)::bigint AS strength
+FROM code_nodes
+WHERE graph_id = @graph_id AND community IS NOT NULL
+GROUP BY community;
+
+-- Edges between each pair of communities, lower community first.
+-- name: CodeCommunityPairs :many
+SELECT least(a.community, b.community)::integer AS a, greatest(a.community, b.community)::integer AS b,
+       count(*)::bigint AS edges
+FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
+WHERE e.graph_id = @graph_id AND a.community <> b.community AND NOT (e.kind = ANY(@exclude_kinds::text[]))
+GROUP BY 1, 2;
+
+-- The edges joining given community pairs (@pair_a[i] < @pair_b[i]).
+-- name: CodeEdgesBetweenCommunities :many
+SELECT e.kind, e.provenance, e.confidence, e.origin_path, e.line, sqlc.embed(a), sqlc.embed(b)
+FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
+JOIN (SELECT unnest(@pair_a::integer[]) AS pa, unnest(@pair_b::integer[]) AS pb) p
+  ON p.pa = least(a.community, b.community) AND p.pb = greatest(a.community, b.community)
+WHERE e.graph_id = @graph_id AND NOT (e.kind = ANY(@exclude_kinds::text[]))
+ORDER BY a.key, b.key, e.kind
 LIMIT @max_rows;
