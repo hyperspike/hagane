@@ -10,8 +10,12 @@ from Java down were added from `graphify-parity.md`.
 | Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
 | Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
 | HTML, CSS | done (`internal/extract/web`) |
-| YAML, SQL, Terraform, Protocol Buffers, ASN.1 | in progress |
-| C, C++, Bash, Perl, OpenAPI, JSON, XML, PDF, images, Java, C#, Swift | planned |
+| SQL | done (`internal/extract/sql`) |
+| Terraform | done (`internal/extract/terraform`) |
+| Protocol Buffers | done (`internal/extract/protobuf`) |
+| ASN.1 | done (`internal/extract/asn1`) |
+| YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
+| C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C#, Swift | planned |
 
 ## Problem
 
@@ -54,7 +58,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | CSS | `.css` | tree-sitter-css | `css` |
 | HTML | `.html`, `.htm` | tree-sitter-html | `html` |
 | Markdown | `.md`, `.markdown` | goldmark (pure Go, CommonMark + GFM) | `markdown` |
-| Protocol Buffers | `.proto` | `bufbuild/protocompile` parser (pure Go) | `protobuf` |
+| Protocol Buffers | `.proto` | `bufbuild/protocompile` v0.14.1 parser (pure Go) | `protobuf` |
 | ASN.1 | `.asn`, `.asn1` | small hand-written parser of module notation | `asn1` |
 | OpenAPI | `.yaml`, `.yml`, `.json` with a top-level `openapi` or `swagger` key | `go.yaml.in/yaml/v3` nodes (JSON is YAML) | `openapi` |
 | JSON | `.json` | `encoding/json` token stream | `json` |
@@ -64,8 +68,8 @@ This repository shows the gap. It has 100 Markdown files, and
 | Java | `.java` | tree-sitter-java (WebAssembly) | `java` |
 | C# | `.cs` | tree-sitter-c-sharp | `csharp` |
 | Swift | `.swift` | tree-sitter-swift (community, `alex-pinkus`) | `swift` |
-| SQL | `.sql` | tree-sitter-sql (community, `DerekStride`) | `sql` |
-| Terraform | `.tf`, `.tfvars` | `hashicorp/hcl/v2` `hclsyntax` (pure Go) | `terraform` |
+| SQL | `.sql` | hand-written statement scanner (PostgreSQL first) | `sql` |
+| Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
 
 - **`.h` is C**, unless the same directory holds C++ sources and no C
@@ -114,6 +118,12 @@ pass:
     `extracted`. A GitHub-style line fragment (`#L40`, `#L40-L52`) resolves
     to the innermost declaration spanning that line, also `extracted`.
   - **Code span → symbol:** see Markdown. `inferred` or `ambiguous`.
+- **Keys collide across extractors only by accident** (a Terraform
+  directory's `infra::module` beside a Go declaration `module`, a
+  single-segment proto package beside a Go name). `extract.Extract` keeps
+  the earlier extractor's node and drops the later one's, with the edges
+  into and out of it and its refs, and a warning, so one clash cannot get
+  a whole ingest rejected.
 - **Link targets that no extractor handles** (a `.yaml`, `.txt` or `.sql`
   file) get a bare file node, so the edge survives instead of being dropped
   as unresolved. Only targets get one: it is not a catch-all file walk,
@@ -371,32 +381,53 @@ gets a file node, so links into it resolve, and nothing else.
 
 ### Protocol Buffers
 
+Implemented in `internal/extract/protobuf` with protocompile's parser
+(v0.14.1) and our own name resolution.
+
 - **Nodes:**
-  - `package` (the proto package) and the file node.
-  - `message`, `enum` and `service`. Nested messages and enums nest by
-    name.
-  - `rpc` per service method, and `field` per message field and enum value.
-    Fields are what schema questions ask about ("which messages carry a
-    `scope_id`?").
-  - Keys are file-based, with proto names inside:
-    `proto/codeboard/v1/graph.proto::GraphService.Ingest`,
-    `...::IngestRequest.files`. Qualified names are full proto names
-    (`codeboard.v1.GraphService.Ingest`).
-  - Signatures: `rpc Ingest(IngestRequest) returns (IngestResponse)`, and
-    `repeated File files = 3` for fields. Leading comments are summaries.
+  - The file node, and one `package` node per proto package, in the first
+    file (by path) declaring it. It is keyed by that file's directory and
+    the package (`proto/codeboard/v1::codeboard.v1`) and contains every
+    file of the package.
+  - `message`, `enum`, `service` and `rpc`, nested by name. A proto2 group
+    gives a message and a lower-cased field.
+  - `field` for message fields, oneof members (attr `oneof`), map fields
+    and extension fields (attr `extension`), and `enum_member` for enum
+    values, keyed as members as for code (`...::IngestRequest.files`,
+    `...::Kind.KIND_FILE`).
+  - Keys are file-based with proto names inside:
+    `proto/codeboard/v1/graph.proto::GraphService.Ingest`. Qualified names
+    are full proto names; enum values are qualified through their enum
+    (`codeboard.v1.Kind.KIND_FILE`), not protoc's sibling scope.
+  - Signatures: `rpc Watch(stream A) returns (stream B)`,
+    `repeated File files = 3`, `map<string, Money> totals = 4`,
+    `KIND_FILE = 1`, `extend Legacy: optional Order order = 100`.
+  - Summaries are the comment block directly above a node; fields, values
+    and rpcs fall back to a comment trailing on their line.
 - **Edges:**
-  - `import "x/y.proto"` is `imports`. Import paths are relative to an
-    include root, so they resolve by the roots in `buf.yaml` /
-    `buf.work.yaml` when present (`extracted`), else by unique path suffix
-    in the corpus (`inferred` 60). `google/protobuf/*` well-known types are
-    not in the corpus and give no edge.
-  - Field types and rpc request/response types are `references` to the
-    message or enum. Names resolve by protobuf scoping rules (innermost
-    scope outwards, then the package, then imported packages), so they are
-    `extracted`.
-  - `service -method-> rpc` and `message -contains-> field`, as for code.
-  - `extend` blocks attach their fields to the extended message with a
-    `references` edge.
+  - `import` is `imports`. Paths resolve under the include roots of
+    `buf.yaml` (v2 `modules[].path`, v1 `build.roots`, else its directory)
+    and `buf.work.yaml` (`directories`), read by a small line scanner:
+    `extracted`. Otherwise a unique path-segment suffix is `inferred` (60)
+    and two or three are `ambiguous` (25). Unresolved imports, including
+    `google/protobuf/*`, give no edge.
+  - Field, map value, rpc request/response and extendee types are
+    `references`. Names resolve by protobuf scoping (first component in
+    the innermost scope outwards, then the rest within what it found)
+    among the file, its imports and their public imports, with the tier
+    of the import they came through. A name defined only elsewhere in the
+    corpus is `inferred`, or `ambiguous` for two or three definitions.
+  - `service -method-> rpc`; the file and the enclosing message or enum
+    `contains` each declaration.
+  - Extension fields belong to the scope of their `extend` block and
+    reference the extended message.
+- **Robustness:** syntax errors keep what parsed, with one warning per
+  file. Editions 2023 parse; 2024's `import option` does not yet (newer
+  protocompile is untagged).
+- **Measured:** protobuf-go (80 files, 44 ms), buf (40 files, 24 ms, every
+  import extracted through its `buf.yaml`), grpc-ecosystem (151) and gogo
+  (153, no buf configuration, so imports are inferred), with one warning in
+  all, for edition 2024 syntax.
 - **Generated code is not linked to its schema yet.** An edge from
   `GraphService.Ingest` to the Go handler that implements it
   (`internal/rpc::graphService.Ingest`) would be valuable. It needs per-
@@ -405,57 +436,86 @@ gets a file node, so links into it resolve, and nothing else.
 
 ### ASN.1
 
+- **Parser:** a hand-written lexer and structural parser
+  (`internal/extract/asn1`). Module headers are found at `DEFINITIONS`;
+  each body is split into assignments at `::=`, taking as left-hand side
+  the leftmost `name [{params}] [Governor]` that fits the right-hand side's
+  start, so the cost is linear. Unknown constructs are absorbed into the
+  preceding assignment. X.208 macro definitions are skipped. Files without
+  a header (the Linux kernel's dialect) are one module-less list;
+  libtasn1's lower-case type names and redefined built-ins are accepted.
 - **Nodes:**
   - `module` per module definition
-    (`specs/pkix.asn::PKIX1Explicit88`), with its OID in `attrs.oid` when
-    given.
-  - `type` per type assignment (`Name ::= SEQUENCE { ... }`), `value` per
-    value assignment, and `class` per information object class. Keys sit
-    under the module: `specs/pkix.asn::PKIX1Explicit88.Certificate`. A file
-    may define several modules.
-  - Signatures: the assignment's right-hand side up to its first `{`, e.g.
-    `Certificate ::= SEQUENCE`. The comment block (`--`) above an
-    assignment is its summary.
+    (`specs/pkix.asn::PKIX1Explicit88`), with its OID in dotted form in
+    `attrs.oid` and its tag default in `attrs.tags`.
+  - `type`, `value`, `value_set`, `class`, `object` and `object_set` per
+    assignment, keyed under the module
+    (`specs/pkix.asn::PKIX1Explicit88.Certificate`), or under the file when
+    headerless. A class is `CLASS`, `TYPE-IDENTIFIER`, `ABSTRACT-SYNTAX` or
+    an alias of one; a class governor makes an object or object set.
+    Parameterised assignments list their dummies in `attrs.parameters`.
+  - Signatures: the left-hand side and right-hand side up to its first
+    `{`, e.g. `Certificate ::= SEQUENCE`. The comment block (`--` or
+    `/* */`) directly above is the summary.
 - **Edges:**
-  - `IMPORTS a, b FROM OtherModule` is `imports` from module to module.
-    Modules are found by name across the corpus (`extracted` if unique,
-    `ambiguous` 25 for two or three, matched by OID first when both sides
-    state one).
-  - Type references in a definition's body (component types,
-    `SEQUENCE OF X`, parameterised types) are `references`: to an imported
-    name through its module (`extracted`), to a local assignment
-    (`extracted`), and otherwise not at all.
-  - `module -contains-> assignment`.
-- **Out of scope:** X.208 macros, and deeper semantics (tagging,
+  - `IMPORTS a, b FROM OtherModule` is `imports` from module to module,
+    found by name across the corpus, narrowed to an equal OID when both
+    sides state one, then to modules defining every imported symbol:
+    `extracted` if one remains, `ambiguous` 25 for two or three.
+  - Type and value references in an assignment's parameters, governor and
+    body (component types, `SEQUENCE OF X`, parameterised instances,
+    `ALGORITHM.&id`, `Mod.Name`, constraint bounds, OID arcs) are
+    `references`: to a local assignment or, through its import and any
+    re-exports, to the defining module's (`extracted`, or `ambiguous` when
+    the import is); otherwise not at all. Built-in types never are.
+  - `file -contains-> module -contains-> assignment`.
+- **Measured:** the Linux kernel's 15 `.asn1` files (all 106 assignments)
+  and gnome-keyring's libtasn1 modules (423 of 425; the two misses are
+  verbatim duplicates, where the first wins), with no warnings. A 60-second
+  fuzz run found nothing, and pathological 4 MiB inputs take under 0.5 s.
+  None of these corpora use IMPORTS, classes or objects, which only the
+  test fixture covers.
+- **Out of scope:** X.208 macro instances (SNMP `OBJECT-TYPE` text is
+  absorbed into the preceding assignment), and deeper semantics (tagging,
   constraints, value checking). The extractor reads structure, not
   encodings.
 
 ### OpenAPI
 
+Implemented in the YAML extractor (`internal/extract/yaml`).
+
 - **Detection:** a `.yaml`, `.yml` or `.json` file whose top-level mapping
-  has an `openapi` (3.x) or `swagger` (2.0) key. Other YAML is not
-  extracted, except as a bare link target.
-- **Nodes keyed by JSON Pointer,** like JSON Schema, so `$ref`s resolve
-  without special cases:
-  - `operation` per path and method:
+  has an `openapi` (3.x) or `swagger` (2.0) key. Its language is `openapi`.
+  Other JSON is left to the JSON extractor (below), which must skip files
+  this one claims.
+- **Nodes keyed by JSON Pointer** (RFC 6901 escapes), like JSON Schema, so
+  `$ref`s resolve without special cases:
+  - **`operation`** per path and method, and per 3.1 webhook:
     `api/openapi.yaml::/paths/~1users~1{id}/get`. Its name is the
     `operationId`, or `GET /users/{id}` without one. The qualified name is
     `GET /users/{id}`, and the summary is `summary`, else the first
-    paragraph of `description`. Parameters and the response codes go in the
-    signature (`GET /users/{id}(id) -> 200, 404`).
-  - `schema` per `components/schemas` (3.x) or `definitions` (2.0) entry,
-    with its `description` as summary.
-  - `parameter`, `response`, `requestBody` and `securityScheme` entries
-    under `components` are nodes too, since `$ref`s target them.
-  - The file node's summary is `info.title` and `info.summary`.
-- **Edges:**
-  - Every `$ref` is a `references` edge from the enclosing operation or
-    component. Local (`#/components/schemas/User`) and relative-file
-    (`./schemas/user.yaml#/User`) refs both resolve through the linker,
-    `extracted`.
-  - `tags` are not nodes. They are labels, and stay in `attrs.tags`.
-- **Links to handlers are an open question,** as for protobuf services: an
-  `operationId` often matches a handler name, but by convention only.
+    paragraph of `description`. Parameters (path-level and own, through
+    local `$ref`s) and response codes form the signature
+    (`GET /users/{id}(id) -> 200, 404`). `tags` stay in `attrs.tags`.
+  - **Components:** a node per `components` entry, by section: `schema`,
+    `parameter`, `response`, `request_body`, `header`, `security_scheme`,
+    `example`, `link`, `callback` and `path_item`. Swagger 2.0's
+    `definitions`, `parameters`, `responses` and `securityDefinitions` are
+    nodes too. Summaries come from `description` or `title`. Schema
+    signatures give the type and property names (`object {id, name}`,
+    `array of User`, `oneOf(A, B)`).
+  - **`field`** per schema property, contained by its schema
+    (`::/components/schemas/User/properties/email`).
+  - **File node:** its summary is `info.title` and `info.summary` (or the
+    first paragraph of `info.description`). Its signature is
+    `openapi 3.1.0`.
+- **Edges:** every `$ref` is a `references` edge from the innermost
+  enclosing operation, component or field, else the file. Path-level
+  parameters count for each operation. Local and relative-file refs both
+  go through `extract.LocalLink` and the linker, `extracted`. A pointer
+  into an extracted document is cut back to its nearest node. A
+  relative-file target that is not OpenAPI resolves to its file node.
+- **Links to handlers are an open question,** as for protobuf services.
 
 ### PDF
 
@@ -510,37 +570,160 @@ caveat for Perl applies.
 
 ### SQL
 
-`table`, `view`, `column`, `index`, `function` and `trigger`
-nodes from DDL, keyed by schema-qualified name inside the file
-(`migrations/00010_code_graph.sql::public.code_nodes`). `REFERENCES` (foreign
-keys) are `references` edges column to column; `ALTER TABLE` in a later
-migration attaches to the table from the first. The dialect is
-PostgreSQL first. Queries in `.sql` files (sqlc's `-- name:` blocks) are
-`query` nodes with `references` to the tables they read and write.
+Implemented in `internal/extract/sql`: a statement-level scanner, not a
+parser. No pure-Go PostgreSQL parser exists (pg_query needs cgo), and the
+community tree-sitter grammar would add a module for less than the
+scanner gives. PostgreSQL first; other dialects do not fail but give fewer
+nodes.
+
+- **Scanning:** strings (`''`, `E''`), quoted identifiers, dollar quoting
+  and nested comments are lexed exactly, so statements split correctly.
+  goose, sql-migrate and dbmate Down sections are skipped; StatementEnd
+  ends a statement. `COPY ... FROM stdin` data and psql meta-commands are
+  dropped. Function and `DO` bodies (SQL, PL/pgSQL) are scanned too.
+- **Nodes:**
+  - `table`, `view` (materialized as an attribute), `function`,
+    `procedure`, `type` (enum, composite, domain), `index`, `sequence`,
+    keyed by schema-qualified name in the file
+    (`migrations/00010_code_graph.sql::public.code_nodes`); unqualified
+    names are `public`'s. Overloads and re-creations in a file merge. Two
+    kinds that share a name in one file (a function and a view) get a
+    `#kind` suffix.
+  - Columns are `field` nodes (`::public.code_nodes.graph_id`), contained
+    by their table; enum labels are `enum_member` nodes of their type.
+    Policies and triggers are keyed under their table
+    (`public.memories.app_select`), since trigger names repeat across
+    tables.
+  - sqlc `-- name: GetMemory :one` blocks are `query` nodes.
+  - Summaries are the comment block above, or `COMMENT ON` text in the
+    same file. Signatures (`TABLE users (id, email, state)`,
+    `FUNCTION f(a uuid) RETURNS int`) never include bodies or query text.
+- **Edges:**
+  - `references` from views, functions, queries, policies, triggers,
+    indexes and `ALTER TABLE` (from the file) to the tables in table
+    positions, and to columns written `table.column` or listed in INSERT
+    and index column lists. CTE names, aliases and PL/pgSQL variables are
+    not tables. `calls` for `name(` and trigger functions. Columns
+    reference their type or domain, and `%ROWTYPE`, `%TYPE`,
+    `sqlc.embed(t)` and sequence `OWNED BY` are references too.
+  - Foreign keys: column to the referenced column, else the table's
+    primary key, else the table. `ALTER TABLE ... ADD COLUMN` in a later
+    migration keys the column in that file; the table contains it.
+  - A query `references` its sqlc-generated method: `extracted` through
+    `sqlc.yaml` / `.yml` / `.json` (v1 `packages[].path`, v2
+    `gen.go.out`), as `internal/postgres/db::Queries.GetMemory`, else by
+    name (`inferred`).
+- **Resolution:** an unqualified name binds to `public`; otherwise one
+  other schema is `inferred`, two or three `ambiguous`. A name defined in
+  several files resolves to the same file's definition, else the
+  lexically last file's (migrations are ordered by name), even when the
+  reference comes from an earlier migration.
+- **Measured:** this repository's 27 SQL files give 211 queries, every one
+  linked to its generated method; `/usr/share/postgresql-18` (368
+  extension and PostGIS scripts, 28 MB) takes 1.0 s for 28,491 nodes and
+  60,898 edges, with four files over 4 MiB skipped.
+- **Not covered:** dynamic SQL (`EXECUTE format(...)`), operators,
+  aggregates, rules and casts, and SQL in other languages' string literals.
 
 ### Terraform
 
-`resource`, `data`, `module`, `variable`, `output` and
-`local` nodes (`infra/main.tf::aws_s3_bucket.logs`). Expressions
-referencing them are `references` (`extracted`, because HCL references
-are static). A local `module` `source` is `imports` to the module
-directory's files; `file()` and `templatefile()` with literal paths are
-`references`.
+- **Files:** `.tf`, parsed with `hashicorp/hcl/v2` (`hclsyntax`, pure Go,
+  MPL-2.0). Language `terraform`. `.tf.json`, `.tfvars` and other HCL
+  (Terragrunt, Packer) are out of scope.
+- **A module is a directory,** like a Go package, so keys are
+  `<dir>::<address>` with Terraform addresses: `infra::aws_s3_bucket.logs`,
+  `infra::data.aws_ami.base`, `infra::module.vpc`, `infra::var.region`,
+  `infra::local.name`, `infra::output.vpc_id`, `infra::provider.aws.west`.
+  The root directory is `.`. Each directory has a `terraform_module` node
+  (`infra::module`) in its first file, containing its files. The earlier
+  plan keyed blocks by file; Terraform scopes names by directory, so a
+  block moved between a module's files keeps its key and edges.
+- **Node text:** the block header as signature, plus a variable's type.
+  The summary is the `description` of variables, outputs and module calls,
+  else the comment block above. Attribute values are never sent; a module
+  `source` is kept only when local or a registry address (git, HTTP and S3
+  sources can carry credentials).
+- **Edges are traversals, not text:** `references` from each block to the
+  variables, locals, resources, data sources, module calls and providers
+  its expressions and `depends_on` name. `each`, `count`, `self`, `path`,
+  `terraform`, dynamic iterators and `ignore_changes` give none;
+  `count`/`for_each` expressions do, since they are dependencies. All are
+  `extracted`.
+- **Local modules:** a call whose `source` is `./` or `../` `imports` the
+  callee's module node, and `module.x.out` also references the callee's
+  `output.out`. Registry and git sources give no edge.
+- **Files:** `file()`, `templatefile()` and friends with a literal or
+  `path.module`/`path.root`-relative path, and a `helm_release`'s local
+  `chart` (its `Chart.yaml`), are path references resolved by `Link`.
+- **Duplicates:** the first declaration wins; override files are read last.
+  `terraform`, `moved`, `import`, `check`, `removed` and `ephemeral` blocks
+  are not nodes.
+- **Measured:** vault's 148 `.tf` files take 90 ms (2,198 references, every
+  module call resolved); four other local corpora gave one warning, a real
+  syntax error.
+- **Not yet:** module call arguments are not linked to the callee's
+  variables.
 
 ### YAML
 
-Only recognised kinds get more than a file node, as for JSON:
+Implemented in `internal/extract/yaml` with `go.yaml.in/yaml/v3` node
+trees. Every `.yaml` and `.yml` file gets a file node, so links into it
+resolve. Recognised documents get more, and only names, kinds, keys and
+documentation leave the client, never values: env values, data,
+annotations and labels stay local. Files that do not parse, and Helm chart
+`templates/`, get a file node only, with no warning. Aliases are never
+expanded, and merge keys are followed to a bounded depth.
 
-- **GitHub Actions** (`.github/workflows/*`): `job` and `step` nodes;
-  `uses: ./path` is `imports`; `needs` is a `references` edge between
-  jobs.
-- **Compose:** `service` nodes; `build.context` / `dockerfile` reference
-  the Dockerfile; `depends_on` links services.
-- **Kubernetes manifests and Helm values:** one node per object
-  (`kind/name`), with `references` for ConfigMap, Secret and
-  ServiceAccount names used by workloads.
-- OpenAPI stays in its own extractor (see OpenAPI).
-- Any other YAML file gets a file node, so links into it resolve.
+- **GitHub Actions** (`.github/workflows/*`, `action.yml`): the file
+  node's summary is `name`, its signature the triggers (`on push`).
+  - `job` nodes (`path::jobs.<id>`), and `step` nodes for steps with an
+    `id` (`path::jobs.<job>.steps.<id>`). Steps without an id have no
+    stable key, so their edges come from the job.
+  - `needs` is `references` between jobs. Local `uses: ./path` is
+    `imports`, to the action's `action.yml` or the reusable workflow.
+    External `uses:` gives no edge.
+  - A `run:` line that starts with `./script`, or runs an interpreter on a
+    repository path (`bash hack/gen.sh`), is `references` to the script.
+    Paths respect `working-directory`.
+  - The root `.github` directory is exempt from `SkipDir` (only the root
+    one: GitHub reads no other), so its Markdown templates are in the
+    graph too.
+- **Compose** (`compose*.yaml`, `docker-compose*.yml`): `service` nodes
+  (`path::services.<name>`), signed `image postgres:18` for plain image
+  references.
+  - `depends_on` and `extends.service` link services: `extracted` within
+    the file. Across the directory's other Compose files, which `-f`
+    merges, the link is `inferred`.
+  - The build Dockerfile, `env_file`, relative bind-mount sources,
+    `extends.file` and `include` are path references.
+- **Kubernetes manifests** (`apiVersion`, `kind`, `metadata.name`; `List`
+  items too): a `k8s_resource` node per object
+  (`path::Deployment/prod/app`, without the namespace segment when it has
+  none), signed `apps/v1 Deployment`. One kind for all objects, because
+  `Kind` values from custom resources are unbounded and can exceed the
+  32-character kind limit.
+  - **What is linked:** `configMapRef`, `secretKeyRef`, volumes, claims,
+    `imagePullSecrets`, `serviceAccountName`, RoleBinding `roleRef` and
+    `subjects`, Ingress backends, `serviceName` and `scaleTargetRef` are
+    `references` by name.
+  - **Resolution:** a unique match in the same file and namespace, else in
+    the same namespace, is `extracted`. A unique match anywhere is
+    `inferred`. Two or three are `ambiguous`, preferring the referrer's
+    directory.
+  - **Selectors:** a Service's selector links to the workloads whose pod
+    labels it matches, `inferred`.
+  - `kustomization.yaml` `resources`, `bases`, `components` and patches
+    are `imports`, to a directory's own kustomization.
+- **Environment variables:** Compose `environment`, Actions `env:` (on the
+  workflow, a job or a step) and container `env` entries in Kubernetes
+  workloads are `configures` edges to the variables they set (see
+  Environment variables), names only.
+- **Helm `Chart.yaml`:** a `chart` node (`path::<name>`) summarised by
+  `description`. `file://` dependencies are `imports` of that chart.
+- Any other YAML file gets a file node only.
+- **Measured:** this repository's 34 YAML files in 4.5 ms; argo-cd's 329
+  in 157 ms (450 Kubernetes objects, 87 operations, 221 schemas, 661
+  extracted references), with no warnings.
 
 ### Links from configuration and schemas into code
 
@@ -609,6 +792,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   variable some extractor linked, so a constant named in prose
   (`MAX_FILES`) never becomes a variable. Fenced code blocks are skipped,
   as for code spans.
+- **Configuration:** the YAML extractor links what Compose `environment`,
+  Actions `env:` and Kubernetes container `env` entries set, as
+  `configures` (see YAML).
 - **For new extractors:** emit an edge to `extract.EnvKey(name)` with kind
   `extract.EnvReads` or `extract.EnvSets`; `Link` creates the node.
   Documents and other weak mentions use `Ref{Env: name}` instead.
@@ -624,7 +810,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 - **`extract.Version` bumps with each type,** since unchanged trees gain
   files and edges: `codeboard/3` with Markdown, `codeboard/4` with HTML and
   CSS (`codeboard/5` came with fields, `code-extraction.md`), `codeboard/6`
-  with environment variables.
+  with environment variables, `codeboard/7` with SQL, Terraform, Protocol
+  Buffers, ASN.1 and YAML.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by

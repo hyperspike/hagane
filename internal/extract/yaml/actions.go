@@ -29,6 +29,7 @@ func (d *doc) workflow(root *goyaml.Node) {
 	if len(on) > 0 {
 		d.nodes[0].Signature = "on " + strings.Join(on, ", ")
 	}
+	d.envSets(d.rel, get(root, "env"))
 	jobs := pairs(get(root, "jobs"))
 	for _, j := range jobs {
 		key := d.rel + "::jobs." + j.k.Value
@@ -41,6 +42,7 @@ func (d *doc) workflow(root *goyaml.Node) {
 		if t, ok := rootPath(strOf(v, "uses")); ok {
 			d.ref(key, "imports", t, "", get(v, "uses").Line)
 		}
+		d.envSets(key, get(v, "env"))
 		d.steps(key, "jobs."+j.k.Value, v)
 	}
 	for _, j := range jobs {
@@ -73,6 +75,7 @@ func (d *doc) steps(owner, qual string, v *goyaml.Node) {
 				src = key
 			}
 		}
+		d.envSets(src, get(s, "env"))
 		if u := get(s, "uses"); u != nil {
 			if t, ok := rootPath(u.Value); ok {
 				if a := d.c.firstFile(t, "action.yml", "action.yaml"); a != "" {

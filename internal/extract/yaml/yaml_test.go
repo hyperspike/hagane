@@ -227,6 +227,18 @@ func TestOnlyNamesLeave(t *testing.T) {
 	}
 }
 
+// Compose environment, Actions env: and container env entries set
+// variables: edges to env nodes, names only.
+func TestEnvironmentVariables(t *testing.T) {
+	g := run(t)
+	g.WantEdges(t, map[string]string{
+		"compose.yaml::services.web -configures-> env:PASSWORD":           ex,
+		"compose.override.yaml::services.db -configures-> env:X":          ex,
+		".github/workflows/ci.yml::jobs.build -configures-> env:TOKEN":    ex,
+		"k8s/app.yaml::Deployment/prod/app -configures-> env:DB_PASSWORD": ex,
+	})
+}
+
 func TestDocumentsLinkIntoYAML(t *testing.T) {
 	g := extracttest.Run(t, withMarkdown{}, "testdata/repo")
 	g.WantEdges(t, map[string]string{

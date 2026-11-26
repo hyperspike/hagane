@@ -140,6 +140,12 @@ func (o *k8sObj) walkRefs(n *goyaml.Node) {
 			}
 		case "backend", "defaultBackend":
 			add("Service", get(v, "service"), "name")
+		case "env":
+			// A container's variables; envFrom names a ConfigMap or
+			// Secret instead, handled above.
+			if v.Kind == goyaml.SequenceNode {
+				o.d.envSets(o.key, v)
+			}
 		case "scaleTargetRef":
 			if kind := strOf(v, "kind"); k8sKind.MatchString(kind) {
 				add(kind, v, "name")

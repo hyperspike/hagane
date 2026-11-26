@@ -313,6 +313,39 @@ func (d *doc) edge(src, dst, kind, prov string, conf, line int) {
 	d.edges[id] = codegraph.Edge{Src: src, Dst: dst, Kind: kind, Provenance: prov, Confidence: conf, Line: line}
 }
 
+// envSets links src to the environment variables an env: block sets: a
+// mapping's keys, or a sequence of NAME=value strings or {name: NAME}
+// entries (Kubernetes). Only names are kept, never values.
+func (d *doc) envSets(src string, v *goyaml.Node) {
+	v = deref(v)
+	if v == nil {
+		return
+	}
+	set := func(name string, line int) {
+		if extract.EnvName(name) {
+			d.edge(src, extract.EnvKey(name), extract.EnvSets, codegraph.ProvenanceExtracted, confCertain, line)
+		}
+	}
+	switch v.Kind {
+	case goyaml.MappingNode:
+		for _, p := range pairs(v) {
+			set(p.k.Value, p.k.Line)
+		}
+	case goyaml.SequenceNode:
+		for _, it := range items(v) {
+			switch it.Kind {
+			case goyaml.ScalarNode:
+				name, _, _ := strings.Cut(it.Value, "=")
+				set(name, it.Line)
+			case goyaml.MappingNode:
+				if n, ok := str(get(it, "name")); ok {
+					set(n, it.Line)
+				}
+			}
+		}
+	}
+}
+
 // ref adds a path reference for the linker.
 func (d *doc) ref(src, kind, target, frag string, line int) {
 	d.refs = append(d.refs, extract.Ref{Src: src, Kind: kind, Line: line, Path: target, Fragment: frag})

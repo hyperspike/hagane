@@ -26,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/6"
+const Version = "codeboard/7"
 
 // Options configures an extraction.
 type Options struct {
@@ -60,33 +60,57 @@ type Extractor interface {
 
 // Extract runs every extractor, merges their files, then resolves the refs
 // Linkers returned against all of them.
+//
+// Keys must be unique across the graph, and extractors key independently
+// (a Terraform directory's `dir::module`, a Go declaration `module` in the
+// same directory), so a key an earlier extractor already produced is
+// dropped from the later one's output, with the edges into and out of it
+// and its refs, and a
+// warning, rather than letting the server reject the whole ingest.
 func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Result, error) {
 	res := &Result{}
 	seen := map[string]string{}
+	keys := map[string]string{}
 	var refs []Ref
 	for _, x := range extractors {
 		var (
 			files    []codegraph.File
 			warnings []string
 			err      error
+			xrefs    []Ref
 		)
 		if lx, ok := x.(Linker); ok {
-			var r []Ref
-			files, r, warnings, err = lx.ExtractRefs(ctx, opts)
-			refs = append(refs, r...)
+			files, xrefs, warnings, err = lx.ExtractRefs(ctx, opts)
 		} else {
 			files, warnings, err = x.Extract(ctx, opts)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s extractor: %w", x.Name(), err)
 		}
+		dropped := map[string]bool{}
 		for _, f := range files {
 			if prev, dup := seen[f.Path]; dup {
 				return nil, fmt.Errorf("%s and %s extractors both produced %s", prev, x.Name(), f.Path)
 			}
 			seen[f.Path] = x.Name()
+			f.Nodes = slices.DeleteFunc(f.Nodes, func(n codegraph.Node) bool {
+				if prev, dup := keys[n.Key]; dup && prev != x.Name() {
+					warnings = append(warnings, fmt.Sprintf("%s: key %s is also the %s extractor's; dropped", f.Path, n.Key, prev))
+					dropped[n.Key] = true
+					return true
+				}
+				keys[n.Key] = x.Name()
+				return false
+			})
 			res.Files = append(res.Files, f)
 		}
+		if len(dropped) > 0 {
+			for i := len(res.Files) - len(files); i < len(res.Files); i++ {
+				res.Files[i].Edges = slices.DeleteFunc(res.Files[i].Edges, func(e codegraph.Edge) bool { return dropped[e.Src] || dropped[e.Dst] })
+			}
+			xrefs = slices.DeleteFunc(xrefs, func(r Ref) bool { return dropped[r.Src] })
+		}
+		refs = append(refs, xrefs...)
 		for _, w := range warnings {
 			res.Warnings = append(res.Warnings, x.Name()+": "+w)
 		}

@@ -55,6 +55,7 @@ func (d *doc) compose(root *goyaml.Node) {
 			d.deps = append(d.deps, pending{src: key, name: n.name, line: n.line})
 		}
 		d.build(key, get(v, "build"))
+		d.envSets(key, get(v, "environment"))
 		for _, ef := range items(get(v, "env_file")) {
 			if ef.Kind == goyaml.MappingNode {
 				ef = get(ef, "path")
