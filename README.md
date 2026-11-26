@@ -151,6 +151,8 @@ To add another embedding model, use `codeboard embeddings add-model --name <mode
 | `DATABASE_URL` | none | operator commands, migrations |
 | `CODEBOARD_APP_DATABASE_URL` | none (required) | serve |
 | `CODEBOARD_WORKER_DATABASE_URL` | none (required) | worker |
+| `CODEBOARD_GRAPH_DATABASE_URL` | none (required) | graph worker |
+| `CODEBOARD_GRAPH_INTERVAL` | `5s` | graph worker |
 | `CODEBOARD_LISTEN` | `127.0.0.1:8080` | serve |
 | `CODEBOARD_METRICS_LISTEN` | `127.0.0.1:9090` (never expose publicly) | serve, worker, mirror worker |
 | `CODEBOARD_DEFAULT_SCOPE` | none (tool calls must name a scope) | serve |

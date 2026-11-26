@@ -82,3 +82,28 @@ INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, base_com
                                 files_removed, nodes_written, edges_written, extractor, attribution, ingested_by)
 VALUES (@org_id, @scope_id, @graph_id, @commit_sha, @base_commit, @full_extract, @files_changed, @files_removed,
         @nodes_written, @edges_written, @extractor, @attribution, @ingested_by);
+
+-- Graph maintenance (codeboard_graph role). Graphs changed by an ingest are
+-- claimed with SKIP LOCKED, so an ingest in progress (which holds the row)
+-- is picked up on a later pass.
+-- name: ClaimDueCodeGraphs :many
+SELECT id FROM code_graphs WHERE analytics_due ORDER BY updated_at LIMIT @batch FOR UPDATE SKIP LOCKED;
+
+-- In+out edge count per node. Only changed values are written, so pgGraph's
+-- sync log sees only nodes whose degree moved.
+-- name: RefreshCodeNodeDegrees :execrows
+WITH ends AS (
+    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid
+    UNION ALL
+    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid
+), d AS (
+    SELECT n.id, count(ends.id)::integer AS degree
+    FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
+    WHERE n.graph_id = @graph_id::uuid
+    GROUP BY n.id
+)
+UPDATE code_nodes c SET degree = d.degree
+FROM d WHERE c.id = d.id AND c.degree <> d.degree;
+
+-- name: ClearCodeGraphsDue :exec
+UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);

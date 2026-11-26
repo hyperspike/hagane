@@ -12,6 +12,13 @@ Status: accepted (stage 04, 2026-10-21)
    | `codeboard_app` | `serve` | least-privilege DML, subject to forced RLS; no DELETE on history, no TRUNCATE, no DDL |
    | `codeboard_worker` | `worker` | reads the columns it embeds; writes embeddings, conflict candidates and jobs |
 
+   Later migrations add two narrower runtime roles:
+
+   | Role | Used by | Rights |
+   | --- | --- | --- |
+   | `codeboard_mirror` | `mirror worker` (00007) | reads exactly what the git mirror exports; owns the `git_mirror` jobs |
+   | `codeboard_graph` | `graph worker` (00012) | pgGraph administrator (CREATE on schema `graph`); table-level SELECT on `code_nodes`/`code_edges` with RLS read-all; updates only analytics columns and `analytics_due`. An event trigger stops it creating objects in schema `graph` (see `code-graph-schema.md`) |
+
    `serve` and `worker` call `postgres.CheckRuntimeRole` at startup and refuse to run as a superuser, a role with `BYPASSRLS`, an operator, a table owner, or a member of the other runtime role. There is no override and no fallback to `DATABASE_URL`.
 
 2. **Precomputed access** in `scope_access(principal_id, scope_id, org_id, rank, cascade_rank)`:

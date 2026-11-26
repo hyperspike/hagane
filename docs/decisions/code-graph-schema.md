@@ -71,15 +71,16 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 
 ## Runtime privileges for pgGraph
 
-- **Read access.** `codeboard_app` and `codeboard_worker` have:
+- **Read access.** `codeboard_app` has (`00011`; the embedding worker's
+  copy was revoked in `00012`):
   - USAGE on schema `graph`.
   - pgGraph's `read` privilege on the `default` graph.
   - SELECT on `graph._graphs`, `graph._sync_log` and `graph._sync_buffer`.
     pgGraph 1.2.1 reads these in the caller's role during traversal, and the
     docs don't mention it.
-- **No admin rights.** Neither role is a graph administrator. They cannot
-  register tables, build, vacuum or apply sync; `TestCodeGraphWriteBoundaries`
-  checks `graph.build()` is refused.
+- **No admin rights for the app.** It cannot register tables, build, vacuum,
+  apply sync or run maintenance (`TestCodeGraphWriteBoundaries`,
+  `TestGraphRoleIsNarrow`). Only `codeboard_graph` is a graph administrator.
 - **Freshness.** Committed writes reach readers through the sync triggers and
   pgGraph's default `query_freshness = apply_pending_sync`.
 - **Maintenance must follow each ingest.** Measured with a full ingest of
@@ -104,9 +105,54 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   - What works is a login role with graph admin (CREATE on schema `graph`),
     table-level SELECT on `code_nodes` and `code_edges`, and an RLS policy
     that reads all rows. It needs no trigger privileges.
-  - The worker role has neither graph admin nor table-level SELECT (only
-    column grants), and keeps neither, so this has to be a separate role
-    (see Next steps).
+
+## Graph maintenance role (migration 00012)
+
+- **`codeboard_graph`** is a separate login role used only by
+  `codeboard graph worker`. It has exactly the privileges above, plus SELECT
+  and UPDATE on `code_graphs.analytics_due` and UPDATE on the `code_nodes`
+  analytics columns. The analytics privileges `00010` gave the embedding
+  worker were moved here, and the worker lost all access to code graphs.
+- **Each pass** of the worker (`internal/codegraph.Maintainer`):
+  - claims graphs with `analytics_due` (`FOR UPDATE SKIP LOCKED`, so an
+    ingest in progress is skipped);
+  - recomputes node degrees, writing only changed values;
+  - clears the marks and commits;
+  - runs `graph.maintenance()` outside the transaction.
+  It retries maintenance on every pass until it succeeds, including once at
+  startup, and treats `55P03` (writers active) as "try again next pass".
+- **Hub scores and communities** are still `NULL`. Degree is what graphify's
+  "god nodes" rank by; community detection is future work.
+- **Planted functions in schema `graph`.** CREATE on schema `graph` also
+  lets the role create objects there. A better-matching overload of a
+  pgGraph function, such as `graph.traverse(regclass, text)`, would then run
+  inside the app role's transactions under the requesting user's identity.
+  The `cb_guard_graph_schema_ddl` event trigger rejects DDL in schema `graph`
+  unless `current_user` is a superuser. That still allows pgGraph's own DDL,
+  because it runs inside pgGraph's `SECURITY DEFINER` functions as the
+  extension owner. `TestGraphRoleIsNarrow` covers it; removing the trigger
+  makes the test fail.
+- **Residual risks:**
+  - As a graph administrator, the role can still call pgGraph's admin
+    functions (`reset`, `remove_table`, `remove_edge`, …). Misuse breaks
+    traversal until an operator re-runs migration `00011`'s registration;
+    it does not expose data, since topology reads still apply the caller's
+    RLS.
+  - The event trigger needs a superuser to create. Deployments that migrate
+    as a non-superuser must create it by hand (`docs/operations/deploy.md`).
+  - Server code that calls pgGraph should pass arguments with the exact
+    declared types (`oid`, `text`, …) as defence in depth.
+
+## Next steps
+
+- **Helm chart.** Add a Deployment for `codeboard graph worker` (one
+  replica), like `deployment-mirror.yaml`.
+- **Edge diffing.** Ingest currently deletes and reinserts a changed file's
+  edges, giving them new ids and sync-log rows even when they are unchanged.
+  Diffing would cut sync churn.
+- **Re-resolving unchanged files is the client's job.** Edges from unchanged
+  files whose targets did not exist before are not re-resolved by the server.
+- **Community detection and hub scores**, computed by the graph worker.
 
 ## Tests
 
@@ -131,18 +177,3 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 
 Mutation check: replacing the node and edge read policies with `USING (true)`
 fails all isolation assertions in `TestCodeGraphTraversalFollowsScopeAccess`.
-
-## Next steps
-
-- **Graph maintenance role.** A `codeboard_graph` group role, with its own
-  login and connection URL, used only by the worker's graph loop:
-  - Pick up graphs with `analytics_due`, using `FOR UPDATE SKIP LOCKED`.
-  - Compute hubs and communities.
-  - Run `graph.maintenance()` once per batch, then clear the flags.
-  - It has the minimum privileges listed above, the same way
-    `codeboard_mirror` is separated from the worker.
-- **Edge diffing.** Ingest currently deletes and reinserts a changed file's
-  edges, giving them new ids and sync-log rows even when they are unchanged.
-  Diffing would cut sync churn.
-- **Re-resolving unchanged files is the client's job.** Edges from unchanged
-  files whose targets did not exist before are not re-resolved by the server.

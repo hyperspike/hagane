@@ -20,6 +20,9 @@ const (
 	RoleOperator = "codeboard_operator"
 	// RoleMirror (migration 00007) is the git mirror export worker.
 	RoleMirror = "codeboard_mirror"
+	// RoleGraph (migration 00012) is the code graph maintenance worker: a
+	// pgGraph administrator that reads code graph tables in full.
+	RoleGraph = "codeboard_graph"
 )
 
 // RoleInfo describes the role a pool connects as.
@@ -32,6 +35,7 @@ type RoleInfo struct {
 	App        bool
 	Worker     bool
 	Mirror     bool
+	Graph      bool
 }
 
 // InspectRole reports the privileges of the pool's connection role. Before
@@ -60,9 +64,11 @@ SELECT current_user, r.rolsuper, r.rolbypassrls,
        pg_has_role(current_user, $2, 'USAGE'),
        pg_has_role(current_user, $3, 'USAGE'),
        CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $4)
-            THEN pg_has_role(current_user, $4, 'USAGE') ELSE false END
-FROM pg_roles r WHERE r.rolname = current_user`, RoleOperator, RoleApp, RoleWorker, RoleMirror).Scan(
-		&ri.User, &ri.Superuser, &ri.BypassRLS, &ri.Operator, &ri.OwnsTables, &ri.App, &ri.Worker, &ri.Mirror)
+            THEN pg_has_role(current_user, $4, 'USAGE') ELSE false END,
+       CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $5)
+            THEN pg_has_role(current_user, $5, 'USAGE') ELSE false END
+FROM pg_roles r WHERE r.rolname = current_user`, RoleOperator, RoleApp, RoleWorker, RoleMirror, RoleGraph).Scan(
+		&ri.User, &ri.Superuser, &ri.BypassRLS, &ri.Operator, &ri.OwnsTables, &ri.App, &ri.Worker, &ri.Mirror, &ri.Graph)
 	if err != nil {
 		return ri, false, fmt.Errorf("inspect database role: %w", err)
 	}
@@ -74,7 +80,7 @@ FROM pg_roles r WHERE r.rolname = current_user`, RoleOperator, RoleApp, RoleWork
 var ErrUnsafeRole = errors.New("unsafe database role")
 
 // CheckRuntimeRole fails closed unless the pool's role is a plain member of
-// want (RoleApp, RoleWorker or RoleMirror): not a superuser, without BYPASSRLS, not an
+// want (RoleApp, RoleWorker, RoleMirror or RoleGraph): not a superuser, without BYPASSRLS, not an
 // operator, and owning no tables. serve and worker refuse to start
 // otherwise; there is no override.
 func CheckRuntimeRole(ctx context.Context, pool *pgxpool.Pool, want string) error {
@@ -98,14 +104,14 @@ func CheckRuntimeRole(ctx context.Context, pool *pgxpool.Pool, want string) erro
 	if ri.OwnsTables {
 		problems = append(problems, "owns Codeboard tables")
 	}
-	members := map[string]bool{RoleApp: ri.App, RoleWorker: ri.Worker, RoleMirror: ri.Mirror}
+	members := map[string]bool{RoleApp: ri.App, RoleWorker: ri.Worker, RoleMirror: ri.Mirror, RoleGraph: ri.Graph}
 	if _, known := members[want]; !known {
 		return fmt.Errorf("unknown runtime role %q", want)
 	}
 	if !members[want] {
 		problems = append(problems, "is not a member of "+want)
 	}
-	for _, other := range []string{RoleApp, RoleWorker, RoleMirror} {
+	for _, other := range []string{RoleApp, RoleWorker, RoleMirror, RoleGraph} {
 		if other != want && members[other] {
 			problems = append(problems, "is also a member of "+other)
 		}

@@ -32,6 +32,42 @@ func (q *Queries) AdvanceCodeGraph(ctx context.Context, arg AdvanceCodeGraphPara
 	return state_version, err
 }
 
+const claimDueCodeGraphs = `-- name: ClaimDueCodeGraphs :many
+SELECT id FROM code_graphs WHERE analytics_due ORDER BY updated_at LIMIT $1 FOR UPDATE SKIP LOCKED
+`
+
+// Graph maintenance (codeboard_graph role). Graphs changed by an ingest are
+// claimed with SKIP LOCKED, so an ingest in progress (which holds the row)
+// is picked up on a later pass.
+func (q *Queries) ClaimDueCodeGraphs(ctx context.Context, batch int32) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, claimDueCodeGraphs, batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearCodeGraphsDue = `-- name: ClearCodeGraphsDue :exec
+UPDATE code_graphs SET analytics_due = false WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ClearCodeGraphsDue(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearCodeGraphsDue, ids)
+	return err
+}
+
 const codeNodeIDsByKey = `-- name: CodeNodeIDsByKey :many
 SELECT id, key FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[])
 `
@@ -318,6 +354,31 @@ func (q *Queries) LockCodeGraph(ctx context.Context, arg LockCodeGraphParams) (C
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows
+WITH ends AS (
+    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid
+    UNION ALL
+    SELECT dst FROM code_edges WHERE graph_id = $1::uuid
+), d AS (
+    SELECT n.id, count(ends.id)::integer AS degree
+    FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
+    WHERE n.graph_id = $1::uuid
+    GROUP BY n.id
+)
+UPDATE code_nodes c SET degree = d.degree
+FROM d WHERE c.id = d.id AND c.degree <> d.degree
+`
+
+// In+out edge count per node. Only changed values are written, so pgGraph's
+// sync log sees only nodes whose degree moved.
+func (q *Queries) RefreshCodeNodeDegrees(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, refreshCodeNodeDegrees, graphID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertCodeNodes = `-- name: UpsertCodeNodes :exec

@@ -45,7 +45,7 @@ commands:
   serve                         run the MCP server (app database role)
   migrate                       apply database migrations
   init                          create the first organization, owner and token
-  db create-login               create a login role for serve, worker or operator
+  db create-login               create a login role for serve, worker, mirror, graph or operator
   scope create|list|config      manage the scope tree
   principal create|list|disable|enable
                                 manage principals
@@ -64,6 +64,7 @@ commands:
   version                       print the version
   mirror enable|status|worker|verify|requeue|mark-purged|rebuild
                                 one-way git mirror (see docs/operations/mirror.md)
+  graph worker                  code graph maintenance (CODEBOARD_GRAPH_DATABASE_URL)
 
 Configuration comes from the environment: DATABASE_URL (operator role),
 CODEBOARD_APP_DATABASE_URL (serve), CODEBOARD_WORKER_DATABASE_URL (worker), CODEBOARD_LISTEN,
@@ -123,6 +124,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 		return jobsCmd(ctx, args)
 	case "mirror":
 		return mirrorCmd(ctx, args)
+	case "graph":
+		return graphCmd(ctx, args)
 	case "healthcheck":
 		return healthcheck(ctx, args)
 	case "version":

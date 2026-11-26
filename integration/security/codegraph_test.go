@@ -3,12 +3,15 @@ package security
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
 )
 
 // codeGraph is one repository graph written through the app role.
@@ -310,25 +313,71 @@ VALUES ($1, $2, $3, $4, true, 1, 0, 2, 1, 'codeboard/1', $5)`, billing.OrgID, bi
 	}
 }
 
-// TestWorkerWritesOnlyGraphAnalytics: the worker updates analytics columns
-// and nothing else.
-func TestWorkerWritesOnlyGraphAnalytics(t *testing.T) {
+// TestGraphRoleIsNarrow: the graph maintenance role (a pgGraph
+// administrator) writes analytics columns and runs maintenance, and nothing
+// else. In particular it cannot plant objects in schema graph, where a
+// better-matching overload of a pgGraph function would run inside the app
+// role's transactions.
+func TestGraphRoleIsNarrow(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	g := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b")
-	if _, err := w.db.Worker.Exec(ctx, `UPDATE code_nodes SET community = 1, degree = 1, hub_score = 0.5 WHERE graph_id = $1`, g.graph); err != nil {
-		t.Fatalf("worker analytics update: %v", err)
+	if err := postgres.CheckRuntimeRole(ctx, w.db.Graph, postgres.RoleGraph); err != nil {
+		t.Fatalf("graph role: %v", err)
 	}
-	if _, err := w.db.Worker.Exec(ctx, `UPDATE code_graphs SET analytics_due = false WHERE id = $1`, g.graph); err != nil {
-		t.Fatalf("worker clears analytics_due: %v", err)
+	for name, pool := range map[string]*pgxpool.Pool{"app": w.db.App, "worker": w.db.Worker, "mirror": w.db.Mirror} {
+		if err := postgres.CheckRuntimeRole(ctx, pool, postgres.RoleGraph); err == nil {
+			t.Errorf("%s role accepted as the graph role", name)
+		}
+	}
+	if _, err := w.db.Graph.Exec(ctx, `UPDATE code_nodes SET degree = 7, community = 1 WHERE graph_id = $1`, g.graph); err != nil {
+		t.Fatalf("graph role analytics update: %v", err)
+	}
+	if _, err := w.db.Graph.Exec(ctx, `UPDATE code_graphs SET analytics_due = false WHERE id = $1`, g.graph); err != nil {
+		t.Fatalf("graph role clears analytics_due: %v", err)
+	}
+	if _, err := w.db.Graph.Exec(ctx, `SELECT * FROM graph.maintenance()`); err != nil {
+		t.Fatalf("graph role maintenance: %v", err)
 	}
 	for _, stmt := range []string{
 		`UPDATE code_nodes SET name = 'x'`,
+		`UPDATE code_nodes SET graph_id = graph_id`,
 		`UPDATE code_graphs SET head_commit = NULL`,
 		`DELETE FROM code_nodes`,
 		`DELETE FROM code_edges`,
-		`INSERT INTO code_repos (org_id, scope_id, name, created_by) SELECT org_id, scope_id, 'w', created_by FROM code_repos LIMIT 1`,
+		`INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+		 SELECT org_id, scope_id, graph_id, id, id, 'calls', 'extracted', 1, 'x' FROM code_nodes LIMIT 1`,
+		`SELECT count(*) FROM code_repos`,
+		`SELECT count(*) FROM code_graph_commits`,
+		`SELECT count(*) FROM memories`,
+		`SELECT count(*) FROM memory_revisions`,
+		`SELECT count(*) FROM scope_members`,
+		`SELECT count(*) FROM personal_access_tokens`,
+		// Objects in schema graph: refused by the cb_guard_graph_schema_ddl
+		// event trigger even though the role holds CREATE there.
+		`CREATE FUNCTION graph.traverse(regclass, text) RETURNS integer LANGUAGE sql AS 'SELECT 1'`,
+		`CREATE TABLE graph.shadow (id int)`,
+		`CREATE VIEW graph._graphs_v AS SELECT 1 AS x`,
 	} {
+		if _, err := w.db.Graph.Exec(ctx, stmt); err == nil {
+			t.Errorf("graph role: %s accepted", strings.Join(strings.Fields(stmt), " "))
+		}
+	}
+	// The event trigger does not get in the way of pgGraph's own DDL: the
+	// maintenance call above recreated its sync trigger functions.
+
+	// The other runtime roles cannot run maintenance, and the embedding
+	// worker no longer reads code graphs at all.
+	if err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT * FROM graph.maintenance()`)
+		return err
+	}); err == nil {
+		t.Error("app role ran graph maintenance")
+	}
+	if _, err := w.db.Worker.Exec(ctx, `SELECT * FROM graph.maintenance()`); err == nil {
+		t.Error("worker role ran graph maintenance")
+	}
+	for _, stmt := range []string{`SELECT count(*) FROM code_nodes`, `SELECT count(*) FROM code_graphs`, `UPDATE code_nodes SET degree = 1`} {
 		if _, err := w.db.Worker.Exec(ctx, stmt); err == nil {
 			t.Errorf("worker: %s accepted", stmt)
 		}

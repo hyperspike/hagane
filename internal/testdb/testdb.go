@@ -25,6 +25,7 @@ const (
 	WorkerUser   = "cb_test_worker"
 	OperatorUser = "cb_test_operator"
 	MirrorUser   = "cb_test_mirror"
+	GraphUser    = "cb_test_graph"
 	testPassword = "cb-test-only"
 )
 
@@ -52,6 +53,8 @@ type DB struct {
 	Operator *pgxpool.Pool
 	// Mirror connects as a member of codeboard_mirror (git export).
 	Mirror *pgxpool.Pool
+	// Graph connects as a member of codeboard_graph (graph maintenance).
+	Graph *pgxpool.Pool
 }
 
 // NewDB creates and migrates a database and connects one pool per role.
@@ -89,7 +92,7 @@ func NewDB(t testing.TB) *DB {
 	}
 	d := &DB{Name: name, Admin: pool, url: *u}
 	t.Cleanup(func() {
-		for _, p := range []*pgxpool.Pool{d.App, d.Worker, d.Operator, d.Mirror, d.Admin} {
+		for _, p := range []*pgxpool.Pool{d.App, d.Worker, d.Operator, d.Mirror, d.Graph, d.Admin} {
 			if p != nil {
 				p.Close()
 			}
@@ -119,6 +122,7 @@ func NewDB(t testing.TB) *DB {
 	d.Worker = connect(WorkerUser, nil)
 	d.Operator = connect(OperatorUser, nil)
 	d.Mirror = connect(MirrorUser, nil)
+	d.Graph = connect(GraphUser, nil)
 	t.Cleanup(func() {
 		if n := d.Guard.Violations(); n > 0 {
 			t.Errorf("%d statements ran outside a transaction on the app pool", n)
@@ -158,7 +162,7 @@ func ensureLoginRoles(t testing.TB, pool *pgxpool.Pool) {
 	defer func() { _, _ = conn.Exec(ctx, "SELECT pg_advisory_unlock(hashtext('cb_test_roles'))") }()
 	for user, group := range map[string]string{
 		AppUser: postgres.RoleApp, WorkerUser: postgres.RoleWorker, OperatorUser: postgres.RoleOperator,
-		MirrorUser: postgres.RoleMirror,
+		MirrorUser: postgres.RoleMirror, GraphUser: postgres.RoleGraph,
 	} {
 		var exists bool
 		if err := conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", user).Scan(&exists); err != nil {

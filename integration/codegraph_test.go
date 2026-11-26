@@ -365,3 +365,60 @@ func TestCodeGraphConcurrentIngestsSerialize(t *testing.T) {
 		t.Fatalf("%d succeeded and %d conflicted, want 1 and 1", ok, conflicts)
 	}
 }
+
+// TestCodeGraphMaintenanceAfterIngest: the graph worker refreshes degrees
+// of changed graphs, clears their marks and runs pgGraph maintenance;
+// with nothing changed, a pass does no work.
+func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	m := codegraph.NewMaintainer(f.db.Graph)
+
+	res, err := m.RunOnce(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Graphs != 1 || !res.Maintained || res.NodesUpdate == 0 {
+		t.Fatalf("first pass: %+v", res)
+	}
+	var due bool
+	degrees := map[string]int{}
+	if err := f.db.Admin.QueryRow(ctx, `SELECT analytics_due FROM code_graphs WHERE id = $1`, r.GraphID).Scan(&due); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.db.Admin.Query(ctx, `SELECT key, degree FROM code_nodes WHERE graph_id = $1`, r.GraphID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		var d int
+		if err := rows.Scan(&k, &d); err != nil {
+			t.Fatal(err)
+		}
+		degrees[k] = d
+	}
+	if due {
+		t.Error("analytics_due still set after a pass")
+	}
+	// lib.go::Run: contained by lib.go, called by main, calls util.Clean.
+	for k, want := range map[string]int{"lib.go::Run": 3, "lib.go": 2, "util.go::Clean": 2, "main.go::main": 2, "lib.go::Helper": 1} {
+		if degrees[k] != want {
+			t.Errorf("degree of %s = %d, want %d", k, degrees[k], want)
+		}
+	}
+	if res, err := m.RunOnce(ctx); err != nil || res.Graphs != 0 || res.Maintained {
+		t.Fatalf("idle pass: %+v, %v", res, err)
+	}
+
+	// The next ingest marks the graph again; traversal stays correct.
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Removed: []string{"util.go"}})
+	if res, err := m.RunOnce(ctx); err != nil || res.Graphs != 1 || !res.Maintained {
+		t.Fatalf("pass after second ingest: %+v, %v", res, err)
+	}
+	ids := f.nodeIDs(t, f.writer, r.GraphID)
+	if got := f.reachable(t, f.writer, ids["main.go::main"]); !slices.Equal(got, []string{"lib.go::Run", "main.go::main"}) {
+		t.Fatalf("reach after maintenance = %v", got)
+	}
+}

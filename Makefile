@@ -4,7 +4,7 @@ TEST_DATABASE_URL ?= postgres://codeboard:codeboard-dev@127.0.0.1:55432/postgres
 SQLC_VERSION := v1.31.1
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker build test test-security test-unit eval bench-vector generate check-generate lint dev-idp-up dev-idp-down
+.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate lint dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -21,9 +21,10 @@ db-down: ## Stop local PostgreSQL and delete its data
 build: ## Build bin/codeboard
 	go build -o bin/codeboard ./cmd/codeboard
 
-dev-roles: migrate ## Create local login roles cb_app and cb_worker (throwaway passwords from .env.example)
+dev-roles: migrate ## Create local login roles cb_app, cb_worker and cb_graph (throwaway passwords from .env.example)
 	CODEBOARD_NEW_LOGIN_PASSWORD=cb-app-dev ./bin/codeboard db create-login --role app --user cb_app || true
 	CODEBOARD_NEW_LOGIN_PASSWORD=cb-worker-dev ./bin/codeboard db create-login --role worker --user cb_worker || true
+	CODEBOARD_NEW_LOGIN_PASSWORD=cb-graph-dev ./bin/codeboard db create-login --role graph --user cb_graph || true
 
 migrate: build ## Apply migrations to DATABASE_URL
 	./bin/codeboard migrate
@@ -33,6 +34,9 @@ run: build ## Serve MCP on 127.0.0.1:8080 as cb_app (applies migrations first; r
 
 worker: build ## Run the embedding worker as cb_worker (needs CODEBOARD_OLLAMA_URL)
 	CODEBOARD_WORKER_DATABASE_URL=$${CODEBOARD_WORKER_DATABASE_URL:-postgres://cb_worker:cb-worker-dev@127.0.0.1:55432/codeboard?sslmode=disable} ./bin/codeboard worker
+
+graph-worker: build ## Run code graph maintenance as cb_graph (run make dev-roles once)
+	CODEBOARD_GRAPH_DATABASE_URL=$${CODEBOARD_GRAPH_DATABASE_URL:-postgres://cb_graph:cb-graph-dev@127.0.0.1:55432/codeboard?sslmode=disable} ./bin/codeboard graph worker
 
 test-security: db-up ## Adversarial security suite only
 	go test -race -count=1 ./integration/security/

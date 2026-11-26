@@ -1,0 +1,151 @@
+package codegraph
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync/atomic"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+)
+
+// Maintainer keeps code graphs fast to traverse after ingests. It runs as
+// the codeboard_graph role (migration 00012) and, on each pass:
+//
+//  1. claims graphs marked analytics_due by an ingest and recomputes their
+//     node degrees, then clears the mark;
+//  2. runs pgGraph's graph.maintenance(), which folds pending changes into
+//     the traversal base. Until it does, every traversal replays the
+//     overlay (seconds per query after a large ingest instead of
+//     milliseconds; see docs/decisions/code-graph-schema.md).
+//
+// Maintenance is retried on every pass until it succeeds, including once at
+// startup, so a crash between steps 1 and 2 is recovered.
+type Maintainer struct {
+	pool *pgxpool.Pool
+	// Batch is the most graphs claimed per pass (default 50).
+	Batch  int
+	Logger *slog.Logger
+
+	pending  bool
+	lastPass atomic.Int64 // unix nanoseconds of the last completed pass
+}
+
+// NewMaintainer returns a maintainer on a codeboard_graph pool.
+func NewMaintainer(pool *pgxpool.Pool) *Maintainer {
+	return &Maintainer{pool: pool, Batch: 50, pending: true}
+}
+
+// LastPass is when the last pass completed (zero before the first).
+func (m *Maintainer) LastPass() time.Time {
+	n := m.lastPass.Load()
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n)
+}
+
+// PassResult reports one pass.
+type PassResult struct {
+	Graphs      int   // graphs whose analytics were refreshed
+	NodesUpdate int64 // nodes whose degree changed
+	Maintained  bool  // graph.maintenance() ran successfully
+	// Deferred means maintenance could not take its locks because writers
+	// were active (SQLSTATE 55P03); it is retried on the next pass.
+	Deferred bool
+}
+
+// RunOnce performs one pass.
+func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
+	var res PassResult
+	ids, updated, err := m.refresh(ctx)
+	if err != nil {
+		return res, err
+	}
+	res.Graphs, res.NodesUpdate = len(ids), updated
+	if len(ids) > 0 {
+		m.pending = true
+	}
+	if m.pending {
+		// graph.maintenance() must run outside a transaction holding locks
+		// on the registered tables, so after the refresh has committed.
+		_, err := m.pool.Exec(ctx, "SELECT * FROM graph.maintenance()")
+		var pgErr *pgconn.PgError
+		switch {
+		case err == nil:
+			m.pending, res.Maintained = false, true
+		case errors.As(err, &pgErr) && pgErr.Code == "55P03":
+			res.Deferred = true
+		default:
+			return res, fmt.Errorf("graph maintenance: %w", err)
+		}
+	}
+	m.lastPass.Store(time.Now().UnixNano())
+	return res, nil
+}
+
+func (m *Maintainer) refresh(ctx context.Context) (ids []uuid.UUID, updated int64, err error) {
+	batch := m.Batch
+	if batch <= 0 {
+		batch = 50
+	}
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	ids, err = q.ClaimDueCodeGraphs(ctx, int32(batch))
+	if err != nil || len(ids) == 0 {
+		return nil, 0, err
+	}
+	for _, id := range ids {
+		n, err := q.RefreshCodeNodeDegrees(ctx, id)
+		if err != nil {
+			return nil, 0, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
+		}
+		updated += n
+	}
+	if err := q.ClearCodeGraphsDue(ctx, ids); err != nil {
+		return nil, 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, 0, err
+	}
+	return ids, updated, nil
+}
+
+// Run performs a pass every interval until ctx ends. Pass errors are
+// logged and retried; they never stop the loop.
+func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
+	logger := m.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		res, err := m.RunOnce(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		switch {
+		case err != nil:
+			logger.Error("graph maintenance pass", "err", err)
+		case res.Graphs > 0 || res.Maintained || res.Deferred:
+			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
+				"maintained", res.Maintained, "deferred", res.Deferred)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
+}

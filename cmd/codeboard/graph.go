@@ -1,0 +1,75 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/telemetry"
+)
+
+const graphUsage = `usage: codeboard graph worker
+
+  worker   keep code graphs fast to traverse after ingests: refresh node
+           analytics and run pgGraph maintenance. Connects as a member of
+           codeboard_graph through CODEBOARD_GRAPH_DATABASE_URL
+           (codeboard db create-login --role graph). CODEBOARD_GRAPH_INTERVAL
+           sets the pass interval (default 5s).`
+
+func graphCmd(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New(graphUsage)
+	}
+	switch args[0] {
+	case "worker":
+		return graphWorker(ctx)
+	}
+	return fmt.Errorf("unknown graph command %q\n%s", args[0], graphUsage)
+}
+
+func graphWorker(ctx context.Context) error {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	interval := 5 * time.Second
+	if v := os.Getenv("CODEBOARD_GRAPH_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("CODEBOARD_GRAPH_INTERVAL=%q is not a positive duration such as 5s", v)
+		}
+		interval = d
+	}
+	metrics, stopTracing, err := startTelemetry(ctx, "graph", logger)
+	if err != nil {
+		return err
+	}
+	defer stopTracing()
+	return withRuntimePool(ctx, "CODEBOARD_GRAPH_DATABASE_URL", postgres.RoleGraph, telemetry.PGXTracer{}, func(pool *pgxpool.Pool) error {
+		metrics.RegisterPool(pool, "graph")
+		m := codegraph.NewMaintainer(pool)
+		m.Logger = logger
+		started := time.Now()
+		// A pass includes graph.maintenance(), which rebuilds the whole
+		// graph; allow it several intervals plus slack before reporting the
+		// worker as stuck.
+		limit := 5*interval + 2*time.Minute
+		live := func() error {
+			last := m.LastPass()
+			if last.IsZero() {
+				last = started
+			}
+			if time.Since(last) > limit {
+				return errors.New("no graph maintenance pass completed since " + last.UTC().Format(time.RFC3339))
+			}
+			return nil
+		}
+		serveOps(ctx, logger, metrics, live, func(ctx context.Context) error { return pool.Ping(ctx) })
+		logger.Info("graph worker started", "interval", interval.String())
+		return m.Run(ctx, interval)
+	})
+}
