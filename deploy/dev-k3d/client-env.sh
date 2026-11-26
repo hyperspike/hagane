@@ -4,9 +4,9 @@
 #   source deploy/dev-k3d/client-env.sh wendy      # writer
 #   source deploy/dev-k3d/client-env.sh bob        # reader
 #
-# Then: claude mcp add --transport http --scope user team-memory https://memory.localtest.me/mcp
-#       codex mcp add team_memory --url https://memory.localtest.me/mcp
-#       codex mcp login team_memory
+# Then: claude mcp add --transport http --scope user codeboard https://memory.localtest.me/mcp
+#       codex mcp add codeboard --url https://memory.localtest.me/mcp
+#       codex mcp login codeboard
 # and in Claude Code run /mcp to sign in. The Keycloak passwords are in the
 # git-ignored deploy/dev-k3d/.local/env (<USER>_PASSWORD).
 _tm_user=${1:?usage: source client-env.sh <user>}

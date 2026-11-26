@@ -2,11 +2,11 @@
 
 ## Objective
 
-Release the experience loop as a minor version, with documentation that lets an open-source user decide in a few minutes whether Team Memory fits them. Position it honestly against Stash and the other projects in `docs/landscape.md`.
+Release the experience loop as a minor version, with documentation that lets an open-source user decide in a few minutes whether Codeboard fits them. Position it honestly against Stash and the other projects in `docs/landscape.md`.
 
 ## Context
 
-Team Memory is a self-hosted, permission-aware shared memory for coding agents over MCP. It is positioned as a personal proof of concept with no external security review. This release adds session capture, curator proposals, skills, CLI and wiki views, and standards-api sync, all under forced RLS, scope inheritance and approval only in the portal. The pitch is in `docs/roadmap/experience-loop/proposal.md`. The audience is open-source users.
+Codeboard is a self-hosted, permission-aware shared memory for coding agents over MCP. It is positioned as a personal proof of concept with no external security review. This release adds session capture, curator proposals, skills, CLI and wiki views, and standards-api sync, all under forced RLS, scope inheritance and approval only in the portal. The pitch is in `docs/roadmap/experience-loop/proposal.md`. The audience is open-source users.
 
 ## Inputs
 
@@ -17,9 +17,9 @@ Team Memory is a self-hosted, permission-aware shared memory for coding agents o
 
 1. **README.** Add the experience loop to "What it does" and the documentation map. Keep the proof-of-concept status notice unless the author says otherwise. Keep setup steps accurate, and test each one against a fresh local stack.
 2. **Test drive.** Extend `docs/test-drive.md` and the screenshot fixtures with the synthetic payments example from the proposal: capture, a curator proposal, approval, a skill, and a standards-api rule. Regenerate screenshots with `make docs-screenshots`.
-3. **Comparison page.** Write `docs/comparison.md`. Cover Team Memory against Stash, plain repository files and the other projects in the landscape table. Include:
+3. **Comparison page.** Write `docs/comparison.md`. Cover Codeboard against Stash, plain repository files and the other projects in the landscape table. Include:
    - Where each one is the better choice.
-   - What Team Memory deliberately leaves out: reward models, a public catalog, hosted SaaS.
+   - What Codeboard deliberately leaves out: reward models, a public catalog, hosted SaaS.
    - Claims sourced from public documentation, each with the date it was checked.
 4. **Proposal status.** Mark `docs/roadmap/experience-loop/proposal.md` as delivered. Note what changed from the plan and link the handoff notes.
 5. **Release preparation.** Move the Unreleased changelog entries under the new version. Run the release checklist. Prepare the tag and release notes, but do not push a tag, publish a release or post anywhere without the author's explicit approval.

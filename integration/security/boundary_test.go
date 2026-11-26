@@ -14,9 +14,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/server"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/server"
 )
 
 func post(t *testing.T, url, authz, body string) (int, string) {
@@ -219,7 +219,7 @@ func TestUntrustedFraming(t *testing.T) {
   "notice": "UNTRUSTED DATA`) {
 			t.Errorf("%s result does not open with the untrusted-data notice: %.80s", tool, text)
 		}
-		if res.Meta["team-memory/untrusted-content"] != true {
+		if res.Meta["codeboard/untrusted-content"] != true {
 			t.Errorf("%s result lacks the _meta marker", tool)
 		}
 	}

@@ -12,9 +12,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	tmmcp "github.com/team-memory/team-memory/internal/mcp"
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/auth"
+	tmmcp "vouchersecurity.com/codeboard/internal/mcp"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 type bearer struct {
@@ -93,7 +93,7 @@ func TestMCPProtocol(t *testing.T) {
 			if got := cs.InitializeResult().ProtocolVersion; got != version {
 				t.Fatalf("negotiated %q, want %q", got, version)
 			}
-			if cs.InitializeResult().ServerInfo.Name != "team-memory" {
+			if cs.InitializeResult().ServerInfo.Name != "codeboard" {
 				t.Fatalf("server info: %+v", cs.InitializeResult().ServerInfo)
 			}
 

@@ -1,4 +1,4 @@
-name: team-memory-dev-git
+name: codeboard-dev-git
 # Disposable Gitea for mirror tests: HTTPS (self-signed) on 127.0.0.1:3443
 # and its built-in SSH server on 127.0.0.1:2222. setup.sh creates the
 # certificate, an admin, a token, a repository and a deploy key in .local/.

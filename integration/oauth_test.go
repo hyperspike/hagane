@@ -32,11 +32,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/auth/oauth"
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
-	"github.com/team-memory/team-memory/internal/server"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth/oauth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/server"
 )
 
 // fakeIdP is a minimal OpenID provider with no dynamic client registration,
@@ -61,7 +61,7 @@ type fakeCode struct {
 func newFakeIdP(t *testing.T) *fakeIdP {
 	t.Helper()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	f := &fakeIdP{key: key, clientID: "team-memory", clientSecret: "upstream-secret-" + uuid.NewString(), codes: map[string]fakeCode{}}
+	f := &fakeIdP{key: key, clientID: "codeboard", clientSecret: "upstream-secret-" + uuid.NewString(), codes: map[string]fakeCode{}}
 	mux := http.NewServeMux()
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -132,7 +132,7 @@ func (f *fakeIdP) loginAs(claims map[string]any) {
 	f.mu.Unlock()
 }
 
-// ssoEnv is a Team Memory server with SSO pointing at a fake IdP.
+// ssoEnv is a Codeboard server with SSO pointing at a fake IdP.
 type ssoEnv struct {
 	url, configPath, secretPath string
 	idp                         *fakeIdP
@@ -149,7 +149,7 @@ func writeSigningKey(t *testing.T, dir string) {
 	}
 }
 
-// newSSOEnv starts Team Memory with SSO. edit may change the configuration
+// newSSOEnv starts Codeboard with SSO. edit may change the configuration
 // before the server starts.
 func newSSOEnv(t *testing.T, edit func(cfg map[string]any, secretPath string)) *ssoEnv {
 	t.Helper()
@@ -251,7 +251,7 @@ func (b *browser) run(ctx context.Context, authURL string) (*url.URL, *http.Resp
 	if loc, err := resp.Location(); err == nil && strings.HasPrefix(loc.String(), b.redirect) {
 		return loc, resp, "", nil
 	}
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "wants to use Team Memory") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "wants to use Codeboard") {
 		return nil, resp, string(body), fmt.Errorf("expected consent page, got %d: %s", resp.StatusCode, body)
 	}
 	form := url.Values{"provider": {"corp"}}
@@ -521,7 +521,7 @@ func TestOAuthPolicyRejections(t *testing.T) {
 
 // TestOAuthRejectsUpstreamAndForeignTokens: an upstream IdP token (even one
 // whose audience is our resource), a malformed token and an unknown PAT are
-// all 401 at /mcp, with the discovery challenge. Team Memory tokens for
+// all 401 at /mcp, with the discovery challenge. Codeboard tokens for
 // another resource, expired or wrongly issued ones are covered by
 // TestAccessTokenValidation.
 func TestOAuthRejectsUpstreamAndForeignTokens(t *testing.T) {
@@ -644,7 +644,7 @@ func TestConsentCSRF(t *testing.T) {
 func TestOAuthGroupGate(t *testing.T) {
 	env := newSSOEnv(t, func(cfg map[string]any, _ string) {
 		p := cfg["providers"].([]map[string]any)[0]
-		p["allowed_groups"] = []string{"tm-users"}
+		p["allowed_groups"] = []string{"cb-users"}
 		delete(p, "allowed_email_domains")
 	})
 	env.waitReady(t)
@@ -652,7 +652,7 @@ func TestOAuthGroupGate(t *testing.T) {
 	if _, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect))); err == nil || !strings.Contains(err.Error(), "access_denied") {
 		t.Fatalf("user outside allowed groups signed in: %v", err)
 	}
-	env.idp.loginAs(map[string]any{"sub": "member", "groups": []string{"other", "tm-users"}})
+	env.idp.loginAs(map[string]any{"sub": "member", "groups": []string{"other", "cb-users"}})
 	cs, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect)))
 	if err != nil {
 		t.Fatalf("group member refused: %v", err)

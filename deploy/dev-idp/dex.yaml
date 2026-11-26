@@ -9,8 +9,8 @@ oauth2:
   skipApprovalScreen: true
 enablePasswordDB: true
 staticClients:
-  - id: team-memory
-    name: Team Memory (local dev)
+  - id: codeboard
+    name: Codeboard (local dev)
     secretEnv: DEX_CLIENT_SECRET
     redirectURIs:
       - http://localhost:8080/oauth/callback/dex

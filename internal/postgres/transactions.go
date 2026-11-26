@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // Tx is a transaction bound to an acting principal.
@@ -18,7 +18,7 @@ type Tx struct {
 }
 
 // Actor is the request identity a transaction runs as. RLS policies read
-// both settings (tm_principal() and tm_auth_method()). AuthMethod is "pat",
+// both settings (cb_principal() and cb_auth_method()). AuthMethod is "pat",
 // "oauth" or "portal"; review completion requires "portal".
 type Actor struct {
 	ID         uuid.UUID

@@ -20,24 +20,24 @@ COPY migrations ./migrations
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -buildvcs=false \
-      -ldflags "-s -w -X github.com/team-memory/team-memory/internal/mcp.Version=${VERSION}" \
-      -o /out/team-memory ./cmd/team-memory
+      -ldflags "-s -w -X vouchersecurity.com/codeboard/internal/mcp.Version=${VERSION}" \
+      -o /out/codeboard ./cmd/codeboard
 
 # gcr.io/distroless/static-debian12:nonroot (no shell, no package manager,
 # no git: the mirror uses go-git in process)
 FROM gcr.io/distroless/static-debian12@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 ARG VERSION=0.0.0-dev
-LABEL org.opencontainers.image.title="team-memory" \
+LABEL org.opencontainers.image.title="codeboard" \
       org.opencontainers.image.description="Self-hosted, permission-aware shared memory for AI coding agents, served over MCP" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.source="https://github.com/team-memory/team-memory" \
+      org.opencontainers.image.source="https://vouchersecurity.com/codeboard" \
       org.opencontainers.image.version="${VERSION}"
-COPY --from=build /out/team-memory /team-memory
+COPY --from=build /out/codeboard /codeboard
 USER 65532:65532
-ENV TEAM_MEMORY_LISTEN=:8080 \
-    TEAM_MEMORY_METRICS_LISTEN=:9090 \
-    TEAM_MEMORY_MIRROR_CACHE_DIR=/tmp/mirror
+ENV CODEBOARD_LISTEN=:8080 \
+    CODEBOARD_METRICS_LISTEN=:9090 \
+    CODEBOARD_MIRROR_CACHE_DIR=/tmp/mirror
 EXPOSE 8080 9090
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/team-memory", "healthcheck"]
-ENTRYPOINT ["/team-memory"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/codeboard", "healthcheck"]
+ENTRYPOINT ["/codeboard"]
 CMD ["serve"]

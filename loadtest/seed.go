@@ -15,10 +15,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // vocabulary gives memories searchable, overlapping terms.

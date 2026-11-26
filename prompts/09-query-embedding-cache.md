@@ -6,7 +6,7 @@ Avoid repeated provider calls for identical queries using a bounded in-memory ca
 ## Inputs
 - Read `AGENTS.md`, `prompts/00-start-here.md`, `prompts/08-search-provider-reliability.md`, and its handoff at `docs/handoff/08-search-provider-reliability.md`.
 - Inspect the current search service, embedding provider/prefix helpers, CLI retrieval configuration, telemetry and retrieval/security tests.
-- Check relevant Team Memory decisions and verify them against the repository. Implement against current code, not an assumed stage 08 patch.
+- Check relevant Codeboard decisions and verify them against the repository. Implement against current code, not an assumed stage 08 patch.
 
 ## Work
 1. Add a process-local, concurrency-safe query embedding cache with finite capacity, TTL, documented defaults and an explicit disable option. Use a straightforward eviction policy; do not add Redis or a database table.

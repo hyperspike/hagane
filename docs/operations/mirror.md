@@ -18,7 +18,7 @@ One commit per exportable lifecycle event, built from the event's own snapshot a
 
 Files live at `memories/<kind>/<memory-id>.md`: JSON-valued YAML frontmatter (event id and sequence, memory id, scope, revision, kind, status, trust, `source_uri`, memory author, revision author, change note, approver and the revision approved, supersession, override links and whether they were effective, `origin: "promotion"`), then the title, content and a `## Rationale` section. A kind change moves the file.
 
-The commit author is the principal who acted (display name, `<principal-id>@<TEAM_MEMORY_MIRROR_EMAIL_DOMAIN>`). Real email addresses are never exported. The memory's and revision's authors are recorded in the frontmatter. Every commit ends with `Team-Memory-Memory`, `Team-Memory-Event` and `Team-Memory-Event-Seq` trailers.
+The commit author is the principal who acted (display name, `<principal-id>@<CODEBOARD_MIRROR_EMAIL_DOMAIN>`). Real email addresses are never exported. The memory's and revision's authors are recorded in the frontmatter. Every commit ends with `Codeboard-Memory`, `Codeboard-Event` and `Codeboard-Event-Seq` trailers.
 
 **Promotion** produces two independent jobs. The parent repository gets a `promote` commit (`origin: "promotion"`, no reference to the child scope: the decision record allows the source link only in the source repository). The child repository gets a `supersede` commit with `supersede_reason: "promotion"` and `superseded_by` naming the new parent memory.
 
@@ -30,17 +30,17 @@ The commit author is the principal who acted (display name, `<principal-id>@<TEA
 - The worker exports a repository under a PostgreSQL advisory lock, so commits and pushes are serialized per repository even with several workers. It exports every undelivered event of that repository in event order, then pushes once.
 - Before committing, it walks the remote history back to the oldest undelivered event and skips events whose trailer is already there. A retry after a push that succeeded but was never acknowledged therefore writes nothing new.
 - A push rejected as non-fast-forward (someone else pushed) is resynced and rebuilt once, then retried with backoff like any failure. After `max_attempts` (10) the job is dead-lettered; `mirror_state.last_error` says why. The service keeps working while the remote is down.
-- Every field is rescanned for secrets with the deployed rules before export. A match marks the event `failed` (`secret_detected`), dead-letters its job, logs an error and increments `team_memory_mirror_secret_detected_total`. Later events of the same memory are `held`, so the file never moves past a blocked revision. Follow [secret-purge.md](secret-purge.md).
+- Every field is rescanned for secrets with the deployed rules before export. A match marks the event `failed` (`secret_detected`), dead-letters its job, logs an error and increments `codeboard_mirror_secret_detected_total`. Later events of the same memory are `held`, so the file never moves past a blocked revision. Follow [secret-purge.md](secret-purge.md).
 
 ## Setup
 
 1. **Create one private repository per scope that owns memories**, named after the scope's id. List them with:
 
    ```sh
-   team-memory scope list            # ids and paths
+   codeboard scope list            # ids and paths
    ```
 
-   The remote URL template maps a repository key (scope id) to a URL, for example `ssh://git@git.example.com/team-memory-mirror/{repo}.git`. Put the scope path in each repository's description or README. Scopes cannot move, so the mapping never changes. Create a repository before the first memory of a new scope is exported; until then, its jobs fail and retry (and dead-letter after about 40 minutes with the default backoff, after which `jobs retry-dead --kind git_mirror` resumes them).
+   The remote URL template maps a repository key (scope id) to a URL, for example `ssh://git@git.example.com/codeboard-mirror/{repo}.git`. Put the scope path in each repository's description or README. Scopes cannot move, so the mapping never changes. Create a repository before the first memory of a new scope is exported; until then, its jobs fail and retry (and dead-letter after about 40 minutes with the default backoff, after which `jobs retry-dead --kind git_mirror` resumes them).
 
 2. **Create a credential with push access to those repositories only**:
    - SSH (preferred): a deploy key per repository, or one machine-user key limited to the mirror organization or group. Record the server's host key in a `known_hosts` file from a trusted channel (the git host's documentation or its admin console), not from a first connection.
@@ -53,7 +53,7 @@ The commit author is the principal who acted (display name, `<principal-id>@<TEA
 4. **Create the database login** for the export worker and put its URL in the worker Secret:
 
    ```sh
-   team-memory db create-login --role mirror --user tm_mirror   # prints a generated password once
+   codeboard db create-login --role mirror --user cb_mirror   # prints a generated password once
    ```
 
 5. **Enable the chart's mirror worker** (`mirror.enabled=true`, `mirror.remote=...`) and deploy.
@@ -61,30 +61,30 @@ The commit author is the principal who acted (display name, `<principal-id>@<TEA
 6. **Enable exports**, which also backfills every earlier event in order:
 
    ```sh
-   team-memory mirror enable
-   team-memory mirror status
+   codeboard mirror enable
+   codeboard mirror status
    ```
 
 ## Settings
 
 | Variable | Meaning |
 | --- | --- |
-| `TEAM_MEMORY_MIRROR_DATABASE_URL` | login role in `team_memory_mirror` (worker only) |
-| `TEAM_MEMORY_MIRROR_REMOTE` | URL template with `{repo}`; `ssh://`, `https://` or `file://` |
-| `TEAM_MEMORY_MIRROR_BRANCH` | default `main` |
-| `TEAM_MEMORY_MIRROR_CACHE_DIR` | bare clones (disposable; an `emptyDir` in the chart) |
-| `TEAM_MEMORY_MIRROR_SSH_KEY_FILE`, `TEAM_MEMORY_MIRROR_SSH_KNOWN_HOSTS_FILE` | SSH deploy key and pinned host keys |
-| `TEAM_MEMORY_MIRROR_TOKEN_FILE`, `TEAM_MEMORY_MIRROR_TOKEN_USER`, `TEAM_MEMORY_MIRROR_CA_FILE` | HTTPS token (password), user name (default `x-access-token`), CA bundle |
-| `TEAM_MEMORY_MIRROR_EMAIL_DOMAIN` | domain of author addresses (default `users.noreply.team-memory.invalid`) |
-| `TEAM_MEMORY_WORKER_*` | batch, poll, lease and backoff, shared with the embedding worker |
+| `CODEBOARD_MIRROR_DATABASE_URL` | login role in `codeboard_mirror` (worker only) |
+| `CODEBOARD_MIRROR_REMOTE` | URL template with `{repo}`; `ssh://`, `https://` or `file://` |
+| `CODEBOARD_MIRROR_BRANCH` | default `main` |
+| `CODEBOARD_MIRROR_CACHE_DIR` | bare clones (disposable; an `emptyDir` in the chart) |
+| `CODEBOARD_MIRROR_SSH_KEY_FILE`, `CODEBOARD_MIRROR_SSH_KNOWN_HOSTS_FILE` | SSH deploy key and pinned host keys |
+| `CODEBOARD_MIRROR_TOKEN_FILE`, `CODEBOARD_MIRROR_TOKEN_USER`, `CODEBOARD_MIRROR_CA_FILE` | HTTPS token (password), user name (default `x-access-token`), CA bundle |
+| `CODEBOARD_MIRROR_EMAIL_DOMAIN` | domain of author addresses (default `users.noreply.codeboard.invalid`) |
+| `CODEBOARD_WORKER_*` | batch, poll, lease and backoff, shared with the embedding worker |
 
 Credentials are paths to files, never values in the environment, and are never logged.
 
 ## Verify
 
 ```sh
-team-memory mirror verify            # exit status 3 when drift is found
-team-memory mirror verify --json
+codeboard mirror verify            # exit status 3 when drift is found
+codeboard mirror verify --json
 ```
 
 `verify` compares every repository with the database. For each memory, it renders the latest event acknowledged as pushed and compares it with the file in the repository. It reports:
@@ -101,24 +101,24 @@ A display-name change since export is reported as a note, not drift, because com
 
 ## The mirror is read-only by convention
 
-Edits made in git are **never imported**. The next export of an edited memory overwrites its file with the database rendering, and `verify` flags the foreign commit until history is cleaned. To change knowledge, use Team Memory. To undo a change, create a new revision or supersede the memory through the service; `git revert` in the mirror changes nothing in Team Memory and is overwritten. Git history is for review and disaster recovery only.
+Edits made in git are **never imported**. The next export of an edited memory overwrites its file with the database rendering, and `verify` flags the foreign commit until history is cleaned. To change knowledge, use Codeboard. To undo a change, create a new revision or supersede the memory through the service; `git revert` in the mirror changes nothing in Codeboard and is overwritten. Git history is for review and disaster recovery only.
 
 ## Repository access administration
 
 - Grant clone access only to named deployment operators. Review the list when someone leaves the operator group, and rotate the mirror credential at the same time.
 - Removing someone from a scope does not remove what they cloned from the mirror. That is why users never get mirror access.
-- **Rotate the credential**: add the new deploy key or token alongside the old one at the git host, update the Kubernetes Secret, wait for one successful export (`mirror status`, or the `team_memory_mirror_exports_total` metric), then remove the old credential at the host. See [rotate-secrets.md](rotate-secrets.md).
+- **Rotate the credential**: add the new deploy key or token alongside the old one at the git host, update the Kubernetes Secret, wait for one successful export (`mirror status`, or the `codeboard_mirror_exports_total` metric), then remove the old credential at the host. See [rotate-secrets.md](rotate-secrets.md).
 - **Display names** are personal data. A rename appears in later commits only; earlier commits keep the old name. Removing a name from history is a purge ([secret-purge.md](secret-purge.md)).
 
 ## Operations
 
 | Task | Command |
 | --- | --- |
-| Status per repository | `team-memory mirror status` |
-| Dead-lettered jobs (remote down too long) | `team-memory jobs status`, then `team-memory jobs retry-dead --kind git_mirror` |
-| Held and failed events after a purge or rule fix | `team-memory mirror requeue --repo <scope-id>` |
-| Never export a memory again (purge) | `team-memory mirror mark-purged --memory <id>` |
-| Stop enqueuing (exports already queued still run) | `team-memory mirror disable` |
+| Status per repository | `codeboard mirror status` |
+| Dead-lettered jobs (remote down too long) | `codeboard jobs status`, then `codeboard jobs retry-dead --kind git_mirror` |
+| Held and failed events after a purge or rule fix | `codeboard mirror requeue --repo <scope-id>` |
+| Never export a memory again (purge) | `codeboard mirror mark-purged --memory <id>` |
+| Stop enqueuing (exports already queued still run) | `codeboard mirror disable` |
 
 ## Disaster recovery: rebuild from the mirror
 
@@ -131,17 +131,17 @@ What does **not** come back, by design or because git does not have it:
 - **Approvals.** Every rebuilt memory starts unapproved (`cited` if it has a source URI, else `unverified`). Earlier approval metadata appears only in the change note, as history. A maintainer must review again in the portal.
 - Revision history (each memory gets one new revision), memory ids (new ids; the original id is in the change note), override links (they referenced old ids; re-create them), promotion links.
 - Audit events, review notes, memberships and roles, principals and identities, tokens, OAuth state, embeddings (the worker re-creates these), conflict candidates and jobs.
-- Events after the last successful push (the RPO of the mirror is its delivery lag; see `team_memory_mirror_undelivered`).
+- Events after the last successful push (the RPO of the mirror is its delivery lag; see `codeboard_mirror_undelivered`).
 
 Procedure:
 
-1. Bring up a fresh database and run `team-memory init` (or recreate the organization with the operator CLI). Recreate the scope tree and memberships from your own records.
+1. Bring up a fresh database and run `codeboard init` (or recreate the organization with the operator CLI). Recreate the scope tree and memberships from your own records.
 2. For each lost scope, create its replacement scope, then:
 
    ```sh
-   export TEAM_MEMORY_MIRROR_REMOTE=ssh://git@git.example.com/team-memory-mirror/{repo}.git  # and credential settings
-   team-memory mirror rebuild --repo <old-scope-id> --scope <new-scope-path> --as <principal-id> --dry-run
-   team-memory mirror rebuild --repo <old-scope-id> --scope <new-scope-path> --as <principal-id> [--include-archived]
+   export CODEBOARD_MIRROR_REMOTE=ssh://git@git.example.com/codeboard-mirror/{repo}.git  # and credential settings
+   codeboard mirror rebuild --repo <old-scope-id> --scope <new-scope-path> --as <principal-id> --dry-run
+   codeboard mirror rebuild --repo <old-scope-id> --scope <new-scope-path> --as <principal-id> [--include-archived]
    ```
 
    `--as` must be a writer in the new scope (and a maintainer with `--include-archived`). Every restored memory is attributed to that principal.

@@ -9,7 +9,7 @@ Keep **one partial HNSW index per embedding model** (`vector_cosine_ops`, defaul
 - `plan_cache_mode = force_custom_plan`. The plan is made for this request's scope list. A cached generic plan cannot know how selective the list is. This was not hypothetical: the first benchmark run silently reused one generic plan across strategies.
 - `hnsw.iterative_scan = relaxed_order` and `hnsw.ef_search = 100`. When the planner does pick HNSW under a scope filter, the scan keeps going until it has found enough rows *inside* the filter. Results are re-sorted by similarity afterwards.
 
-These settings are applied by `embeddings.ApplyVectorSettings`, used by search and by the conflict detector. Both are configurable (`TEAM_MEMORY_HNSW_ITERATIVE_SCAN`, `TEAM_MEMORY_HNSW_EF_SEARCH`).
+These settings are applied by `embeddings.ApplyVectorSettings`, used by search and by the conflict detector. Both are configurable (`CODEBOARD_HNSW_ITERATIVE_SCAN`, `CODEBOARD_HNSW_EF_SEARCH`).
 
 **Not chosen at these sizes:** per-scope partial indexes, partitioning, and a global index alone. Revisit when the conditions under "When to revisit" are met.
 

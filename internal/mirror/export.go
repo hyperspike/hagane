@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/jobs"
-	"github.com/team-memory/team-memory/internal/postgres/db"
-	"github.com/team-memory/team-memory/internal/secrets"
+	"vouchersecurity.com/codeboard/internal/jobs"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/secrets"
 )
 
 // JobKind is the jobs.kind of mirror exports.
@@ -54,9 +54,9 @@ type Exporter struct {
 }
 
 // NewExporter returns an exporter. pool connects as a member of
-// team_memory_mirror.
+// codeboard_mirror.
 func NewExporter(pool *pgxpool.Pool, git Git) *Exporter {
-	return &Exporter{pool: pool, git: git, EmailDomain: "users.noreply.team-memory.invalid", LockTimeout: time.Minute,
+	return &Exporter{pool: pool, git: git, EmailDomain: "users.noreply.codeboard.invalid", LockTimeout: time.Minute,
 		Metrics: nopMetrics{}, Logger: slog.New(slog.DiscardHandler)}
 }
 
@@ -131,7 +131,7 @@ func (e *Exporter) ExportRepository(ctx context.Context, repo string) error {
 	}
 	defer conn.Release()
 	lctx, cancel := context.WithTimeout(ctx, e.LockTimeout)
-	_, err = conn.Exec(lctx, "SELECT pg_advisory_lock(hashtextextended('tm_mirror:' || $1::text, 0))", repo)
+	_, err = conn.Exec(lctx, "SELECT pg_advisory_lock(hashtextextended('cb_mirror:' || $1::text, 0))", repo)
 	cancel()
 	if err != nil {
 		return fmt.Errorf("mirror: lock repository %s: %w", repo, err)
@@ -139,7 +139,7 @@ func (e *Exporter) ExportRepository(ctx context.Context, repo string) error {
 	defer func() {
 		uctx, ucancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer ucancel()
-		if _, err := conn.Exec(uctx, "SELECT pg_advisory_unlock(hashtextextended('tm_mirror:' || $1::text, 0))", repo); err != nil {
+		if _, err := conn.Exec(uctx, "SELECT pg_advisory_unlock(hashtextextended('cb_mirror:' || $1::text, 0))", repo); err != nil {
 			// The lock dies with the session; drop the connection.
 			_ = conn.Conn().Close(uctx)
 		}

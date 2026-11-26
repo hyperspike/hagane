@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
 )
 
 // portalUser drives the portal in a cookie-keeping client that follows

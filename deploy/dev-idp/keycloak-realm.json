@@ -1,13 +1,13 @@
 {
-  "realm": "team-memory-dev",
+  "realm": "codeboard-dev",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "clients": [
     {
-      "clientId": "team-memory",
-      "name": "Team Memory (local dev)",
+      "clientId": "codeboard",
+      "name": "Codeboard (local dev)",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

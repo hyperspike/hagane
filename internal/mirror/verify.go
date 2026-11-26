@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // Drift is one difference between the database and a mirror repository.

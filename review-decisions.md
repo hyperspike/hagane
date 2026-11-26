@@ -31,17 +31,17 @@ The git mirror exports one commit per exportable event (including creation and r
 
 ## Pilot and mirror audience
 
-The first private pilot is the author working on one project across multiple machines using an existing Kubernetes cluster. It validates cross-machine continuity and client interoperability. Use separate test identities for authorization tests; reserve claims about team usability for a later multi-person pilot. No pilot project has been selected yet; choose it before the real pilot, without blocking foundation work. Team Memory itself is a possible dogfooding project, not a settled choice. Synthetic fixtures may be used for engineering tests but must not be presented as real pilot evidence.
+The first private pilot is the author working on one project across multiple machines using an existing Kubernetes cluster. It validates cross-machine continuity and client interoperability. Use separate test identities for authorization tests; reserve claims about team usability for a later multi-person pilot. No pilot project has been selected yet; choose it before the real pilot, without blocking foundation work. Codeboard itself is a possible dogfooding project, not a settled choice. Synthetic fixtures may be used for engineering tests but must not be presented as real pilot evidence.
 
 The author has no self-hosted SSO yet. Use disposable local Keycloak for development/testing as already planned; production SSO remains optional for solo use.
 
 The release priority is to launch on GitHub as soon as the agreed stability checks pass, with no fixed calendar deadline. Use the existing security, cross-client, recovery, clean-install and operational checks as the evidence; do not label failed or skipped required checks stable. Distinguish technical stability from unproven team adoption. Preparing a release does not itself publish it.
 
-V1 git mirrors are operator-only: only trusted deployment operators and the export worker receive direct repository access. End users read permission-filtered history through Team Memory. Keep one repo per owning scope; do not implement synchronization between scope memberships and git-provider ACLs. Operators are trusted with exported data; document credential rotation and repository access administration.
+V1 git mirrors are operator-only: only trusted deployment operators and the export worker receive direct repository access. End users read permission-filtered history through Codeboard. Keep one repo per owning scope; do not implement synchronization between scope memberships and git-provider ACLs. Operators are trusted with exported data; document credential rotation and repository access administration.
 
 ## Owner bootstrap and identity linking
 
-V1 uses `team-memory init`, run by an operator with server access, to establish the initial organization owner and issue the initial personal access token. Initialization must not reset or replace an existing owner when rerun. Neither the first arbitrary SSO login nor an email-domain match confers ownership. Preserve ownership when SSO is enabled.
+V1 uses `codeboard init`, run by an operator with server access, to establish the initial organization owner and issue the initial personal access token. Initialization must not reset or replace an existing owner when rerun. Neither the first arbitrary SSO login nor an email-domain match confers ownership. Preserve ownership when SSO is enabled.
 
 To link SSO, the existing owner signs into the portal, explicitly chooses Connect SSO, and authenticates with the configured provider. Require proof of control of both identities and reject an identity already linked to another principal. Never silently link accounts by email alone. Stage 03 documents the flow and operator recovery procedure; stage 04 implements its authorization, and stage 05 supplies the browser UI.
 

@@ -166,5 +166,5 @@ func (kr *Keyring) verificationKey(kid string) (any, jose.SignatureAlgorithm, bo
 // which invalidates only codes still in flight (minutes).
 func (kr *Keyring) derivedKey(purpose string) [32]byte {
 	der, _ := x509.MarshalPKCS8PrivateKey(kr.active.priv)
-	return sha256.Sum256(append([]byte("team-memory/"+purpose+"/"), der...))
+	return sha256.Sum256(append([]byte("codeboard/"+purpose+"/"), der...))
 }

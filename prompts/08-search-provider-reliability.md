@@ -5,10 +5,10 @@ Measure where search time goes, make embedding-provider failures diagnosable, an
 
 ## Inputs
 - Read `AGENTS.md` and the global rules in `prompts/00-start-here.md`.
-- Inspect `internal/search/search.go`, `internal/embeddings/{ollama,provider,indexer}.go`, `cmd/team-memory/{retrieval,ops}.go`, and `internal/telemetry/`.
+- Inspect `internal/search/search.go`, `internal/embeddings/{ollama,provider,indexer}.go`, `cmd/codeboard/{retrieval,ops}.go`, and `internal/telemetry/`.
 - Read `docs/decisions/{embedding-models,vector-index-strategy,retrieval-scoring}.md`, `docs/eval/retrieval-report.md`, and the current deployment and observability runbooks.
-- Inspect `.env.example`, the local Docker configuration, and `deploy/helm/team-memory/`, including values, schema, environment helpers, NetworkPolicies and probes.
-- Search Team Memory in `personal/team-memory` for relevant decisions; verify any applicable record with `memory_get` and repository evidence.
+- Inspect `.env.example`, the local Docker configuration, and `deploy/helm/codeboard/`, including values, schema, environment helpers, NetworkPolicies and probes.
+- Search Codeboard in `personal/codeboard` for relevant decisions; verify any applicable record with `memory_get` and repository evidence.
 
 ## Context and boundaries
 Saves already enqueue embedding jobs transactionally. The worker embeds each revision asynchronously; searches embed only the query and fuse keyword and vector candidates. Preserve that architecture and existing scope, RLS, review and override semantics.

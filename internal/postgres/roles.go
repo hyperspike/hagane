@@ -15,11 +15,11 @@ import (
 // Database roles created by migration 00003. Deployments create login roles
 // that are members of these (see docs/decisions/rls.md).
 const (
-	RoleApp      = "team_memory_app"
-	RoleWorker   = "team_memory_worker"
-	RoleOperator = "team_memory_operator"
+	RoleApp      = "codeboard_app"
+	RoleWorker   = "codeboard_worker"
+	RoleOperator = "codeboard_operator"
 	// RoleMirror (migration 00007) is the git mirror export worker.
-	RoleMirror = "team_memory_mirror"
+	RoleMirror = "codeboard_mirror"
 )
 
 // RoleInfo describes the role a pool connects as.
@@ -83,7 +83,7 @@ func CheckRuntimeRole(ctx context.Context, pool *pgxpool.Pool, want string) erro
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("%w: database roles are missing; run `team-memory migrate` first", ErrUnsafeRole)
+		return fmt.Errorf("%w: database roles are missing; run `codeboard migrate` first", ErrUnsafeRole)
 	}
 	var problems []string
 	if ri.Superuser {
@@ -96,7 +96,7 @@ func CheckRuntimeRole(ctx context.Context, pool *pgxpool.Pool, want string) erro
 		problems = append(problems, "is a member of "+RoleOperator)
 	}
 	if ri.OwnsTables {
-		problems = append(problems, "owns Team Memory tables")
+		problems = append(problems, "owns Codeboard tables")
 	}
 	members := map[string]bool{RoleApp: ri.App, RoleWorker: ri.Worker, RoleMirror: ri.Mirror}
 	if _, known := members[want]; !known {
@@ -126,7 +126,7 @@ func CheckOperatorRole(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	if !ri.Superuser && !ri.Operator {
-		return fmt.Errorf("database user %q is not a member of %s; operator commands need the operator connection (TEAM_MEMORY_OPERATOR_DATABASE_URL or DATABASE_URL)", ri.User, RoleOperator)
+		return fmt.Errorf("database user %q is not a member of %s; operator commands need the operator connection (CODEBOARD_OPERATOR_DATABASE_URL or DATABASE_URL)", ri.User, RoleOperator)
 	}
 	return nil
 }

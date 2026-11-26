@@ -1,10 +1,10 @@
-# Team Memory
+# Codeboard
 
 **A self-hosted, permission-aware shared memory for developers and their AI coding agents, served over MCP.**
 
 ## One-sentence pitch
 
-Team Memory is an open-source Go service that lets Claude Code, Codex, and any MCP-compatible client read and write one shared, versioned, access-controlled body of team knowledge, with a clear line between what an agent *proposed* and what a human *approved*.
+Codeboard is an open-source Go service that lets Claude Code, Codex, and any MCP-compatible client read and write one shared, versioned, access-controlled body of team knowledge, with a clear line between what an agent *proposed* and what a human *approved*.
 
 ## Who it is for
 
@@ -16,9 +16,9 @@ Team Memory is an open-source Go service that lets Claude Code, Codex, and any M
 
 Agent sessions start cold. Decisions made in one developer's session ("we chose Calico over Cilium, and why") are invisible to the next developer's agent. Per-user memory files and chat history do not travel across people, repositories, or clients. Worse, when an agent *does* write notes, nothing distinguishes a guess from an official team standard, so one agent's invented convention can be treated as fact by every other agent.
 
-**Current alternatives (not yet a market survey):** repository instructions (`CLAUDE.md`, `AGENTS.md`), wikis and ADRs, and client-specific memory features. Repository files can already be shared through git; the hypothesis is that Team Memory adds searchable cross-session knowledge, explicit review, and access controls across clients and scopes. Whether agents consult any source depends on client configuration and agent instructions. Stage 01 checks existing alternatives before implementation; stage 07 refreshes that comparison.
+**Current alternatives (not yet a market survey):** repository instructions (`CLAUDE.md`, `AGENTS.md`), wikis and ADRs, and client-specific memory features. Repository files can already be shared through git; the hypothesis is that Codeboard adds searchable cross-session knowledge, explicit review, and access controls across clients and scopes. Whether agents consult any source depends on client configuration and agent instructions. Stage 01 checks existing alternatives before implementation; stage 07 refreshes that comparison.
 
-Accepted implementation clarifications are in `review-decisions.md`; attach it to every build stage. V1 establishes its initial owner through `team-memory init`; later SSO linking requires explicit authentication to both identities.
+Accepted implementation clarifications are in `review-decisions.md`; attach it to every build stage. V1 establishes its initial owner through `codeboard init`; later SSO linking requires explicit authentication to both identities.
 
 ## Proposed solution
 
@@ -80,7 +80,7 @@ The earlier four-week estimate is unvalidated and is not a deadline or a stage b
 
 ## Risks, assumptions, open questions
 
-- **Authentication architecture is a working assumption.** The goal is one person with no IdP, up to a large team bringing its own SSO. The plan is personal access tokens for solo/CI use plus a Team Memory OAuth layer that delegates login to any configured upstream OIDC provider (SAML via a broker). This adds security-sensitive code, so a maintained Go OAuth library is used rather than hand-rolling, and a discovery stage proves it with Claude Code and Codex before security work. IdP client IDs and secrets are supplied as Kubernetes Secrets before first sign-in, and the deployment guide documents this.
+- **Authentication architecture is a working assumption.** The goal is one person with no IdP, up to a large team bringing its own SSO. The plan is personal access tokens for solo/CI use plus a Codeboard OAuth layer that delegates login to any configured upstream OIDC provider (SAML via a broker). This adds security-sensitive code, so a maintained Go OAuth library is used rather than hand-rolling, and a discovery stage proves it with Claude Code and Codex before security work. IdP client IDs and secrets are supplied as Kubernetes Secrets before first sign-in, and the deployment guide documents this.
 - **MCP/OAuth client compatibility** in Claude Code and Codex varies by version; must be tested, not assumed.
 - **Search "score" calibration:** RRF scores are rank-based, not calibrated probabilities. The first version should define an honest, documented relevance score and evaluate it on a small labeled query set.
 - **pgvector + selective tenant filters:** a global HNSW index can lose recall under filtering; benchmark and decide (partial indexes, iterative scan, partitioning).
@@ -90,7 +90,7 @@ The earlier four-week estimate is unvalidated and is not a deadline or a stage b
 - **Existing alternatives not yet surveyed:** stage 01 performs a focused comparison before implementation; stage 07 refreshes it before release. No demand or superiority claim is established yet.
 - **Hierarchy semantics need care:** access and knowledge flow are different things. Reading a scope's memories requires membership there or a cascading grant from an ancestor; anyone who can read a scope also reads its ancestors' memories (inherited, read-only). Nothing flows up automatically; promotion is the one exception and is explicit, human, and audited. Conflict resolution is lowest-scope-wins, which means a project can override an inherited organization convention, including ones the organization may care about (for example security rules); a non-overridable ("locked") flag for org-level memories is a likely later need and is not in v1. Detecting that two memories conflict is hard to do automatically, so v1 uses explicit `overrides` links (proposed by writers or suggested by similarity in the review queue, effective only after revision-bound human approval) plus a precedence rule in results. Promotion widens who can read a memory, so it re-runs secret scanning and requires confirmation showing the new audience. Row-level security over a tree is easy to get wrong and needs dedicated adversarial tests.
 - **Portal is a new attack surface:** browser sessions, CSRF, and rendering untrusted memory content (stored XSS) are real risks. Memories are rendered as sanitized text/markdown with a strict content security policy.
-- **Git mirror exposure:** git permissions are per repository, not per row, so anyone with read access to the mirror sees everything in it. V1 mirror access is restricted to trusted deployment operators and the export worker. End users browse authorized history through Team Memory; scope membership never grants direct git access. Keep one repository per owning scope, with inherited memories not duplicated into descendant repositories. Operators are trusted with exported scope content; git copies do not provide application-level revocation. Secrets that reach history stay there until it is rewritten, so secret scanning must run before export. Archival and deletion semantics in the mirror need an explicit policy.
+- **Git mirror exposure:** git permissions are per repository, not per row, so anyone with read access to the mirror sees everything in it. V1 mirror access is restricted to trusted deployment operators and the export worker. End users browse authorized history through Codeboard; scope membership never grants direct git access. Keep one repository per owning scope, with inherited memories not duplicated into descendant repositories. Operators are trusted with exported scope content; git copies do not provide application-level revocation. Secrets that reach history stay there until it is rewritten, so secret scanning must run before export. Archival and deletion semantics in the mirror need an explicit policy.
 - **Hostnames and environment specifics** (e.g. a private domain) must stay out of the open-source code and docs.
 
 ## The ask

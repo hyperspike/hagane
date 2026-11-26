@@ -1,6 +1,6 @@
 # Early cross-client smoke test (stage 01)
 
-Date: 2026-10-20. Machine: a macOS workstation (darwin/arm64). Server: `team-memory serve` from this repository at the stage 01 commit, against the local compose PostgreSQL 17 + pgvector 0.8.1, listening on `127.0.0.1:18080/mcp`. Authentication: a personal access token issued by `team-memory init`.
+Date: 2026-10-20. Machine: a macOS workstation (darwin/arm64). Server: `codeboard serve` from this repository at the stage 01 commit, against the local compose PostgreSQL 17 + pgvector 0.8.1, listening on `127.0.0.1:18080/mcp`. Authentication: a personal access token issued by `codeboard init`.
 
 This is a basic PAT smoke test with synthetic data in one scope (`acme/smoke`). It is not the stage 07 release verification, does not exercise OAuth, and is not pilot evidence.
 
@@ -13,20 +13,20 @@ This is a basic PAT smoke test with synthetic data in one scope (`acme/smoke`). 
 
 Neither client's persistent configuration was changed. Each run passed the server on the command line.
 
-Claude Code (`--mcp-config` file with `"headers": {"Authorization": "Bearer ${TM_TOKEN}"}`):
+Claude Code (`--mcp-config` file with `"headers": {"Authorization": "Bearer ${CB_TOKEN}"}`):
 
 ```bash
-TM_TOKEN=... claude -p --mcp-config claude-mcp.json --strict-mcp-config \
-  --allowedTools "mcp__team-memory__memory_create,mcp__team-memory__memory_search,mcp__team-memory__memory_get" \
+CB_TOKEN=... claude -p --mcp-config claude-mcp.json --strict-mcp-config \
+  --allowedTools "mcp__codeboard__memory_create,mcp__codeboard__memory_search,mcp__codeboard__memory_get" \
   "<prompt>"
 ```
 
 Codex (config overrides, token read from the environment):
 
 ```bash
-TM_TOKEN=... codex exec --skip-git-repo-check -s read-only \
-  -c 'mcp_servers.team_memory.url="http://127.0.0.1:18080/mcp"' \
-  -c 'mcp_servers.team_memory.bearer_token_env_var="TM_TOKEN"' "<prompt>"
+CB_TOKEN=... codex exec --skip-git-repo-check -s read-only \
+  -c 'mcp_servers.codeboard.url="http://127.0.0.1:18080/mcp"' \
+  -c 'mcp_servers.codeboard.bearer_token_env_var="CB_TOKEN"' "<prompt>"
 ```
 
 ## Results
@@ -55,8 +55,8 @@ Same machine, client versions and server setup as above, using a separate 4-hour
 The Claude Code run allowed these tools:
 
 ```bash
-TM_TOKEN=... claude -p --mcp-config claude-mcp.json --strict-mcp-config \
-  --allowedTools "mcp__team-memory__memory_get,mcp__team-memory__memory_update,mcp__team-memory__memory_history,ReadMcpResourceTool,ListMcpResourcesTool" \
+CB_TOKEN=... claude -p --mcp-config claude-mcp.json --strict-mcp-config \
+  --allowedTools "mcp__codeboard__memory_get,mcp__codeboard__memory_update,mcp__codeboard__memory_history,ReadMcpResourceTool,ListMcpResourcesTool" \
   "<prompt>" < /dev/null
 ```
 
@@ -70,14 +70,14 @@ Codex used the same command as above.
 | Codex | `memory_history` and the same resource | Both revisions with the Claude Code change note and appended sentence; the resource shows `70783a3e-…` at revision 2 | Pass |
 | Codex | `memory_recent` | Both ids returned; the server log shows `initialize`, `notifications/initialized`, `tools/list`, `tools/call` | Pass |
 
-**Missing `memory_recent` call explained.** The earlier version-capture run passed `--allowedTools` with only create, search and get. In `-p` mode, Claude Code denies any other tool before it sends a request, so the server never received a `tools/call`. Reproduced: with the 2026-10-20 `--allowedTools` list above, the command reports `permission_denials: [mcp__team-memory__memory_recent]`, and the server sees only discovery and listing. With the tool allowed, the log shows `tools/call`. It was not a server issue.
+**Missing `memory_recent` call explained.** The earlier version-capture run passed `--allowedTools` with only create, search and get. In `-p` mode, Claude Code denies any other tool before it sends a request, so the server never received a `tools/call`. Reproduced: with the 2026-10-20 `--allowedTools` list above, the command reports `permission_denials: [mcp__codeboard__memory_recent]`, and the server sees only discovery and listing. With the tool allowed, the log shows `tools/call`. It was not a server issue.
 
 **Logging fix.** The request log took the method only from the `Mcp-Method` header. Only 2026-07-28 clients send that header, so every Codex (2025-06-18) request was logged with an empty method. Now, when the header is missing, `logRequests` falls back to the JSON-RPC `method` member:
 - It records the first 64 KiB of the body as the handler reads it, after authentication, and does not read ahead. Rejected requests still get an immediate 401, with no `100 Continue`, and log an empty method.
 - It scans top-level keys in order, so large requests are still identified when `method` precedes the cut.
 - It logs no body content.
 
-The code is in `cmd/team-memory/main.go`, tested in `main_test.go`. Confirmed against a running server: an authenticated header-less `initialize` logged `initialize`, and an unauthenticated `Expect: 100-continue` POST got 401 directly.
+The code is in `cmd/codeboard/main.go`, tested in `main_test.go`. Confirmed against a running server: an authenticated header-less `initialize` logged `initialize`, and an unauthenticated `Expect: 100-continue` POST got 401 directly.
 
 ## Observations and gaps
 

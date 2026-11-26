@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres"
 )
 
 // Server-side sessions. The cookie holds a random 256-bit id; the database

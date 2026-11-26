@@ -3,11 +3,11 @@
 # Never deploy this anywhere that matters.
 apiVersion: v1
 kind: Namespace
-metadata: {name: tm-db}
+metadata: {name: cb-db}
 ---
 apiVersion: apps/v1
 kind: StatefulSet
-metadata: {name: postgres, namespace: tm-db}
+metadata: {name: postgres, namespace: cb-db}
 spec:
   serviceName: postgres
   replicas: 1
@@ -19,14 +19,14 @@ spec:
         - name: postgres
           image: pgvector/pgvector:0.8.1-pg17
           env:
-            - {name: POSTGRES_USER, value: teammemory}
-            - {name: POSTGRES_DB, value: teammemory}
+            - {name: POSTGRES_USER, value: codeboard}
+            - {name: POSTGRES_DB, value: codeboard}
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: postgres-superuser, key: password}}
             - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
           ports: [{containerPort: 5432}]
           readinessProbe:
-            exec: {command: [pg_isready, -U, teammemory]}
+            exec: {command: [pg_isready, -U, codeboard]}
             periodSeconds: 2
           volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
   volumeClaimTemplates:
@@ -37,7 +37,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: postgres, namespace: tm-db}
+metadata: {name: postgres, namespace: cb-db}
 spec:
   selector: {app: postgres}
   ports: [{port: 5432}]

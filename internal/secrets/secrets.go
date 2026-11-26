@@ -43,7 +43,7 @@ var rules = []rule{
 	{name: "openai_api_key", re: regexp.MustCompile(`\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}\b`)},
 	{name: "anthropic_api_key", re: regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{32,}\b`)},
 	{name: "npm_token", re: regexp.MustCompile(`\bnpm_[A-Za-z0-9]{36}\b`)},
-	{name: "team_memory_token", re: regexp.MustCompile(`\btm(?:pat|rt)_[A-Za-z0-9_-]{30,}\b`)},
+	{name: "codeboard_token", re: regexp.MustCompile(`\btm(?:pat|rt)_[A-Za-z0-9_-]{30,}\b`)},
 	{name: "jwt", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}\b`)},
 	{name: "url_credentials", re: regexp.MustCompile(`\b[a-z][a-z0-9+.-]{1,20}://[^\s/:@]{1,64}:([^\s/@]{6,})@[^\s/]+`), entropy: 2.5},
 	{name: "password_assignment", re: regexp.MustCompile(`(?i)(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["']?([^\s"'<>]{12,})`), entropy: 3.5},

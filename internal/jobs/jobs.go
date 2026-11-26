@@ -23,8 +23,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/team-memory/team-memory/internal/postgres/db"
-	"github.com/team-memory/team-memory/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
 // Job is a claimed job.

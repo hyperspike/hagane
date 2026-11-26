@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // promotable returns an approved payments memory ready for promotion.
@@ -73,7 +73,7 @@ func TestPromotionConsentAndVisibility(t *testing.T) {
 	err := w.asAppMethod(w.paymentsMaint, memory.AuthPortal, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO promotion_requests (org_id, source_memory_id, source_revision, source_scope_id,
 			destination_scope_id, submitted_by, snapshot)
-			SELECT m.org_id, m.id, 3, m.scope_id, (SELECT id FROM scopes WHERE path = 'acme'), tm_principal(), '{}'
+			SELECT m.org_id, m.id, 3, m.scope_id, (SELECT id FROM scopes WHERE path = 'acme'), cb_principal(), '{}'
 			FROM memories m WHERE m.id = $1`, src.ID)
 		return err
 	})
@@ -133,7 +133,7 @@ func TestPromotionConsentAndVisibility(t *testing.T) {
 	}
 	// The definer function refuses a caller without destination authority.
 	err = w.asAppMethod(w.paymentsMaint, memory.AuthPortal, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "SELECT tm_promotion_finalize_source($1, $2)", req.ID, src.ID)
+		_, err := tx.Exec(ctx, "SELECT cb_promotion_finalize_source($1, $2)", req.ID, src.ID)
 		return err
 	})
 	if err == nil {
@@ -287,7 +287,7 @@ func TestPromotionStaleRejectedCancelled(t *testing.T) {
 	// The request row itself cannot be forged into accepted state.
 	_, req = submit()
 	err := w.asAppMethod(w.teamMaintainer, memory.AuthPortal, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "UPDATE promotion_requests SET status = 'accepted', decided_by = tm_principal(), decided_at = now() WHERE id = $1", req.ID)
+		_, err := tx.Exec(ctx, "UPDATE promotion_requests SET status = 'accepted', decided_by = cb_principal(), decided_at = now() WHERE id = $1", req.ID)
 		return err
 	})
 	if err == nil {

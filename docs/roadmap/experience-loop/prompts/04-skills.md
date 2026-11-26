@@ -2,11 +2,11 @@
 
 ## Objective
 
-Let maintainers package approved memories as versioned `SKILL.md` skills that agents install and keep current. Stash shows that skills which update themselves are how lessons actually reach the next run. Team Memory's version must deliver only human-approved revisions, and only to people who can read the skill's scope.
+Let maintainers package approved memories as versioned `SKILL.md` skills that agents install and keep current. Stash shows that skills which update themselves are how lessons actually reach the next run. Codeboard's version must deliver only human-approved revisions, and only to people who can read the skill's scope.
 
 ## Context
 
-Team Memory is a self-hosted Go service (PostgreSQL 17, forced RLS, organization → team → project scopes inherited downward, approval bound to an exact revision and possible only in the portal, an append-only audit log). This stage does not depend on capture or the curator. A skill can contain any approved memory, whether a person or the curator wrote it.
+Codeboard is a self-hosted Go service (PostgreSQL 17, forced RLS, organization → team → project scopes inherited downward, approval bound to an exact revision and possible only in the portal, an append-only audit log). This stage does not depend on capture or the curator. A skill can contain any approved memory, whether a person or the curator wrote it.
 
 ## Inputs
 
@@ -24,14 +24,14 @@ Team Memory is a self-hosted Go service (PostgreSQL 17, forced RLS, organization
    - Show a preview of the rendered `SKILL.md`.
    - Let them publish a version. Publishing is a browser-only, revision-bound action like memory approval, with an audit event.
    - Draft skills are never served to agents.
-3. **Rendering.** Render `SKILL.md` deterministically from a skill version. Include frontmatter (name, description, version), each memory's text, origin scope and revision, and a note that the content is reference data from Team Memory.
+3. **Rendering.** Render `SKILL.md` deterministically from a skill version. Include frontmatter (name, description, version), each memory's text, origin scope and revision, and a note that the content is reference data from Codeboard.
    - Produce a manifest with checksums, and sign it if stage 01 decided to.
 4. **Lifecycle.** When a member revision is superseded or archived:
    - Mark the skill version stale in the portal and prompt for a new version.
    - Never silently swap in unapproved text.
 5. **Distribution.**
    - Serve published skills through an MCP resource view and an authenticated HTTP endpoint.
-   - Add `team-memory skills list|install|sync` (in the client CLI shape stage 01 chose). It writes skills into the right Claude Code and Codex locations, checks checksums and records installed versions locally.
+   - Add `codeboard skills list|install|sync` (in the client CLI shape stage 01 chose). It writes skills into the right Claude Code and Codex locations, checks checksums and records installed versions locally.
    - Add a session-start hook example that runs `sync`, fails open and never blocks the agent.
 6. **Dogfood.** Turn this repository's `docs/agent-policy/` guidance into a skill in the test-drive fixtures, as a working example.
 7. **Tests.**

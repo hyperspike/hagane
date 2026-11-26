@@ -10,12 +10,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/embeddings"
-	"github.com/team-memory/team-memory/internal/jobs"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/postgres/db"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/testdb"
+	"vouchersecurity.com/codeboard/internal/embeddings"
+	"vouchersecurity.com/codeboard/internal/jobs"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/testdb"
 )
 
 func newDB(t *testing.T) *pgxpool.Pool { return testdb.New(t) }

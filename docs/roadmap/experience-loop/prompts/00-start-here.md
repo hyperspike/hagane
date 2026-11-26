@@ -1,8 +1,8 @@
 # Experience loop: start here
 
-These prompts build the plan in [`../proposal.md`](../proposal.md): Stash-style session capture, curator proposals, skills, and CLI and wiki access, added to Team Memory without weakening forced RLS, scope inheritance, revision-bound human approval, the audit log, or self-hosting. A separate stage integrates the standards-api project.
+These prompts build the plan in [`../proposal.md`](../proposal.md): Stash-style session capture, curator proposals, skills, and CLI and wiki access, added to Codeboard without weakening forced RLS, scope inheritance, revision-bound human approval, the audit log, or self-hosting. A separate stage integrates the standards-api project.
 
-Run each prompt in a fresh session from the Team Memory repository root. Stage 06 also needs the standards-api repository (`/Users/tyler/Documents/projects/standards-api` on the author's machine). Writing these prompts did not authorize running them. Each stage ends with a handoff note, and later stages read those notes.
+Run each prompt in a fresh session from the Codeboard repository root. Stage 06 also needs the standards-api repository (`/Users/tyler/Documents/projects/standards-api` on the author's machine). Writing these prompts did not authorize running them. Each stage ends with a handoff note, and later stages read those notes.
 
 ## Order and dependencies
 
@@ -29,7 +29,7 @@ Every stage is required for the first version, but some parts are conditional:
 - `AGENTS.md`, `README.md`, `docs/decisions/`, `docs/security/threat-model.md` and the stage's handoff inputs. All of these are in the repository.
 - The handoff notes from earlier stages, at `docs/handoff/experience-loop-<NN>.md`. If a prompt names a note that does not exist, stop and ask for it. Do not reconstruct it.
 - A database for integration tests: `make db-up dev-roles`, then `make test`.
-- An Ollama server for stage 03 evaluation (`TEAM_MEMORY_OLLAMA_URL`). Run cloud adapters only with keys the operator provides, and never commit keys.
+- An Ollama server for stage 03 evaluation (`CODEBOARD_OLLAMA_URL`). Run cloud adapters only with keys the operator provides, and never commit keys.
 
 ## Shared rules for every stage
 

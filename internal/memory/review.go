@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // Review workflow. memory_approve (any authenticated maintainer) only
@@ -35,7 +35,7 @@ type ReviewRequest struct {
 	Note     string `json:"note"`
 }
 
-const reviewRequestNote = "review requested; approval happens only through explicit maintainer review in the Team Memory portal"
+const reviewRequestNote = "review requested; approval happens only through explicit maintainer review in the Codeboard portal"
 
 // RequestReview records a review request for an exact revision. It never
 // changes trust. Requires maintainer on the owning scope; writers'

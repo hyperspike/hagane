@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic retrieval evaluation set for Team Memory stage 02. Written by hand to resemble engineering team knowledge; not real pilot data. Queries are labeled with the memory keys that answer them; conflicts lists (deeper, ancestor) pairs that a reviewer should see as conflict or override candidates, and hard_negatives lists related same-topic pairs that are not conflicts.",
+  "description": "Synthetic retrieval evaluation set for Codeboard stage 02. Written by hand to resemble engineering team knowledge; not real pilot data. Queries are labeled with the memory keys that answer them; conflicts lists (deeper, ancestor) pairs that a reviewer should see as conflict or override candidates, and hard_negatives lists related same-topic pairs that are not conflicts.",
   "scopes": [
     "acme",
     "acme/platform",

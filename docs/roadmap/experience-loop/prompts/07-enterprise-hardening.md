@@ -2,11 +2,11 @@
 
 ## Objective
 
-Make the experience loop safe to run for an organization. Before release, bring its security, operations and data handling up to the standard of the existing service. Transcripts and curator egress add the most sensitive data and the widest trust boundary Team Memory has had, so they need the most attention.
+Make the experience loop safe to run for an organization. Before release, bring its security, operations and data handling up to the standard of the existing service. Transcripts and curator egress add the most sensitive data and the widest trust boundary Codeboard has had, so they need the most attention.
 
 ## Context
 
-Team Memory is a self-hosted Go service. It ships as one distroless image and a Helm chart with NetworkPolicies, Prometheus metrics, OpenTelemetry traces, pgBackRest backups, load tests and runbooks. Stages 02–06 added:
+Codeboard is a self-hosted Go service. It ships as one distroless image and a Helm chart with NetworkPolicies, Prometheus metrics, OpenTelemetry traces, pgBackRest backups, load tests and runbooks. Stages 02–06 added:
 
 - Session capture.
 - A curator with pluggable LLM providers.

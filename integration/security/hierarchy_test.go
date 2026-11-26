@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // probe attempts every read path of all eight tools and all four resources

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/team-memory/team-memory/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth"
 )
 
 // The web portal signs people in (and links SSO) through the same upstream

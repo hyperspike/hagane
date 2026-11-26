@@ -2,7 +2,7 @@
 
 ## Endpoints
 
-Every process (`serve`, `worker`, `mirror worker`) runs an operations listener on `TEAM_MEMORY_METRICS_LISTEN` (default `127.0.0.1:9090`; the image and chart use `:9090`). The ingress never routes it, and the chart's NetworkPolicy admits only `networkPolicy.metricsFrom`.
+Every process (`serve`, `worker`, `mirror worker`) runs an operations listener on `CODEBOARD_METRICS_LISTEN` (default `127.0.0.1:9090`; the image and chart use `:9090`). The ingress never routes it, and the chart's NetworkPolicy admits only `networkPolicy.metricsFrom`.
 
 | Path | serve | workers |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Every process (`serve`, `worker`, `mirror worker`) runs an operations listener o
 
 ## Metrics
 
-All names start with `team_memory_`. Labels are bounded: routes are normalized, tool names come from the fixed set of eight.
+All names start with `codeboard_`. Labels are bounded: routes are normalized, tool names come from the fixed set of eight.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Scrape with the Prometheus Operator (`metrics.serviceMonitor.enabled=true`; the 
 
 ## Tracing
 
-OpenTelemetry tracing is always on in-process; spans are **exported** only when `OTEL_EXPORTER_OTLP_ENDPOINT` (chart: `tracing.otlpEndpoint`) points at an OTLP/HTTP collector. Standard variables apply: `OTEL_TRACES_SAMPLER` (chart default `parentbased_traceidratio`), `OTEL_TRACES_SAMPLER_ARG` (0.1), `OTEL_RESOURCE_ATTRIBUTES`. Services are `team-memory-serve`, `team-memory-worker`, `team-memory-mirror`.
+OpenTelemetry tracing is always on in-process; spans are **exported** only when `OTEL_EXPORTER_OTLP_ENDPOINT` (chart: `tracing.otlpEndpoint`) points at an OTLP/HTTP collector. Standard variables apply: `OTEL_TRACES_SAMPLER` (chart default `parentbased_traceidratio`), `OTEL_TRACES_SAMPLER_ARG` (0.1), `OTEL_RESOURCE_ATTRIBUTES`. Services are `codeboard-serve`, `codeboard-worker`, `codeboard-mirror`.
 
 Spans: one server span per HTTP request (continuing an incoming W3C `traceparent`), `mcp.tool <name>`, a client span per database statement (named after the sqlc query, never with parameters), the Ollama HTTP call, and `jobs.batch <kind>` in workers.
 
@@ -51,7 +51,7 @@ Each request gets an id: a valid incoming `X-Request-Id`, else the **trace id**,
 
 ## Alerts
 
-`deploy/helm/team-memory/files/prometheus-rules.yaml` (17 rules in 5 groups): readiness, absence, 5xx ratio, search and write latency against the targets, pool saturation, job backlog, dead letters, stalled workers, unreadable queue metrics, mirror secret detection, mirror lag and held events, and PostgreSQL disk and WAL archiving (these need postgres_exporter, node_exporter or kubelet volume stats). Load them with `metrics.prometheusRule.enabled=true` or as a plain rule file.
+`deploy/helm/codeboard/files/prometheus-rules.yaml` (17 rules in 5 groups): readiness, absence, 5xx ratio, search and write latency against the targets, pool saturation, job backlog, dead letters, stalled workers, unreadable queue metrics, mirror secret detection, mirror lag and held events, and PostgreSQL disk and WAL archiving (these need postgres_exporter, node_exporter or kubelet volume stats). Load them with `metrics.prometheusRule.enabled=true` or as a plain rule file.
 
 Validation: `make check-alerts` runs `promtool check rules` and the unit tests in `deploy/observability/alerts-test.yaml` (which prove six alerts fire with the expected labels and text). Prometheus 3.5 loaded all 17 rules with health `ok` on the disposable cluster.
 

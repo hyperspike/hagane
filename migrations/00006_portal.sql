@@ -35,7 +35,7 @@ CREATE TABLE portal_login_states (
 );
 CREATE INDEX portal_login_states_expires_idx ON portal_login_states (expires_at);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON portal_sessions, portal_login_states TO team_memory_app, team_memory_operator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON portal_sessions, portal_login_states TO codeboard_app, codeboard_operator;
 
 -- +goose Down
 -- +goose StatementBegin

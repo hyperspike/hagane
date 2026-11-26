@@ -1,19 +1,21 @@
-name: team-memory
+name: codeboard
 # Local development only. Credentials here are throwaway defaults for a
 # loopback-bound container; never reuse them in a deployment.
 services:
   postgres:
-    image: pgvector/pgvector:0.8.1-pg17
+    # PostgreSQL 17 + pgvector + pgGraph; see deploy/postgres/Dockerfile.
+    image: codeboard-postgres:17
+    build: deploy/postgres
     environment:
-      POSTGRES_USER: teammemory
-      POSTGRES_PASSWORD: teammemory-dev
-      POSTGRES_DB: teammemory
+      POSTGRES_USER: codeboard
+      POSTGRES_PASSWORD: codeboard-dev
+      POSTGRES_DB: codeboard
     ports:
       - "127.0.0.1:55432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U teammemory -d teammemory"]
+      test: ["CMD-SHELL", "pg_isready -U codeboard -d codeboard"]
       interval: 2s
       timeout: 3s
       retries: 30

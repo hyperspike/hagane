@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // TestMCPCannotApprove: memory_approve requests review and never changes
@@ -54,12 +54,12 @@ func TestMCPCannotApprove(t *testing.T) {
 		err := w.asAppMethod(w.agent, method, func(tx pgx.Tx) error {
 			ev := uuid.New()
 			_, err := tx.Exec(ctx, `INSERT INTO memory_events (id, org_id, scope_id, memory_id, revision, event_type, actor_id)
-				SELECT $2, org_id, scope_id, id, 1, 'approved', tm_principal() FROM memories WHERE id = $1`, m.ID, ev)
+				SELECT $2, org_id, scope_id, id, 1, 'approved', cb_principal() FROM memories WHERE id = $1`, m.ID, ev)
 			if err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO approvals (org_id, scope_id, memory_id, revision, event_id, decision, reviewer_id)
-				SELECT org_id, scope_id, id, 1, $2, 'approved', tm_principal() FROM memories WHERE id = $1`, m.ID, ev)
+				SELECT org_id, scope_id, id, 1, $2, 'approved', cb_principal() FROM memories WHERE id = $1`, m.ID, ev)
 			return err
 		})
 		if err == nil {
@@ -68,7 +68,7 @@ func TestMCPCannotApprove(t *testing.T) {
 	}
 	err := w.asAppMethod(w.paymentsMaint, memory.AuthPAT, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO approvals (org_id, scope_id, memory_id, revision, event_id, decision, reviewer_id)
-			SELECT m.org_id, m.scope_id, m.id, 1, e.id, 'approved', tm_principal()
+			SELECT m.org_id, m.scope_id, m.id, 1, e.id, 'approved', cb_principal()
 			FROM memories m JOIN memory_events e ON e.memory_id = m.id WHERE m.id = $1 LIMIT 1`, m.ID)
 		return err
 	})

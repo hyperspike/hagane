@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-memory/team-memory/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth"
 )
 
 func TestInitAndTokens(t *testing.T) {

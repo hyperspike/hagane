@@ -17,9 +17,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // ErrInvalidCredential covers unknown, malformed, expired and revoked
@@ -32,7 +32,7 @@ type Authenticator interface {
 }
 
 const (
-	// TokenPrefix marks Team Memory personal access tokens so secret scanners
+	// TokenPrefix marks Codeboard personal access tokens so secret scanners
 	// can recognise them.
 	TokenPrefix = "tmpat_"
 	tokenBytes  = 32

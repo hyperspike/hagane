@@ -6,7 +6,7 @@ Run query embedding while authorized keyword/database work proceeds, reducing hy
 ## Inputs
 - Read `AGENTS.md`, global rules in `prompts/00-start-here.md`, prompts 08–09 and their handoffs.
 - Inspect `internal/search/{search,rank}.go`, `internal/postgres/queries/search.sql`, transaction helpers and scope/override resolution, query cache implementation, MCP/portal search adapters and retrieval/security tests.
-- Read the retrieval scoring, RLS and vector index decisions; verify relevant Team Memory guidance.
+- Read the retrieval scoring, RLS and vector index decisions; verify relevant Codeboard guidance.
 
 ## Work
 1. Measure the current sequential critical path. Design the smallest change that overlaps embedding with scope resolution and keyword retrieval. Preserve current query validation and authenticate/authorize the scope before dispatching new provider work. Keep cache keys and coalescing behavior from stage 09 intact.

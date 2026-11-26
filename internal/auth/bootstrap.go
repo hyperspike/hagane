@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // ErrAlreadyInitialized is returned when init runs against a database that
@@ -25,7 +25,7 @@ type InitOptions struct {
 	TokenTTL    time.Duration
 }
 
-// InitResult is printed once by `team-memory init`.
+// InitResult is printed once by `codeboard init`.
 type InitResult struct {
 	OrgID       uuid.UUID
 	OrgPath     string
@@ -41,7 +41,7 @@ func Init(ctx context.Context, pool *pgxpool.Pool, opts InitOptions) (InitResult
 	var res InitResult
 	err := postgres.WithTx(ctx, pool, uuid.Nil, func(tx postgres.Tx) error {
 		// Serialize concurrent init runs.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('team-memory-init'))"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('codeboard-init'))"); err != nil {
 			return err
 		}
 		n, err := tx.Q.CountOrganizations(ctx)

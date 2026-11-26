@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
-	"github.com/team-memory/team-memory/migrations"
+	"vouchersecurity.com/codeboard/migrations"
 )
 
 // Open connects a pool and verifies the connection.

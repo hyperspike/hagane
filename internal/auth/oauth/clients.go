@@ -111,7 +111,7 @@ func (r *clientRegistry) get(ctx context.Context, id string) (*client, error) {
 	return c, nil
 }
 
-// clientMetadata is the subset of RFC 7591 client metadata Team Memory
+// clientMetadata is the subset of RFC 7591 client metadata Codeboard
 // reads, shared by registration requests and metadata documents.
 type clientMetadata struct {
 	ClientID                string   `json:"client_id,omitempty"`

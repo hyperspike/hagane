@@ -1,4 +1,4 @@
-// Package server assembles the HTTP surface of `team-memory serve`: the MCP
+// Package server assembles the HTTP surface of `codeboard serve`: the MCP
 // endpoint, health and readiness probes, and, when SSO is configured, the
 // OAuth authorization server facade.
 package server
@@ -21,26 +21,26 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/auth/oauth"
-	"github.com/team-memory/team-memory/internal/mcp"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/portal"
-	"github.com/team-memory/team-memory/internal/ratelimit"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth/oauth"
+	"vouchersecurity.com/codeboard/internal/mcp"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/ratelimit"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
 // Options configures the server.
 type Options struct {
-	// Pool must connect as a member of team_memory_app (see
+	// Pool must connect as a member of codeboard_app (see
 	// postgres.CheckRuntimeRole): every request runs under RLS.
 	Pool         *pgxpool.Pool
 	Search       *search.Service
 	Logger       *slog.Logger
 	DefaultScope string
-	// SSOConfigPath enables SSO when set (TEAM_MEMORY_SSO_CONFIG). PublicURL
-	// is the default issuer (TEAM_MEMORY_PUBLIC_URL).
+	// SSOConfigPath enables SSO when set (CODEBOARD_SSO_CONFIG). PublicURL
+	// is the default issuer (CODEBOARD_PUBLIC_URL).
 	SSOConfigPath string
 	PublicURL     string
 	// OAuth overrides the facade's dependencies (tests).
@@ -57,7 +57,7 @@ type Options struct {
 	// Metrics, when set, records HTTP, MCP tool and readiness metrics.
 	Metrics *telemetry.Metrics
 	// TrustedProxies are the networks of reverse proxies (the ingress)
-	// whose X-Forwarded-For is believed (TEAM_MEMORY_TRUSTED_PROXIES).
+	// whose X-Forwarded-For is believed (CODEBOARD_TRUSTED_PROXIES).
 	// Rate limits and audit events then see the real client address.
 	TrustedProxies []netip.Prefix
 }

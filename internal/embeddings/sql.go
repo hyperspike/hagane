@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // SQL fragments for one model. Each model's approximate index is a partial
@@ -78,7 +78,7 @@ func ApplyVectorSettings(ctx context.Context, tx pgx.Tx, iterativeScan string, e
 }
 
 // CreateIndexSQL builds the model's HNSW index. Operators run it through
-// `team-memory embeddings add-model`; it needs table-owner privileges.
+// `codeboard embeddings add-model`; it needs table-owner privileges.
 func (m Model) CreateIndexSQL(concurrently bool) string {
 	c := ""
 	if concurrently {

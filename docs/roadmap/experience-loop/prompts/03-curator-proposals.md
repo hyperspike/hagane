@@ -6,9 +6,9 @@ Build a scheduled curator. It reads new captured sessions in one scope at a time
 
 ## Context
 
-Team Memory is a self-hosted Go service (PostgreSQL 17, pgvector, forced RLS, scoped memories, approval only in the portal, an append-only audit log). Stage 02 added redacted, retention-limited session capture.
+Codeboard is a self-hosted Go service (PostgreSQL 17, pgvector, forced RLS, scoped memories, approval only in the portal, an append-only audit log). Stage 02 added redacted, retention-limited session capture.
 
-Stash's curator rewrites a wiki directly. Team Memory's curator only proposes; a human approves an exact revision in the portal. The LLM provider is pluggable: Ollama is the self-hosted default, and an Anthropic adapter is optional, off by default and enabled per scope by an operator (if stage 01 kept it in scope).
+Stash's curator rewrites a wiki directly. Codeboard's curator only proposes; a human approves an exact revision in the portal. The LLM provider is pluggable: Ollama is the self-hosted default, and an Anthropic adapter is optional, off by default and enabled per scope by an operator (if stage 01 kept it in scope).
 
 ## Inputs
 

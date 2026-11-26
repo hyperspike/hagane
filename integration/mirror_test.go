@@ -15,10 +15,10 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/jobs"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/mirror"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/jobs"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/mirror"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // mirrorFixture is a tree with the mirror enabled and one bare repository
@@ -138,7 +138,7 @@ func (f *mirrorFixture) assertOneCommitPerEvent(t *testing.T, sc memory.Scope) {
 		seen[id]++
 	}
 	rows, err := f.db.Admin.Query(context.Background(),
-		"SELECT id::text FROM memory_events WHERE scope_id = $1 AND tm_mirror_exportable(event_type)", sc.ID)
+		"SELECT id::text FROM memory_events WHERE scope_id = $1 AND cb_mirror_exportable(event_type)", sc.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestMirrorPromotionAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An approved override in billing of the promoted team memory.
+	// An approved override in billing of the promoted codeboard.
 	ov, err := f.svc.Create(ctx, f.owner, memory.CreateInput{Scope: "acme/platform/billing", Kind: "convention",
 		Title: "Billing retries", Content: "Billing retries never repeat charges.", Overrides: []uuid.UUID{dst.ID}})
 	if err != nil {
@@ -601,11 +601,11 @@ func TestMirrorDisasterRecoveryRebuild(t *testing.T) {
 }
 
 // TestMirrorThroughput measures export cost for one repository holding N
-// memories (TEAM_MEMORY_MIRROR_BENCH=N), for docs/decisions/git-library.md.
+// memories (CODEBOARD_MIRROR_BENCH=N), for docs/decisions/git-library.md.
 func TestMirrorThroughput(t *testing.T) {
-	n, _ := strconv.Atoi(os.Getenv("TEAM_MEMORY_MIRROR_BENCH"))
+	n, _ := strconv.Atoi(os.Getenv("CODEBOARD_MIRROR_BENCH"))
 	if n <= 0 {
-		t.Skip("TEAM_MEMORY_MIRROR_BENCH not set")
+		t.Skip("CODEBOARD_MIRROR_BENCH not set")
 	}
 	drainTimeout = 30 * time.Minute
 	f := newMirrorFixture(t)

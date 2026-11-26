@@ -19,19 +19,19 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/ratelimit"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/ratelimit"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
 // Version is reported as the server version.
 var Version = "0.1.0-dev"
 
-const principalKey = "team_memory_principal"
+const principalKey = "codeboard_principal"
 
-const instructions = `Team Memory is a shared, permission-aware knowledge base for this team.
+const instructions = `Codeboard is a shared, permission-aware knowledge base for this team.
 Search it before making decisions that may already have been made, and record durable
 decisions, conventions, facts and lessons (not transcripts). Never store credentials.
 Every memory reports its trust level: "unverified" and "cited" memories are proposals, not
@@ -172,7 +172,7 @@ func credentialKind(token string) string {
 
 // NewServer builds the MCP server with all tools and resources registered.
 func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "team-memory", Title: "Team Memory", Version: Version},
+	s := mcp.NewServer(&mcp.Implementation{Name: "codeboard", Title: "Codeboard", Version: Version},
 		&mcp.ServerOptions{Instructions: instructions, Logger: opts.Logger})
 	t := &tools{svc: svc, search: srch, defaultScope: opts.DefaultScope}
 	t.register(s)
@@ -325,7 +325,7 @@ func memoryResult(v any) *mcp.CallToolResult {
 		b = append(append([]byte("{\n  \"notice\": "), n...), append([]byte(","), b[1:]...)...)
 	}
 	return &mcp.CallToolResult{
-		Meta:              mcp.Meta{"team-memory/untrusted-content": true},
+		Meta:              mcp.Meta{"codeboard/untrusted-content": true},
 		Content:           []mcp.Content{&mcp.TextContent{Text: string(b)}},
 		StructuredContent: json.RawMessage(b),
 	}

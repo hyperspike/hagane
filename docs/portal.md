@@ -1,14 +1,14 @@
-# Using the Team Memory portal
+# Using the Codeboard portal
 
-The portal is a web page served by `team-memory serve` at `/portal` (see `TEAM_MEMORY_PORTAL_BASE_PATH`). It needs no extra install.
+The portal is a web page served by `codeboard serve` at `/portal` (see `CODEBOARD_PORTAL_BASE_PATH`). It needs no extra install.
 
 For a complete example, follow the [test drive with screenshots](test-drive.md). The screenshots below use synthetic organization, team, and project data from that run.
 
 ## Signing in
 
-- **Solo setup (no SSO configured).** Run `team-memory init`, which prints a personal access token. Open `/portal`, paste the token under *Personal access token*. The token is sent once and is not kept in the browser.
+- **Solo setup (no SSO configured).** Run `codeboard init`, which prints a personal access token. Open `/portal`, paste the token under *Personal access token*. The token is sent once and is not kept in the browser.
 - **With single sign-on.** Choose *Sign in with <your provider>*. A new person is created on first sign-in **with no access**; a maintainer or administrator grants roles.
-- **With SSO configured, token sign-in is closed by default.** An operator who needs the owner created by `init` to reach Connect SSO sets `TEAM_MEMORY_PORTAL_TOKEN_SIGNIN=owner`.
+- **With SSO configured, token sign-in is closed by default.** An operator who needs the owner created by `init` to reach Connect SSO sets `CODEBOARD_PORTAL_TOKEN_SIGNIN=owner`.
 - **Connecting SSO to an existing account** (for example the owner created by `init`): sign in with the token (in `owner` mode), open *Account*, choose *Connect <provider>*. You sign in again at your identity provider so both identities are proven now. The identity attaches to your account; ownership and history stay put. An identity already linked to someone else is refused, and email addresses are never used to match accounts. Afterwards, sign in with SSO; token sign-in is closed for that account (the token still works for MCP).
 
 Sessions end after 30 idle minutes or 12 hours. *Sign out* ends them on the server.
@@ -40,7 +40,7 @@ The review panel names the revision being approved and shows the secret-scan res
 
 ![Maintainer review panel for revision 2 with a review note, unchecked promotion controls, and the Approve revision 2 button](assets/screenshots/review.png)
 
-Changing roles stays in the CLI (`team-memory member …`); *Members* is a read-only list.
+Changing roles stays in the CLI (`codeboard member …`); *Members* is a read-only list.
 
 ## Tracing changes (maintainers)
 

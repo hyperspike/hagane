@@ -6,17 +6,17 @@
 -- mirror_state row per (event, repository) from a trigger, so every path
 -- that writes an event (Go services and the promotion definer function)
 -- enqueues in the same transaction. Nothing is enqueued until an operator
--- enables the mirror (`team-memory mirror enable`), which also backfills
+-- enables the mirror (`codeboard mirror enable`), which also backfills
 -- earlier events.
 --
--- The export worker connects as a member of team_memory_mirror only: it
+-- The export worker connects as a member of codeboard_mirror only: it
 -- reads exactly the event, revision and display-name data the mirror
 -- exports, and owns the git_mirror part of the job queue.
 
 -- +goose StatementBegin
 DO $$
 BEGIN
-    CREATE ROLE team_memory_mirror NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    CREATE ROLE codeboard_mirror NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 EXCEPTION WHEN duplicate_object OR unique_violation THEN
     NULL;
 END;
@@ -26,9 +26,9 @@ $$;
 -- +goose StatementBegin
 DO $$
 BEGIN
-    GRANT USAGE ON SCHEMA public TO team_memory_mirror;
+    GRANT USAGE ON SCHEMA public TO codeboard_mirror;
 EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'not the owner of schema public; grant USAGE to team_memory_mirror manually';
+    RAISE NOTICE 'not the owner of schema public; grant USAGE to codeboard_mirror manually';
 END;
 $$;
 -- +goose StatementEnd
@@ -60,7 +60,7 @@ INSERT INTO mirror_settings DEFAULT VALUES;
 -- free text) and promotion submissions (consent to share with the parent's
 -- reviewers, not with the mirror) are not exported.
 -- +goose StatementBegin
-CREATE FUNCTION tm_mirror_exportable(p_type text) RETURNS boolean
+CREATE FUNCTION cb_mirror_exportable(p_type text) RETURNS boolean
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT p_type IN ('created', 'revised', 'approved', 'archived', 'superseded', 'promotion_finalized')
 $$;
@@ -69,7 +69,7 @@ $$;
 -- Enqueue for one event. The repository key is the owning scope's immutable
 -- id; the worker maps it to a remote URL.
 -- +goose StatementBegin
-CREATE FUNCTION tm_mirror_enqueue(p_event memory_events) RETURNS void
+CREATE FUNCTION cb_mirror_enqueue(p_event memory_events) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     repo text := p_event.scope_id::text;
@@ -86,11 +86,11 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE FUNCTION tm_mirror_after_event() RETURNS trigger
+CREATE FUNCTION cb_mirror_after_event() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
-    IF tm_mirror_exportable(NEW.event_type) AND (SELECT enabled FROM mirror_settings) THEN
-        PERFORM tm_mirror_enqueue(NEW);
+    IF cb_mirror_exportable(NEW.event_type) AND (SELECT enabled FROM mirror_settings) THEN
+        PERFORM cb_mirror_enqueue(NEW);
     END IF;
     RETURN NULL;
 END;
@@ -98,13 +98,13 @@ $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER memory_events_mirror AFTER INSERT ON memory_events
-    FOR EACH ROW EXECUTE FUNCTION tm_mirror_after_event();
+    FOR EACH ROW EXECUTE FUNCTION cb_mirror_after_event();
 
 -- Definer functions are not callable by PUBLIC.
-REVOKE ALL ON FUNCTION tm_mirror_enqueue(memory_events) FROM PUBLIC;
-REVOKE ALL ON FUNCTION tm_mirror_after_event() FROM PUBLIC;
--- `team-memory mirror enable` backfills through it.
-GRANT EXECUTE ON FUNCTION tm_mirror_enqueue(memory_events) TO team_memory_operator;
+REVOKE ALL ON FUNCTION cb_mirror_enqueue(memory_events) FROM PUBLIC;
+REVOKE ALL ON FUNCTION cb_mirror_after_event() FROM PUBLIC;
+-- `codeboard mirror enable` backfills through it.
+GRANT EXECUTE ON FUNCTION cb_mirror_enqueue(memory_events) TO codeboard_operator;
 
 ------------------------------------------------------------------------------
 -- RLS and privileges for the export worker
@@ -114,44 +114,44 @@ GRANT EXECUTE ON FUNCTION tm_mirror_enqueue(memory_events) TO team_memory_operat
 -- out what may never be exported (review notes, rejection notes,
 -- identities). It cannot write tenant data.
 
-CREATE POLICY mirror_select ON scopes FOR SELECT TO team_memory_mirror USING (true);
-CREATE POLICY mirror_select ON memories FOR SELECT TO team_memory_mirror USING (true);
-CREATE POLICY mirror_select ON memory_revisions FOR SELECT TO team_memory_mirror USING (true);
-CREATE POLICY mirror_select ON revision_overrides FOR SELECT TO team_memory_mirror USING (true);
-CREATE POLICY mirror_select ON memory_events FOR SELECT TO team_memory_mirror USING (true);
-CREATE POLICY mirror_select ON approvals FOR SELECT TO team_memory_mirror USING (decision = 'approved');
-CREATE POLICY mirror_all ON jobs TO team_memory_mirror
+CREATE POLICY mirror_select ON scopes FOR SELECT TO codeboard_mirror USING (true);
+CREATE POLICY mirror_select ON memories FOR SELECT TO codeboard_mirror USING (true);
+CREATE POLICY mirror_select ON memory_revisions FOR SELECT TO codeboard_mirror USING (true);
+CREATE POLICY mirror_select ON revision_overrides FOR SELECT TO codeboard_mirror USING (true);
+CREATE POLICY mirror_select ON memory_events FOR SELECT TO codeboard_mirror USING (true);
+CREATE POLICY mirror_select ON approvals FOR SELECT TO codeboard_mirror USING (decision = 'approved');
+CREATE POLICY mirror_all ON jobs TO codeboard_mirror
     USING (kind = 'git_mirror') WITH CHECK (kind = 'git_mirror');
-CREATE POLICY mirror_all ON mirror_state TO team_memory_mirror USING (true) WITH CHECK (true);
+CREATE POLICY mirror_all ON mirror_state TO codeboard_mirror USING (true) WITH CHECK (true);
 
-GRANT SELECT (id, org_id, parent_id, path, level, slug, name) ON scopes TO team_memory_mirror;
+GRANT SELECT (id, org_id, parent_id, path, level, slug, name) ON scopes TO codeboard_mirror;
 GRANT SELECT (id, org_id, scope_id, status, promoted_from_memory_id, promoted_from_revision, created_by, created_at)
-    ON memories TO team_memory_mirror;
+    ON memories TO codeboard_mirror;
 GRANT SELECT (memory_id, revision, org_id, scope_id, kind, title, content, rationale, source_uri,
-              changed_by, change_note, created_at) ON memory_revisions TO team_memory_mirror;
-GRANT SELECT ON revision_overrides TO team_memory_mirror;
-GRANT SELECT ON memory_events TO team_memory_mirror;
-GRANT SELECT (memory_id, revision, event_id, decision, reviewer_id, decided_at) ON approvals TO team_memory_mirror;
-GRANT SELECT (id, kind, display_name) ON principals TO team_memory_mirror;
-GRANT SELECT, UPDATE ON jobs TO team_memory_mirror;
-GRANT SELECT, UPDATE ON mirror_state TO team_memory_mirror;
-GRANT SELECT ON mirror_settings TO team_memory_mirror;
+              changed_by, change_note, created_at) ON memory_revisions TO codeboard_mirror;
+GRANT SELECT ON revision_overrides TO codeboard_mirror;
+GRANT SELECT ON memory_events TO codeboard_mirror;
+GRANT SELECT (memory_id, revision, event_id, decision, reviewer_id, decided_at) ON approvals TO codeboard_mirror;
+GRANT SELECT (id, kind, display_name) ON principals TO codeboard_mirror;
+GRANT SELECT, UPDATE ON jobs TO codeboard_mirror;
+GRANT SELECT, UPDATE ON mirror_state TO codeboard_mirror;
+GRANT SELECT ON mirror_settings TO codeboard_mirror;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON mirror_settings TO team_memory_operator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON mirror_settings TO codeboard_operator;
 
 -- The embedding worker no longer touches mirror_state.
 DROP POLICY worker_all ON mirror_state;
-REVOKE ALL ON mirror_state FROM team_memory_worker;
+REVOKE ALL ON mirror_state FROM codeboard_worker;
 -- And it claims only embedding jobs.
 DROP POLICY worker_all ON jobs;
-CREATE POLICY worker_all ON jobs TO team_memory_worker USING (kind = 'embed') WITH CHECK (kind = 'embed');
+CREATE POLICY worker_all ON jobs TO codeboard_worker USING (kind = 'embed') WITH CHECK (kind = 'embed');
 
 -- +goose Down
 -- +goose StatementBegin
 DROP POLICY worker_all ON jobs;
-CREATE POLICY worker_all ON jobs TO team_memory_worker USING (true) WITH CHECK (true);
-GRANT SELECT, INSERT, UPDATE ON mirror_state TO team_memory_worker;
-CREATE POLICY worker_all ON mirror_state TO team_memory_worker USING (true) WITH CHECK (true);
+CREATE POLICY worker_all ON jobs TO codeboard_worker USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE ON mirror_state TO codeboard_worker;
+CREATE POLICY worker_all ON mirror_state TO codeboard_worker USING (true) WITH CHECK (true);
 DROP POLICY mirror_select ON scopes;
 DROP POLICY mirror_select ON memories;
 DROP POLICY mirror_select ON memory_revisions;
@@ -161,9 +161,9 @@ DROP POLICY mirror_select ON approvals;
 DROP POLICY mirror_all ON jobs;
 DROP POLICY mirror_all ON mirror_state;
 DROP TRIGGER memory_events_mirror ON memory_events;
-DROP FUNCTION tm_mirror_after_event();
-DROP FUNCTION tm_mirror_enqueue(memory_events);
-DROP FUNCTION tm_mirror_exportable(text);
+DROP FUNCTION cb_mirror_after_event();
+DROP FUNCTION cb_mirror_enqueue(memory_events);
+DROP FUNCTION cb_mirror_exportable(text);
 DROP TABLE mirror_settings;
 DROP INDEX mirror_state_memory_idx;
 DROP INDEX mirror_state_repo_seq_idx;
@@ -171,6 +171,6 @@ ALTER TABLE mirror_state DROP COLUMN last_error, DROP COLUMN event_seq, DROP COL
 ALTER TABLE mirror_state DROP CONSTRAINT mirror_state_delivery_state_check;
 ALTER TABLE mirror_state ADD CONSTRAINT mirror_state_delivery_state_check
     CHECK (delivery_state IN ('pending', 'committed', 'pushed', 'failed'));
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM team_memory_mirror;
-REVOKE USAGE ON SCHEMA public FROM team_memory_mirror;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM codeboard_mirror;
+REVOKE USAGE ON SCHEMA public FROM codeboard_mirror;
 -- +goose StatementEnd

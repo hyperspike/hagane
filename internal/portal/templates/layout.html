@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{{.Title}} · Team Memory</title>
+<title>{{.Title}} · Codeboard</title>
 <link rel="stylesheet" href="{{u "/static/portal.css"}}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-<a class="brand" href="{{u "/"}}"><span class="brand-mark" aria-hidden="true">tm</span> Team Memory</a>
+<a class="brand" href="{{u "/"}}"><span class="brand-mark" aria-hidden="true">tm</span> Codeboard</a>
 <a class="setup-link" href="/welcome#setup">Agent setup</a>
 {{if .User}}
 <nav aria-label="Main">
@@ -30,7 +30,7 @@
 <h1>{{.Title}}</h1>
 {{template "content" .}}
 </main>
-<footer><span class="brand">Team Memory</span> {{if .RequestID}}<small>Request ID: <code>{{.RequestID}}</code></small>{{end}}</footer>
+<footer><span class="brand">Codeboard</span> {{if .RequestID}}<small>Request ID: <code>{{.RequestID}}</code></small>{{end}}</footer>
 </body>
 </html>{{end}}
 

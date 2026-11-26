@@ -7,18 +7,18 @@ For a local server started from the README quickstart, replace `https://memory.e
 ## With a personal access token (solo)
 
 ```bash
-claude mcp add --transport http --scope user team-memory https://memory.example.com/mcp --header "Authorization: Bearer $TEAM_MEMORY_TOKEN"
+claude mcp add --transport http --scope user codeboard https://memory.example.com/mcp --header "Authorization: Bearer $CODEBOARD_TOKEN"
 ```
 
-The `--header` form stores the token in Claude Code's config. Prefer a short-lived token (`team-memory token create --ttl 720h`) and revoke it with `token revoke` if the machine is lost. Never commit the config.
+The `--header` form stores the token in Claude Code's config. Prefer a short-lived token (`codeboard token create --ttl 720h`) and revoke it with `token revoke` if the machine is lost. Never commit the config.
 
 ## With SSO (OAuth)
 
 ```bash
-claude mcp add --transport http --scope user team-memory https://memory.example.com/mcp
+claude mcp add --transport http --scope user codeboard https://memory.example.com/mcp
 ```
 
-Then run `/mcp` inside Claude Code (or `claude mcp login team-memory`) and sign in through the browser. Claude Code discovers the authorization server from the `/mcp` 401 response, registers via a client-ID metadata document, and signs in through your IdP. Verified in stage 03 with Keycloak. A first sign-in creates a principal with no roles; an operator or maintainer must grant a role before tools succeed (`permission_denied` until then).
+Then run `/mcp` inside Claude Code (or `claude mcp login codeboard`) and sign in through the browser. Claude Code discovers the authorization server from the `/mcp` 401 response, registers via a client-ID metadata document, and signs in through your IdP. Verified in stage 03 with Keycloak. A first sign-in creates a principal with no roles; an operator or maintainer must grant a role before tools succeed (`permission_denied` until then).
 
 ## Check it works
 

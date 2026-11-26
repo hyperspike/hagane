@@ -8,9 +8,9 @@ Status: accepted (stage 04, 2026-10-21)
 
    | Role | Used by | Rights |
    | --- | --- | --- |
-   | `team_memory_operator` | migrations, `init`, operator CLI | table owner (or a member of it): full DML; RLS bypassed by an `operator_all` policy on every table; guard triggers exempt it |
-   | `team_memory_app` | `serve` | least-privilege DML, subject to forced RLS; no DELETE on history, no TRUNCATE, no DDL |
-   | `team_memory_worker` | `worker` | reads the columns it embeds; writes embeddings, conflict candidates and jobs |
+   | `codeboard_operator` | migrations, `init`, operator CLI | table owner (or a member of it): full DML; RLS bypassed by an `operator_all` policy on every table; guard triggers exempt it |
+   | `codeboard_app` | `serve` | least-privilege DML, subject to forced RLS; no DELETE on history, no TRUNCATE, no DDL |
+   | `codeboard_worker` | `worker` | reads the columns it embeds; writes embeddings, conflict candidates and jobs |
 
    `serve` and `worker` call `postgres.CheckRuntimeRole` at startup and refuse to run as a superuser, a role with `BYPASSRLS`, an operator, a table owner, or a member of the other runtime role. There is no override and no fallback to `DATABASE_URL`.
 
@@ -23,9 +23,9 @@ Status: accepted (stage 04, 2026-10-21)
 
    Every definer function and every guard trigger pins `search_path = pg_catalog, public, pg_temp`. `pg_temp` must be named, and last: when a path omits it, PostgreSQL searches it *first* for tables, and every role may create temporary tables by default, so a caller could shadow `idp_group_mappings`, `scope_closure` or `approvals` with a temporary table and forge grants, access rows or approvals (`TestFunctionsIgnoreTempTables`). Policies are not affected: their expressions are bound to table OIDs when created.
 
-3. **Every tenant-owned table** has RLS enabled and **forced**. Policies are non-recursive, uncorrelated `scope_id IN (SELECT scope_id FROM scope_access WHERE principal_id = tm_principal() [AND rank >= n])` predicates. PostgreSQL evaluates each one once per statement as a hashed subplan. `TestEveryTenantTableHasForcedRLS` enumerates the schema, so a new table fails CI until it is classified.
+3. **Every tenant-owned table** has RLS enabled and **forced**. Policies are non-recursive, uncorrelated `scope_id IN (SELECT scope_id FROM scope_access WHERE principal_id = cb_principal() [AND rank >= n])` predicates. PostgreSQL evaluates each one once per statement as a hashed subplan. `TestEveryTenantTableHasForcedRLS` enumerates the schema, so a new table fails CI until it is classified.
 
-4. **Request identity**: `postgres.WithActorTx` sets `app.principal_id` and `app.auth_method` with `set_config(..., true)` (transaction-local) at the start of every transaction. If the variable is unset, empty, or the nil UUID, `tm_principal()` is NULL and every policy matches nothing. A `TxGuard` query tracer on the app pool counts statements run outside a transaction. Every integration test asserts that count is zero.
+4. **Request identity**: `postgres.WithActorTx` sets `app.principal_id` and `app.auth_method` with `set_config(..., true)` (transaction-local) at the start of every transaction. If the variable is unset, empty, or the nil UUID, `cb_principal()` is NULL and every policy matches nothing. A `TxGuard` query tracer on the app pool counts statements run outside a transaction. Every integration test asserts that count is zero.
 
 ## Rules as implemented in SQL
 
@@ -35,12 +35,12 @@ Status: accepted (stage 04, 2026-10-21)
 | Ancestors are readable by anyone who can read a descendant | rank 0 rows |
 | Descendants are never readable through an ancestor membership | no row unless a cascading grant reaches them |
 | Writes need writer on the owning scope, never on an inherited one | `memories`/`memory_revisions` INSERT/UPDATE: rank ≥ 2 |
-| Archive, supersede, review requests need maintainer | `tm_memories_before_update` guard; `memory_events` INSERT policy (rank ≥ 3 for those event types) |
+| Archive, supersede, review requests need maintainer | `cb_memories_before_update` guard; `memory_events` INSERT policy (rank ≥ 3 for those event types) |
 | Approval needs a human maintainer in a browser review, bound to the current revision | `approvals` INSERT policy; guard allows `trust = approved` only with a matching approval |
 | Override targets must be readable and owned by a strict ancestor | `revision_overrides` INSERT policy (closure join) |
 | Creating a child scope or a cascading grant needs a cascading maintainer grant | `scopes`/`scope_members` policies on `cascade_rank` |
-| The organization owner's root grant changes only through the operator | `tm_scope_members_before_change` |
-| Promotion source supersession by a destination reviewer | `tm_promotion_finalize_source` (definer; rechecks the whole contract) |
+| The organization owner's root grant changes only through the operator | `cb_scope_members_before_change` |
+| Promotion source supersession by a destination reviewer | `cb_promotion_finalize_source` (definer; rechecks the whole contract) |
 | Scopes never move; memory scope and provenance never change | scope trigger (stage 01); memories guard |
 
 The Go layer checks the same rules first and returns domain errors (`not_found`, `permission_denied`, `inherited_read_only`). RLS is the second layer. A Go bug yields an empty result or a refused statement (mapped to `permission_denied`), not a leak.
@@ -50,7 +50,7 @@ The Go layer checks the same rules first and returns domain errors (`not_found`,
 The prompt asked for whichever is correct and fastest with deep trees and many members.
 
 - **A `STABLE` SQL function** over `scope_members` ⋈ `scope_closure` evaluated inside policies fails on correctness first. `scope_members` and `scope_closure` need policies too, and a policy that calls a function reading its own table recurses ("infinite recursion detected in policy"). Breaking the recursion needs `SECURITY DEFINER`, which the prompt rules out for the visibility function, or unprotected base tables.
-- **A precomputed table** has a policy that reads no other protected table (`principal_id = tm_principal()`), so every other policy can read it without recursion. Lookups are a primary-key range scan. The cost moves to writes: one principal's rows are recomputed per membership change. That is acceptable because memberships change rarely and reads dominate.
+- **A precomputed table** has a policy that reads no other protected table (`principal_id = cb_principal()`), so every other policy can read it without recursion. Lookups are a primary-key range scan. The cost moves to writes: one principal's rows are recomputed per membership change. That is acceptable because memberships change rarely and reads dominate.
 
 Measured on the local Docker PostgreSQL 17 (Apple Silicon), `TestDeepTreeManyMembers`: 16-level chain with 20 leaves per level (316 scopes), 2,000 principals, 4,000 grants, about 6,100 memories, 33,434 `scope_access` rows.
 
@@ -66,7 +66,7 @@ Vector search under RLS: see "Vector index under RLS" below.
 
 ## Vector index under RLS
 
-Measured with `make bench-vector` at 100,000 embeddings (the stage 02 dataset), shipped strategy (planner default, `relaxed_order`, `ef_search` 100), 20 queries per scenario. "plain" is the stage 02 path (superuser, no policies); "RLS" runs as `team_memory_app` with a principal holding a cascading reader grant on every organization, the worst case for `scope_access` size. Raw results: `docs/eval/vectorbench-100k-rls.json`.
+Measured with `make bench-vector` at 100,000 embeddings (the stage 02 dataset), shipped strategy (planner default, `relaxed_order`, `ef_search` 100), 20 queries per scenario. "plain" is the stage 02 path (superuser, no policies); "RLS" runs as `codeboard_app` with a principal holding a cascading reader grant on every organization, the worst case for `scope_access` size. Raw results: `docs/eval/vectorbench-100k-rls.json`.
 
 | Scenario | Rows in filter | recall@50 plain / RLS | p50 ms plain / RLS | p95 ms plain / RLS |
 | --- | --- | --- | --- | --- |
@@ -86,10 +86,10 @@ Recall is unchanged, and filtered queries still never come back short (50 of 50 
 - **The operator role bypasses everything.** It is for migrations and the CLI only, and must never be the serve connection (enforced).
 - **New tables** must be added to the RLS list and grants in a migration. The enumeration test enforces this.
 - **Promotion** relies on one definer function. It is short, rechecks every condition itself, and is executable only by the app role. Tests cover a caller without destination authority.
-- **Superusers** (the local dev `teammemory` role) bypass RLS. Local tests therefore connect code under test as `tm_test_app`/`tm_test_worker` login roles, created by `internal/testdb`.
+- **Superusers** (the local dev `codeboard` role) bypass RLS. Local tests therefore connect code under test as `cb_test_app`/`cb_test_worker` login roles, created by `internal/testdb`.
 
 ## Operating it
 
-- Create login roles: `team-memory db create-login --role app|worker|operator --user NAME` (needs `CREATEROLE`). Set the password with `TEAM_MEMORY_NEW_LOGIN_PASSWORD`, or let the command generate and print one.
-- `DATABASE_URL` is the operator connection. `TEAM_MEMORY_APP_DATABASE_URL` is for serve and `TEAM_MEMORY_WORKER_DATABASE_URL` for worker.
-- If the migrating role is not a superuser, it needs `CREATEROLE` to create the group roles, or an administrator pre-creates them. The migration tolerates existing roles. It grants `team_memory_operator` to the migrating role.
+- Create login roles: `codeboard db create-login --role app|worker|operator --user NAME` (needs `CREATEROLE`). Set the password with `CODEBOARD_NEW_LOGIN_PASSWORD`, or let the command generate and print one.
+- `DATABASE_URL` is the operator connection. `CODEBOARD_APP_DATABASE_URL` is for serve and `CODEBOARD_WORKER_DATABASE_URL` for worker.
+- If the migrating role is not a superuser, it needs `CREATEROLE` to create the group roles, or an administrator pre-creates them. The migration tolerates existing roles. It grants `codeboard_operator` to the migrating role.

@@ -1,4 +1,4 @@
-# Team Memory Experience Loop
+# Codeboard Experience Loop
 
 **One sentence:** Let coding agents learn from their own sessions the way [Stash](https://github.com/Fergana-Labs/stash) does, while every lesson still passes a human reviewer, stays inside your own infrastructure, and respects the permissions your organization already has.
 
@@ -19,10 +19,10 @@ Agents generate useful experience every session: corrections, dead ends and appr
 | Option | What it gives you | What it lacks for this audience |
 | --- | --- | --- |
 | `AGENTS.md` / `CLAUDE.md` in git | Versioning and PR review | Someone has to write the lesson down; access is per repository; no retrieval |
-| Team Memory 0.1 | Scoped, RLS-enforced, human-approved memories over MCP | No capture. Every memory is written on purpose, so most experience is never recorded |
+| Codeboard 0.1 | Scoped, RLS-enforced, human-approved memories over MCP | No capture. Every memory is written on purpose, so most experience is never recorded |
 | Stash | Automatic session capture, a curator that writes a wiki, auto-updating `SKILL.md` skills, CLI/SDK/VFS access | Account- or email-domain-scoped workspaces; privacy enforced in application code; no step where a human approves knowledge before agents follow it; hosted first |
 
-Stash's loop of capture, curate and reuse is the most compelling part of the category. Team Memory's governance is the part enterprises ask about. No project we reviewed offers both.
+Stash's loop of capture, curate and reuse is the most compelling part of the category. Codeboard's governance is the part enterprises ask about. No project we reviewed offers both.
 
 ## What we would build
 
@@ -33,7 +33,7 @@ The experience loop adds four capabilities on top of the existing memory model:
 3. **Skills.** A maintainer bundles approved memories into a versioned `SKILL.md` skill tied to exact approved revisions. Agents install skills with the CLI, and a session-start hook updates them. Only approved revisions ever reach an agent.
 4. **CLI and wiki views.** A client CLI with a read-only, path-style browser (`/acme/platform/conventions/...`), plus portal wiki pages where memories link to each other and to the sessions that produced them.
 
-A separate integration connects Team Memory to **standards-api**, a TypeScript service that serves versioned, severity-tagged engineering standards to AI code-review tooling. Approved Team Memory conventions can become standards, or standards can feed Team Memory. Which direction is the first decision to make. Each project keeps its own job: Team Memory holds and governs knowledge, and standards-api serves review-time rules filtered by repository, language and changed paths.
+A separate integration connects Codeboard to **standards-api**, a TypeScript service that serves versioned, severity-tagged engineering standards to AI code-review tooling. Approved Codeboard conventions can become standards, or standards can feed Codeboard. Which direction is the first decision to make. Each project keeps its own job: Codeboard holds and governs knowledge, and standards-api serves review-time rules filtered by repository, language and changed paths.
 
 ### Example
 
@@ -92,7 +92,7 @@ Out of scope for now:
 - **Curator prompt injection.** A malicious transcript could try to plant guidance. Human approval is the main defense, so the curator's output must always arrive as unverified proposals framed as untrusted data, never as instructions.
 - **Data leaving the deployment.** The Anthropic adapter sends redacted transcript excerpts outside the deployment. It must be off by default and need operator configuration for each scope.
 - **Review fatigue.** If the curator floods the queue, people will approve without reading. Caps, deduplication and batching decide whether the loop works at all.
-- **Scope creep.** Copying Stash feature for feature would weaken what makes Team Memory distinct. Anything that needs public sharing or auto-approval is out of scope.
+- **Scope creep.** Copying Stash feature for feature would weaken what makes Codeboard distinct. Anything that needs public sharing or auto-approval is out of scope.
 - **Open:** Which way should standards-api sync run, and should standards-api replace its single write key with per-client credentials first? Decided in stage 01.
 - **Open:** Is session capture worth its risk for teams that already write memories by hand? Watched during dogfooding.
 

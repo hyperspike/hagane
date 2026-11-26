@@ -149,7 +149,7 @@ func timeString(t time.Time) string {
 func oneLine(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "\r", " "), "\n", " ") }
 
 // ErrNotMirrorDocument means a file is not in the format Render writes.
-var ErrNotMirrorDocument = errors.New("not a team memory mirror document")
+var ErrNotMirrorDocument = errors.New("not a codeboard mirror document")
 
 // Parse reads a file written by Render. It is used by verify and by the
 // disaster-recovery rebuild; it never feeds normal operation.
@@ -218,9 +218,9 @@ func Parse(b []byte) (Document, error) {
 // Trailer keys in commit messages. The event trailer makes exports
 // idempotent: a retry finds the commit and does not write another.
 const (
-	TrailerEvent    = "Team-Memory-Event"
-	TrailerEventSeq = "Team-Memory-Event-Seq"
-	TrailerMemory   = "Team-Memory-Memory"
+	TrailerEvent    = "Codeboard-Event"
+	TrailerEventSeq = "Codeboard-Event-Seq"
+	TrailerMemory   = "Codeboard-Memory"
 )
 
 // CommitMessage states the action and revision, with trailers.

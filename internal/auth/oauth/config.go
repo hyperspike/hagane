@@ -1,11 +1,11 @@
-// Package oauth is Team Memory's OAuth 2.1 authorization server facade.
+// Package oauth is Codeboard's OAuth 2.1 authorization server facade.
 //
 // MCP clients discover it through protected-resource metadata, register by
 // Client ID Metadata Document or dynamic registration, and send users through
 // a consent page to a configured upstream OpenID Connect provider. After the
 // upstream login, the facade issues its own short-lived access tokens whose
-// audience is the Team Memory MCP endpoint. Upstream tokens are never
-// accepted by, or passed through, Team Memory.
+// audience is the Codeboard MCP endpoint. Upstream tokens are never
+// accepted by, or passed through, Codeboard.
 //
 // Stage 03 prototype: authorization requests, registered clients and refresh
 // tokens are held in memory (see store.go). Stage 04 moves them to
@@ -32,8 +32,8 @@ const ScopeMemory = "memory"
 // ConfigMap). Secrets are never inline: every secret is a path to a file
 // mounted from a Kubernetes Secret.
 type Config struct {
-	// Issuer is the public base URL of this Team Memory deployment, e.g.
-	// https://memory.example.com. Defaults to TEAM_MEMORY_PUBLIC_URL.
+	// Issuer is the public base URL of this Codeboard deployment, e.g.
+	// https://memory.example.com. Defaults to CODEBOARD_PUBLIC_URL.
 	Issuer string `json:"issuer"`
 	// SigningKeysDir holds one PEM private key per file (<kid>.pem). Every
 	// key is published in the JWKS and accepted for verification; only the
@@ -84,7 +84,7 @@ type Provider struct {
 	// of an unknown identity. Default true.
 	AutoProvision *bool `json:"auto_provision"`
 	// SyncGroupRoles applies the operator-managed idp_group_mappings for
-	// this issuer at every sign-in (team-memory idp-groups). Off by
+	// this issuer at every sign-in (codeboard idp-groups). Off by
 	// default: roles are then managed only in the database.
 	SyncGroupRoles bool `json:"sync_group_roles"`
 }
@@ -143,9 +143,9 @@ func (c *Config) Validate() error {
 	c.Issuer = strings.TrimRight(c.Issuer, "/")
 	u, err := url.Parse(c.Issuer)
 	// A path would move every well-known URL (RFC 8414 path insertion); the
-	// prototype serves Team Memory at the root of its host only.
+	// prototype serves Codeboard at the root of its host only.
 	if err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return errors.New("issuer must be an origin URL such as https://memory.example.com, without path, query, fragment or credentials (set issuer or TEAM_MEMORY_PUBLIC_URL)")
+		return errors.New("issuer must be an origin URL such as https://memory.example.com, without path, query, fragment or credentials (set issuer or CODEBOARD_PUBLIC_URL)")
 	}
 	switch {
 	case u.Scheme == "https":

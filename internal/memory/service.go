@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
-	"github.com/team-memory/team-memory/internal/secrets"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/secrets"
 )
 
 // CreateInput describes a new memory.

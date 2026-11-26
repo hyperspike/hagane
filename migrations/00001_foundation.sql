@@ -6,7 +6,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 -- Shared trigger function: rejects UPDATE/DELETE/TRUNCATE on append-only tables.
 -- +goose StatementBegin
-CREATE FUNCTION tm_reject_mutation() RETURNS trigger
+CREATE FUNCTION cb_reject_mutation() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'table % is append-only (% rejected)', TG_TABLE_NAME, TG_OP
@@ -98,7 +98,7 @@ CREATE TABLE org_settings (
 -- Derives org_id, depth and path from the parent, enforces max depth and the
 -- allowed level labels, and rejects structural updates (no moves in v1).
 -- +goose StatementBegin
-CREATE FUNCTION tm_scopes_before_write() RETURNS trigger
+CREATE FUNCTION cb_scopes_before_write() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
     parent   scopes%ROWTYPE;
@@ -159,14 +159,14 @@ $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER scopes_before_write BEFORE INSERT OR UPDATE ON scopes
-    FOR EACH ROW EXECUTE FUNCTION tm_scopes_before_write();
+    FOR EACH ROW EXECUTE FUNCTION cb_scopes_before_write();
 CREATE TRIGGER scopes_no_delete BEFORE DELETE ON scopes
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER scopes_no_truncate BEFORE TRUNCATE ON scopes
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 
 -- +goose StatementBegin
-CREATE FUNCTION tm_scopes_after_insert() RETURNS trigger
+CREATE FUNCTION cb_scopes_after_insert() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO scope_closure (org_id, ancestor_id, descendant_id, distance)
@@ -182,11 +182,11 @@ $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER scopes_after_insert AFTER INSERT ON scopes
-    FOR EACH ROW EXECUTE FUNCTION tm_scopes_after_insert();
+    FOR EACH ROW EXECUTE FUNCTION cb_scopes_after_insert();
 CREATE TRIGGER scope_closure_append_only BEFORE UPDATE OR DELETE ON scope_closure
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER scope_closure_no_truncate BEFORE TRUNCATE ON scope_closure
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 
 CREATE TABLE scope_members (
     org_id       uuid NOT NULL,
@@ -271,13 +271,13 @@ CREATE TABLE revision_overrides (
 );
 
 CREATE TRIGGER memory_revisions_immutable BEFORE UPDATE OR DELETE ON memory_revisions
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER memory_revisions_no_truncate BEFORE TRUNCATE ON memory_revisions
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER revision_overrides_immutable BEFORE UPDATE OR DELETE ON revision_overrides
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER revision_overrides_no_truncate BEFORE TRUNCATE ON revision_overrides
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 
 -- Immutable lifecycle events bound to a revision. The git mirror (stage 06)
 -- exports one commit per exportable event, keyed by id.
@@ -304,9 +304,9 @@ CREATE TABLE memory_events (
 CREATE INDEX memory_events_memory_idx ON memory_events (memory_id, seq);
 
 CREATE TRIGGER memory_events_immutable BEFORE UPDATE OR DELETE ON memory_events
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER memory_events_no_truncate BEFORE TRUNCATE ON memory_events
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 
 -- Revision-bound review outcomes (behaviour in stages 04/05).
 CREATE TABLE approvals (
@@ -323,9 +323,9 @@ CREATE TABLE approvals (
 );
 CREATE INDEX approvals_memory_idx ON approvals (memory_id, revision);
 CREATE TRIGGER approvals_immutable BEFORE UPDATE OR DELETE ON approvals
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER approvals_no_truncate BEFORE TRUNCATE ON approvals
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 
 -- Promotion requests (behaviour in stages 04/05). The snapshot columns hold
 -- exactly what destination reviewers may see.
@@ -383,9 +383,9 @@ CREATE TABLE audit_events (
 );
 CREATE INDEX audit_events_org_time_idx ON audit_events (org_id, occurred_at DESC);
 CREATE TRIGGER audit_events_append_only BEFORE UPDATE OR DELETE ON audit_events
-    FOR EACH ROW EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION cb_reject_mutation();
 CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON audit_events
-    FOR EACH STATEMENT EXECUTE FUNCTION tm_reject_mutation();
+    FOR EACH STATEMENT EXECUTE FUNCTION cb_reject_mutation();
 
 CREATE TABLE idempotency_keys (
     principal_id uuid NOT NULL REFERENCES principals (id),

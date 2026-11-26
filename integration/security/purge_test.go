@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // TestPurgeRunbookSQL runs deploy/operations/purge-memory.sql (the

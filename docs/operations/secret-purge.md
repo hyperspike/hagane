@@ -1,6 +1,6 @@
 # Exceptional purge (accidental secrets, legal requests)
 
-History in Team Memory is immutable **under normal operation**: no application role can change or delete a revision, event, approval or audit row. A purge is the exceptional, operator-authorized remediation for text that must not remain, typically a credential pasted into a memory. It runs outside application privileges, as the database owner, and is audited.
+History in Codeboard is immutable **under normal operation**: no application role can change or delete a revision, event, approval or audit row. A purge is the exceptional, operator-authorized remediation for text that must not remain, typically a credential pasted into a memory. It runs outside application privileges, as the database owner, and is audited.
 
 Be honest with the requester about the limits: **copies already downloaded cannot be recalled.** Anyone who read the memory, cloned the mirror, or holds a backup or a restored copy may still have it. The purge reduces where the text lives from now on.
 
@@ -39,7 +39,7 @@ If the memory was promoted, purge the parent memory too (its id is in the source
 
 The mirror may already contain the text in history (the export rescans with the current rules, but a rule may have been added later).
 
-1. The database step already marked the events purged. Confirm: `team-memory mirror status`.
+1. The database step already marked the events purged. Confirm: `codeboard mirror status`.
 2. On an operator workstation (the service has no git binary; operators may use their own tools), rewrite the affected repository's history to drop the file's sensitive versions, for example with `git filter-repo --path memories/<kind>/<memory-id>.md --invert-paths` on a fresh mirror clone, then force-push. Branch protection on the git host may need to be lifted temporarily.
 3. Many hosts keep unreachable objects and cached views (pull request diffs, forks, caches). If yours does, **delete and recreate the repository** and push the rewritten history to it, or ask the host's support to purge.
 4. Every operator clone of that repository still has the text: ask each operator to delete their clone and re-clone.
@@ -50,8 +50,8 @@ The mirror may already contain the text in history (the export rescans with the 
 
 PostgreSQL base backups and archived WAL are immutable files; the text stays in every backup and WAL segment taken while it existed.
 
-1. After the purge, take a **new full backup**: `pgbackrest --stanza=tm --type=full backup`.
-2. Decide the retention to apply. With `repo1-retention-full=2`, older backups and their WAL expire after two more full backups (about two weeks with weekly fulls). To remove them sooner, lower retention temporarily and run `pgbackrest --stanza=tm expire --repo1-retention-full=1`; this also drops your ability to restore to points before the purge.
+1. After the purge, take a **new full backup**: `pgbackrest --stanza=codeboard --type=full backup`.
+2. Decide the retention to apply. With `repo1-retention-full=2`, older backups and their WAL expire after two more full backups (about two weeks with weekly fulls). To remove them sooner, lower retention temporarily and run `pgbackrest --stanza=codeboard expire --repo1-retention-full=1`; this also drops your ability to restore to points before the purge.
 3. Object storage with versioning or object lock keeps deleted backup files until the lock expires; record when that is.
 4. Delete scratch databases and restored copies from restore drills taken before the purge.
 5. Record which copies may still hold the text and until when.
@@ -62,6 +62,6 @@ A principal's display name in mirror commits is personal data. A rename appears 
 
 ## 6. Close out
 
-- Audit trail: `team-memory audit list --scope <scope>` shows `memory.purge`.
+- Audit trail: `codeboard audit list --scope <scope>` shows `memory.purge`.
 - Write down: what was exposed, since when, who could read it (scope readers, mirror operators, backup holders), rotation time, purge time, remaining copies and their expiry.
 - Consider adding a scanner rule (`internal/secrets`) if the credential format was missed. Note that **review notes are not scanned** today (found while testing this runbook).

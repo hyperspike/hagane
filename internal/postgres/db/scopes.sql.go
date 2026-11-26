@@ -720,7 +720,7 @@ func (q *Queries) ReadableScopes(ctx context.Context, principalID uuid.UUID) ([]
 }
 
 const syncIdPGrants = `-- name: SyncIdPGrants :exec
-SELECT tm_sync_idp_grants($1::uuid, $2::text, $3::text[])
+SELECT cb_sync_idp_grants($1::uuid, $2::text, $3::text[])
 `
 
 type SyncIdPGrantsParams struct {

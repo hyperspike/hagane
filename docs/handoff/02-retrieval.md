@@ -44,12 +44,12 @@ Hybrid retrieval is in place. Every new revision enqueues a durable embedding jo
 - `internal/jobs`: the generic PostgreSQL job worker. `FOR UPDATE SKIP LOCKED` claims with a lease, exponential backoff with ±20% jitter, dead-lettering at `max_attempts`, a lease reaper, and a `Metrics` hook interface (no-op default; Prometheus is stage 06).
 - `internal/search`: hybrid search (`search.go`) and pure ranking functions (`rank.go`, unit-tested).
 - `internal/testdb`: the per-test database helper, moved out of `integration/` so the eval and benchmark can use it.
-- `cmd/team-memory/retrieval.go`: env configuration and the new subcommands `worker`, `embeddings add-model|list|enable|disable`, `jobs status|retry-dead`. The prompt named `cmd/worker`. A subcommand of the single binary follows the stage 01 decision recorded in `01-foundation.md`.
+- `cmd/codeboard/retrieval.go`: env configuration and the new subcommands `worker`, `embeddings add-model|list|enable|disable`, `jobs status|retry-dead`. The prompt named `cmd/worker`. A subcommand of the single binary follows the stage 01 decision recorded in `01-foundation.md`.
 - `integration/eval/` (dataset and harness) and `integration/vectorbench/` (benchmark). Both are skipped unless their env vars are set.
 
 ## Configuration
 
-See the README table. Summary: `TEAM_MEMORY_OLLAMA_URL` (unset means full-text only), `TEAM_MEMORY_EMBEDDING_MODEL` (default `nomic-embed-text`), `TEAM_MEMORY_EMBEDDING_DIMENSIONS`, `..._QUERY_PREFIX` / `..._DOCUMENT_PREFIX`, `TEAM_MEMORY_VECTOR_MIN_SIMILARITY`, `TEAM_MEMORY_CONFLICT_SIMILARITY`, `TEAM_MEMORY_QUERY_EMBED_TIMEOUT` (2s), `TEAM_MEMORY_HNSW_ITERATIVE_SCAN` / `TEAM_MEMORY_HNSW_EF_SEARCH`, and `TEAM_MEMORY_WORKER_*` (batch, poll interval, lease, backoff). No hostname is hardcoded. The evaluation's Ollama URL was supplied by environment only.
+See the README table. Summary: `CODEBOARD_OLLAMA_URL` (unset means full-text only), `CODEBOARD_EMBEDDING_MODEL` (default `nomic-embed-text`), `CODEBOARD_EMBEDDING_DIMENSIONS`, `..._QUERY_PREFIX` / `..._DOCUMENT_PREFIX`, `CODEBOARD_VECTOR_MIN_SIMILARITY`, `CODEBOARD_CONFLICT_SIMILARITY`, `CODEBOARD_QUERY_EMBED_TIMEOUT` (2s), `CODEBOARD_HNSW_ITERATIVE_SCAN` / `CODEBOARD_HNSW_EF_SEARCH`, and `CODEBOARD_WORKER_*` (batch, poll interval, lease, backoff). No hostname is hardcoded. The evaluation's Ollama URL was supplied by environment only.
 
 ## Decisions recorded
 

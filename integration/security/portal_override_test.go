@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
 )
 
 func TestPortalOverrides(t *testing.T) {

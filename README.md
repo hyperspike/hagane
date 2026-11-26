@@ -1,4 +1,6 @@
-# Team Memory
+# Codeboard
+
+> **Fork notice:** Codeboard is a Voucher Security fork of [Team Memory](https://github.com/team-memory/team-memory). It is being extended with a code knowledge graph (pgGraph + pgvector), a per-session client with a local stdio MCP server, agent-to-agent signals and shared todos; see [`docs/decisions/codeboard-architecture.md`](docs/decisions/codeboard-architecture.md). The rest of this README still describes the inherited Team Memory feature set.
 
 A self-hosted, permission-aware shared memory for developers and their AI coding agents, served over MCP (Model Context Protocol).
 
@@ -15,7 +17,7 @@ This repository holds both the service code and its planning material ([`proposa
 - **Hybrid search**: PostgreSQL full-text plus pgvector similarity, fused with Reciprocal Rank Fusion and filtered to the caller's scope chain before ranking. Without a reachable embedding provider, search falls back to full-text and says so in the response.
 - **Durable embedding jobs**: a transactional outbox in PostgreSQL and a worker with retries, backoff and dead-lettering. Embeddings come from a local [Ollama](https://ollama.com).
 - **MCP over Streamable HTTP** with eight tools and four resource views. Serves protocol 2026-07-28 and older clients that use the `initialize` handshake.
-- **Authentication**: personal access tokens (shown once, stored hashed, expiring, revocable), and optional SSO where Team Memory is the OAuth 2.1 authorization server for MCP clients and delegates sign-in to any OpenID Connect provider. There is no unauthenticated mode.
+- **Authentication**: personal access tokens (shown once, stored hashed, expiring, revocable), and optional SSO where Codeboard is the OAuth 2.1 authorization server for MCP clients and delegates sign-in to any OpenID Connect provider. There is no unauthenticated mode.
 - **Web portal** at `/portal` for browsing, searching, reviewing, approving and promoting memories ([user guide](docs/portal.md)).
 - **Optional one-way git mirror**: every exportable lifecycle event becomes a commit in a private repository per scope, written with go-git (no `git` binary) ([runbook](docs/operations/mirror.md)).
 - **Operations**: one distroless container image, a Helm chart with NetworkPolicies and a migration hook, Prometheus metrics, OpenTelemetry traces, example alerts, pgBackRest backups with a measured restore drill, load tests and runbooks ([`docs/operations/`](docs/operations/)).
@@ -47,30 +49,30 @@ Pick one:
 2. Point operator commands at the database. These are the throwaway local credentials from `compose.yaml`:
 
    ```bash
-   export DATABASE_URL='postgres://teammemory:teammemory-dev@127.0.0.1:55432/teammemory?sslmode=disable'
+   export DATABASE_URL='postgres://codeboard:codeboard-dev@127.0.0.1:55432/codeboard?sslmode=disable'
    ```
 
 3. Create the organization `acme`, its default project `acme/default` and the owner. This applies migrations and prints a personal access token **once**; keep it:
 
    ```bash
-   ./bin/team-memory init --org acme --owner "Your Name"
+   ./bin/codeboard init --org acme --owner "Your Name"
    ```
 
 4. Create a login role for the server. `serve` refuses to run as the database owner or any role that bypasses row-level security. In a real deployment the password is generated and printed once; locally, use the throwaway password from `.env.example`:
 
    ```bash
-   TEAM_MEMORY_NEW_LOGIN_PASSWORD=tm-app-dev ./bin/team-memory db create-login --role app --user tm_app
+   CODEBOARD_NEW_LOGIN_PASSWORD=cb-app-dev ./bin/codeboard db create-login --role app --user cb_app
    ```
 
-   (`make dev-roles` does this for both the `tm_app` and `tm_worker` roles.)
+   (`make dev-roles` does this for both the `cb_app` and `cb_worker` roles.)
 
-5. Start the server. `TEAM_MEMORY_DEFAULT_SCOPE` is the scope used when a tool call names none:
+5. Start the server. `CODEBOARD_DEFAULT_SCOPE` is the scope used when a tool call names none:
 
    ```bash
-   TEAM_MEMORY_APP_DATABASE_URL='postgres://tm_app:tm-app-dev@127.0.0.1:55432/teammemory?sslmode=disable' TEAM_MEMORY_DEFAULT_SCOPE=acme/default ./bin/team-memory serve
+   CODEBOARD_APP_DATABASE_URL='postgres://cb_app:cb-app-dev@127.0.0.1:55432/codeboard?sslmode=disable' CODEBOARD_DEFAULT_SCOPE=acme/default ./bin/codeboard serve
    ```
 
-   (`TEAM_MEMORY_DEFAULT_SCOPE=acme/default make run` does the same and applies migrations first.)
+   (`CODEBOARD_DEFAULT_SCOPE=acme/default make run` does the same and applies migrations first.)
 
 You now have:
 
@@ -80,7 +82,7 @@ You now have:
 | Portal | `http://127.0.0.1:8080/portal/` (sign in with the token from step 3) |
 | Health and readiness | `http://127.0.0.1:9090/healthz`, `http://127.0.0.1:9090/readyz` |
 
-The service root (`/`) provides a public homepage with agent setup instructions and a portal link. Setup is also always available at `/welcome`, including when the portal is mounted at `/`. Set `TEAM_MEMORY_PUBLIC_URL` so the examples show your deployment’s MCP endpoint.
+The service root (`/`) provides a public homepage with agent setup instructions and a portal link. Setup is also always available at `/welcome`, including when the portal is mounted at `/`. Set `CODEBOARD_PUBLIC_URL` so the examples show your deployment’s MCP endpoint.
 
 In a deployment, put the service behind TLS at a hostname such as `https://memory.example.com`.
 
@@ -89,22 +91,22 @@ In a deployment, put the service behind TLS at a hostname such as `https://memor
 Put the token from `init` in an environment variable; never commit it:
 
 ```bash
-export TEAM_MEMORY_TOKEN='<token printed by init>'
+export CODEBOARD_TOKEN='<token printed by init>'
 ```
 
 Claude Code (this stores the expanded token in Claude Code's own config):
 
 ```bash
-claude mcp add --transport http team-memory http://127.0.0.1:8080/mcp --header "Authorization: Bearer $TEAM_MEMORY_TOKEN"
+claude mcp add --transport http codeboard http://127.0.0.1:8080/mcp --header "Authorization: Bearer $CODEBOARD_TOKEN"
 ```
 
 Codex (this stores only the variable name; launch Codex from a shell where it is set):
 
 ```bash
-codex mcp add team_memory --url http://127.0.0.1:8080/mcp --bearer-token-env-var TEAM_MEMORY_TOKEN
+codex mcp add codeboard --url http://127.0.0.1:8080/mcp --bearer-token-env-var CODEBOARD_TOKEN
 ```
 
-Restart the client session after adding the server, then ask it to search Team Memory. More detail and troubleshooting: [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md). For agent instructions to add to your repositories, see [`docs/agent-policy/`](docs/agent-policy/).
+Restart the client session after adding the server, then ask it to search Codeboard. More detail and troubleshooting: [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md). For agent instructions to add to your repositories, see [`docs/agent-policy/`](docs/agent-policy/).
 
 ## Semantic search (optional)
 
@@ -114,58 +116,58 @@ Without an embedding model, search is full-text only. To enable hybrid search, r
 ollama pull nomic-embed-text
 ```
 
-Set `TEAM_MEMORY_OLLAMA_URL` for **both** `serve` and the embedding worker:
+Set `CODEBOARD_OLLAMA_URL` for **both** `serve` and the embedding worker:
 
 ```bash
-export TEAM_MEMORY_OLLAMA_URL=http://127.0.0.1:11434
+export CODEBOARD_OLLAMA_URL=http://127.0.0.1:11434
 ```
 
-The worker connects as its own database role. Create it once (`make dev-roles` does this locally), then run the worker with `TEAM_MEMORY_WORKER_DATABASE_URL`:
+The worker connects as its own database role. Create it once (`make dev-roles` does this locally), then run the worker with `CODEBOARD_WORKER_DATABASE_URL`:
 
 ```bash
-TEAM_MEMORY_NEW_LOGIN_PASSWORD=tm-worker-dev ./bin/team-memory db create-login --role worker --user tm_worker
+CODEBOARD_NEW_LOGIN_PASSWORD=cb-worker-dev ./bin/codeboard db create-login --role worker --user cb_worker
 ```
 
 ```bash
-TEAM_MEMORY_WORKER_DATABASE_URL='postgres://tm_worker:tm-worker-dev@127.0.0.1:55432/teammemory?sslmode=disable' ./bin/team-memory worker
+CODEBOARD_WORKER_DATABASE_URL='postgres://cb_worker:cb-worker-dev@127.0.0.1:55432/codeboard?sslmode=disable' ./bin/codeboard worker
 ```
 
 The worker embeds new revisions and backfills existing memories at startup. Check the queue, and requeue dead-lettered jobs after an outage ([runbook](docs/operations/dead-letters.md)):
 
 ```bash
-./bin/team-memory jobs status
+./bin/codeboard jobs status
 ```
 
 ```bash
-./bin/team-memory jobs retry-dead
+./bin/codeboard jobs retry-dead
 ```
 
-To add another embedding model, use `team-memory embeddings add-model --name <model>` (see [embedding models](docs/decisions/embedding-models.md)).
+To add another embedding model, use `codeboard embeddings add-model --name <model>` (see [embedding models](docs/decisions/embedding-models.md)).
 
 ### Configuration reference
 
 | Variable | Default | Used by |
 | --- | --- | --- |
 | `DATABASE_URL` | none | operator commands, migrations |
-| `TEAM_MEMORY_APP_DATABASE_URL` | none (required) | serve |
-| `TEAM_MEMORY_WORKER_DATABASE_URL` | none (required) | worker |
-| `TEAM_MEMORY_LISTEN` | `127.0.0.1:8080` | serve |
-| `TEAM_MEMORY_METRICS_LISTEN` | `127.0.0.1:9090` (never expose publicly) | serve, worker, mirror worker |
-| `TEAM_MEMORY_DEFAULT_SCOPE` | none (tool calls must name a scope) | serve |
-| `TEAM_MEMORY_PUBLIC_URL` | none; the exact browser origin, used as the OAuth issuer with SSO | serve |
-| `TEAM_MEMORY_RATE_LIMIT`, `TEAM_MEMORY_RATE_BURST` | `20`/s, `60` per principal | serve |
-| `TEAM_MEMORY_TRUSTED_PROXIES` | none | serve |
-| `TEAM_MEMORY_OLLAMA_URL` | unset (full-text only) | serve, worker |
-| `TEAM_MEMORY_EMBEDDING_MODEL` | `nomic-embed-text` | serve, worker |
-| `TEAM_MEMORY_EMBEDDING_DIMENSIONS` | from the model's defaults | serve, worker |
-| `TEAM_MEMORY_EMBEDDING_QUERY_PREFIX`, `TEAM_MEMORY_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
-| `TEAM_MEMORY_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
-| `TEAM_MEMORY_QUERY_EMBED_TIMEOUT` | `2s` | serve |
-| `TEAM_MEMORY_HNSW_ITERATIVE_SCAN`, `TEAM_MEMORY_HNSW_EF_SEARCH` | `relaxed_order`, `100` | serve |
-| `TEAM_MEMORY_CONFLICT_SIMILARITY` | from the model's defaults | worker |
-| `TEAM_MEMORY_WORKER_BATCH`, `_POLL_INTERVAL`, `_LEASE`, `_BACKOFF_BASE`, `_BACKOFF_MAX` | `16`, `1s`, `5m`, `5s`, `10m` | worker |
+| `CODEBOARD_APP_DATABASE_URL` | none (required) | serve |
+| `CODEBOARD_WORKER_DATABASE_URL` | none (required) | worker |
+| `CODEBOARD_LISTEN` | `127.0.0.1:8080` | serve |
+| `CODEBOARD_METRICS_LISTEN` | `127.0.0.1:9090` (never expose publicly) | serve, worker, mirror worker |
+| `CODEBOARD_DEFAULT_SCOPE` | none (tool calls must name a scope) | serve |
+| `CODEBOARD_PUBLIC_URL` | none; the exact browser origin, used as the OAuth issuer with SSO | serve |
+| `CODEBOARD_RATE_LIMIT`, `CODEBOARD_RATE_BURST` | `20`/s, `60` per principal | serve |
+| `CODEBOARD_TRUSTED_PROXIES` | none | serve |
+| `CODEBOARD_OLLAMA_URL` | unset (full-text only) | serve, worker |
+| `CODEBOARD_EMBEDDING_MODEL` | `nomic-embed-text` | serve, worker |
+| `CODEBOARD_EMBEDDING_DIMENSIONS` | from the model's defaults | serve, worker |
+| `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
+| `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
+| `CODEBOARD_QUERY_EMBED_TIMEOUT` | `2s` | serve |
+| `CODEBOARD_HNSW_ITERATIVE_SCAN`, `CODEBOARD_HNSW_EF_SEARCH` | `relaxed_order`, `100` | serve |
+| `CODEBOARD_CONFLICT_SIMILARITY` | from the model's defaults | worker |
+| `CODEBOARD_WORKER_BATCH`, `_POLL_INTERVAL`, `_LEASE`, `_BACKOFF_BASE`, `_BACKOFF_MAX` | `16`, `1s`, `5m`, `5s`, `10m` | worker |
 
-Portal (`TEAM_MEMORY_PORTAL_*`), SSO, mirror and tracing settings are listed with comments in [`.env.example`](.env.example) and described in [authentication](docs/operations/authentication.md), [portal design](docs/decisions/portal.md), [mirror](docs/operations/mirror.md) and [observability](docs/operations/observability.md).
+Portal (`CODEBOARD_PORTAL_*`), SSO, mirror and tracing settings are listed with comments in [`.env.example`](.env.example) and described in [authentication](docs/operations/authentication.md), [portal design](docs/decisions/portal.md), [mirror](docs/operations/mirror.md) and [observability](docs/operations/observability.md).
 
 ## Single sign-on (optional)
 
@@ -173,22 +175,22 @@ Solo use needs no identity provider: `init` and a personal access token are enou
 
 To let people sign in with an OpenID Connect provider (Keycloak, Entra ID, Okta, Google, Authentik, Dex and others; SAML through a broker such as Keycloak or Dex):
 
-1. Register Team Memory at the IdP as a confidential client with the redirect URI `https://memory.example.com/oauth/callback/<provider-id>`.
+1. Register Codeboard at the IdP as a confidential client with the redirect URI `https://memory.example.com/oauth/callback/<provider-id>`.
 2. Write an SSO configuration file (format and Kubernetes Secret layout: [identity provider decision](docs/decisions/identity-provider.md); step-by-step: [authentication](docs/operations/authentication.md)).
 3. Start the server with the public URL and the file:
 
    ```bash
-   TEAM_MEMORY_PUBLIC_URL=https://memory.example.com TEAM_MEMORY_SSO_CONFIG=/etc/team-memory/sso/sso.json ./bin/team-memory serve
+   CODEBOARD_PUBLIC_URL=https://memory.example.com CODEBOARD_SSO_CONFIG=/etc/codeboard/sso/sso.json ./bin/codeboard serve
    ```
 
 Clients then add the server by URL only and sign in through their own OAuth flow:
 
 ```bash
-claude mcp add --transport http team-memory https://memory.example.com/mcp
+claude mcp add --transport http codeboard https://memory.example.com/mcp
 ```
 
 ```bash
-codex mcp add team_memory --url https://memory.example.com/mcp && codex mcp login team_memory
+codex mcp add codeboard --url https://memory.example.com/mcp && codex mcp login codeboard
 ```
 
 Things to know:
@@ -199,19 +201,19 @@ Things to know:
 
 ## Operator CLI: scopes, members and tokens
 
-These commands connect as the operator role (`DATABASE_URL`), are trusted by virtue of that access, and are audited. Role changes are CLI-only for now: the portal's *Members* page is read-only. Run `./bin/team-memory help` for the full command list.
+These commands connect as the operator role (`DATABASE_URL`), are trusted by virtue of that access, and are audited. Role changes are CLI-only for now: the portal's *Members* page is read-only. Run `./bin/codeboard help` for the full command list.
 
 ```bash
-./bin/team-memory scope create --parent acme --level team --slug platform
-./bin/team-memory scope create --parent acme/platform --level project --slug payments-api
-./bin/team-memory principal create --name "Second Person"           # prints the principal id
-./bin/team-memory member add --scope acme/platform --principal <id> --role writer --cascade
-./bin/team-memory token create --principal <id> --ttl 720h           # prints the token once
-./bin/team-memory member revoke --scope acme/platform --principal <id>
-./bin/team-memory token revoke <token-id>
-./bin/team-memory principal disable <id>
-./bin/team-memory memory archive --id <memory> --as <maintainer> --expected-state-version <n>
-./bin/team-memory audit list --scope acme/platform
+./bin/codeboard scope create --parent acme --level team --slug platform
+./bin/codeboard scope create --parent acme/platform --level project --slug payments-api
+./bin/codeboard principal create --name "Second Person"           # prints the principal id
+./bin/codeboard member add --scope acme/platform --principal <id> --role writer --cascade
+./bin/codeboard token create --principal <id> --ttl 720h           # prints the token once
+./bin/codeboard member revoke --scope acme/platform --principal <id>
+./bin/codeboard token revoke <token-id>
+./bin/codeboard principal disable <id>
+./bin/codeboard memory archive --id <memory> --as <maintainer> --expected-state-version <n>
+./bin/codeboard audit list --scope acme/platform
 ```
 
 Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope only, unless `--cascade` extends it to all descendants. Anyone who can read a scope also sees its ancestors' memories, read-only.
@@ -240,7 +242,7 @@ Kubernetes with Helm:
 
 1. [Authentication](docs/operations/authentication.md): Secrets to create, order of operations, solo and SSO mode.
 2. [Deploy](docs/operations/deploy.md): topology, sizing, PostgreSQL choices, install steps.
-3. [Helm chart README](deploy/helm/team-memory/README.md): required values and components.
+3. [Helm chart README](deploy/helm/codeboard/README.md): required values and components.
 
 Runbooks in [`docs/operations/`](docs/operations/): [upgrade](docs/operations/upgrade.md) (staged rollout, migrations, rollback), [backup and restore](docs/operations/backup-restore.md), [rotate secrets](docs/operations/rotate-secrets.md), [dead letters](docs/operations/dead-letters.md), [incident](docs/operations/incident.md), [secret purge](docs/operations/secret-purge.md), [mirror](docs/operations/mirror.md), [observability](docs/operations/observability.md). Measured numbers: [load test](docs/operations/load-test-report.md), [restore drill](docs/operations/restore-drill-report.md).
 
@@ -269,7 +271,7 @@ Layout:
 
 | Path | Contents |
 | --- | --- |
-| `cmd/team-memory` | the single binary: server, workers and operator CLI |
+| `cmd/codeboard` | the single binary: server, workers and operator CLI |
 | `internal/memory` | memory engine (no transport imports) |
 | `internal/search`, `internal/embeddings`, `internal/jobs` | hybrid retrieval, embedding providers and jobs, queue and worker |
 | `internal/mcp`, `internal/server`, `internal/portal` | MCP adapter, HTTP assembly and readiness, web portal |
@@ -285,8 +287,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules CI and reviewers enforce.
 
 | Area | Where |
 | --- | --- |
-| Using Team Memory | [screenshot walkthrough](docs/test-drive.md), [portal guide](docs/portal.md), [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md), [agent policies](docs/agent-policy/) |
-| Running it | [local Docker](docs/operations/local-docker.md), [`docs/operations/`](docs/operations/), [Helm chart](deploy/helm/team-memory/README.md) |
+| Using Codeboard | [screenshot walkthrough](docs/test-drive.md), [portal guide](docs/portal.md), [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md), [agent policies](docs/agent-policy/) |
+| Running it | [local Docker](docs/operations/local-docker.md), [`docs/operations/`](docs/operations/), [Helm chart](deploy/helm/codeboard/README.md) |
 | Security | [threat model](docs/security/threat-model.md), [limits](docs/security/limits.md), [SECURITY.md](SECURITY.md) |
 | Design decisions | [`docs/decisions/`](docs/decisions/) (RLS, scopes, retrieval, identity, portal, mirror, …) |
 | Evidence and history | [`docs/verification/`](docs/verification/), [`docs/eval/`](docs/eval/), [`docs/handoff/`](docs/handoff/) (one per build stage), [release checklist](docs/release-checklist.md) |

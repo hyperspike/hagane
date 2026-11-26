@@ -4,15 +4,15 @@ Status: accepted (stage 03, 2026-10-21). Production hardening of the selected ar
 
 ## Decision
 
-1. **Architecture A: Team Memory is a thin OAuth 2.1 authorization server (a "facade") in front of any customer-configured upstream OpenID Connect provider.** MCP clients discover Team Memory as their authorization server and register with it, by Client ID Metadata Document or dynamic registration. Users approve the client on a Team Memory consent page and sign in at the upstream IdP. Team Memory is a pre-registered confidential client of that IdP. After the login, Team Memory issues its **own** short-lived JWT access tokens, with `iss` set to the deployment origin and `aud` set to the canonical MCP resource URI (`https://<host>/mcp`). Refresh tokens are opaque and rotating. Upstream tokens are never accepted at `/mcp` and never forwarded.
+1. **Architecture A: Codeboard is a thin OAuth 2.1 authorization server (a "facade") in front of any customer-configured upstream OpenID Connect provider.** MCP clients discover Codeboard as their authorization server and register with it, by Client ID Metadata Document or dynamic registration. Users approve the client on a Codeboard consent page and sign in at the upstream IdP. Codeboard is a pre-registered confidential client of that IdP. After the login, Codeboard issues its **own** short-lived JWT access tokens, with `iss` set to the deployment origin and `aud` set to the canonical MCP resource URI (`https://<host>/mcp`). Refresh tokens are opaque and rotating. Upstream tokens are never accepted at `/mcp` and never forwarded.
 2. **Personal access tokens stay** for solo use, CI and service accounts, in every mode.
 3. **Architecture B (resource-server-only, validating tokens issued directly by the customer's IdP) is rejected for v1** and is not implemented as an optional mode.
 4. **Libraries:**
    - [`github.com/zitadel/oidc/v3`](https://github.com/zitadel/oidc) v3.51.16, package `op`, implements the authorization-server protocol: the authorize and token endpoints, PKCE verification, authorization codes, the refresh grant, JWKS and revocation.
    - [`github.com/coreos/go-oidc/v3`](https://github.com/coreos/go-oidc) v3.21.0 plus `golang.org/x/oauth2` v0.37.0 implement the upstream relying party: discovery, code exchange with PKCE, and ID-token verification.
-   - [`github.com/go-jose/go-jose/v4`](https://github.com/go-jose/go-jose) verifies Team Memory access tokens.
+   - [`github.com/go-jose/go-jose/v4`](https://github.com/go-jose/go-jose) verifies Codeboard access tokens.
    - All are Apache-2.0.
-5. **Principal mapping:** an upstream identity is `(issuer, subject)` → `principal_identities` → `principals.id`. The Team Memory token's `sub` is the principal UUID. Email is never a lookup key.
+5. **Principal mapping:** an upstream identity is `(issuer, subject)` → `principal_identities` → `principals.id`. The Codeboard token's `sub` is the principal UUID. Email is never a lookup key.
 6. **Roles are database-managed** (`scope_members`). IdP group claims may *gate sign-in* per provider (`allowed_groups`) but do not assign roles in v1. Group-to-role mapping is a later, optional feature (see "Roles" below).
 
 ## Specification checked
@@ -26,7 +26,7 @@ MCP specification **revision 2026-07-28**, read on 2026-10-21:
 
 The requirements that shaped the design:
 
-| Requirement (2026-07-28) | How Team Memory meets it |
+| Requirement (2026-07-28) | How Codeboard meets it |
 | --- | --- |
 | MCP servers MUST implement RFC 9728 protected-resource metadata; clients use `WWW-Authenticate: resource_metadata` or probe `/.well-known/oauth-protected-resource/<path>` and then the root | Both URLs are served. 401 and 403 responses carry `resource_metadata` and `scope="memory"`. |
 | Authorization servers MUST offer RFC 8414 or OIDC discovery; clients try `oauth-authorization-server` first | The same document is served at `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`. |
@@ -37,9 +37,9 @@ The requirements that shaped the design:
 | Proxy servers with a static upstream client ID MUST obtain user consent for each dynamically registered client | A consent page names the client, its client ID, the redirect host (with a warning for loopback redirects) and the resource, before any upstream redirect. |
 | AS endpoints MUST be HTTPS; redirect URIs localhost or HTTPS | The issuer must be https. `allow_insecure_http` permits http only on a loopback host, for development. DCR and CIMD accept only loopback-http redirect URIs by default; https redirects to other hosts need `allow_remote_redirect_uris`. |
 | Short-lived access tokens; public-client refresh tokens MUST rotate | Access tokens default to 15 min (max 1 h). Refresh rotates on every use, and replaying a rotated token, sequentially or concurrently, revokes its family. RFC 7009 revocation of a refresh token revokes its family. Authorization codes are single use, also under concurrent redemption. |
-| Authorization responses SHOULD include RFC 9207 `iss` | **Not done.** zitadel/oidc does not emit it, so Team Memory does not advertise it. Both clients accept the response without it, as the spec's "absent/absent → proceed" row allows. Codex then uses per-server CIMD documents and callback IDs instead of its shared ones. A later version should add it. |
+| Authorization responses SHOULD include RFC 9207 `iss` | **Not done.** zitadel/oidc does not emit it, so Codeboard does not advertise it. Both clients accept the response without it, as the spec's "absent/absent → proceed" row allows. Codex then uses per-server CIMD documents and callback IDs instead of its shared ones. A later version should add it. |
 
-Codex 0.163.0 speaks protocol 2025-06-18, which already required PRM, RFC 8707 and PKCE; DCR was a SHOULD in that revision, and CIMD postdates it. Team Memory's metadata satisfies both revisions.
+Codex 0.163.0 speaks protocol 2025-06-18, which already required PRM, RFC 8707 and PKCE; DCR was a SHOULD in that revision, and CIMD postdates it. Codeboard's metadata satisfies both revisions.
 
 ## Client behavior: verified vs read
 
@@ -62,12 +62,12 @@ Installed versions: **Claude Code 2.1.292**, **Codex CLI 0.163.0** (`claude --ve
 
 ## Architectures compared
 
-Weights run 1 to 5. Scores run 1 to 5, where 5 is best for Team Memory.
+Weights run 1 to 5. Scores run 1 to 5, where 5 is best for Codeboard.
 
 | Criterion | Weight | A: facade + upstream OIDC | B: resource server only |
 | --- | --- | --- | --- |
-| Works with IdPs lacking DCR/CIMD (Dex, Google, Entra, most Okta tenants) | 5 | **5**: only Team Memory needs a client at the IdP, created once by an admin. **Run** with Dex. | **1**: both clients fail outright without per-client pre-registration. **Run** with Dex and default Keycloak. |
-| Audience handling (tokens bound to this resource) | 5 | **5**: Team Memory mints `aud=<origin>/mcp` itself and rejects everything else. | **2**: depends on each IdP. Dex sets `aud` to the client ID (**run**: discovery shows no resource-indicator support). Entra binds to an App ID URI, Google issues opaque access tokens, and Keycloak needs audience mappers (**read**, not tested). Each IdP needs its own validation rules. |
+| Works with IdPs lacking DCR/CIMD (Dex, Google, Entra, most Okta tenants) | 5 | **5**: only Codeboard needs a client at the IdP, created once by an admin. **Run** with Dex. | **1**: both clients fail outright without per-client pre-registration. **Run** with Dex and default Keycloak. |
+| Audience handling (tokens bound to this resource) | 5 | **5**: Codeboard mints `aud=<origin>/mcp` itself and rejects everything else. | **2**: depends on each IdP. Dex sets `aud` to the client ID (**run**: discovery shows no resource-indicator support). Entra binds to an App ID URI, Google issues opaque access tokens, and Keycloak needs audience mappers (**read**, not tested). Each IdP needs its own validation rules. |
 | Client compatibility with zero per-client setup | 4 | **5**: both clients completed login with no flags. | **2**: works only with pre-registration (`--client-id`, fixed `--callback-port`) per client per IdP, if the IdP accepts loopback redirects (**read**). |
 | Solo-mode simplicity | 3 | **4**: PATs unchanged. SSO adds one JSON file, a signing key and a secret, all optional. | **4**: PATs unchanged. |
 | Security-sensitive code we own | 4 | **2**: consent, CIMD fetching (SSRF), DCR, refresh storage, principal mapping and the upstream bridge are ours. The protocol state machine is the library's. | **4**: JWT/JWKS validation per issuer only. |
@@ -95,24 +95,24 @@ Upstream RP: `coreos/go-oidc` v3.21.0 (released 2026-09-01) rather than zitadel'
 | Mode | Credential | Verified by | `Principal.AuthMethod` |
 | --- | --- | --- | --- |
 | Personal access token | `tmpat_…` bearer. 256-bit random, SHA-256 at rest, expiring (default 90 d, max 366 d), revocable, shown once. | `auth.PATs` (stage 01) | `pat` |
-| Upstream OIDC login via the facade | Team Memory JWT (ES256/RS256) | `oauth.AccessTokens`: signature by a configured key, `iss` exact, `aud` ∋ resource, `exp` strict, `nbf` ±30 s, `scope` ∋ `memory`, `sub` an enabled principal (checked in the DB per request) | `oauth` |
+| Upstream OIDC login via the facade | Codeboard JWT (ES256/RS256) | `oauth.AccessTokens`: signature by a configured key, `iss` exact, `aud` ∋ resource, `exp` strict, `nbf` ±30 s, `scope` ∋ `memory`, `sub` an enabled principal (checked in the DB per request) | `oauth` |
 | Direct validation (B) | n/a | **not implemented** | n/a |
 
 PAT scopes: a PAT currently grants the `memory` scope implicitly. Role checks still apply. Stage 04 adds per-token scopes, such as read-only or CI tokens, if needed.
 
-Disabling a principal (`principals.disabled_at`) stops both PATs and OAuth tokens on the next request, because both paths read the principal row. An upstream account deprovisioned at the IdP keeps working until its Team Memory refresh token expires (default 30 d) unless the principal is disabled. SCIM is out of scope. Stage 04 should consider a shorter `refresh_token_ttl` for strict tenants.
+Disabling a principal (`principals.disabled_at`) stops both PATs and OAuth tokens on the next request, because both paths read the principal row. An upstream account deprovisioned at the IdP keeps working until its Codeboard refresh token expires (default 30 d) unless the principal is disabled. SCIM is out of scope. Stage 04 should consider a shorter `refresh_token_ttl` for strict tenants.
 
 ## Solo bootstrap and later SSO
 
 Implemented as decided in `review-decisions.md` (not reopened):
 
-1. `team-memory init --org <slug> --owner <name>` creates the organization, a default project, the owner principal with a cascading maintainer grant, and the first PAT, in one transaction. A rerun refuses with `already initialized` and never changes `org_settings.owner_principal_id` (`TestInitAndTokens`). No IdP is needed: `TestSoloBootstrapNoIdP` runs init, starts the assembled server without SSO, checks that the OAuth endpoints do not exist, and calls `memory_create` with the init token.
+1. `codeboard init --org <slug> --owner <name>` creates the organization, a default project, the owner principal with a cascading maintainer grant, and the first PAT, in one transaction. A rerun refuses with `already initialized` and never changes `org_settings.owner_principal_id` (`TestInitAndTokens`). No IdP is needed: `TestSoloBootstrapNoIdP` runs init, starts the assembled server without SSO, checks that the OAuth endpoints do not exist, and calls `memory_create` with the init token.
 2. To add SSO later, the operator supplies the SSO config and Secrets (contract below) and restarts. Existing principals and PATs are untouched.
 3. **Linking the existing owner to their SSO identity (portal flow, stage 04 authorization, stage 05 UI):**
    1. The owner is signed into the portal with an existing credential (PAT sign-in for a solo owner).
    2. They choose **Connect SSO** (a CSRF-protected POST) and pick a provider.
-   3. Team Memory starts a *fresh* upstream login with `prompt=login` and a state/nonce bound to that portal session and to a linking intent.
-   4. On callback, Team Memory verifies the ID token as in a normal login.
+   3. Codeboard starts a *fresh* upstream login with `prompt=login` and a state/nonce bound to that portal session and to a linking intent.
+   4. On callback, Codeboard verifies the ID token as in a normal login.
    5. It calls `auth.Identities.Link(principal, {issuer, subject})`. That refuses an identity already linked to a different principal (`ErrIdentityLinked`), is a no-op if already linked to this principal, refuses disabled principals, and writes an `auth.identity_linked` audit event.
    6. Ownership is not touched. `org_settings.owner_principal_id` stays the same principal.
 4. **Invariants (tested):**
@@ -120,20 +120,20 @@ Implemented as decided in `review-decisions.md` (not reopened):
    - A first SSO login never confers ownership or roles. `TestOAuthProvisionedUserHasNoRoles` checks that the owner is unchanged and that the provisioned user sees nothing.
    - An identity cannot move between principals.
 5. **Operator recovery** (lost portal access, wrong link, or IdP migration). These are trusted operations with database access, like `init`:
-   - `team-memory principal list` / `principal identities --principal <id>` to inspect.
-   - `team-memory token create --principal <owner-id>` to regain access with a new PAT.
-   - `team-memory principal link-identity --principal <id> --issuer <iss> --subject <sub>` to attach an identity. The operator takes `sub` from the IdP admin console, never an email. It refuses identities linked elsewhere, and is audited.
+   - `codeboard principal list` / `principal identities --principal <id>` to inspect.
+   - `codeboard token create --principal <owner-id>` to regain access with a new PAT.
+   - `codeboard principal link-identity --principal <id> --issuer <iss> --subject <sub>` to attach an identity. The operator takes `sub` from the IdP admin console, never an email. It refuses identities linked elsewhere, and is audited.
    - Unlinking or moving an identity is not exposed in v1. Recovery is to disable the wrongly linked principal; stage 04 decides whether an audited `unlink` command is needed.
    - Upstream issuer change (IdP migration): add the new provider, have each user link the new identity through the portal (or the operator runs `link-identity` per user), then remove the old provider.
 
 ## Kubernetes configuration contract
 
-SSO is enabled by `TEAM_MEMORY_SSO_CONFIG=/etc/team-memory/sso/sso.json`, a JSON file from a ConfigMap. The file contains **no secrets**; every secret is a file path into a mounted Secret. Unknown fields are rejected, so an inline `client_secret` fails readiness.
+SSO is enabled by `CODEBOARD_SSO_CONFIG=/etc/codeboard/sso/sso.json`, a JSON file from a ConfigMap. The file contains **no secrets**; every secret is a file path into a mounted Secret. Unknown fields are rejected, so an inline `client_secret` fails readiness.
 
 ```json
 {
   "issuer": "https://memory.example.com",
-  "signing_keys_dir": "/var/run/secrets/team-memory/signing",
+  "signing_keys_dir": "/var/run/secrets/codeboard/signing",
   "active_signing_key": "2026-10",
   "access_token_ttl": "15m",
   "refresh_token_ttl": "720h",
@@ -148,8 +148,8 @@ SSO is enabled by `TEAM_MEMORY_SSO_CONFIG=/etc/team-memory/sso/sso.json`, a JSON
       "id": "corp",
       "display_name": "Example Corp SSO",
       "issuer": "https://login.example.com/realms/corp",
-      "client_id": "team-memory",
-      "client_secret_file": "/var/run/secrets/team-memory/idp-corp/client-secret",
+      "client_id": "codeboard",
+      "client_secret_file": "/var/run/secrets/codeboard/idp-corp/client-secret",
       "scopes": ["openid", "email", "profile"],
       "allowed_email_domains": ["example.com"],
       "allowed_groups": [],
@@ -162,11 +162,11 @@ SSO is enabled by `TEAM_MEMORY_SSO_CONFIG=/etc/team-memory/sso/sso.json`, a JSON
 
 | Value | Where | Notes |
 | --- | --- | --- |
-| `issuer` | ConfigMap, or `TEAM_MEMORY_PUBLIC_URL` | The public origin, with no path. Becomes the token `iss`. `<issuer>/mcp` is the resource and token audience. Must be https; `allow_insecure_http` is loopback-only and for development. |
-| Signing keys | Secret `team-memory-signing`, keys `<kid>.pem`, mounted at `signing_keys_dir` | P-256 EC (ES256, preferred) or RSA ≥ 2048 (RS256), PKCS#8/SEC1/PKCS#1 PEM. The file name is the `kid`. Generate with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`. |
+| `issuer` | ConfigMap, or `CODEBOARD_PUBLIC_URL` | The public origin, with no path. Becomes the token `iss`. `<issuer>/mcp` is the resource and token audience. Must be https; `allow_insecure_http` is loopback-only and for development. |
+| Signing keys | Secret `codeboard-signing`, keys `<kid>.pem`, mounted at `signing_keys_dir` | P-256 EC (ES256, preferred) or RSA ≥ 2048 (RS256), PKCS#8/SEC1/PKCS#1 PEM. The file name is the `kid`. Generate with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`. |
 | `active_signing_key` | ConfigMap | Required when more than one key is present. |
 | Per provider `issuer`, `client_id` | ConfigMap | `issuer` must exactly match the IdP's `iss`, because go-oidc checks it. |
-| Per provider client secret | Secret `team-memory-idp-<id>`, key `client-secret`, path in `client_secret_file` | Read on every use. |
+| Per provider client secret | Secret `codeboard-idp-<id>`, key `client-secret`, path in `client_secret_file` | Read on every use. |
 | Upstream redirect URI to register at the IdP | n/a | `<issuer>/oauth/callback/<provider id>`. Confidential client, authorization-code flow, PKCE S256. |
 | `allowed_email_domains` / `allowed_groups` | ConfigMap | A domain rule requires `email_verified` true and an exact domain match. A group rule requires one listed group in `groups_claim`. Empty means any user of that IdP may sign in (with no roles). |
 | `client_registration` | ConfigMap | CIMD and/or DCR. `cimd_allowed_hosts` optionally limits metadata-document hosts. `allow_remote_redirect_uris` defaults to false: only loopback redirect URIs are accepted, which is what Claude Code's and Codex's CIMD documents list. Enable it only for browser-based MCP clients. Any app that persuades a user to consent can receive a code at its own https redirect. |
@@ -176,7 +176,7 @@ SSO is enabled by `TEAM_MEMORY_SSO_CONFIG=/etc/team-memory/sso/sso.json`, a JSON
 
 **Rotation without downtime:**
 
-- *Client secret:* create the new secret at the IdP while the old one stays valid (Keycloak, Entra and Okta support overlapping secrets), then update the Kubernetes Secret. The kubelet refreshes the mounted file, typically within a minute, and Team Memory reads it on the next login. Revoke the old secret at the IdP afterwards. Secrets mounted with `subPath` do not refresh, so do not use `subPath`.
+- *Client secret:* create the new secret at the IdP while the old one stays valid (Keycloak, Entra and Okta support overlapping secrets), then update the Kubernetes Secret. The kubelet refreshes the mounted file, typically within a minute, and Codeboard reads it on the next login. Revoke the old secret at the IdP afterwards. Secrets mounted with `subPath` do not refresh, so do not use `subPath`.
 - *Signing key:*
   1. Add `<new>.pem` to the Secret; every key is published in the JWKS and accepted.
   2. Restart or roll the pods: keys are read at startup, so hot reload is a stage 04 item.
@@ -185,7 +185,7 @@ SSO is enabled by `TEAM_MEMORY_SSO_CONFIG=/etc/team-memory/sso/sso.json`, a JSON
   
   Refresh tokens are opaque and survive key rotation. Authorization codes in flight (≤ 10 min) are encrypted with a key derived from the active signing key and fail across the switch; clients simply sign in again.
 
-**Readiness:** with `TEAM_MEMORY_SSO_CONFIG` set, `/readyz` returns 503 with the reason, and **every `/mcp`, `/oauth/*` and `/.well-known/*` request returns 503**, PATs included, until all of these hold:
+**Readiness:** with `CODEBOARD_SSO_CONFIG` set, `/readyz` returns 503 with the reason, and **every `/mcp`, `/oauth/*` and `/.well-known/*` request returns 503**, PATs included, until all of these hold:
 
 - the config parses with no unknown fields;
 - every signing key loads;
@@ -198,7 +198,7 @@ Messages name the provider, field or file, never a secret value. Startup does no
 
 **Recommendation: database-managed membership (`scope_members`) is authoritative.** IdP groups may only gate sign-in in v1.
 
-- For the database: it works identically for PAT-only solo installs and every IdP. It supports the scope tree, cascading grants and maintainers per scope, which IdP groups do not model. Revocation is immediate on the next request. Changes are auditable in Team Memory.
+- For the database: it works identically for PAT-only solo installs and every IdP. It supports the scope tree, cascading grants and maintainers per scope, which IdP groups do not model. Revocation is immediate on the next request. Changes are auditable in Codeboard.
 - For IdP groups: central administration, and joiners/leavers handled at the IdP. But group claims differ per IdP (names vs object IDs, size limits, Entra overage), they arrive only at login (stale for the life of a refresh token), and mapping groups onto a tree of scopes needs a per-org mapping table.
 - Optional later step (stage 04 or after): a per-org `group_role_mappings (issuer, group, scope, role, cascade)` synchronized at login, writing ordinary `scope_members` rows marked `source='idp'`, so the database stays the single place authorization reads.
 
@@ -218,7 +218,7 @@ Messages name the provider, field or file, never a secret value. Startup does no
 
 ## Consequences for stage 04
 
-- Finalize `internal/auth/oauth` as production code. It is enabled only by `TEAM_MEMORY_SSO_CONFIG`; there is no separate build flag. Persist the store in PostgreSQL, add RFC 9207 `iss`, rate limits, key hot reload, and audit events for sign-in success/failure and denials.
-- Keep `auth.Chain` semantics: PATs by prefix, everything else must be a Team Memory JWT. Never add upstream-token acceptance.
+- Finalize `internal/auth/oauth` as production code. It is enabled only by `CODEBOARD_SSO_CONFIG`; there is no separate build flag. Persist the store in PostgreSQL, add RFC 9207 `iss`, rate limits, key hot reload, and audit events for sign-in success/failure and denials.
+- Keep `auth.Chain` semantics: PATs by prefix, everything else must be a Codeboard JWT. Never add upstream-token acceptance.
 - Use `Principal.AuthMethod` (`pat` | `oauth`) together with the portal session to keep approvals browser-only.
 - The adversarial tests listed in stage 04 for tokens map onto `internal/auth/oauth/tokens_test.go` and `integration/oauth_test.go`; extend them rather than duplicating them.

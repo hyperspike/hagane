@@ -2,16 +2,16 @@
 
 ## Objective
 
-Give people and agents ways to reach Team Memory beyond MCP: a client CLI with a read-only, path-style browser, and portal wiki pages where memories link to each other and to the sessions behind them. Stash's virtual filesystem and linked wiki make knowledge easy to explore. This stage adds the same convenience on top of Team Memory's permissions.
+Give people and agents ways to reach Codeboard beyond MCP: a client CLI with a read-only, path-style browser, and portal wiki pages where memories link to each other and to the sessions behind them. Stash's virtual filesystem and linked wiki make knowledge easy to explore. This stage adds the same convenience on top of Codeboard's permissions.
 
 ## Context
 
-Team Memory is a self-hosted Go service (PostgreSQL 17, forced RLS, scopes inherited downward, approval only in the portal). Stage 04 added a client CLI command group for skills. Stage 03's curator produces proposals whose `source_uri` cites session excerpts. If stages 02 and 03 are not done yet, build everything except session citations and record that gap.
+Codeboard is a self-hosted Go service (PostgreSQL 17, forced RLS, scopes inherited downward, approval only in the portal). Stage 04 added a client CLI command group for skills. Stage 03's curator produces proposals whose `source_uri` cites session excerpts. If stages 02 and 03 are not done yet, build everything except session citations and record that gap.
 
 ## Inputs
 
 - `docs/handoff/experience-loop-01.md` (client CLI decision) and `docs/handoff/experience-loop-04.md` (CLI shape and authentication). Use `docs/handoff/experience-loop-03.md` for the citation format if it exists. If 01 or 04 is missing, stop and ask for it.
-- `cmd/team-memory/`, `internal/search/`, `internal/memory/`, `internal/portal/`
+- `cmd/codeboard/`, `internal/search/`, `internal/memory/`, `internal/portal/`
 
 ## Work
 
@@ -20,7 +20,7 @@ Team Memory is a self-hosted Go service (PostgreSQL 17, forced RLS, scopes inher
    - `propose`, which creates an unverified memory. It is optional, and only if stage 01 allows writes from the CLI.
    - Output as text or JSON for scripting.
    - Reuse PAT and OAuth authentication. Never print tokens.
-2. **Path browser.** Implement stage 01's path grammar, for example `team-memory browse ls /acme/platform/conventions` and `cat /acme/platform/conventions/<slug>`.
+2. **Path browser.** Implement stage 01's path grammar, for example `codeboard browse ls /acme/platform/conventions` and `cat /acme/platform/conventions/<slug>`.
    - It is read-only, filtered by the caller's scope chain and backed by the same queries as search.
    - Add a `grep`-style full-text filter if stage 01 included one.
 3. **Memory links.** Add links between memories as stage 01 decided: a relations table with forced RLS, or links parsed from text.

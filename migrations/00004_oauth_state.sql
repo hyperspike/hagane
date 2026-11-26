@@ -76,7 +76,7 @@ CREATE TABLE oauth_pending_logins (
 CREATE INDEX oauth_pending_logins_expires_idx ON oauth_pending_logins (expires_at);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON oauth_clients, oauth_auth_requests, oauth_codes,
-    oauth_refresh_tokens, oauth_pending_logins TO team_memory_app, team_memory_operator;
+    oauth_refresh_tokens, oauth_pending_logins TO codeboard_app, codeboard_operator;
 
 -- +goose Down
 -- +goose StatementBegin

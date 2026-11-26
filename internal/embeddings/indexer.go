@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
 
-	"github.com/team-memory/team-memory/internal/jobs"
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/jobs"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // JobKind is the jobs.kind value of embedding jobs.
@@ -65,7 +65,7 @@ func NewIndexer(ctx context.Context, pool *pgxpool.Pool, p EmbeddingProvider) (*
 func CheckRegistered(ctx context.Context, pool *pgxpool.Pool, m Model) error {
 	reg, err := db.New(pool).GetEmbeddingModel(ctx, m.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("embedding model %q is not registered; run `team-memory embeddings add-model --name %s --dimensions %d`",
+		return fmt.Errorf("embedding model %q is not registered; run `codeboard embeddings add-model --name %s --dimensions %d`",
 			m.Name, m.Name, m.Dimensions)
 	}
 	if err != nil {
@@ -78,7 +78,7 @@ func CheckRegistered(ctx context.Context, pool *pgxpool.Pool, m Model) error {
 	if !reg.Enabled {
 		// New revisions get no jobs for a disabled model, so serving it would
 		// silently drop them from vector retrieval.
-		return fmt.Errorf("embedding model %q is disabled; configure an enabled model or run `team-memory embeddings enable %s`", m.Name, m.Name)
+		return fmt.Errorf("embedding model %q is disabled; configure an enabled model or run `codeboard embeddings enable %s`", m.Name, m.Name)
 	}
 	return nil
 }

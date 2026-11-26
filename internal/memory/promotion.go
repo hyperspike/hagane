@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // Promotion moves an approved memory up exactly one level, with consent on
@@ -25,7 +25,7 @@ import (
 //
 // Destination reviewers see only the request snapshot. They never gain
 // read access to the source scope; the source supersession runs through the
-// narrow definer function tm_promotion_finalize_source, which rechecks the
+// narrow definer function cb_promotion_finalize_source, which rechecks the
 // whole contract in SQL.
 
 // PromotionSnapshot is exactly what destination reviewers may see.

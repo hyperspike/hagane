@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 // testNames maps candidate ids back to the names tests gave them.

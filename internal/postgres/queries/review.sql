@@ -63,7 +63,7 @@ WHERE destination_scope_id = ANY(@scope_ids::uuid[]) AND status = 'pending'
 ORDER BY created_at, id;
 
 -- name: FinalizePromotionSource :exec
-SELECT tm_promotion_finalize_source(@request_id::uuid, @result_memory_id::uuid);
+SELECT cb_promotion_finalize_source(@request_id::uuid, @result_memory_id::uuid);
 
 -- name: InsertPromotedMemory :one
 INSERT INTO memories (org_id, scope_id, kind, trust, current_revision, created_by,

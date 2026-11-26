@@ -5,7 +5,7 @@
 #   token                 an access token with repository write scope
 #   deploy_key(.pub)      an SSH deploy key with write access to one repo
 #   known_hosts           Gitea's SSH host key for [localhost]:2222
-#   env                   TEAM_MEMORY_MIRROR_TEST_* settings for go test
+#   env                   CODEBOARD_MIRROR_TEST_* settings for go test
 # Run `docker compose -f deploy/dev-git/compose.yaml down -v` to throw it away.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -46,9 +46,9 @@ for repo in https-repo ssh-repo; do
 done
 
 if [[ ! -f .local/deploy_key ]]; then
-  ssh-keygen -q -t ed25519 -N '' -C team-memory-mirror-test -f .local/deploy_key
+  ssh-keygen -q -t ed25519 -N '' -C codeboard-mirror-test -f .local/deploy_key
   api -X POST https://localhost:3443/api/v1/repos/mirror-admin/ssh-repo/keys \
-    -d "{\"title\":\"team-memory mirror\",\"key\":\"$(cat .local/deploy_key.pub)\",\"read_only\":false}" >/dev/null
+    -d "{\"title\":\"codeboard mirror\",\"key\":\"$(cat .local/deploy_key.pub)\",\"read_only\":false}" >/dev/null
 fi
 # A second key that is not registered anywhere, for the negative test.
 [[ -f .local/other_key ]] || ssh-keygen -q -t ed25519 -N '' -C unregistered -f .local/other_key
@@ -58,13 +58,13 @@ hostkey=$(docker compose exec -T gitea sh -c 'cat /var/lib/gitea/ssh/gitea.rsa.p
 echo "[localhost]:2222 $(echo "$hostkey" | awk '{print $1" "$2}')" > .local/known_hosts
 
 cat > .local/env <<ENV
-TEAM_MEMORY_MIRROR_TEST_HTTPS=https://localhost:3443/mirror-admin/{repo}.git
-TEAM_MEMORY_MIRROR_TEST_SSH=ssh://git@localhost:2222/mirror-admin/{repo}.git
-TEAM_MEMORY_MIRROR_TEST_TOKEN_FILE=$here/.local/token
-TEAM_MEMORY_MIRROR_TEST_TOKEN_USER=mirror-admin
-TEAM_MEMORY_MIRROR_TEST_CA_FILE=$here/.local/certs/ca.pem
-TEAM_MEMORY_MIRROR_TEST_SSH_KEY_FILE=$here/.local/deploy_key
-TEAM_MEMORY_MIRROR_TEST_OTHER_KEY_FILE=$here/.local/other_key
-TEAM_MEMORY_MIRROR_TEST_KNOWN_HOSTS=$here/.local/known_hosts
+CODEBOARD_MIRROR_TEST_HTTPS=https://localhost:3443/mirror-admin/{repo}.git
+CODEBOARD_MIRROR_TEST_SSH=ssh://git@localhost:2222/mirror-admin/{repo}.git
+CODEBOARD_MIRROR_TEST_TOKEN_FILE=$here/.local/token
+CODEBOARD_MIRROR_TEST_TOKEN_USER=mirror-admin
+CODEBOARD_MIRROR_TEST_CA_FILE=$here/.local/certs/ca.pem
+CODEBOARD_MIRROR_TEST_SSH_KEY_FILE=$here/.local/deploy_key
+CODEBOARD_MIRROR_TEST_OTHER_KEY_FILE=$here/.local/other_key
+CODEBOARD_MIRROR_TEST_KNOWN_HOSTS=$here/.local/known_hosts
 ENV
 echo "dev git server ready; settings in $here/.local/env"

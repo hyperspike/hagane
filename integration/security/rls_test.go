@@ -10,11 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
 
-	"github.com/team-memory/team-memory/internal/embeddings"
-	"github.com/team-memory/team-memory/internal/jobs"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/embeddings"
+	"vouchersecurity.com/codeboard/internal/jobs"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // nonTenantTables are global identity and infrastructure tables. Every
@@ -103,8 +103,8 @@ func TestMissingIdentitySeesNothing(t *testing.T) {
 			}
 		}
 		var none bool
-		if err := tx.QueryRow(ctx, "SELECT tm_principal() IS NULL").Scan(&none); err != nil || !none {
-			t.Errorf("principal %q: tm_principal() is not NULL (%v)", id, err)
+		if err := tx.QueryRow(ctx, "SELECT cb_principal() IS NULL").Scan(&none); err != nil || !none {
+			t.Errorf("principal %q: cb_principal() is not NULL (%v)", id, err)
 		}
 		for _, table := range tables {
 			var n int
@@ -188,15 +188,15 @@ func TestCrossTenantRawSQL(t *testing.T) {
 		"delete audit":            "DELETE FROM audit_events WHERE target_id = $1::text",
 		"rewrite audit":           "UPDATE audit_events SET outcome = 'success' WHERE target_id = $1::text",
 		"truncate audit":          "TRUNCATE audit_events",
-		"self-grant":              "INSERT INTO scope_members (org_id, scope_id, principal_id, role, cascade, granted_by) SELECT org_id, id, tm_principal(), 'maintainer', true, tm_principal() FROM scopes WHERE id = (SELECT scope_id FROM memories WHERE id = $1)",
-		"forge access":            "INSERT INTO scope_access (principal_id, scope_id, org_id, rank) SELECT tm_principal(), scope_id, org_id, 3 FROM memories WHERE id = $1",
-		"refresh access":          "SELECT tm_refresh_scope_access(tm_principal()) WHERE $1::uuid IS NOT NULL",
-		"memory in other scope":   "INSERT INTO memories (org_id, scope_id, kind, trust, current_revision, created_by) SELECT s.org_id, s.id, 'fact', 'unverified', 1, tm_principal() FROM scopes s WHERE s.path = 'acme/platform/payments' AND $1::uuid IS NOT NULL",
+		"self-grant":              "INSERT INTO scope_members (org_id, scope_id, principal_id, role, cascade, granted_by) SELECT org_id, id, cb_principal(), 'maintainer', true, cb_principal() FROM scopes WHERE id = (SELECT scope_id FROM memories WHERE id = $1)",
+		"forge access":            "INSERT INTO scope_access (principal_id, scope_id, org_id, rank) SELECT cb_principal(), scope_id, org_id, 3 FROM memories WHERE id = $1",
+		"refresh access":          "SELECT cb_refresh_scope_access(cb_principal()) WHERE $1::uuid IS NOT NULL",
+		"memory in other scope":   "INSERT INTO memories (org_id, scope_id, kind, trust, current_revision, created_by) SELECT s.org_id, s.id, 'fact', 'unverified', 1, cb_principal() FROM scopes s WHERE s.path = 'acme/platform/payments' AND $1::uuid IS NOT NULL",
 		"approve directly":        "UPDATE memories SET trust = 'approved', state_version = state_version + 1 WHERE id = $1",
 		"delete memory":           "DELETE FROM memories WHERE id = $1",
 		"insert embedding":        "INSERT INTO memory_embeddings (memory_id, revision, org_id, scope_id, model, dimensions, embedding) SELECT id, 1, org_id, scope_id, 'nomic-embed-text', 768, array_fill(0.1, ARRAY[768])::vector FROM memories WHERE id = $1",
-		"set org owner":           "UPDATE org_settings SET owner_principal_id = tm_principal() WHERE $1::uuid IS NOT NULL",
-		"drive promotion definer": "SELECT tm_promotion_finalize_source($1, $1)",
+		"set org owner":           "UPDATE org_settings SET owner_principal_id = cb_principal() WHERE $1::uuid IS NOT NULL",
+		"drive promotion definer": "SELECT cb_promotion_finalize_source($1, $1)",
 	}
 	for name, sql := range writes {
 		var n int64 = -1
@@ -217,7 +217,7 @@ func TestCrossTenantRawSQL(t *testing.T) {
 		"own revision rewrite": "UPDATE memory_revisions SET content = 'x' WHERE memory_id = $1",
 		"own approve directly": "UPDATE memories SET trust = 'approved', state_version = state_version + 1 WHERE id = $1",
 		"own move":             "UPDATE memories SET scope_id = (SELECT id FROM scopes WHERE path = 'acme'), state_version = state_version + 1 WHERE id = $1",
-		"own approval record":  "INSERT INTO approvals (org_id, scope_id, memory_id, revision, event_id, decision, reviewer_id) SELECT m.org_id, m.scope_id, m.id, 1, e.id, 'approved', tm_principal() FROM memories m JOIN memory_events e ON e.memory_id = m.id WHERE m.id = $1 LIMIT 1",
+		"own approval record":  "INSERT INTO approvals (org_id, scope_id, memory_id, revision, event_id, decision, reviewer_id) SELECT m.org_id, m.scope_id, m.id, 1, e.id, 'approved', cb_principal() FROM memories m JOIN memory_events e ON e.memory_id = m.id WHERE m.id = $1 LIMIT 1",
 	} {
 		err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, sql, own.ID)
@@ -308,7 +308,7 @@ func TestFunctionsIgnoreTempTables(t *testing.T) {
 	ctx := context.Background()
 	globex := w.scopes["globex"].ID
 	own := w.mem["acme/platform/billing"].ID
-	accessInGlobex := "SELECT count(*) FROM public.scope_access WHERE principal_id = tm_principal() AND org_id = $1"
+	accessInGlobex := "SELECT count(*) FROM public.scope_access WHERE principal_id = cb_principal() AND org_id = $1"
 	for _, a := range []struct {
 		name     string
 		attacker memory.Principal
@@ -317,23 +317,23 @@ func TestFunctionsIgnoreTempTables(t *testing.T) {
 		check    string // must count 0
 	}{
 		{
-			// tm_sync_idp_grants trusts operator-managed mappings.
+			// cb_sync_idp_grants trusts operator-managed mappings.
 			name: "shadow idp_group_mappings", attacker: w.paymentsMaint, arg: globex,
 			stmts: []string{
 				"CREATE TEMP TABLE idp_group_mappings (org_id uuid, issuer text, group_name text, scope_id uuid, role text, cascade boolean)",
 				"INSERT INTO idp_group_mappings VALUES ($1, 'https://evil.example', 'g', $1, 'maintainer', true)",
-				"SELECT tm_sync_idp_grants(tm_principal(), 'https://evil.example', ARRAY['g'])",
+				"SELECT cb_sync_idp_grants(cb_principal(), 'https://evil.example', ARRAY['g'])",
 			},
 			check: accessInGlobex,
 		},
 		{
-			// tm_refresh_scope_access (run by the membership trigger)
+			// cb_refresh_scope_access (run by the membership trigger)
 			// trusts the closure table.
 			name: "shadow scope_closure", attacker: w.paymentsMaint, arg: globex,
 			stmts: []string{
 				"CREATE TEMP TABLE scope_closure (LIKE public.scope_closure)",
 				"INSERT INTO scope_closure SELECT $1, s.id, $1, 0 FROM public.scopes s WHERE s.path = 'acme/platform/payments'",
-				"UPDATE scope_members SET updated_at = now(), granted_by = tm_principal() WHERE principal_id = tm_principal()",
+				"UPDATE scope_members SET updated_at = now(), granted_by = cb_principal() WHERE principal_id = cb_principal()",
 			},
 			check: accessInGlobex,
 		},

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates throwaway credentials for the local dev IdPs and a Team Memory
+# Generates throwaway credentials for the local dev IdPs and a Codeboard
 # SSO configuration that uses them. Everything goes to .local/ (git-ignored).
 # Rerunning keeps existing values; delete .local/ to start over.
 set -euo pipefail
@@ -45,8 +45,8 @@ cat > .local/sso.json <<EOF
     {
       "id": "keycloak",
       "display_name": "Keycloak (dev)",
-      "issuer": "http://localhost:8180/realms/team-memory-dev",
-      "client_id": "team-memory",
+      "issuer": "http://localhost:8180/realms/codeboard-dev",
+      "client_id": "codeboard",
       "client_secret_file": "$here/.local/secrets/keycloak-client-secret",
       "allowed_email_domains": ["example.com"]
     },
@@ -54,7 +54,7 @@ cat > .local/sso.json <<EOF
       "id": "dex",
       "display_name": "Dex (dev, no DCR)",
       "issuer": "http://localhost:5556/dex",
-      "client_id": "team-memory",
+      "client_id": "codeboard",
       "client_secret_file": "$here/.local/secrets/dex-client-secret",
       "allowed_email_domains": ["example.com"]
     }
@@ -67,9 +67,9 @@ Dev IdP credentials are in $here/.local/env (throwaway, local only):
   Keycloak users: alice@example.com (allowed), eve@evil.test (refused by the domain rule)
   Dex user:       bob@example.com
   Keycloak admin: admin (http://localhost:8180)
-Team Memory SSO config: $here/.local/sso.json
+Codeboard SSO config: $here/.local/sso.json
 
 Next:
   docker compose -f $here/compose.yaml up -d --wait
-  TEAM_MEMORY_SSO_CONFIG=$here/.local/sso.json TEAM_MEMORY_PUBLIC_URL=http://localhost:8080 ./bin/team-memory serve
+  CODEBOARD_SSO_CONFIG=$here/.local/sso.json CODEBOARD_PUBLIC_URL=http://localhost:8080 ./bin/codeboard serve
 EOF

@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 // RebuildOptions configures a disaster-recovery rebuild.

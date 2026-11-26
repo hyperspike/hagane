@@ -12,12 +12,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
-	"github.com/team-memory/team-memory/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth"
 )
 
 const (
-	csrfCookie  = "tm_oauth_csrf"
-	loginCookie = "tm_oauth_login"
+	csrfCookie  = "cb_oauth_csrf"
+	loginCookie = "cb_oauth_login"
 	loginTTL    = 10 * time.Minute
 )
 
@@ -35,7 +35,7 @@ type pendingLogin struct {
 
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Authorize {{.ClientName}} · Team Memory</title>
+<title>Authorize {{.ClientName}} · Codeboard</title>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}
 body{box-sizing:border-box;max-width:40rem;margin:5rem auto;padding:2.5rem;border:1px solid #d4dfe4;border-radius:18px;box-shadow:0 12px 48px #172b3510;color:#172b35;background:#f5f7fa} h1{font-size:1.8rem;line-height:1.2;letter-spacing:-.04em} dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem}
@@ -44,8 +44,8 @@ button{font:inherit;padding:.5rem 1rem;margin:.5rem .5rem 0 0;border-radius:6px;
 button.primary{background:#086b5b;color:#fff;border-color:#086b5b} button{min-height:44px;border-radius:9px} button:focus-visible{outline:3px solid #086b5b;outline-offset:3px} .brand{font-weight:750;color:#086b5b;letter-spacing:-.03em} @media(max-width:600px){body{margin:1rem;padding:1.5rem}dl{grid-template-columns:1fr}dd{margin-bottom:.5rem}}
 @media (prefers-color-scheme: dark){body{background:#111;color:#eee}dt{color:#aaa}.brand{color:#76dcc5}button{background:#222;color:#eee}.warn{background:#3a2a10;border-color:#8a6d2b}}
 </style></head><body>
-<p class="brand">Team Memory / Connect an agent</p>
-<h1>{{.ClientName}} wants to use Team Memory as you</h1>
+<p class="brand">Codeboard / Connect an agent</p>
+<h1>{{.ClientName}} wants to use Codeboard as you</h1>
 <p>If you continue, you will sign in with your organization's identity provider, and this application will be able to read and write memories with your permissions.</p>
 <dl>
 <dt>Application</dt><dd>{{.ClientName}}</dd>
@@ -175,7 +175,7 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
 
 // callback completes the upstream login, maps the identity to a principal
 // and hands control back to the authorization server, which redirects to
-// the MCP client with a Team Memory authorization code.
+// the MCP client with a Codeboard authorization code.
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if IsPortalState(q.Get("state")) && s.portal != nil {
@@ -206,7 +206,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.logger.Warn("upstream login failed", "provider", pl.provider, "err", err)
 		s.auditSignIn(r, uuid.Nil, up.cfg.Issuer, signInReason(err))
 		if errors.Is(err, errPolicy) {
-			s.finishWithError(w, r, a, "access_denied", "your account is not allowed to use this Team Memory deployment")
+			s.finishWithError(w, r, a, "access_denied", "your account is not allowed to use this Codeboard deployment")
 			return
 		}
 		s.finishWithError(w, r, a, "server_error", "sign-in with the identity provider failed")
@@ -217,7 +217,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.logger.Warn("principal mapping failed", "provider", pl.provider, "err", err)
 		s.auditSignIn(r, uuid.Nil, id.Issuer, signInReason(err))
 		if errors.Is(err, auth.ErrUnknownIdentity) || errors.Is(err, auth.ErrPrincipalDisabled) {
-			s.finishWithError(w, r, a, "access_denied", "your account is not enabled for this Team Memory deployment")
+			s.finishWithError(w, r, a, "access_denied", "your account is not enabled for this Codeboard deployment")
 			return
 		}
 		s.finishWithError(w, r, a, "server_error", "sign-in failed")

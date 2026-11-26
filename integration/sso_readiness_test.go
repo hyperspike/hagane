@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/server"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/server"
 )
 
 // TestSSOMisconfigurationFailsClosed: with SSO configured but broken, the

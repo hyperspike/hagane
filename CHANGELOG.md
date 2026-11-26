@@ -4,7 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+- Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
+
 ### Added
+- PostgreSQL 17 + pgvector + pgGraph 1.2.1 database image (`deploy/postgres/Dockerfile`, `make db-image`), used by `compose.yaml`, `compose.local.yaml` and CI, and migration `00009` creating the `graph` extension. Creating the extension needs a superuser; see `docs/operations/deploy.md`.
+- Codeboard architecture decision (`docs/decisions/codeboard-architecture.md`) and project-level `.mcp.json` for the gopls MCP server.
 - Sequenced search performance implementation prompts (`prompts/08`–`11`) for provider reliability and measurement, query embedding caching, overlapping keyword retrieval, and a query-provider circuit breaker. Enhancements are planned, not implemented.
 - Experience loop roadmap (`docs/roadmap/experience-loop/`): a proposal and staged build prompts for session capture, curator proposals, skills, CLI and wiki views, and standards-api integration, all behind the existing scope, RLS and approval guarantees. Nothing is implemented yet.
 - Stash added to the landscape review.
@@ -20,7 +25,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Helm ingress now routes the public homepage and welcome page assets, using an exact root route to avoid exposing operational endpoints.
 - Search now preserves the Include overridden checkbox after submitting filters.
 - Release workflow: the image is now also tagged with the version without the `v` (for example `0.1.1`), which is the tag the Helm chart deploys by default.
-- Release workflow: the image is built with `VERSION`, so `team-memory version` reports the release instead of `0.0.0-dev`.
+- Release workflow: the image is built with `VERSION`, so `codeboard version` reports the release instead of `0.0.0-dev`.
 - Release workflow: the image is built for `linux/amd64` and `linux/arm64` (0.1.0 was amd64 only).
 
 ## [0.1.0] - 2026-10-23

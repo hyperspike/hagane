@@ -20,8 +20,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Tracer is the instrumentation scope for Team Memory spans.
-var Tracer = otel.Tracer("github.com/team-memory/team-memory")
+// Tracer is the instrumentation scope for Codeboard spans.
+var Tracer = otel.Tracer("vouchersecurity.com/codeboard")
 
 // SetupTracing installs a global tracer provider that exports over OTLP/HTTP
 // when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is

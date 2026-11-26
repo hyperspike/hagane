@@ -1,4 +1,4 @@
-# Team Memory test drive
+# Codeboard test drive
 
 This walkthrough follows one payment retry convention from an agent's MCP proposal to maintainer approval. Screenshots were captured from the running application in Chromium on 2026-10-26, using synthetic identities and data in a temporary PostgreSQL database.
 
@@ -8,7 +8,7 @@ This run uses full-text search with no embedding provider. SSO, semantic retriev
 
 ## 1. Find setup instructions and sign in
 
-Open the service homepage at `/` or `/welcome`. It links to agent setup and the human portal. The unconfigured public hostname in this test server appears as `YOUR_MEMORY_HOST`; a deployment uses `TEAM_MEMORY_PUBLIC_URL` to supply its address.
+Open the service homepage at `/` or `/welcome`. It links to agent setup and the human portal. The unconfigured public hostname in this test server appears as `YOUR_MEMORY_HOST`; a deployment uses `CODEBOARD_PUBLIC_URL` to supply its address.
 
 ![Public welcome page with agent connection instructions and links to the portal](assets/screenshots/welcome.png)
 

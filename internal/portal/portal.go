@@ -1,4 +1,4 @@
-// Package portal is the Team Memory web portal: server-rendered HTML for
+// Package portal is the Codeboard web portal: server-rendered HTML for
 // browsing, searching and reviewing memories across the scope tree. It is an
 // adapter over internal/memory and internal/search, like the MCP adapter:
 // every request runs in the signed-in principal's transaction (so row-level
@@ -23,12 +23,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/auth/oauth"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/ratelimit"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth/oauth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/ratelimit"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
 //go:embed templates/*.html static/* public/*.html
@@ -300,9 +300,9 @@ func (p *Portal) securityHeaders(w http.ResponseWriter) {
 
 func (p *Portal) cookieName() string {
 	if p.secure {
-		return "__Secure-tm_portal"
+		return "__Secure-cb_portal"
 	}
-	return "tm_portal"
+	return "cb_portal"
 }
 
 func (p *Portal) cookiePath() string {

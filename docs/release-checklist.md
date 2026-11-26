@@ -2,7 +2,7 @@
 
 Evidence as of 2026-10-23. "Done" means a command or document in the repo shows it, or the author reported it (marked). Re-run the commands before publishing.
 
-Team Memory is released as a **personal proof of concept**: no support, no production or sensitive-data use claimed. That framing removes the external security review and the real-project pilot from the release gates.
+Codeboard is released as a **personal proof of concept**: no support, no production or sensitive-data use claimed. That framing removes the external security review and the real-project pilot from the release gates.
 
 ## Core service
 - [x] Build, vet and tests pass against real PostgreSQL: `make test` (race detector) passed on 2026-10-22.

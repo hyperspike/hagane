@@ -18,7 +18,7 @@ CREATE TABLE embedding_models (
 -- A model's dimensions are part of its identity; a model with different
 -- dimensions is a different model with its own name and index.
 -- +goose StatementBegin
-CREATE FUNCTION tm_embedding_models_before_update() RETURNS trigger
+CREATE FUNCTION cb_embedding_models_before_update() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.name <> OLD.name OR NEW.dimensions <> OLD.dimensions THEN
@@ -31,9 +31,9 @@ $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER embedding_models_before_update BEFORE UPDATE ON embedding_models
-    FOR EACH ROW EXECUTE FUNCTION tm_embedding_models_before_update();
+    FOR EACH ROW EXECUTE FUNCTION cb_embedding_models_before_update();
 
--- Default model. Its index is created below; `team-memory embeddings add-model`
+-- Default model. Its index is created below; `codeboard embeddings add-model`
 -- registers further models and builds their indexes.
 INSERT INTO embedding_models (name, dimensions) VALUES ('nomic-embed-text', 768);
 

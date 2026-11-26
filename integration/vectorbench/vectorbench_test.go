@@ -1,11 +1,11 @@
 // Package vectorbench measures filtered vector search over a synthetic
 // dataset loaded through the real schema. It backs
 // docs/decisions/vector-index-strategy.md and runs only when
-// TEAM_MEMORY_VECTOR_BENCH is set, e.g.
+// CODEBOARD_VECTOR_BENCH is set, e.g.
 //
-//	TEAM_MEMORY_VECTOR_BENCH=20000,100000 make bench-vector
+//	CODEBOARD_VECTOR_BENCH=20000,100000 make bench-vector
 //
-// Results are printed and written to TEAM_MEMORY_BENCH_OUT (default
+// Results are printed and written to CODEBOARD_BENCH_OUT (default
 // vectorbench-results.json in the package directory).
 package vectorbench
 
@@ -27,8 +27,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
 
-	"github.com/team-memory/team-memory/internal/embeddings"
-	"github.com/team-memory/team-memory/internal/testdb"
+	"vouchersecurity.com/codeboard/internal/embeddings"
+	"vouchersecurity.com/codeboard/internal/testdb"
 )
 
 const (
@@ -82,7 +82,7 @@ type measurement struct {
 	P95ms     float64 `json:"p95_ms"`
 	Plan      string  `json:"plan"`
 	// RLS is true when queries ran as the app role under row-level security
-	// (TEAM_MEMORY_BENCH_RLS=1), as serve runs them since stage 04.
+	// (CODEBOARD_BENCH_RLS=1), as serve runs them since stage 04.
 	RLS bool `json:"rls,omitempty"`
 }
 
@@ -91,9 +91,9 @@ type measurement struct {
 var benchPrincipal string
 
 func TestVectorIndexStrategies(t *testing.T) {
-	spec := os.Getenv("TEAM_MEMORY_VECTOR_BENCH")
+	spec := os.Getenv("CODEBOARD_VECTOR_BENCH")
 	if spec == "" {
-		t.Skip("set TEAM_MEMORY_VECTOR_BENCH=<sizes> to run the vector index benchmark")
+		t.Skip("set CODEBOARD_VECTOR_BENCH=<sizes> to run the vector index benchmark")
 	}
 	var all []measurement
 	for _, s := range strings.Split(spec, ",") {
@@ -103,7 +103,7 @@ func TestVectorIndexStrategies(t *testing.T) {
 		}
 		all = append(all, runSize(t, n)...)
 	}
-	out := os.Getenv("TEAM_MEMORY_BENCH_OUT")
+	out := os.Getenv("CODEBOARD_BENCH_OUT")
 	if out == "" {
 		out = "vectorbench-results.json"
 	}
@@ -152,7 +152,7 @@ func runSize(t *testing.T, n int) []measurement {
 	// RLS mode: a principal with a cascading reader grant on every
 	// organization sees every row, so recall compares like with like, and
 	// queries pay the policy predicates on the app role.
-	qpool, rls := pool, os.Getenv("TEAM_MEMORY_BENCH_RLS") == "1"
+	qpool, rls := pool, os.Getenv("CODEBOARD_BENCH_RLS") == "1"
 	benchPrincipal = ""
 	if rls {
 		var p uuid.UUID

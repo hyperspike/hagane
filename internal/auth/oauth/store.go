@@ -255,7 +255,7 @@ func (s *store) TokenRequestByRefreshToken(ctx context.Context, token string) (o
 	return r, nil
 }
 
-// TerminateSession backs op's end_session endpoint, which Team Memory does
+// TerminateSession backs op's end_session endpoint, which Codeboard does
 // not advertise. It is refused: op accepts an expired id_token_hint there,
 // and clients end their sign-in by revoking the refresh token instead.
 func (s *store) TerminateSession(context.Context, string, string) error {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 // Ranking parameters. The formulas are documented in

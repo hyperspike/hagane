@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
 )
 
 func titleFor(path string) string { return "decision for " + path }
@@ -301,7 +301,7 @@ func TestPortalSessions(t *testing.T) {
 	ctx := context.Background()
 	cookieOf := func(b *pbrowser) string {
 		for _, c := range b.c.Jar.Cookies(mustURL(url + pbase + "/")) {
-			if strings.Contains(c.Name, "tm_portal") && c.Name != "tm_portal_csrf" {
+			if strings.Contains(c.Name, "cb_portal") && c.Name != "cb_portal_csrf" {
 				return c.Value
 			}
 		}
@@ -317,14 +317,14 @@ func TestPortalSessions(t *testing.T) {
 	t.Run("a planted session id is not adopted (fixation)", func(t *testing.T) {
 		b := newPBrowser(t, url)
 		planted := "attacker-chosen-session-id-0123456789"
-		b.c.Jar.SetCookies(mustURL(url+pbase+"/"), []*http.Cookie{{Name: "tm_portal", Value: planted, Path: pbase}})
+		b.c.Jar.SetCookies(mustURL(url+pbase+"/"), []*http.Cookie{{Name: "cb_portal", Value: planted, Path: pbase}})
 		b.login(w.token(w.owner))
 		got := cookieOf(b)
 		if got == "" || got == planted {
 			t.Fatalf("session id after login = %q", got)
 		}
 		attacker := newPBrowser(t, url)
-		attacker.c.Jar.SetCookies(mustURL(url+pbase+"/"), []*http.Cookie{{Name: "tm_portal", Value: planted, Path: pbase}})
+		attacker.c.Jar.SetCookies(mustURL(url+pbase+"/"), []*http.Cookie{{Name: "cb_portal", Value: planted, Path: pbase}})
 		if r := attacker.get(pbase + "/s/acme"); r.Status != http.StatusSeeOther {
 			t.Errorf("planted id works after login: %d", r.Status)
 		}
@@ -336,7 +336,7 @@ func TestPortalSessions(t *testing.T) {
 			t.Fatalf("logout: %d", r.Status)
 		}
 		replay := newPBrowser(t, url)
-		replay.c.Jar.SetCookies(mustURL(url+pbase+"/"), []*http.Cookie{{Name: "tm_portal", Value: old, Path: pbase}})
+		replay.c.Jar.SetCookies(mustURL(url+pbase+"/"), []*http.Cookie{{Name: "cb_portal", Value: old, Path: pbase}})
 		if r := replay.get(pbase + "/s/acme"); r.Status != http.StatusSeeOther {
 			t.Errorf("a copied cookie still works after logout: %d", r.Status)
 		}
@@ -398,7 +398,7 @@ func TestPortalSessions(t *testing.T) {
 		resp := r.post(pbase+"/login/token", url2("token", w.token(w.owner)))
 		var sawSession bool
 		for _, c := range resp.Header.Values("Set-Cookie") {
-			if strings.HasPrefix(c, "tm_portal=") {
+			if strings.HasPrefix(c, "cb_portal=") {
 				sawSession = true
 				if !strings.Contains(c, "HttpOnly") || !strings.Contains(c, "SameSite=Lax") || !strings.Contains(c, "Path=/portal") {
 					t.Errorf("session cookie flags: %s", c)

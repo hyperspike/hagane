@@ -9,19 +9,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
 )
 
 // TestPortalBrowserEndToEnd drives the portal in real Chromium with
 // Playwright (e2e/). It signs in, navigates down the tree, sees inherited
 // memories, searches, opens history, approves a proposal, checks that the
 // browser enforces the CSP, and then verifies the approval through MCP and
-// the audit log. Set TEAM_MEMORY_E2E=1 (make test-e2e); it needs
+// the audit log. Set CODEBOARD_E2E=1 (make test-e2e); it needs
 // `npm ci && npx playwright install chromium` in e2e/ first.
 func TestPortalBrowserEndToEnd(t *testing.T) {
-	if os.Getenv("TEAM_MEMORY_E2E") == "" {
-		t.Skip("set TEAM_MEMORY_E2E=1 to run the Playwright browser tests (make test-e2e)")
+	if os.Getenv("CODEBOARD_E2E") == "" {
+		t.Skip("set CODEBOARD_E2E=1 to run the Playwright browser tests (make test-e2e)")
 	}
 	dir, err := filepath.Abs("../../e2e")
 	if err != nil {

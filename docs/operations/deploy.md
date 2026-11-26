@@ -1,6 +1,6 @@
 # Deploy
 
-Team Memory ships as one container image and one Helm chart (`deploy/helm/team-memory`, chart README there). Authentication setup, including the order in which Secrets are created, is in [authentication.md](authentication.md); this page covers the rest.
+Codeboard ships as one container image and one Helm chart (`deploy/helm/codeboard`, chart README there). Authentication setup, including the order in which Secrets are created, is in [authentication.md](authentication.md); this page covers the rest.
 
 ## Topology
 
@@ -21,7 +21,7 @@ The public welcome page is served at `/` and `/welcome`, with assets under `/wel
                     └── pgBackRest: WAL archive + base backups → off-host repository
 ```
 
-Every component also serves `/metrics`, `/healthz` and `/readyz` on port 9090 (never routed by the ingress). A pre-install/pre-upgrade Job runs `team-memory migrate` as the operator role.
+Every component also serves `/metrics`, `/healthz` and `/readyz` on port 9090 (never routed by the ingress). A pre-install/pre-upgrade Job runs `codeboard migrate` as the operator role.
 
 ## Sizing
 
@@ -46,28 +46,31 @@ The chart never deploys PostgreSQL. Choose:
 | --- | --- | --- |
 | Effort | Least: the provider or host handles storage, upgrades, backups | You operate the operator, its CRDs and upgrades |
 | pgvector | Must be available (most managed PostgreSQL 17 offerings include it) | Use an image with pgvector (CloudNativePG publishes `postgresql` images with extensions, or build one) |
+| pgGraph | Rarely offered by managed services; usually means self-hosting PostgreSQL | Build `deploy/postgres/Dockerfile` (or an equivalent image on your operator's base) |
 | Backups | pgBackRest on the host ([backup-restore.md](backup-restore.md)) or the provider's PITR | Built in (Barman Cloud to object storage, WAL archiving, PITR) |
 | Failure domain | Separate from the cluster: a cluster rebuild does not touch data | Same cluster: storage-class and node failures matter; back up off-cluster |
 | MicroK8s single node | Recommended (a small VM or the host itself) | Workable, but a node loss takes the database with it until restore |
 | NetworkPolicy | `networkPolicy.database.to: [{ipBlock: {cidr: <db-ip>/32}}]` | a `namespaceSelector`/`podSelector` for the cluster's pods |
 
-Whichever you choose, the database needs: PostgreSQL 17, pgvector 0.8, an owner role with `CREATEROLE` (or a DBA who pre-creates the group roles listed in `docs/decisions/rls.md`), TLS on the connection (`sslmode=require` or stronger), and `max_connections` of at least `(api replicas × pool_max_conns) + worker + mirror + operator + 10`. pgx defaults to `max(4, CPUs)` connections per pool; set `pool_max_conns` in the URL to control it.
+Whichever you choose, the database needs: PostgreSQL 17, pgvector 0.8, [pgGraph](https://github.com/evokoa/pggraph) 1.2 (`graph` extension; `deploy/postgres/Dockerfile` builds PostgreSQL 17 with both and preloads it through `shared_preload_libraries=graph`), an owner role with `CREATEROLE` (or a DBA who pre-creates the group roles listed in `docs/decisions/rls.md`), TLS on the connection (`sslmode=require` or stronger), and `max_connections` of at least `(api replicas × pool_max_conns) + worker + mirror + operator + 10`. pgx defaults to `max(4, CPUs)` connections per pool; set `pool_max_conns` in the URL to control it.
+
+pgGraph is an untrusted extension, so creating it needs a superuser. If the migration role is not a superuser, have a superuser run `CREATE EXTENSION graph;` in the Codeboard database before the first migration; migration `00009` then finds it already installed. pgGraph loads a graph copy per backend (up to `graph.memory_limit_mb`, default 2048 MB), so size database memory for the number of connections that run graph queries.
 
 ## Image
 
-- One image, `ghcr.io/team-memory/team-memory:<version>`, built from `Dockerfile`: multi-stage, static binary, distroless `static-debian12:nonroot` (UID 65532), no shell, no package manager, no git. About 43 MB.
+- One image, `ghcr.io/vouchersecurity/codeboard:<version>`, built from `Dockerfile`: multi-stage, static binary, distroless `static-debian12:nonroot` (UID 65532), no shell, no package manager, no git. About 43 MB.
 - Base images are **pinned by digest** in the Dockerfile. To update: `docker buildx imagetools inspect <image>:<tag> --format '{{json .Manifest.Digest}}'`, replace the digest and the tag comment, rebuild, run the test suite.
 - Deploy by digest in production: `--set image.digest=sha256:...`.
-- `HEALTHCHECK` uses `team-memory healthcheck` (probes the operations listener).
+- `HEALTHCHECK` uses `codeboard healthcheck` (probes the operations listener).
 
 ## Install
 
 1. Prerequisites and Secrets: [authentication.md](authentication.md) sections 1–3.
-2. Values: start from `deploy/helm/team-memory/values.yaml`; the minimum is `publicURL`, `database.existingSecret`, `ingress.host` and `networkPolicy.database.to`. Set `trustedProxies` to the ingress controller's pod network.
+2. Values: start from `deploy/helm/codeboard/values.yaml`; the minimum is `publicURL`, `database.existingSecret`, `ingress.host` and `networkPolicy.database.to`. Set `trustedProxies` to the ingress controller's pod network.
 3. Optional components: `embeddings.ollamaURL` (hybrid search and the worker), `mirror.*` ([mirror.md](mirror.md)), `tracing.otlpEndpoint`, `metrics.serviceMonitor`/`prometheusRule` (Prometheus Operator).
-4. `helm upgrade --install team-memory deploy/helm/team-memory -n team-memory -f values.yaml`
-5. `helm test team-memory -n team-memory` (checks API readiness through its Service).
-6. `team-memory init` once (authentication.md section 7).
+4. `helm upgrade --install codeboard deploy/helm/codeboard -n codeboard -f values.yaml`
+5. `helm test codeboard -n codeboard` (checks API readiness through its Service).
+6. `codeboard init` once (authentication.md section 7).
 7. Backups: [backup-restore.md](backup-restore.md). Do not put real data in before WAL archiving works.
 
 ### MicroK8s notes
@@ -81,7 +84,7 @@ Whichever you choose, the database needs: PostgreSQL 17, pgvector 0.8, an owner 
 
 - Policies are default-deny per component; each dependency is allowed explicitly (`networkPolicy.*`). Hosted IdPs are allowed on 443 to non-private addresses; tighten if your IdP has fixed addresses.
 - Some policy engines (k3s' kube-router was observed doing this) admit a **new** pod's traffic to a podSelector-protected peer one to three seconds after the pod starts. Long-lived components are unaffected; one-shot probes should retry (the chart's `helm test` uses `healthcheck --wait 60s`).
-- Backups run next to PostgreSQL, so no Team Memory pod needs backup egress.
+- Backups run next to PostgreSQL, so no Codeboard pod needs backup egress.
 
 ## Verified on
 

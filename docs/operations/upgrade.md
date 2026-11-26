@@ -19,24 +19,24 @@
 For each upgrade:
 
 1. Read the release notes for migrations and new settings.
-2. Check the backup is current: `pgbackrest --stanza=tm info` (last full or diff backup under 24 h old; WAL archiving not failing).
+2. Check the backup is current: `pgbackrest --stanza=codeboard info` (last full or diff backup under 24 h old; WAL archiving not failing).
 3. `helm diff upgrade` (plugin) or `helm template` and compare.
-4. `helm upgrade team-memory deploy/helm/team-memory -n team-memory -f values.yaml --set image.digest=sha256:... --wait`
-5. Watch: `kubectl rollout status`, `TeamMemoryNotReady`, error rate, `helm test`.
+4. `helm upgrade codeboard deploy/helm/codeboard -n codeboard -f values.yaml --set image.digest=sha256:... --wait`
+5. Watch: `kubectl rollout status`, `CodeboardNotReady`, error rate, `helm test`.
 6. After the rollout: `mirror verify` if the mirror is on.
 
 ## Rollback
 
 ```sh
-helm history team-memory -n team-memory
-helm rollback team-memory <previous revision> -n team-memory --wait
+helm history codeboard -n codeboard
+helm rollback codeboard <previous revision> -n codeboard --wait
 ```
 
 This restores the previous image and values; the schema stays at the newer version, which the previous release supports by the policy above.
 
 ### A migration fails during upgrade
 
-Nothing to roll back: the transaction rolled back, the hook Job failed, the Deployments were not changed, and Helm marks the revision `failed`. Read the Job's log (`kubectl -n team-memory logs job/team-memory-migrate`; the Job is kept on failure), fix the migration in a new release, and upgrade again. Do not edit `goose_db_version` by hand.
+Nothing to roll back: the transaction rolled back, the hook Job failed, the Deployments were not changed, and Helm marks the revision `failed`. Read the Job's log (`kubectl -n codeboard logs job/codeboard-migrate`; the Job is kept on failure), fix the migration in a new release, and upgrade again. Do not edit `goose_db_version` by hand.
 
 ### A migration succeeded but is wrong
 

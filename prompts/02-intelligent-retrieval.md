@@ -4,7 +4,7 @@
 Add durable embedding generation and hybrid (full-text + vector) search with Reciprocal Rank Fusion, bounded trust boosts, and provenance in every result — while keeping search functional when embeddings are pending or the model server is offline.
 
 ## Context
-Team Memory is an open-source Go service giving AI agents a shared, versioned, permission-aware knowledge base on PostgreSQL 17+ with pgvector, exposed over MCP (see `proposal.md`). Stage 01 built migrations, memory lifecycle services with revisions, the MCP server, and full-text search. Embeddings are pluggable; local Ollama with a dedicated embedding model (`nomic-embed-text`, 768 dimensions, as the initial candidate) comes first. Embeddings are stored per `(memory_id, revision, model)` in a separate table so models can change without rewriting knowledge records.
+Codeboard is an open-source Go service giving AI agents a shared, versioned, permission-aware knowledge base on PostgreSQL 17+ with pgvector, exposed over MCP (see `proposal.md`). Stage 01 built migrations, memory lifecycle services with revisions, the MCP server, and full-text search. Embeddings are pluggable; local Ollama with a dedicated embedding model (`nomic-embed-text`, 768 dimensions, as the initial candidate) comes first. Embeddings are stored per `(memory_id, revision, model)` in a separate table so models can change without rewriting knowledge records.
 
 ## Inputs
 - `prompts/00-start-here.md` (attach; follow its global rules and completion gates).

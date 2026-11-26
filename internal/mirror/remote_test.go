@@ -17,9 +17,9 @@ import (
 // git server; a file:// remote cannot.
 func remoteEnv(t *testing.T) map[string]string {
 	t.Helper()
-	path := os.Getenv("TEAM_MEMORY_MIRROR_TEST_ENV")
+	path := os.Getenv("CODEBOARD_MIRROR_TEST_ENV")
 	if path == "" {
-		t.Skip("TEAM_MEMORY_MIRROR_TEST_ENV not set; run deploy/dev-git/setup.sh and point it at deploy/dev-git/.local/env")
+		t.Skip("CODEBOARD_MIRROR_TEST_ENV not set; run deploy/dev-git/setup.sh and point it at deploy/dev-git/.local/env")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -30,7 +30,7 @@ func remoteEnv(t *testing.T) map[string]string {
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		if k, v, ok := strings.Cut(sc.Text(), "="); ok {
-			env[strings.TrimPrefix(k, "TEAM_MEMORY_MIRROR_TEST_")] = v
+			env[strings.TrimPrefix(k, "CODEBOARD_MIRROR_TEST_")] = v
 		}
 	}
 	return env

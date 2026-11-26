@@ -4,9 +4,9 @@ Status: accepted (stage 04, 2026-10-21). The mirror itself is built in stage 06;
 
 ## Audience
 
-- **Operator-only in v1.** Only trusted deployment operators and the export worker get repository access. Users browse history through Team Memory, which applies permissions. Scope membership never grants git access. No synchronization between scope memberships and git-provider ACLs is built in v1.
+- **Operator-only in v1.** Only trusted deployment operators and the export worker get repository access. Users browse history through Codeboard, which applies permissions. Scope membership never grants git access. No synchronization between scope memberships and git-provider ACLs is built in v1.
 - Operators are trusted with all exported scope content. A git copy offers no application-level revocation: removing someone from a scope does not remove what they already cloned, which is why users get no clone access.
-- The export worker uses its own database role, a variant of `team_memory_worker` with SELECT on `memory_events`, `memory_revisions` and `scopes` (added in stage 06), plus a deploy credential per repository with push access only. Rotate both like any secret. Document repository administration in the stage 06 runbook.
+- The export worker uses its own database role, a variant of `codeboard_worker` with SELECT on `memory_events`, `memory_revisions` and `scopes` (added in stage 06), plus a deploy credential per repository with push access only. Rotate both like any secret. Document repository administration in the stage 06 runbook.
 
 ## Repository mapping
 

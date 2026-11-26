@@ -121,7 +121,7 @@ FROM idp_group_mappings g JOIN scopes s ON s.id = g.scope_id
 ORDER BY g.issuer, g.group_name, s.path;
 
 -- name: SyncIdPGrants :exec
-SELECT tm_sync_idp_grants(@principal_id::uuid, @issuer::text, @groups::text[]);
+SELECT cb_sync_idp_grants(@principal_id::uuid, @issuer::text, @groups::text[]);
 
 -- name: CountOrganizations :one
 SELECT count(*)::integer FROM org_settings;

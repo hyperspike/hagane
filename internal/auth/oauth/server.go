@@ -16,8 +16,8 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/ratelimit"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/ratelimit"
 )
 
 // Endpoint paths. The authorization server lives under /oauth/ on the same
@@ -324,7 +324,7 @@ func (s *Server) protectedResource(w http.ResponseWriter, _ *http.Request) {
 		"authorization_servers":    []string{s.cfg.Issuer},
 		"scopes_supported":         []string{ScopeMemory},
 		"bearer_methods_supported": []string{"header"},
-		"resource_name":            "Team Memory",
+		"resource_name":            "Codeboard",
 	})
 }
 

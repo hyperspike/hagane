@@ -7,7 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 // Resource views. A scope path may contain slashes, so each view has its own
@@ -80,7 +80,7 @@ func resourceHandler(svc *memory.Service, view string, kinds []string) mcp.Resou
 			return nil, err
 		}
 		out := &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: "application/json", Text: string(b),
-			Meta: mcp.Meta{"team-memory/untrusted-content": true}}}}
+			Meta: mcp.Meta{"codeboard/untrusted-content": true}}}}
 		return out, nil
 	}
 }

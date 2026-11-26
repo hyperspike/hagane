@@ -4,10 +4,10 @@ Date: 2026-10-22. Based on the stage 05 commit `dca9066`. **Not pushed.** CI has
 
 ## Summary
 
-Team Memory is now deployable and operable:
+Codeboard is now deployable and operable:
 
 - **Image**: one distroless, non-root, 43 MB image for every component, base images pinned by digest.
-- **Helm chart**: `deploy/helm/team-memory`. API, embedding worker, git mirror worker, migration hook, verify CronJob, per-component default-deny NetworkPolicies, PDB, ingress, ServiceMonitor and PrometheusRule.
+- **Helm chart**: `deploy/helm/codeboard`. API, embedding worker, git mirror worker, migration hook, verify CronJob, per-component default-deny NetworkPolicies, PDB, ingress, ServiceMonitor and PrometheusRule.
 - **Git mirror** (`internal/mirror`, go-git only): one commit per exportable event, idempotent and serialized per repository, `mirror verify`, and a disaster-recovery rebuild.
 - **Observability**: Prometheus metrics, OpenTelemetry traces, and request ids that equal the trace id in logs and audit; 17 example alerts.
 - **Backups**: pgBackRest with WAL archiving and a measured restore drill.
@@ -25,7 +25,7 @@ Everything was exercised on a **disposable k3d cluster** created for this stage 
 | go-git is the only git implementation; checked by a test; decision record with version, license, limits | `TestNoProcessExecution` (no `os/exec`/`execabs` import anywhere in the service), `TestFileTransportIsInProcess`, CI step; `docs/decisions/git-library.md` (v5.19.3, license table, 8 limits) | Pass |
 | Create, update, approve, supersede each produce one correct commit; forced push failure retries without duplicates; verify clean, detects drift | `TestMirrorLifecycleCommits`, `TestMirrorPromotionAndOverrides`, `TestMirrorRetriesWithoutDuplicates` (failure before push, and a push whose acknowledgement is lost), `TestMirrorVerifyDetectsDrift`, `TestMirrorSecretGateHoldsLaterEvents`; on k3d, create/approve exported over SSH to Gitea and the verify Job reported 0 drift | Pass |
 | Authenticated SSH and HTTPS against disposable git servers, non-fast-forward | `TestMirrorHTTPSTokenRemote`, `TestMirrorSSHDeployKeyRemote` against Gitea 1.25.3 (`make dev-git-up test-mirror-remote`) | Pass |
-| Restore drill succeeded with measured duration and recovery point | `deploy/backup/drill.sh`, [restore-drill-report.md](../operations/restore-drill-report.md) | Pass: checksums of all 20 Team Memory tables identical (including data only in WAL), 73 btree indexes pass amcheck, recovery point 24 s, recovery time 12 s to writable (24 s verified), 120 MB |
+| Restore drill succeeded with measured duration and recovery point | `deploy/backup/drill.sh`, [restore-drill-report.md](../operations/restore-drill-report.md) | Pass: checksums of all 20 Codeboard tables identical (including data only in WAL), 73 btree indexes pass amcheck, recovery point 24 s, recovery time 12 s to writable (24 s verified), 120 MB |
 | Metrics and traces visible for a sample workload; alerts validated | `TestTelemetrySampleWorkload`; k3d: Prometheus scraped all 4 pods and loaded 17 rules (health ok); Jaeger has traces from all 3 services; `make check-alerts` (promtool check + 6 unit tests) | Pass |
 | Load-test report with percentiles versus targets, environment, misses | [load-test-report.md](../operations/load-test-report.md) | Pass (report). Targets: search met; writes met at concurrency 1/8 and in the reported 32 run, **not reliably at 32** (550 ms in an earlier run) |
 | Rollback exercised and documented | `deploy/dev-k3d/rollback-drill.sh`: 0.5.0 → 0.6.0 → `helm rollback` → 0.6.0 → failing migration; [upgrade.md](../operations/upgrade.md) | Pass |
@@ -36,10 +36,10 @@ Everything was exercised on a **disposable k3d cluster** created for this stage 
 
 ### Code
 
-- `migrations/00007_mirror.sql`: `team_memory_mirror` role and its column grants and policies; a trigger that enqueues mirror state and jobs for exportable events once `mirror enable` is set; `held`/`purged` states. The embedding worker is narrowed to `embed` jobs.
+- `migrations/00007_mirror.sql`: `codeboard_mirror` role and its column grants and policies; a trigger that enqueues mirror state and jobs for exportable events once `mirror enable` is set; `held`/`purged` states. The embedding worker is narrowed to `embed` jobs.
 - `internal/mirror`: document format (JSON-valued YAML frontmatter, exact round trip), go-git implementation (bare clone, direct object writes, minimal-pack push, in-process `file://`), exporter, verify, rebuild. Tests: unit, Gitea, integration.
 - `internal/telemetry`: metrics, tracing, pgx tracer, HTTP middleware. Wired into `serve`, `worker`, `mirror worker`. The operations listener on `:9090` serves `/metrics`, `/healthz` and `/readyz`.
-- `internal/server`: trusted proxies (`TEAM_MEMORY_TRUSTED_PROXIES`, rightmost untrusted `X-Forwarded-For`), draining readiness, request id = trace id, `X-Trace-Id`.
+- `internal/server`: trusted proxies (`CODEBOARD_TRUSTED_PROXIES`, rightmost untrusted `X-Forwarded-For`), draining readiness, request id = trace id, `X-Trace-Id`.
 - `internal/jobs`: last-poll time (worker liveness), batch spans.
 - CLI:
   - `mirror enable|disable|status|worker|verify|requeue|mark-purged|rebuild`
@@ -47,14 +47,14 @@ Everything was exercised on a **disposable k3d cluster** created for this stage 
   - `healthcheck [--url] [--wait]`
   - `version`
   - `db create-login --role mirror`, which now migrates first
-  - graceful shutdown: `TEAM_MEMORY_SHUTDOWN_DELAY` (3 s by default, 5 s in the chart) and `TEAM_MEMORY_SHUTDOWN_TIMEOUT` (20 s)
-  - `TEAM_MEMORY_PORTAL_RATE_LIMIT`/`_BURST`
+  - graceful shutdown: `CODEBOARD_SHUTDOWN_DELAY` (3 s by default, 5 s in the chart) and `CODEBOARD_SHUTDOWN_TIMEOUT` (20 s)
+  - `CODEBOARD_PORTAL_RATE_LIMIT`/`_BURST`
 - `loadtest/`: `seed`, `embed-synthetic`, `run`.
 
 ### Deployment and operations
 
 - `Dockerfile`, `.dockerignore`, `.gitleaks.toml`.
-- `deploy/helm/team-memory/`: chart, README, `ci/` values, `files/prometheus-rules.yaml`, `scripts/tm-admin.sh`.
+- `deploy/helm/codeboard/`: chart, README, `ci/` values, `files/prometheus-rules.yaml`, `scripts/cb-admin.sh`.
 - `deploy/observability/alerts-test.yaml`, `deploy/backup/` (pgBackRest image, config, drill), `deploy/operations/purge-memory.sql`.
 - `deploy/dev-git/` (disposable Gitea), `deploy/dev-k3d/` (disposable cluster, fixtures, observability, rollback drill).
 - Docs: `docs/decisions/git-library.md`, `docs/operations/{authentication,deploy,upgrade,backup-restore,restore-drill-report,rotate-secrets,dead-letters,incident,secret-purge,mirror,observability,load-test-report}.md`, README.
@@ -62,23 +62,23 @@ Everything was exercised on a **disposable k3d cluster** created for this stage 
 
 ## Deployed topology (disposable cluster)
 
-k3d `tm-dev` (k3s v1.36.4, 1 server + 1 agent, Traefik on `https://*.localtest.me` with a throwaway CA, CoreDNS rewriting those names to Traefik in-cluster, kube-router NetworkPolicy):
+k3d `cb-dev` (k3s v1.36.4, 1 server + 1 agent, Traefik on `https://*.localtest.me` with a throwaway CA, CoreDNS rewriting those names to Traefik in-cluster, kube-router NetworkPolicy):
 
-- `team-memory` namespace, team mode:
+- `codeboard` namespace, team mode:
   - 2 API replicas, worker, mirror worker, verify CronJob;
   - SSO via Keycloak 26 (namespace `keycloak`);
   - embeddings from Ollama 0.13 (CPU, a container on the k3d network);
   - mirror over SSH to Gitea 1.25 (`deploy/dev-git`);
   - traces to Jaeger and metrics to Prometheus (namespace `monitoring`).
-- `tm-db`: PostgreSQL 17 + pgvector 0.8.1. `tm-rollback` and `tm-load`: drill and load releases with their own databases.
+- `cb-db`: PostgreSQL 17 + pgvector 0.8.1. `cb-rollback` and `cb-load`: drill and load releases with their own databases.
 
-Teardown: `make k3d-down`, `docker compose -f deploy/dev-git/compose.yaml down -v`, `docker rm -f tm-dev-ollama`.
+Teardown: `make k3d-down`, `docker compose -f deploy/dev-git/compose.yaml down -v`, `docker rm -f cb-dev-ollama`.
 
 ## Authentication guide, followed literally
 
 Solo:
 
-1. Database Secret, then `db create-login` ×3 via `tm-admin.sh`, then patch the URLs.
+1. Database Secret, then `db create-login` ×3 via `cb-admin.sh`, then patch the URLs.
 2. Values, `helm upgrade --install`, rollout ready, `/readyz` `ok`.
 3. `init` printed the owner token.
 4. Through the ingress:
@@ -95,11 +95,11 @@ SSO, same release:
 4. `eve@evil.test` was refused by the domain rule (403).
 5. With `tokenSignIn: auto`, token sign-in returned 401.
 
-Removing `team-memory-idp-keycloak`: about 70 s later (kubelet sync) `/readyz` returned exactly `not ready: sso: provider "keycloak" client secret: open /etc/team-memory/idp/keycloak/client-secret: no such file or directory`. Both pods went 0/1, and MCP returned 503. Recreating the Secret made both pods ready again within about a minute, with 0 restarts.
+Removing `codeboard-idp-keycloak`: about 70 s later (kubelet sync) `/readyz` returned exactly `not ready: sso: provider "keycloak" client secret: open /etc/codeboard/idp/keycloak/client-secret: no such file or directory`. Both pods went 0/1, and MCP returned 503. Recreating the Secret made both pods ready again within about a minute, with 0 restarts.
 
 During this, three defects were found and fixed:
 
-- `tm-admin.sh` lost the output of fast commands (once-only passwords) because `kubectl run --attach` attaches too late; it now reads the pod log.
+- `cb-admin.sh` lost the output of fast commands (once-only passwords) because `kubectl run --attach` attaches too late; it now reads the pod log.
 - The IdP Secret volumes are now `optional`, so a missing Secret yields a not-ready pod with a reason instead of `ContainerCreating`.
 - The API's tracing service name was aligned with the chart.
 
@@ -135,7 +135,7 @@ During this, three defects were found and fixed:
 
 ## Tests
 
-- `go test -race -count=1 ./...` against PostgreSQL 17 + pgvector (Docker Desktop), with the dev Gitea available: **152 top-level tests passed, 0 failed, 4 skipped**. Skipped (env-gated, as before): `TestRetrievalEval`, `TestVectorIndexStrategies`, `TestPortalBrowserEndToEnd` (Playwright, not re-run), `TestMirrorThroughput` (run separately with `TEAM_MEMORY_MIRROR_BENCH=1000,5000`, numbers above). The Gitea tests (`TestMirrorHTTPSTokenRemote`, `TestMirrorSSHDeployKeyRemote`) skip without `TEAM_MEMORY_MIRROR_TEST_ENV`, so they skip in CI.
+- `go test -race -count=1 ./...` against PostgreSQL 17 + pgvector (Docker Desktop), with the dev Gitea available: **152 top-level tests passed, 0 failed, 4 skipped**. Skipped (env-gated, as before): `TestRetrievalEval`, `TestVectorIndexStrategies`, `TestPortalBrowserEndToEnd` (Playwright, not re-run), `TestMirrorThroughput` (run separately with `CODEBOARD_MIRROR_BENCH=1000,5000`, numbers above). The Gitea tests (`TestMirrorHTTPSTokenRemote`, `TestMirrorSSHDeployKeyRemote`) skip without `CODEBOARD_MIRROR_TEST_ENV`, so they skip in CI.
 - New tests:
   - `internal/mirror`: document, go-git, Gitea remote and no-exec tests;
   - `integration/mirror_test.go`: 6 tests plus the benchmark;
@@ -146,11 +146,11 @@ During this, three defects were found and fixed:
 
 ## What stage 07 needs
 
-- **Hostname and URL placeholders**: `https://memory.example.com` (public URL), `/mcp`, `/portal`, `/oauth/callback/<id>`. For local testing the disposable cluster uses `https://memory.localtest.me` (trust `deploy/dev-k3d/.local/ca.pem`) and Keycloak at `https://keycloak.localtest.me/realms/team-memory-dev` (users and passwords in `deploy/dev-k3d/.local/env`).
+- **Hostname and URL placeholders**: `https://memory.example.com` (public URL), `/mcp`, `/portal`, `/oauth/callback/<id>`. For local testing the disposable cluster uses `https://memory.localtest.me` (trust `deploy/dev-k3d/.local/ca.pem`) and Keycloak at `https://keycloak.localtest.me/realms/codeboard-dev` (users and passwords in `deploy/dev-k3d/.local/env`).
 - **Tokens for testing**:
-  - solo/PAT: `tm-admin.sh <ns> <release> token create --principal <id>` (the k3d owner's id is in `deploy/dev-k3d/.local/init.out`);
+  - solo/PAT: `cb-admin.sh <ns> <release> token create --principal <id>` (the k3d owner's id is in `deploy/dev-k3d/.local/init.out`);
   - OAuth clients sign in through Keycloak as `alice`;
-  - a solo release without SSO (`tm-rollback` or `tm-load`) accepts PATs in the portal.
+  - a solo release without SSO (`cb-rollback` or `cb-load`) accepts PATs in the portal.
 - `deploy/dev-k3d/setup.sh` recreates the cluster; `authentication.md` sections 2–7 install a release in about five minutes.
 - Re-run Claude Code and Codex against the deployed endpoint; nothing in the MCP surface changed in this stage except the `X-Trace-Id` response header.
 - The release checklist should rerun the license table in `git-library.md` and `make secret-scan`.

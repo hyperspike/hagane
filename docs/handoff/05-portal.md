@@ -4,9 +4,9 @@ Date: 2026-10-22. Based on the stage 04 commit `d8cfb59`. **Not committed or pus
 
 ## Summary
 
-A server-rendered web portal ships inside `team-memory serve` (`internal/portal`, embedded templates and CSS, no JavaScript, no Node build). It browses scopes, shows own and inherited memories (never descendants'), searches (same service as MCP), shows provenance, history and diffs, and lets maintainers review: approve, reject, archive, supersede, promote, accept promotion requests, and writers mark overrides. Browser sign-in works with personal access tokens (solo) and the configured upstream OIDC provider. Connect SSO links an identity to the signed-in account. Decision record: `docs/decisions/portal.md`. User guide: `docs/portal.md`.
+A server-rendered web portal ships inside `codeboard serve` (`internal/portal`, embedded templates and CSS, no JavaScript, no Node build). It browses scopes, shows own and inherited memories (never descendants'), searches (same service as MCP), shows provenance, history and diffs, and lets maintainers review: approve, reject, archive, supersede, promote, accept promotion requests, and writers mark overrides. Browser sign-in works with personal access tokens (solo) and the configured upstream OIDC provider. Connect SSO links an identity to the signed-in account. Decision record: `docs/decisions/portal.md`. User guide: `docs/portal.md`.
 
-`go test -race -count=1 ./...` with `TEAM_MEMORY_E2E=1`: 215 passed, 2 skipped (the env-gated `TestRetrievalEval` and `TestVectorIndexStrategies`), 0 failed, against PostgreSQL 17 + pgvector on Docker Desktop. The independent review and its fixes are listed at the end.
+`go test -race -count=1 ./...` with `CODEBOARD_E2E=1`: 215 passed, 2 skipped (the env-gated `TestRetrievalEval` and `TestVectorIndexStrategies`), 0 failed, against PostgreSQL 17 + pgvector on Docker Desktop. The independent review and its fixes are listed at the end.
 
 ## Acceptance criteria
 
@@ -29,26 +29,26 @@ Prompt item 7 test list: hierarchy (done), XSS and CSP and CSRF for every POST (
 - `internal/portal`: `portal.go` (mount, headers, session and CSRF plumbing), `session.go`, `auth.go` (token and SSO sign-in, Connect SSO, account), `browse.go` (navigator, scope page, search, members), `review.go` (memory page, approve, reject, archive, supersede, promote, override, queue, promotion requests), `render.go` (escape-first markdown), `diff.go`, templates, CSS.
 - `internal/memory/browse.go`: `ScopePage` (filters, grouping, override map), `ConflictsFor`, `SecretScan`, `EffectiveRoleOn`, `DisplayNames`. Single read-only transactions, so RLS decides every row and count.
 - `internal/auth/oauth/portal.go`: hooks so the portal shares the facade's providers and callback URL. `internal/auth`: `Identities.List`.
-- `internal/server`: mounts the portal behind the same readiness gate as `/mcp`; `cmd/team-memory`: `TEAM_MEMORY_PORTAL_*` settings.
+- `internal/server`: mounts the portal behind the same readiness gate as `/mcp`; `cmd/codeboard`: `CODEBOARD_PORTAL_*` settings.
 - Tests: `integration/security/portal_*_test.go`, `integration/portal_sso_test.go`, `e2e/` (Playwright), `internal/portal/render_test.go`. `make test-e2e`.
 
 ## Behaviour changes to know
 
 - `Referrer-Policy` is now `same-origin` on the portal **and the stage 03 OAuth consent page**. With `no-referrer`, Chromium sends `Origin: null` on same-origin form posts, and the consent page's `Origin` check would have refused every real browser (found by the Playwright run; stage 03 had only exercised that page with scripted clients).
-- With SSO configured, token sign-in is **closed by default** (`TEAM_MEMORY_PORTAL_TOKEN_SIGNIN=auto`); `owner` opens it for the organization owner until they link an identity. Unknown portal settings now stop startup.
+- With SSO configured, token sign-in is **closed by default** (`CODEBOARD_PORTAL_TOKEN_SIGNIN=auto`); `owner` opens it for the organization owner until they link an identity. Unknown portal settings now stop startup.
 - `/readyz` and `/healthz` are unaffected by portal failures; a portal that fails to build logs an error and is not mounted.
 
 ## Config the Helm chart (stage 06) must expose
 
 | Setting | Kind | Notes |
 | --- | --- | --- |
-| `TEAM_MEMORY_PORTAL` | ConfigMap | `off` disables |
-| `TEAM_MEMORY_PORTAL_BASE_PATH` | ConfigMap | default `/portal`; `/` for a dedicated hostname. Ingress must route this path and `/oauth/callback/*` |
-| `TEAM_MEMORY_PUBLIC_URL` | ConfigMap | must be the exact browser origin (https in production): drives `Secure` cookies and the `Origin` check |
-| `TEAM_MEMORY_PORTAL_IDLE_TIMEOUT`, `_ABSOLUTE_TIMEOUT` | ConfigMap | defaults 30m, 12h |
-| `TEAM_MEMORY_PORTAL_SOURCE_SCHEMES` | ConfigMap | extra link schemes |
-| `TEAM_MEMORY_PORTAL_TOKEN_SIGNIN` | ConfigMap | `auto` (closed with SSO), `owner`, `all`, `off`. A fresh SSO deployment needs `owner` once, to Connect SSO |
-| `TEAM_MEMORY_PORTAL_CSP_EXTRA` | ConfigMap | appended CSP directives |
+| `CODEBOARD_PORTAL` | ConfigMap | `off` disables |
+| `CODEBOARD_PORTAL_BASE_PATH` | ConfigMap | default `/portal`; `/` for a dedicated hostname. Ingress must route this path and `/oauth/callback/*` |
+| `CODEBOARD_PUBLIC_URL` | ConfigMap | must be the exact browser origin (https in production): drives `Secure` cookies and the `Origin` check |
+| `CODEBOARD_PORTAL_IDLE_TIMEOUT`, `_ABSOLUTE_TIMEOUT` | ConfigMap | defaults 30m, 12h |
+| `CODEBOARD_PORTAL_SOURCE_SCHEMES` | ConfigMap | extra link schemes |
+| `CODEBOARD_PORTAL_TOKEN_SIGNIN` | ConfigMap | `auto` (closed with SSO), `owner`, `all`, `off`. A fresh SSO deployment needs `owner` once, to Connect SSO |
+| `CODEBOARD_PORTAL_CSP_EXTRA` | ConfigMap | appended CSP directives |
 | Session secret | none needed | sessions and CSRF tokens are random values in PostgreSQL; no signing secret |
 | Cookie settings | fixed | `HttpOnly`, `SameSite=Lax`, `Secure` when the public URL is https, `__Secure-` prefix |
 | IdP redirect URI | per provider | unchanged: `<issuer>/oauth/callback/<id>` serves both MCP and portal sign-in |
@@ -64,7 +64,7 @@ Portal page latency under load: scope page with 100 memories (one read transacti
 
 - **Keycloak not re-run.** The SSO tests use the in-process fake OIDC provider. The Keycloak and Dex dev stacks were not started, so real provider behaviour for `prompt=login`, `max_age=0` and the `auth_time` claim is untested. If a provider omits `auth_time`, Connect SSO fails with a "did not confirm a fresh sign-in" message by design; the fake provider test covers that path. Run `make dev-idp-up` and a manual Connect SSO before relying on it.
 - **Chromium only** for browser tests; no Firefox or Safari, no screenshots generated. No automated accessibility audit; keyboard and phone-width checks are two Playwright assertions, and dark mode is CSS only, unchecked in a browser.
-- **Playwright is not in CI** (CI never ran; `make test-e2e` needs `npm ci` and a Chromium download). The Go launcher skips without `TEAM_MEMORY_E2E=1`.
+- **Playwright is not in CI** (CI never ran; `make test-e2e` needs `npm ci` and a Chromium download). The Go launcher skips without `CODEBOARD_E2E=1`.
 - **Conflict candidates** rely on the stage 02 worker. The tests insert a candidate row directly; the portal reads whatever the worker detected. There is no live "similar to a memory in another scope" check at promotion time beyond those rows (the prompt's wording for review of a highly similar memory is met through the stored candidates).
 - **Audience impact** shows the destination path, the fact that all scopes below inherit, and the destination's direct member count only for maintainers there. No count of descendant scopes or readers is shown.
 - **Promotion links** appear only where the service returns them (it redacts unreadable targets); there is no separate "redacted" marker text.

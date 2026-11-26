@@ -41,7 +41,7 @@ Promotion moves an approved memory up **exactly one level** with consent on both
 3. **Finalization** (`FinalizePromotion`, portal only): a human maintainer of the destination accepts. In one transaction:
    - Go rechecks destination authority and rescans the snapshot for secrets;
    - it creates the parent memory from the snapshot (revision 1, `promoted_from` = source and revision), with a `promotion_finalized` event and a destination approval (trust `approved`);
-   - `tm_promotion_finalize_source` (a definer function) rechecks the browser review, the human reviewer, destination maintainer, parent relationship, source still active at the submitted revision, the latest outcome of that revision still an approval, and the submitter still a maintainer of the source;
+   - `cb_promotion_finalize_source` (a definer function) rechecks the browser review, the human reviewer, destination maintainer, parent relationship, source still active at the submitted revision, the latest outcome of that revision still an approval, and the submitter still a maintainer of the source;
    - it then supersedes the source with reason `promotion` and marks the request accepted.
 
    Repeating an accepted finalization returns the result.

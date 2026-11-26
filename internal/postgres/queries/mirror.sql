@@ -1,5 +1,5 @@
 -- Git mirror (stage 06). The export worker runs these as a member of
--- team_memory_mirror; verify and the operator commands as the operator.
+-- codeboard_mirror; verify and the operator commands as the operator.
 
 -- name: MirrorUndelivered :many
 -- Events of one repository not yet acknowledged as pushed, in event order.
@@ -80,9 +80,9 @@ UPDATE mirror_settings SET enabled = @enabled, updated_at = now();
 
 -- name: MirrorBackfill :execrows
 -- Enqueues every exportable event that has no mirror state yet, in order.
-SELECT tm_mirror_enqueue(e)
+SELECT cb_mirror_enqueue(e)
 FROM memory_events e
-WHERE tm_mirror_exportable(e.event_type)
+WHERE cb_mirror_exportable(e.event_type)
   AND NOT EXISTS (SELECT 1 FROM mirror_state s WHERE s.event_id = e.id)
 ORDER BY e.seq;
 
@@ -96,7 +96,7 @@ ORDER BY repository, delivery_state;
 -- Every scope that owns at least one memory with an exportable event.
 SELECT DISTINCT e.scope_id, s.path
 FROM memory_events e JOIN scopes s ON s.id = e.scope_id
-WHERE tm_mirror_exportable(e.event_type)
+WHERE cb_mirror_exportable(e.event_type)
 ORDER BY s.path;
 
 -- name: MirrorExpectedEvents :many
@@ -106,7 +106,7 @@ SELECT DISTINCT ON (e.memory_id) e.memory_id, e.id AS event_id, e.seq,
        coalesce(ms.delivery_state, 'not_enqueued')::text AS delivery_state
 FROM memory_events e
 LEFT JOIN mirror_state ms ON ms.event_id = e.id AND ms.repository = @repository::text
-WHERE e.scope_id = @scope_id AND tm_mirror_exportable(e.event_type)
+WHERE e.scope_id = @scope_id AND cb_mirror_exportable(e.event_type)
 ORDER BY e.memory_id, e.seq DESC;
 
 -- name: MirrorLatestPushed :many

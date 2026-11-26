@@ -45,7 +45,7 @@ func init() {
 type GoGitConfig struct {
 	// RemoteTemplate is the remote URL with {repo} standing for the
 	// repository key (the owning scope's id), e.g.
-	// ssh://git@git.example.com/team-memory-mirror/{repo}.git
+	// ssh://git@git.example.com/codeboard-mirror/{repo}.git
 	RemoteTemplate string
 	// Branch defaults to main.
 	Branch string

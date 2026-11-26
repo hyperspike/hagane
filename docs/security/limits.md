@@ -29,7 +29,7 @@ All limits are enforced by the server. Field limits are enforced in Go and again
 
 ## Secret scanning
 
-Create, update, supersede, approval, promotion submission and promotion finalization reject text that matches a credential rule (`internal/secrets`). The rules cover private key blocks, AWS access key IDs and secret assignments, GitHub, GitLab, Slack, Google, Stripe, OpenAI, Anthropic and npm tokens, Team Memory tokens, JWTs, URLs with embedded passwords, and high-entropy values assigned to names like `password`, `secret`, `api_key` or `client_secret`. The error names the field and rule type, never the matched text. The tool error code is `secret_detected`. Detection is best-effort: it reduces accidents but cannot catch every secret format, so treat a stored secret as exposed and rotate it.
+Create, update, supersede, approval, promotion submission and promotion finalization reject text that matches a credential rule (`internal/secrets`). The rules cover private key blocks, AWS access key IDs and secret assignments, GitHub, GitLab, Slack, Google, Stripe, OpenAI, Anthropic and npm tokens, Codeboard tokens, JWTs, URLs with embedded passwords, and high-entropy values assigned to names like `password`, `secret`, `api_key` or `client_secret`. The error names the field and rule type, never the matched text. The tool error code is `secret_detected`. Detection is best-effort: it reduces accidents but cannot catch every secret format, so treat a stored secret as exposed and rotate it.
 
 ## Rate limits
 
@@ -37,7 +37,7 @@ Limits are per process. With N replicas, the effective limit is up to N times hi
 
 | What | Key | Default | Setting |
 | --- | --- | --- | --- |
-| MCP requests | principal | 20/s, burst 60 | `TEAM_MEMORY_RATE_LIMIT`, `TEAM_MEMORY_RATE_BURST` (negative rate disables) |
+| MCP requests | principal | 20/s, burst 60 | `CODEBOARD_RATE_LIMIT`, `CODEBOARD_RATE_BURST` (negative rate disables) |
 | `/oauth/register`, `/oauth/authorize`, `/oauth/login`, `/oauth/callback/*`, `/oauth/token` | client address | 60/min | `oauth.Options.RatePerMinute` |
 | Audit rows for rejected credentials | client address | 1/s, burst 20 | fixed; excess failures are only logged |
 | DCR clients, pending authorizations, pending upstream logins | global | 10,000 each | fixed |

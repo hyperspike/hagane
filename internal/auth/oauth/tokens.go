@@ -10,19 +10,19 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 // leeway tolerates clock differences between replicas for nbf. Expiry is
 // strict.
 const leeway = 30 * time.Second
 
-// tokenUseAccess is the token_use claim of Team Memory access tokens. ID
+// tokenUseAccess is the token_use claim of Codeboard access tokens. ID
 // tokens share the issuer, keys and audience, so the verifier requires it.
 const tokenUseAccess = "access"
 
-// AccessTokens verifies Team Memory access tokens. A token is accepted only
+// AccessTokens verifies Codeboard access tokens. A token is accepted only
 // if it is signed by a configured key, its issuer is exactly this server,
 // its audience contains the canonical MCP resource URI, it has not expired,
 // it carries the memory scope, and its subject is an enabled principal.

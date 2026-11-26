@@ -4,7 +4,7 @@ Status: accepted (stage 01, 2026-10-20)
 
 ## Decision
 
-Use [goose](https://github.com/pressly/goose) v3 (v3.29.0) as a library. Migrations are plain SQL files in `migrations/`, embedded into the binary with `embed.FS` and applied by `team-memory migrate`, `team-memory serve --migrate`, or `team-memory init`.
+Use [goose](https://github.com/pressly/goose) v3 (v3.29.0) as a library. Migrations are plain SQL files in `migrations/`, embedded into the binary with `embed.FS` and applied by `codeboard migrate`, `codeboard serve --migrate`, or `codeboard init`.
 
 ## Reasons
 

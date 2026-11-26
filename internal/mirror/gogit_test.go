@@ -45,7 +45,7 @@ func TestGoGitLocalBareRepository(t *testing.T) {
 	if h, _ := a.Head(); h != "" {
 		t.Fatalf("empty remote has head %q", h)
 	}
-	sha1, err := a.Commit(map[string][]byte{"memories/fact/m1.md": []byte("one\n")}, "first\n\nTeam-Memory-Event: e1\nTeam-Memory-Event-Seq: 1\n", sig("ada"))
+	sha1, err := a.Commit(map[string][]byte{"memories/fact/m1.md": []byte("one\n")}, "first\n\nCodeboard-Event: e1\nCodeboard-Event-Seq: 1\n", sig("ada"))
 	if err != nil {
 		t.Fatal(err)
 	}

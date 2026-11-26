@@ -1,6 +1,15 @@
-Team Memory
-Copyright 2026 Tyler La Fronz and Team Memory contributors
+Codeboard
+Copyright 2026 Voucher Security
 
 This product is licensed under the Apache License, Version 2.0. See LICENSE.
+
+Codeboard is a fork of Team Memory (https://github.com/team-memory/team-memory),
+Copyright 2026 Tyler La Fronz and Team Memory contributors, licensed under the
+Apache License, Version 2.0.
+
+Portions of the code-graph extraction design are derived from graphify
+(https://github.com/Graphify-Labs/graphify), Copyright 2026 Safi Shamsi and
+graphify contributors, licensed under the Apache License, Version 2.0.
+
 Third-party dependencies keep their own licenses; see docs/release-checklist.md
 for the dependency license summary.

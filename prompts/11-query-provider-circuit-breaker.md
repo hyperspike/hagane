@@ -6,7 +6,7 @@ Stop repeated query embedding calls during a provider outage, return keyword res
 ## Inputs
 - Read `AGENTS.md`, global rules in `prompts/00-start-here.md`, prompts 08–10 and their handoffs.
 - Inspect current query embedding/cache orchestration, provider error classification, search metadata, telemetry, CLI/Helm configuration and worker retry handling.
-- Verify relevant Team Memory records and current repository behavior before making changes.
+- Verify relevant Codeboard records and current repository behavior before making changes.
 
 ## Work
 1. Implement a small process-local closed/open/half-open circuit breaker around actual query-provider attempts. Scope state to the effective provider/model configuration. Make failure threshold, cooldown and enable/disable behavior configurable and validated, with finite documented defaults. Document that replicas have independent breakers.

@@ -14,10 +14,10 @@ ALTER TABLE scope_members ADD CONSTRAINT scope_members_idp_issuer_source_check
     CHECK (source = 'idp' OR idp_issuer IS NULL);
 
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION tm_sync_idp_grants(p_principal uuid, p_issuer text, p_groups text[]) RETURNS void
+CREATE OR REPLACE FUNCTION cb_sync_idp_grants(p_principal uuid, p_issuer text, p_groups text[]) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
-    IF p_principal IS NULL OR p_principal IS DISTINCT FROM tm_principal() THEN
+    IF p_principal IS NULL OR p_principal IS DISTINCT FROM cb_principal() THEN
         RAISE EXCEPTION 'group sync runs as the signing-in principal' USING ERRCODE = 'insufficient_privilege';
     END IF;
     -- Remove grants this issuer owns (or unowned legacy IdP grants) that
@@ -37,7 +37,7 @@ BEGIN
     SELECT DISTINCT ON (g.scope_id) g.org_id, g.scope_id, p_principal, g.role, g.cascade, NULL, 'idp', p_issuer
     FROM idp_group_mappings g
     WHERE g.issuer = p_issuer AND g.group_name = ANY (p_groups)
-    ORDER BY g.scope_id, tm_role_rank(g.role) DESC, g.cascade DESC
+    ORDER BY g.scope_id, cb_role_rank(g.role) DESC, g.cascade DESC
     ON CONFLICT (scope_id, principal_id) DO UPDATE
         SET role = EXCLUDED.role, cascade = EXCLUDED.cascade, idp_issuer = EXCLUDED.idp_issuer, updated_at = now()
         WHERE scope_members.source = 'idp'

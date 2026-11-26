@@ -18,7 +18,7 @@ Availability (99.9%) was not measured by this test; see the rollout drill in [up
 | --- | --- |
 | Host | Apple M4 (10 cores), 16 GB, macOS; Docker Desktop 29.9.2 VM with 10 CPUs and 7.7 GiB |
 | Cluster | k3d 5.9.0 (k3s v1.36.4): 1 server, 1 agent node, both in the same VM; Traefik ingress with TLS; kube-router NetworkPolicy enforced |
-| Team Memory | image `0.6.0-dev`, chart defaults: **2 API replicas, 250m CPU / 256 Mi each** (memory limit 256 Mi, no CPU limit), 1 worker 250m / 256 Mi. pgx pool default (max(4, CPUs) = 10 connections per pod) |
+| Codeboard | image `0.6.0-dev`, chart defaults: **2 API replicas, 250m CPU / 256 Mi each** (memory limit 256 Mi, no CPU limit), 1 worker 250m / 256 Mi. pgx pool default (max(4, CPUs) = 10 connections per pod) |
 | PostgreSQL | 17 + pgvector 0.8.1, in-cluster StatefulSet, no resource limits, default settings, local-path volume |
 | Embeddings | Ollama 0.13.0, `nomic-embed-text`, **CPU only** in a container (no Metal or GPU) |
 | Tracing | 100% sampling to Jaeger (needed to separate the query-embedding time; adds overhead to every request) |
@@ -82,7 +82,7 @@ No request failed in any cell of the reported runs. The `portal_home` row at 32 
 ## Findings
 
 1. **The database path meets the search target with a wide margin**, including RLS over a 5-level tree with 4,000 grants and readers at the root who see all 341 scopes. Most of the work is a handful of millisecond queries (a 20-span trace showed about 13 ms of database time).
-2. **Query embedding dominates search latency** on CPU-only Ollama: about 0.9 s at concurrency 1, and from concurrency 8 every call hits the 2 s `TEAM_MEMORY_QUERY_EMBED_TIMEOUT`, after which search falls back to full text and still answers (no errors). Throughput is capped near 15 searches/s by Ollama, not by Team Memory. Run the model on a GPU or Apple silicon natively, or lower the timeout if full-text results are acceptable sooner.
+2. **Query embedding dominates search latency** on CPU-only Ollama: about 0.9 s at concurrency 1, and from concurrency 8 every call hits the 2 s `CODEBOARD_QUERY_EMBED_TIMEOUT`, after which search falls back to full text and still answers (no errors). Throughput is capped near 15 searches/s by Ollama, not by Codeboard. Run the model on a GPU or Apple silicon natively, or lower the timeout if full-text results are acceptable sooner.
 3. **Writes** stay under 300 ms up to 8 concurrent writers with room to spare and approach the limit at 32 (about 230 writes/s, more than a team will produce). The cost is the write transaction: RLS checks, revision, event, outbox rows, audit and the full-text column.
 4. **Portal pages** stay under 300 ms p95 at 32 concurrent users. The review queue has a long tail at 8 and 32 (p99 0.5–1.6 s): it runs `ConflictsFor` for up to 25 items per view. That is the first page to optimize if review queues grow.
 5. **Embedding backfill** is the slowest operation in the system on CPU: about 0.6 documents/s. Plan backfills (new model, restore without embeddings) accordingly: [deploy.md](deploy.md).

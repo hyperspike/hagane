@@ -48,7 +48,7 @@ func (q *Queries) DecidePromotionRequest(ctx context.Context, arg DecidePromotio
 }
 
 const finalizePromotionSource = `-- name: FinalizePromotionSource :exec
-SELECT tm_promotion_finalize_source($1::uuid, $2::uuid)
+SELECT cb_promotion_finalize_source($1::uuid, $2::uuid)
 `
 
 type FinalizePromotionSourceParams struct {

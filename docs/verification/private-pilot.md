@@ -2,7 +2,7 @@
 
 **Status: NOT STARTED. Incomplete.**
 
-The prompt requires the author to choose a real project first (Team Memory itself is a possible dogfooding choice) and to use it on at least two machines against the authorized Kubernetes deployment. No project has been selected and no deployment access was provided, so nothing is observed or claimed here. Synthetic fixtures are not pilot evidence.
+The prompt requires the author to choose a real project first (Codeboard itself is a possible dogfooding choice) and to use it on at least two machines against the authorized Kubernetes deployment. No project has been selected and no deployment access was provided, so nothing is observed or claimed here. Synthetic fixtures are not pilot evidence.
 
 ## Remaining
 

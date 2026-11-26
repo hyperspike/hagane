@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // TestPortalDocumentationScreenshots runs a synthetic test drive against a
 // temporary database and saves real Chromium screenshots for the user guides.
 func TestPortalDocumentationScreenshots(t *testing.T) {
-	if os.Getenv("TEAM_MEMORY_DOC_SCREENSHOTS") != "1" {
-		t.Skip("set TEAM_MEMORY_DOC_SCREENSHOTS=1 (make docs-screenshots)")
+	if os.Getenv("CODEBOARD_DOC_SCREENSHOTS") != "1" {
+		t.Skip("set CODEBOARD_DOC_SCREENSHOTS=1 (make docs-screenshots)")
 	}
 	w := newWorld(t)
 	ctx := context.Background()

@@ -1,6 +1,6 @@
 # Local Docker testing
 
-`compose.local.yaml` runs the service and PostgreSQL 17 + pgvector without a host Go toolchain. It uses a separate Compose project (`team-memory-local`) and data volume from the database-only `compose.yaml`. PostgreSQL is not published to the host; the app and operations listener bind to loopback. Ports 8080 and 9090 must be free.
+`compose.local.yaml` runs the service and PostgreSQL 17 + pgvector without a host Go toolchain. It uses a separate Compose project (`codeboard-local`) and data volume from the database-only `compose.yaml`. PostgreSQL is not published to the host; the app and operations listener bind to loopback. Ports 8080 and 9090 must be free.
 
 On each machine, clone this repository and run these commands from its root. Docker Desktop (macOS/Windows) or Docker Engine with Compose (Linux) must be running. The container build downloads its Go toolchain and dependencies; a first build needs internet access. Codex CLI is needed only for the client connection steps, and Python 3 for the token extraction snippet. Each machine initializes its own database and token; do not copy or commit another developer's credentials.
 
@@ -14,14 +14,14 @@ mkdir -p tmp/docker-local
 docker compose -f compose.local.yaml run --rm operator init \
   --org local --owner 'Local Developer' > tmp/docker-local/bootstrap.txt
 docker compose -f compose.local.yaml run --rm \
-  -e TEAM_MEMORY_NEW_LOGIN_PASSWORD=tm-app-dev \
-  operator db create-login --role app --user tm_app
+  -e CODEBOARD_NEW_LOGIN_PASSWORD=cb-app-dev \
+  operator db create-login --role app --user cb_app
 docker compose -f compose.local.yaml up -d --wait app
 ```
 
-`init` applies migrations and creates `local/default`, its owner, and an expiring personal access token. The bootstrap output contains the token and is saved only under the git-ignored `tmp/` directory with private permissions. The app connects using the restricted `tm_app` role; the operator database credential is not passed to the app container. Passwords in this Compose file are throwaway local defaults.
+`init` applies migrations and creates `local/default`, its owner, and an expiring personal access token. The bootstrap output contains the token and is saved only under the git-ignored `tmp/` directory with private permissions. The app connects using the restricted `cb_app` role; the operator database credential is not passed to the app container. Passwords in this Compose file are throwaway local defaults.
 
-Initialization and role creation are **one-time steps per volume**. Do not rerun them on every start or overwrite the saved bootstrap output. To change the organization/project, also change `TEAM_MEMORY_DEFAULT_SCOPE` in the Compose file.
+Initialization and role creation are **one-time steps per volume**. Do not rerun them on every start or overwrite the saved bootstrap output. To change the organization/project, also change `CODEBOARD_DEFAULT_SCOPE` in the Compose file.
 
 ## Connect Codex
 
@@ -35,18 +35,18 @@ token = text.split('Personal access token (shown once, expires ')[1].split('\n\n
 p = Path('tmp/docker-local/token.env')
 p.touch(mode=0o600)
 p.chmod(0o600)
-p.write_text('export TEAM_MEMORY_LOCAL_TOKEN=' + token + '\n')
+p.write_text('export CODEBOARD_LOCAL_TOKEN=' + token + '\n')
 PY
 source tmp/docker-local/token.env
-codex mcp add team_memory_local --url http://127.0.0.1:8080/mcp \
-  --bearer-token-env-var TEAM_MEMORY_LOCAL_TOKEN
-codex mcp get team_memory_local
+codex mcp add codeboard_local --url http://127.0.0.1:8080/mcp \
+  --bearer-token-env-var CODEBOARD_LOCAL_TOKEN
+codex mcp get codeboard_local
 codex
 ```
 
 Launch Codex from that shell so it inherits the token. A running desktop process may need to be fully restarted with the variable in its environment; exporting in a terminal does not change an already-running app's environment. Restart/reconnect the MCP client after adding the server. The current conversation does not automatically gain a newly registered server.
 
-Ask: “Use team_memory_local to create a fact titled Docker connection test in local/default, then search for it and fetch it by ID.” Memories start unverified. See [Codex client notes](../clients/codex.md) and [official MCP configuration documentation](https://developers.openai.com/codex/mcp).
+Ask: “Use codeboard_local to create a fact titled Docker connection test in local/default, then search for it and fetch it by ID.” Memories start unverified. See [Codex client notes](../clients/codex.md) and [official MCP configuration documentation](https://developers.openai.com/codex/mcp).
 
 ## Check and manage the stack
 
@@ -76,7 +76,7 @@ docker compose -f compose.local.yaml run --rm operator migrate
 docker compose -f compose.local.yaml up -d --wait app
 ```
 
-To intentionally delete all local test data, run `docker compose -f compose.local.yaml down -v`, then repeat first start and regenerate the token environment file. Tokens from the deleted database will no longer work. To remove the Codex registration, run `codex mcp remove team_memory_local`.
+To intentionally delete all local test data, run `docker compose -f compose.local.yaml down -v`, then repeat first start and regenerate the token environment file. Tokens from the deleted database will no longer work. To remove the Codex registration, run `codex mcp remove codeboard_local`.
 
 This stack uses full-text search. Ollama, the embedding worker, SSO and the mirror are not configured. It is a local smoke-test environment, not the full cross-client release verification.
 

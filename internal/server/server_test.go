@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/portal"
+	"vouchersecurity.com/codeboard/internal/portal"
 )
 
 func TestClientAddr(t *testing.T) {

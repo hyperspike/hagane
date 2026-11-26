@@ -1,4 +1,4 @@
-# Start Here: Team Memory build guide
+# Start Here: Codeboard build guide
 
 Each prompt in this folder has a defined input bundle and is written for a fresh assistant session. Run them in order unless noted. Producing these prompts does not authorize deploying, spending money, contacting people, or publishing anything; each prompt says what it may do.
 
@@ -48,11 +48,11 @@ If a session cannot see an attachment it needs, the prompt tells the assistant t
 
 Go modular monolith; MCP over Streamable HTTP; PostgreSQL 17+ with pgvector; pgx and sqlc; pluggable embeddings with local Ollama first; OIDC/OAuth 2.1 with individual identities; RLS plus application checks; Hierarchical scope tenancy (default organization → team → project, admin-defined extra levels, memories flow down; the only way up is an explicit human-approved promotion one level at a time; conflicts resolve to the lowest scope); Kubernetes via Helm; OpenTelemetry and Prometheus; Apache 2.0. PostgreSQL is the source of truth; a one-way git mirror (stage 06) exports each exportable event to a private scope repo for history and supplementary recovery. Git is never imported during normal operation; explicitly invoked disaster recovery is the documented exception. The mirror uses the go-git library (https://github.com/go-git/go-git), not the `git` binary. The Go MCP SDK is the suggested starting point; stage 01 confirms it against current MCP spec support.
 
-V1 owner bootstrap is CLI-only through `team-memory init`. Later SSO linking requires explicit authentication to both identities; browser setup tokens and preconfigured SSO-owner bootstrap are deferred.
+V1 owner bootstrap is CLI-only through `codeboard init`. Later SSO linking requires explicit authentication to both identities; browser setup tokens and preconfigured SSO-owner bootstrap are deferred.
 
 ## Unresolved at the time of writing
 
-- Auth architecture: working assumption is a Team Memory authorization-server facade with upstream OIDC and personal access tokens; stage 03 confirms it with evidence. IdP credentials are supplied as Kubernetes Secrets before first sign-in.
+- Auth architecture: working assumption is a Codeboard authorization-server facade with upstream OIDC and personal access tokens; stage 03 confirms it with evidence. IdP credentials are supplied as Kubernetes Secrets before first sign-in.
 - Which Go MCP SDK to use (stage 01 confirms).
 - Embedding model beyond the `nomic-embed-text` candidate (stage 02 evaluates).
 - Competitive landscape check (initial review in stage 01, refreshed in stage 07).

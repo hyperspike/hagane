@@ -6,7 +6,7 @@ Make the foundational decisions for the experience loop and record them, before 
 
 ## Context
 
-Team Memory is a self-hosted Go service on PostgreSQL 17 and pgvector. It stores versioned, scoped memories and serves them over MCP. Its guarantees are:
+Codeboard is a self-hosted Go service on PostgreSQL 17 and pgvector. It stores versioned, scoped memories and serves them over MCP. Its guarantees are:
 
 - Forced RLS on every tenant table.
 - Organization → team → project scopes, inherited downward.
@@ -54,7 +54,7 @@ Write one decision record in `docs/decisions/` for each topic below. Each record
 4. **Curator output contract.** Decide:
    - Which memory types the curator may propose.
    - The citation format (`source_uri` pointing to a session excerpt).
-   - Deduplication against existing memories, for example by reusing `TEAM_MEMORY_CONFLICT_SIMILARITY`.
+   - Deduplication against existing memories, for example by reusing `CODEBOARD_CONFLICT_SIMILARITY`.
    - A cap on proposals per scope per run.
    - Batching for reviewers.
    - The evaluation metrics and the duplicate-rate threshold that stage 03 must meet.
@@ -74,12 +74,12 @@ Write one decision record in `docs/decisions/` for each topic below. Each record
    - Which operations are read-only.
    - How wiki links between memories are stored: a relations table, or links parsed from body text.
 7. **standards-api contract.** Choose the sync direction:
-   - (a) Team Memory pushes approved conventions to standards-api.
-   - (b) standards-api pushes its standards into Team Memory as approved, read-only memories.
+   - (a) Codeboard pushes approved conventions to standards-api.
+   - (b) standards-api pushes its standards into Codeboard as approved, read-only memories.
    - (c) Both, with a clear owner for each field.
 
    Then define:
-   - The field mapping, including how `severity`, `category` and `appliesTo` are represented in Team Memory.
+   - The field mapping, including how `severity`, `category` and `appliesTo` are represented in Codeboard.
    - How `ruleKey` and versions are generated.
    - Idempotency and drift detection.
    - The credentials. standards-api has one shared write key; decide whether it needs per-client keys or OAuth first.

@@ -1,6 +1,6 @@
 # Landscape review (stage 01)
 
-Reviewed 2026-10-20. This is a focused check of existing shared-memory MCP projects and repository-based workflows before implementation, not a market survey. Claims about other projects come from their own READMEs or docs pages as fetched on that date. They were not independently tested, and project activity may have changed since. Nothing here establishes that Team Memory is better than any alternative or that there is demand for it.
+Reviewed 2026-10-20. This is a focused check of existing shared-memory MCP projects and repository-based workflows before implementation, not a market survey. Claims about other projects come from their own READMEs or docs pages as fetched on that date. They were not independently tested, and project activity may have changed since. Nothing here establishes that Codeboard is better than any alternative or that there is demand for it.
 
 ## Repository-based workflows
 
@@ -31,7 +31,7 @@ Sources for the rows without a fetched README (OpenMemory, mcp-vector-memory) ar
 
 Stash is the broadest project reviewed and starts from a different premise: knowledge is captured automatically rather than written deliberately. Hooks record coding-agent sessions, a scheduled curator turns new activity into linked wiki pages, and related instructions are packaged as `SKILL.md` skills that auto-update in agents. It is reachable through MCP, a CLI, a Python SDK, REST, and a virtual filesystem, and it includes an experimental reward-model and GEPA prompt-optimization pipeline. It is primarily a hosted service (FastAPI, Next.js, Celery) with self-hosting from source.
 
-Overlap with Team Memory is persistent, cross-session knowledge for coding agents over MCP. The differences are in governance: Stash scopes content to an account or an email-domain workspace and enforces privacy in each router, while Team Memory uses a scope hierarchy with forced RLS, and Stash has no step where a human approves agent-written knowledge before it becomes guidance. Stash's automatic capture, curation, and skill distribution are the main capabilities Team Memory lacks.
+Overlap with Codeboard is persistent, cross-session knowledge for coding agents over MCP. The differences are in governance: Stash scopes content to an account or an email-domain workspace and enforces privacy in each router, while Codeboard uses a scope hierarchy with forced RLS, and Stash has no step where a human approves agent-written knowledge before it becomes guidance. Stash's automatic capture, curation, and skill distribution are the main capabilities Codeboard lacks.
 
 ## Overlap
 

@@ -3,12 +3,12 @@ package security
 import (
 	"context"
 	"encoding/json"
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
 )
 
 func TestClientAttributionIsolationAndHistory(t *testing.T) {

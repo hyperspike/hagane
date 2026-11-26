@@ -39,13 +39,13 @@ Notes:
 ## Other decisions
 
 - **MCP SDK:** official go-sdk v1.8.0, stateless Streamable HTTP, JSON responses, bearer middleware. Reasons and client protocol versions are in `docs/decisions/mcp-sdk.md`.
-- **Single binary** `cmd/team-memory` with subcommands (`serve`, `migrate`, `init`, `scope`, `principal`, `member`, `token`), replacing the draft `cmd/{server,worker,migrate}`. A worker is not needed until stage 02 and can be a `worker` subcommand.
+- **Single binary** `cmd/codeboard` with subcommands (`serve`, `migrate`, `init`, `scope`, `principal`, `member`, `token`), replacing the draft `cmd/{server,worker,migrate}`. A worker is not needed until stage 02 and can be a `worker` subcommand.
 - **Transaction helper** `internal/postgres/transactions.go` sets `app.principal_id` with `set_config(..., true)`, which is transaction-local like `SET LOCAL` but takes a bind parameter. Operator CLI paths use the nil UUID.
 - **Not found hides existence.** Unreadable scopes and memories return `not_found`. `permission_denied` is returned only when the target is visible.
 - **Trust:** `cited` when a syntactically valid http(s) `source_uri` without credentials is present, else `unverified`. Every new revision resets trust. Nothing sets `approved` yet.
 - **Search rank** is `ts_rank_cd`, labeled in results as ordering-only, not a calibrated score. Stage 02 defines the documented relevance score.
-- **Module path** `github.com/team-memory/team-memory` is a placeholder. Change it before the public release if the GitHub location differs.
-- `TEAM_MEMORY_DEFAULT_SCOPE` lets clients omit `scope`. `project` is accepted as an alias.
+- **Module path** `vouchersecurity.com/codeboard` is a placeholder. Change it before the public release if the GitHub location differs.
+- `CODEBOARD_DEFAULT_SCOPE` lets clients omit `scope`. `project` is accepted as an alias.
 
 ## Review fixes (same session)
 
@@ -61,7 +61,7 @@ These were fixed by amending `00001_foundation.sql`, which is acceptable only be
 
 ## How to run
 
-See `README.md`. In short: `make db-up`, `make build`, `./bin/team-memory init --org acme --owner "Name"`, then `./bin/team-memory serve`, and `make test`.
+See `README.md`. In short: `make db-up`, `make build`, `./bin/codeboard init --org acme --owner "Name"`, then `./bin/codeboard serve`, and `make test`.
 
 The local dev database currently holds the smoke-test organization `acme` (project `acme/smoke`). `make db-down` deletes it.
 

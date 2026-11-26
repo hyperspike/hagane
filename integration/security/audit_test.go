@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 // TestAuditTrail: every sensitive action leaves an audit event with the

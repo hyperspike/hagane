@@ -12,8 +12,8 @@ import (
 
 	"github.com/pgvector/pgvector-go"
 
-	"github.com/team-memory/team-memory/internal/embeddings"
-	"github.com/team-memory/team-memory/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/embeddings"
+	"vouchersecurity.com/codeboard/internal/postgres"
 )
 
 // embedSyntheticCmd gives every current revision a vector without running

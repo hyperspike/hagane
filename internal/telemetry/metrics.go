@@ -1,6 +1,6 @@
 // Package telemetry provides Prometheus metrics and OpenTelemetry tracing
 // for serve and the workers. Metrics are served on a separate listener
-// (TEAM_MEMORY_METRICS_LISTEN) that the ingress never exposes. Labels are
+// (CODEBOARD_METRICS_LISTEN) that the ingress never exposes. Labels are
 // bounded: routes are normalized and tool names come from a fixed set.
 package telemetry
 
@@ -16,7 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-const ns = "team_memory"
+const ns = "codeboard"
 
 // Metrics holds every metric of one process.
 type Metrics struct {

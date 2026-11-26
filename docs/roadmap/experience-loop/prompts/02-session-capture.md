@@ -2,11 +2,11 @@
 
 ## Objective
 
-Let Claude Code and Codex upload agent sessions to a Team Memory scope. Capture must be opt-in, redacted, retention-limited, isolated by RLS and audited. It gives the curator raw material without making Team Memory a store of unprotected transcripts.
+Let Claude Code and Codex upload agent sessions to a Codeboard scope. Capture must be opt-in, redacted, retention-limited, isolated by RLS and audited. It gives the curator raw material without making Codeboard a store of unprotected transcripts.
 
 ## Context
 
-Team Memory is a self-hosted Go service (PostgreSQL 17, pgvector, sqlc, forced RLS, scoped memories, approval only in the portal, an append-only audit log). This stage adds the first piece of the Stash-style experience loop. The design is fixed by stage 01's decisions. Do not change those decisions here; if one proves unworkable, stop and report it.
+Codeboard is a self-hosted Go service (PostgreSQL 17, pgvector, sqlc, forced RLS, scoped memories, approval only in the portal, an append-only audit log). This stage adds the first piece of the Stash-style experience loop. The design is fixed by stage 01's decisions. Do not change those decisions here; if one proves unworkable, stop and report it.
 
 ## Inputs
 

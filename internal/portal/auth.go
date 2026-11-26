@@ -8,14 +8,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/auth/oauth"
-	"github.com/team-memory/team-memory/internal/memory"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth/oauth"
+	"vouchersecurity.com/codeboard/internal/memory"
 )
 
 const (
-	preCSRFCookie  = "tm_portal_csrf"
-	loginCookie    = "tm_portal_login"
+	preCSRFCookie  = "cb_portal_csrf"
+	loginCookie    = "cb_portal_login"
 	callbackCookie = "/oauth/callback/"
 )
 
@@ -220,7 +220,7 @@ func (p *Portal) UpstreamCallback(w http.ResponseWriter, r *http.Request, provid
 			p.o.Failures.RecordSignIn(r.Context(), uuid.Nil, provider, oauth.SignInReason(err))
 		}
 		if oauth.PolicyError(err) {
-			p.renderLogin(w, r, http.StatusForbidden, "Your account is not allowed to use this Team Memory deployment.")
+			p.renderLogin(w, r, http.StatusForbidden, "Your account is not allowed to use this Codeboard deployment.")
 			return
 		}
 		p.renderLogin(w, r, http.StatusBadGateway, "Sign-in with the identity provider failed.")
@@ -236,11 +236,11 @@ func (p *Portal) UpstreamCallback(w http.ResponseWriter, r *http.Request, provid
 		if p.o.Failures != nil {
 			p.o.Failures.RecordSignIn(r.Context(), uuid.Nil, id.Issuer, oauth.SignInReason(err))
 		}
-		p.renderLogin(w, r, http.StatusForbidden, "Your account is not enabled for this Team Memory deployment.")
+		p.renderLogin(w, r, http.StatusForbidden, "Your account is not enabled for this Codeboard deployment.")
 		return
 	}
 	if res.Principal.Kind != "human" {
-		p.renderLogin(w, r, http.StatusForbidden, "Your account is not enabled for this Team Memory deployment.")
+		p.renderLogin(w, r, http.StatusForbidden, "Your account is not enabled for this Codeboard deployment.")
 		return
 	}
 	if err := p.startSession(w, r, res.Principal.ID, methodSSO); err != nil {
@@ -299,7 +299,7 @@ func (p *Portal) logout(w http.ResponseWriter, r *http.Request, q *req) error {
 }
 
 var accountErrors = map[string]string{
-	"linked_elsewhere": "That identity is already linked to a different Team Memory account, so nothing was changed.",
+	"linked_elsewhere": "That identity is already linked to a different Codeboard account, so nothing was changed.",
 	"stale":            "Your identity provider did not confirm a fresh sign-in. Try Connect again and enter your credentials when asked.",
 	"failed":           "Connecting SSO failed. Nothing was changed.",
 }

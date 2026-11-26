@@ -8,9 +8,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/team-memory/team-memory/internal/auth"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // TestLinkFromPortal: Connect SSO requires a portal session and a fresh
@@ -90,7 +90,7 @@ func TestIdPGroupRoleSync(t *testing.T) {
 	}
 	// Syncing grants onto someone else is refused by the definer function.
 	err := w.asApp(w.paymentsWriter, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "SELECT tm_sync_idp_grants($1, $2, ARRAY['payments-devs'])", bob.ID, iss)
+		_, err := tx.Exec(ctx, "SELECT cb_sync_idp_grants($1, $2, ARRAY['payments-devs'])", bob.ID, iss)
 		return err
 	})
 	if err == nil {

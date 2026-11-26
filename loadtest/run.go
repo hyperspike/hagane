@@ -390,7 +390,7 @@ func (r *runner) portalGet(path func(User, *rand.Rand, int) string) func(context
 // computes percentiles of (tool span - query embedding spans), the latency
 // the engineering target is defined on.
 func excludeEmbedding(ctx context.Context, jaeger string, from, to time.Time, res *Result) (string, error) {
-	q := url.Values{"service": {"team-memory-serve"}, "operation": {"mcp.tool memory_search"},
+	q := url.Values{"service": {"codeboard-serve"}, "operation": {"mcp.tool memory_search"},
 		"start": {strconv.FormatInt(from.UnixMicro(), 10)}, "end": {strconv.FormatInt(to.UnixMicro(), 10)}, "limit": {"100000"}}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(jaeger, "/")+"/api/traces?"+q.Encode(), nil)
 	resp, err := http.DefaultClient.Do(req)

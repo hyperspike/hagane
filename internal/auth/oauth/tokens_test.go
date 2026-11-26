@@ -24,7 +24,7 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 
-	"github.com/team-memory/team-memory/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth"
 )
 
 const (
@@ -117,10 +117,10 @@ func TestAccessTokenValidation(t *testing.T) {
 		"empty":                    "",
 		"unsigned (alg none)":      unsigned(validClaims(now)),
 		"signature stripped":       strings.Join(strings.Split(sign(t, key, jose.ES256, "k1", validClaims(now)), ".")[:2], ".") + ".",
-		"upstream id token shaped": sign(t, other, jose.ES256, "upstream", map[string]any{"iss": "https://idp.example.com", "sub": "alice", "aud": "team-memory", "exp": now.Add(time.Hour).Unix()}),
+		"upstream id token shaped": sign(t, other, jose.ES256, "upstream", map[string]any{"iss": "https://idp.example.com", "sub": "alice", "aud": "codeboard", "exp": now.Add(time.Hour).Unix()}),
 		// Our own ID token: same issuer, key and audience, but no token_use.
-		"team memory id token": sign(t, key, jose.ES256, "k1", mutate(func(c map[string]any) { delete(c, "token_use"); delete(c, "scope"); c["azp"] = "tmc_test" })),
-		"wrong token use":      sign(t, key, jose.ES256, "k1", mutate(func(c map[string]any) { c["token_use"] = "id" })),
+		"codeboard id token": sign(t, key, jose.ES256, "k1", mutate(func(c map[string]any) { delete(c, "token_use"); delete(c, "scope"); c["azp"] = "tmc_test" })),
+		"wrong token use":    sign(t, key, jose.ES256, "k1", mutate(func(c map[string]any) { c["token_use"] = "id" })),
 	}
 	for name, tok := range cases {
 		if _, err := v.claims(tok); !errors.Is(err, auth.ErrInvalidCredential) {

@@ -14,10 +14,10 @@ import (
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/team-memory/team-memory/internal/auth"
+	"vouchersecurity.com/codeboard/internal/auth"
 )
 
-// upstream is one configured OpenID Connect provider. Team Memory is a
+// upstream is one configured OpenID Connect provider. Codeboard is a
 // confidential client of it, registered in advance by an administrator;
 // MCP clients never talk to it directly.
 type upstream struct {
@@ -110,7 +110,7 @@ func (u *upstream) authCodeURL(state, nonce, verifier string, forceLogin bool) (
 	return oc.AuthCodeURL(state, opts...), nil
 }
 
-// upstreamClaims are the ID token claims Team Memory reads.
+// upstreamClaims are the ID token claims Codeboard reads.
 type upstreamClaims struct {
 	Subject       string `json:"sub"`
 	Email         string `json:"email"`

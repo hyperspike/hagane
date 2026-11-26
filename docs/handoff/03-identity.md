@@ -4,7 +4,7 @@ Date: 2026-10-21. Branch: `claude/identity-provider-decision-a26adb` (worktree),
 
 ## Summary
 
-**Architecture A is chosen:** Team Memory is a thin OAuth 2.1 authorization server for MCP clients, delegating login to customer-configured upstream OIDC providers and issuing its own short-lived tokens with audience `<origin>/mcp`. Personal access tokens remain for solo, CI and service use. Architecture B (validating upstream IdP tokens directly) is rejected and not implemented.
+**Architecture A is chosen:** Codeboard is a thin OAuth 2.1 authorization server for MCP clients, delegating login to customer-configured upstream OIDC providers and issuing its own short-lived tokens with audience `<origin>/mcp`. Personal access tokens remain for solo, CI and service use. Architecture B (validating upstream IdP tokens directly) is rejected and not implemented.
 
 **Libraries:**
 - `github.com/zitadel/oidc/v3` v3.51.16 (`op`) for the authorization-server protocol.
@@ -43,7 +43,7 @@ The reasoning, weighted table, spec citations (MCP **2026-07-28**) and the Kuber
 - `internal/auth/pat.go`: `auth.Chain` routes `tmpat_` credentials to PATs and everything else to OAuth. Adds `ErrInsufficientScope`.
 - `internal/mcp/server.go`: the `ResourceMetadataURL` option. 401 and 403 carry `resource_metadata` and `scope="memory"`; insufficient scope gives 403.
 - `internal/server/`: HTTP assembly used by `serve` and the tests. Readiness gates `/mcp`, `/oauth/` and `/.well-known/` while SSO is configured but unusable.
-- `cmd/team-memory`: `serve` reads `TEAM_MEMORY_SSO_CONFIG` and `TEAM_MEMORY_PUBLIC_URL`. New `principal identities` and `principal link-identity` (operator recovery). Request logging covers all paths.
+- `cmd/codeboard`: `serve` reads `CODEBOARD_SSO_CONFIG` and `CODEBOARD_PUBLIC_URL`. New `principal identities` and `principal link-identity` (operator recovery). Request logging covers all paths.
 - Queries: `GetPrincipalByIdentity`, `InsertPrincipalIdentity`, `ListPrincipalIdentities` (sqlc regenerated). **No migration**: `principal_identities` already existed.
 - `deploy/dev-idp/`: compose file (Keycloak 26.8.1, Dex v2.46.0, loopback only), realm and Dex config with environment placeholders, `setup.sh` generating throwaway credentials into git-ignored `.local/`, and a README. Make targets `dev-idp-up` and `dev-idp-down`.
 - Tests: `internal/auth/oauth/tokens_test.go` (unit) and `integration/oauth_test.go`. The integration tests run the official go-sdk OAuth client against a fake OIDC provider without DCR, covering DCR and CIMD, policy rejections, email-never-links, the group gate, consent CSRF, foreign and upstream tokens, and PATs alongside SSO. Also `integration/sso_readiness_test.go`.
@@ -53,10 +53,10 @@ The reasoning, weighted table, spec citations (MCP **2026-07-28**) and the Kuber
 The full table is in the decision record.
 
 - **ConfigMap:** `sso.json`, with `issuer`, `signing_keys_dir`, `active_signing_key`, TTLs, `client_registration`, and `providers[]` (`id`, `issuer`, `client_id`, `client_secret_file`, `scopes`, `allowed_email_domains`, `allowed_groups`, `groups_claim`, `auto_provision`). Unknown fields are rejected, so secrets cannot be inlined.
-- **Secret `team-memory-signing`:** `<kid>.pem` per key (P-256 preferred). All keys are published and accepted; the active key signs.
-- **Secret `team-memory-idp-<id>`:** key `client-secret`, mounted without `subPath`, so rotation reaches the pod.
+- **Secret `codeboard-signing`:** `<kid>.pem` per key (P-256 preferred). All keys are published and accepted; the active key signs.
+- **Secret `codeboard-idp-<id>`:** key `client-secret`, mounted without `subPath`, so rotation reaches the pod.
 - **Register at each IdP:** a confidential client, redirect `<issuer>/oauth/callback/<id>`, code flow with PKCE S256.
-- **Env:** `TEAM_MEMORY_SSO_CONFIG`, `TEAM_MEMORY_PUBLIC_URL`.
+- **Env:** `CODEBOARD_SSO_CONFIG`, `CODEBOARD_PUBLIC_URL`.
 - **Readiness:** 503 with a reason until the config, keys and secrets are valid and discovery has succeeded for every provider. `/mcp` and the OAuth endpoints answer 503 meanwhile, with no fallback.
 
 ## Token-to-principal mapping stage 04 must implement
@@ -65,7 +65,7 @@ The full table is in the decision record.
 2. **Key:** `(id_token.iss, id_token.sub)`, looked up in `principal_identities (issuer, subject)` → `principal_id`. The principal must not be disabled.
 3. **No match:** if `auto_provision`, create `principals(kind='human', display_name=name|email|"user <sub>")` and the identity row in one transaction, with no `scope_members` rows, and audit `auth.principal_provisioned` (issuer and subject only). Otherwise refuse with `access_denied`.
 4. **Never:** match on email, assign ownership, or move an identity between principals.
-5. **Team Memory access token (JWT):**
+5. **Codeboard access token (JWT):**
    - Claims: `iss` = deployment origin; `sub` = principal UUID; `aud` = [`<origin>/mcp`]; `exp` (default 15 min, max 1 h); `iat`/`nbf`; `jti`; `client_id`; `scope` (∋ `memory`); `idp` = upstream issuer, informational only.
    - Signature ES256 or RS256 with `kid`.
 6. **Per request:** verify signature by `kid`, `iss` exact, `aud` ∋ resource, `exp` strict, `nbf` ±30 s, `scope` ∋ `memory`. Then load the principal by `sub`; it must exist and be enabled. Set `Principal.AuthMethod = "oauth"`. PATs keep `"pat"`.
@@ -75,7 +75,7 @@ The full table is in the decision record.
 
 The full list is in the verification note.
 
-- Both clients choose **CIMD** in auto mode; neither needed flags. The CIMD URLs are `https://claude.ai/oauth/claude-code-client-metadata` and `https://chatgpt.com/oauth/codex/<id>/client.json`. Team Memory needs outbound HTTPS to fetch them.
+- Both clients choose **CIMD** in auto mode; neither needed flags. The CIMD URLs are `https://claude.ai/oauth/claude-code-client-metadata` and `https://chatgpt.com/oauth/codex/<id>/client.json`. Codeboard needs outbound HTTPS to fetch them.
 - **Codex:**
   - redirect `http://127.0.0.1:<port>/callback/<id>`, where the registered URI has no port, so loopback matching must ignore the port;
   - an unauthenticated `GET /mcp` probe at 2024-11-05 before every session;
@@ -93,12 +93,12 @@ The full list is in the verification note.
 2. **Refresh reuse grace window.** A concurrent duplicate refresh currently revokes the family.
 3. **RFC 9207 `iss`** in authorization responses. Then advertise `authorization_response_iss_parameter_supported`, which lets Codex use its shared CIMD document and stable callbacks.
 4. **Rate limits** on `/oauth/register`, `/oauth/authorize` and CIMD fetches. Audit events for sign-in success and failure and for denials.
-5. **Signing-key hot reload**, or a documented restart, which is the current behavior. Possibly a `team-memory auth gen-key` helper.
+5. **Signing-key hot reload**, or a documented restart, which is the current behavior. Possibly a `codeboard auth gen-key` helper.
 6. **Portal Connect SSO linking** (stage 04 authorization, stage 05 UI), as specified in the decision record. It reuses `auth.Identities.Link` and must use a fresh upstream login (`prompt=login`) bound to the portal session.
 7. **Decide on an audited `principal unlink-identity`** for operator recovery.
 8. **Group-to-role mapping** is optional and later. Groups currently only gate sign-in.
 9. **Multi-org deployments:** `init` allows one organization, and providers are not org-scoped.
-10. **Distinguish ID tokens from access tokens.** zitadel sets a Team Memory ID token's `aud` to the MCP resource (from `GetAudience()`), so an ID token passes the signature, `iss`, `aud` and `exp` checks. It is refused at `/mcp` only because it has no `scope` claim (403 `insufficient_scope`). Add an explicit token-type check (for example a `typ`/`token_use` claim, or a separate audience for ID tokens) instead of relying on that.
+10. **Distinguish ID tokens from access tokens.** zitadel sets a Codeboard ID token's `aud` to the MCP resource (from `GetAudience()`), so an ID token passes the signature, `iss`, `aud` and `exp` checks. It is refused at `/mcp` only because it has no `scope` claim (403 `insufficient_scope`). Add an explicit token-type check (for example a `typ`/`token_use` claim, or a separate audience for ID tokens) instead of relying on that.
 
 ## Skipped or not verified
 
@@ -109,8 +109,8 @@ The full list is in the verification note.
 - **The consent page** was exercised by a scripted browser (`urllib`) and by the go-sdk test client, not in a GUI browser. Its CSP (including `form-action` with upstream origins) has not been checked in Chrome, Safari or Firefox.
 - **Not tested on real Kubernetes:** Secret rotation timing (kubelet refresh), readiness probes in a cluster, and multiple replicas. All three are stage 06 concerns, and the last needs stage 04 persistence first.
 - **Local artifacts left in place for you:**
-  - the dev IdP containers (`team-memory-dev-idp-*`), still running;
-  - the throwaway database `teammemory_sso03`, holding two SSO-provisioned test principals and one test link to a fake Dex subject;
+  - the dev IdP containers (`codeboard-dev-idp-*`), still running;
+  - the throwaway database `codeboard_sso03`, holding two SSO-provisioned test principals and one test link to a fake Dex subject;
   - `deploy/dev-idp/.local/` (git-ignored).
   
   Client configuration entries and stored OAuth credentials created for the runs were removed.

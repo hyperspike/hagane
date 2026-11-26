@@ -57,9 +57,9 @@ func (q *Queries) MirrorApprovalAsOf(ctx context.Context, arg MirrorApprovalAsOf
 }
 
 const mirrorBackfill = `-- name: MirrorBackfill :execrows
-SELECT tm_mirror_enqueue(e)
+SELECT cb_mirror_enqueue(e)
 FROM memory_events e
-WHERE tm_mirror_exportable(e.event_type)
+WHERE cb_mirror_exportable(e.event_type)
   AND NOT EXISTS (SELECT 1 FROM mirror_state s WHERE s.event_id = e.id)
 ORDER BY e.seq
 `
@@ -179,7 +179,7 @@ SELECT DISTINCT ON (e.memory_id) e.memory_id, e.id AS event_id, e.seq,
        coalesce(ms.delivery_state, 'not_enqueued')::text AS delivery_state
 FROM memory_events e
 LEFT JOIN mirror_state ms ON ms.event_id = e.id AND ms.repository = $1::text
-WHERE e.scope_id = $2 AND tm_mirror_exportable(e.event_type)
+WHERE e.scope_id = $2 AND cb_mirror_exportable(e.event_type)
 ORDER BY e.memory_id, e.seq DESC
 `
 
@@ -363,7 +363,7 @@ func (q *Queries) MirrorMemoryBlocked(ctx context.Context, arg MirrorMemoryBlock
 const mirrorRepositories = `-- name: MirrorRepositories :many
 SELECT DISTINCT e.scope_id, s.path
 FROM memory_events e JOIN scopes s ON s.id = e.scope_id
-WHERE tm_mirror_exportable(e.event_type)
+WHERE cb_mirror_exportable(e.event_type)
 ORDER BY s.path
 `
 
@@ -512,7 +512,7 @@ type MirrorUndeliveredRow struct {
 }
 
 // Git mirror (stage 06). The export worker runs these as a member of
-// team_memory_mirror; verify and the operator commands as the operator.
+// codeboard_mirror; verify and the operator commands as the operator.
 // Events of one repository not yet acknowledged as pushed, in event order.
 func (q *Queries) MirrorUndelivered(ctx context.Context, repository string) ([]MirrorUndeliveredRow, error) {
 	rows, err := q.db.Query(ctx, mirrorUndelivered, repository)

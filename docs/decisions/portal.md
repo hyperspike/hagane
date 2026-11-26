@@ -27,20 +27,20 @@ A concrete reason to prefer a SPA did not appear, so the default stands, without
 
 | Aspect | Rule |
 | --- | --- |
-| Cookie | `__Secure-tm_portal` when the public URL is https, else `tm_portal`; `HttpOnly`, `SameSite=Lax` (needed so the redirect back from the identity provider carries it), `Path` = base path. No tokens in URLs, no local storage. |
+| Cookie | `__Secure-cb_portal` when the public URL is https, else `cb_portal`; `HttpOnly`, `SameSite=Lax` (needed so the redirect back from the identity provider carries it), `Path` = base path. No tokens in URLs, no local storage. |
 | Timeouts | Idle 30 min, absolute 12 h (configurable). `last_seen_at` moves at most once a minute. |
 | Rotation | Every login issues a new random id and revokes the one the browser presented. A planted id is never adopted. |
 | Logout | `POST` with CSRF; revokes the row. |
 | Principal | Loaded per request; a disabled or removed principal ends the session. Roles are read per request (RLS), so removal takes effect on the next request. |
 | Service principals | Cannot sign in to the portal. |
-| Token sign-in | `TEAM_MEMORY_PORTAL_TOKEN_SIGNIN`: `auto` (default) allows it in solo mode only; with SSO configured nobody may sign in with a token, so the identity provider's policy (MFA, domain and group rules, deprovisioning) cannot be bypassed. `owner` also allows the organization owner while they have no linked SSO identity (how the owner reaches Connect SSO; it closes once they have linked one). `all` allows any human without a linked identity (discouraged). `off` never. Unknown values stop startup. |
+| Token sign-in | `CODEBOARD_PORTAL_TOKEN_SIGNIN`: `auto` (default) allows it in solo mode only; with SSO configured nobody may sign in with a token, so the identity provider's policy (MFA, domain and group rules, deprovisioning) cannot be bypassed. `owner` also allows the organization owner while they have no linked SSO identity (how the owner reaches Connect SSO; it closes once they have linked one). `all` allows any human without a linked identity (discouraged). `off` never. Unknown values stop startup. |
 | SSO sign-in | Same upstream providers, allow rules, principal mapping (`(issuer, subject)`, never email) and group sync as MCP sign-in. The portal uses the facade's single registered callback URL: states starting `p.` are handed to the portal. One redirect URI per provider. |
 | Fail closed | SSO configured but invalid: `/portal/...` answers 503 like `/mcp` and `/oauth/...`. |
 | Browser binding | The login state is single-use, 10 minutes, bound to the starting browser by a cookie hash. Replayed or cross-browser callbacks fail. |
 
 ## Connect SSO
 
-The signed-in person (a portal session) posts `Connect <provider>`. The portal stores a `link` state bound to that session and the browser, and redirects to the provider with `prompt=login&max_age=0`. On the callback it requires the session to still be alive, exchanges the code, and calls `Identities.LinkFromPortal`, which requires a portal session and an ID token `auth_time` no older than 5 minutes. The identity attaches to **that** principal (ownership and history are untouched); an identity already linked to another principal is refused; email is never consulted. The login must also be newer than the moment Connect was started. If the provider returns no `auth_time`, linking fails with a clear message (the freshness cannot be proved). No browser bootstrap exists: the owner is still created only by `team-memory init`.
+The signed-in person (a portal session) posts `Connect <provider>`. The portal stores a `link` state bound to that session and the browser, and redirects to the provider with `prompt=login&max_age=0`. On the callback it requires the session to still be alive, exchanges the code, and calls `Identities.LinkFromPortal`, which requires a portal session and an ID token `auth_time` no older than 5 minutes. The identity attaches to **that** principal (ownership and history are untouched); an identity already linked to another principal is refused; email is never consulted. The login must also be newer than the moment Connect was started. If the provider returns no `auth_time`, linking fails with a clear message (the freshness cannot be proved). No browser bootstrap exists: the owner is still created only by `codeboard init`.
 
 ## What the portal can and cannot do (v1)
 
@@ -54,12 +54,12 @@ The portal sets `AuthMethod = portal` only on principals loaded from a live cook
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TEAM_MEMORY_PORTAL` | `on` | `on` or `off`; other values stop startup |
-| `TEAM_MEMORY_PORTAL_BASE_PATH` | `/portal` | mount path; `/` for the root of its own hostname |
-| `TEAM_MEMORY_PUBLIC_URL` | none | origin for the `Origin` check and the `Secure` cookie flag; empty trusts `Host` and uses insecure cookies (local development only) |
-| `TEAM_MEMORY_PORTAL_IDLE_TIMEOUT`, `..._ABSOLUTE_TIMEOUT` | `30m`, `12h` | session lifetimes |
-| `TEAM_MEMORY_PORTAL_SOURCE_SCHEMES` | none | extra link schemes (`jira,github`) |
-| `TEAM_MEMORY_PORTAL_TOKEN_SIGNIN` | `auto` | `auto`, `owner`, `all` or `off` (see above) |
-| `TEAM_MEMORY_PORTAL_CSP_EXTRA` | none | extra CSP directives, appended |
+| `CODEBOARD_PORTAL` | `on` | `on` or `off`; other values stop startup |
+| `CODEBOARD_PORTAL_BASE_PATH` | `/portal` | mount path; `/` for the root of its own hostname |
+| `CODEBOARD_PUBLIC_URL` | none | origin for the `Origin` check and the `Secure` cookie flag; empty trusts `Host` and uses insecure cookies (local development only) |
+| `CODEBOARD_PORTAL_IDLE_TIMEOUT`, `..._ABSOLUTE_TIMEOUT` | `30m`, `12h` | session lifetimes |
+| `CODEBOARD_PORTAL_SOURCE_SCHEMES` | none | extra link schemes (`jira,github`) |
+| `CODEBOARD_PORTAL_TOKEN_SIGNIN` | `auto` | `auto`, `owner`, `all` or `off` (see above) |
+| `CODEBOARD_PORTAL_CSP_EXTRA` | none | extra CSP directives, appended |
 
 No session secret is needed: sessions and CSRF tokens are random values in PostgreSQL.

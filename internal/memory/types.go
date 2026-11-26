@@ -1,4 +1,4 @@
-// Package memory is the Team Memory engine: scopes, access rules and the
+// Package memory is the Codeboard engine: scopes, access rules and the
 // memory lifecycle. It must not depend on any transport adapter (MCP, HTTP).
 package memory
 
@@ -7,14 +7,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres"
 )
 
 // Authentication methods recorded on a Principal.
 const (
 	// AuthPAT is a personal access token (CLI, CI, agents).
 	AuthPAT = "pat"
-	// AuthOAuth is a Team Memory OAuth access token (MCP clients).
+	// AuthOAuth is a Codeboard OAuth access token (MCP clients).
 	AuthOAuth = "oauth"
 	// AuthPortal is an authenticated browser session with CSRF protection
 	// (stage 05). Only it may complete reviews and promotions.

@@ -12,11 +12,11 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/team-memory/team-memory/internal/postgres"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/server"
-	"github.com/team-memory/team-memory/internal/telemetry"
-	"github.com/team-memory/team-memory/internal/testdb"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/server"
+	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/testdb"
 )
 
 // TestTelemetrySampleWorkload runs one MCP write and one search through the
@@ -64,15 +64,15 @@ func TestTelemetrySampleWorkload(t *testing.T) {
 	m.Handler().ServeHTTP(mr, httptest.NewRequest("GET", "/metrics", nil))
 	body, _ := io.ReadAll(mr.Body)
 	for _, want := range []string{
-		`team_memory_mcp_tool_calls_total{outcome="ok",tool="memory_create"} 1`,
-		`team_memory_mcp_tool_calls_total{outcome="ok",tool="memory_search"} 1`,
-		`team_memory_mcp_tool_calls_total{outcome="tool_error",tool="memory_get"} 1`,
-		`team_memory_mcp_tool_duration_seconds_count{tool="memory_search"} 1`,
-		`team_memory_http_requests_total{code="2xx",method="POST",route="/mcp"}`,
-		`team_memory_http_request_duration_seconds_bucket{route="/readyz",le="+Inf"} 1`,
-		`team_memory_db_pool_max_connections{pool="app"}`,
-		`team_memory_ready 1`,
-		`team_memory_build_info{component="serve",version="test"} 1`,
+		`codeboard_mcp_tool_calls_total{outcome="ok",tool="memory_create"} 1`,
+		`codeboard_mcp_tool_calls_total{outcome="ok",tool="memory_search"} 1`,
+		`codeboard_mcp_tool_calls_total{outcome="tool_error",tool="memory_get"} 1`,
+		`codeboard_mcp_tool_duration_seconds_count{tool="memory_search"} 1`,
+		`codeboard_http_requests_total{code="2xx",method="POST",route="/mcp"}`,
+		`codeboard_http_request_duration_seconds_bucket{route="/readyz",le="+Inf"} 1`,
+		`codeboard_db_pool_max_connections{pool="app"}`,
+		`codeboard_ready 1`,
+		`codeboard_build_info{component="serve",version="test"} 1`,
 	} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("metrics lack %s", want)

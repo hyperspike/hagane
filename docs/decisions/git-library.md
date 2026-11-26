@@ -10,7 +10,7 @@ v5 is the current stable major version. v6 was at `v6.0.0-beta.1` on 2026-10-22 
 
 ## License check
 
-go-git and go-billy are Apache-2.0, like Team Memory. Transitive dependencies added by go-git, checked from their LICENSE files in the module cache:
+go-git and go-billy are Apache-2.0, like Codeboard. Transitive dependencies added by go-git, checked from their LICENSE files in the module cache:
 
 | Module | License |
 | --- | --- |
@@ -19,7 +19,7 @@ go-git and go-billy are Apache-2.0, like Team Memory. Transitive dependencies ad
 | Microsoft/go-winio, jbenet/go-context, kevinburke/ssh_config, sergi/go-diff | MIT |
 | cyphar/filepath-securejoin | BSD-3-Clause and MPL-2.0 (file-level) |
 
-All are compatible with distributing Team Memory under Apache-2.0. MPL-2.0 is file-level copyleft: its files must remain available in source form if modified, which they are not (they are used unmodified from the public module). Recheck when dependencies change (release checklist, stage 07).
+All are compatible with distributing Codeboard under Apache-2.0. MPL-2.0 is file-level copyleft: its files must remain available in source form if modified, which they are not (they are used unmodified from the public module). Recheck when dependencies change (release checklist, stage 07).
 
 ## Enforcement
 
@@ -50,7 +50,7 @@ Commits with a custom author (the acting principal and a no-reply address) and c
 
 ## Measured export cost
 
-`TestMirrorThroughput` (`TEAM_MEMORY_MIRROR_BENCH=N`), one repository, PostgreSQL 17 in Docker Desktop, Apple M4, `file://` remote:
+`TestMirrorThroughput` (`CODEBOARD_MIRROR_BENCH=N`), one repository, PostgreSQL 17 in Docker Desktop, Apple M4, `file://` remote:
 
 | Memories (= commits) | Backfill of all events | One more event, warm cache | One more event, cold cache (new pod) |
 | --- | --- | --- | --- |

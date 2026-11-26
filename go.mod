@@ -1,4 +1,4 @@
-module github.com/team-memory/team-memory
+module vouchersecurity.com/codeboard
 
 go 1.27.3
 

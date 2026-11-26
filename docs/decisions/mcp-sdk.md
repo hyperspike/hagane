@@ -26,7 +26,7 @@ Both clients are in use today, so the server must speak both protocol generation
 ## Consequences
 
 - The stage 01 acceptance wording "initialize, list tools, ..." is satisfied as: legacy clients `initialize`, and 2026-07-28 clients call `server/discover`. The protocol test (`integration/mcp_test.go`) covers both, using the SDK client pinned to each version.
-- No server-to-client requests (sampling, elicitation) are available in stateless mode under the legacy protocol. Team Memory does not need them, and the 2026-07-28 MRTR pattern replaces them.
+- No server-to-client requests (sampling, elicitation) are available in stateless mode under the legacy protocol. Codeboard does not need them, and the 2026-07-28 MRTR pattern replaces them.
 - Tool errors are returned as `isError` results with a structured `{"error": {"code", "message", ...}}` body, so agents can react to `conflict`, `not_found`, `permission_denied`, `inherited_read_only` and `not_implemented`.
 
 ## Alternatives considered

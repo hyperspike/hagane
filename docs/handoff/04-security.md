@@ -4,7 +4,7 @@ Date: 2026-10-21. Branch: `claude/team-security-prompts-50de41` (worktree), base
 
 ## Summary
 
-Team Memory now runs every request under PostgreSQL row-level security as a non-owner role:
+Codeboard now runs every request under PostgreSQL row-level security as a non-owner role:
 
 - **RLS:** forced on all 18 tenant-owned tables, driven by a trigger-maintained `scope_access` table.
 - **Review:** revision-bound review requests, approvals and rejections. Approval and promotion complete only through trusted browser-review services, which MCP and bearer tokens can never reach.
@@ -57,11 +57,11 @@ Prompt item 8, test by test:
 | Visibility | `requireRole`, `visibleScopes`, not-found hiding | forced RLS via `scope_access` on every tenant table |
 | Roles per tool | read: reader; create/update: writer; supersede, archive, `memory_approve`: maintainer | memories guard trigger; `memory_events` INSERT policy by event type |
 | Approval, rejection | `Principal.browserReview()` (portal + human) + maintainer + current revision | `approvals` INSERT policy (portal, human, maintainer, current revision); guard requires an approval for `trust = approved` |
-| Promotion | portal + maintainer on source (submit) / destination (finalize), rechecks, secret scan | `promotion_requests` policies and transition trigger; `tm_promotion_finalize_source` rechecks the contract; destination never gets source RLS access |
+| Promotion | portal + maintainer on source (submit) / destination (finalize), rechecks, secret scan | `promotion_requests` policies and transition trigger; `cb_promotion_finalize_source` rechecks the contract; destination never gets source RLS access |
 | Overrides | strict-ancestor check | `revision_overrides` INSERT policy |
 | Administration | `CreateScopeAs`, `GrantMember`, `RevokeMember`, `ListMembers`, `AuditLog` | `scope_members`/`scopes` policies; `cascade_rank`; owner-grant trigger |
 | History | no update paths | append-only triggers; no UPDATE/DELETE/TRUNCATE privileges |
-| Identity per request | `WithActorTx`; TxGuard | `tm_principal()`/`tm_auth_method()`; NULL identity sees nothing |
+| Identity per request | `WithActorTx`; TxGuard | `cb_principal()`/`cb_auth_method()`; NULL identity sees nothing |
 | Roles of processes | `CheckRuntimeRole` (serve, worker), `CheckOperatorRole` (CLI) | group roles with least privilege |
 
 The rules are documented in `docs/decisions/rls.md` and `docs/decisions/trust-rules.md`.
@@ -82,7 +82,7 @@ The rules are documented in `docs/decisions/rls.md` and `docs/decisions/trust-ru
 - **`internal/secrets`** (credential scanner) and **`internal/ratelimit`** (token buckets).
 - **`internal/mcp`:**
   - `memory_approve` implemented; tool descriptions state roles;
-  - results carrying memory content open with an `UNTRUSTED DATA` notice and set `_meta` `team-memory/untrusted-content`;
+  - results carrying memory content open with an `UNTRUSTED DATA` notice and set `_meta` `codeboard/untrusted-content`;
   - new error codes `secret_detected`, `browser_review_required`, `rate_limited`;
   - body limit, per-principal rate limit, authentication-failure hook.
 - **`internal/server`:** request IDs (`X-Request-Id`), client address, failure auditor, limiter defaults.
@@ -100,14 +100,14 @@ The rules are documented in `docs/decisions/rls.md` and `docs/decisions/trust-ru
   - `sync_group_roles` provider option;
   - `prompt=login` support for linking.
 - **CLI:**
-  - `serve` requires `TEAM_MEMORY_APP_DATABASE_URL` and `worker` requires `TEAM_MEMORY_WORKER_DATABASE_URL`; each refuses unsafe roles;
+  - `serve` requires `CODEBOARD_APP_DATABASE_URL` and `worker` requires `CODEBOARD_WORKER_DATABASE_URL`; each refuses unsafe roles;
   - `serve` HTTP timeouts and header cap (stage 01 open item);
   - new `db create-login`, `member revoke`, `memory archive --as`, `principal disable|enable|unlink-identity`, `idp-groups add|remove|list`, `audit list`.
 - **Make targets:** `dev-roles`, `test-security`; `run` and `worker` use the dev login roles.
 - **Tests:**
   - `integration/security/` (new);
-  - every existing integration test now runs code under test as `tm_test_app`/`tm_test_worker` login roles (`internal/testdb.NewDB`), with fixtures on the admin pool;
-  - the vector benchmark has an RLS mode (`TEAM_MEMORY_BENCH_RLS=1`).
+  - every existing integration test now runs code under test as `cb_test_app`/`cb_test_worker` login roles (`internal/testdb.NewDB`), with fixtures on the admin pool;
+  - the vector benchmark has an RLS mode (`CODEBOARD_BENCH_RLS=1`).
 - **Docs:** `docs/decisions/rls.md`, `trust-rules.md`, `mirror-security.md`; `docs/security/threat-model.md`, `limits.md`; `docs/agent-policy/AGENTS.md`, `CLAUDE.md`; README.
 
 ### Behaviour changes to know
@@ -127,21 +127,21 @@ Local Docker Desktop, PostgreSQL 17 + pgvector 0.8.1, Apple Silicon:
   - RLS `count(*)` as a member: 1.3 ms;
   - cascading root grant: 4.7 ms;
   - its revocation: 1.3 ms.
-- **Vector search under RLS** (`make bench-vector` with `TEAM_MEMORY_BENCH_RLS=1`): at 100k embeddings, recall@50 is unchanged in every scenario (1.000 filtered, 0.997 unfiltered). Filtered p50 rises from 3.8–10.4 ms to 11.4–24.1 ms, and p95 stays at or below 25 ms, because the policy changes the plan to a hash join over `memories`. Details are in `docs/decisions/rls.md`; raw results are in `docs/eval/vectorbench-100k-rls.json`. Re-measure at target scale in stage 06.
+- **Vector search under RLS** (`make bench-vector` with `CODEBOARD_BENCH_RLS=1`): at 100k embeddings, recall@50 is unchanged in every scenario (1.000 filtered, 0.997 unfiltered). Filtered p50 rises from 3.8–10.4 ms to 11.4–24.1 ms, and p95 stays at or below 25 ms, because the policy changes the plan to a hash join over `memories`. Details are in `docs/decisions/rls.md`; raw results are in `docs/eval/vectorbench-100k-rls.json`. Re-measure at target scale in stage 06.
 
 ## Config the Helm chart (stage 06) must expose
 
 | Setting | Kind | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | Secret | operator role; used by a migration Job and admin tooling only, never by serve or worker |
-| `TEAM_MEMORY_APP_DATABASE_URL` | Secret | login role in `team_memory_app` (`db create-login --role app`) |
-| `TEAM_MEMORY_WORKER_DATABASE_URL` | Secret | login role in `team_memory_worker` |
-| Group roles | DB bootstrap | migration creates them if the migrating role has `CREATEROLE`; otherwise a DBA pre-creates `team_memory_app`, `team_memory_worker`, `team_memory_operator` and grants the operator role to the owner |
-| `TEAM_MEMORY_PUBLIC_URL` | ConfigMap | issuer and resource origin (`https://memory.example.com`) |
-| `TEAM_MEMORY_SSO_CONFIG` | ConfigMap file | as in `docs/decisions/identity-provider.md`; new optional per-provider `sync_group_roles` |
-| `team-memory-signing` | Secret | `<kid>.pem` per key; rotation needs a restart (documented in the identity decision) |
-| `team-memory-idp-<id>` | Secret | `client-secret`, mounted without `subPath` |
-| `TEAM_MEMORY_RATE_LIMIT`, `TEAM_MEMORY_RATE_BURST` | ConfigMap | per principal, per replica |
+| `CODEBOARD_APP_DATABASE_URL` | Secret | login role in `codeboard_app` (`db create-login --role app`) |
+| `CODEBOARD_WORKER_DATABASE_URL` | Secret | login role in `codeboard_worker` |
+| Group roles | DB bootstrap | migration creates them if the migrating role has `CREATEROLE`; otherwise a DBA pre-creates `codeboard_app`, `codeboard_worker`, `codeboard_operator` and grants the operator role to the owner |
+| `CODEBOARD_PUBLIC_URL` | ConfigMap | issuer and resource origin (`https://memory.example.com`) |
+| `CODEBOARD_SSO_CONFIG` | ConfigMap file | as in `docs/decisions/identity-provider.md`; new optional per-provider `sync_group_roles` |
+| `codeboard-signing` | Secret | `<kid>.pem` per key; rotation needs a restart (documented in the identity decision) |
+| `codeboard-idp-<id>` | Secret | `client-secret`, mounted without `subPath` |
+| `CODEBOARD_RATE_LIMIT`, `CODEBOARD_RATE_BURST` | ConfigMap | per principal, per replica |
 | Trusted proxy configuration | missing | rate limits key on the TCP peer; behind an ingress, add a trusted `X-Forwarded-For` setting or limit at the ingress |
 | Readiness | probe | `/readyz` (database + SSO); `/healthz` liveness |
 

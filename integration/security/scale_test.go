@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/search"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/search"
 )
 
 // TestDeepTreeManyMembers builds a 16-level chain with 20 sibling leaves
@@ -127,7 +127,7 @@ func TestDeepTreeManyMembers(t *testing.T) {
 	s = time.Now()
 	big := w.member("Root cascade", "acme", memory.RoleReader, true)
 	grant := time.Since(s)
-	if got := w.count(big, "SELECT count(*) FROM scope_access WHERE principal_id = tm_principal()"); got < 316 {
+	if got := w.count(big, "SELECT count(*) FROM scope_access WHERE principal_id = cb_principal()"); got < 316 {
 		t.Fatalf("cascading root grant reached %d scopes", got)
 	}
 	s = time.Now()

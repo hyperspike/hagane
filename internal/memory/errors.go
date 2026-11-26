@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-memory/team-memory/internal/secrets"
+	"vouchersecurity.com/codeboard/internal/secrets"
 )
 
 var (
@@ -27,7 +27,7 @@ var (
 	// ErrBrowserReviewRequired means the action completes a review or a
 	// promotion and the caller is not a human in a portal session. MCP and
 	// bearer-token API calls always get this, whatever the principal's role.
-	ErrBrowserReviewRequired = errors.New("this action requires explicit review in the Team Memory portal")
+	ErrBrowserReviewRequired = errors.New("this action requires explicit review in the Codeboard portal")
 	// ErrPromotionStale means the source changed (new revision, archived,
 	// approval withdrawn, submitter lost authority) since the request was
 	// submitted; it has been marked stale and must be resubmitted.

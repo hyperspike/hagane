@@ -2,14 +2,14 @@
 // dataset.json against a real embedding model. It backs
 // docs/eval/retrieval-report.md and runs only when configured:
 //
-//	TEAM_MEMORY_OLLAMA_URL=https://ollama.example.com \
-//	TEAM_MEMORY_EVAL_MODELS=nomic-embed-text,qwen3-embedding:0.6b \
+//	CODEBOARD_OLLAMA_URL=https://ollama.example.com \
+//	CODEBOARD_EVAL_MODELS=nomic-embed-text,qwen3-embedding:0.6b \
 //	make eval
 //
-// TEAM_MEMORY_EVAL_CONFLICT sets the conflict threshold the worker uses while
+// CODEBOARD_EVAL_CONFLICT sets the conflict threshold the worker uses while
 // embedding (default: the model's built-in default), so the stored
 // candidates can be checked against the offline sweep. Results are written to
-// TEAM_MEMORY_EVAL_OUT (default: this directory) as results-<model>.json.
+// CODEBOARD_EVAL_OUT (default: this directory) as results-<model>.json.
 package eval
 
 import (
@@ -29,12 +29,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
 
-	"github.com/team-memory/team-memory/internal/embeddings"
-	"github.com/team-memory/team-memory/internal/jobs"
-	"github.com/team-memory/team-memory/internal/memory"
-	"github.com/team-memory/team-memory/internal/postgres/db"
-	"github.com/team-memory/team-memory/internal/search"
-	"github.com/team-memory/team-memory/internal/testdb"
+	"vouchersecurity.com/codeboard/internal/embeddings"
+	"vouchersecurity.com/codeboard/internal/jobs"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/testdb"
 )
 
 type dataset struct {
@@ -123,9 +123,9 @@ type Report struct {
 }
 
 func TestRetrievalEval(t *testing.T) {
-	url, models := os.Getenv("TEAM_MEMORY_OLLAMA_URL"), os.Getenv("TEAM_MEMORY_EVAL_MODELS")
+	url, models := os.Getenv("CODEBOARD_OLLAMA_URL"), os.Getenv("CODEBOARD_EVAL_MODELS")
 	if url == "" || models == "" {
-		t.Skip("set TEAM_MEMORY_OLLAMA_URL and TEAM_MEMORY_EVAL_MODELS to run the retrieval evaluation")
+		t.Skip("set CODEBOARD_OLLAMA_URL and CODEBOARD_EVAL_MODELS to run the retrieval evaluation")
 	}
 	raw, err := os.ReadFile("dataset.json")
 	if err != nil {
@@ -135,7 +135,7 @@ func TestRetrievalEval(t *testing.T) {
 	if err := json.Unmarshal(raw, &ds); err != nil {
 		t.Fatal(err)
 	}
-	out := os.Getenv("TEAM_MEMORY_EVAL_OUT")
+	out := os.Getenv("CODEBOARD_EVAL_OUT")
 	if out == "" {
 		out = "."
 	}
@@ -185,7 +185,7 @@ func evaluate(t *testing.T, url, name string, ds *dataset) Report {
 
 	rep := Report{Model: name, Dimensions: model.Dimensions, Memories: len(ds.Memories), Modes: map[string]Metrics{}}
 	rep.StoredThreshold = defaults.ConflictSimilarity
-	if v := os.Getenv("TEAM_MEMORY_EVAL_CONFLICT"); v != "" {
+	if v := os.Getenv("CODEBOARD_EVAL_CONFLICT"); v != "" {
 		rep.StoredThreshold, _ = strconv.ParseFloat(v, 64)
 	}
 	ix, err := embeddings.NewIndexer(ctx, pool, provider)

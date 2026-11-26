@@ -16,11 +16,11 @@ cd "$(dirname "$0")"
 root=$(cd ../.. && pwd)
 source .local/env
 CA=$PWD/.local/ca.pem
-ADMIN="$root/deploy/helm/team-memory/scripts/tm-admin.sh"
-ctx=k3d-tm-dev
+ADMIN="$root/deploy/helm/codeboard/scripts/cb-admin.sh"
+ctx=k3d-cb-dev
 export KUBECONFIG=${KUBECONFIG:-$PWD/.local/kubeconfig}
 kc=https://keycloak.localtest.me
-realm=team-memory-dev
+realm=codeboard-dev
 issuer=$kc/realms/$realm
 
 tok=$(curl -s --cacert "$CA" -d client_id=admin-cli -d grant_type=password -d username=admin \
@@ -45,7 +45,7 @@ for u in wendy bob carol dave; do
   sub[$u]=$id
 done
 
-tm() { "$ADMIN" team-memory team-memory "$@"; }
+tm() { "$ADMIN" codeboard codeboard "$@"; }
 tm scope create --parent acme --level team --slug platform 2>&1 | tail -1 || true
 tm scope create --parent acme/platform --level project --slug payments 2>&1 | tail -1 || true
 for u in wendy bob carol dave; do

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-memory/team-memory/internal/memory"
-	portalpkg "github.com/team-memory/team-memory/internal/portal"
-	"github.com/team-memory/team-memory/internal/server"
+	"vouchersecurity.com/codeboard/internal/memory"
+	portalpkg "vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/server"
 )
 
 const pbase = "/portal"
@@ -132,7 +132,7 @@ func titles(body string) []string {
 func (r resp) has(s string) bool { return strings.Contains(r.Body, s) }
 
 func testLogger() *slog.Logger {
-	if os.Getenv("TEAM_MEMORY_E2E") != "" {
+	if os.Getenv("CODEBOARD_E2E") != "" {
 		return slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	return slog.New(slog.DiscardHandler)

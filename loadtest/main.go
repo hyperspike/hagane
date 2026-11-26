@@ -1,4 +1,4 @@
-// Command loadtest seeds a synthetic Team Memory dataset and measures the
+// Command loadtest seeds a synthetic Codeboard dataset and measures the
 // latency of the MCP search and write paths, portal pages and scope-tree
 // navigation (docs/operations/load-test-report.md).
 //

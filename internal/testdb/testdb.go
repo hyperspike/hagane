@@ -14,18 +14,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/team-memory/team-memory/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres"
 )
 
 // Login roles the tests connect as. They are members of the group roles that
 // migration 00003 creates, exactly as a deployment's login roles would be.
 // The password is a throwaway for the local test cluster.
 const (
-	AppUser      = "tm_test_app"
-	WorkerUser   = "tm_test_worker"
-	OperatorUser = "tm_test_operator"
-	MirrorUser   = "tm_test_mirror"
-	testPassword = "tm-test-only"
+	AppUser      = "cb_test_app"
+	WorkerUser   = "cb_test_worker"
+	OperatorUser = "cb_test_operator"
+	MirrorUser   = "cb_test_mirror"
+	testPassword = "cb-test-only"
 )
 
 // New returns a pool on a new migrated database, or skips the test when
@@ -42,15 +42,15 @@ type DB struct {
 	url  url.URL // TEST_DATABASE_URL pointing at this database
 	// Admin is TEST_DATABASE_URL's role: fixture setup and assertions.
 	Admin *pgxpool.Pool
-	// App connects as a member of team_memory_app, like serve. Guard counts
+	// App connects as a member of codeboard_app, like serve. Guard counts
 	// statements it runs outside a transaction.
 	App   *pgxpool.Pool
 	Guard *postgres.TxGuard
-	// Worker connects as a member of team_memory_worker.
+	// Worker connects as a member of codeboard_worker.
 	Worker *pgxpool.Pool
-	// Operator connects as a non-superuser member of team_memory_operator.
+	// Operator connects as a non-superuser member of codeboard_operator.
 	Operator *pgxpool.Pool
-	// Mirror connects as a member of team_memory_mirror (git export).
+	// Mirror connects as a member of codeboard_mirror (git export).
 	Mirror *pgxpool.Pool
 }
 
@@ -67,7 +67,7 @@ func NewDB(t testing.TB) *DB {
 	ctx := context.Background()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	name := "tm_test_" + hex.EncodeToString(b)
+	name := "cb_test_" + hex.EncodeToString(b)
 
 	conn, err := pgx.Connect(ctx, admin)
 	if err != nil {
@@ -152,10 +152,10 @@ func ensureLoginRoles(t testing.TB, pool *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext('tm_test_roles'))"); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext('cb_test_roles'))"); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = conn.Exec(ctx, "SELECT pg_advisory_unlock(hashtext('tm_test_roles'))") }()
+	defer func() { _, _ = conn.Exec(ctx, "SELECT pg_advisory_unlock(hashtext('cb_test_roles'))") }()
 	for user, group := range map[string]string{
 		AppUser: postgres.RoleApp, WorkerUser: postgres.RoleWorker, OperatorUser: postgres.RoleOperator,
 		MirrorUser: postgres.RoleMirror,

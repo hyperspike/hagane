@@ -8,8 +8,8 @@ Represent the tree as an adjacency list (`scopes.parent_id`) plus a **closure ta
 
 Triggers maintain the structure:
 
-- `tm_scopes_before_write` derives `org_id`, `depth` and `path` from the parent, enforces the organization's `max_depth` and `allowed_levels`, allows a missing parent only for `organization`-level roots, and rejects any later change to parent, org, slug, depth or path. Scopes cannot move in v1.
-- `tm_scopes_after_insert` writes the closure rows (self at distance 0, plus one row per ancestor).
+- `cb_scopes_before_write` derives `org_id`, `depth` and `path` from the parent, enforces the organization's `max_depth` and `allowed_levels`, allows a missing parent only for `organization`-level roots, and rejects any later change to parent, org, slug, depth or path. Scopes cannot move in v1.
+- `cb_scopes_after_insert` writes the closure rows (self at distance 0, plus one row per ancestor).
 - Scopes and closure rows cannot be deleted.
 
 ## Why a closure table
