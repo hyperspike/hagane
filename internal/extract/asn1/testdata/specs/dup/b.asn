@@ -1,0 +1,3 @@
+Common DEFINITIONS ::= BEGIN
+Shared ::= BOOLEAN
+END

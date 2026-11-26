@@ -1,0 +1,37 @@
+-- Algorithm information objects, after RFC 5912.
+AlgorithmInformation
+  { iso(1) identified-organization(3) dod(6) internet(1) security(5)
+    mechanisms(5) pkix(7) id-mod(0) id-mod-algorithmInformation(58) }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+EXPORTS ALL;
+
+/* An algorithm, identified by an OID, with optional parameters.
+   /* Nested block comments are allowed. */ */
+ALGORITHM ::= CLASS {
+    &id     OBJECT IDENTIFIER UNIQUE,
+    &Params OPTIONAL
+} WITH SYNTAX { IDENTIFIER &id [PARAMS [TYPE &Params]] }
+
+-- Another name for the same class.
+DIGEST-ALGORITHM ::= ALGORITHM
+
+-- An algorithm and its parameters, constrained by a set of algorithms.
+AlgorithmIdentifier{ALGORITHM:AlgorithmSet} ::= SEQUENCE {
+    algorithm   ALGORITHM.&id({AlgorithmSet}),
+    parameters  ALGORITHM.&Params({AlgorithmSet}{@algorithm}) OPTIONAL,
+    ...
+}
+
+id-rsa OBJECT IDENTIFIER ::= { iso(1) member-body(2) us(840) 113549 1 1 1 }
+id-sha256 OBJECT IDENTIFIER ::= { id-rsa 11 }
+
+RSAParams ::= NULL
+
+rsa ALGORITHM ::= { IDENTIFIER id-rsa PARAMS TYPE RSAParams }
+sha256 DIGEST-ALGORITHM ::= { IDENTIFIER id-sha256 }
+
+KnownAlgorithms ALGORITHM ::= { rsa | sha256, ... }
+
+END

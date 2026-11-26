@@ -1,0 +1,69 @@
+-- Certificates, after RFC 5280.
+PKIX1Explicit88 { iso(1) identified-organization(3) dod(6) internet(1)
+  security(5) mechanisms(5) pkix(7) id-mod(0) id-pkix1-explicit(18) }
+DEFINITIONS EXPLICIT TAGS EXTENSIBILITY IMPLIED ::=
+BEGIN
+
+EXPORTS Certificate, Version;
+
+IMPORTS
+    ALGORITHM, AlgorithmIdentifier{}, KnownAlgorithms, id-rsa
+        FROM AlgorithmInformation
+            { iso(1) identified-organization(3) dod(6) internet(1)
+              security(5) mechanisms(5) pkix(7) id-mod(0)
+              id-mod-algorithmInformation(58) } WITH SUCCESSORS
+    Shared
+        FROM Common common-oid
+    Missing, missing-value
+        FROM NowhereModule;
+
+-- The signed certificate.
+-- It spans two comment lines.
+Certificate ::= SEQUENCE {
+    tbsCertificate      TBSCertificate,
+    signatureAlgorithm  AlgorithmIdentifier{{KnownAlgorithms}},
+    signature           BIT STRING  -- trailing comments are not summaries
+}
+
+TBSCertificate ::= SEQUENCE {
+    version         [0] Version DEFAULT v1,
+    serialNumber        INTEGER,
+    issuer              Name,
+    validity            Validity,
+    extensions      [3] SEQUENCE SIZE (1..ub-extensions) OF Extension OPTIONAL,
+    ...,
+    [[ 2: shared Shared ]],
+    missing             Missing
+}
+
+Version ::= INTEGER { v1(0), v2(1), v3(2) }
+
+v3 Version ::= 2
+
+ub-extensions INTEGER ::= 64
+
+Name ::= CHOICE { rdnSequence SEQUENCE OF RelativeDistinguishedName }
+
+RelativeDistinguishedName ::= SET SIZE (1..MAX) OF UTF8String
+
+Validity ::= SEQUENCE { notBefore Time, notAfter Time }
+
+Time ::= CHOICE { utcTime UTCTime, generalTime GeneralizedTime }
+
+Extension ::= SEQUENCE { extnID OBJECT IDENTIFIER, critical BOOLEAN DEFAULT FALSE }
+
+-- Versions in use.
+CurrentVersions Version ::= { v2 | v3 }
+
+pkix-rsa AlgorithmIdentifier{{KnownAlgorithms}} ::= { algorithm id-rsa }
+
+-- An X.208 macro: skipped.
+OBJECT-TYPE MACRO ::=
+BEGIN
+    TYPE NOTATION ::= "SYNTAX" type(TYPE ObjectName)
+    VALUE NOTATION ::= value(VALUE ObjectName)
+END
+
+Trailer ::= OCTET STRING
+
+END
