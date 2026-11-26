@@ -15,6 +15,7 @@ Use the Go version in `go.mod` and Docker.
 - `make test-unit`: run package tests without database setup.
 - `make lint`: run `go vet` and golangci-lint when installed.
 - `make generate`: regenerate sqlc output after SQL changes; commit generated files.
+- `make grammars`: rebuild the tree-sitter WebAssembly modules in `internal/extract/treesitter/wasm/` after changing pinned grammars or `csrc/`; needs clang with the wasm32 target, the tree-sitter CLI and node. Commit the output.
 - `make helm-lint`: lint and render deployment charts.
 
 ## Coding Style & Naming Conventions

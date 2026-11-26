@@ -15,7 +15,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
-	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/languages"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
@@ -93,7 +93,7 @@ func graphExtract(ctx context.Context, args []string) error {
 		root = fs.Arg(0)
 	}
 	start := time.Now()
-	res, err := extract.Extract(ctx, extract.Options{Root: root}, golang.Extractor{})
+	res, err := extract.Extract(ctx, extract.Options{Root: root}, languages.All()...)
 	if err != nil {
 		return err
 	}

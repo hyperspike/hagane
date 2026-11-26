@@ -28,9 +28,11 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 
 ## Code graph
 
-- **Extractor: native Go port of graphify.** It uses go-tree-sitter and ships
-  in the static client binary, with no Python dependency. The port covers
-  languages in stages: Go, Python and TypeScript/JavaScript first. graphify
+- **Extractor: native Go port of graphify.** It ships in the static client
+  binary, with no Python dependency and no cgo. Go uses `go/parser` and
+  `go/types`. Python, TypeScript/JavaScript and Rust use tree-sitter grammars
+  compiled to WebAssembly and run by wazero
+  (`docs/decisions/tree-sitter-runtime.md`, `code-extraction.md`). graphify
   (`Graphify-Labs/graphify`, Apache-2.0) is the reference for the node and edge
   model:
   - Nodes: files, symbols, rationale comments.

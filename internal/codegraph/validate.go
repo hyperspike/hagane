@@ -48,6 +48,13 @@ type validated struct {
 	redacted int
 }
 
+// Validate checks an ingest as the server does, without a database: limits,
+// keys, kinds, provenance and confidence. Extractors' tests use it.
+func Validate(in IngestInput) error {
+	_, err := validate(in)
+	return err
+}
+
 func validate(in IngestInput) (*validated, error) {
 	v := &validated{IngestInput: in, attrs: map[string]string{}}
 	// Validation truncates and redacts node text; work on copies so the

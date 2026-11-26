@@ -1,0 +1,64 @@
+#!/bin/sh
+# Rebuilds ../wasm/*.wasm: the tree-sitter runtime plus one grammar per
+# module, compiled for wasm32 with no imports. Run through `make grammars`
+# and commit the output; normal builds embed the committed modules and need
+# no C toolchain.
+#
+# Needs: go (to fetch pinned sources from the module proxy, checked against
+# the checksum database), clang and wasm-ld with the wasm32 target, patch,
+# and the tree-sitter CLI with node (to regenerate the patched Python
+# grammar).
+set -eu
+
+# Pinned sources. go-tree-sitter vendors the runtime's C sources.
+RUNTIME=github.com/tree-sitter/go-tree-sitter@v0.25.0
+PYTHON=github.com/tree-sitter/tree-sitter-python@v0.25.0
+TYPESCRIPT=github.com/tree-sitter/tree-sitter-typescript@v0.23.2
+RUST=github.com/tree-sitter/tree-sitter-rust@v0.24.2
+
+here=$(cd "$(dirname "$0")" && pwd)
+out=$here/../wasm
+CLANG=${CLANG:-clang}
+TREE_SITTER=${TREE_SITTER:-tree-sitter}
+
+dir() { go mod download -json "$1" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p'; }
+rt=$(dir $RUNTIME)
+py=$(dir $PYTHON)
+ts=$(dir $TYPESCRIPT)
+rs=$(dir $RUST)
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Python 3.15 adds `lazy import` and `lazy from ... import` (PEP 810).
+# Upstream's grammar predates them; regenerate it with `lazy` as a soft
+# keyword, like `match` and `type`.
+cp -R "$py" "$work/python"
+chmod -R u+w "$work/python"
+(cd "$work/python" && patch -s -p1 <"$here/python-lazy-imports.patch" && "$TREE_SITTER" generate >/dev/null 2>&1)
+
+build() { # name language-function grammar-src-dir
+	"$CLANG" --target=wasm32 -O2 -mbulk-memory -ffreestanding -nostdlib \
+		-DHAVE_ENDIAN_H -DTSX_LANGUAGE="$2" -w \
+		-isystem "$here/include" -I"$rt/include" -I"$rt/src" -I"$3" \
+		-Wl,--no-entry -Wl,--strip-all -Wl,--stack-first -Wl,-z,stack-size=4194304 -Wl,--max-memory=1073741824 \
+		"$here/shim.c" "$here/libc.c" "$rt/src/lib.c" "$3/parser.c" "$3/scanner.c" \
+		-o "$out/$1.wasm"
+}
+build python tree_sitter_python "$work/python/src"
+build typescript tree_sitter_typescript "$ts/typescript/src"
+build tsx tree_sitter_tsx "$ts/tsx/src"
+build rust tree_sitter_rust "$rs/src"
+
+{
+	echo "Third-party code compiled into these modules."
+	echo
+	for m in "tree-sitter runtime ($RUNTIME)|$rt/LICENSE" "tree-sitter-python ($PYTHON, patched: csrc/python-lazy-imports.patch)|$py/LICENSE" \
+		"tree-sitter-typescript ($TYPESCRIPT)|$ts/LICENSE" "tree-sitter-rust ($RUST)|$rs/LICENSE"; do
+		echo "== ${m%%|*}"
+		echo
+		cat "${m#*|}"
+		echo
+	done
+} >"$out/LICENSES.txt"
+ls -l "$out"

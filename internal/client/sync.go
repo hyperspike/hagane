@@ -11,7 +11,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
-	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/languages"
 )
 
 // Syncer keeps one repository's code graph on the server in step with the
@@ -180,7 +180,7 @@ func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File
 	}
 	xs := s.Extractors
 	if len(xs) == 0 {
-		xs = []extract.Extractor{golang.Extractor{}}
+		xs = languages.All()
 	}
 	res, err := extract.Extract(ctx, extract.Options{Root: s.Repo.Root, FS: fsys}, xs...)
 	if err != nil {

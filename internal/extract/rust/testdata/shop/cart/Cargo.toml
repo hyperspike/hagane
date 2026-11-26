@@ -1,0 +1,3 @@
+[package]
+name = "shop-cart" # the library
+version = "0.1.0"

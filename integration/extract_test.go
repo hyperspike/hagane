@@ -7,19 +7,29 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
-	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/languages"
 )
 
-// TestExtractAndIngestThisRepository: the Go extractor's output for a real
-// codebase (this one) passes ingest validation, resolves every edge, and
-// answers graph queries.
+// TestExtractAndIngestThisRepository: the extractors' output for a real
+// codebase (this one: Go, plus the TypeScript end-to-end tests and Python
+// tooling) passes ingest validation, resolves every edge, and answers graph
+// queries.
 func TestExtractAndIngestThisRepository(t *testing.T) {
-	res, err := extract.Extract(context.Background(), extract.Options{Root: ".."}, golang.Extractor{})
+	res, err := extract.Extract(context.Background(), extract.Options{Root: ".."}, languages.All()...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Warnings) != 0 {
 		t.Fatalf("warnings extracting this repository: %v", res.Warnings)
+	}
+	langs := map[string]bool{}
+	for _, file := range res.Files {
+		langs[file.Language] = true
+	}
+	for _, l := range []string{"go", "typescript", "python"} {
+		if !langs[l] {
+			t.Errorf("no %s files extracted from this repository", l)
+		}
 	}
 	f := newGraphFixture(t)
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version,

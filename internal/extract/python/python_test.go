@@ -1,0 +1,85 @@
+package python
+
+import (
+	"testing"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract/extracttest"
+)
+
+const (
+	ex  = codegraph.ProvenanceExtracted
+	inf = codegraph.ProvenanceInferred
+)
+
+func TestShop(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/shop")
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	g.WantNodes(t, map[string]string{
+		"shop/cart.py":                 "file",
+		"shop/cart.py::Base":           "class",
+		"shop/cart.py::Cart":           "class",
+		"shop/cart.py::Cart.add":       "method",
+		"shop/cart.py::Cart.size":      "method",
+		"shop/cart.py::MAX_ITEMS":      "constant",
+		"shop/items.py::price_of":      "function",
+		"shop/items.py::Item.checkout": "method",
+		"app.py::main":                 "function",
+		"shop/cart.py#L27":             "rationale",
+	})
+	cart := g.Nodes["shop/cart.py::Cart"]
+	if cart.QualifiedName != "shop.cart.Cart" || cart.Summary != "A shopping cart.\n\nHolds lines." ||
+		cart.Signature != "class Cart(Base)" || cart.StartLine != 16 {
+		t.Errorf("Cart node: %+v", cart)
+	}
+	if add := g.Nodes["shop/cart.py::Cart.add"]; add.Signature != "def add(self, item: Item) -> None" {
+		t.Errorf("add signature %q", add.Signature)
+	}
+	if g.Nodes["shop/__init__.py"].Summary != "Shop package." {
+		t.Errorf("package docstring: %q", g.Nodes["shop/__init__.py"].Summary)
+	}
+	if g.Nodes["tests/test_cart.py::test_add"].Attrs["test"] != true {
+		t.Error("test file not marked")
+	}
+	g.WantEdges(t, map[string]string{
+		"shop/cart.py -imports-> shop/items.py":               ex,
+		"shop/__init__.py -imports-> shop/cart.py":            ex,
+		"app.py -imports-> shop/cart.py":                      ex,
+		"app.py -imports-> shop/__init__.py":                  ex,
+		"app.py -imports-> shop/items.py":                     ex,
+		"shop/cart.py -contains-> shop/cart.py::Cart":         ex,
+		"shop/cart.py::Cart -method-> shop/cart.py::Cart.add": ex,
+		"shop/cart.py::Cart -inherits-> shop/cart.py::Base":   ex,
+		// Through a from-import and a module alias.
+		"shop/cart.py::Cart.total -calls-> shop/items.py::price_of": ex,
+		"shop/cart.py::Cart.dump -calls-> shop/items.py::name_of":   ex,
+		// Type annotations and module constants.
+		"shop/cart.py::Cart.add -references-> shop/items.py::Item":     ex,
+		"shop/cart.py::Cart.add -references-> shop/cart.py::MAX_ITEMS": ex,
+		// self.describe() is inherited from Base.
+		"shop/cart.py::Cart.dump -calls-> shop/cart.py::Base.describe": inf,
+		// The property setter merges into the getter's node.
+		"shop/cart.py::Cart.size -calls-> shop/cart.py::Cart.reset": ex,
+		// A re-export through shop/__init__.py, a star import, and a dotted
+		// import.
+		"app.py::main -calls-> shop/cart.py::Cart":  ex,
+		"app.py::main -calls-> shop/items.py::Item": ex,
+		// Receivers of unknown type: matched by unique method name.
+		"app.py::main -calls-> shop/cart.py::Cart.add":             inf,
+		"app.py::main -calls-> shop/cart.py::Cart.total":           inf,
+		"app.py::main -calls-> shop/items.py::Item.checkout":       inf,
+		"app.py -calls-> app.py::main":                             ex,
+		"tests/test_cart.py::test_add -calls-> shop/cart.py::Cart": ex,
+		"shop/cart.py#L27 -rationale_for-> shop/cart.py::Cart.add": ex,
+	})
+	g.NoEdges(t,
+		// Cart.size is never called; constructors do not reference each other.
+		"app.py::main -calls-> shop/cart.py::Cart.size",
+		"shop/cart.py::Cart.__init__ -references-> shop/items.py::Item.__init__",
+	)
+	if t.Failed() {
+		g.Dump(t)
+	}
+}

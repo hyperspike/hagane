@@ -1,0 +1,7 @@
+{
+  // Path aliases, as most projects have them.
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@lib/*": ["src/lib/*"] },
+  },
+}

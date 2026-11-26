@@ -8,7 +8,7 @@ BUF_VERSION := v1.75.0
 BUF := go run github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate buf-lint buf-breaking lint dev-idp-up dev-idp-down
+.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -67,6 +67,9 @@ bench-vector: db-up ## Vector index benchmark; CODEBOARD_VECTOR_BENCH=20000,1000
 generate: ## Regenerate sqlc and protobuf/Connect code
 	go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
 	$(BUF) generate
+
+grammars: ## Rebuild the tree-sitter grammar modules (needs clang with wasm32, tree-sitter CLI, node)
+	internal/extract/treesitter/csrc/build.sh
 
 check-generate: generate ## Fail if generated code is stale
 	git diff --exit-code -- internal/postgres/db internal/rpc/gen

@@ -1,0 +1,15 @@
+// Package languages lists the extractors a client runs.
+package languages
+
+import (
+	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/python"
+	"vouchersecurity.com/codeboard/internal/extract/rust"
+	"vouchersecurity.com/codeboard/internal/extract/typescript"
+)
+
+// All is every language extractor, in a fixed order.
+func All() []extract.Extractor {
+	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}}
+}

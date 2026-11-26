@@ -1,7 +1,10 @@
 # Decision: client-side code extraction
 
 Status: accepted, 2026-11-26. Code: `internal/extract`,
-`internal/extract/golang`. CLI: `codeboard graph extract [--json] [DIR]`.
+`internal/extract/{golang,python,typescript,rust}`, shared resolution in
+`internal/extract/resolve`, parsing in `internal/extract/treesitter`.
+CLI: `codeboard graph extract [--json] [DIR]`. Extractor version
+`codeboard/2`.
 
 Clients extract the code graph locally and send it to the server
 (`docs/code-graph-api.md`). The extractor is a native Go port of
@@ -18,9 +21,11 @@ extracted/inferred provenance on every edge.
     exactly. graphify needs about 1,000 lines of name-matching heuristics
     for Go and still marks calls inferred. Here they are `extracted`.
   - **No cgo:** the standard library keeps the client a static binary.
-  - **Other languages:** Python and TypeScript will use tree-sitter
-    (go-tree-sitter, which needs cgo) behind the same `extract.Extractor`
-    interface.
+  - **Other languages:** Python, TypeScript/JavaScript and Rust use
+    tree-sitter grammars compiled to WebAssembly, so the binary still needs
+    no cgo (`docs/decisions/tree-sitter-runtime.md`). They implement the
+    same `extract.Extractor` interface; `internal/extract/languages` lists
+    them.
 - **Whole-corpus type checking.**
   - Packages are checked from source in dependency order.
   - Imports from outside the repository are empty stand-in packages. No
@@ -72,9 +77,99 @@ extracted/inferred provenance on every edge.
     (the client will pass git's tracked, non-ignored files).
   - A directory with two non-test packages keeps the first and warns.
 
+## Python, TypeScript and Rust
+
+These languages have no type checker in the binary. Calls are resolved by
+name, through the bindings the source states, as graphify does.
+
+- **Languages and files.**
+  - Python: `.py`. The grammar covers 3.15, including PEP 810 lazy imports.
+  - TypeScript: `.ts`, `.mts` and `.cts` with the TypeScript grammar; `.tsx`
+    with the TSX grammar.
+  - JavaScript: `.js`, `.jsx`, `.mjs` and `.cjs` with the TSX grammar,
+    `language: javascript`. `.min.js` is skipped.
+  - Rust: `.rs`. Cargo's `target/` beside a manifest is skipped, since it
+    holds generated sources.
+- **Modules are files, so keys are file-based.**
+
+  | Node | Key |
+  | --- | --- |
+  | File | `pkg/cart.py` |
+  | Declaration | `pkg/cart.py::Cart` |
+  | Member | `pkg/cart.py::Cart.add`, `src/a.ts::NS.f` |
+  | Rust inline module item | `src/lib.rs::inner.helper` |
+  | Rust inherent method | `src/lib.rs::Cart.new` |
+  | Rust trait impl method | `src/lib.rs::<Cart as Display>.fmt` |
+
+  - Qualified names follow each language: `pkg.cart.Cart.add` (dotted
+    module), `Cart.add`, `shop_cart::item::Item::new` (crate path).
+  - Declarations that share a key merge into one node: overloads, property
+    setters, conditional or platform variants, TS declaration merging.
+- **Each front end parses files into a language-neutral form.**
+  - That form holds declarations, imports, uses and comments.
+  - `resolve.Resolve` then binds imports across the corpus and resolves
+    every use in one pass.
+- **Import resolution.**
+  - **Python:** a module's dotted name counts from the top of its chain of
+    `__init__.py` directories. That handles src layouts and top-level
+    scripts.
+    - `from p import x` prefers a submodule `p/x.py`. `import a.b` binds
+      both `a.b` and `a`.
+    - Star imports, relative imports and `lazy` imports resolve.
+  - **TypeScript/JavaScript:**
+    - Relative specifiers use TypeScript's rules: extensions, `index`
+      files, and `.js` specifiers naming `.ts` sources.
+    - The nearest tsconfig/jsconfig's `paths` and `baseUrl` apply (JSON
+      with comments).
+    - Packages of the same workspace resolve by `package.json` name, through
+      `source`, `types`, `module` or `main`, or `src/index`.
+    - Also handled: default, namespace and named imports; re-exports
+      (`export {a as b} from`, `export *`, `export * as ns`); CommonJS
+      `require` (including destructuring); and dynamic `import()`.
+  - **Rust:**
+    - Module trees come from Cargo targets: lib, main, `src/bin`, tests,
+      examples, benches, `[lib]`/`[[bin]]` paths, and build.rs. Without a
+      manifest, any lib.rs or main.rs is a root.
+    - From the roots, `mod` declarations are followed (`x.rs`, `x/mod.rs`,
+      `#[path]`).
+    - `crate::`, `self::` and `super::` resolve, through inline modules
+      too, and other workspace crates resolve by Cargo name.
+    - `use` lists, renames, `self` and globs resolve. `pub use` re-exports
+      by binding.
+    - impl blocks attach their methods to the type, in whatever file it is
+      declared, and `impl Trait for Type` is an `implements` edge.
+- **Provenance and confidence.**
+  - **`extracted` (100):** through a stated binding: a local declaration, an
+    import, a namespace or module member, a `self`/`this` member of the
+    enclosing class, or a stated base type.
+  - **`inferred`:**
+    - 80: a member found on a base class.
+    - 60: a base type found by unique name.
+    - 50: a method call on a receiver of unknown type, matched to the only
+      corpus method of that name.
+  - **`ambiguous` (25):** the same, when two or three methods share the
+    name. With more candidates, no edge.
+  - No fallback applies when a path's head is bound to something outside
+    the corpus, or when a bare name is unbound (builtins, locals). Rust
+    skips name matching for about 130 common standard-library method
+    names (`iter`, `push`, `as_ptr`), whose calls are nearly always the
+    standard ones.
+- **Uses.**
+  - Calls, constructor calls (`new X`, Python `X()`), JSX components,
+    decorators and type references are uses.
+  - Rust macro bodies are token trees, so `name(`, `a::b::name(` and
+    `self.name(` patterns inside them count as calls.
+  - Binding positions are not uses: parameters, assignment and `let`
+    targets, and pattern bindings.
+- **Summaries and rationale.**
+  - Docstrings, JSDoc (without tags) and `///`/`//!` comments become
+    summaries.
+  - Rationale comments work as for Go. Consecutive comment lines form one
+    group, and the node links to the innermost declaration around it.
+
 ## Measured
 
-On this repository (154 files):
+Go, on this repository (154 files):
 
 | Measure | Value |
 | --- | --- |
@@ -83,13 +178,35 @@ On this repository (154 files):
 | Edges | 10,555 |
 
 `integration/extract_test.go` ingests it end to end, with no validation
-errors and no unresolved edges.
+errors and no unresolved edges. It now runs every extractor, so this
+repository's TypeScript (`e2e/`) and Python files are ingested too.
+
+Other languages, with no warnings on any of them:
+
+| Corpus | Files | Time | Nodes | Edges |
+| --- | --- | --- | --- | --- |
+| Python 3.15 incl. site-packages | 8,172 | 9.0 s | 190,670 | 739,986 |
+| argo-cd UI (TS/TSX) | 156 | 0.14 s | 1,117 | 3,443 |
+| libkrun (Rust) | 144 | 0.25 s | 4,713 | 12,524 |
+| rust-libc (Rust) | 234 | 1.1 s | 49,753 | 63,148 |
+
+Calls by provenance, after the Rust standard-method list:
+
+| Corpus | Extracted | Inferred | Ambiguous |
+| --- | --- | --- | --- |
+| Python 3.15 | 161,147 | 52,699 | 42,975 |
+| argo-cd UI | 615 | 24 | 66 |
+| libkrun | 1,350 | 557 | 394 |
 
 ## Next
 
 - **The client:** watch `.git`, extract, diff against the last ingested
   extraction, then send changed and removed files with the head as base, or
   a full extraction on conflict.
-- **tree-sitter extractors** for Python and TypeScript.
+- **Type-informed resolution** where it pays: receiver types from
+  annotations (Python, TypeScript) and `let` bindings (Rust) would turn
+  many inferred method calls into extracted ones.
+- **Per-file parse caching** by content hash, so incremental extractions
+  re-parse only changed files.
 - **Calls through interfaces** (`indirect_call` to implementations), if
   agents need them beyond following `implements`.

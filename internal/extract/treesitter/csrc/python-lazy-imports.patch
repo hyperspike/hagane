@@ -1,0 +1,27 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -150,6 +150,7 @@
+     ),
+ 
+     import_statement: $ => seq(
++      optional('lazy'),
+       'import',
+       $._import_list,
+     ),
+@@ -172,6 +173,7 @@
+     ),
+ 
+     import_from_statement: $ => seq(
++      optional('lazy'),
+       'from',
+       field('module_name', choice(
+         $.relative_import,
+@@ -1175,7 +1177,7 @@
+         $.identifier,
+       )),
+       alias(
+-        choice('type', 'match'),
++        choice('type', 'match', 'lazy'),
+         $.identifier,
+       ),
+     ),

@@ -1,0 +1,725 @@
+// Package resolve links the declarations of a whole corpus by name and
+// emits them as code-graph files. Language front ends (Python, TypeScript,
+// Rust) parse files into Modules; resolve binds imports across modules,
+// resolves calls, references and base types through those bindings, and
+// falls back to unique-name matching where source alone cannot say, as
+// graphify does.
+//
+// Provenance follows from how a target was found:
+//
+//   - extracted: through a binding the source states (a local declaration,
+//     an import, a self/this member, a stated base type);
+//   - inferred: a member found on a base type, a base type found by unique
+//     name, or a method found by unique name on an unknown receiver;
+//   - ambiguous: one of a few same-named methods on an unknown receiver.
+package resolve
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+)
+
+// Self and Super start a Use or Ref path that names a member of the
+// enclosing type (self, this, Self, cls) or of its base types (super()).
+const (
+	Self  = "\x00self"
+	Super = "\x00super"
+)
+
+// Extern, as a Ref's or Use's From, marks a path into a module outside the
+// corpus (a dependency): it is bound, so no name fallback applies.
+const Extern = "\x00extern"
+
+// Confidence by provenance.
+const (
+	certain        = 100
+	inheritedConf  = 80
+	uniqueBaseConf = 60
+	uniqueCallConf = 50
+	ambiguousConf  = 25
+	maxAmbiguous   = 3
+	maxSignature   = 400
+	maxSummary     = 2000
+	maxName        = 200
+	maxDepth       = 8
+)
+
+// Module is one source file.
+type Module struct {
+	Path     string
+	Language string
+	Lines    int
+	Test     bool
+	// Summary is the module's documentation (docstring, //! comments).
+	Summary string
+	// Defs are every declaration in the file, enclosing ones before the
+	// ones they contain.
+	Defs     []*Def
+	Imports  []*Import
+	Comments []Comment
+	// Uses at module level (outside any declaration), attributed to the
+	// file node.
+	Uses []Use
+
+	seen map[useKey]bool
+}
+
+// useKey identifies a use for de-duplication: one per path, start module
+// and call-ness, at its first line.
+type useKey struct {
+	from, path string
+	call       bool
+}
+
+func keyOf(u Use) useKey {
+	return useKey{u.From, strings.Join(u.Path, "\x00"), u.Call}
+}
+
+// AddUse records a module-level use once per distinct path.
+func (m *Module) AddUse(u Use) {
+	if m.seen == nil {
+		m.seen = map[useKey]bool{}
+	}
+	if k := keyOf(u); !m.seen[k] {
+		m.seen[k] = true
+		m.Uses = append(m.Uses, u)
+	}
+}
+
+// AddUse records a use in d once per distinct path; uses are added in
+// source order, so the first line is kept.
+func (d *Def) AddUse(u Use) {
+	if d.seen == nil {
+		d.seen = map[useKey]bool{}
+	}
+	if k := keyOf(u); !d.seen[k] {
+		d.seen[k] = true
+		d.Uses = append(d.Uses, u)
+	}
+}
+
+// Compact drops the bookkeeping AddUse keeps; call it once a module is
+// complete.
+func (m *Module) Compact() {
+	m.seen = nil
+	for _, d := range m.Defs {
+		d.seen = nil
+		d.Uses = slices.Clip(d.Uses)
+	}
+	m.Uses = slices.Clip(m.Uses)
+}
+
+// Def is a declaration.
+type Def struct {
+	Key, Kind, Name, Qualified string
+	StartLine, EndLine         int
+	Signature, Summary         string
+	// Parent is the declaration this one is a member of (a class, an
+	// interface, a namespace or an inline module); nil at module level.
+	Parent *Def
+	// Scope marks a namespace or inline module: its members are visible
+	// unqualified to the declarations inside it.
+	Scope bool
+	// SpanStart and SpanEnd are the byte range, leading documentation
+	// included, that rationale comments attach to.
+	SpanStart, SpanEnd int
+	// Bases are stated supertypes (Kind "inherits" or "implements").
+	Bases []Ref
+	// Uses are the calls and references in the declaration's body.
+	Uses []Use
+	// ImplOf, for a method in a Rust impl block, is the implemented type;
+	// ImplTrait is the trait, if any. The resolver attaches the method to
+	// the type and links the type to the trait.
+	ImplOf, ImplTrait *Ref
+
+	seen    map[useKey]bool
+	module  *Module
+	members map[string]*Def
+	bases   []*Def
+	owner   *Def // type whose members Self names
+}
+
+// Ref is a path naming a declaration, as written.
+type Ref struct {
+	// From, when set, is the module the lookup starts in (a front end's
+	// resolution of crate::, super:: and the like); otherwise lookup starts
+	// in the scope where the path appears.
+	From string
+	Path []string
+	Line int
+	Kind string
+}
+
+// Use is a call or reference.
+type Use struct {
+	From string
+	Path []string
+	Line int
+	Call bool
+}
+
+// Import binds a local name to a module or to a declaration in one.
+type Import struct {
+	Line int
+	// Local is the bound name; dotted for Python's `import a.b`. Empty for
+	// side-effect and glob imports.
+	Local string
+	// File is the target module's path, or "" when it is outside the corpus.
+	File string
+	// Names is the path inside the target module; empty for the module.
+	Names []string
+	// Star makes every name of the target module visible.
+	Star bool
+}
+
+// Comment is a source comment, for rationale.
+type Comment struct {
+	Line, Pos int
+	Text      string
+}
+
+type edgeID struct{ src, dst, kind string }
+
+// Corpus resolves and emits a set of modules.
+type Corpus struct {
+	mods     map[string]*Module
+	order    []*Module
+	binds    map[*Module]map[string]*Import
+	stars    map[*Module][]*Import
+	top      map[*Module]map[string]*Def
+	keys     map[string]*Def
+	keyFile  map[string]string
+	byName   map[string][]*Def // fallback index: methods and types by name
+	edges    map[edgeID]codegraph.Edge
+	recs     map[string]*codegraph.File
+	warnings []string
+}
+
+// Resolve links modules and returns their files, sorted, plus warnings.
+func Resolve(modules []*Module) ([]codegraph.File, []string) {
+	c := &Corpus{mods: map[string]*Module{}, binds: map[*Module]map[string]*Import{}, stars: map[*Module][]*Import{},
+		top: map[*Module]map[string]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
+		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}}
+	c.order = slices.Clone(modules)
+	slices.SortFunc(c.order, func(a, b *Module) int { return strings.Compare(a.Path, b.Path) })
+	for _, m := range c.order {
+		c.mods[m.Path] = m
+	}
+	for _, m := range c.order {
+		c.declare(m)
+	}
+	for _, m := range c.order {
+		c.attachImpls(m)
+	}
+	for _, m := range c.order {
+		for _, d := range m.Defs {
+			if c.keys[d.Key] == d {
+				c.resolveBases(m, d)
+			}
+		}
+	}
+	for _, m := range c.order {
+		c.resolveUses(m)
+		c.rationale(m)
+	}
+	return c.files(), c.warnings
+}
+
+// declare records nodes, containment, bindings and the fallback index.
+// Repeated keys (overloads, property setters, platform variants) merge into
+// the first declaration.
+func (c *Corpus) declare(m *Module) {
+	var attrs map[string]any
+	if m.Test {
+		attrs = map[string]any{"test": true}
+	}
+	c.node(m.Path, codegraph.Node{Key: m.Path, Kind: "file", Name: lastSegment(m.Path), StartLine: 1, EndLine: max(m.Lines, 1),
+		Summary: m.Summary, Attrs: attrs})
+	top := map[string]*Def{}
+	c.top[m] = top
+	for _, d := range m.Defs {
+		d.module = m
+		if first, dup := c.keys[d.Key]; dup {
+			first.Uses = append(first.Uses, d.Uses...)
+			first.Bases = append(first.Bases, d.Bases...)
+			// Members declared under the duplicate belong to the first.
+			for _, o := range m.Defs {
+				if o.Parent == d {
+					o.Parent = first
+				}
+			}
+			continue
+		}
+		c.keys[d.Key] = d
+		if !c.node(m.Path, codegraph.Node{Key: d.Key, Kind: d.Kind, Name: clip(d.Name, maxName), QualifiedName: d.Qualified,
+			StartLine: d.StartLine, EndLine: d.EndLine, Signature: d.Signature, Summary: d.Summary, Attrs: attrs}) {
+			continue
+		}
+		c.extracted(m.Path, d.Key, "contains", d.StartLine)
+		if p := d.Parent; p != nil {
+			if p.members == nil {
+				p.members = map[string]*Def{}
+			}
+			if _, ok := p.members[d.Name]; !ok {
+				p.members[d.Name] = d
+			}
+			kind := "contains"
+			if d.Kind == "method" {
+				kind = "method"
+				d.owner = p
+			}
+			c.extracted(p.Key, d.Key, kind, d.StartLine)
+		} else if d.ImplOf == nil {
+			if _, ok := top[d.Name]; !ok {
+				top[d.Name] = d
+			}
+		}
+		switch d.Kind {
+		case "method", "class", "struct", "interface", "trait", "enum":
+			c.byName[d.Name] = append(c.byName[d.Name], d)
+		}
+	}
+	binds := map[string]*Import{}
+	for _, imp := range m.Imports {
+		if imp.File != "" && imp.File != m.Path {
+			if _, ok := c.mods[imp.File]; ok {
+				c.extracted(m.Path, imp.File, "imports", imp.Line)
+			}
+		}
+		if imp.Star {
+			if imp.File != "" {
+				c.stars[m] = append(c.stars[m], imp)
+			}
+			continue
+		}
+		if imp.Local != "" {
+			if _, ok := binds[imp.Local]; !ok {
+				binds[imp.Local] = imp
+			}
+		}
+	}
+	c.binds[m] = binds
+}
+
+// attachImpls makes Rust impl methods members of their type.
+func (c *Corpus) attachImpls(m *Module) {
+	for _, d := range m.Defs {
+		if d.ImplOf == nil || c.keys[d.Key] != d {
+			continue
+		}
+		t, _ := c.lookupRef(m, nil, *d.ImplOf)
+		if t == nil {
+			continue
+		}
+		if t.members == nil {
+			t.members = map[string]*Def{}
+		}
+		if _, ok := t.members[d.Name]; !ok {
+			t.members[d.Name] = d
+		}
+		d.owner = t
+		c.extracted(t.Key, d.Key, "method", d.StartLine)
+		if d.ImplTrait != nil {
+			if tr, _ := c.lookupRef(m, nil, *d.ImplTrait); tr != nil {
+				c.extracted(t.Key, tr.Key, "implements", d.ImplTrait.Line)
+				t.bases = appendUnique(t.bases, tr)
+			}
+		}
+	}
+}
+
+func (c *Corpus) resolveBases(m *Module, d *Def) {
+	for _, r := range d.Bases {
+		t, bound := c.lookupRef(m, d.Parent, r)
+		switch {
+		case t != nil:
+			c.extracted(d.Key, t.Key, r.Kind, r.Line)
+			d.bases = appendUnique(d.bases, t)
+		case !bound && len(r.Path) > 0:
+			if cands := c.candidates(r.Path[len(r.Path)-1], typeKinds); len(cands) == 1 {
+				c.edge(d.Key, cands[0].Key, r.Kind, r.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
+				d.bases = appendUnique(d.bases, cands[0])
+			}
+		}
+	}
+}
+
+func (c *Corpus) resolveUses(m *Module) {
+	for _, u := range m.Uses {
+		c.use(m, nil, m.Path, u)
+	}
+	for _, d := range m.Defs {
+		if c.keys[d.Key] != d {
+			continue
+		}
+		for _, u := range d.Uses {
+			c.use(m, d, d.Key, u)
+		}
+	}
+}
+
+var (
+	typeKinds   = map[string]bool{"class": true, "struct": true, "interface": true, "trait": true, "enum": true}
+	methodKinds = map[string]bool{"method": true}
+	callable    = map[string]bool{"function": true, "method": true, "class": true, "struct": true, "macro": true}
+)
+
+func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
+	if len(u.Path) == 0 {
+		return
+	}
+	var t *Def
+	// fallback: the receiver's type is unknown, so a method call may be
+	// matched by name.
+	fallback := false
+	conf, prov := certain, codegraph.ProvenanceExtracted
+	switch u.Path[0] {
+	case Self:
+		owner := ownerOf(d)
+		if owner == nil || len(u.Path) < 2 {
+			return
+		}
+		if mem := owner.members[u.Path[1]]; mem != nil {
+			t = c.walk(mem, u.Path[2:], 0)
+		} else if mem := c.inherited(owner, u.Path[1], 0, map[*Def]bool{}); mem != nil {
+			t, conf, prov = c.walk(mem, u.Path[2:], 0), inheritedConf, codegraph.ProvenanceInferred
+		} else {
+			// self.attr.m(): attr's type is unknown. self.m() with no such
+			// member is probably inherited from outside the corpus.
+			fallback = len(u.Path) > 2
+		}
+	case Super:
+		if owner := ownerOf(d); owner != nil && len(u.Path) >= 2 {
+			if mem := c.inherited(owner, u.Path[1], 0, map[*Def]bool{}); mem != nil {
+				t = c.walk(mem, u.Path[2:], 0)
+			}
+		}
+	default:
+		var bound bool
+		t, bound = c.lookupRef(m, scopeOf(d), Ref{From: u.From, Path: u.Path})
+		fallback = !bound
+	}
+	if t == nil {
+		if !fallback || !u.Call || len(u.Path) < 2 {
+			return
+		}
+		cands := c.candidates(u.Path[len(u.Path)-1], methodKinds)
+		switch {
+		case len(cands) == 1:
+			c.edge(src, cands[0].Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueCallConf)
+		case len(cands) > 1 && len(cands) <= maxAmbiguous:
+			for _, x := range cands {
+				c.edge(src, x.Key, "calls", u.Line, codegraph.ProvenanceAmbiguous, ambiguousConf)
+			}
+		}
+		return
+	}
+	kind := "references"
+	if u.Call && callable[t.Kind] {
+		kind = "calls"
+	}
+	c.edge(src, t.Key, kind, u.Line, prov, conf)
+}
+
+// ownerOf is the type whose members Self names inside d.
+func ownerOf(d *Def) *Def {
+	for x := d; x != nil; x = x.Parent {
+		if x.owner != nil {
+			return x.owner
+		}
+		if typeKinds[x.Kind] {
+			return x
+		}
+	}
+	return nil
+}
+
+// scopeOf is the innermost namespace or inline module enclosing d.
+func scopeOf(d *Def) *Def {
+	for x := d; x != nil; x = x.Parent {
+		if x.Scope {
+			return x
+		}
+	}
+	return nil
+}
+
+// lookupRef resolves r where it appears: inside scope (a namespace or
+// inline module) and its enclosing scopes, then module m. bound reports
+// that the path's head is bound (to something outside the corpus, or to a
+// declaration without the named member), so no fallback applies.
+func (c *Corpus) lookupRef(m *Module, scope *Def, r Ref) (*Def, bool) {
+	if len(r.Path) == 0 {
+		return nil, true
+	}
+	if r.From != "" {
+		if r.From == Extern {
+			return nil, true
+		}
+		return c.lookupIn(r.From, r.Path, 0)
+	}
+	for s := scope; s != nil; s = s.Parent {
+		if !s.Scope {
+			continue
+		}
+		if mem := s.members[r.Path[0]]; mem != nil {
+			return c.walk(mem, r.Path[1:], 0), true
+		}
+	}
+	return c.lookupIn(m.Path, r.Path, 0)
+}
+
+// lookupIn resolves names at the top level of the module at file.
+func (c *Corpus) lookupIn(file string, names []string, depth int) (*Def, bool) {
+	m := c.mods[file]
+	if m == nil || len(names) == 0 || depth > maxDepth {
+		return nil, m == nil
+	}
+	if d := c.top[m][names[0]]; d != nil {
+		return c.walk(d, names[1:], depth), true
+	}
+	// Longest dotted binding first, for Python's `import a.b.c`.
+	for k := len(names); k >= 1; k-- {
+		imp := c.binds[m][strings.Join(names[:k], ".")]
+		if imp == nil {
+			continue
+		}
+		if imp.File == "" {
+			return nil, true
+		}
+		rest := append(slices.Clone(imp.Names), names[k:]...)
+		if len(rest) == 0 {
+			return nil, true // the module itself
+		}
+		if imp.File == file && slices.Equal(rest, names) {
+			return nil, true
+		}
+		d, _ := c.lookupIn(imp.File, rest, depth+1)
+		return d, true
+	}
+	for _, s := range c.stars[m] {
+		if s.File == file {
+			continue
+		}
+		if d, _ := c.lookupIn(s.File, names, depth+1); d != nil {
+			return d, true
+		}
+	}
+	return nil, false
+}
+
+// walk follows member names from d, through base types where needed.
+func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
+	for _, n := range names {
+		if d == nil {
+			return nil
+		}
+		mem := d.members[n]
+		if mem == nil {
+			mem = c.inherited(d, n, depth, map[*Def]bool{})
+		}
+		d = mem
+	}
+	return d
+}
+
+func (c *Corpus) inherited(d *Def, name string, depth int, seen map[*Def]bool) *Def {
+	if depth > maxDepth || seen[d] {
+		return nil
+	}
+	seen[d] = true
+	for _, b := range d.bases {
+		if mem := b.members[name]; mem != nil {
+			return mem
+		}
+		if mem := c.inherited(b, name, depth+1, seen); mem != nil {
+			return mem
+		}
+	}
+	return nil
+}
+
+func (c *Corpus) candidates(name string, kinds map[string]bool) []*Def {
+	var out []*Def
+	for _, d := range c.byName[name] {
+		if kinds[d.Kind] && c.keys[d.Key] == d {
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b *Def) int { return strings.Compare(a.Key, b.Key) })
+	return out
+}
+
+// rationaleRe matches graphify's rationale markers at the start of a
+// comment line.
+var rationaleRe = regexp.MustCompile(`^(NOTE|WHY|HACK|IMPORTANT)(\([^)]*\))?:\s*(.+)`)
+
+// rationale turns NOTE:/WHY:/HACK:/IMPORTANT: comments into rationale nodes
+// linked to the innermost declaration they sit in or document. Comments on
+// consecutive lines form one group, whose text is the node's summary.
+func (c *Corpus) rationale(m *Module) {
+	type group struct {
+		first, pos, last int
+		lines            []string
+	}
+	var groups []group
+	for _, cm := range m.Comments {
+		lines := strings.Split(CleanComment(cm.Text), "\n")
+		if n := len(groups); n > 0 && groups[n-1].last+1 == cm.Line {
+			g := &groups[n-1]
+			g.lines = append(g.lines, lines...)
+			g.last = cm.Line + len(lines) - 1
+			continue
+		}
+		groups = append(groups, group{cm.Line, cm.Pos, cm.Line + len(lines) - 1, lines})
+	}
+	for _, g := range groups {
+		summary := strings.TrimSpace(strings.Join(g.lines, "\n"))
+		for i, ln := range g.lines {
+			mt := rationaleRe.FindStringSubmatch(strings.TrimSpace(ln))
+			if mt == nil {
+				continue
+			}
+			line := g.first + i
+			key := m.Path + "#L" + strconv.Itoa(line)
+			target := m.Path
+			best := -1
+			for _, d := range m.Defs {
+				if c.keys[d.Key] != d || g.pos < d.SpanStart || g.pos > d.SpanEnd {
+					continue
+				}
+				if span := d.SpanEnd - d.SpanStart; best < 0 || span < best {
+					best, target = span, d.Key
+				}
+			}
+			if c.node(m.Path, codegraph.Node{Key: key, Kind: "rationale", Name: clip(mt[1]+": "+mt[3], 120),
+				StartLine: line, EndLine: line, Summary: summary}) {
+				c.extracted(key, target, "rationale_for", line)
+				c.extracted(m.Path, key, "contains", line)
+			}
+		}
+	}
+}
+
+// CleanComment strips comment markers (#, //, ///, //!, /* */, leading *)
+// from each line.
+func CleanComment(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "/*") {
+		s = strings.TrimSuffix(strings.TrimLeft(strings.TrimPrefix(s, "/*"), "*!"), "*/")
+	}
+	lines := strings.Split(s, "\n")
+	for i, ln := range lines {
+		ln = strings.TrimSpace(ln)
+		switch {
+		case strings.HasPrefix(ln, "//"):
+			ln = strings.TrimLeft(ln, "/!")
+		case strings.HasPrefix(ln, "#"):
+			ln = strings.TrimPrefix(ln, "#")
+		case strings.HasPrefix(ln, "*"):
+			ln = strings.TrimPrefix(ln, "*")
+		}
+		lines[i] = strings.TrimSpace(ln)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (c *Corpus) node(file string, n codegraph.Node) bool {
+	if _, dup := c.keyFile[n.Key]; dup {
+		return false
+	}
+	n.Signature = clip(n.Signature, maxSignature)
+	n.Summary = clip(n.Summary, maxSummary)
+	c.keyFile[n.Key] = file
+	r := c.recs[file]
+	if r == nil {
+		lang := ""
+		if m := c.mods[file]; m != nil {
+			lang = m.Language
+		}
+		r = &codegraph.File{Path: file, Language: lang}
+		c.recs[file] = r
+	}
+	r.Nodes = append(r.Nodes, n)
+	return true
+}
+
+func (c *Corpus) edge(src, dst, kind string, line int, provenance string, confidence int) {
+	if src == "" || dst == "" || src == dst {
+		return
+	}
+	id := edgeID{src, dst, kind}
+	if prev, ok := c.edges[id]; ok && (prev.Confidence > confidence ||
+		prev.Confidence == confidence && (prev.Line == 0 || prev.Line <= line)) {
+		return
+	}
+	c.edges[id] = codegraph.Edge{Src: src, Dst: dst, Kind: kind, Provenance: provenance, Confidence: confidence, Line: line}
+}
+
+func (c *Corpus) extracted(src, dst, kind string, line int) {
+	c.edge(src, dst, kind, line, codegraph.ProvenanceExtracted, certain)
+}
+
+// files assembles the per-file records: each edge goes to the file that
+// defines its source node, and edges to keys never emitted are dropped.
+func (c *Corpus) files() []codegraph.File {
+	for _, ed := range c.edges {
+		srcFile, ok := c.keyFile[ed.Src]
+		if !ok {
+			continue
+		}
+		if _, ok := c.keyFile[ed.Dst]; !ok {
+			continue
+		}
+		r := c.recs[srcFile]
+		r.Edges = append(r.Edges, ed)
+	}
+	out := make([]codegraph.File, 0, len(c.recs))
+	for _, r := range c.recs {
+		slices.SortFunc(r.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
+		slices.SortFunc(r.Edges, func(a, b codegraph.Edge) int {
+			if x := strings.Compare(a.Src, b.Src); x != 0 {
+				return x
+			}
+			if x := strings.Compare(a.Dst, b.Dst); x != 0 {
+				return x
+			}
+			return strings.Compare(a.Kind, b.Kind)
+		})
+		out = append(out, *r)
+	}
+	slices.SortFunc(out, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	return out
+}
+
+func appendUnique(s []*Def, d *Def) []*Def {
+	if slices.Contains(s, d) {
+		return s
+	}
+	return append(s, d)
+}
+
+func lastSegment(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[i+1:]
+	}
+	return p
+}
+
+// Flatten collapses runs of whitespace, for signatures.
+func Flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// clip cuts s to at most n bytes on a rune boundary.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && n < len(s) && (s[n]&0xC0) == 0x80 {
+		n--
+	}
+	return s[:n]
+}
