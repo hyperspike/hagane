@@ -105,6 +105,10 @@ name, through the bindings the source states, as graphify does.
     module), `Cart.add`, `shop_cart::item::Item::new` (crate path).
   - Declarations that share a key merge into one node: overloads, property
     setters, conditional or platform variants, TS declaration merging.
+  - Python definitions inside module- or class-level compound statements
+    (`if TYPE_CHECKING:`, `try`/`except ImportError`, `with`, `for`,
+    `match`) are declarations. Definitions inside functions are not
+    emitted; their uses count towards the enclosing function.
 - **Each front end parses files into a language-neutral form.**
   - That form holds declarations, imports, uses and comments.
   - `resolve.Resolve` then binds imports across the corpus and resolves
@@ -185,7 +189,7 @@ Other languages, with no warnings on any of them:
 
 | Corpus | Files | Time | Nodes | Edges |
 | --- | --- | --- | --- | --- |
-| Python 3.15 incl. site-packages | 8,172 | 9.0 s | 190,670 | 739,986 |
+| Python 3.15 incl. site-packages | 8,172 | 9.0 s | 194,471 | 773,631 |
 | argo-cd UI (TS/TSX) | 156 | 0.14 s | 1,117 | 3,443 |
 | libkrun (Rust) | 144 | 0.25 s | 4,713 | 12,524 |
 | rust-libc (Rust) | 234 | 1.1 s | 49,753 | 63,148 |
@@ -194,7 +198,7 @@ Calls by provenance, after the Rust standard-method list:
 
 | Corpus | Extracted | Inferred | Ambiguous |
 | --- | --- | --- | --- |
-| Python 3.15 | 161,147 | 52,699 | 42,975 |
+| Python 3.15 | 171,187 | 52,382 | 42,838 |
 | argo-cd UI | 615 | 24 | 66 |
 | libkrun | 1,350 | 557 | 394 |
 

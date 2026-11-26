@@ -180,8 +180,11 @@ func (f *file) statement(st ts.Node, class *resolve.Def, moduleLevel bool) {
 		f.imports(st)
 	case "expression_statement":
 		f.assignment(st, class, moduleLevel)
+	case "block":
+		// The body of a compound statement: its statements, not its uses.
+		f.block(st, class, moduleLevel)
 	case "if_statement", "try_statement", "with_statement", "for_statement", "while_statement", "match_statement",
-		"elif_clause", "else_clause", "except_clause", "except_group_clause", "finally_clause", "block", "case_clause":
+		"elif_clause", "else_clause", "except_clause", "except_group_clause", "finally_clause", "case_clause":
 		for _, c := range st.NamedChildren() {
 			switch c.Kind() {
 			case "block", "elif_clause", "else_clause", "except_clause", "except_group_clause", "finally_clause",

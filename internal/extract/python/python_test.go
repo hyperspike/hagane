@@ -83,3 +83,36 @@ func TestShop(t *testing.T) {
 		g.Dump(t)
 	}
 }
+
+func TestConditionalDefinitions(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/conditional")
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	g.WantNodes(t, map[string]string{
+		"compat.py::fast_path":     "function",
+		"compat.py::Accelerated":   "class",
+		"compat.py::CLEANED":       "constant",
+		"compat.py::slow_path":     "function",
+		"compat.py::InWith":        "class",
+		"compat.py::in_loop":       "function",
+		"compat.py::Three":         "class",
+		"compat.py::Three.typed":   "method",
+		"compat.py::Three.untyped": "method",
+		"compat.py::outer":         "function",
+	})
+	// Platform variants merge into one node spanning the first variant.
+	if n := g.Nodes["compat.py::slow_path"]; n.StartLine != 20 {
+		t.Errorf("slow_path starts at %d", n.StartLine)
+	}
+	if _, ok := g.Nodes["compat.py::inner"]; ok {
+		t.Error("function-local definition emitted as a module member")
+	}
+	g.WantEdges(t, map[string]string{
+		"compat.py::fast_path -calls-> compat.py::slow_path":     ex,
+		"compat.py::Three.untyped -calls-> compat.py::fast_path": ex,
+	})
+	if t.Failed() {
+		g.Dump(t)
+	}
+}
