@@ -1,6 +1,6 @@
 # Local Docker testing
 
-`compose.local.yaml` runs the service and PostgreSQL 17 + pgvector without a host Go toolchain. It uses a separate Compose project (`codeboard-local`) and data volume from the database-only `compose.yaml`. PostgreSQL is not published to the host; the app and operations listener bind to loopback. Ports 8080 and 9090 must be free.
+`compose.local.yaml` runs the service and PostgreSQL 18 + pgvector without a host Go toolchain. It uses a separate Compose project (`codeboard-local`) and data volume from the database-only `compose.yaml`. PostgreSQL is not published to the host; the app and operations listener bind to loopback. Ports 8080 and 9090 must be free.
 
 On each machine, clone this repository and run these commands from its root. Docker Desktop (macOS/Windows) or Docker Engine with Compose (Linux) must be running. The container build downloads its Go toolchain and dependencies; a first build needs internet access. Codex CLI is needed only for the client connection steps, and Python 3 for the token extraction snippet. Each machine initializes its own database and token; do not copy or commit another developer's credentials.
 

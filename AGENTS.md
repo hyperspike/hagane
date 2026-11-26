@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-Codeboard is a Go modular monolith using PostgreSQL 17 with pgvector (and, planned, the pgGraph `graph` extension). It is a fork of Team Memory; the planned graph, client, signal and todo work is described in `docs/decisions/codeboard-architecture.md`. `cmd/codeboard/` contains the CLI; `internal/` contains application packages. Portal templates and assets live in `internal/portal/{templates,static}/`. SQL lives in `migrations/` and `internal/postgres/queries/`; sqlc generates `internal/postgres/db/`. Tests live beside Go sources, in `integration/`, and in Playwright’s `e2e/tests/`. Deployment configuration is in `deploy/`; architecture records are in `docs/decisions/`.
+Codeboard is a Go modular monolith using PostgreSQL 18 with pgvector (and, planned, the pgGraph `graph` extension). It is a fork of Team Memory; the planned graph, client, signal and todo work is described in `docs/decisions/codeboard-architecture.md`. `cmd/codeboard/` contains the CLI; `internal/` contains application packages. Portal templates and assets live in `internal/portal/{templates,static}/`. SQL lives in `migrations/` and `internal/postgres/queries/`; sqlc generates `internal/postgres/db/`. Tests live beside Go sources, in `integration/`, and in Playwright’s `e2e/tests/`. Deployment configuration is in `deploy/`; architecture records are in `docs/decisions/`.
 
 ## Build, Test, and Development Commands
 

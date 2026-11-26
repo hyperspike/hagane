@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Codeboard is a Go modular monolith on PostgreSQL 17 + pgvector.
+Thanks for helping. Codeboard is a Go modular monolith on PostgreSQL 18 + pgvector.
 
 ## Setup
 

@@ -14,7 +14,7 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 ## Shape: server and client in one binary
 
 - `codeboard serve`: the existing Team Memory server. It is the source of truth
-  in PostgreSQL 17 with pgvector and pgGraph.
+  in PostgreSQL 18 with pgvector and pgGraph.
 - `codeboard client`: one process per coding session or working tree.
   - Watches `.git` with fsnotify (HEAD, refs, packed-refs, logs/HEAD). On a
     commit, checkout, merge or rebase, it re-extracts only the changed files and
@@ -64,7 +64,7 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 
 - **No prebuilt Linux package.** `deploy/postgres/Dockerfile` builds
   pgGraph 1.2.1 with pgrx (Rust 1.96, `cargo-pgrx 0.19.1`) and copies it into
-  `pgvector/pgvector:0.8.1-pg17`. Both stages are Debian bookworm. The image
+  `pgvector/pgvector:0.8.7-pg18`. Both stages are Debian bookworm. The image
   preloads `graph` and does not include pg_cron. `compose.yaml` and CI use it.
 - **Memory per backend.** Each backend loads its own copy of the graph, up to
   `graph.memory_limit_mb`, 2 GB by default. Cap the pgx pool size for graph

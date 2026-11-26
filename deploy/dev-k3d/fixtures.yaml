@@ -1,4 +1,4 @@
-# Disposable fixtures for the k3d test cluster only: PostgreSQL 17 +
+# Disposable fixtures for the k3d test cluster only: PostgreSQL 18 +
 # pgvector and Keycloak 26. Throwaway credentials come from setup.sh.
 # Never deploy this anywhere that matters.
 apiVersion: v1
@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: pgvector/pgvector:0.8.1-pg17
+          image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
           env:
             - {name: POSTGRES_USER, value: codeboard}
             - {name: POSTGRES_DB, value: codeboard}

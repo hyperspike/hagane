@@ -9,10 +9,10 @@ export DATABASE_URL TEST_DATABASE_URL
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
-db-image: ## Build the PostgreSQL 17 + pgvector + pgGraph image (codeboard-postgres:17)
+db-image: ## Build the PostgreSQL 18 + pgvector + pgGraph image (codeboard-postgres:18)
 	docker compose build postgres
 
-db-up: ## Start local PostgreSQL 17 + pgvector + pgGraph (builds the image on first use)
+db-up: ## Start local PostgreSQL 18 + pgvector + pgGraph (builds the image on first use)
 	docker compose up -d --wait
 
 db-down: ## Stop local PostgreSQL and delete its data

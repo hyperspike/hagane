@@ -3,15 +3,16 @@
 name: codeboard-local
 services:
   postgres:
-    # PostgreSQL 17 + pgvector + pgGraph; see deploy/postgres/Dockerfile.
-    image: codeboard-postgres:17
+    # PostgreSQL 18 + pgvector + pgGraph; see deploy/postgres/Dockerfile.
+    image: codeboard-postgres:18
     build: deploy/postgres
     environment:
       POSTGRES_USER: codeboard
       POSTGRES_PASSWORD: codeboard-dev
       POSTGRES_DB: codeboard
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # PostgreSQL 18 layout; see compose.yaml.
+      - pgdata18:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U codeboard -d codeboard"]
       interval: 2s
@@ -42,4 +43,4 @@ services:
       postgres:
         condition: service_healthy
 volumes:
-  pgdata:
+  pgdata18:

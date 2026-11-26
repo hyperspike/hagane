@@ -17,7 +17,7 @@ Tools: `kubectl`, `helm` 3.14+, `jq`, `openssl`.
 
 ## 1. Prerequisites
 
-- **PostgreSQL 17 with pgvector 0.8** reachable from the cluster, and an empty database plus an owner role that can create roles (`CREATEROLE`) or is a superuser. See [deploy.md](deploy.md) for the external-versus-in-cluster choice.
+- **PostgreSQL 18 with pgvector 0.8** reachable from the cluster, and an empty database plus an owner role that can create roles (`CREATEROLE`) or is a superuser. See [deploy.md](deploy.md) for the external-versus-in-cluster choice.
 - **An ingress controller** (the chart defaults to Traefik) and a TLS certificate for the public hostname, in a Secret named by `ingress.tls.secretName` (default `codeboard-tls`). Codeboard requires https in production: the issuer, cookies (`Secure`, `__Secure-` prefix) and the portal's Origin check all derive from `publicURL`.
 - One hostname serves everything: `/mcp`, `/oauth/...` (including the IdP callback), `/.well-known/...` and the portal (default `/portal`). A separate portal hostname is not supported in this version.
 

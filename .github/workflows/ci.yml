@@ -19,14 +19,14 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      # PostgreSQL 17 + pgvector + pgGraph is built from deploy/postgres, so it
+      # PostgreSQL 18 + pgvector + pgGraph is built from deploy/postgres, so it
       # cannot be a service container.
       - uses: docker/setup-buildx-action@v3
       - name: Build database image
         uses: docker/build-push-action@v6
         with:
           context: deploy/postgres
-          tags: codeboard-postgres:17
+          tags: codeboard-postgres:18
           load: true
           cache-from: type=gha,scope=codeboard-postgres
           cache-to: type=gha,mode=max,scope=codeboard-postgres
@@ -35,7 +35,7 @@ jobs:
           docker run -d --name postgres -p 5432:5432 \
             -e POSTGRES_USER=codeboard -e POSTGRES_PASSWORD=codeboard-ci -e POSTGRES_DB=codeboard \
             --health-cmd "pg_isready -U codeboard" --health-interval 2s --health-timeout 3s --health-retries 30 \
-            codeboard-postgres:17
+            codeboard-postgres:18
           for _ in $(seq 60); do
             [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
             sleep 2

@@ -17,7 +17,7 @@ The public welcome page is served at `/` and `/welcome`, with assets under `/wel
            │          └── IdPs (team mode)    │          │         │               └── git remote (SSH/HTTPS)
            │          └── Ollama (query)      │          └── Ollama (documents)
            ▼                                  ▼                    ▼
-                    PostgreSQL 17 + pgvector (external by default)
+                    PostgreSQL 18 + pgvector (external by default)
                     └── pgBackRest: WAL archive + base backups → off-host repository
 ```
 
@@ -45,14 +45,14 @@ The chart never deploys PostgreSQL. Choose:
 | | External (managed service or a VM) | In-cluster operator (e.g. CloudNativePG) |
 | --- | --- | --- |
 | Effort | Least: the provider or host handles storage, upgrades, backups | You operate the operator, its CRDs and upgrades |
-| pgvector | Must be available (most managed PostgreSQL 17 offerings include it) | Use an image with pgvector (CloudNativePG publishes `postgresql` images with extensions, or build one) |
+| pgvector | Must be available (most managed PostgreSQL 18 offerings include it) | Use an image with pgvector (CloudNativePG publishes `postgresql` images with extensions, or build one) |
 | pgGraph | Rarely offered by managed services; usually means self-hosting PostgreSQL | Build `deploy/postgres/Dockerfile` (or an equivalent image on your operator's base) |
 | Backups | pgBackRest on the host ([backup-restore.md](backup-restore.md)) or the provider's PITR | Built in (Barman Cloud to object storage, WAL archiving, PITR) |
 | Failure domain | Separate from the cluster: a cluster rebuild does not touch data | Same cluster: storage-class and node failures matter; back up off-cluster |
 | MicroK8s single node | Recommended (a small VM or the host itself) | Workable, but a node loss takes the database with it until restore |
 | NetworkPolicy | `networkPolicy.database.to: [{ipBlock: {cidr: <db-ip>/32}}]` | a `namespaceSelector`/`podSelector` for the cluster's pods |
 
-Whichever you choose, the database needs: PostgreSQL 17, pgvector 0.8, [pgGraph](https://github.com/evokoa/pggraph) 1.2 (`graph` extension; `deploy/postgres/Dockerfile` builds PostgreSQL 17 with both and preloads it through `shared_preload_libraries=graph`), an owner role with `CREATEROLE` (or a DBA who pre-creates the group roles listed in `docs/decisions/rls.md`), TLS on the connection (`sslmode=require` or stronger), and `max_connections` of at least `(api replicas × pool_max_conns) + worker + mirror + operator + 10`. pgx defaults to `max(4, CPUs)` connections per pool; set `pool_max_conns` in the URL to control it.
+Whichever you choose, the database needs: PostgreSQL 18, pgvector 0.8, [pgGraph](https://github.com/evokoa/pggraph) 1.2 (`graph` extension; `deploy/postgres/Dockerfile` builds PostgreSQL 18 with both and preloads it through `shared_preload_libraries=graph`), an owner role with `CREATEROLE` (or a DBA who pre-creates the group roles listed in `docs/decisions/rls.md`), TLS on the connection (`sslmode=require` or stronger), and `max_connections` of at least `(api replicas × pool_max_conns) + worker + mirror + operator + 10`. pgx defaults to `max(4, CPUs)` connections per pool; set `pool_max_conns` in the URL to control it.
 
 pgGraph is an untrusted extension, so creating it needs a superuser. If the migration role is not a superuser, have a superuser run `CREATE EXTENSION graph;` in the Codeboard database before the first migration; migration `00009` then finds it already installed. The code graph worker (`codeboard graph worker`) connects through `CODEBOARD_GRAPH_DATABASE_URL` as a login in `codeboard_graph` (`codeboard db create-login --role graph --user NAME`). Run one replica: it rebuilds pgGraph's traversal base after ingests, and without it every traversal after a large ingest takes seconds. Migration `00012` also creates the `cb_guard_graph_schema_ddl` event trigger, which stops that role creating objects in schema `graph`. Event triggers need a superuser; if migrations run as a non-superuser, have a superuser run `CREATE EVENT TRIGGER cb_guard_graph_schema_ddl ON ddl_command_end EXECUTE FUNCTION cb_guard_graph_schema_ddl();` in the Codeboard database before granting any login `codeboard_graph`.
 
@@ -90,4 +90,4 @@ pgGraph loads a graph copy per backend (up to `graph.memory_limit_mb`, default 2
 
 ## Verified on
 
-A disposable k3d cluster (k3s v1.36, Traefik, kube-router NetworkPolicy, PostgreSQL 17 + pgvector in-cluster, Keycloak 26, Ollama 0.13 CPU, Gitea 1.25 for the mirror, Jaeger and Prometheus): `deploy/dev-k3d/`. No production cluster was used for these measurements; see the MicroK8s notes above for single-node values.
+A disposable k3d cluster (k3s v1.36, Traefik, kube-router NetworkPolicy, PostgreSQL 18 + pgvector in-cluster, Keycloak 26, Ollama 0.13 CPU, Gitea 1.25 for the mirror, Jaeger and Prometheus): `deploy/dev-k3d/`. No production cluster was used for these measurements; see the MicroK8s notes above for single-node values.

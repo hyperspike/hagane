@@ -20,7 +20,7 @@ Targets (proposal): **RPO 15 minutes, RTO 2 hours.** Measured in the drill: see 
 
 - `postgresql-archiving.conf`: `wal_level = replica`, `archive_mode = on`, `archive_command = 'pgbackrest --stanza=codeboard archive-push %p'`, **`archive_timeout = 60`** (forces a WAL segment at least every minute when there is any write, so unarchived data is at most about a minute old).
 - `pgbackrest.conf`: stanza `codeboard`, compression `zst`, `repo1-retention-full=2`, `repo1-retention-diff=7`.
-- `Dockerfile`: pgvector 0.8.1 on PostgreSQL 17 with pgBackRest 2.59, for containerized hosts.
+- `Dockerfile`: pgvector 0.8.7 on PostgreSQL 18 with pgBackRest 2.59, for containerized hosts.
 
 Production differences from the drill:
 

@@ -40,7 +40,7 @@ Pick one:
 
 ### From source
 
-1. Start PostgreSQL 17 + pgvector (loopback port 55432) and build the binary:
+1. Start PostgreSQL 18 + pgvector (loopback port 55432) and build the binary:
 
    ```bash
    make db-up build
