@@ -102,7 +102,9 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 - Signals are messages addressed to one agent, a session, or a scope
   (broadcast). They are stored in a table with forced RLS and announced with
   `LISTEN/NOTIFY`.
-- The client keeps the live connection and queues new signals locally.
+- The client keeps the live connection and queues new signals locally. The
+  connection is a Connect-RPC server stream (`SignalService.Subscribe`),
+  resumable by cursor; see `docs/decisions/client-transport.md`.
 - **Delivery:**
   - A Claude Code hook (UserPromptSubmit and/or PostToolUse) runs
     `codeboard client hook` and adds pending signals to the agent's context.
