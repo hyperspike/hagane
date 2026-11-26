@@ -54,9 +54,15 @@ typos, which embeddings handle poorly.
   btree on `code_nodes (scope_id)`.
 - **Isolation.** Queries stay inside the caller's scopes through the
   existing `code_nodes` RLS policies. The prefilter is for performance only.
-- **Callers.** `FindNodes` (exact > prefix > substring via `LIKE`) is
-  unchanged. `FuzzyFindNodes` sits beside it until the MCP and API callers
-  switch over. `resolveNode` stays on exact matches.
+- **Callers.** `FindNodes`, and through it the `graph_find` MCP tool, keeps
+  its exact > prefix > substring (`LIKE`) tiers. Only when they find
+  nothing, and the query is at least 3 characters, does it fall back to
+  trigram matches in the same read transaction. Approximate results carry
+  `similarity` on `NodeView`, and literal matches never do, so an agent
+  can tell the two apart. The tiers are never mixed, so a typo can't push
+  aside an exact hit. `resolveNode`, which selects one node for the other
+  graph tools, stays on exact matches: a guess there would silently act on
+  the wrong node.
 
 This is where trigrams add the most and where nothing else fills the gap.
 

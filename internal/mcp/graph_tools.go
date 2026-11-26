@@ -110,7 +110,9 @@ func (g *graphTools) register(s *mcp.Server) {
 	}
 	mcp.AddTool(s, add("graph_list", "List the repository code graphs (one per branch) owned by a scope, with the commit each reflects."), g.list)
 	mcp.AddTool(s, add("graph_find", "Find code graph nodes (files, functions, methods, types...) by name, qualified name or key. "+
-		"Exact name matches come first, then prefix and substring matches, most-connected first. Use the returned keys with the other graph tools."), g.find)
+		"Exact name matches come first, then prefix and substring matches, most-connected first. "+
+		"If nothing matches, it returns approximate matches for typos and fragments instead, each with a 0-1 similarity; check them before relying on them. "+
+		"Use the returned keys with the other graph tools."), g.find)
 	mcp.AddTool(s, add("graph_node", "Show one code graph node (file, line range, signature, summary, degree) with its direct incoming and outgoing edges."), g.node)
 	mcp.AddTool(s, add("graph_neighbors", "List a node's direct neighbours: out = what it calls, imports or inherits; in = what calls, imports or inherits it. "+
 		"Each edge says whether it was extracted from the source or inferred."), g.neighbors)

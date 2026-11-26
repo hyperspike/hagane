@@ -69,6 +69,10 @@ type NodeView struct {
 	Community     *int   `json:"community,omitempty"`
 	// Depth is the distance from the query's start node, where relevant.
 	Depth *int `json:"depth,omitempty"`
+	// Similarity is set only on approximate (trigram) matches: the best
+	// pg_trgm word_similarity of the query against the node's name or
+	// qualified name, in [0, 1].
+	Similarity *float32 `json:"similarity,omitempty"`
 }
 
 // EdgeView is an edge between two nodes, by key.
@@ -224,19 +228,30 @@ func resolveNode(ctx context.Context, q *db.Queries, graph uuid.UUID, sel string
 	return db.CodeNode{}, amb
 }
 
-// FindNodes searches node names, qualified names and keys.
+// FindNodes searches node names, qualified names and keys: exact, then
+// prefix, then substring matches. When none match and the query is long
+// enough, it falls back to approximate (trigram) matches, which carry a
+// Similarity.
 func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" {
 		return Graph{}, nil, invalidf("query is required")
 	}
+	limit = clamp(limit, DefaultLimit, MaxLimit)
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: query, Prefix: likePrefix(query),
-			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), MaxRows: int32(clamp(limit, DefaultLimit, MaxLimit))})
-		for _, r := range rows {
-			out = append(out, nodeView(r.CodeNode, true))
+			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), MaxRows: int32(limit)})
+		if err != nil || len(rows) > 0 {
+			for _, r := range rows {
+				out = append(out, nodeView(r.CodeNode, true))
+			}
+			return err
 		}
+		if !fuzzyQueryOK(query) {
+			return nil
+		}
+		out, err = fuzzyFind(ctx, q, g.ID, query, kinds, limit)
 		return err
 	})
 	return g, out, err

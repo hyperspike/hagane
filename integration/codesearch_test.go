@@ -53,15 +53,15 @@ func TestFuzzyFindNodes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", c.query, err)
 		}
-		if len(got) == 0 || got[0].Node.Key != c.want {
+		if len(got) == 0 || got[0].Key != c.want {
 			t.Errorf("%q: top match = %v, want %s", c.query, matchKeys(got), c.want)
 			continue
 		}
-		if s := got[0].Similarity; s < codegraph.DefaultMinSimilarity || s > 1 {
+		if s := got[0].Similarity; s == nil || *s < codegraph.DefaultMinSimilarity || *s > 1 {
 			t.Errorf("%q: similarity %v outside [%v, 1]", c.query, s, codegraph.DefaultMinSimilarity)
 		}
 		for i := 1; i < len(got); i++ {
-			if got[i].Similarity > got[i-1].Similarity {
+			if *got[i].Similarity > *got[i-1].Similarity {
 				t.Errorf("%q: results not ordered by similarity: %v", c.query, got)
 			}
 		}
@@ -83,10 +83,48 @@ func TestFuzzyFindNodes(t *testing.T) {
 	}
 }
 
-func matchKeys(ms []codegraph.FuzzyMatch) []string {
-	out := make([]string, len(ms))
-	for i, m := range ms {
-		out[i] = m.Node.Key
+func matchKeys(ns []codegraph.NodeView) []string {
+	out := make([]string, len(ns))
+	for i, n := range ns {
+		out[i] = n.Key
 	}
 	return out
+}
+
+// TestFindNodesFallsBackToFuzzy: FindNodes keeps exact, prefix and substring
+// matches first and only falls back to trigram matches, marked with a
+// similarity, when those find nothing.
+func TestFindNodesFallsBackToFuzzy(t *testing.T) {
+	f := newGraphFixture(t)
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: searchRepo()})
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ctx := context.Background()
+	find := func(query string, kinds ...string) []codegraph.NodeView {
+		t.Helper()
+		_, got, err := f.graphs.FindNodes(ctx, f.writer, ref, query, kinds, 5)
+		if err != nil {
+			t.Fatalf("FindNodes %q: %v", query, err)
+		}
+		return got
+	}
+
+	// A substring match exists, so no approximate matches are mixed in.
+	got := find("configfile")
+	if len(got) != 1 || got[0].Key != "internal/config/parse.go::parseConfigFile" || got[0].Similarity != nil {
+		t.Fatalf("substring query: %v (similarity %v), want only parseConfigFile without similarity", matchKeys(got), got)
+	}
+	// A typo matches nothing literally, so trigram matches are returned.
+	got = find("parsConfg", "function")
+	if len(got) == 0 || got[0].Key != "internal/config/parse.go::parseConfigFile" || got[0].Similarity == nil {
+		t.Fatalf("typo query: %v, want parseConfigFile first with a similarity", matchKeys(got))
+	}
+	for _, n := range got {
+		if n.Kind != "function" {
+			t.Errorf("typo query with kinds=[function] returned a %s: %s", n.Kind, n.Key)
+		}
+	}
+	// Too short for trigrams: no fallback, and no error.
+	if got := find("zq"); len(got) != 0 {
+		t.Errorf("short unmatched query: %v, want nothing", matchKeys(got))
+	}
 }
