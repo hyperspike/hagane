@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package acme.v1;
+
+import "acme/v1/reexport.proto";
+import "google/protobuf/timestamp.proto";
+import "missing/nowhere.proto";
+
+option go_package = "example.com/acme/v1;acmev1";
+
+// OrderService manages orders.
+service OrderService {
+  option deprecated = false;
+
+  // Get returns one order.
+  rpc Get(GetRequest) returns (Order);
+  rpc Watch(stream GetRequest) returns (stream .acme.v1.Order) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message GetRequest {
+  string id = 1 [deprecated = true];
+}
+
+// Order is a customer's order.
+message Order {
+  // Item is one line of an order.
+  message Item {
+    string sku = 1;
+    Money price = 2;
+    Kind kind = 3;
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_GOODS = 1;
+    }
+  }
+
+  string id = 1;
+  repeated Item items = 2;
+  Status status = 3;
+  map<string, Money> totals = 4;
+  oneof payment {
+    Money cash = 5;
+    string voucher = 6;
+  }
+  google.protobuf.Timestamp created = 7;
+  Item.Kind main_kind = 8;
+  Unknown unknown = 9;
+}

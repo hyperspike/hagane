@@ -1,0 +1,10 @@
+edition = "2023";
+
+package acme.v1;
+
+option features.field_presence = IMPLICIT;
+
+message Edition {
+  string name = 1 [features.field_presence = EXPLICIT];
+  Money cost = 2;
+}

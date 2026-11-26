@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+// Package acme.v1 is the Acme API.
+package acme.v1;
+
+// Money is an amount in a currency.
+message Money {
+  string currency = 1;
+  int64 units = 2; // Whole units.
+}
+
+// Status of an order.
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  // Paid in full.
+  STATUS_PAID = 1;
+  STATUS_REFUNDED = -2;
+}

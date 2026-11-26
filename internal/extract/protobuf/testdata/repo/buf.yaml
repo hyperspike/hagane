@@ -1,0 +1,9 @@
+version: v2
+modules:
+  # The schemas.
+  - path: proto
+    excludes:
+      - proto/acme/vendor
+lint:
+  use:
+    - STANDARD
