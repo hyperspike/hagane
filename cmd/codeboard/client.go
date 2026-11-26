@@ -36,7 +36,7 @@ to stderr; stdout carries MCP.`
 
 func clientCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New(clientUsage)
+		return fmt.Errorf("missing client command\n%s", clientUsage)
 	}
 	mode := args[0]
 	switch mode {

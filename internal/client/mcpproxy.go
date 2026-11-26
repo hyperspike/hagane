@@ -59,7 +59,7 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 	if err != nil {
 		return err
 	}
-	defer remote.Close()
+	defer func() { _ = remote.Close() }()
 
 	instructions := clientInstructions
 	if ir := remote.InitializeResult(); ir != nil && ir.Instructions != "" {

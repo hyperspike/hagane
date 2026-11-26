@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -225,7 +226,7 @@ func TestClientMCPProxyDefaultsArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cs.Close()
+	defer func() { _ = cs.Close() }()
 
 	var names []string
 	for tool, err := range cs.Tools(ctx, nil) {
@@ -263,7 +264,9 @@ func TestClientMCPProxyDefaultsArguments(t *testing.T) {
 		t.Fatalf("sync status: %v %v", status, err)
 	}
 	cancel()
-	<-done
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("proxy: %v", err)
+	}
 }
 
 // TestClientWatchSyncsOnCommit: the watcher picks up a commit from git's

@@ -33,7 +33,7 @@ const graphUsage = `usage: codeboard graph worker | extract [--json] [DIR]
 
 func graphCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New(graphUsage)
+		return fmt.Errorf("missing graph command\n%s", graphUsage)
 	}
 	switch args[0] {
 	case "worker":

@@ -36,7 +36,7 @@ func (s *Syncer) Watch(ctx context.Context, o WatchOptions) error {
 	if err != nil {
 		return err
 	}
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	for _, dir := range []string{s.Repo.GitDir, filepath.Join(s.Repo.GitDir, "logs")} {
 		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
 			if err := w.Add(dir); err != nil {
