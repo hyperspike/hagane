@@ -262,3 +262,9 @@ JOIN (SELECT unnest(@pair_a::integer[]) AS pa, unnest(@pair_b::integer[]) AS pb)
 WHERE e.graph_id = @graph_id AND NOT (e.kind = ANY(@exclude_kinds::text[]))
 ORDER BY a.key, b.key, e.kind
 LIMIT @max_rows;
+
+-- The degree at a percentile of the graph's nodes, for graph_query's hub
+-- cut-off.
+-- name: CodeDegreePercentile :one
+SELECT coalesce(percentile_disc(@fraction::float8) WITHIN GROUP (ORDER BY degree), 0)::integer
+FROM code_nodes WHERE graph_id = @graph_id;

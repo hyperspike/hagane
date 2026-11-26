@@ -1,0 +1,77 @@
+# Decision: graph_query, a question answered within a token budget
+
+Status: accepted, 2026-11-26. Code: `internal/codegraph/graphquery.go`. MCP
+tool: `graph_query`.
+
+graphify's `query_graph` seeds a walk from a question's keywords and stops
+at a token budget. Codeboard's other graph tools each start from one known
+node (`graph_traverse`, `graph_node`) or return a flat list (`graph_find`,
+`graph_search`). `graph_query` covers the step before: "how does ingest
+validate edges?" with no key in hand.
+
+## Decisions
+
+- **Seeds.**
+  - **Terms:** the question's words of three or more letters, lower case,
+    without stop words, at most 8. Words may keep `_ . : /` inside them,
+    so `graph_ingest` and `internal/codegraph/validate.go` stay whole.
+  - **Stemming:** a light suffix strip (`labelled` becomes `label`,
+    `enforced` becomes `enforc`), used for prefix and substring matching.
+    The exact match still uses the word.
+  - **Name matches:** up to 4 per term, by the `graph_find` rules. Exact
+    matches score 1, prefix 0.8 and substring 0.6. A node matched by a
+    further term gains 0.1.
+  - **Semantic matches:** when an embedding provider is configured, the 8
+    nearest symbols are added, scored by cosine similarity. If the query
+    cannot be embedded, name matches alone seed it.
+  - The best 16 seeds are kept.
+- **Expansion is best-first** from the seeds, in both directions, up to
+  `depth` hops (default 2, max 4), along `edge_kinds` if given.
+  - A node reached over an edge scores its parent's score × 0.5 × (0.5 +
+    0.5 × confidence / 100). `contains` and `method` edges score a further
+    0.7, because they say where a declaration is, not what it does.
+  - **Scored half:**
+    - documents (Markdown, HTML, CSS), unless `include_docs`;
+    - test code;
+    - file and package nodes that are not seeds.
+  - **Listed but not expanded:**
+    - non-seed nodes above the `hub_percentile` of degree (default 99);
+    - non-seed file and package nodes.
+
+    So a widely imported package or a generated `Queries` struct does not
+    pull in the whole graph.
+- **The budget** (default 2,000 tokens, 200 to 8,000) is estimated at four
+  bytes a token.
+  - Nodes may use 65% of it, best first.
+  - The rest is for the edges among them, best-ranked ends first.
+    `contains` and `method` edges are left out, since keys and files
+    already show them.
+  - `capped` says the budget, not the depth, ended the walk.
+- **Text, not structure.**
+  - The result is one compact text block: a line per node (key, kind,
+    `file:line`, signature) and a line per edge. Heuristic edges carry
+    their provenance and confidence.
+  - The seeds come back with the term that matched each.
+  - Returning nodes and edges as JSON as well would double the tokens the
+    budget is meant to bound.
+- **No match is not an error.** The result says so and points to
+  `graph_find` and `graph_search`. A query with no searchable words, and
+  no embedding provider, is a validation error.
+
+## Measured
+
+On this repository (about 6,000 nodes and 30,000 edges), with a budget of
+700 tokens, each query took 30 to 85 ms and returned 14 to 16 nodes and
+12 or 13 edges. "Where are rate limits enforced" returned:
+
+- `ratelimit::Limiter.Allow`;
+- the OAuth server's `limit` middleware calling it;
+- `server::New` building limiters from `Options.RatePerSecond`.
+
+## Consequences
+
+- **Generated code still competes for seeds.** sqlc's parameter structs
+  match many words. Marking generated files when extracting
+  (`ast.IsGenerated` for Go) would let the query score them down.
+- **One query per expanded node.** That is fine for budgets of a few
+  thousand tokens. Larger budgets would want batched neighbour queries.

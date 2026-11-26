@@ -48,10 +48,11 @@ Roughly in order of size.
 4. **Outputs.** `graph_report` is an MCP response, not a file in the
    repository. There is no graph visualization in the portal and no export
    (GraphML, Cypher, Obsidian, wiki, SVG, canvas).
-5. **Query ergonomics.** graphify's `query_graph` seeds a BFS or DFS from
-   keywords and stops at a token budget, with `exclude_hubs_percentile` and
-   `demote_docs`. Codeboard's `graph_traverse` starts from one node and is
-   bounded by depth.
+5. **Query ergonomics.** Done: `graph_query` seeds a best-first walk from
+   a question's terms (and semantic matches) and stops at a token budget,
+   with a hub percentile and document demotion, as graphify's
+   `query_graph` does (`code-graph-query.md`). graphify's DFS mode is not
+   offered.
 6. **Pull requests.** graphify has `list_prs`, `get_pr_impact` and
    `triage_prs` (CI and review state plus graph impact). Codeboard has none.
 7. **Agent integration.** graphify ships Claude Code PreToolUse hooks that
@@ -69,7 +70,7 @@ Roughly in order of size.
 
 Languages follow `extraction-coverage.md`. For the other gaps:
 
-1. A keyword-seeded `graph_query` with a token budget (gap 5).
+1. ~~A keyword-seeded `graph_query` with a token budget (gap 5).~~ Done.
 2. Import cycles and graph diffs in the graph worker (gap 3).
 3. A portal graph view (gap 4).
 4. Pull request impact (gap 6) and agent hooks (gap 7).

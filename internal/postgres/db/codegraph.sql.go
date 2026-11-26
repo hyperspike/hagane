@@ -361,6 +361,25 @@ func (q *Queries) CodeCommunityTop(ctx context.Context, arg CodeCommunityTopPara
 	return items, nil
 }
 
+const codeDegreePercentile = `-- name: CodeDegreePercentile :one
+SELECT coalesce(percentile_disc($1::float8) WITHIN GROUP (ORDER BY degree), 0)::integer
+FROM code_nodes WHERE graph_id = $2
+`
+
+type CodeDegreePercentileParams struct {
+	Fraction float64
+	GraphID  uuid.UUID
+}
+
+// The degree at a percentile of the graph's nodes, for graph_query's hub
+// cut-off.
+func (q *Queries) CodeDegreePercentile(ctx context.Context, arg CodeDegreePercentileParams) (int32, error) {
+	row := q.db.QueryRow(ctx, codeDegreePercentile, arg.Fraction, arg.GraphID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const codeEdgeKindCounts = `-- name: CodeEdgeKindCounts :many
 SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = $1
 GROUP BY kind, provenance ORDER BY 3 DESC

@@ -361,7 +361,7 @@ func TestGraphMCPTools(t *testing.T) {
 			t.Errorf("%s is not marked read-only", tool.Name)
 		}
 	}
-	for _, want := range []string{"graph_list", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
+	for _, want := range []string{"graph_list", "graph_query", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
 		"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_stats"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tool %s not listed", want)
@@ -452,6 +452,9 @@ func TestGraphMCPTools(t *testing.T) {
 	if out, isErr := call(t, cs, "graph_report", map[string]any{"format": "xml"}); !isErr || errCode(out) != "invalid_argument" {
 		t.Fatalf("graph_report with a bad format: %v", out)
 	}
+	if res := ok("graph_query", map[string]any{"query": "what does Run call", "budget": 500})["result"].(map[string]any); !strings.Contains(res["text"].(string), "lib.go::Run [function]") {
+		t.Fatalf("graph_query: %v", res)
+	}
 	stats := ok("graph_stats", nil)["stats"].(map[string]any)
 	if stats["files"] != float64(4) {
 		t.Fatalf("graph_stats: %v", stats)
@@ -478,6 +481,7 @@ func TestGraphMCPTools(t *testing.T) {
 		"graph_path":      {"scope": "acme/platform/payments", "from": "main.go::main", "to": "util.go::Clean"},
 		"graph_community": {"scope": "acme/platform/payments"},
 		"graph_report":    {"scope": "acme/platform/payments"},
+		"graph_query":     {"scope": "acme/platform/payments", "query": "run"},
 	} {
 		out, isErr := call(t, other, name, args)
 		if !isErr || errCode(out) != "not_found" {

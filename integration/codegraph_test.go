@@ -606,3 +606,59 @@ func TestCodeGraphReport(t *testing.T) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
+
+func TestCodeGraphQuery(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, r, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "How does Run clean up?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seeds []string
+	for _, s := range r.Seeds {
+		seeds = append(seeds, s.Key+"="+s.Match)
+	}
+	slices.Sort(seeds)
+	if !slices.Equal(seeds, []string{"lib.go::Run=run", "util.go::Clean=clean"}) || r.Semantic {
+		t.Fatalf("seeds: %v (semantic %v)", seeds, r.Semantic)
+	}
+	// Seeds first, then what they reach: main calls Run.
+	for _, want := range []string{"lib.go::Run [function] lib.go:1", "util.go::Clean [function]", "main.go::main [function]",
+		"lib.go::Run -calls-> util.go::Clean (inferred 90)", "main.go::main -calls-> lib.go::Run (inferred 90)"} {
+		if !strings.Contains(r.Text, want) {
+			t.Errorf("text lacks %q:\n%s", want, r.Text)
+		}
+	}
+	if strings.Index(r.Text, "main.go::main [") < strings.Index(r.Text, "util.go::Clean [") {
+		t.Errorf("a seed should rank above a node one hop away:\n%s", r.Text)
+	}
+	// Depth 0: the seeds alone.
+	if _, r0, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "run", Depth: -1}); err != nil || r0.Nodes < 1 {
+		t.Fatalf("depth default: %+v, %v", r0, err)
+	}
+	// Following only calls never reaches the file nodes through contains.
+	_, rc, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "run", EdgeKinds: []string{"calls"}})
+	if err != nil || strings.Contains(rc.Text, "[file]") {
+		t.Fatalf("calls only: %+v, %v", rc, err)
+	}
+	// Nothing matches: a hint, not an error.
+	if _, rn, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "zebra quokka"}); err != nil ||
+		rn.Nodes != 0 || !strings.Contains(rn.Text, "graph_find") {
+		t.Fatalf("no match: %+v, %v", rn, err)
+	}
+	var invalid *memory.ValidationError
+	for _, in := range []codegraph.QueryInput{{Query: "  "}, {Query: "to be or"}, {Query: "run", HubPercentile: 101}} {
+		if _, _, err := f.graphs.Query(ctx, f.writer, ref, in); !errors.As(err, &invalid) {
+			t.Errorf("%+v: %v", in, err)
+		}
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, _, err := f.graphs.Query(ctx, outsider, ref, codegraph.QueryInput{Query: "run"}); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}

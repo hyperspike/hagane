@@ -56,13 +56,37 @@ func (s *Service) SearchNodes(ctx context.Context, p memory.Principal, ref Graph
 	if query == "" {
 		return Graph{}, nil, SemanticMeta{}, invalidf("query is required")
 	}
+	vec, meta, err := s.embedQuery(ctx, query)
+	if err != nil {
+		return Graph{}, nil, meta, err
+	}
+	limit = clamp(limit, DefaultLimit, MaxLimit)
+	var out []NodeView
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
+		hits, err := s.semanticMatches(ctx, tx, g, vec, kinds, limit)
+		if err != nil {
+			return err
+		}
+		for _, h := range hits {
+			v := nodeView(h.node, true)
+			f := float32(h.similarity)
+			v.Similarity = &f
+			out = append(out, v)
+		}
+		meta.Pending, err = q.CountCodeNodesWithoutEmbedding(ctx, db.CountCodeNodesWithoutEmbeddingParams{GraphID: g.ID, Model: meta.Model})
+		return err
+	})
+	return g, out, meta, err
+}
+
+// embedQuery embeds a query with the configured provider, or reports
+// ErrSemanticUnavailable.
+func (s *Service) embedQuery(ctx context.Context, query string) ([]float32, SemanticMeta, error) {
 	sem := s.Semantic
 	if sem.Provider == nil {
-		return Graph{}, nil, SemanticMeta{}, fmt.Errorf("%w: no embedding provider is configured; use graph_find to search by name", ErrSemanticUnavailable)
+		return nil, SemanticMeta{}, fmt.Errorf("%w: no embedding provider is configured; use graph_find to search by name", ErrSemanticUnavailable)
 	}
-	m := sem.Provider.Model()
-	meta := SemanticMeta{Model: m.Name, MinSimilarity: sem.MinSimilarity}
-	limit = clamp(limit, DefaultLimit, MaxLimit)
+	meta := SemanticMeta{Model: sem.Provider.Model().Name, MinSimilarity: sem.MinSimilarity}
 	timeout := sem.QueryTimeout
 	if timeout <= 0 {
 		timeout = 2 * time.Second
@@ -74,8 +98,21 @@ func (s *Service) SearchNodes(ctx context.Context, p memory.Principal, ref Graph
 		if sem.Logger != nil {
 			sem.Logger.Warn("code search query embedding failed", "err", err)
 		}
-		return Graph{}, nil, meta, fmt.Errorf("%w: the query could not be embedded; use graph_find to search by name", ErrSemanticUnavailable)
+		return nil, meta, fmt.Errorf("%w: the query could not be embedded; use graph_find to search by name", ErrSemanticUnavailable)
 	}
+	return vec, meta, nil
+}
+
+type semanticMatch struct {
+	node       db.CodeNode
+	similarity float64
+}
+
+// semanticMatches returns the symbols nearest vec, most similar first,
+// above the configured minimum similarity.
+func (s *Service) semanticMatches(ctx context.Context, tx pgx.Tx, g Graph, vec []float32, kinds []string, limit int) ([]semanticMatch, error) {
+	sem := s.Semantic
+	m := sem.Provider.Model()
 	scan, ef := sem.IterativeScan, sem.EFSearch
 	if scan == "" {
 		scan = "relaxed_order"
@@ -83,45 +120,34 @@ func (s *Service) SearchNodes(ctx context.Context, p memory.Principal, ref Graph
 	if ef <= 0 {
 		ef = 100
 	}
-	var out []NodeView
-	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
-		if err := embeddings.ApplyVectorSettings(ctx, tx, scan, ef); err != nil {
-			return err
-		}
-		// The model name is inlined (Model.Predicate) so the partial HNSW
-		// index can match; Model.Validate restricts it to safe characters.
-		sql := fmt.Sprintf(`SELECT n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line,
-       n.signature, n.summary, n.degree, n.community, 1 - (%[1]s <=> %[2]s) AS similarity
+	if err := embeddings.ApplyVectorSettings(ctx, tx, scan, ef); err != nil {
+		return nil, err
+	}
+	// The model name is inlined (Model.Predicate) so the partial HNSW
+	// index can match; Model.Validate restricts it to safe characters.
+	sql := fmt.Sprintf(`SELECT n.id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line,
+       n.signature, n.summary, n.degree, n.community, n.attrs, 1 - (%[1]s <=> %[2]s) AS similarity
 FROM code_node_embeddings e
 JOIN code_nodes n ON n.id = e.node_id
 WHERE %[3]s AND e.graph_id = $2 AND (cardinality($3::text[]) = 0 OR n.kind = ANY($3::text[]))
 ORDER BY %[1]s <=> %[2]s
 LIMIT $4`, m.VectorExpr("e"), m.ParamExpr(1), m.Predicate("e"))
-		rows, err := tx.Query(ctx, sql, pgvector.NewVector(vec), g.ID, nonNil(kinds), limit)
-		if err != nil {
-			return err
+	rows, err := tx.Query(ctx, sql, pgvector.NewVector(vec), g.ID, nonNil(kinds), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []semanticMatch
+	for rows.Next() {
+		var h semanticMatch
+		n := &h.node
+		if err := rows.Scan(&n.ID, &n.Key, &n.Kind, &n.Name, &n.QualifiedName, &n.FilePath, &n.Language, &n.StartLine, &n.EndLine,
+			&n.Signature, &n.Summary, &n.Degree, &n.Community, &n.Attrs, &h.similarity); err != nil {
+			return nil, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var n db.CodeNode
-			var sim float64
-			if err := rows.Scan(&n.Key, &n.Kind, &n.Name, &n.QualifiedName, &n.FilePath, &n.Language, &n.StartLine, &n.EndLine,
-				&n.Signature, &n.Summary, &n.Degree, &n.Community, &sim); err != nil {
-				return err
-			}
-			if sim < sem.MinSimilarity {
-				continue
-			}
-			v := nodeView(n, true)
-			f := float32(sim)
-			v.Similarity = &f
-			out = append(out, v)
+		if h.similarity >= sem.MinSimilarity {
+			out = append(out, h)
 		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		meta.Pending, err = q.CountCodeNodesWithoutEmbedding(ctx, db.CountCodeNodesWithoutEmbeddingParams{GraphID: g.ID, Model: m.Name})
-		return err
-	})
-	return g, out, meta, err
+	}
+	return out, rows.Err()
 }
