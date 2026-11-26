@@ -102,3 +102,50 @@ func TestShop(t *testing.T) {
 		g.Dump(t)
 	}
 }
+
+func TestFields(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/fields")
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	g.WantNodes(t, map[string]string{
+		"model.ts::Color.Red":       "enum_member",
+		"model.ts::Color.Green":     "enum_member",
+		"model.ts::Shape.name":      "field",
+		"model.ts::Shape.area":      "method",
+		"model.ts::Shape.onChange":  "method",
+		"model.ts::Counter.limit":   "field",
+		"model.ts::Counter.count":   "field",
+		"model.ts::Counter.color":   "field",
+		"model.ts::Counter.start":   "field",
+		"model.ts::Counter.label":   "field",
+		"model.ts::Counter.created": "field",
+		"model.ts::Counter.reset":   "method",
+		"legacy.js::Box.size":       "field",
+	})
+	if n := g.Nodes["model.ts::Shape.name"]; n.Summary != "Display name." || n.Signature != "name: string" {
+		t.Errorf("Shape.name: %+v", n)
+	}
+	if n := g.Nodes["model.ts::Counter.count"]; n.StartLine != 15 {
+		t.Errorf("count declared at line %d, want its field declaration", n.StartLine)
+	}
+	if _, ok := g.Nodes["legacy.js::Box.ignored"]; ok {
+		t.Error("this inside a nested function declared a field")
+	}
+	g.WantEdges(t, map[string]string{
+		"model.ts::Counter -contains-> model.ts::Counter.count":         ex,
+		"model.ts::Color -contains-> model.ts::Color.Red":               ex,
+		"model.ts::Counter.color -references-> model.ts::Color":         ex,
+		"model.ts::Counter.color -references-> model.ts::Color.Red":     ex,
+		"model.ts::Counter.bump -references-> model.ts::Counter.count":  ex,
+		"model.ts::Counter.bump -references-> model.ts::Counter.start":  ex,
+		"model.ts::Counter.bump -references-> model.ts::Counter.limit":  ex,
+		"model.ts::Counter.bump -calls-> model.ts::Counter.reset":       ex,
+		"model.ts::Counter.reset -references-> model.ts::Counter.count": ex,
+		"model.ts::describe -references-> model.ts::Color.Green":        ex,
+		"legacy.js::Box.grow -references-> legacy.js::Box.size":         ex,
+	})
+	if t.Failed() {
+		g.Dump(t)
+	}
+}

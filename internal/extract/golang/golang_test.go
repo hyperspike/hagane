@@ -211,3 +211,39 @@ func TestGuessName(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractShopFields(t *testing.T) {
+	g := extractShop(t)
+	for key, file := range map[string]string{
+		"cart::Item.ID":        "cart/cart.go",
+		"cart::Item.Name":      "cart/cart.go",
+		"cart::memStore.items": "cart/cart.go",
+		"api::Server.store":    "api/api.go",
+	} {
+		n, ok := g.nodes[key]
+		if !ok || n.Kind != "field" || g.nodeFile[key] != file {
+			t.Errorf("field %s: %+v in %s", key, n, g.nodeFile[key])
+		}
+	}
+	if n := g.nodes["cart::memStore.items"]; n.Signature != "items map[string]Item" || n.QualifiedName != "cart.memStore.items" {
+		t.Errorf("memStore.items: %+v", n)
+	}
+	// An embedded field is an embeds edge, not a field.
+	if _, ok := g.nodes["api::Server.Handler"]; ok {
+		t.Error("embedded field emitted as a field")
+	}
+	for _, want := range []string{
+		"cart::Item -contains-> cart::Item.ID",
+		"cart/cart.go -contains-> cart::Item.ID",
+		"api::Server.store -references-> cart::Store",
+		// Selectors, across packages, and composite literal keys.
+		"cart::memStore.Get -references-> cart::memStore.items",
+		"api::Server.Lookup -references-> api::Server.store",
+		"api::Server.Lookup -references-> cart::Item.Name",
+		"api::NewServer -references-> api::Server.store",
+	} {
+		if e, ok := g.edges[want]; !ok || e.Provenance != codegraph.ProvenanceExtracted {
+			t.Errorf("missing extracted edge %s", want)
+		}
+	}
+}

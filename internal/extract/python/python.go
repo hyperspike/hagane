@@ -134,6 +134,8 @@ type file struct {
 	ix     *index
 	rel    string
 	tree   *ts.Tree
+	// attrs are the attribute names already declared per class.
+	attrs map[*resolve.Def]map[string]bool
 	mod    *resolve.Module
 	dotted string
 }
@@ -236,7 +238,79 @@ func (f *file) definition(n ts.Node, class *resolve.Def, outer ts.Node) *resolve
 	f.uses(n.ChildByField("parameters"), d, false)
 	f.uses(n.ChildByField("return_type"), d, false)
 	f.uses(body, d, false)
+	if kind == "method" {
+		f.instanceAttrs(n, body, class)
+	}
 	return d
+}
+
+// instanceAttrs declares the attributes a method assigns on its first
+// parameter (self.x = ...) as fields of the class, unless the class body or
+// an earlier method already did.
+func (f *file) instanceAttrs(fn, body ts.Node, class *resolve.Def) {
+	params := fn.ChildByField("parameters").NamedChildren()
+	if len(params) == 0 || params[0].Kind() != "identifier" {
+		return // static methods, or *args
+	}
+	self := params[0].Text()
+	var targets func(n ts.Node, st ts.Node)
+	targets = func(n, st ts.Node) {
+		switch n.Kind() {
+		case "attribute":
+			if obj := n.ChildByField("object"); obj.Kind() == "identifier" && obj.Text() == self {
+				f.attr(class, n.ChildByField("attribute").Text(), resolve.FieldKind, st)
+			}
+		case "pattern_list", "tuple_pattern", "list_pattern":
+			for _, c := range n.NamedChildren() {
+				targets(c, st)
+			}
+		}
+	}
+	body.Walk(func(x ts.Node) bool {
+		switch x.Kind() {
+		case "function_definition", "class_definition", "lambda":
+			return false
+		case "assignment":
+			targets(x.ChildByField("left"), x)
+		}
+		return true
+	})
+}
+
+// attr declares a class attribute once, keyed as a member of the class.
+func (f *file) attr(class *resolve.Def, name, kind string, st ts.Node) *resolve.Def {
+	if name == "" || strings.HasPrefix(name, "__") && strings.HasSuffix(name, "__") {
+		return nil
+	}
+	if f.attrs == nil {
+		f.attrs = map[*resolve.Def]map[string]bool{}
+	}
+	if f.attrs[class] == nil {
+		f.attrs[class] = map[string]bool{}
+	}
+	if f.attrs[class][name] {
+		return nil
+	}
+	f.attrs[class][name] = true
+	member := strings.TrimPrefix(class.Key, f.rel+"::") + "." + name
+	d := &resolve.Def{Key: f.rel + "::" + member, Kind: kind, Name: name, Qualified: qualify(f.dotted, member),
+		StartLine: st.StartLine(), EndLine: st.EndLine(), Signature: resolve.Flatten(clipLine(st.Text())),
+		Parent: class, SpanStart: st.StartByte(), SpanEnd: st.EndByte()}
+	f.mod.Defs = append(f.mod.Defs, d)
+	return d
+}
+
+// enumBases are the standard library's enum classes: attributes of their
+// subclasses are enum members.
+var enumBases = map[string]bool{"Enum": true, "IntEnum": true, "StrEnum": true, "Flag": true, "IntFlag": true, "ReprEnum": true}
+
+func isEnum(class *resolve.Def) bool {
+	for _, b := range class.Bases {
+		if len(b.Path) > 0 && enumBases[b.Path[len(b.Path)-1]] {
+			return true
+		}
+	}
+	return false
 }
 
 // assignment records module-level variables (UPPER_CASE ones as constants)
@@ -259,6 +333,20 @@ func (f *file) assignment(st ts.Node, class *resolve.Def, moduleLevel bool) {
 			f.uses(a[0].ChildByField("type"), d, false)
 			f.uses(a[0].ChildByField("right"), d, false)
 			return
+		}
+	}
+	if len(a) == 1 && a[0].Kind() == "assignment" && class != nil && class.Kind == "class" {
+		// A class attribute: a field, or an enum member. Its uses count for
+		// the class too.
+		if left := a[0].ChildByField("left"); left.Kind() == "identifier" {
+			kind := resolve.FieldKind
+			if isEnum(class) && !strings.HasPrefix(left.Text(), "_") {
+				kind = resolve.EnumMemberKind
+			}
+			if d := f.attr(class, left.Text(), kind, st); d != nil {
+				f.uses(a[0].ChildByField("type"), d, false)
+				f.uses(a[0].ChildByField("right"), d, false)
+			}
 		}
 	}
 	f.uses(st, class, false)

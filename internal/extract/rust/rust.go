@@ -503,11 +503,21 @@ func (f *file) item(it ts.Node, scope *resolve.Def, inline []string, attrs []ts.
 		if d := f.def(it, scope, "struct", it.ChildByField("name").Text(), it.ChildByField("body")); d != nil {
 			f.uses(it.ChildByField("type_parameters"), d)
 			f.uses(it.ChildByField("body"), d)
+			f.fields(it.ChildByField("body"), d)
 		}
 	case "enum_item":
 		if d := f.def(it, scope, "enum", it.ChildByField("name").Text(), it.ChildByField("body")); d != nil {
 			f.uses(it.ChildByField("type_parameters"), d)
 			f.uses(it.ChildByField("body"), d)
+			for _, v := range it.ChildByField("body").NamedChildren() {
+				if v.Kind() != "enum_variant" {
+					continue
+				}
+				if vd := f.def(v, d, resolve.EnumMemberKind, v.ChildByField("name").Text(), ts.Node{}); vd != nil {
+					f.uses(v.ChildByField("body"), vd)
+					f.uses(v.ChildByField("value"), vd)
+				}
+			}
 		}
 	case "trait_item":
 		d := f.def(it, scope, "trait", it.ChildByField("name").Text(), it.ChildByField("body"))
@@ -595,6 +605,22 @@ func (f *file) def(n ts.Node, parent *resolve.Def, kind, name string, body ts.No
 	}
 	f.r.mod.Defs = append(f.r.mod.Defs, d)
 	return d
+}
+
+// fields records a struct's named fields. Their types also count as uses
+// of the struct, which is what depends on them.
+func (f *file) fields(body ts.Node, d *resolve.Def) {
+	if body.Kind() != "field_declaration_list" {
+		return // tuple and unit structs have no named fields
+	}
+	for _, fd := range body.NamedChildren() {
+		if fd.Kind() != "field_declaration" {
+			continue
+		}
+		if x := f.def(fd, d, resolve.FieldKind, fd.ChildByField("name").Text(), ts.Node{}); x != nil {
+			f.uses(fd.ChildByField("type"), x)
+		}
+	}
 }
 
 func (f *file) function(n ts.Node, d *resolve.Def) {
@@ -776,7 +802,14 @@ func (f *file) uses(n ts.Node, d *resolve.Def) {
 			}
 			return false
 		case "field_expression":
-			// A field read; only the receiver can name anything.
+			// A field read or write: of self, a field of the enclosing type;
+			// otherwise only the receiver can name anything.
+			if v := x.ChildByField("value"); v.Kind() == "self" {
+				if name := x.ChildByField("field"); name.Kind() == "field_identifier" {
+					add(resolve.Use{Path: []string{resolve.Self, name.Text()}, Line: x.StartLine()})
+				}
+				return false
+			}
 			f.uses(x.ChildByField("value"), d)
 			return false
 		case "scoped_identifier":
@@ -797,8 +830,21 @@ func (f *file) uses(n ts.Node, d *resolve.Def) {
 			f.uses(x.ChildByField("path").ChildByField("type_arguments"), d)
 			return false
 		case "struct_expression":
-			if p := typePath(x.ChildByField("name")); p != nil {
+			p := typePath(x.ChildByField("name"))
+			if p != nil {
 				add(resolve.Use{Path: p, Line: x.StartLine()})
+			}
+			for _, fi := range x.ChildByField("body").NamedChildren() {
+				var name ts.Node
+				switch fi.Kind() {
+				case "field_initializer":
+					name = fi.ChildByField("field")
+				case "shorthand_field_initializer":
+					name = fi.NamedChildren()[0]
+				}
+				if p != nil && !name.IsNull() && (name.Kind() == "field_identifier" || name.Kind() == "identifier") {
+					add(resolve.Use{Path: append(slices.Clone(p), name.Text()), Line: fi.StartLine(), Field: true})
+				}
 			}
 			f.uses(x.ChildByField("body"), d)
 			return false

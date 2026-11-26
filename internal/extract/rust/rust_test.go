@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"strings"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -96,6 +97,56 @@ func TestShop(t *testing.T) {
 		// push and iter are standard methods, never matched by name.
 		"cart/src/lib.rs::Cart.add -calls-> cart/src/lib.rs::Cart.add",
 	)
+	if t.Failed() {
+		g.Dump(t)
+	}
+}
+
+func TestFields(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/fields")
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	g.WantNodes(t, map[string]string{
+		"src/lib.rs::Counter.count": "field",
+		"src/lib.rs::Counter.tag":   "field",
+		// The getter keeps the plain key; the field it reads is suffixed.
+		"src/lib.rs::Counter.len":       "method",
+		"src/lib.rs::Counter.len#field": "field",
+		"src/lib.rs::Tag.Plain":         "enum_member",
+		"src/lib.rs::Tag.Labeled":       "enum_member",
+		"src/lib.rs::Tag.Weighted":      "enum_member",
+	})
+	if n := g.Nodes["src/lib.rs::Counter.count"]; n.Summary != "Current count." || n.Signature != "pub count: u32" ||
+		!strings.HasSuffix(n.QualifiedName, "::Counter::count") {
+		t.Errorf("count: %+v", n)
+	}
+	for k := range g.Nodes {
+		if strings.HasPrefix(k, "src/lib.rs::Pair.") {
+			t.Errorf("tuple struct field emitted: %s", k)
+		}
+	}
+	g.WantEdges(t, map[string]string{
+		"src/lib.rs::Counter -contains-> src/lib.rs::Counter.count":     ex,
+		"src/lib.rs::Counter -contains-> src/lib.rs::Counter.len#field": ex,
+		"src/lib.rs -contains-> src/lib.rs::Counter.count":              ex,
+		"src/lib.rs::Tag -contains-> src/lib.rs::Tag.Plain":             ex,
+		"src/lib.rs::Counter.tag -references-> src/lib.rs::Tag":         ex,
+		// Struct literals, including Self { } and shorthand fields.
+		"src/lib.rs::Counter.new -references-> src/lib.rs::Counter.count":     ex,
+		"src/lib.rs::Counter.new -references-> src/lib.rs::Counter.len#field": ex,
+		"src/lib.rs::make -references-> src/lib.rs::Counter.len#field":        ex,
+		// Enum members through paths.
+		"src/lib.rs::Counter.new -references-> src/lib.rs::Tag.Plain":    ex,
+		"src/lib.rs::make -references-> src/lib.rs::Tag.Weighted":        ex,
+		"src/lib.rs::Counter.bump -references-> src/lib.rs::Tag.Labeled": ex,
+		// self.field reads and writes; self.len() is the method.
+		"src/lib.rs::Counter.len -references-> src/lib.rs::Counter.len#field": ex,
+		"src/lib.rs::Counter.bump -references-> src/lib.rs::Counter.count":    ex,
+		"src/lib.rs::Counter.bump -references-> src/lib.rs::Counter.tag":      ex,
+		"src/lib.rs::Counter.bump -calls-> src/lib.rs::Counter.len":           ex,
+	})
+	g.NoEdges(t, "src/lib.rs::Counter.bump -references-> src/lib.rs::Counter.len#field")
 	if t.Failed() {
 		g.Dump(t)
 	}

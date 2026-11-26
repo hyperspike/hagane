@@ -34,6 +34,18 @@ const (
 // corpus (a dependency): it is bound, so no name fallback applies.
 const Extern = "\x00extern"
 
+// Member kinds. A field (a struct field, class property or instance
+// attribute) is looked up apart from methods, so a field and a method of
+// the same name stay two nodes: self.len() calls the method, self.len
+// reads the field. Enum members are ordinary members (Color.Red).
+const (
+	FieldKind      = "field"
+	EnumMemberKind = "enum_member"
+	// FieldKeySuffix is appended to a field's key when a method of the
+	// same module has the same key (a Rust getter beside its field).
+	FieldKeySuffix = "#field"
+)
+
 // Confidence by provenance.
 const (
 	certain        = 100
@@ -71,12 +83,12 @@ type Module struct {
 // useKey identifies a use for de-duplication: one per path, start module
 // and call-ness, at its first line.
 type useKey struct {
-	from, path string
-	call       bool
+	from, path  string
+	call, field bool
 }
 
 func keyOf(u Use) useKey {
-	return useKey{u.From, strings.Join(u.Path, "\x00"), u.Call}
+	return useKey{u.From, strings.Join(u.Path, "\x00"), u.Call, u.Field}
 }
 
 // AddUse records a module-level use once per distinct path.
@@ -139,6 +151,7 @@ type Def struct {
 	seen    map[useKey]bool
 	module  *Module
 	members map[string]*Def
+	fields  map[string]*Def
 	bases   []*Def
 	owner   *Def // type whose members Self names
 }
@@ -160,6 +173,9 @@ type Use struct {
 	Path []string
 	Line int
 	Call bool
+	// Field means the path's last name is a field of the type the rest
+	// names, as in a struct literal's field names.
+	Field bool
 }
 
 // Import binds a local name to a module or to a declaration in one.
@@ -241,6 +257,17 @@ func (c *Corpus) declare(m *Module) {
 		Summary: m.Summary, Attrs: attrs})
 	top := map[string]*Def{}
 	c.top[m] = top
+	other := map[string]bool{}
+	for _, d := range m.Defs {
+		if d.Kind != FieldKind {
+			other[d.Key] = true
+		}
+	}
+	for _, d := range m.Defs {
+		if d.Kind == FieldKind && other[d.Key] {
+			d.Key += FieldKeySuffix
+		}
+	}
 	for _, d := range m.Defs {
 		d.module = m
 		if first, dup := c.keys[d.Key]; dup {
@@ -260,7 +287,15 @@ func (c *Corpus) declare(m *Module) {
 			continue
 		}
 		c.extracted(m.Path, d.Key, "contains", d.StartLine)
-		if p := d.Parent; p != nil {
+		if p := d.Parent; p != nil && d.Kind == FieldKind {
+			if p.fields == nil {
+				p.fields = map[string]*Def{}
+			}
+			if _, ok := p.fields[d.Name]; !ok {
+				p.fields[d.Name] = d
+			}
+			c.extracted(p.Key, d.Key, "contains", d.StartLine)
+		} else if p != nil {
 			if p.members == nil {
 				p.members = map[string]*Def{}
 			}
@@ -372,6 +407,25 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 	if len(u.Path) == 0 {
 		return
 	}
+	if u.Field {
+		if len(u.Path) < 2 {
+			return
+		}
+		var owner *Def
+		if len(u.Path) == 2 && u.Path[0] == Self {
+			owner = ownerOf(d)
+		} else {
+			owner, _ = c.lookupRef(m, scopeOf(d), Ref{From: u.From, Path: u.Path[:len(u.Path)-1]})
+		}
+		if owner != nil {
+			if f, inherited := c.fieldOf(owner, u.Path[len(u.Path)-1]); f != nil && !inherited {
+				c.extracted(src, f.Key, "references", u.Line)
+			} else if f != nil {
+				c.edge(src, f.Key, "references", u.Line, codegraph.ProvenanceInferred, inheritedConf)
+			}
+		}
+		return
+	}
 	var t *Def
 	// fallback: the receiver's type is unknown, so a method call may be
 	// matched by name.
@@ -383,10 +437,29 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 		if owner == nil || len(u.Path) < 2 {
 			return
 		}
+		// A field read or written, or used as a receiver (self.items.add()).
+		fld, inherited := c.fieldOf(owner, u.Path[1])
+		fieldEdge := func() {
+			if inherited {
+				c.edge(src, fld.Key, "references", u.Line, codegraph.ProvenanceInferred, inheritedConf)
+			} else {
+				c.extracted(src, fld.Key, "references", u.Line)
+			}
+		}
+		if fld != nil && (!u.Call || len(u.Path) > 2) {
+			fieldEdge()
+			if len(u.Path) == 2 {
+				return
+			}
+		}
 		if mem := owner.members[u.Path[1]]; mem != nil {
 			t = c.walk(mem, u.Path[2:], 0)
 		} else if mem := c.inherited(owner, u.Path[1], 0, map[*Def]bool{}); mem != nil {
 			t, conf, prov = c.walk(mem, u.Path[2:], 0), inheritedConf, codegraph.ProvenanceInferred
+		} else if fld != nil && len(u.Path) == 2 {
+			// self.callback(): a call through a field.
+			fieldEdge()
+			return
 		} else {
 			// self.attr.m(): attr's type is unknown. self.m() with no such
 			// member is probably inherited from outside the corpus.
@@ -512,9 +585,10 @@ func (c *Corpus) lookupIn(file string, names []string, depth int) (*Def, bool) {
 	return nil, false
 }
 
-// walk follows member names from d, through base types where needed.
+// walk follows member names from d, through base types where needed. The
+// last name may also be a field (Cls.attr, Struct { field }).
 func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
-	for _, n := range names {
+	for i, n := range names {
 		if d == nil {
 			return nil
 		}
@@ -522,9 +596,40 @@ func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
 		if mem == nil {
 			mem = c.inherited(d, n, depth, map[*Def]bool{})
 		}
+		if mem == nil && i == len(names)-1 {
+			mem, _ = c.fieldOf(d, n)
+		}
 		d = mem
 	}
 	return d
+}
+
+// fieldOf finds a field of d by name, on d itself or else on its base
+// types (inherited).
+func (c *Corpus) fieldOf(d *Def, name string) (f *Def, inherited bool) {
+	if f := d.fields[name]; f != nil {
+		return f, false
+	}
+	var find func(x *Def, depth int, seen map[*Def]bool) *Def
+	find = func(x *Def, depth int, seen map[*Def]bool) *Def {
+		if depth > maxDepth || seen[x] {
+			return nil
+		}
+		seen[x] = true
+		for _, b := range x.bases {
+			if f := b.fields[name]; f != nil {
+				return f
+			}
+			if f := find(b, depth+1, seen); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	if f := find(d, 0, map[*Def]bool{}); f != nil {
+		return f, true
+	}
+	return nil, false
 }
 
 func (c *Corpus) inherited(d *Def, name string, depth int, seen map[*Def]bool) *Def {

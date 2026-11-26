@@ -116,3 +116,48 @@ func TestConditionalDefinitions(t *testing.T) {
 		g.Dump(t)
 	}
 }
+
+func TestFields(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/fields")
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	g.WantNodes(t, map[string]string{
+		"model.py::Color.RED":      "enum_member",
+		"model.py::Color.GREEN":    "enum_member",
+		"model.py::Color._ignore_": "field",
+		"model.py::Point.x":        "field",
+		"model.py::Point.y":        "field",
+		"model.py::Counter.limit":  "field",
+		"model.py::Counter.count":  "field",
+		"model.py::Counter.first":  "field",
+		"model.py::Counter.last":   "field",
+		"model.py::Counter.extra":  "field",
+	})
+	if n := g.Nodes["model.py::Counter.count"]; n.StartLine != 22 || n.Signature != "self.count = start" ||
+		n.QualifiedName != "model.Counter.count" {
+		t.Errorf("count: %+v", n)
+	}
+	for _, k := range []string{"model.py::Point.__slots__", "model.py::Counter.other", "model.py::Counter.make.count"} {
+		if _, ok := g.Nodes[k]; ok {
+			t.Errorf("unexpected node %s", k)
+		}
+	}
+	g.WantEdges(t, map[string]string{
+		"model.py::Counter -contains-> model.py::Counter.count": ex,
+		"model.py::Color -contains-> model.py::Color.RED":       ex,
+		// Reads and writes through self, a field used as a receiver, and a
+		// class attribute through the class.
+		"model.py::Counter.bump -references-> model.py::Counter.count":  ex,
+		"model.py::Counter.bump -references-> model.py::Counter.limit":  ex,
+		"model.py::Counter.reset -references-> model.py::Counter.extra": ex,
+		"model.py::Counter.bump -calls-> model.py::Counter.reset":       ex,
+		"model.py::Counter.bump -references-> model.py::Color.RED":      ex,
+		"model.py::origin -references-> model.py::Point.x":              ex,
+		// An inherited field.
+		"model.py::Child.show -references-> model.py::Counter.count": inf,
+	})
+	if t.Failed() {
+		g.Dump(t)
+	}
+}

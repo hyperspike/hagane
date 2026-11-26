@@ -4,7 +4,7 @@ Status: accepted, 2026-11-26. Code: `internal/extract`,
 `internal/extract/{golang,python,typescript,rust}`, shared resolution in
 `internal/extract/resolve`, parsing in `internal/extract/treesitter`.
 CLI: `codeboard graph extract [--json] [DIR]`. Extractor version
-`codeboard/4`. Markdown, HTML, CSS and cross-language linking:
+`codeboard/5`. Markdown, HTML, CSS and cross-language linking:
 `docs/decisions/extraction-coverage.md`.
 
 Clients extract the code graph locally and send it to the server
@@ -49,6 +49,7 @@ extracted/inferred provenance on every edge.
   | Declaration | `internal/codegraph::Ingest` |
   | Method | `internal/codegraph::Service.Ingest` |
   | Interface method | `internal/auth::Authenticator.Authenticate` |
+  | Struct field | `internal/codegraph::Graph.HeadCommit` |
   | File | `internal/codegraph/ingest.go` |
   | `init` function | `pkg::init@file.go#N` (there may be several) |
   | Rationale comment | `file.go#L<line>` |
@@ -69,6 +70,16 @@ extracted/inferred provenance on every edge.
 - **References are what the source names.** A function's `references` edges
   are the corpus declarations its source mentions; types that only flow
   through inference are not edges.
+- **Struct fields are nodes** (kind `field`, key `pkg::Type.Field`): the
+  named fields of top-level struct types, contained by the type and the
+  file.
+  - Every use the type checker resolves to a field is a `references` edge:
+    selectors (including promoted fields and fields of other packages) and
+    composite literal keys. Reads and writes are not told apart.
+  - A field's type is referenced by the field and, as before, by the
+    struct.
+  - Embedded fields stay `embeds` edges. Fields of unnamed or
+    function-local structs have no node.
 - **Rationale.** `NOTE:`, `WHY:`, `HACK:` and `IMPORTANT:` comments become
   `rationale` nodes, linked to the declaration they sit in or document, as
   in graphify.
@@ -101,6 +112,7 @@ name, through the bindings the source states, as graphify does.
   | Rust inline module item | `src/lib.rs::inner.helper` |
   | Rust inherent method | `src/lib.rs::Cart.new` |
   | Rust trait impl method | `src/lib.rs::<Cart as Display>.fmt` |
+  | Field, enum member | `pkg/cart.py::Cart.items`, `src/lib.rs::Tag.Plain` |
 
   - Qualified names follow each language: `pkg.cart.Cart.add` (dotted
     module), `Cart.add`, `shop_cart::item::Item::new` (crate path).
@@ -110,6 +122,30 @@ name, through the bindings the source states, as graphify does.
     (`if TYPE_CHECKING:`, `try`/`except ImportError`, `with`, `for`,
     `match`) are declarations. Definitions inside functions are not
     emitted; their uses count towards the enclosing function.
+- **Fields and enum members are nodes** (kinds `field` and `enum_member`),
+  contained by their type and file, keyed as members (`src/a.ts::Cart.items`):
+  - **Python:** class-body assignments, and attributes a method assigns on
+    its first parameter (`self.x = ...`), declared once per class. Dunder
+    names are skipped. Class attributes of `Enum`, `IntEnum`, `StrEnum`,
+    `Flag`, `IntFlag` and `ReprEnum` subclasses are enum members, except
+    `_private` ones.
+  - **TypeScript/JavaScript:** class fields, constructor parameter
+    properties (`constructor(private x: T)`), `this.x = ...` in a
+    constructor (outside nested functions), interface properties that are
+    not function-typed, and enum members.
+  - **Rust:** named struct and union fields, and enum variants. Tuple-struct
+    fields have no node.
+  - **Uses:** `self.x`, `this.x`, `Type.attr`, `Enum.Member`,
+    `Enum::Variant`, and Rust struct literal field names (`Self { x }`,
+    shorthand included) are `references` edges, `extracted`, or `inferred`
+    (80) when the field is inherited. A field used as a receiver
+    (`self.items.push()`) is referenced too. Fields of receivers of unknown
+    type are not matched by name.
+  - **Fields are looked up apart from methods,** so a field and a method of
+    the same name stay two nodes: `self.len()` calls the method, `self.len`
+    reads the field. When their keys would collide (a Rust getter in the
+    struct's file), the field's key gets the suffix `#field`
+    (`src/lib.rs::Counter.len#field`).
 - **Each front end parses files into a language-neutral form.**
   - That form holds declarations, imports, uses and comments.
   - `resolve.Resolve` then binds imports across the corpus and resolves
@@ -174,13 +210,13 @@ name, through the bindings the source states, as graphify does.
 
 ## Measured
 
-Go, on this repository (154 files):
+Go, on this repository (199 files):
 
 | Measure | Value |
 | --- | --- |
-| Extraction | 0.2 s |
-| Nodes | 2,476 |
-| Edges | 10,555 |
+| Extraction | 0.4 s |
+| Nodes | 6,073 (2,834 fields) |
+| Edges | 29,867 |
 
 `integration/extract_test.go` ingests it end to end, with no validation
 errors and no unresolved edges. It now runs every extractor, so this
@@ -188,20 +224,33 @@ repository's TypeScript (`e2e/`) and Python files are ingested too.
 
 Other languages, with no warnings on any of them:
 
-| Corpus | Files | Time | Nodes | Edges |
-| --- | --- | --- | --- | --- |
-| Python 3.15 incl. site-packages | 8,172 | 9.0 s | 194,471 | 773,631 |
-| argo-cd UI (TS/TSX) | 156 | 0.14 s | 1,117 | 3,443 |
-| libkrun (Rust) | 144 | 0.25 s | 4,713 | 12,524 |
-| rust-libc (Rust) | 234 | 1.1 s | 49,753 | 63,148 |
+| Corpus | Files | Time | Nodes | Fields | Enum members | Edges |
+| --- | --- | --- | --- | --- | --- | --- |
+| Python 3.15 incl. site-packages | 8,172 | 13.3 s | 276,761 | 79,585 | 2,705 | 1,102,411 |
+| argo-cd UI (TS/TSX) | 155 | 0.17 s | 2,022 | 881 | 27 | 5,596 |
+| libkrun (Rust) | 144 | 0.28 s | 6,489 | 1,250 | 526 | 19,049 |
+| rust-libc (Rust) | 234 | 0.96 s | 50,029 | 122 | 154 | 63,738 |
+
+Fields and enum members added about 40% to Python's nodes and edges and
+roughly doubled the other corpora's edges. Times were taken on a loaded
+machine (load average about 3).
+
+Against universal-ctags' definitions on the same files, the share of ctags
+tags that are also nodes rose with fields from 48% to 95% (this
+repository's Go), 66% to 91% (libkrun) and 29% to 81% (argo-cd UI, where
+ctags parses no `.tsx`). Most of the remainder is ctags' package and impl
+entries, which are not declarations here.
 
 Calls by provenance, after the Rust standard-method list:
 
 | Corpus | Extracted | Inferred | Ambiguous |
 | --- | --- | --- | --- |
-| Python 3.15 | 171,187 | 52,382 | 42,838 |
+| Python 3.15 | 174,946 | 52,387 | 42,859 |
 | argo-cd UI | 615 | 24 | 66 |
-| libkrun | 1,350 | 557 | 394 |
+| libkrun | 1,346 | 557 | 394 |
+
+Python's extracted calls rose because class attributes (`x = make()`) are
+now nodes that own their calls.
 
 ## Next
 

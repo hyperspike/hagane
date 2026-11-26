@@ -33,10 +33,15 @@ type emitter struct {
 	recs    map[string]*codegraph.File
 	keyFile map[string]string // node key -> file path
 	edges   map[edgeID]codegraph.Edge
+	// fields maps the named fields of each package's top-level struct
+	// types to their keys, built on first use per package.
+	fields  map[*types.Var]string
+	indexed map[*types.Package]bool
 }
 
 func newEmitter(s *state) *emitter {
 	e := &emitter{s: s, ids: map[string]string{}, recs: map[string]*codegraph.File{}, keyFile: map[string]string{},
+		fields: map[*types.Var]string{}, indexed: map[*types.Package]bool{},
 		edges: map[edgeID]codegraph.Edge{}}
 	for ip, p := range s.pkgs {
 		e.ids[ip] = dirID(p.dir)
@@ -120,12 +125,43 @@ func (e *emitter) keyOf(obj types.Object) (string, bool) {
 		}
 		return id + "::" + o.Name(), true
 	case *types.Var:
-		if o.IsField() || o.Parent() != scope || o.Name() == "_" {
+		if o.IsField() {
+			return e.fieldKey(o.Origin(), id)
+		}
+		if o.Parent() != scope || o.Name() == "_" {
 			return "", false
 		}
 		return id + "::" + o.Name(), true
 	}
 	return "", false
+}
+
+// fieldKey is the key of a named field of a top-level struct type
+// (pkg::Type.Field); id is the field's package key prefix. Embedded fields
+// and fields of unnamed or local struct types have no node.
+func (e *emitter) fieldKey(f *types.Var, id string) (string, bool) {
+	pkg := f.Pkg()
+	if !e.indexed[pkg] {
+		e.indexed[pkg] = true
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			tn, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || tn.IsAlias() || name == "_" {
+				continue
+			}
+			st, ok := tn.Type().Underlying().(*types.Struct)
+			if !ok {
+				continue
+			}
+			for i := range st.NumFields() {
+				if fld := st.Field(i); !fld.Embedded() && fld.Name() != "_" {
+					e.fields[fld] = id + "::" + name + "." + fld.Name()
+				}
+			}
+		}
+	}
+	k, ok := e.fields[f]
+	return k, ok
 }
 
 func recvTypeName(t types.Type) string {
@@ -287,6 +323,9 @@ func (e *emitter) emitType(u *unit, rel string, d *ast.GenDecl, sp *ast.TypeSpec
 				}
 			}
 			e.refs(u.info, fld.Type, key)
+			if kind == "struct" {
+				e.emitFields(u, rel, key, pkgName+"."+sp.Name.Name, fld, attrs)
+			}
 		}
 	case *ast.InterfaceType:
 		for _, m := range t.Methods.List {
@@ -314,6 +353,31 @@ func (e *emitter) emitType(u *unit, rel string, d *ast.GenDecl, sp *ast.TypeSpec
 		e.refs(u.info, sp.Type, key)
 	}
 	return key
+}
+
+// emitFields records the named fields of one struct field list entry.
+func (e *emitter) emitFields(u *unit, rel, owner, qualified string, fld *ast.Field, attrs map[string]any) {
+	summary := doc(fld.Doc)
+	if summary == "" {
+		summary = doc(fld.Comment)
+	}
+	for _, name := range fld.Names {
+		v, _ := u.info.Defs[name].(*types.Var)
+		if v == nil {
+			continue
+		}
+		fk, ok := e.keyOf(v)
+		if !ok {
+			continue
+		}
+		if e.node(rel, codegraph.Node{Key: fk, Kind: "field", Name: name.Name, QualifiedName: qualified + "." + name.Name,
+			StartLine: e.line(fld.Pos()), EndLine: e.line(fld.End()),
+			Signature: name.Name + " " + render(e.s.fset, fld.Type), Summary: summary, Attrs: attrs}) {
+			e.extracted(owner, fk, "contains", e.line(name.Pos()))
+			e.extracted(rel, fk, "contains", e.line(name.Pos()))
+			e.refs(u.info, fld.Type, fk)
+		}
+	}
 }
 
 func (e *emitter) emitValue(u *unit, rel string, d *ast.GenDecl, sp *ast.ValueSpec, pkgName string, attrs map[string]any) string {

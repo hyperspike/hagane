@@ -379,6 +379,18 @@ func (f *file) statement(st, outer ts.Node, scope *resolve.Def) {
 		if d := f.def(st, outer, scope, "enum", st.ChildByField("name").Text()); d != nil {
 			d.Signature = "enum " + d.Name
 			f.uses(st.ChildByField("body"), d)
+			for _, m := range st.ChildByField("body").NamedChildren() {
+				name := m
+				if m.Kind() == "enum_assignment" {
+					name = m.ChildByField("name")
+				} else if m.Kind() != "property_identifier" && m.Kind() != "string" {
+					continue
+				}
+				if md := f.def(m, m, d, resolve.EnumMemberKind, memberName(name)); md != nil {
+					md.Signature = resolve.Flatten(strings.TrimRight(m.Text(), ","))
+					f.uses(m.ChildByField("value"), md)
+				}
+			}
 		}
 	case "internal_module", "module":
 		name := st.ChildByField("name")
@@ -577,12 +589,41 @@ func (f *file) class(n, outer ts.Node, scope *resolve.Def, name string) *resolve
 			}
 		}
 	}
+	declared := map[string]bool{}
+	field := func(n, outer ts.Node, name string) *resolve.Def {
+		if declared[name] {
+			return nil
+		}
+		declared[name] = true
+		fd := f.def(n, outer, d, resolve.FieldKind, name)
+		if fd != nil {
+			fd.Signature = resolve.Flatten(clipLine(strings.TrimRight(strings.TrimSpace(n.Text()), ";,")))
+		}
+		return fd
+	}
+	// Declared fields first, so a constructor's this.x = ... does not
+	// redeclare them.
+	for _, m := range body.NamedChildren() {
+		if m.Kind() != "public_field_definition" {
+			continue
+		}
+		if k := m.ChildByField("value").Kind(); k == "arrow_function" || k == "function_expression" || k == "function" {
+			continue
+		}
+		if fd := field(m, m, memberName(m.ChildByField("name"))); fd != nil {
+			f.uses(m.ChildByField("type"), fd)
+			f.uses(m.ChildByField("value"), fd)
+		}
+	}
 	for _, m := range body.NamedChildren() {
 		switch m.Kind() {
 		case "method_definition", "method_signature", "abstract_method_signature":
 			md := f.def(m, m, d, "method", memberName(m.ChildByField("name")))
 			if md == nil {
 				continue
+			}
+			if md.Name == "constructor" {
+				f.ctorFields(m, field)
 			}
 			md.Signature = header(m, m.ChildByField("body"))
 			for _, c := range m.Children() {
@@ -652,11 +693,58 @@ func (f *file) iface(n, outer ts.Node, scope *resolve.Def) {
 				continue
 			}
 			f.uses(m.ChildByField("type"), d)
+			if fd := f.def(m, m, d, resolve.FieldKind, memberName(m.ChildByField("name"))); fd != nil {
+				fd.Signature = resolve.Flatten(strings.TrimRight(m.Text(), ";,"))
+				f.uses(m.ChildByField("type"), fd)
+			}
 		case "comment":
 		default:
 			f.uses(m, d)
 		}
 	}
+}
+
+// ctorFields declares a constructor's parameter properties
+// (constructor(private x: T)) and the members it assigns on this.
+func (f *file) ctorFields(m ts.Node, field func(n, outer ts.Node, name string) *resolve.Def) {
+	for _, p := range m.ChildByField("parameters").NamedChildren() {
+		if p.Kind() != "required_parameter" && p.Kind() != "optional_parameter" {
+			continue
+		}
+		prop := false
+		for _, c := range p.Children() {
+			switch c.Kind() {
+			case "accessibility_modifier", "readonly", "override_modifier":
+				prop = true
+			}
+		}
+		if pat := p.ChildByField("pattern"); prop && pat.Kind() == "identifier" {
+			if fd := field(p, p, pat.Text()); fd != nil {
+				f.uses(p.ChildByField("type"), fd)
+			}
+		}
+	}
+	body := m.ChildByField("body")
+	if body.IsNull() {
+		return
+	}
+	body.Walk(func(x ts.Node) bool {
+		switch x.Kind() {
+		case "function_declaration", "function_expression", "function", "class", "class_declaration":
+			return false // their this is another object
+		case "assignment_expression":
+			if l := x.ChildByField("left"); l.Kind() == "member_expression" && l.ChildByField("object").Kind() == "this" {
+				if name := l.ChildByField("property"); name.Kind() == "property_identifier" {
+					st := x
+					if p := x.Parent(); p.Kind() == "expression_statement" {
+						st = p
+					}
+					field(st, st, name.Text())
+				}
+			}
+		}
+		return true
+	})
 }
 
 // variables records top-level variables. A variable initialised with a
