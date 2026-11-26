@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -659,6 +660,143 @@ func TestCodeGraphQuery(t *testing.T) {
 	}
 	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
 	if _, _, err := f.graphs.Query(ctx, outsider, ref, codegraph.QueryInput{Query: "run"}); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}
+
+// importer is a file node that imports other nodes.
+func importer(path, lang string, test bool, imports ...string) codegraph.File {
+	f := codegraph.File{Path: path, Language: lang, Nodes: []codegraph.Node{{Key: path, Kind: "file", Name: path}}}
+	if test {
+		f.Nodes[0].Attrs = map[string]any{"test": true}
+	}
+	for i, dst := range imports {
+		f.Edges = append(f.Edges, codegraph.Edge{Src: path, Dst: dst, Kind: "imports", Provenance: codegraph.ProvenanceExtracted,
+			Confidence: 100, Line: i + 1})
+	}
+	return f
+}
+
+func TestCodeGraphImportCycles(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	goPkg := func(pkg, file, imports string) codegraph.File {
+		g := importer(file, "go", false, imports)
+		g.Nodes = append(g.Nodes, codegraph.Node{Key: pkg, Kind: "package", Name: pkg})
+		g.Edges = append(g.Edges, codegraph.Edge{Src: pkg, Dst: file, Kind: "contains", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+		return g
+	}
+	files := []codegraph.File{
+		// Python: a <-> b, and c only imports into the cycle.
+		importer("a.py", "python", false, "b.py"),
+		importer("b.py", "python", false, "a.py"),
+		importer("c.py", "python", false, "a.py"),
+		// Go: packages p1 and p2 import each other through their files.
+		goPkg("p1", "p1/a.go", "p2"),
+		goPkg("p2", "p2/b.go", "p1"),
+		// Left out: a cycle through a test file, and Rust modules.
+		importer("x.py", "python", false, "tests/t.py"),
+		importer("tests/t.py", "python", true, "x.py"),
+		importer("src/lib.rs", "rust", false, "src/item.rs"),
+		importer("src/item.rs", "rust", false, "src/lib.rs"),
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: files})
+	_, cycles, total, err := f.graphs.Cycles(ctx, f.writer, ref, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(cycles) != 2 || !slices.Equal(cycles[0].Members, []string{"a.py", "b.py"}) ||
+		!slices.Equal(cycles[1].Members, []string{"p1", "p2"}) {
+		t.Fatalf("cycles: %+v (total %d)", cycles, total)
+	}
+	if p := cycles[1].Path; len(p) != 2 || p[0].From != "p1" || p[0].To != "p2" || p[0].File != "p1/a.go" || p[0].Line != 1 {
+		t.Fatalf("Go cycle path: %+v", p)
+	}
+	if _, cs, total, err := f.graphs.Cycles(ctx, f.writer, ref, 1); err != nil || total != 2 || len(cs) != 1 {
+		t.Fatalf("limit 1: %d of %d, %v", len(cs), total, err)
+	}
+	_, r, err := f.graphs.GraphReport(ctx, f.writer, ref)
+	if err != nil || r.ImportCycles != 2 || len(r.Cycles) != 2 {
+		t.Fatalf("report cycles: %d %v, %v", r.ImportCycles, r.Cycles, err)
+	}
+	if md := r.Markdown(codegraph.Graph{Repo: "r", Ref: "main"}); !strings.Contains(md, "## Import cycles") ||
+		!strings.Contains(md, "`a.py` → `b.py` → `a.py`") {
+		t.Fatalf("markdown:\n%s", md)
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, _, _, err := f.graphs.Cycles(ctx, outsider, ref, 0); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}
+
+func TestCodeGraphDiff(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	// The feature branch drops util.go, rewires Run to call Helper, changes
+	// Helper's signature and adds new.go, whose Fresh calls Run.
+	lib := goFile("lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "lib.go::Helper"})
+	lib.Nodes[2].Signature = "func Helper(n int)"
+	feature := []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "lib.go::Run"}),
+		lib,
+		goFile("new.go", []string{"Fresh"}, map[string]string{"Fresh": "lib.go::Run"}),
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
+
+	d, err := f.graphs.Diff(ctx, f.writer, scope, "", "", "feature", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Base.Ref != "main" || d.Head.Ref != "feature" || d.Warning != "" {
+		t.Fatalf("graphs: %s vs %s, warning %q", d.Base.Ref, d.Head.Ref, d.Warning)
+	}
+	if d.Nodes != (codegraph.DiffCounts{Added: 2, Removed: 2, Changed: 1}) {
+		t.Fatalf("node counts: %+v", d.Nodes)
+	}
+	if d.Edges != (codegraph.EdgeCounts{Added: 2, Removed: 1, RewiredAdded: 1}) {
+		t.Fatalf("edge counts: %+v", d.Edges)
+	}
+	if e := d.EdgeChanges[0]; e.Change != "added" || !e.Rewired || e.Src != "lib.go::Run" || e.Dst != "lib.go::Helper" || e.File != "lib.go" {
+		t.Fatalf("first edge change should be the rewired call: %+v", d.EdgeChanges)
+	}
+	changes := map[string]string{}
+	for _, n := range d.NodeChanges {
+		changes[n.Key] = n.Change
+		if n.Key == "lib.go::Helper" && (n.OldSignature != "" || n.NewSignature != "func Helper(n int)") {
+			t.Errorf("Helper signatures: %+v", n)
+		}
+	}
+	if !maps.Equal(changes, map[string]string{"new.go": "added", "new.go::Fresh": "added", "util.go": "removed",
+		"util.go::Clean": "removed", "lib.go::Helper": "changed"}) {
+		t.Fatalf("node changes: %v", changes)
+	}
+	if len(d.Files) != 3 || d.Capped {
+		t.Fatalf("files %+v, capped %v", d.Files, d.Capped)
+	}
+	// A small limit caps the lists, not the counts.
+	if small, err := f.graphs.Diff(ctx, f.writer, scope, "", "main", "feature", 1); err != nil || !small.Capped ||
+		len(small.NodeChanges) != 1 || small.Nodes.Added != 2 {
+		t.Fatalf("limit 1: %+v, %v", small, err)
+	}
+	// Graphs from different extractors are compared with a warning.
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "old", Extractor: "codeboard/0", Commit: c3, Full: true, Files: repoV1()})
+	if d, err := f.graphs.Diff(ctx, f.writer, scope, "", "old", "feature", 0); err != nil || !strings.Contains(d.Warning, "different versions") {
+		t.Fatalf("extractor warning: %q, %v", d.Warning, err)
+	}
+	var invalid *memory.ValidationError
+	for _, c := range [][2]string{{"main", "main"}, {"main", ""}} {
+		if _, err := f.graphs.Diff(ctx, f.writer, scope, "", c[0], c[1], 0); !errors.As(err, &invalid) {
+			t.Errorf("base %q head %q: %v", c[0], c[1], err)
+		}
+	}
+	if _, err := f.graphs.Diff(ctx, f.writer, scope, "", "main", "nope", 0); !errors.Is(err, memory.ErrNotFound) {
+		t.Errorf("unknown head: %v", err)
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, err := f.graphs.Diff(ctx, outsider, scope, "", "main", "feature", 0); !errors.Is(err, memory.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }

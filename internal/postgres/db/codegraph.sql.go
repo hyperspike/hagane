@@ -405,6 +405,133 @@ func (q *Queries) CodeDegreePercentile(ctx context.Context, arg CodeDegreePercen
 	return column_1, err
 }
 
+const codeEdgeDiff = `-- name: CodeEdgeDiff :many
+WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method')),
+     h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method')),
+     changes AS (
+       SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.dst)) AS rewired
+       FROM h WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.src = h.src AND b.kind = h.kind AND b.dst = h.dst)
+       UNION ALL
+       SELECT 'removed'::text, b.src, b.kind, b.dst, b.origin_path, b.line, b.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $3::uuid AND n.key = b.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $3::uuid AND n.key = b.dst))
+       FROM b WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.src = b.src AND h.kind = b.kind AND h.dst = b.dst))
+SELECT change, src, kind, dst, origin_path, line, provenance, rewired, count(*) OVER (PARTITION BY change, rewired) AS total
+FROM changes
+ORDER BY rewired DESC, change, origin_path, src, kind, dst
+LIMIT $1
+`
+
+type CodeEdgeDiffParams struct {
+	MaxRows int32
+	Base    uuid.UUID
+	Head    uuid.UUID
+}
+
+type CodeEdgeDiffRow struct {
+	Change     string
+	Src        string
+	Kind       string
+	Dst        string
+	OriginPath string
+	Line       *int32
+	Provenance string
+	Rewired    *bool
+	Total      int64
+}
+
+// Edges added and removed from @base to @head, matched by (source key,
+// kind, target key). contains and method edges follow from node changes
+// and are left out. rewired marks an edge between nodes present in both
+// graphs: a new or dropped connection in existing code. Those come first.
+func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]CodeEdgeDiffRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgeDiff, arg.MaxRows, arg.Base, arg.Head)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgeDiffRow
+	for rows.Next() {
+		var i CodeEdgeDiffRow
+		if err := rows.Scan(
+			&i.Change,
+			&i.Src,
+			&i.Kind,
+			&i.Dst,
+			&i.OriginPath,
+			&i.Line,
+			&i.Provenance,
+			&i.Rewired,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeEdgeDiffCounts = `-- name: CodeEdgeDiffCounts :many
+WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method')),
+     h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method')),
+     changes AS (
+       SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.dst)) AS rewired
+       FROM h WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.src = h.src AND b.kind = h.kind AND b.dst = h.dst)
+       UNION ALL
+       SELECT 'removed'::text, b.src, b.kind, b.dst, b.origin_path, b.line, b.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = b.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = b.dst))
+       FROM b WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.src = b.src AND h.kind = b.kind AND h.dst = b.dst))
+SELECT change, rewired, count(*)::bigint AS edges FROM changes GROUP BY 1, 2
+`
+
+type CodeEdgeDiffCountsParams struct {
+	Base uuid.UUID
+	Head uuid.UUID
+}
+
+type CodeEdgeDiffCountsRow struct {
+	Change  string
+	Rewired *bool
+	Edges   int64
+}
+
+// Totals for CodeEdgeDiff, by change and rewired.
+func (q *Queries) CodeEdgeDiffCounts(ctx context.Context, arg CodeEdgeDiffCountsParams) ([]CodeEdgeDiffCountsRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgeDiffCounts, arg.Base, arg.Head)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgeDiffCountsRow
+	for rows.Next() {
+		var i CodeEdgeDiffCountsRow
+		if err := rows.Scan(&i.Change, &i.Rewired, &i.Edges); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeEdgeKindCounts = `-- name: CodeEdgeKindCounts :many
 SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = $1
 GROUP BY kind, provenance ORDER BY 3 DESC
@@ -680,6 +807,49 @@ func (q *Queries) CodeHubs(ctx context.Context, arg CodeHubsParams) ([]CodeNode,
 	return items, nil
 }
 
+const codeImportEdges = `-- name: CodeImportEdges :many
+SELECT a.key AS src_key, a.attrs AS src_attrs, a.language AS src_language, b.key AS dst_key, e.origin_path, e.line
+FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
+WHERE e.graph_id = $1 AND e.kind = 'imports'
+`
+
+type CodeImportEdgesRow struct {
+	SrcKey      string
+	SrcAttrs    []byte
+	SrcLanguage *string
+	DstKey      string
+	OriginPath  string
+	Line        *int32
+}
+
+// Import edges with their ends, for cycle detection.
+func (q *Queries) CodeImportEdges(ctx context.Context, graphID uuid.UUID) ([]CodeImportEdgesRow, error) {
+	rows, err := q.db.Query(ctx, codeImportEdges, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeImportEdgesRow
+	for rows.Next() {
+		var i CodeImportEdgesRow
+		if err := rows.Scan(
+			&i.SrcKey,
+			&i.SrcAttrs,
+			&i.SrcLanguage,
+			&i.DstKey,
+			&i.OriginPath,
+			&i.Line,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeIncoming = `-- name: CodeIncoming :many
 SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at
 FROM code_edges e JOIN code_nodes n ON n.id = e.src
@@ -737,6 +907,112 @@ func (q *Queries) CodeIncoming(ctx context.Context, arg CodeIncomingParams) ([]C
 			&i.CodeNode.Degree,
 			&i.CodeNode.HubScore,
 			&i.CodeNode.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodeDiff = `-- name: CodeNodeDiff :many
+SELECT coalesce(h.key, b.key)::text AS key, coalesce(h.kind, b.kind)::text AS kind,
+       coalesce(h.file_path, b.file_path)::text AS file_path,
+       (CASE WHEN b.id IS NULL THEN 'added' WHEN h.id IS NULL THEN 'removed' ELSE 'changed' END)::text AS change,
+       b.signature AS old_signature, h.signature AS new_signature
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid) b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $2::uuid) h ON h.key = b.key
+WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
+ORDER BY 3, 1
+LIMIT $3
+`
+
+type CodeNodeDiffParams struct {
+	Base    uuid.UUID
+	Head    uuid.UUID
+	MaxRows int32
+}
+
+type CodeNodeDiffRow struct {
+	Key          string
+	Kind         string
+	FilePath     string
+	Change       string
+	OldSignature *string
+	NewSignature *string
+}
+
+// Nodes added, removed or changed (kind or signature) from graph @base to
+// graph @head, matched by key, by file then key.
+func (q *Queries) CodeNodeDiff(ctx context.Context, arg CodeNodeDiffParams) ([]CodeNodeDiffRow, error) {
+	rows, err := q.db.Query(ctx, codeNodeDiff, arg.Base, arg.Head, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodeDiffRow
+	for rows.Next() {
+		var i CodeNodeDiffRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.FilePath,
+			&i.Change,
+			&i.OldSignature,
+			&i.NewSignature,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodeDiffFiles = `-- name: CodeNodeDiffFiles :many
+SELECT coalesce(h.file_path, b.file_path)::text AS file_path,
+       count(*) FILTER (WHERE b.id IS NULL)::bigint AS added,
+       count(*) FILTER (WHERE h.id IS NULL)::bigint AS removed,
+       count(*) FILTER (WHERE b.id IS NOT NULL AND h.id IS NOT NULL)::bigint AS changed
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid) b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $2::uuid) h ON h.key = b.key
+WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
+GROUP BY 1
+ORDER BY count(*) DESC, 1
+`
+
+type CodeNodeDiffFilesParams struct {
+	Base uuid.UUID
+	Head uuid.UUID
+}
+
+type CodeNodeDiffFilesRow struct {
+	FilePath string
+	Added    int64
+	Removed  int64
+	Changed  int64
+}
+
+// Node changes per file, most changed first.
+func (q *Queries) CodeNodeDiffFiles(ctx context.Context, arg CodeNodeDiffFilesParams) ([]CodeNodeDiffFilesRow, error) {
+	rows, err := q.db.Query(ctx, codeNodeDiffFiles, arg.Base, arg.Head)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodeDiffFilesRow
+	for rows.Next() {
+		var i CodeNodeDiffFilesRow
+		if err := rows.Scan(
+			&i.FilePath,
+			&i.Added,
+			&i.Removed,
+			&i.Changed,
 		); err != nil {
 			return nil, err
 		}
@@ -945,6 +1221,38 @@ func (q *Queries) CodeOutgoing(ctx context.Context, arg CodeOutgoingParams) ([]C
 			&i.CodeNode.HubScore,
 			&i.CodeNode.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codePackageFiles = `-- name: CodePackageFiles :many
+SELECT p.key AS package_key, f.key AS file_key
+FROM code_edges e JOIN code_nodes p ON p.id = e.src JOIN code_nodes f ON f.id = e.dst
+WHERE e.graph_id = $1 AND e.kind = 'contains' AND p.kind = 'package' AND f.kind = 'file'
+`
+
+type CodePackageFilesRow struct {
+	PackageKey string
+	FileKey    string
+}
+
+// Which package each file belongs to (Go), for cycles between packages.
+func (q *Queries) CodePackageFiles(ctx context.Context, graphID uuid.UUID) ([]CodePackageFilesRow, error) {
+	rows, err := q.db.Query(ctx, codePackageFiles, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodePackageFilesRow
+	for rows.Next() {
+		var i CodePackageFilesRow
+		if err := rows.Scan(&i.PackageKey, &i.FileKey); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

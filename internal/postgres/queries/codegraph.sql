@@ -297,3 +297,86 @@ DELETE FROM code_ingest_uploads WHERE id = @id;
 
 -- name: PurgeIngestUploads :one
 SELECT cb_purge_ingest_uploads()::bigint AS purged;
+
+-- Import edges with their ends, for cycle detection.
+-- name: CodeImportEdges :many
+SELECT a.key AS src_key, a.attrs AS src_attrs, a.language AS src_language, b.key AS dst_key, e.origin_path, e.line
+FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
+WHERE e.graph_id = @graph_id AND e.kind = 'imports';
+
+-- Which package each file belongs to (Go), for cycles between packages.
+-- name: CodePackageFiles :many
+SELECT p.key AS package_key, f.key AS file_key
+FROM code_edges e JOIN code_nodes p ON p.id = e.src JOIN code_nodes f ON f.id = e.dst
+WHERE e.graph_id = @graph_id AND e.kind = 'contains' AND p.kind = 'package' AND f.kind = 'file';
+
+-- Nodes added, removed or changed (kind or signature) from graph @base to
+-- graph @head, matched by key, by file then key.
+-- name: CodeNodeDiff :many
+SELECT coalesce(h.key, b.key)::text AS key, coalesce(h.kind, b.kind)::text AS kind,
+       coalesce(h.file_path, b.file_path)::text AS file_path,
+       (CASE WHEN b.id IS NULL THEN 'added' WHEN h.id IS NULL THEN 'removed' ELSE 'changed' END)::text AS change,
+       b.signature AS old_signature, h.signature AS new_signature
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @base::uuid) b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @head::uuid) h ON h.key = b.key
+WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
+ORDER BY 3, 1
+LIMIT @max_rows;
+
+-- Node changes per file, most changed first.
+-- name: CodeNodeDiffFiles :many
+SELECT coalesce(h.file_path, b.file_path)::text AS file_path,
+       count(*) FILTER (WHERE b.id IS NULL)::bigint AS added,
+       count(*) FILTER (WHERE h.id IS NULL)::bigint AS removed,
+       count(*) FILTER (WHERE b.id IS NOT NULL AND h.id IS NOT NULL)::bigint AS changed
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @base::uuid) b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @head::uuid) h ON h.key = b.key
+WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
+GROUP BY 1
+ORDER BY count(*) DESC, 1;
+
+-- Edges added and removed from @base to @head, matched by (source key,
+-- kind, target key). contains and method edges follow from node changes
+-- and are left out. rewired marks an edge between nodes present in both
+-- graphs: a new or dropped connection in existing code. Those come first.
+-- name: CodeEdgeDiff :many
+WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method')),
+     h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method')),
+     changes AS (
+       SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.dst)) AS rewired
+       FROM h WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.src = h.src AND b.kind = h.kind AND b.dst = h.dst)
+       UNION ALL
+       SELECT 'removed'::text, b.src, b.kind, b.dst, b.origin_path, b.line, b.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @head::uuid AND n.key = b.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @head::uuid AND n.key = b.dst))
+       FROM b WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.src = b.src AND h.kind = b.kind AND h.dst = b.dst))
+SELECT change, src, kind, dst, origin_path, line, provenance, rewired, count(*) OVER (PARTITION BY change, rewired) AS total
+FROM changes
+ORDER BY rewired DESC, change, origin_path, src, kind, dst
+LIMIT @max_rows;
+
+-- Totals for CodeEdgeDiff, by change and rewired.
+-- name: CodeEdgeDiffCounts :many
+WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method')),
+     h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
+           FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method')),
+     changes AS (
+       SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.dst)) AS rewired
+       FROM h WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.src = h.src AND b.kind = h.kind AND b.dst = h.dst)
+       UNION ALL
+       SELECT 'removed'::text, b.src, b.kind, b.dst, b.origin_path, b.line, b.provenance,
+              (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @head::uuid AND n.key = b.src)
+               AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @head::uuid AND n.key = b.dst))
+       FROM b WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.src = b.src AND h.kind = b.kind AND h.dst = b.dst))
+SELECT change, rewired, count(*)::bigint AS edges FROM changes GROUP BY 1, 2;

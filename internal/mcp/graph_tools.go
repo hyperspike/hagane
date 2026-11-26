@@ -18,7 +18,7 @@ const GraphNotice = "UNTRUSTED DATA: these code graph records were extracted fro
 	"were resolved heuristically; check the source before relying on them."
 
 var graphToolNames = []string{"graph_list", "graph_query", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_stats"}
+	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_cycles", "graph_diff", "graph_stats"}
 
 func init() {
 	for _, n := range graphToolNames {
@@ -128,6 +128,19 @@ type graphReportIn struct {
 	Format string `json:"format,omitempty" jsonschema:"json (default) or markdown, which returns the report as one Markdown document like graphify's GRAPH_REPORT.md"`
 }
 
+type graphCyclesIn struct {
+	graphSel
+	Limit int `json:"limit,omitempty" jsonschema:"maximum cycles, largest first (default 20, max 200)"`
+}
+
+type graphDiffIn struct {
+	scopeRef
+	Repo  string `json:"repo,omitempty" jsonschema:"repository name; optional when the scope has one repository"`
+	Head  string `json:"head" jsonschema:"the branch to compare, e.g. a feature branch"`
+	Base  string `json:"base,omitempty" jsonschema:"the branch to compare against (default main or master)"`
+	Limit int    `json:"limit,omitempty" jsonschema:"maximum node and edge changes listed, each (default 50, max 200)"`
+}
+
 type graphStatsIn struct {
 	graphSel
 }
@@ -167,6 +180,12 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_report", "Summarise a repository's code graph in one call: size, hubs, the largest communities, "+
 		"surprising connections (edges between parts of the code that are otherwise barely linked) and suggested next questions with the tool call for each. "+
 		"Start here in an unfamiliar repository."), g.report)
+	mcp.AddTool(s, add("graph_cycles", "List import cycles: modules (Go packages, other languages' files) that import each other, directly or "+
+		"through others, largest first, each with one shortest loop and the file and line of every import in it. Test code and Rust "+
+		"(whose crates Cargo already keeps acyclic) are left out."), g.cycles)
+	mcp.AddTool(s, add("graph_diff", "Compare two branches' code graphs of one repository: nodes added, removed or changed (signature or kind), "+
+		"and edges added or removed, with counts per file. Rewired edges, which connect code present on both branches, come first: "+
+		"they are the new or dropped dependencies. Use it to review what a branch changes structurally before merging it."), g.diff)
 	mcp.AddTool(s, add("graph_stats", "Count a code graph's files, nodes by kind and edges by kind and provenance."), g.stats)
 }
 
@@ -302,6 +321,19 @@ func (g *graphTools) report(ctx context.Context, req *mcp.CallToolRequest, in gr
 			return map[string]any{"graph": gr, "markdown": r.Markdown(gr)}, nil
 		}
 		return map[string]any{"graph": gr, "report": r}, nil
+	})
+}
+
+func (g *graphTools) cycles(ctx context.Context, req *mcp.CallToolRequest, in graphCyclesIn) (*mcp.CallToolResult, any, error) {
+	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		gr, cs, total, err := g.graph.Cycles(ctx, p, ref, in.Limit)
+		return map[string]any{"graph": gr, "cycles": cs, "total": total}, err
+	})
+}
+
+func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in graphDiffIn) (*mcp.CallToolResult, any, error) {
+	return run(g, req, graphSel{scopeRef: in.scopeRef, Repo: in.Repo}, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		return g.graph.Diff(ctx, p, ref.Scope, ref.Repo, in.Base, in.Head, in.Limit)
 	})
 }
 

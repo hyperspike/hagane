@@ -362,7 +362,7 @@ func TestGraphMCPTools(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"graph_list", "graph_query", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-		"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_stats"} {
+		"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_cycles", "graph_diff", "graph_stats"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tool %s not listed", want)
 		}
@@ -455,6 +455,12 @@ func TestGraphMCPTools(t *testing.T) {
 	if res := ok("graph_query", map[string]any{"query": "what does Run call", "budget": 500})["result"].(map[string]any); !strings.Contains(res["text"].(string), "lib.go::Run [function]") {
 		t.Fatalf("graph_query: %v", res)
 	}
+	if c := ok("graph_cycles", nil); c["total"] != float64(0) {
+		t.Fatalf("graph_cycles: %v", c)
+	}
+	if out, isErr := call(t, cs, "graph_diff", map[string]any{"head": "nope"}); !isErr || errCode(out) != "not_found" {
+		t.Fatalf("graph_diff to an unknown branch: %v", out)
+	}
 	stats := ok("graph_stats", nil)["stats"].(map[string]any)
 	if stats["files"] != float64(4) {
 		t.Fatalf("graph_stats: %v", stats)
@@ -482,6 +488,8 @@ func TestGraphMCPTools(t *testing.T) {
 		"graph_community": {"scope": "acme/platform/payments"},
 		"graph_report":    {"scope": "acme/platform/payments"},
 		"graph_query":     {"scope": "acme/platform/payments", "query": "run"},
+		"graph_cycles":    {"scope": "acme/platform/payments"},
+		"graph_diff":      {"scope": "acme/platform/payments", "head": "main", "base": "main"},
 	} {
 		out, isErr := call(t, other, name, args)
 		if !isErr || errCode(out) != "not_found" {

@@ -27,6 +27,8 @@ call before it reads files.
     not the directory with the most nodes. Generated code such as sqlc
     rows would otherwise name communities whose real centre is elsewhere.
   - **Surprising connections:** see below.
+  - **Import cycles:** the count and the three largest, as loops
+    (`code-graph-cycles-and-diff.md`).
   - **Questions,** each with the tool call that answers it:
     - what depends on the top hubs (`graph_affected`);
     - what is in the largest communities (`graph_community`);

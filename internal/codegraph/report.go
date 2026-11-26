@@ -21,6 +21,7 @@ const (
 	reportHubs        = 10
 	reportCommunities = 10
 	reportSurprises   = 10
+	reportCycles      = 3
 	// A community pair is a candidate for surprising connections only when
 	// it has at most this many edges...
 	maxSurprisePairEdges = 3
@@ -44,7 +45,11 @@ type Report struct {
 	Hubs        []NodeView  `json:"hubs"`
 	Communities []Community `json:"communities"`
 	Surprises   []Surprise  `json:"surprising_connections"`
-	Questions   []Question  `json:"questions"`
+	// ImportCycles counts the graph's import cycles; Cycles shows the
+	// largest few (graph_cycles lists them all).
+	ImportCycles int           `json:"import_cycles"`
+	Cycles       []ImportCycle `json:"cycles"`
+	Questions    []Question    `json:"questions"`
 }
 
 // Surprise is an edge between two communities that are otherwise barely
@@ -110,12 +115,18 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 		if r.Surprises, err = surprises(ctx, q, g, reportSurprises); err != nil {
 			return err
 		}
+		cycles, err := importCycles(ctx, q, g)
+		if err != nil {
+			return err
+		}
+		r.ImportCycles, r.Cycles = len(cycles), cycles[:min(reportCycles, len(cycles))]
 		r.Questions = questions(r)
 		return nil
 	})
 	r.Hubs = nonNilSlice(r.Hubs)
 	r.Communities = nonNilSlice(r.Communities)
 	r.Surprises = nonNilSlice(r.Surprises)
+	r.Cycles = nonNilSlice(r.Cycles)
 	r.Questions = nonNilSlice(r.Questions)
 	return g, r, err
 }
@@ -299,6 +310,11 @@ func questions(r Report) []Question {
 		out = append(out, Question{Question: fmt.Sprintf("What is in community %d (%s), and what does it connect to?", c.ID, c.Label),
 			Tool: "graph_community", Args: map[string]any{"community": c.ID}})
 	}
+	if len(r.Cycles) > 0 {
+		c := r.Cycles[0]
+		out = append(out, Question{Question: fmt.Sprintf("How do %s import each other, and which import should go?", strings.Join(c.Members[:min(3, len(c.Members))], ", ")),
+			Tool: "graph_cycles", Args: map[string]any{}})
+	}
 	for _, s := range r.Surprises[:min(3, len(r.Surprises))] {
 		out = append(out, Question{Question: fmt.Sprintf("Why does %s %s %s?", s.Src.Key, verb(s.Kind), s.Dst.Key),
 			Tool: "graph_node", Args: map[string]any{"node": s.Src.Key}})
@@ -368,6 +384,19 @@ func (r Report) Markdown(g Graph) string {
 		b.WriteString("\n## Surprising connections\n\n")
 		for _, s := range r.Surprises {
 			fmt.Fprintf(&b, "- %s %s %s (%s, %d): %s.\n", mdCode(s.Src.Key), s.Kind, mdCode(s.Dst.Key), s.Provenance, s.Confidence, mdCell(s.Why))
+		}
+	}
+	if r.ImportCycles > 0 {
+		fmt.Fprintf(&b, "\n## Import cycles\n\n%d in all; the largest:\n\n", r.ImportCycles)
+		for _, c := range r.Cycles {
+			hops := make([]string, 0, len(c.Path))
+			for _, h := range c.Path {
+				hops = append(hops, mdCode(h.From))
+			}
+			if len(c.Path) > 0 {
+				hops = append(hops, mdCode(c.Path[0].From))
+			}
+			fmt.Fprintf(&b, "- %d modules: %s\n", c.Size, strings.Join(hops, " → "))
 		}
 	}
 	if len(r.Questions) > 0 {

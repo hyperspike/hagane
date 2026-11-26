@@ -41,10 +41,10 @@ Roughly in order of size.
    source (`extraction-coverage.md`). That is deliberate; the gap is depth
    of meaning, not a bug.
 3. **Analytics.** Surprising connections and suggested questions are in
-   `graph_report`. Not started:
-   - Import cycles (`find_import_cycles`).
-   - Graph diff between two ingests (`graph_diff`).
-   Both fit the graph worker, after communities.
+   `graph_report`. Import cycles are `graph_cycles`. Graph diffs are
+   `graph_diff`, between two branches rather than two ingests, since
+   Codeboard keeps branch heads, not snapshots
+   (`code-graph-cycles-and-diff.md`).
 4. **Outputs.** `graph_report` is an MCP response, not a file in the
    repository. There is no graph visualization in the portal and no export
    (GraphML, Cypher, Obsidian, wiki, SVG, canvas).
@@ -71,6 +71,6 @@ Roughly in order of size.
 Languages follow `extraction-coverage.md`. For the other gaps:
 
 1. ~~A keyword-seeded `graph_query` with a token budget (gap 5).~~ Done.
-2. Import cycles and graph diffs in the graph worker (gap 3).
+2. ~~Import cycles and graph diffs (gap 3).~~ Done.
 3. A portal graph view (gap 4).
 4. Pull request impact (gap 6) and agent hooks (gap 7).
