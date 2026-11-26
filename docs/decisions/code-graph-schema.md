@@ -145,6 +145,12 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 
 ## Next steps
 
+- **pgGraph quirks the query layer works around.**
+  - `shortest_path` with a NULL edge-type list matches nothing, so
+    unrestricted paths call the overload without one.
+  - Traversal rejects edge kinds it has never seen, so requested kinds are
+    first narrowed to those present in the graph.
+  - Both calls pass every argument with its exact declared type.
 - **Helm chart.** Add a Deployment for `codeboard graph worker` (one
   replica), like `deployment-mirror.yaml`.
 - **Edge diffing.** Ingest currently deletes and reinserts a changed file's

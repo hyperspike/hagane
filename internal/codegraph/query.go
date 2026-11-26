@@ -1,0 +1,700 @@
+package codegraph
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+)
+
+// Read-side limits. Results go to agents, so they stay small.
+const (
+	DefaultLimit     = 20
+	MaxLimit         = 200
+	DefaultDepth     = 2
+	MaxDepth         = 6
+	MaxPathDepth     = 12
+	maxSummaryInList = 240
+)
+
+// DependencyKinds are the edge kinds that make one node depend on another;
+// Affected follows them backwards.
+var DependencyKinds = []string{"calls", "indirect_call", "imports", "imports_from", "inherits", "mixes_in", "references", "re_exports"}
+
+// GraphRef selects a graph. Repo may be empty when the scope has exactly one
+// repository; Ref may be empty when the repository has one graph, or a
+// "main" or "master" graph.
+type GraphRef struct {
+	Scope string
+	Repo  string
+	Ref   string
+}
+
+// Graph describes one repository branch graph.
+type Graph struct {
+	ID           uuid.UUID `json:"id"`
+	Repo         string    `json:"repo"`
+	Ref          string    `json:"ref"`
+	HeadCommit   string    `json:"head_commit,omitempty"`
+	Extractor    string    `json:"extractor,omitempty"`
+	StateVersion int64     `json:"state_version"`
+	// AnalyticsPending means the latest ingest has not been processed by
+	// the graph worker yet: degrees may lag and traversal may be slower.
+	AnalyticsPending bool      `json:"analytics_pending,omitempty"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// NodeView is a node as tools report it.
+type NodeView struct {
+	Key           string `json:"key"`
+	Kind          string `json:"kind"`
+	Name          string `json:"name"`
+	QualifiedName string `json:"qualified_name,omitempty"`
+	File          string `json:"file"`
+	Language      string `json:"language,omitempty"`
+	StartLine     int    `json:"start_line,omitempty"`
+	EndLine       int    `json:"end_line,omitempty"`
+	Signature     string `json:"signature,omitempty"`
+	Summary       string `json:"summary,omitempty"`
+	Degree        int    `json:"degree"`
+	Community     *int   `json:"community,omitempty"`
+	// Depth is the distance from the query's start node, where relevant.
+	Depth *int `json:"depth,omitempty"`
+}
+
+// EdgeView is an edge between two nodes, by key.
+type EdgeView struct {
+	Src        string `json:"src"`
+	Dst        string `json:"dst"`
+	Kind       string `json:"kind"`
+	Provenance string `json:"provenance"`
+	Confidence int    `json:"confidence"`
+	File       string `json:"file"`
+	Line       int    `json:"line,omitempty"`
+}
+
+// Neighbor is one edge from or to a node, with the node at the other end.
+type Neighbor struct {
+	Direction  string   `json:"direction"` // out | in
+	Kind       string   `json:"edge_kind"`
+	Provenance string   `json:"provenance"`
+	Confidence int      `json:"confidence"`
+	Line       int      `json:"line,omitempty"`
+	Node       NodeView `json:"node"`
+}
+
+// AmbiguousError means a node selector matched several nodes by name.
+type AmbiguousError struct {
+	Selector   string
+	Candidates []NodeView
+}
+
+func (e *AmbiguousError) Error() string {
+	keys := make([]string, 0, len(e.Candidates))
+	for _, c := range e.Candidates {
+		keys = append(keys, c.Key)
+	}
+	return fmt.Sprintf("%q matches several nodes; pass one of these keys: %s", e.Selector, strings.Join(keys, ", "))
+}
+
+// read runs fn in a read-only snapshot as p and resolves the graph first.
+func (s *Service) read(ctx context.Context, p memory.Principal, ref GraphRef, fn func(q *db.Queries, tx pgx.Tx, g Graph) error) (Graph, error) {
+	var g Graph
+	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		var err error
+		g, err = resolveGraph(ctx, tx.Q, ref)
+		if err != nil {
+			return err
+		}
+		return fn(tx.Q, tx.Tx, g)
+	})
+	return g, err
+}
+
+// ListGraphs lists the repository graphs owned by a scope.
+func (s *Service) ListGraphs(ctx context.Context, p memory.Principal, scope string) ([]Graph, error) {
+	var out []Graph
+	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Q.ListCodeGraphsInScope(ctx, sc.ID)
+		for _, r := range rows {
+			out = append(out, graphView(r))
+		}
+		return err
+	})
+	return out, err
+}
+
+func graphView(r db.ListCodeGraphsInScopeRow) Graph {
+	return Graph{ID: r.ID, Repo: r.Repo, Ref: r.Ref, HeadCommit: deref(r.HeadCommit), Extractor: deref(r.Extractor),
+		StateVersion: r.StateVersion, AnalyticsPending: r.AnalyticsDue, UpdatedAt: r.UpdatedAt}
+}
+
+func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, error) {
+	sc, err := memory.ResolveScopeTx(ctx, q, ref.Scope)
+	if err != nil {
+		return Graph{}, err
+	}
+	rows, err := q.ListCodeGraphsInScope(ctx, sc.ID)
+	if err != nil {
+		return Graph{}, err
+	}
+	var cands []db.ListCodeGraphsInScopeRow
+	for _, r := range rows {
+		if (ref.Repo == "" || r.Repo == ref.Repo) && (ref.Ref == "" || r.Ref == ref.Ref) {
+			cands = append(cands, r)
+		}
+	}
+	if len(cands) > 1 && ref.Ref == "" {
+		// Prefer the default branch of a single repository.
+		repos := map[string]bool{}
+		for _, c := range cands {
+			repos[c.Repo] = true
+		}
+		if len(repos) == 1 {
+			for _, def := range []string{"main", "master"} {
+				for _, c := range cands {
+					if c.Ref == def {
+						return graphView(c), nil
+					}
+				}
+			}
+		}
+	}
+	switch len(cands) {
+	case 0:
+		return Graph{}, memory.ErrNotFound
+	case 1:
+		return graphView(cands[0]), nil
+	}
+	names := make([]string, 0, len(cands))
+	for _, c := range cands {
+		names = append(names, c.Repo+"@"+c.Ref)
+	}
+	return Graph{}, invalidf("several graphs match; name repo and ref (one of %s)", strings.Join(names, ", "))
+}
+
+// resolveNode finds a node by exact key, else by exact name.
+func resolveNode(ctx context.Context, q *db.Queries, graph uuid.UUID, sel string) (db.CodeNode, error) {
+	sel = strings.TrimSpace(sel)
+	if sel == "" {
+		return db.CodeNode{}, invalidf("node is required (a key or a name)")
+	}
+	n, err := q.GetCodeNodeByKey(ctx, db.GetCodeNodeByKeyParams{GraphID: graph, Key: sel})
+	if err == nil {
+		return n, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return db.CodeNode{}, err
+	}
+	lower := strings.ToLower(sel)
+	rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: graph, Exact: lower, Prefix: likePrefix(lower),
+		Pattern: likePrefix(lower), Kinds: []string{}, MaxRows: 11})
+	if err != nil {
+		return db.CodeNode{}, err
+	}
+	var exact []db.CodeNode
+	for _, r := range rows {
+		if r.MatchRank == 0 {
+			exact = append(exact, r.CodeNode)
+		}
+	}
+	switch len(exact) {
+	case 0:
+		return db.CodeNode{}, memory.ErrNotFound
+	case 1:
+		return exact[0], nil
+	}
+	amb := &AmbiguousError{Selector: sel}
+	for _, n := range exact {
+		amb.Candidates = append(amb.Candidates, nodeView(n, true))
+	}
+	return db.CodeNode{}, amb
+}
+
+// FindNodes searches node names, qualified names and keys.
+func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, error) {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" {
+		return Graph{}, nil, invalidf("query is required")
+	}
+	var out []NodeView
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: query, Prefix: likePrefix(query),
+			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), MaxRows: int32(clamp(limit, DefaultLimit, MaxLimit))})
+		for _, r := range rows {
+			out = append(out, nodeView(r.CodeNode, true))
+		}
+		return err
+	})
+	return g, out, err
+}
+
+// NodeDetail is a node with its direct neighbours.
+type NodeDetail struct {
+	Node NodeView   `json:"node"`
+	Out  []Neighbor `json:"outgoing"`
+	In   []Neighbor `json:"incoming"`
+}
+
+// Node returns one node (by key or unique name) and up to limit neighbours
+// in each direction.
+func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, sel string, limit int) (Graph, NodeDetail, error) {
+	var d NodeDetail
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		n, err := resolveNode(ctx, q, g.ID, sel)
+		if err != nil {
+			return err
+		}
+		d.Node = nodeView(n, false)
+		d.Out, d.In, err = neighbors(ctx, q, n.ID, "any", nil, clamp(limit, DefaultLimit, MaxLimit))
+		return err
+	})
+	return g, d, err
+}
+
+// Neighbors lists a node's direct neighbours. direction is out, in or any.
+func (s *Service) Neighbors(ctx context.Context, p memory.Principal, ref GraphRef, sel, direction string, kinds []string, limit int) (Graph, NodeView, []Neighbor, error) {
+	direction, err := parseDirection(direction)
+	if err != nil {
+		return Graph{}, NodeView{}, nil, err
+	}
+	var root NodeView
+	var out []Neighbor
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		n, err := resolveNode(ctx, q, g.ID, sel)
+		if err != nil {
+			return err
+		}
+		root = nodeView(n, true)
+		o, i, err := neighbors(ctx, q, n.ID, direction, kinds, clamp(limit, DefaultLimit, MaxLimit))
+		out = append(o, i...)
+		return err
+	})
+	return g, root, out, err
+}
+
+func neighbors(ctx context.Context, q *db.Queries, id uuid.UUID, direction string, kinds []string, limit int) (out, in []Neighbor, err error) {
+	if direction == "out" || direction == "any" {
+		rows, err := q.CodeOutgoing(ctx, db.CodeOutgoingParams{NodeID: id, Kinds: nonNil(kinds), MaxRows: int32(limit)})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, r := range rows {
+			out = append(out, Neighbor{Direction: "out", Kind: r.EdgeKind, Provenance: r.Provenance,
+				Confidence: int(r.Confidence), Line: intOf(r.Line), Node: nodeView(r.CodeNode, true)})
+		}
+	}
+	if direction == "in" || direction == "any" {
+		rows, err := q.CodeIncoming(ctx, db.CodeIncomingParams{NodeID: id, Kinds: nonNil(kinds), MaxRows: int32(limit)})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, r := range rows {
+			in = append(in, Neighbor{Direction: "in", Kind: r.EdgeKind, Provenance: r.Provenance,
+				Confidence: int(r.Confidence), Line: intOf(r.Line), Node: nodeView(r.CodeNode, true)})
+		}
+	}
+	return out, in, nil
+}
+
+// Subgraph is the result of a traversal.
+type Subgraph struct {
+	Root  NodeView   `json:"root"`
+	Nodes []NodeView `json:"nodes"`
+	Edges []EdgeView `json:"edges"`
+	// Capped means the traversal or the output hit a limit.
+	Capped bool `json:"capped,omitempty"`
+}
+
+// Traverse walks the graph from a node with pgGraph, up to depth hops in
+// direction (out, in or any) along the given edge kinds (all if empty), and
+// returns at most limit nodes nearest first, with the edges among them.
+func (s *Service) Traverse(ctx context.Context, p memory.Principal, ref GraphRef, sel string, depth int, direction string, kinds []string, limit int) (Graph, Subgraph, error) {
+	direction, err := parseDirection(direction)
+	if err != nil {
+		return Graph{}, Subgraph{}, err
+	}
+	var sg Subgraph
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
+		n, err := resolveNode(ctx, q, g.ID, sel)
+		if err != nil {
+			return err
+		}
+		sg.Root = nodeView(n, true)
+		sg, err = subgraph(ctx, q, tx, g.ID, n, clamp(depth, DefaultDepth, MaxDepth), direction, kinds, clamp(limit, 50, MaxLimit))
+		return err
+	})
+	return g, sg, err
+}
+
+// traverseSQL calls pgGraph's traverse with every argument given its exact
+// declared type, so no other overload can be a better match (see
+// docs/decisions/code-graph-schema.md).
+const traverseSQL = `
+SELECT t.node_id::uuid, t.depth, t.capped
+FROM graph.traverse('public.code_nodes'::regclass::oid, $1::text, $2::integer, $3::text[], $4::text,
+                    NULL::oid[], NULL::jsonb, NULL::text, 'bfs'::text, 'node_global'::text,
+                    true, false, $5::integer, 0::integer, 100000::integer, 100000::integer) t
+ORDER BY t.depth`
+
+func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, root db.CodeNode, depth int, direction string, kinds []string, limit int) (Subgraph, error) {
+	sg := Subgraph{Root: nodeView(root, true)}
+	edgeTypes, none, err := presentKinds(ctx, q, graph, kinds)
+	if err != nil || none {
+		d := 0
+		sg.Root.Depth = &d
+		sg.Nodes = []NodeView{sg.Root}
+		return sg, err
+	}
+	rows, err := tx.Query(ctx, traverseSQL, root.ID.String(), depth, edgeTypes, direction, limit+1)
+	if err != nil {
+		return sg, err
+	}
+	depths := map[uuid.UUID]int{}
+	var order []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		var d int
+		var capped bool
+		if err := rows.Scan(&id, &d, &capped); err != nil {
+			rows.Close()
+			return sg, err
+		}
+		sg.Capped = sg.Capped || capped
+		if _, seen := depths[id]; !seen {
+			depths[id] = d
+			order = append(order, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return sg, err
+	}
+	if len(order) > limit {
+		order, sg.Capped = order[:limit], true
+	}
+	nodes, err := q.CodeNodesByID(ctx, order)
+	if err != nil {
+		return sg, err
+	}
+	keys := map[uuid.UUID]string{}
+	for _, n := range nodes {
+		keys[n.ID] = n.Key
+		v := nodeView(n, true)
+		d := depths[n.ID]
+		v.Depth = &d
+		sg.Nodes = append(sg.Nodes, v)
+	}
+	slices.SortFunc(sg.Nodes, func(a, b NodeView) int {
+		if *a.Depth != *b.Depth {
+			return *a.Depth - *b.Depth
+		}
+		return strings.Compare(a.Key, b.Key)
+	})
+	edges, err := q.CodeEdgesAmong(ctx, db.CodeEdgesAmongParams{GraphID: graph, Ids: order, MaxRows: int32(4 * MaxLimit)})
+	if err != nil {
+		return sg, err
+	}
+	for _, e := range edges {
+		if len(kinds) > 0 && !slices.Contains(kinds, e.Kind) {
+			continue
+		}
+		sg.Edges = append(sg.Edges, EdgeView{Src: keys[e.Src], Dst: keys[e.Dst], Kind: e.Kind, Provenance: e.Provenance,
+			Confidence: int(e.Confidence), File: e.OriginPath, Line: intOf(e.Line)})
+	}
+	slices.SortFunc(sg.Edges, func(a, b EdgeView) int {
+		return strings.Compare(a.Src+"\x00"+a.Dst+"\x00"+a.Kind, b.Src+"\x00"+b.Dst+"\x00"+b.Kind)
+	})
+	return sg, nil
+}
+
+// PathStep is one node on a path, with the edge that led to it.
+type PathStep struct {
+	Node NodeView `json:"node"`
+	Via  string   `json:"via,omitempty"` // edge kind from the previous step
+}
+
+// Path is a shortest path between two nodes.
+type Path struct {
+	Found bool `json:"found"`
+	// Direction is "forward" when the edges run from the first node to the
+	// second, "reverse" when they run from the second to the first.
+	Direction string     `json:"direction,omitempty"`
+	Steps     []PathStep `json:"steps,omitempty"`
+}
+
+// pgGraph's edge-type overload treats a NULL list as "no edge types", so
+// unrestricted paths use the overload without one.
+const (
+	shortestPathSQL = `
+SELECT p.node_id::uuid, coalesce(p.edge_label, '')
+FROM graph.shortest_path('public.code_nodes'::regclass::oid, $1::text, 'public.code_nodes'::regclass::oid, $2::text,
+                         $3::integer, false) p
+ORDER BY p.step`
+	shortestPathKindsSQL = `
+SELECT p.node_id::uuid, coalesce(p.edge_label, '')
+FROM graph.shortest_path('public.code_nodes'::regclass::oid, $1::text, 'public.code_nodes'::regclass::oid, $2::text,
+                         $3::integer, false, $4::text[]) p
+ORDER BY p.step`
+)
+
+// ShortestPath finds the shortest directed path from one node to another
+// along the given edge kinds (all if empty), trying the reverse direction
+// when there is none.
+func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref GraphRef, from, to string, maxDepth int, kinds []string) (Graph, Path, error) {
+	var path Path
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
+		a, err := resolveNode(ctx, q, g.ID, from)
+		if err != nil {
+			return err
+		}
+		b, err := resolveNode(ctx, q, g.ID, to)
+		if err != nil {
+			return err
+		}
+		edgeTypes, none, err := presentKinds(ctx, q, g.ID, kinds)
+		if err != nil || none {
+			return err
+		}
+		depth := clamp(maxDepth, MaxPathDepth, MaxPathDepth)
+		for _, dir := range []struct {
+			name     string
+			src, dst db.CodeNode
+		}{{"forward", a, b}, {"reverse", b, a}} {
+			args := []any{dir.src.ID.String(), dir.dst.ID.String(), depth}
+			query := shortestPathSQL
+			if len(edgeTypes) > 0 {
+				query, args = shortestPathKindsSQL, append(args, edgeTypes)
+			}
+			rows, err := tx.Query(ctx, query, args...)
+			if err != nil {
+				return err
+			}
+			var ids []uuid.UUID
+			var via []string
+			for rows.Next() {
+				var id uuid.UUID
+				var label string
+				if err := rows.Scan(&id, &label); err != nil {
+					rows.Close()
+					return err
+				}
+				ids, via = append(ids, id), append(via, label)
+			}
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			if len(ids) == 0 {
+				continue
+			}
+			nodes, err := q.CodeNodesByID(ctx, ids)
+			if err != nil {
+				return err
+			}
+			byID := map[uuid.UUID]db.CodeNode{}
+			for _, n := range nodes {
+				byID[n.ID] = n
+			}
+			path = Path{Found: true, Direction: dir.name}
+			for i, id := range ids {
+				st := PathStep{Node: nodeView(byID[id], true)}
+				if i > 0 {
+					st.Via = via[i]
+				}
+				path.Steps = append(path.Steps, st)
+			}
+			return nil
+		}
+		return nil
+	})
+	return g, path, err
+}
+
+// Impact lists what depends on a node, transitively.
+type Impact struct {
+	Node       NodeView     `json:"node"`
+	Dependents []NodeView   `json:"dependents"`
+	Files      []FileImpact `json:"files"`
+	Capped     bool         `json:"capped,omitempty"`
+}
+
+// FileImpact counts affected nodes per file.
+type FileImpact struct {
+	Path  string `json:"path"`
+	Nodes int    `json:"nodes"`
+}
+
+// Affected follows dependency edges backwards from a node: who calls,
+// imports, inherits from or references it, up to depth hops.
+func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef, sel string, depth, limit int) (Graph, Impact, error) {
+	var im Impact
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
+		n, err := resolveNode(ctx, q, g.ID, sel)
+		if err != nil {
+			return err
+		}
+		sg, err := subgraph(ctx, q, tx, g.ID, n, clamp(depth, 3, MaxDepth), "in", DependencyKinds, clamp(limit, 100, MaxLimit))
+		if err != nil {
+			return err
+		}
+		im.Node, im.Capped = sg.Root, sg.Capped
+		files := map[string]int{}
+		for _, v := range sg.Nodes {
+			if v.Key == n.Key {
+				continue
+			}
+			im.Dependents = append(im.Dependents, v)
+			files[v.File]++
+		}
+		for f, c := range files {
+			im.Files = append(im.Files, FileImpact{Path: f, Nodes: c})
+		}
+		slices.SortFunc(im.Files, func(a, b FileImpact) int {
+			if a.Nodes != b.Nodes {
+				return b.Nodes - a.Nodes
+			}
+			return strings.Compare(a.Path, b.Path)
+		})
+		return nil
+	})
+	return g, im, err
+}
+
+// Hubs lists the most-connected nodes (graphify's "god nodes"). File nodes
+// are excluded unless includeFiles.
+func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles bool) (Graph, []NodeView, error) {
+	exclude := []string{"file"}
+	if includeFiles {
+		exclude = []string{}
+	}
+	var out []NodeView
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		rows, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, MaxRows: int32(clamp(limit, DefaultLimit, MaxLimit))})
+		for _, n := range rows {
+			out = append(out, nodeView(n, true))
+		}
+		return err
+	})
+	return g, out, err
+}
+
+// Stats summarises a graph.
+type Stats struct {
+	Files int64            `json:"files"`
+	Nodes map[string]int64 `json:"nodes_by_kind"`
+	Edges []EdgeCount      `json:"edges_by_kind"`
+}
+
+// EdgeCount counts edges of one kind and provenance.
+type EdgeCount struct {
+	Kind       string `json:"kind"`
+	Provenance string `json:"provenance"`
+	Edges      int64  `json:"edges"`
+}
+
+// GraphStats counts a graph's files, nodes and edges.
+func (s *Service) GraphStats(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Stats, error) {
+	st := Stats{Nodes: map[string]int64{}}
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		var err error
+		if st.Files, err = q.CodeFileCount(ctx, g.ID); err != nil {
+			return err
+		}
+		nodes, err := q.CodeNodeKindCounts(ctx, g.ID)
+		if err != nil {
+			return err
+		}
+		for _, n := range nodes {
+			st.Nodes[n.Kind] = n.Nodes
+		}
+		edges, err := q.CodeEdgeKindCounts(ctx, g.ID)
+		for _, e := range edges {
+			st.Edges = append(st.Edges, EdgeCount{Kind: e.Kind, Provenance: e.Provenance, Edges: e.Edges})
+		}
+		return err
+	})
+	return g, st, err
+}
+
+// presentKinds narrows requested edge kinds to those present in the graph:
+// pgGraph rejects a kind it has never seen. An empty request means all
+// kinds (nil); none reports that no requested kind occurs at all.
+func presentKinds(ctx context.Context, q *db.Queries, graph uuid.UUID, kinds []string) (present []string, none bool, err error) {
+	if len(kinds) == 0 {
+		return nil, false, nil
+	}
+	present, err = q.PresentCodeEdgeKinds(ctx, db.PresentCodeEdgeKindsParams{GraphID: graph, Kinds: kinds})
+	return present, err == nil && len(present) == 0, err
+}
+
+func nodeView(n db.CodeNode, short bool) NodeView {
+	v := NodeView{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: deref(n.QualifiedName), File: n.FilePath,
+		Language: deref(n.Language), StartLine: intOf(n.StartLine), EndLine: intOf(n.EndLine),
+		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree)}
+	if n.Community != nil {
+		c := int(*n.Community)
+		v.Community = &c
+	}
+	if short {
+		v.Summary = truncate(v.Summary, maxSummaryInList)
+	}
+	return v
+}
+
+func parseDirection(d string) (string, error) {
+	switch d {
+	case "", "any", "both":
+		return "any", nil
+	case "out", "outgoing":
+		return "out", nil
+	case "in", "incoming":
+		return "in", nil
+	}
+	return "", invalidf("direction must be out, in or any")
+}
+
+func clamp(v, def, max int) int {
+	if v <= 0 {
+		return def
+	}
+	return min(v, max)
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func intOf(p *int32) int {
+	if p == nil {
+		return 0
+	}
+	return int(*p)
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+func likePrefix(s string) string { return likeEscape(s) + "%" }

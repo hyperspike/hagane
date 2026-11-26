@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
@@ -69,6 +70,8 @@ type Options struct {
 	OnAuthFailure func(ctx context.Context, kind, reason string)
 	// Observer, when set, receives one call per tools/call (metrics).
 	Observer ToolObserver
+	// Graph, when set, registers the read-only code graph tools.
+	Graph *codegraph.Service
 }
 
 // ToolObserver records tool calls. outcome is ok, tool_error (a result with
@@ -176,6 +179,9 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 		&mcp.ServerOptions{Instructions: instructions, Logger: opts.Logger})
 	t := &tools{svc: svc, search: srch, defaultScope: opts.DefaultScope}
 	t.register(s)
+	if opts.Graph != nil {
+		(&graphTools{t: t, graph: opts.Graph}).register(s)
+	}
 	s.AddReceivingMiddleware(observeTools(opts.Observer))
 	registerResources(s, svc)
 	return s
@@ -270,7 +276,10 @@ func classify(err error) toolError {
 	var ce *memory.ConflictError
 	var ve *memory.ValidationError
 	var se *memory.SecretError
+	var ae *codegraph.AmbiguousError
 	switch {
+	case errors.As(err, &ae):
+		return toolError{Code: "ambiguous", Message: ae.Error()}
 	case errors.As(err, &ce):
 		return toolError{Code: "conflict", Message: ce.Error() + "; fetch the memory and retry with its current revision",
 			CurrentRevision: ce.CurrentRevision, ExpectedRevision: ce.ExpectedRevision}

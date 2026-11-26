@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -68,6 +69,220 @@ func (q *Queries) ClearCodeGraphsDue(ctx context.Context, ids []uuid.UUID) error
 	return err
 }
 
+const codeEdgeKindCounts = `-- name: CodeEdgeKindCounts :many
+SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = $1
+GROUP BY kind, provenance ORDER BY 3 DESC
+`
+
+type CodeEdgeKindCountsRow struct {
+	Kind       string
+	Provenance string
+	Edges      int64
+}
+
+func (q *Queries) CodeEdgeKindCounts(ctx context.Context, graphID uuid.UUID) ([]CodeEdgeKindCountsRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgeKindCounts, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgeKindCountsRow
+	for rows.Next() {
+		var i CodeEdgeKindCountsRow
+		if err := rows.Scan(&i.Kind, &i.Provenance, &i.Edges); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeEdgesAmong = `-- name: CodeEdgesAmong :many
+SELECT e.src, e.dst, e.kind, e.provenance, e.confidence, e.origin_path, e.line
+FROM code_edges e
+WHERE e.graph_id = $1 AND e.src = ANY($2::uuid[]) AND e.dst = ANY($2::uuid[])
+LIMIT $3
+`
+
+type CodeEdgesAmongParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	MaxRows int32
+}
+
+type CodeEdgesAmongRow struct {
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Kind       string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+}
+
+func (q *Queries) CodeEdgesAmong(ctx context.Context, arg CodeEdgesAmongParams) ([]CodeEdgesAmongRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgesAmong, arg.GraphID, arg.Ids, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgesAmongRow
+	for rows.Next() {
+		var i CodeEdgesAmongRow
+		if err := rows.Scan(
+			&i.Src,
+			&i.Dst,
+			&i.Kind,
+			&i.Provenance,
+			&i.Confidence,
+			&i.OriginPath,
+			&i.Line,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeFileCount = `-- name: CodeFileCount :one
+SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = $1
+`
+
+func (q *Queries) CodeFileCount(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, codeFileCount, graphID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const codeHubs = `-- name: CodeHubs :many
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
+WHERE graph_id = $1 AND NOT (kind = ANY($2::text[]))
+ORDER BY degree DESC, key
+LIMIT $3
+`
+
+type CodeHubsParams struct {
+	GraphID      uuid.UUID
+	ExcludeKinds []string
+	MaxRows      int32
+}
+
+func (q *Queries) CodeHubs(ctx context.Context, arg CodeHubsParams) ([]CodeNode, error) {
+	rows, err := q.db.Query(ctx, codeHubs, arg.GraphID, arg.ExcludeKinds, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNode
+	for rows.Next() {
+		var i CodeNode
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.GraphID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.QualifiedName,
+			&i.FilePath,
+			&i.Language,
+			&i.StartLine,
+			&i.EndLine,
+			&i.Signature,
+			&i.Summary,
+			&i.Attrs,
+			&i.Community,
+			&i.Degree,
+			&i.HubScore,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeIncoming = `-- name: CodeIncoming :many
+SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at
+FROM code_edges e JOIN code_nodes n ON n.id = e.src
+WHERE e.dst = $1 AND (cardinality($2::text[]) = 0 OR e.kind = ANY($2::text[]))
+ORDER BY e.kind, n.degree DESC, n.key
+LIMIT $3
+`
+
+type CodeIncomingParams struct {
+	NodeID  uuid.UUID
+	Kinds   []string
+	MaxRows int32
+}
+
+type CodeIncomingRow struct {
+	EdgeKind   string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+	CodeNode   CodeNode
+}
+
+func (q *Queries) CodeIncoming(ctx context.Context, arg CodeIncomingParams) ([]CodeIncomingRow, error) {
+	rows, err := q.db.Query(ctx, codeIncoming, arg.NodeID, arg.Kinds, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeIncomingRow
+	for rows.Next() {
+		var i CodeIncomingRow
+		if err := rows.Scan(
+			&i.EdgeKind,
+			&i.Provenance,
+			&i.Confidence,
+			&i.OriginPath,
+			&i.Line,
+			&i.CodeNode.ID,
+			&i.CodeNode.OrgID,
+			&i.CodeNode.ScopeID,
+			&i.CodeNode.GraphID,
+			&i.CodeNode.Key,
+			&i.CodeNode.Kind,
+			&i.CodeNode.Name,
+			&i.CodeNode.QualifiedName,
+			&i.CodeNode.FilePath,
+			&i.CodeNode.Language,
+			&i.CodeNode.StartLine,
+			&i.CodeNode.EndLine,
+			&i.CodeNode.Signature,
+			&i.CodeNode.Summary,
+			&i.CodeNode.Attrs,
+			&i.CodeNode.Community,
+			&i.CodeNode.Degree,
+			&i.CodeNode.HubScore,
+			&i.CodeNode.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeNodeIDsByKey = `-- name: CodeNodeIDsByKey :many
 SELECT id, key FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[])
 `
@@ -92,6 +307,147 @@ func (q *Queries) CodeNodeIDsByKey(ctx context.Context, arg CodeNodeIDsByKeyPara
 	for rows.Next() {
 		var i CodeNodeIDsByKeyRow
 		if err := rows.Scan(&i.ID, &i.Key); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodeKindCounts = `-- name: CodeNodeKindCounts :many
+SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = $1 GROUP BY kind ORDER BY 2 DESC
+`
+
+type CodeNodeKindCountsRow struct {
+	Kind  string
+	Nodes int64
+}
+
+func (q *Queries) CodeNodeKindCounts(ctx context.Context, graphID uuid.UUID) ([]CodeNodeKindCountsRow, error) {
+	rows, err := q.db.Query(ctx, codeNodeKindCounts, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodeKindCountsRow
+	for rows.Next() {
+		var i CodeNodeKindCountsRow
+		if err := rows.Scan(&i.Kind, &i.Nodes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodesByID = `-- name: CodeNodesByID :many
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) CodeNodesByID(ctx context.Context, ids []uuid.UUID) ([]CodeNode, error) {
+	rows, err := q.db.Query(ctx, codeNodesByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNode
+	for rows.Next() {
+		var i CodeNode
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.GraphID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.QualifiedName,
+			&i.FilePath,
+			&i.Language,
+			&i.StartLine,
+			&i.EndLine,
+			&i.Signature,
+			&i.Summary,
+			&i.Attrs,
+			&i.Community,
+			&i.Degree,
+			&i.HubScore,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeOutgoing = `-- name: CodeOutgoing :many
+SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at
+FROM code_edges e JOIN code_nodes n ON n.id = e.dst
+WHERE e.src = $1 AND (cardinality($2::text[]) = 0 OR e.kind = ANY($2::text[]))
+ORDER BY e.kind, n.degree DESC, n.key
+LIMIT $3
+`
+
+type CodeOutgoingParams struct {
+	NodeID  uuid.UUID
+	Kinds   []string
+	MaxRows int32
+}
+
+type CodeOutgoingRow struct {
+	EdgeKind   string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+	CodeNode   CodeNode
+}
+
+func (q *Queries) CodeOutgoing(ctx context.Context, arg CodeOutgoingParams) ([]CodeOutgoingRow, error) {
+	rows, err := q.db.Query(ctx, codeOutgoing, arg.NodeID, arg.Kinds, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeOutgoingRow
+	for rows.Next() {
+		var i CodeOutgoingRow
+		if err := rows.Scan(
+			&i.EdgeKind,
+			&i.Provenance,
+			&i.Confidence,
+			&i.OriginPath,
+			&i.Line,
+			&i.CodeNode.ID,
+			&i.CodeNode.OrgID,
+			&i.CodeNode.ScopeID,
+			&i.CodeNode.GraphID,
+			&i.CodeNode.Key,
+			&i.CodeNode.Kind,
+			&i.CodeNode.Name,
+			&i.CodeNode.QualifiedName,
+			&i.CodeNode.FilePath,
+			&i.CodeNode.Language,
+			&i.CodeNode.StartLine,
+			&i.CodeNode.EndLine,
+			&i.CodeNode.Signature,
+			&i.CodeNode.Summary,
+			&i.CodeNode.Attrs,
+			&i.CodeNode.Community,
+			&i.CodeNode.Degree,
+			&i.CodeNode.HubScore,
+			&i.CodeNode.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -220,6 +576,119 @@ func (q *Queries) EnsureCodeRepo(ctx context.Context, arg EnsureCodeRepoParams) 
 	return err
 }
 
+const findCodeNodes = `-- name: FindCodeNodes :many
+SELECT code_nodes.id, code_nodes.org_id, code_nodes.scope_id, code_nodes.graph_id, code_nodes.key, code_nodes.kind, code_nodes.name, code_nodes.qualified_name, code_nodes.file_path, code_nodes.language, code_nodes.start_line, code_nodes.end_line, code_nodes.signature, code_nodes.summary, code_nodes.attrs, code_nodes.community, code_nodes.degree, code_nodes.hub_score, code_nodes.updated_at, (CASE WHEN lower(name) = $1::text THEN 0
+                WHEN lower(name) LIKE $2::text THEN 1
+                ELSE 2 END)::integer AS match_rank
+FROM code_nodes
+WHERE graph_id = $3
+  AND (cardinality($4::text[]) = 0 OR kind = ANY($4::text[]))
+  AND (lower(name) LIKE $5::text OR lower(coalesce(qualified_name, '')) LIKE $5::text OR lower(key) LIKE $5::text)
+ORDER BY match_rank, degree DESC, key
+LIMIT $6
+`
+
+type FindCodeNodesParams struct {
+	Exact   string
+	Prefix  string
+	GraphID uuid.UUID
+	Kinds   []string
+	Pattern string
+	MaxRows int32
+}
+
+type FindCodeNodesRow struct {
+	CodeNode  CodeNode
+	MatchRank int32
+}
+
+// Name search within one graph: exact name, then prefix, then substring
+// (of name, qualified name or key), most-connected first. @pattern is a
+// lower-case LIKE pattern with wildcards escaped by the caller.
+func (q *Queries) FindCodeNodes(ctx context.Context, arg FindCodeNodesParams) ([]FindCodeNodesRow, error) {
+	rows, err := q.db.Query(ctx, findCodeNodes,
+		arg.Exact,
+		arg.Prefix,
+		arg.GraphID,
+		arg.Kinds,
+		arg.Pattern,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindCodeNodesRow
+	for rows.Next() {
+		var i FindCodeNodesRow
+		if err := rows.Scan(
+			&i.CodeNode.ID,
+			&i.CodeNode.OrgID,
+			&i.CodeNode.ScopeID,
+			&i.CodeNode.GraphID,
+			&i.CodeNode.Key,
+			&i.CodeNode.Kind,
+			&i.CodeNode.Name,
+			&i.CodeNode.QualifiedName,
+			&i.CodeNode.FilePath,
+			&i.CodeNode.Language,
+			&i.CodeNode.StartLine,
+			&i.CodeNode.EndLine,
+			&i.CodeNode.Signature,
+			&i.CodeNode.Summary,
+			&i.CodeNode.Attrs,
+			&i.CodeNode.Community,
+			&i.CodeNode.Degree,
+			&i.CodeNode.HubScore,
+			&i.CodeNode.UpdatedAt,
+			&i.MatchRank,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCodeNodeByKey = `-- name: GetCodeNodeByKey :one
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE graph_id = $1 AND key = $2
+`
+
+type GetCodeNodeByKeyParams struct {
+	GraphID uuid.UUID
+	Key     string
+}
+
+func (q *Queries) GetCodeNodeByKey(ctx context.Context, arg GetCodeNodeByKeyParams) (CodeNode, error) {
+	row := q.db.QueryRow(ctx, getCodeNodeByKey, arg.GraphID, arg.Key)
+	var i CodeNode
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ScopeID,
+		&i.GraphID,
+		&i.Key,
+		&i.Kind,
+		&i.Name,
+		&i.QualifiedName,
+		&i.FilePath,
+		&i.Language,
+		&i.StartLine,
+		&i.EndLine,
+		&i.Signature,
+		&i.Summary,
+		&i.Attrs,
+		&i.Community,
+		&i.Degree,
+		&i.HubScore,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getCodeRepo = `-- name: GetCodeRepo :one
 SELECT id, org_id, scope_id, name, created_by, created_at FROM code_repos WHERE scope_id = $1 AND name = $2
 `
@@ -327,6 +796,55 @@ func (q *Queries) InsertCodeGraphCommit(ctx context.Context, arg InsertCodeGraph
 	return err
 }
 
+const listCodeGraphsInScope = `-- name: ListCodeGraphsInScope :many
+
+SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE g.scope_id = $1
+ORDER BY r.name, g.ref
+`
+
+type ListCodeGraphsInScopeRow struct {
+	ID           uuid.UUID
+	Repo         string
+	Ref          string
+	HeadCommit   *string
+	Extractor    *string
+	StateVersion int64
+	AnalyticsDue bool
+	UpdatedAt    time.Time
+}
+
+// Reads (app role, RLS decides visibility).
+func (q *Queries) ListCodeGraphsInScope(ctx context.Context, scopeID uuid.UUID) ([]ListCodeGraphsInScopeRow, error) {
+	rows, err := q.db.Query(ctx, listCodeGraphsInScope, scopeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCodeGraphsInScopeRow
+	for rows.Next() {
+		var i ListCodeGraphsInScopeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Repo,
+			&i.Ref,
+			&i.HeadCommit,
+			&i.Extractor,
+			&i.StateVersion,
+			&i.AnalyticsDue,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCodeGraph = `-- name: LockCodeGraph :one
 SELECT id, org_id, scope_id, repo_id, ref, head_commit, extractor, state_version, analytics_due, created_by, created_at, updated_at FROM code_graphs WHERE repo_id = $1 AND ref = $2 FOR UPDATE
 `
@@ -354,6 +872,35 @@ func (q *Queries) LockCodeGraph(ctx context.Context, arg LockCodeGraphParams) (C
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const presentCodeEdgeKinds = `-- name: PresentCodeEdgeKinds :many
+SELECT DISTINCT kind FROM code_edges WHERE graph_id = $1 AND kind = ANY($2::text[])
+`
+
+type PresentCodeEdgeKindsParams struct {
+	GraphID uuid.UUID
+	Kinds   []string
+}
+
+func (q *Queries) PresentCodeEdgeKinds(ctx context.Context, arg PresentCodeEdgeKindsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, presentCodeEdgeKinds, arg.GraphID, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows

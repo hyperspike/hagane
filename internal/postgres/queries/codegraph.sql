@@ -107,3 +107,70 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree;
 
 -- name: ClearCodeGraphsDue :exec
 UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);
+
+-- Reads (app role, RLS decides visibility).
+
+-- name: ListCodeGraphsInScope :many
+SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE g.scope_id = @scope_id
+ORDER BY r.name, g.ref;
+
+-- name: GetCodeNodeByKey :one
+SELECT * FROM code_nodes WHERE graph_id = @graph_id AND key = @key;
+
+-- Name search within one graph: exact name, then prefix, then substring
+-- (of name, qualified name or key), most-connected first. @pattern is a
+-- lower-case LIKE pattern with wildcards escaped by the caller.
+-- name: FindCodeNodes :many
+SELECT sqlc.embed(code_nodes), (CASE WHEN lower(name) = @exact::text THEN 0
+                WHEN lower(name) LIKE @prefix::text THEN 1
+                ELSE 2 END)::integer AS match_rank
+FROM code_nodes
+WHERE graph_id = @graph_id
+  AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[]))
+  AND (lower(name) LIKE @pattern::text OR lower(coalesce(qualified_name, '')) LIKE @pattern::text OR lower(key) LIKE @pattern::text)
+ORDER BY match_rank, degree DESC, key
+LIMIT @max_rows;
+
+-- name: CodeNodesByID :many
+SELECT * FROM code_nodes WHERE id = ANY(@ids::uuid[]);
+
+-- name: CodeOutgoing :many
+SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, sqlc.embed(n)
+FROM code_edges e JOIN code_nodes n ON n.id = e.dst
+WHERE e.src = @node_id AND (cardinality(@kinds::text[]) = 0 OR e.kind = ANY(@kinds::text[]))
+ORDER BY e.kind, n.degree DESC, n.key
+LIMIT @max_rows;
+
+-- name: CodeIncoming :many
+SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, sqlc.embed(n)
+FROM code_edges e JOIN code_nodes n ON n.id = e.src
+WHERE e.dst = @node_id AND (cardinality(@kinds::text[]) = 0 OR e.kind = ANY(@kinds::text[]))
+ORDER BY e.kind, n.degree DESC, n.key
+LIMIT @max_rows;
+
+-- name: CodeEdgesAmong :many
+SELECT e.src, e.dst, e.kind, e.provenance, e.confidence, e.origin_path, e.line
+FROM code_edges e
+WHERE e.graph_id = @graph_id AND e.src = ANY(@ids::uuid[]) AND e.dst = ANY(@ids::uuid[])
+LIMIT @max_rows;
+
+-- name: CodeHubs :many
+SELECT * FROM code_nodes
+WHERE graph_id = @graph_id AND NOT (kind = ANY(@exclude_kinds::text[]))
+ORDER BY degree DESC, key
+LIMIT @max_rows;
+
+-- name: CodeNodeKindCounts :many
+SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = @graph_id GROUP BY kind ORDER BY 2 DESC;
+
+-- name: CodeEdgeKindCounts :many
+SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = @graph_id
+GROUP BY kind, provenance ORDER BY 3 DESC;
+
+-- name: CodeFileCount :one
+SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = @graph_id;
+
+-- name: PresentCodeEdgeKinds :many
+SELECT DISTINCT kind FROM code_edges WHERE graph_id = @graph_id AND kind = ANY(@kinds::text[]);

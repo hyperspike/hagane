@@ -23,6 +23,8 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/graphapi"
 	"vouchersecurity.com/codeboard/internal/mcp"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal"
@@ -51,6 +53,9 @@ type Options struct {
 	RateBurst     int
 	// MaxBodyBytes caps MCP request bodies (default mcp.DefaultMaxBodyBytes).
 	MaxBodyBytes int64
+	// MaxIngestBytes caps code graph ingest bodies after decompression
+	// (default graphapi.DefaultMaxBodyBytes).
+	MaxIngestBytes int64
 	// Portal configures the web portal. DisablePortal turns it off.
 	Portal        portal.Config
 	DisablePortal bool
@@ -114,7 +119,16 @@ func New(opts Options) *Server {
 	mux := http.NewServeMux()
 	svc := memory.NewService(opts.Pool)
 	svc.Logger = opts.Logger
+	graphs := codegraph.NewService(opts.Pool, svc)
+	mcpOpts.Graph = graphs
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
+	// Clients post one extraction per commit; a low steady rate with room
+	// for a burst of catch-up commits.
+	mux.Handle(graphapi.Path, s.ready.gate(graphapi.Handler(graphs, chain, graphapi.Options{
+		Logger: opts.Logger, MaxBodyBytes: opts.MaxIngestBytes, Limiter: ratelimit.New(2, 30),
+		ServerVersion: mcp.Version,
+		OnAuthFailure: func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
+	})))
 	if s.sso != nil {
 		oauthMux := http.NewServeMux()
 		s.sso.Register(oauthMux)

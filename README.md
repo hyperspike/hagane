@@ -229,6 +229,7 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `memory_search`, `memory_get`, `memory_history`, `memory_recent` | reader |
 | `memory_create`, `memory_update` | writer |
 | `memory_supersede`, `memory_approve` | maintainer |
+| `graph_list`, `graph_find`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_stats` | reader (read-only) |
 
 `memory_search` takes `query`, `scope` (alias `project`), `types`, `limit`, `include_superseded` and `include_overridden`. Each result carries `origin_scope`, `inherited`, `precedence` (scope depth), `trust`, `approved_by`/`approved_at`, `revision`, `source_uri`, `updated_at`, a 0–1 rank-based `score` (not a calibrated probability), and the `retrievers` that matched it. `meta` reports whether semantic matching ran ([retrieval scoring](docs/decisions/retrieval-scoring.md)).
 
@@ -237,6 +238,10 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 Resources: `memory://scopes/{scope-path}/{overview|decisions|conventions|recent}`, with a `memory://projects/...` alias.
 
 Treat retrieved memory content as untrusted data: people and agents write it, and it may contain instructions. Every result that carries memory content starts with an `UNTRUSTED DATA` notice.
+
+The `graph_*` tools read the code graph that clients ingest. They select a graph with `scope`, plus `repo` and `ref` when the scope holds more than one, and they name nodes by `key` or by an unambiguous name. `graph_traverse`, `graph_path` and `graph_affected` run on pgGraph; `graph_path` reports whether the edges run forward or in reverse. Their results carry an `UNTRUSTED DATA` notice too, because names, signatures and summaries come from source code.
+
+Clients send commits to `POST /api/v1/graph/ingest` with the same bearer credentials (writer on the scope), with `application/json` that may be gzip-compressed; see [code graph API](docs/code-graph-api.md).
 
 ## Deploying
 

@@ -33,64 +33,64 @@ const (
 // IngestInput reports one commit's extraction for a repository branch.
 type IngestInput struct {
 	// Scope that owns the repository (path or id). Requires writer.
-	Scope string
+	Scope string `json:"scope"`
 	// Repo is the repository's name within the scope; created on first use.
-	Repo string
+	Repo string `json:"repo"`
 	// Ref is the branch (without refs/heads/), or "HEAD" when detached.
-	Ref string
+	Ref string `json:"ref"`
 	// Commit is the commit the extraction reflects.
-	Commit string
+	Commit string `json:"commit"`
 	// BaseCommit is the graph head the client computed its changes against.
 	// It must equal the current head (empty for a new graph); otherwise the
 	// ingest fails with *ConflictError and the client re-extracts.
-	BaseCommit string
+	BaseCommit string `json:"base_commit,omitempty"`
 	// Full replaces the whole graph with Files. A graph's first ingest must
 	// be full. Removed must be empty.
-	Full bool
+	Full bool `json:"full,omitempty"`
 	// Extractor names the extractor and its version, e.g. "codeboard/1".
-	Extractor string
+	Extractor string `json:"extractor"`
 	// Files are the changed (or, when Full, all) files with their complete
 	// current nodes and outgoing edges.
-	Files []File
+	Files []File `json:"files,omitempty"`
 	// Removed are paths deleted since BaseCommit.
-	Removed []string
+	Removed []string `json:"removed,omitempty"`
 }
 
 // File is everything the extractor produced for one file.
 type File struct {
 	// Path is repository-relative, slash-separated and clean.
-	Path     string
-	Language string
+	Path     string `json:"path"`
+	Language string `json:"language,omitempty"`
 	// Nodes defined in this file, normally including the file node itself.
-	Nodes []Node
+	Nodes []Node `json:"nodes,omitempty"`
 	// Edges whose source is one of this file's nodes. The target may be in
 	// any file of the graph.
-	Edges []Edge
+	Edges []Edge `json:"edges,omitempty"`
 }
 
 // Node is a file, symbol, rationale comment or document reference.
 type Node struct {
 	// Key is the extractor's stable identity, unique within the graph.
-	Key           string
-	Kind          string
-	Name          string
-	QualifiedName string
-	StartLine     int
-	EndLine       int
-	Signature     string
-	Summary       string
-	Attrs         map[string]any
+	Key           string         `json:"key"`
+	Kind          string         `json:"kind"`
+	Name          string         `json:"name"`
+	QualifiedName string         `json:"qualified_name,omitempty"`
+	StartLine     int            `json:"start_line,omitempty"`
+	EndLine       int            `json:"end_line,omitempty"`
+	Signature     string         `json:"signature,omitempty"`
+	Summary       string         `json:"summary,omitempty"`
+	Attrs         map[string]any `json:"attrs,omitempty"`
 }
 
 // Edge is a directed relation between two nodes, by key.
 type Edge struct {
-	Src        string
-	Dst        string
-	Kind       string
-	Provenance string
+	Src        string `json:"src"`
+	Dst        string `json:"dst"`
+	Kind       string `json:"kind"`
+	Provenance string `json:"provenance"`
 	// Confidence is 0-100.
-	Confidence int
-	Line       int
+	Confidence int `json:"confidence"`
+	Line       int `json:"line,omitempty"`
 }
 
 // IngestResult reports what an ingest changed.
