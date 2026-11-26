@@ -124,7 +124,9 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 
 ## Open questions
 
-- **Client identity:** a per-session agent id derived from the PAT plus a
-  session or worktree id, and how to address agents in signals.
+- **Client identity:** proposed in `docs/decisions/client-identity.md`.
+  Principals hold authority; agents (one per worktree on a machine) and
+  sessions (one per client process) are server-issued ids used only for
+  addressing and attribution.
 - **Graph retention:** how many commits of graph history to keep per repo.
 - **Portal:** what the portal shows for graph, todos and signals.
