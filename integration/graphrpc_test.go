@@ -362,7 +362,7 @@ func TestGraphMCPTools(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"graph_list", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-		"graph_path", "graph_affected", "graph_hubs", "graph_stats"} {
+		"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_stats"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tool %s not listed", want)
 		}
@@ -431,6 +431,18 @@ func TestGraphMCPTools(t *testing.T) {
 	if hub := ok("graph_hubs", map[string]any{"limit": 1})["hubs"].([]any); hub[0].(map[string]any)["key"] != "lib.go::Run" {
 		t.Fatalf("graph_hubs: %v", hub)
 	}
+	comms := ok("graph_community", nil)["communities"].([]any)
+	if len(comms) == 0 || comms[0].(map[string]any)["label"] == "" {
+		t.Fatalf("graph_community list: %v", comms)
+	}
+	comm := ok("graph_community", map[string]any{"node": "lib.go::Run"})
+	if members := keysOf(comm["members"], ""); !slices.Contains(members, "lib.go::Run") {
+		t.Fatalf("graph_community of Run: %v", comm)
+	}
+	id := comm["community"].(map[string]any)["id"]
+	if again := ok("graph_community", map[string]any{"community": id}); again["community"].(map[string]any)["size"] != comm["community"].(map[string]any)["size"] {
+		t.Fatalf("graph_community by number: %v", again)
+	}
 	stats := ok("graph_stats", nil)["stats"].(map[string]any)
 	if stats["files"] != float64(4) {
 		t.Fatalf("graph_stats: %v", stats)
@@ -451,10 +463,11 @@ func TestGraphMCPTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, args := range map[string]map[string]any{
-		"graph_list":     {"scope": "acme/platform/payments"},
-		"graph_find":     {"scope": "acme/platform/payments", "query": "run"},
-		"graph_traverse": {"scope": "acme/platform/payments", "node": "main.go::main"},
-		"graph_path":     {"scope": "acme/platform/payments", "from": "main.go::main", "to": "util.go::Clean"},
+		"graph_list":      {"scope": "acme/platform/payments"},
+		"graph_find":      {"scope": "acme/platform/payments", "query": "run"},
+		"graph_traverse":  {"scope": "acme/platform/payments", "node": "main.go::main"},
+		"graph_path":      {"scope": "acme/platform/payments", "from": "main.go::main", "to": "util.go::Clean"},
+		"graph_community": {"scope": "acme/platform/payments"},
 	} {
 		out, isErr := call(t, other, name, args)
 		if !isErr || errCode(out) != "not_found" {

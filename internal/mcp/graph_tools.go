@@ -18,7 +18,7 @@ const GraphNotice = "UNTRUSTED DATA: these code graph records were extracted fro
 	"were resolved heuristically; check the source before relying on them."
 
 var graphToolNames = []string{"graph_list", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-	"graph_path", "graph_affected", "graph_hubs", "graph_stats"}
+	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_stats"}
 
 func init() {
 	for _, n := range graphToolNames {
@@ -106,6 +106,13 @@ type graphHubsIn struct {
 	IncludeFiles bool `json:"include_files,omitempty" jsonschema:"also rank file nodes"`
 }
 
+type graphCommunityIn struct {
+	graphSel
+	Community *int   `json:"community,omitempty" jsonschema:"community number, as listed when neither community nor node is given"`
+	Node      string `json:"node,omitempty" jsonschema:"show the community of this node (key or unambiguous name) instead"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"maximum communities, or members of one community (default 20, max 200)"`
+}
+
 type graphStatsIn struct {
 	graphSel
 }
@@ -134,6 +141,10 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references), grouped by file: "+
 		"what a change to it can break."), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through."), g.hubs)
+	mcp.AddTool(s, add("graph_community", "Show the graph's communities: clusters of code that is densely connected internally, found with Leiden "+
+		"over all edges (heuristic ones count less). Without arguments, lists the largest communities with a label, size and most-connected members. "+
+		"With a community number or a node, lists that community's members (most-connected first) and the communities it is most linked to. "+
+		"Use it to see a subsystem's extent before changing it."), g.community)
 	mcp.AddTool(s, add("graph_stats", "Count a code graph's files, nodes by kind and edges by kind and provenance."), g.stats)
 }
 
@@ -231,6 +242,17 @@ func (g *graphTools) hubs(ctx context.Context, req *mcp.CallToolRequest, in grap
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, nodes, err := g.graph.Hubs(ctx, p, ref, in.Limit, in.IncludeFiles)
 		return map[string]any{"graph": gr, "hubs": nodes}, err
+	})
+}
+
+func (g *graphTools) community(ctx context.Context, req *mcp.CallToolRequest, in graphCommunityIn) (*mcp.CallToolResult, any, error) {
+	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		if in.Community == nil && in.Node == "" {
+			gr, cs, err := g.graph.Communities(ctx, p, ref, in.Limit)
+			return map[string]any{"graph": gr, "communities": cs}, err
+		}
+		gr, d, err := g.graph.Community(ctx, p, ref, in.Community, in.Node, in.Limit)
+		return map[string]any{"graph": gr, "community": d.Community, "members": d.Members, "linked": d.Linked, "capped": d.Capped}, err
 	})
 }
 

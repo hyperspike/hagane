@@ -105,6 +105,26 @@ WITH ends AS (
 UPDATE code_nodes c SET degree = d.degree
 FROM d WHERE c.id = d.id AND c.degree <> d.degree;
 
+-- Community detection input (codeboard_graph role): every node with its
+-- current community, in key order so the partition is deterministic, and
+-- every edge.
+-- name: CodeNodesForCommunities :many
+SELECT id, community FROM code_nodes WHERE graph_id = @graph_id::uuid ORDER BY key;
+
+-- name: CodeEdgesForCommunities :many
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid;
+
+-- Only changed values are written, as for degrees.
+-- name: SetCodeNodeCommunities :execrows
+UPDATE code_nodes c SET community = u.community
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@communities::integer[]) AS community) u
+WHERE c.graph_id = @graph_id::uuid AND c.id = u.id AND c.community IS DISTINCT FROM u.community;
+
+-- Nodes left out of every community (no edges) lose any old one.
+-- name: ClearCodeNodeCommunities :execrows
+UPDATE code_nodes SET community = NULL
+WHERE graph_id = @graph_id::uuid AND community IS NOT NULL AND NOT (id = ANY(@keep::uuid[]));
+
 -- name: ClearCodeGraphsDue :exec
 UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);
 
@@ -174,3 +194,46 @@ SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = @graph
 
 -- name: PresentCodeEdgeKinds :many
 SELECT DISTINCT kind FROM code_edges WHERE graph_id = @graph_id AND kind = ANY(@kinds::text[]);
+
+-- Communities, largest first: size, files and the directory most of their
+-- nodes live in. @communities narrows to given communities (empty means all).
+-- name: CodeCommunities :many
+SELECT community::integer AS community, count(*)::bigint AS size, count(DISTINCT file_path)::bigint AS files,
+       (mode() WITHIN GROUP (ORDER BY CASE WHEN strpos(file_path, '/') > 0
+                                           THEN regexp_replace(file_path, '/[^/]*$', '') ELSE '.' END))::text AS directory
+FROM code_nodes
+WHERE graph_id = @graph_id AND community IS NOT NULL
+  AND (cardinality(@communities::integer[]) = 0 OR community = ANY(@communities::integer[]))
+GROUP BY community
+ORDER BY size DESC, community
+LIMIT @max_rows;
+
+-- The most-connected members of each given community, @per each, files
+-- excluded.
+-- name: CodeCommunityTop :many
+SELECT community::integer AS community, key, name
+FROM (SELECT community, key, name, row_number() OVER (PARTITION BY community ORDER BY degree DESC, key) AS rn
+      FROM code_nodes
+      WHERE graph_id = @graph_id AND community = ANY(@communities::integer[]) AND kind <> 'file') t
+WHERE rn <= @per::bigint
+ORDER BY community, rn;
+
+-- name: CodeCommunityMembers :many
+SELECT * FROM code_nodes
+WHERE graph_id = @graph_id AND community = @community::integer
+ORDER BY degree DESC, key
+LIMIT @max_rows;
+
+-- Edges between a community and each other community, either direction.
+-- name: CodeCommunityLinks :many
+SELECT other::integer AS community, count(*)::bigint AS edges
+FROM (SELECT b.community AS other
+      FROM code_nodes a JOIN code_edges e ON e.src = a.id JOIN code_nodes b ON b.id = e.dst
+      WHERE a.graph_id = @graph_id AND a.community = @community::integer AND b.community <> @community::integer
+      UNION ALL
+      SELECT a.community
+      FROM code_nodes b JOIN code_edges e ON e.dst = b.id JOIN code_nodes a ON a.id = e.src
+      WHERE b.graph_id = @graph_id AND b.community = @community::integer AND a.community <> @community::integer) l
+GROUP BY other
+ORDER BY edges DESC, other
+LIMIT @max_rows;

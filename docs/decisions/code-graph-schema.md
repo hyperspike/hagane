@@ -118,13 +118,15 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 - **Each pass** of the worker (`internal/codegraph.Maintainer`):
   - claims graphs with `analytics_due` (`FOR UPDATE SKIP LOCKED`, so an
     ingest in progress is skipped);
-  - recomputes node degrees, writing only changed values;
+  - recomputes node degrees and Leiden communities
+    (`docs/decisions/code-graph-communities.md`), writing only changed
+    values;
   - clears the marks and commits;
   - runs `graph.maintenance()` outside the transaction.
   It retries maintenance on every pass until it succeeds, including once at
   startup, and treats `55P03` (writers active) as "try again next pass".
-- **Hub scores and communities** are still `NULL`. Degree is what graphify's
-  "god nodes" rank by; community detection is future work.
+- **Hub scores** are still `NULL`. Degree is what graphify's "god nodes"
+  rank by. Communities are filled in by the worker.
 - **Planted functions in schema `graph`.** CREATE on schema `graph` also
   lets the role create objects there. A better-matching overload of a
   pgGraph function, such as `graph.traverse(regclass, text)`, would then run
@@ -160,7 +162,7 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   Diffing would cut sync churn.
 - **Re-resolving unchanged files is the client's job.** Edges from unchanged
   files whose targets did not exist before are not re-resolved by the server.
-- **Community detection and hub scores**, computed by the graph worker.
+- **Hub scores**, computed by the graph worker.
 
 ## Tests
 

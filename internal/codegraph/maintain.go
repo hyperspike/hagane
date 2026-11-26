@@ -19,7 +19,7 @@ import (
 // the codeboard_graph role (migration 00012) and, on each pass:
 //
 //  1. claims graphs marked analytics_due by an ingest and recomputes their
-//     node degrees, then clears the mark;
+//     node degrees and communities (communities.go), then clears the mark;
 //  2. runs pgGraph's graph.maintenance(), which folds pending changes into
 //     the traversal base. Until it does, every traversal replays the
 //     overlay (seconds per query after a large ingest instead of
@@ -55,7 +55,9 @@ func (m *Maintainer) LastPass() time.Time {
 type PassResult struct {
 	Graphs      int   // graphs whose analytics were refreshed
 	NodesUpdate int64 // nodes whose degree changed
-	Maintained  bool  // graph.maintenance() ran successfully
+	// CommunityUpdates counts nodes whose community changed.
+	CommunityUpdates int64
+	Maintained       bool // graph.maintenance() ran successfully
 	// Deferred means maintenance could not take its locks because writers
 	// were active (SQLSTATE 55P03); it is retried on the next pass.
 	Deferred bool
@@ -64,11 +66,11 @@ type PassResult struct {
 // RunOnce performs one pass.
 func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	var res PassResult
-	ids, updated, err := m.refresh(ctx)
+	ids, updated, moved, err := m.refresh(ctx)
 	if err != nil {
 		return res, err
 	}
-	res.Graphs, res.NodesUpdate = len(ids), updated
+	res.Graphs, res.NodesUpdate, res.CommunityUpdates = len(ids), updated, moved
 	if len(ids) > 0 {
 		m.pending = true
 	}
@@ -90,35 +92,44 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	return res, nil
 }
 
-func (m *Maintainer) refresh(ctx context.Context) (ids []uuid.UUID, updated int64, err error) {
+// refresh recomputes analytics for a batch of claimed graphs in one
+// transaction. Community detection runs while the claim holds each graph's
+// row, so an ingest of the same graph waits for it (about 2 s for a graph of
+// 200,000 nodes and 800,000 edges).
+func (m *Maintainer) refresh(ctx context.Context) (ids []uuid.UUID, updated, moved int64, err error) {
 	batch := m.Batch
 	if batch <= 0 {
 		batch = 50
 	}
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
 	ids, err = q.ClaimDueCodeGraphs(ctx, int32(batch))
 	if err != nil || len(ids) == 0 {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	for _, id := range ids {
 		n, err := q.RefreshCodeNodeDegrees(ctx, id)
 		if err != nil {
-			return nil, 0, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
+			return nil, 0, 0, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
 		}
 		updated += n
+		c, err := refreshCommunities(ctx, q, id)
+		if err != nil {
+			return nil, 0, 0, fmt.Errorf("refresh communities of graph %s: %w", id, err)
+		}
+		moved += c
 	}
 	if err := q.ClearCodeGraphsDue(ctx, ids); err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
-	return ids, updated, nil
+	return ids, updated, moved, nil
 }
 
 // Run performs a pass every interval until ctx ends. Pass errors are
@@ -140,7 +151,7 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 			logger.Error("graph maintenance pass", "err", err)
 		case res.Graphs > 0 || res.Maintained || res.Deferred:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
-				"maintained", res.Maintained, "deferred", res.Deferred)
+				"community_updates", res.CommunityUpdates, "maintained", res.Maintained, "deferred", res.Deferred)
 		}
 		select {
 		case <-ctx.Done():

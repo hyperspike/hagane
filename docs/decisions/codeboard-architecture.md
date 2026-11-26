@@ -58,6 +58,8 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 - **Analytics pgGraph does not provide:**
   - Hub ranking (graphify's "god nodes") and community detection (Leiden).
   - These are computed in Go after ingest and stored as columns or tables.
+    Degrees and communities are done
+    (`docs/decisions/code-graph-communities.md`).
 - **Planned MCP graph tools** (named after graphify's `serve.py`):
   `graph_query`, `graph_node`, `graph_neighbors`, `graph_path`,
   `graph_affected`, `graph_hubs`, `graph_community`, `graph_stats`.

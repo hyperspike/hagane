@@ -69,6 +69,219 @@ func (q *Queries) ClearCodeGraphsDue(ctx context.Context, ids []uuid.UUID) error
 	return err
 }
 
+const clearCodeNodeCommunities = `-- name: ClearCodeNodeCommunities :execrows
+UPDATE code_nodes SET community = NULL
+WHERE graph_id = $1::uuid AND community IS NOT NULL AND NOT (id = ANY($2::uuid[]))
+`
+
+type ClearCodeNodeCommunitiesParams struct {
+	GraphID uuid.UUID
+	Keep    []uuid.UUID
+}
+
+// Nodes left out of every community (no edges) lose any old one.
+func (q *Queries) ClearCodeNodeCommunities(ctx context.Context, arg ClearCodeNodeCommunitiesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearCodeNodeCommunities, arg.GraphID, arg.Keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const codeCommunities = `-- name: CodeCommunities :many
+SELECT community::integer AS community, count(*)::bigint AS size, count(DISTINCT file_path)::bigint AS files,
+       (mode() WITHIN GROUP (ORDER BY CASE WHEN strpos(file_path, '/') > 0
+                                           THEN regexp_replace(file_path, '/[^/]*$', '') ELSE '.' END))::text AS directory
+FROM code_nodes
+WHERE graph_id = $1 AND community IS NOT NULL
+  AND (cardinality($2::integer[]) = 0 OR community = ANY($2::integer[]))
+GROUP BY community
+ORDER BY size DESC, community
+LIMIT $3
+`
+
+type CodeCommunitiesParams struct {
+	GraphID     uuid.UUID
+	Communities []int32
+	MaxRows     int32
+}
+
+type CodeCommunitiesRow struct {
+	Community int32
+	Size      int64
+	Files     int64
+	Directory string
+}
+
+// Communities, largest first: size, files and the directory most of their
+// nodes live in. @communities narrows to given communities (empty means all).
+func (q *Queries) CodeCommunities(ctx context.Context, arg CodeCommunitiesParams) ([]CodeCommunitiesRow, error) {
+	rows, err := q.db.Query(ctx, codeCommunities, arg.GraphID, arg.Communities, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeCommunitiesRow
+	for rows.Next() {
+		var i CodeCommunitiesRow
+		if err := rows.Scan(
+			&i.Community,
+			&i.Size,
+			&i.Files,
+			&i.Directory,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeCommunityLinks = `-- name: CodeCommunityLinks :many
+SELECT other::integer AS community, count(*)::bigint AS edges
+FROM (SELECT b.community AS other
+      FROM code_nodes a JOIN code_edges e ON e.src = a.id JOIN code_nodes b ON b.id = e.dst
+      WHERE a.graph_id = $1 AND a.community = $2::integer AND b.community <> $2::integer
+      UNION ALL
+      SELECT a.community
+      FROM code_nodes b JOIN code_edges e ON e.dst = b.id JOIN code_nodes a ON a.id = e.src
+      WHERE b.graph_id = $1 AND b.community = $2::integer AND a.community <> $2::integer) l
+GROUP BY other
+ORDER BY edges DESC, other
+LIMIT $3
+`
+
+type CodeCommunityLinksParams struct {
+	GraphID   uuid.UUID
+	Community int32
+	MaxRows   int32
+}
+
+type CodeCommunityLinksRow struct {
+	Community int32
+	Edges     int64
+}
+
+// Edges between a community and each other community, either direction.
+func (q *Queries) CodeCommunityLinks(ctx context.Context, arg CodeCommunityLinksParams) ([]CodeCommunityLinksRow, error) {
+	rows, err := q.db.Query(ctx, codeCommunityLinks, arg.GraphID, arg.Community, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeCommunityLinksRow
+	for rows.Next() {
+		var i CodeCommunityLinksRow
+		if err := rows.Scan(&i.Community, &i.Edges); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeCommunityMembers = `-- name: CodeCommunityMembers :many
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
+WHERE graph_id = $1 AND community = $2::integer
+ORDER BY degree DESC, key
+LIMIT $3
+`
+
+type CodeCommunityMembersParams struct {
+	GraphID   uuid.UUID
+	Community int32
+	MaxRows   int32
+}
+
+func (q *Queries) CodeCommunityMembers(ctx context.Context, arg CodeCommunityMembersParams) ([]CodeNode, error) {
+	rows, err := q.db.Query(ctx, codeCommunityMembers, arg.GraphID, arg.Community, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNode
+	for rows.Next() {
+		var i CodeNode
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.GraphID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.QualifiedName,
+			&i.FilePath,
+			&i.Language,
+			&i.StartLine,
+			&i.EndLine,
+			&i.Signature,
+			&i.Summary,
+			&i.Attrs,
+			&i.Community,
+			&i.Degree,
+			&i.HubScore,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeCommunityTop = `-- name: CodeCommunityTop :many
+SELECT community::integer AS community, key, name
+FROM (SELECT community, key, name, row_number() OVER (PARTITION BY community ORDER BY degree DESC, key) AS rn
+      FROM code_nodes
+      WHERE graph_id = $1 AND community = ANY($2::integer[]) AND kind <> 'file') t
+WHERE rn <= $3::bigint
+ORDER BY community, rn
+`
+
+type CodeCommunityTopParams struct {
+	GraphID     uuid.UUID
+	Communities []int32
+	Per         int64
+}
+
+type CodeCommunityTopRow struct {
+	Community int32
+	Key       string
+	Name      string
+}
+
+// The most-connected members of each given community, @per each, files
+// excluded.
+func (q *Queries) CodeCommunityTop(ctx context.Context, arg CodeCommunityTopParams) ([]CodeCommunityTopRow, error) {
+	rows, err := q.db.Query(ctx, codeCommunityTop, arg.GraphID, arg.Communities, arg.Per)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeCommunityTopRow
+	for rows.Next() {
+		var i CodeCommunityTopRow
+		if err := rows.Scan(&i.Community, &i.Key, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeEdgeKindCounts = `-- name: CodeEdgeKindCounts :many
 SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = $1
 GROUP BY kind, provenance ORDER BY 3 DESC
@@ -141,6 +354,36 @@ func (q *Queries) CodeEdgesAmong(ctx context.Context, arg CodeEdgesAmongParams) 
 			&i.OriginPath,
 			&i.Line,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeEdgesForCommunities = `-- name: CodeEdgesForCommunities :many
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid
+`
+
+type CodeEdgesForCommunitiesRow struct {
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Confidence int16
+}
+
+func (q *Queries) CodeEdgesForCommunities(ctx context.Context, graphID uuid.UUID) ([]CodeEdgesForCommunitiesRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgesForCommunities, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgesForCommunitiesRow
+	for rows.Next() {
+		var i CodeEdgesForCommunitiesRow
+		if err := rows.Scan(&i.Src, &i.Dst, &i.Confidence); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -380,6 +623,38 @@ func (q *Queries) CodeNodesByID(ctx context.Context, ids []uuid.UUID) ([]CodeNod
 			&i.HubScore,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodesForCommunities = `-- name: CodeNodesForCommunities :many
+SELECT id, community FROM code_nodes WHERE graph_id = $1::uuid ORDER BY key
+`
+
+type CodeNodesForCommunitiesRow struct {
+	ID        uuid.UUID
+	Community *int32
+}
+
+// Community detection input (codeboard_graph role): every node with its
+// current community, in key order so the partition is deterministic, and
+// every edge.
+func (q *Queries) CodeNodesForCommunities(ctx context.Context, graphID uuid.UUID) ([]CodeNodesForCommunitiesRow, error) {
+	rows, err := q.db.Query(ctx, codeNodesForCommunities, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodesForCommunitiesRow
+	for rows.Next() {
+		var i CodeNodesForCommunitiesRow
+		if err := rows.Scan(&i.ID, &i.Community); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -922,6 +1197,27 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree
 // sync log sees only nodes whose degree moved.
 func (q *Queries) RefreshCodeNodeDegrees(ctx context.Context, graphID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, refreshCodeNodeDegrees, graphID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setCodeNodeCommunities = `-- name: SetCodeNodeCommunities :execrows
+UPDATE code_nodes c SET community = u.community
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::integer[]) AS community) u
+WHERE c.graph_id = $1::uuid AND c.id = u.id AND c.community IS DISTINCT FROM u.community
+`
+
+type SetCodeNodeCommunitiesParams struct {
+	GraphID     uuid.UUID
+	Ids         []uuid.UUID
+	Communities []int32
+}
+
+// Only changed values are written, as for degrees.
+func (q *Queries) SetCodeNodeCommunities(ctx context.Context, arg SetCodeNodeCommunitiesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCodeNodeCommunities, arg.GraphID, arg.Ids, arg.Communities)
 	if err != nil {
 		return 0, err
 	}

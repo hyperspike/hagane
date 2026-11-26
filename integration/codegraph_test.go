@@ -431,3 +431,132 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 		t.Fatalf("reach after maintenance = %v", got)
 	}
 }
+
+// Two clusters of files whose functions all call each other, joined by
+// one call (ledger's Settle calls billing's Create), plus a file with no
+// edges.
+func communityRepo() []codegraph.File {
+	var files []codegraph.File
+	cluster := func(dir string, layout [][]string) {
+		var keys []string
+		first := len(files)
+		for _, l := range layout {
+			path := dir + "/" + l[0]
+			files = append(files, goFile(path, l[1:], nil))
+			for _, fn := range l[1:] {
+				keys = append(keys, path+"::"+fn)
+			}
+		}
+		for i, src := range keys {
+			for _, dst := range keys[i+1:] {
+				f := &files[first+slices.IndexFunc(files[first:], func(f codegraph.File) bool { return strings.HasPrefix(src, f.Path+"::") })]
+				f.Edges = append(f.Edges, codegraph.Edge{Src: src, Dst: dst, Kind: "calls", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+			}
+		}
+	}
+	cluster("billing", [][]string{{"invoice.go", "Create", "Total", "Tax"}, {"tax.go", "Rate", "Round"}})
+	cluster("ledger", [][]string{{"post.go", "Post", "Close", "Sum", "Settle"}, {"book.go", "Open", "Balance"}})
+	files[2].Edges = append(files[2].Edges, codegraph.Edge{Src: "ledger/post.go::Settle", Dst: "billing/invoice.go::Create",
+		Kind: "calls", Provenance: codegraph.ProvenanceInferred, Confidence: 90})
+	return append(files, goFile("misc/lonely.go", nil, nil))
+}
+
+func TestCodeGraphCommunities(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
+
+	// Before the worker runs, the graph has no communities yet.
+	g, cs, err := f.graphs.Communities(ctx, f.writer, ref, 0)
+	if err != nil || len(cs) != 0 || !g.AnalyticsPending {
+		t.Fatalf("before analytics: %v %v pending=%v", cs, err, g.AnalyticsPending)
+	}
+	m := codegraph.NewMaintainer(f.db.Graph)
+	res, err := m.RunOnce(ctx)
+	if err != nil || res.CommunityUpdates != 15 {
+		t.Fatalf("first pass: %+v, %v (want 15 nodes placed: all but misc/lonely.go)", res, err)
+	}
+	_, cs, err = f.graphs.Communities(ctx, f.writer, ref, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 2 {
+		t.Fatalf("communities: %+v", cs)
+	}
+	ledger, billing := cs[0], cs[1]
+	if ledger.Directory != "ledger" || ledger.Size != 8 || ledger.Files != 2 ||
+		billing.Directory != "billing" || billing.Size != 7 || billing.Files != 2 {
+		t.Fatalf("communities: %+v", cs)
+	}
+	if !strings.HasPrefix(ledger.Label, "ledger: ") || len(ledger.Top) != 5 || strings.HasSuffix(ledger.Top[0], ".go") {
+		t.Fatalf("ledger label %q, top %v", ledger.Label, ledger.Top)
+	}
+
+	// By node: members most-connected first, and the one call into billing.
+	_, d, err := f.graphs.Community(ctx, f.writer, ref, nil, "ledger/post.go::Settle", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Community.ID != ledger.ID || len(d.Members) != 3 || !d.Capped ||
+		!slices.IsSortedFunc(d.Members, func(a, b codegraph.NodeView) int { return b.Degree - a.Degree }) {
+		t.Fatalf("ledger detail: %+v", d)
+	}
+	if len(d.Linked) != 1 || d.Linked[0].ID != billing.ID || d.Linked[0].Edges != 1 || d.Linked[0].Label != billing.Label {
+		t.Fatalf("ledger links: %+v", d.Linked)
+	}
+	id := billing.ID
+	if _, d, err = f.graphs.Community(ctx, f.writer, ref, &id, "", 0); err != nil || len(d.Members) != 7 || d.Capped {
+		t.Fatalf("billing by number: %+v, %v", d, err)
+	}
+	var invalid *memory.ValidationError
+	if _, _, err := f.graphs.Community(ctx, f.writer, ref, nil, "misc/lonely.go", 0); !errors.As(err, &invalid) {
+		t.Fatalf("isolated node: %v", err)
+	}
+	missing := 99
+	if _, _, err := f.graphs.Community(ctx, f.writer, ref, &missing, "", 0); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("unknown community: %v", err)
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, _, err := f.graphs.Communities(ctx, outsider, ref, 0); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+
+	// A new billing file joins billing's community; numbers are kept, and
+	// only the new nodes are written.
+	discount := goFile("billing/discount.go", []string{"Apply"}, map[string]string{"Apply": "billing/invoice.go::Total"})
+	for _, dst := range []string{"billing/invoice.go::Tax", "billing/tax.go::Round"} {
+		discount.Edges = append(discount.Edges, codegraph.Edge{Src: "billing/discount.go::Apply", Dst: dst, Kind: "calls",
+			Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Files: []codegraph.File{discount}})
+	if res, err := m.RunOnce(ctx); err != nil || res.CommunityUpdates != 2 {
+		t.Fatalf("pass after adding a file: %+v, %v", res, err)
+	}
+	_, cs, err = f.graphs.Communities(ctx, f.writer, ref, 0)
+	// billing is now the larger, so it lists first.
+	if err != nil || len(cs) != 2 || cs[0].ID != billing.ID || cs[0].Size != 9 || cs[1].ID != ledger.ID {
+		t.Fatalf("after adding a file: %+v, %v", cs, err)
+	}
+
+	// Removing the ledger files, and every edge of billing/discount.go: the
+	// largest remaining community keeps billing's number (with one cluster
+	// left, modularity splits it by file), and the now isolated file node
+	// loses its community.
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Removed: []string{"ledger/post.go", "ledger/book.go"},
+		Files: []codegraph.File{goFile("billing/discount.go", nil, nil)}})
+	if _, err := m.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, cs, err = f.graphs.Communities(ctx, f.writer, ref, 0); err != nil || len(cs) == 0 || cs[0].ID != billing.ID {
+		t.Fatalf("after removing ledger: %+v, %v", cs, err)
+	}
+	for _, c := range cs {
+		if c.Directory != "billing" {
+			t.Fatalf("community outside billing remains: %+v", c)
+		}
+	}
+	if _, n, err := f.graphs.Node(ctx, f.writer, ref, "billing/discount.go", 0); err != nil || n.Node.Community != nil {
+		t.Fatalf("isolated node kept a community: %+v, %v", n.Node, err)
+	}
+}
