@@ -35,22 +35,24 @@ versioned, scoped, RLS-protected shared memory and adds four things:
   model:
   - Nodes: files, symbols, rationale comments.
   - Edges: `calls`, `imports`, `inherits`, `mixes_in`, `references`.
-  - Each edge carries a confidence tag: `EXTRACTED` or `INFERRED`.
+  - Each edge carries a provenance tag: `EXTRACTED`, `INFERRED` or
+    `AMBIGUOUS`.
   - Cross-file resolution follows graphify.
   - Use graphify's test corpus as golden data where practical.
 - **Storage: plain tables queried through pgGraph.** pgGraph is the
   `evokoa/pggraph` extension, loaded with `CREATE EXTENSION graph`, and runs
   alongside pgvector.
-  - Symbols and files are separate node tables. Edges go in an edge table with
-    FKs to them, to avoid pgGraph's ambiguous-id resolution.
-  - Register them with `graph.add_table` and
-    `graph.add_edge(..., bidirectional := false)`.
-  - Store confidence as an integer weight or filter column. Do not put it in
-    the edge label.
+  - Schema: `docs/decisions/code-graph-schema.md` (migrations `00010` and
+    `00011`). One node table (files are nodes too) and one edge table, with
+    opaque UUID keys.
+  - Edges are registered with `graph.add_edge(..., bidirectional := false)`.
+    Confidence is an integer weight column (0-100), not part of the label.
   - Every graph table gets enabled, forced RLS by scope, like the other tenant
-    tables. pgGraph's topology reads enforce the caller's RLS.
-  - Graph rows are versioned by repo and commit, so the graph for a commit can
-    be queried.
+    tables. pgGraph's topology reads enforce the caller's RLS; adversarial
+    tests in `integration/security/codegraph_test.go` cover this.
+  - Each (repository, branch) has one graph that tracks the branch head.
+    Ingests replace changed files' records and are logged per commit. Querying
+    the graph as of an older commit is not supported.
 - **Analytics pgGraph does not provide:**
   - Hub ranking (graphify's "god nodes") and community detection (Leiden).
   - These are computed in Go after ingest and stored as columns or tables.

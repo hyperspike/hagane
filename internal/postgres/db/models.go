@@ -38,6 +38,84 @@ type AuditEvent struct {
 	RequestID  *string
 }
 
+type CodeEdge struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	GraphID    uuid.UUID
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Kind       string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+}
+
+type CodeGraph struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	ScopeID      uuid.UUID
+	RepoID       uuid.UUID
+	Ref          string
+	HeadCommit   *string
+	Extractor    *string
+	StateVersion int64
+	AnalyticsDue bool
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type CodeGraphCommit struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	ScopeID      uuid.UUID
+	GraphID      uuid.UUID
+	CommitSha    string
+	BaseCommit   *string
+	FullExtract  bool
+	FilesChanged int32
+	FilesRemoved int32
+	NodesWritten int32
+	EdgesWritten int32
+	Extractor    string
+	Attribution  []byte
+	IngestedBy   uuid.UUID
+	IngestedAt   time.Time
+}
+
+type CodeNode struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ScopeID       uuid.UUID
+	GraphID       uuid.UUID
+	Key           string
+	Kind          string
+	Name          string
+	QualifiedName *string
+	FilePath      string
+	Language      *string
+	StartLine     *int32
+	EndLine       *int32
+	Signature     *string
+	Summary       *string
+	Attrs         []byte
+	Community     *int32
+	Degree        int32
+	HubScore      *float32
+	UpdatedAt     time.Time
+}
+
+type CodeRepo struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	ScopeID   uuid.UUID
+	Name      string
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+}
+
 type ConflictCandidate struct {
 	OrgID             uuid.UUID
 	ScopeID           uuid.UUID

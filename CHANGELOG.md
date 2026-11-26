@@ -8,6 +8,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- Code graph schema (migrations `00010`, `00011`): repositories, branch-head graphs, an append-only ingest log, nodes and directed edges with opaque UUID keys and forced RLS, registered with pgGraph for traversal and shortest paths. Adversarial tests in `integration/security/codegraph_test.go`; design in `docs/decisions/code-graph-schema.md`.
 - PostgreSQL 17 + pgvector + pgGraph 1.2.1 database image (`deploy/postgres/Dockerfile`, `make db-image`), used by `compose.yaml`, `compose.local.yaml` and CI, and migration `00009` creating the `graph` extension. Creating the extension needs a superuser; see `docs/operations/deploy.md`.
 - Codeboard architecture decision (`docs/decisions/codeboard-architecture.md`) and project-level `.mcp.json` for the gopls MCP server.
 - Sequenced search performance implementation prompts (`prompts/08`–`11`) for provider reliability and measurement, query embedding caching, overlapping keyword retrieval, and a query-provider circuit breaker. Enhancements are planned, not implemented.

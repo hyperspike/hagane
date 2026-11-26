@@ -1,0 +1,336 @@
+package security
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"vouchersecurity.com/codeboard/internal/memory"
+)
+
+// codeGraph is one repository graph written through the app role.
+type codeGraph struct {
+	scope uuid.UUID
+	graph uuid.UUID
+	nodes map[string]uuid.UUID // extractor key -> id
+}
+
+// asAppCommit is asApp, but commits: pgGraph replays only committed changes.
+func (w *world) asAppCommit(p memory.Principal, fn func(tx pgx.Tx) error) error {
+	ctx := context.Background()
+	tx, err := w.db.App.Begin(ctx)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true)",
+		p.ID.String(), p.AuthMethod); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// newCodeGraph creates repo/ref in scope as p, with a chain of nodes linked
+// by calls edges (keys[0] -> keys[1] -> ...), and commits.
+func (w *world) newCodeGraph(p memory.Principal, scope, repo, ref string, keys ...string) codeGraph {
+	w.t.Helper()
+	ctx := context.Background()
+	sc := w.scopes[scope]
+	g := codeGraph{scope: sc.ID, nodes: map[string]uuid.UUID{}}
+	err := w.asAppCommit(p, func(tx pgx.Tx) error {
+		var repoID uuid.UUID
+		if err := tx.QueryRow(ctx, `
+INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $2, $3, cb_principal())
+ON CONFLICT (scope_id, name) DO NOTHING`, sc.OrgID, sc.ID, repo).Scan(); err != nil && err != pgx.ErrNoRows {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT id FROM code_repos WHERE scope_id = $1 AND name = $2`, sc.ID, repo).Scan(&repoID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+INSERT INTO code_graphs (org_id, scope_id, repo_id, ref, created_by) VALUES ($1, $2, $3, $4, cb_principal()) RETURNING id`,
+			sc.OrgID, sc.ID, repoID, ref).Scan(&g.graph); err != nil {
+			return err
+		}
+		for _, k := range keys {
+			id, err := insertCodeNode(tx, sc.OrgID, sc.ID, g.graph, k)
+			if err != nil {
+				return err
+			}
+			g.nodes[k] = id
+		}
+		for i := 1; i < len(keys); i++ {
+			if err := insertCodeEdge(tx, sc.OrgID, sc.ID, g.graph, g.nodes[keys[i-1]], g.nodes[keys[i]]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		w.t.Fatalf("create code graph %s/%s in %s: %v", repo, ref, scope, err)
+	}
+	return g
+}
+
+func insertCodeNode(tx pgx.Tx, org, scope, graph uuid.UUID, key string) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := tx.QueryRow(context.Background(), `
+INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, file_path, language)
+VALUES ($1, $2, $3, $4, 'function', $4, 'main.go', 'go') RETURNING id`, org, scope, graph, key).Scan(&id)
+	return id, err
+}
+
+func insertCodeEdge(tx pgx.Tx, org, scope, graph, src, dst uuid.UUID) error {
+	_, err := tx.Exec(context.Background(), `
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+VALUES ($1, $2, $3, $4, $5, 'calls', 'extracted', 100, 'main.go')`, org, scope, graph, src, dst)
+	return err
+}
+
+// traverse returns the node keys p reaches from seed through pgGraph.
+func (w *world) traverse(p memory.Principal, seed uuid.UUID) []string {
+	w.t.Helper()
+	var keys []string
+	err := w.asApp(p, func(tx pgx.Tx) error {
+		rows, err := tx.Query(context.Background(), `
+SELECT n.key FROM graph.traverse('public.code_nodes'::regclass, $1::text, max_depth := 10) t
+JOIN code_nodes n ON n.id = t.node_id::uuid`, seed.String())
+		if err != nil {
+			return err
+		}
+		keys, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil {
+		w.t.Fatalf("traverse as %s: %v", p.DisplayName, err)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// pathLen returns the number of steps pgGraph's shortest path has for p
+// (0 when p sees no path).
+func (w *world) pathLen(p memory.Principal, from, to uuid.UUID) int {
+	w.t.Helper()
+	return w.count(p, `SELECT count(*) FROM graph.shortest_path('public.code_nodes'::regclass, $1::text, 'public.code_nodes'::regclass, $2::text)`,
+		from.String(), to.String())
+}
+
+// TestCodeGraphTraversalFollowsScopeAccess: pgGraph topology reads apply the
+// caller's RLS on code_nodes and code_edges, so traversal and shortest paths
+// never reach another tenant's graph or a scope the caller cannot read, and
+// rows committed after the migration's graph.build() are visible without a
+// rebuild.
+func TestCodeGraphTraversalFollowsScopeAccess(t *testing.T) {
+	w := newWorld(t)
+	billing := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b", "c")
+	vault := w.newCodeGraph(w.globexOwner, "globex/vault", "vault", "main", "x", "y")
+
+	if got := w.traverse(w.billingWriter, billing.nodes["a"]); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Fatalf("billing writer traversal = %v, want [a b c]", got)
+	}
+	if n := w.pathLen(w.billingWriter, billing.nodes["a"], billing.nodes["c"]); n != 3 {
+		t.Fatalf("billing writer shortest path a->c has %d steps, want 3", n)
+	}
+	// A cascading maintainer on the organization reads the project's graph.
+	if got := w.traverse(w.owner, billing.nodes["a"]); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Fatalf("org owner traversal = %v, want [a b c]", got)
+	}
+	if got := w.traverse(w.globexOwner, vault.nodes["x"]); !slices.Equal(got, []string{"x", "y"}) {
+		t.Fatalf("globex owner traversal = %v, want [x y]", got)
+	}
+
+	for _, c := range []struct {
+		who  memory.Principal
+		seed uuid.UUID
+		why  string
+	}{
+		{w.globexOwner, billing.nodes["a"], "another tenant"},
+		{w.billingWriter, vault.nodes["x"], "another tenant"},
+		{w.paymentsWriter, billing.nodes["a"], "sibling project"},
+		{w.teamReader, billing.nodes["a"], "non-cascading team membership does not reach the project"},
+		{w.nobody, billing.nodes["a"], "no membership"},
+	} {
+		if got := w.traverse(c.who, c.seed); len(got) != 0 {
+			t.Errorf("%s (%s) reached %v", c.who.DisplayName, c.why, got)
+		}
+	}
+	if n := w.pathLen(w.paymentsWriter, billing.nodes["a"], billing.nodes["c"]); n != 0 {
+		t.Errorf("payments writer found a %d-step path in billing's graph", n)
+	}
+	if n := w.count(w.globexOwner, `SELECT count(*) FROM graph.search('name', 'a', 'public.code_nodes'::regclass, 'exact')`); n != 0 {
+		t.Errorf("globex owner found %d billing nodes through graph.search", n)
+	}
+}
+
+// TestCodeGraphEdgesNeverCrossScopes: even a principal who can write both
+// scopes cannot link one scope's graph to another's, so traversal of a
+// readable graph can never lead into an unreadable one.
+func TestCodeGraphEdgesNeverCrossScopes(t *testing.T) {
+	w := newWorld(t)
+	billing := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b")
+	err := w.asAppCommit(w.owner, func(tx pgx.Tx) error {
+		vault := w.scopes["acme/platform/payments"]
+		var repo, graph uuid.UUID
+		if err := tx.QueryRow(context.Background(), `
+INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $2, 'pay', cb_principal()) RETURNING id`,
+			vault.OrgID, vault.ID).Scan(&repo); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(context.Background(), `
+INSERT INTO code_graphs (org_id, scope_id, repo_id, ref, created_by) VALUES ($1, $2, $3, 'main', cb_principal()) RETURNING id`,
+			vault.OrgID, vault.ID, repo).Scan(&graph); err != nil {
+			return err
+		}
+		hidden, err := insertCodeNode(tx, vault.OrgID, vault.ID, graph, "hidden")
+		if err != nil {
+			return err
+		}
+		return insertCodeEdge(tx, vault.OrgID, billing.scope, billing.graph, billing.nodes["b"], hidden)
+	})
+	if err == nil {
+		t.Fatal("an edge from billing's graph into payments' graph was accepted")
+	}
+}
+
+// TestCodeGraphWriteBoundaries: graph contents are written only by writers
+// of the owning scope, endpoints stay in one graph, identity columns never
+// change, and the ingest log is append-only.
+func TestCodeGraphWriteBoundaries(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	main := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b")
+	dev := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "dev", "d")
+	billing := w.scopes["acme/platform/billing"]
+	payments := w.scopes["acme/platform/payments"]
+	vault := w.scopes["globex/vault"]
+
+	refused := func(name string, p memory.Principal, fn func(tx pgx.Tx) error) {
+		t.Helper()
+		if err := w.asApp(p, fn); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	refused("reader creates a repository", w.paymentsReader, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $2, 'r', cb_principal())`,
+			payments.OrgID, payments.ID)
+		return err
+	})
+	refused("writer creates a repository in another tenant", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $2, 'r', cb_principal())`,
+			vault.OrgID, vault.ID)
+		return err
+	})
+	refused("repository attributed to someone else", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $2, 'r', $3)`,
+			billing.OrgID, billing.ID, w.owner.ID)
+		return err
+	})
+	refused("writer adds a node to a sibling project's scope", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := insertCodeNode(tx, payments.OrgID, payments.ID, main.graph, "n")
+		return err
+	})
+	refused("payments writer adds a node to billing's graph", w.paymentsWriter, func(tx pgx.Tx) error {
+		_, err := insertCodeNode(tx, billing.OrgID, billing.ID, main.graph, "n")
+		return err
+	})
+	refused("edge between two graphs of the same scope", w.billingWriter, func(tx pgx.Tx) error {
+		return insertCodeEdge(tx, billing.OrgID, billing.ID, main.graph, main.nodes["a"], dev.nodes["d"])
+	})
+	refused("node moved to another graph", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE code_nodes SET graph_id = $1 WHERE id = $2`, dev.graph, main.nodes["a"])
+		return err
+	})
+	refused("node moved to another scope", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE code_nodes SET scope_id = $1 WHERE id = $2`, payments.ID, main.nodes["a"])
+		return err
+	})
+	refused("graph analytics written by the app", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE code_nodes SET hub_score = 1 WHERE id = $1`, main.nodes["a"])
+		return err
+	})
+	refused("pgGraph rebuild by the app", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT graph.build()`)
+		return err
+	})
+
+	// Readers of another scope cannot delete: the delete matches no rows.
+	if err := w.asApp(w.paymentsWriter, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM code_nodes WHERE graph_id = $1`, main.graph)
+		if err == nil && tag.RowsAffected() != 0 {
+			t.Errorf("payments writer deleted %d billing nodes", tag.RowsAffected())
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The owning writer can replace a file's records (ingest).
+	if err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM code_nodes WHERE graph_id = $1 AND file_path = 'main.go'`, main.graph)
+		if err == nil && tag.RowsAffected() != 2 {
+			t.Errorf("billing writer deleted %d nodes, want 2", tag.RowsAffected())
+		}
+		return err
+	}); err != nil {
+		t.Fatalf("billing writer replacing a file: %v", err)
+	}
+
+	// The ingest log is append-only, for the operator too.
+	sha := "0123456789abcdef0123456789abcdef01234567"
+	if err := w.asAppCommit(w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
+    nodes_written, edges_written, extractor, ingested_by)
+VALUES ($1, $2, $3, $4, true, 1, 0, 2, 1, 'codeboard/1', cb_principal())`, billing.OrgID, billing.ID, main.graph, sha)
+		return err
+	}); err != nil {
+		t.Fatalf("log an ingest: %v", err)
+	}
+	refused("ingest attributed to someone else", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
+    nodes_written, edges_written, extractor, ingested_by)
+VALUES ($1, $2, $3, $4, true, 1, 0, 2, 1, 'codeboard/1', $5)`, billing.OrgID, billing.ID, main.graph, sha, w.owner.ID)
+		return err
+	})
+	for _, stmt := range []string{
+		`UPDATE code_graph_commits SET files_changed = 9`,
+		`DELETE FROM code_graph_commits`,
+		`TRUNCATE code_graph_commits`,
+	} {
+		if _, err := w.db.Operator.Exec(ctx, stmt); err == nil {
+			t.Errorf("operator: %s accepted on the append-only ingest log", stmt)
+		}
+	}
+}
+
+// TestWorkerWritesOnlyGraphAnalytics: the worker updates analytics columns
+// and nothing else.
+func TestWorkerWritesOnlyGraphAnalytics(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	g := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b")
+	if _, err := w.db.Worker.Exec(ctx, `UPDATE code_nodes SET community = 1, degree = 1, hub_score = 0.5 WHERE graph_id = $1`, g.graph); err != nil {
+		t.Fatalf("worker analytics update: %v", err)
+	}
+	if _, err := w.db.Worker.Exec(ctx, `UPDATE code_graphs SET analytics_due = false WHERE id = $1`, g.graph); err != nil {
+		t.Fatalf("worker clears analytics_due: %v", err)
+	}
+	for _, stmt := range []string{
+		`UPDATE code_nodes SET name = 'x'`,
+		`UPDATE code_graphs SET head_commit = NULL`,
+		`DELETE FROM code_nodes`,
+		`DELETE FROM code_edges`,
+		`INSERT INTO code_repos (org_id, scope_id, name, created_by) SELECT org_id, scope_id, 'w', created_by FROM code_repos LIMIT 1`,
+	} {
+		if _, err := w.db.Worker.Exec(ctx, stmt); err == nil {
+			t.Errorf("worker: %s accepted", stmt)
+		}
+	}
+}
