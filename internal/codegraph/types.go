@@ -118,9 +118,16 @@ type ConflictError struct {
 	Repo, Ref    string
 	ExpectedBase string
 	CurrentHead  string
+	// CurrentExtractor is set when the head matched but the graph was built
+	// by a different extractor, whose output cannot be patched
+	// incrementally; the client sends a full ingest.
+	CurrentExtractor string
 }
 
 func (e *ConflictError) Error() string {
+	if e.CurrentExtractor != "" {
+		return fmt.Sprintf("conflict: graph %s@%s was built by extractor %s; send a full ingest", e.Repo, e.Ref, e.CurrentExtractor)
+	}
 	cur := e.CurrentHead
 	if cur == "" {
 		cur = "(no commits)"

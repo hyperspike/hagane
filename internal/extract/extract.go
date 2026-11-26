@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -26,8 +27,12 @@ const Version = "codeboard/1"
 
 // Options configures an extraction.
 type Options struct {
-	// Root is the repository's working tree.
+	// Root is the repository's working tree. It is read through FS when FS
+	// is set, and otherwise from disk.
 	Root string
+	// FS, when set, is the corpus (for example a git commit's tree), with
+	// slash-separated paths relative to the repository root.
+	FS fs.FS
 	// Include, when set, decides whether a repository-relative file path is
 	// part of the corpus (for example, tracked by git and not ignored).
 	// Directories are always pruned by SkipDir.
@@ -90,6 +95,14 @@ func SkipDir(rel string) bool {
 		return true
 	}
 	return false
+}
+
+// FSOf is the file system an extraction reads.
+func FSOf(opts Options) fs.FS {
+	if opts.FS != nil {
+		return opts.FS
+	}
+	return os.DirFS(opts.Root)
 }
 
 // WalkFiles calls fn for every corpus file under root whose name passes

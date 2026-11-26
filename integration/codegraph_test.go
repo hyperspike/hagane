@@ -250,6 +250,15 @@ func TestCodeGraphIngestConcurrencyAndOrdering(t *testing.T) {
 			t.Fatalf("ingest based on %q against head c1: %v", base, err)
 		}
 	}
+	// An incremental ingest from a different extractor is a conflict too:
+	// its output cannot be patched onto this one's.
+	other2 := in(c2, c1, false)
+	other2.Extractor = "codeboard/2"
+	_, err = f.graphs.Ingest(ctx, f.writer, other2)
+	var xe *codegraph.ConflictError
+	if !errors.As(err, &xe) || xe.CurrentExtractor != "codeboard/1" || xe.CurrentHead != c1 {
+		t.Fatalf("incremental ingest from another extractor: %v", err)
+	}
 	// Other branches of the same repository are independent graphs.
 	other := in(c2, "", true)
 	other.Ref = "feature/x"

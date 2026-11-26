@@ -1,0 +1,250 @@
+// Package client runs beside a coding session: it watches the repository
+// for commits, extracts each commit's code graph and sends the changes to
+// the Codeboard server, and serves a local stdio MCP server that forwards
+// to the server's tools. See docs/decisions/client.md.
+package client
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/object"
+)
+
+// ErrNoCommits means HEAD points at an unborn branch.
+var ErrNoCommits = errors.New("the repository has no commits yet")
+
+// Repo is a local git repository, read with go-git.
+type Repo struct {
+	git *git.Repository
+	// Root is the working tree; GitDir the directory holding HEAD (for a
+	// linked worktree, its private git directory).
+	Root, GitDir string
+}
+
+// OpenRepo opens the repository containing dir.
+func OpenRepo(dir string) (*Repo, error) {
+	r, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
+	if err != nil {
+		return nil, fmt.Errorf("open git repository at %s: %w", dir, err)
+	}
+	wt, err := r.Worktree()
+	if err != nil {
+		return nil, fmt.Errorf("a working tree is required: %w", err)
+	}
+	root := wt.Filesystem.Root()
+	gitDir, err := gitDirOf(root)
+	if err != nil {
+		return nil, err
+	}
+	return &Repo{git: r, Root: root, GitDir: gitDir}, nil
+}
+
+// gitDirOf resolves root/.git, following a "gitdir:" file (worktrees and
+// submodules).
+func gitDirOf(root string) (string, error) {
+	dotGit := filepath.Join(root, ".git")
+	fi, err := os.Stat(dotGit)
+	if err != nil {
+		return "", err
+	}
+	if fi.IsDir() {
+		return dotGit, nil
+	}
+	b, err := os.ReadFile(dotGit)
+	if err != nil {
+		return "", err
+	}
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:")
+	if !ok {
+		return "", fmt.Errorf("%s is neither a directory nor a gitdir file", dotGit)
+	}
+	dir = strings.TrimSpace(dir)
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(root, dir)
+	}
+	return filepath.Clean(dir), nil
+}
+
+// Head is the checked-out commit and the branch it is on.
+type Head struct {
+	Commit string
+	// Ref is the branch name, or "HEAD" when detached.
+	Ref string
+}
+
+// Head reads HEAD.
+func (r *Repo) Head() (Head, error) {
+	ref, err := r.git.Head()
+	if errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return Head{}, ErrNoCommits
+	}
+	if err != nil {
+		return Head{}, err
+	}
+	h := Head{Commit: ref.Hash().String(), Ref: "HEAD"}
+	if ref.Name().IsBranch() {
+		h.Ref = ref.Name().Short()
+	}
+	return h, nil
+}
+
+// IsAncestor reports whether ancestor is commit or one of its ancestors.
+// known is false when ancestor is not in the local repository (for example
+// a commit a teammate pushed that has not been fetched).
+func (r *Repo) IsAncestor(ancestor, commit string) (known, is bool, err error) {
+	if ancestor == commit {
+		return true, true, nil
+	}
+	a, err := r.git.CommitObject(plumbing.NewHash(ancestor))
+	if errors.Is(err, plumbing.ErrObjectNotFound) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	if err != nil {
+		return false, false, err
+	}
+	is, err = a.IsAncestor(c)
+	return true, is, err
+}
+
+// TreeFS is a commit's tree as a read-only file system: exactly the files
+// committed, never uncommitted edits or ignored files. Symlinks and
+// submodules are left out.
+func (r *Repo) TreeFS(commit string) (fs.FS, error) {
+	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	if err != nil {
+		return nil, err
+	}
+	tree, err := c.Tree()
+	if err != nil {
+		return nil, err
+	}
+	t := &treeFS{files: map[string]*object.File{}, dirs: map[string][]fs.DirEntry{}, when: c.Committer.When}
+	err = tree.Files().ForEach(func(f *object.File) error {
+		if f.Mode != filemode.Regular && f.Mode != filemode.Executable {
+			return nil
+		}
+		t.files[f.Name] = f
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for name, f := range t.files {
+		t.addEntry(path.Dir(name), entry{name: path.Base(name), size: f.Size})
+		for dir := path.Dir(name); dir != "." && !seen[dir]; dir = path.Dir(dir) {
+			seen[dir] = true
+			t.addEntry(path.Dir(dir), entry{name: path.Base(dir), dir: true})
+		}
+	}
+	for _, es := range t.dirs {
+		slices.SortFunc(es, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	}
+	return t, nil
+}
+
+type treeFS struct {
+	files map[string]*object.File
+	dirs  map[string][]fs.DirEntry
+	when  time.Time
+}
+
+func (t *treeFS) addEntry(dir string, e entry) {
+	e.when = t.when
+	t.dirs[dir] = append(t.dirs[dir], e)
+}
+
+func (t *treeFS) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	if f, ok := t.files[name]; ok {
+		rc, err := f.Reader()
+		if err != nil {
+			return nil, err
+		}
+		return &blobFile{ReadCloser: rc, info: entry{name: path.Base(name), size: f.Size, when: t.when}}, nil
+	}
+	if es, ok := t.dirs[name]; ok || name == "." {
+		return &dirFile{info: entry{name: path.Base(name), dir: true, when: t.when}, entries: es}, nil
+	}
+	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+}
+
+func (t *treeFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	es, ok := t.dirs[name]
+	if !ok && name != "." {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrNotExist}
+	}
+	return slices.Clone(es), nil
+}
+
+// entry is both fs.FileInfo and fs.DirEntry.
+type entry struct {
+	name string
+	size int64
+	dir  bool
+	when time.Time
+}
+
+func (e entry) Name() string { return e.name }
+func (e entry) Size() int64  { return e.size }
+func (e entry) Mode() fs.FileMode {
+	if e.dir {
+		return fs.ModeDir | 0o555
+	}
+	return 0o444
+}
+func (e entry) ModTime() time.Time         { return e.when }
+func (e entry) IsDir() bool                { return e.dir }
+func (e entry) Sys() any                   { return nil }
+func (e entry) Type() fs.FileMode          { return e.Mode().Type() }
+func (e entry) Info() (fs.FileInfo, error) { return e, nil }
+
+type blobFile struct {
+	io.ReadCloser
+	info entry
+}
+
+func (f *blobFile) Stat() (fs.FileInfo, error) { return f.info, nil }
+
+type dirFile struct {
+	info    entry
+	entries []fs.DirEntry
+	off     int
+}
+
+func (d *dirFile) Stat() (fs.FileInfo, error) { return d.info, nil }
+func (d *dirFile) Read([]byte) (int, error) {
+	return 0, &fs.PathError{Op: "read", Path: d.info.name, Err: errors.New("is a directory")}
+}
+func (d *dirFile) Close() error { return nil }
+func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
+	rest := d.entries[d.off:]
+	if n <= 0 {
+		d.off = len(d.entries)
+		return slices.Clone(rest), nil
+	}
+	if len(rest) == 0 {
+		return nil, io.EOF
+	}
+	n = min(n, len(rest))
+	d.off += n
+	return slices.Clone(rest[:n]), nil
+}

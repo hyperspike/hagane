@@ -1,0 +1,297 @@
+package integration
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"vouchersecurity.com/codeboard/internal/client"
+)
+
+// gitRepo is a throwaway repository driven with go-git.
+type gitRepo struct {
+	t    *testing.T
+	dir  string
+	repo *git.Repository
+	when time.Time
+}
+
+func newGitRepo(t *testing.T) *gitRepo {
+	t.Helper()
+	dir := t.TempDir()
+	r, err := git.PlainInit(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &gitRepo{t: t, dir: dir, repo: r, when: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)}
+	g.write("go.mod", "module example.com/shop\n\ngo 1.24\n")
+	return g
+}
+
+func (g *gitRepo) write(rel, content string) {
+	g.t.Helper()
+	p := filepath.Join(g.dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		g.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func (g *gitRepo) commit(msg string, remove ...string) string {
+	g.t.Helper()
+	wt, err := g.repo.Worktree()
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	for _, rel := range remove {
+		if _, err := wt.Remove(rel); err != nil {
+			g.t.Fatal(err)
+		}
+	}
+	if err := wt.AddWithOptions(&git.AddOptions{All: true}); err != nil {
+		g.t.Fatal(err)
+	}
+	g.when = g.when.Add(time.Minute)
+	h, err := wt.Commit(msg, &git.CommitOptions{Author: &object.Signature{Name: "Dev", Email: "dev@example.com", When: g.when}})
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return h.String()
+}
+
+func (g *gitRepo) reset(commit string) {
+	g.t.Helper()
+	wt, _ := g.repo.Worktree()
+	if err := wt.Reset(&git.ResetOptions{Commit: plumbing.NewHash(commit), Mode: git.HardReset}); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func (e *graphEnv) syncer(t *testing.T, g *gitRepo, stateDir string) *client.Syncer {
+	t.Helper()
+	repo, err := client.OpenRepo(g.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &client.Syncer{Repo: repo, Store: client.StateStore{Dir: stateDir}, Scope: "acme/platform/payments", RepoName: "shop",
+		API: &client.API{Base: e.url, Token: e.writer, UserAgent: "codeboard-client/test"}}
+}
+
+func mustSync(t *testing.T, s *client.Syncer, wantAction string) client.Outcome {
+	t.Helper()
+	out, err := s.Sync(context.Background())
+	if err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if out.Action != wantAction {
+		t.Fatalf("sync action %q (%s), want %q", out.Action, out.Reason, wantAction)
+	}
+	return out
+}
+
+func (e *graphEnv) graphKeys(t *testing.T) []string {
+	t.Helper()
+	var keys []string
+	rows, err := e.db.Admin.Query(context.Background(),
+		`SELECT n.key FROM code_nodes n JOIN code_graphs g ON g.id = n.graph_id JOIN code_repos r ON r.id = g.repo_id
+		 WHERE r.name = 'shop' AND g.ref = 'master' ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		_ = rows.Scan(&k)
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func TestClientSyncFollowsCommits(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	g := newGitRepo(t)
+	g.write("cart/cart.go", "package cart\n\nfunc New() int { return helper() }\n\nfunc helper() int { return 1 }\n")
+	g.write("api/api.go", "package api\n\nimport \"example.com/shop/cart\"\n\nfunc Serve() int { return cart.New() }\n")
+	c1 := g.commit("first")
+	a := e.syncer(t, g, t.TempDir())
+
+	out := mustSync(t, a, "ingested")
+	if !out.Full || out.Commit != c1 || out.Ref != "master" {
+		t.Fatalf("first sync: %+v", out)
+	}
+	mustSync(t, a, "up_to_date")
+
+	// An incremental commit sends only what changed.
+	g.write("cart/cart.go", "package cart\n\nfunc New() int { return helper() + 1 }\n\nfunc helper() int { return 1 }\n\nfunc Extra() {}\n")
+	g.commit("extra")
+	out = mustSync(t, a, "ingested")
+	if out.Full || out.Result.FilesChanged != 1 || out.Result.FilesRemoved != 0 {
+		t.Fatalf("incremental sync: %+v %+v", out, out.Result)
+	}
+
+	// Uncommitted work never reaches the shared graph.
+	g.write("cart/draft.go", "package cart\n\nfunc Draft() {}\n")
+	mustSync(t, a, "up_to_date")
+	if slices.Contains(e.graphKeys(t), "cart::Draft") {
+		t.Fatal("an uncommitted file was ingested")
+	}
+	if err := os.Remove(filepath.Join(g.dir, "cart", "draft.go")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A deleted file is removed from the graph.
+	c3 := g.commit("drop api", "api/api.go")
+	out = mustSync(t, a, "ingested")
+	if out.Full || out.Result.FilesRemoved != 1 {
+		t.Fatalf("removal sync: %+v", out.Result)
+	}
+	keys := e.graphKeys(t)
+	if slices.Contains(keys, "api::Serve") || !slices.Contains(keys, "cart::Extra") {
+		t.Fatalf("graph after removal: %v", keys)
+	}
+
+	// A second machine with no local state adopts the server's graph of the
+	// same commit instead of re-sending it.
+	b := e.syncer(t, g, t.TempDir())
+	out = mustSync(t, b, "up_to_date")
+	if !strings.Contains(out.Reason, "another client") {
+		t.Fatalf("second machine: %+v", out)
+	}
+
+	// A machine behind the server (here: the branch reset to an older
+	// commit after another client ingested a newer one) does not overwrite
+	// the newer graph.
+	g.write("cart/more.go", "package cart\n\nfunc More() {}\n")
+	c4 := g.commit("more")
+	mustSync(t, a, "ingested")
+	g.reset(c3)
+	stale := e.syncer(t, g, t.TempDir())
+	out = mustSync(t, stale, "skipped")
+	if !strings.Contains(out.Reason, c4[:12]) {
+		t.Fatalf("stale machine: %+v", out)
+	}
+	if !slices.Contains(e.graphKeys(t), "cart::More") {
+		t.Fatal("a stale client overwrote a newer graph")
+	}
+	// Moving forward again (a descendant of the server's head) syncs with a
+	// full extraction on top of it.
+	g.reset(c4)
+	g.write("cart/last.go", "package cart\n\nfunc Last() {}\n")
+	g.commit("last")
+	out = mustSync(t, stale, "ingested")
+	if !out.Full || !slices.Contains(e.graphKeys(t), "cart::Last") {
+		t.Fatalf("catch-up sync: %+v", out)
+	}
+
+	// Detached HEAD is never synced.
+	wt, _ := g.repo.Worktree()
+	if err := wt.Checkout(&git.CheckoutOptions{Hash: plumbing.NewHash(c1)}); err != nil {
+		t.Fatal(err)
+	}
+	mustSync(t, a, "skipped")
+}
+
+func TestClientMCPProxyDefaultsArguments(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	g := newGitRepo(t)
+	g.write("cart/cart.go", "package cart\n\n// Checkout totals the cart.\nfunc Checkout() int { return 1 }\n")
+	g.commit("first")
+	s := e.syncer(t, g, t.TempDir())
+	mustSync(t, s, "ingested")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	serverT, clientT := mcp.NewInMemoryTransports()
+	done := make(chan error, 1)
+	go func() {
+		done <- client.ServeMCP(ctx, client.ProxyOptions{Server: e.url, Token: e.reader, Version: "test", Syncer: s,
+			Transport: serverT, Defaults: func() map[string]string {
+				return map[string]string{"scope": "acme/platform/payments", "repo": "shop", "ref": "master"}
+			}})
+	}()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "0"}, nil).Connect(ctx, clientT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+
+	var names []string
+	for tool, err := range cs.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, tool.Name)
+	}
+	for _, want := range []string{"memory_search", "graph_find", "graph_traverse", "codeboard_sync_status"} {
+		if !slices.Contains(names, want) {
+			t.Fatalf("tool %s not proxied: %v", want, names)
+		}
+	}
+	// No scope, repo or ref: the proxy fills them in.
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "graph_find", Arguments: map[string]any{"query": "checkout"}})
+	if err != nil || res.IsError {
+		t.Fatalf("graph_find through the proxy: %v %v", err, res)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	if !strings.Contains(text, "cart::Checkout") || !strings.HasPrefix(strings.TrimSpace(text), "{\n  \"notice\": \"UNTRUSTED DATA") {
+		t.Fatalf("graph_find result: %s", text)
+	}
+	// Server-side authorization still applies: the reader cannot write.
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "memory_create", Arguments: map[string]any{
+		"kind": "fact", "title": "t", "content": "c"}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "permission_denied") {
+		t.Fatalf("memory_create as a reader through the proxy: %v %v", err, res)
+	}
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "codeboard_sync_status"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status map[string]any
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &status); err != nil || status["up_to_date"] != true {
+		t.Fatalf("sync status: %v %v", status, err)
+	}
+	cancel()
+	<-done
+}
+
+// TestClientWatchSyncsOnCommit: the watcher picks up a commit from git's
+// own file events (polling is effectively off) and syncs it.
+func TestClientWatchSyncsOnCommit(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	g := newGitRepo(t)
+	g.write("cart/cart.go", "package cart\n\nfunc New() {}\n")
+	g.commit("first")
+	s := e.syncer(t, g, t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = s.Watch(ctx, client.WatchOptions{Debounce: 50 * time.Millisecond, Poll: time.Hour}) }()
+
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+			if ok() {
+				return
+			}
+		}
+		t.Fatalf("timed out waiting for %s (last sync %+v)", what, s.Last())
+	}
+	waitFor("the initial sync", func() bool { return slices.Contains(e.graphKeys(t), "cart::New") })
+	g.write("cart/more.go", "package cart\n\nfunc More() {}\n")
+	c2 := g.commit("more")
+	waitFor("the commit to be synced", func() bool { return s.Last().Commit == c2 && s.Last().Action == "ingested" })
+	if !slices.Contains(e.graphKeys(t), "cart::More") {
+		t.Fatal("watched commit not in the graph")
+	}
+}

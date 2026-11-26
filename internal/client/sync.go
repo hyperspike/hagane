@@ -1,0 +1,200 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/golang"
+)
+
+// Syncer keeps one repository's code graph on the server in step with the
+// local branch.
+type Syncer struct {
+	Repo  *Repo
+	API   *API
+	Store StateStore
+	// Scope owns the graph on the server; RepoName names the repository
+	// there.
+	Scope    string
+	RepoName string
+	// Extractors defaults to the Go extractor.
+	Extractors []extract.Extractor
+	Logger     *slog.Logger
+
+	mu   sync.Mutex
+	last Outcome
+}
+
+// Outcome reports one sync.
+type Outcome struct {
+	Time   time.Time               `json:"time"`
+	Commit string                  `json:"commit,omitempty"`
+	Ref    string                  `json:"ref,omitempty"`
+	Action string                  `json:"action"` // up_to_date | ingested | skipped | failed
+	Full   bool                    `json:"full,omitempty"`
+	Reason string                  `json:"reason,omitempty"`
+	Result *codegraph.IngestResult `json:"result,omitempty"`
+}
+
+// Last is the most recent outcome.
+func (s *Syncer) Last() Outcome {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
+}
+
+func (s *Syncer) logger() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.New(slog.DiscardHandler)
+}
+
+// Sync brings the server's graph for the current branch up to the checked
+// out commit:
+//
+//   - nothing to do when this machine already ingested that commit with the
+//     current extractor;
+//   - otherwise extract the commit's tree and send the files whose
+//     extraction changed since the last ingest (or everything, the first
+//     time), based on the last ingested commit;
+//   - on a conflict (another client moved the graph): if the server already
+//     has this commit, adopt it; if the server's head is an ancestor of this
+//     commit, send a full extraction on top of it; if it is unknown here or
+//     diverged (a teammate's newer push), leave it alone.
+//
+// Detached HEADs are not synced: they would all share one "HEAD" graph.
+func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
+	defer func() {
+		out.Time = time.Now()
+		if err != nil {
+			out.Action, out.Reason = "failed", err.Error()
+		}
+		s.mu.Lock()
+		s.last = out
+		s.mu.Unlock()
+	}()
+	head, err := s.Repo.Head()
+	if errors.Is(err, ErrNoCommits) {
+		return Outcome{Action: "skipped", Reason: err.Error()}, nil
+	}
+	if err != nil {
+		return Outcome{}, err
+	}
+	out = Outcome{Commit: head.Commit, Ref: head.Ref}
+	if head.Ref == "HEAD" {
+		out.Action, out.Reason = "skipped", "detached HEAD; check out a branch to sync"
+		return out, nil
+	}
+	unlock, err := s.Store.Lock(s.API.Base, s.Scope, s.RepoName, head.Ref)
+	if err != nil {
+		return out, err
+	}
+	defer unlock()
+	st, err := s.Store.Load(s.API.Base, s.Scope, s.RepoName, head.Ref)
+	if err != nil {
+		return out, err
+	}
+	if st.Head == head.Commit && st.Extractor == extract.Version {
+		out.Action = "up_to_date"
+		return out, nil
+	}
+
+	start := time.Now()
+	files, err := s.extractAt(ctx, head.Commit)
+	if err != nil {
+		return out, err
+	}
+	hashes := FileHashes(files)
+	s.logger().Info("extracted", "commit", head.Commit, "files", len(files), "duration", time.Since(start).String())
+
+	in := codegraph.IngestInput{Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref, Commit: head.Commit, Extractor: extract.Version}
+	if st.Head != "" && st.Extractor == extract.Version {
+		in.BaseCommit = st.Head
+		for _, f := range files {
+			if st.Files[f.Path] != hashes[f.Path] {
+				in.Files = append(in.Files, f)
+			}
+		}
+		for p := range st.Files {
+			if _, ok := hashes[p]; !ok {
+				in.Removed = append(in.Removed, p)
+			}
+		}
+		slices.Sort(in.Removed)
+	} else {
+		in.Full, in.Files = true, files
+	}
+
+	save := func(commit string) error {
+		return s.Store.Save(State{Server: s.API.Base, Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref,
+			Head: commit, Extractor: extract.Version, Files: hashes})
+	}
+	for range 3 {
+		res, err := s.API.Ingest(ctx, in)
+		var conflict *IngestConflict
+		switch {
+		case err == nil:
+			out.Action, out.Full, out.Result = "ingested", in.Full, &res
+			return out, save(head.Commit)
+		case !errors.As(err, &conflict):
+			return out, err
+		}
+		cur := conflict.CurrentHead
+		if cur == head.Commit && conflict.CurrentExtractor == "" {
+			// Another client (another session here, or a teammate) already
+			// ingested this commit; extraction is deterministic, so the
+			// server holds exactly these files.
+			out.Action, out.Reason = "up_to_date", "already ingested by another client"
+			return out, save(head.Commit)
+		}
+		if cur != "" {
+			known, is, err := s.Repo.IsAncestor(cur, head.Commit)
+			if err != nil {
+				return out, err
+			}
+			if !known || !is {
+				out.Action = "skipped"
+				out.Reason = fmt.Sprintf("the server's %s graph is at %s, which is not an ancestor of local %s "+
+					"(a newer or diverged push); not overwriting it", head.Ref, short(cur), short(head.Commit))
+				return out, nil
+			}
+		}
+		s.logger().Info("graph moved on the server; sending a full extraction", "server_head", cur, "commit", head.Commit)
+		in.Full, in.Files, in.Removed, in.BaseCommit = true, files, nil, cur
+	}
+	return out, errors.New("the server's graph kept moving; will retry on the next commit")
+}
+
+func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File, error) {
+	fsys, err := s.Repo.TreeFS(commit)
+	if err != nil {
+		return nil, err
+	}
+	xs := s.Extractors
+	if len(xs) == 0 {
+		xs = []extract.Extractor{golang.Extractor{}}
+	}
+	res, err := extract.Extract(ctx, extract.Options{Root: s.Repo.Root, FS: fsys}, xs...)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range res.Warnings {
+		s.logger().Warn("extraction", "warning", w)
+	}
+	return res.Files, nil
+}
+
+func short(commit string) string {
+	if len(commit) > 12 {
+		return commit[:12]
+	}
+	return commit
+}

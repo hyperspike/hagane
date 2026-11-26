@@ -237,8 +237,10 @@ type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	// For code "conflict": the graph's current head, so the client can
-	// re-extract against it.
-	CurrentHead string `json:"current_head,omitempty"`
+	// re-extract against it, and the graph's extractor when that was the
+	// reason.
+	CurrentHead      string `json:"current_head,omitempty"`
+	CurrentExtractor string `json:"current_extractor,omitempty"`
 }
 
 func classify(err error) (int, apiError) {
@@ -246,7 +248,8 @@ func classify(err error) (int, apiError) {
 	var ce *codegraph.ConflictError
 	switch {
 	case errors.As(err, &ce):
-		return http.StatusConflict, apiError{Code: "conflict", Message: ce.Error(), CurrentHead: ce.CurrentHead}
+		return http.StatusConflict, apiError{Code: "conflict", Message: ce.Error(), CurrentHead: ce.CurrentHead,
+			CurrentExtractor: ce.CurrentExtractor}
 	case errors.As(err, &ve):
 		return http.StatusBadRequest, apiError{Code: "invalid_argument", Message: ve.Msg}
 	case errors.Is(err, memory.ErrNotFound):

@@ -98,6 +98,10 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, v *validate
 	if head != v.BaseCommit {
 		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head}
 	}
+	if cur := deref(g.Extractor); !v.Full && cur != "" && cur != v.Extractor {
+		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head,
+			CurrentExtractor: cur}
+	}
 	if head == "" && !v.Full {
 		return IngestResult{}, invalidf("the first ingest of %s@%s must be a full extraction", v.Repo, v.Ref)
 	}

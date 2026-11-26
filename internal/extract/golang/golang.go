@@ -15,10 +15,9 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io"
 	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,11 +35,16 @@ func (Extractor) Name() string { return "go" }
 // buildContext fixes the target platform so every client selects the same
 // files whatever it runs on; otherwise OS-specific files would make clients
 // on different machines keep replacing each other's graph.
-func buildContext() build.Context {
+func buildContext(fsys fs.FS) build.Context {
 	c := build.Default
 	c.GOOS, c.GOARCH, c.CgoEnabled = "linux", "amd64", true
 	c.BuildTags = nil
 	c.GOPATH = ""
+	// Read build constraints through the corpus file system, with
+	// repository-relative paths.
+	c.JoinPath = path.Join
+	c.IsAbsPath = func(string) bool { return false }
+	c.OpenFile = func(name string) (io.ReadCloser, error) { return fsys.Open(name) }
 	return c
 }
 
@@ -65,7 +69,7 @@ type pkgDir struct {
 }
 
 type state struct {
-	root     string
+	fsys     fs.FS
 	fset     *token.FileSet
 	parsed   map[string]*ast.File // rel path -> AST
 	pkgs     map[string]*pkgDir   // import path -> package
@@ -76,13 +80,9 @@ type state struct {
 
 // Extract implements extract.Extractor.
 func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
-	root, err := filepath.Abs(opts.Root)
-	if err != nil {
-		return nil, nil, err
-	}
-	s := &state{root: root, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
+	fsys := extract.FSOf(opts)
+	s := &state{fsys: fsys, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
 		libs: map[string]*types.Package{}, checking: map[string]bool{}}
-	fsys := os.DirFS(root)
 
 	modules, err := findModules(fsys, opts)
 	if err != nil {
@@ -100,7 +100,7 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		dirs = append(dirs, d)
 	}
 	slices.Sort(dirs)
-	bctx := buildContext()
+	bctx := buildContext(fsys)
 	for _, dir := range dirs {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
@@ -209,13 +209,12 @@ func importPathOf(mods []module, dir string) string {
 // loadDir selects and parses one directory's files with the fixed build
 // context and sorts them into library, test and external test files.
 func (s *state) loadDir(bctx *build.Context, mods []module, dir string, files []string) {
-	absDir := filepath.Join(s.root, filepath.FromSlash(dir))
 	p := &pkgDir{dir: dir, importPath: importPathOf(mods, dir)}
 	if dir == "." {
 		p.dir = ""
 	}
 	for _, rel := range files {
-		ok, err := bctx.MatchFile(absDir, path.Base(rel))
+		ok, err := bctx.MatchFile(dir, path.Base(rel))
 		if err != nil {
 			s.warnf("%s: %v", rel, err)
 			continue
@@ -223,7 +222,7 @@ func (s *state) loadDir(bctx *build.Context, mods []module, dir string, files []
 		if !ok {
 			continue
 		}
-		src, err := os.ReadFile(filepath.Join(s.root, filepath.FromSlash(rel)))
+		src, err := fs.ReadFile(s.fsys, rel)
 		if err != nil {
 			s.warnf("%s: %v", rel, err)
 			continue

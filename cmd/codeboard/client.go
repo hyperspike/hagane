@@ -1,0 +1,117 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"vouchersecurity.com/codeboard/internal/client"
+	"vouchersecurity.com/codeboard/internal/mcp"
+)
+
+const clientUsage = `usage: codeboard client run|sync|watch|mcp [flags] [DIR]
+
+Runs beside a coding session in the git repository containing DIR (default .).
+
+  run    serve a local MCP server on stdio that forwards to the Codeboard
+         server, and keep the repository's code graph in sync with each
+         commit (what a session's .mcp.json launches)
+  sync   extract the checked-out commit and send it once, then exit
+  watch  keep the code graph in sync, without the MCP server
+  mcp    serve the MCP server only
+
+flags:
+  --server URL   Codeboard server (CODEBOARD_SERVER)
+  --scope PATH   scope that owns this repository's graph (CODEBOARD_SCOPE)
+  --repo NAME    repository name on the server (CODEBOARD_REPO; default:
+                 the repository directory's name)
+
+The credential is read from CODEBOARD_TOKEN only, never from a flag. Logs go
+to stderr; stdout carries MCP.`
+
+func clientCmd(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New(clientUsage)
+	}
+	mode := args[0]
+	switch mode {
+	case "run", "sync", "watch", "mcp":
+	default:
+		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
+	}
+	fs := flag.NewFlagSet("client "+mode, flag.ExitOnError)
+	server := fs.String("server", os.Getenv("CODEBOARD_SERVER"), "Codeboard server URL")
+	scope := fs.String("scope", os.Getenv("CODEBOARD_SCOPE"), "scope that owns the repository's graph")
+	repoName := fs.String("repo", os.Getenv("CODEBOARD_REPO"), "repository name on the server")
+	_ = fs.Parse(args[1:])
+	dir := "."
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	token := os.Getenv("CODEBOARD_TOKEN")
+	switch {
+	case *server == "":
+		return errors.New("--server or CODEBOARD_SERVER is required")
+	case token == "":
+		return errors.New("CODEBOARD_TOKEN is not set; create a token with `codeboard token create` or in the portal")
+	case *scope == "" && mode != "mcp":
+		return errors.New("--scope or CODEBOARD_SCOPE is required")
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	ua := "codeboard-client/" + mcp.Version
+
+	repo, err := client.OpenRepo(dir)
+	if err != nil {
+		return err
+	}
+	if *repoName == "" {
+		*repoName = filepath.Base(repo.Root)
+	}
+	store, err := client.DefaultStateStore()
+	if err != nil {
+		return err
+	}
+	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger,
+		API: &client.API{Base: *server, Token: token, UserAgent: ua}}
+
+	switch mode {
+	case "sync":
+		out, err := syncer.Sync(ctx)
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(out)
+	case "watch":
+		return syncer.Watch(ctx, client.WatchOptions{})
+	}
+
+	opts := client.ProxyOptions{Server: *server, Token: token, UserAgent: ua, Version: mcp.Version, Logger: logger,
+		Defaults: func() map[string]string {
+			d := map[string]string{"scope": *scope, "repo": *repoName}
+			if h, err := repo.Head(); err == nil && h.Ref != "HEAD" {
+				d["ref"] = h.Ref
+			}
+			return d
+		}}
+	if mode == "mcp" {
+		return client.ServeMCP(ctx, opts)
+	}
+	opts.Syncer = syncer
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		if err := syncer.Watch(ctx, client.WatchOptions{}); err != nil {
+			logger.Error("watch stopped", "err", err)
+		}
+	}()
+	// The session ends when the MCP client disconnects; the watcher goes
+	// with it.
+	return client.ServeMCP(ctx, opts)
+}
