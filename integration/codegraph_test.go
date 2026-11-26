@@ -1,0 +1,367 @@
+package integration
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+)
+
+const (
+	c1 = "1111111111111111111111111111111111111111"
+	c2 = "2222222222222222222222222222222222222222"
+	c3 = "3333333333333333333333333333333333333333"
+)
+
+// A three-file Go repository: main.go calls lib.Run and lib.Helper;
+// lib.Run calls util.Clean.
+func goFile(path string, funcs []string, calls map[string]string) codegraph.File {
+	f := codegraph.File{Path: path, Language: "go", Nodes: []codegraph.Node{{Key: path, Kind: "file", Name: path}}}
+	for i, fn := range funcs {
+		key := path + "::" + fn
+		f.Nodes = append(f.Nodes, codegraph.Node{Key: key, Kind: "function", Name: fn, StartLine: i*10 + 1, EndLine: i*10 + 5})
+		f.Edges = append(f.Edges, codegraph.Edge{Src: path, Dst: key, Kind: "contains", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+	}
+	for src, dst := range calls {
+		f.Edges = append(f.Edges, codegraph.Edge{Src: path + "::" + src, Dst: dst, Kind: "calls",
+			Provenance: codegraph.ProvenanceInferred, Confidence: 90, Line: 3})
+	}
+	return f
+}
+
+func repoV1() []codegraph.File {
+	return []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "lib.go::Run"}),
+		goFile("lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "util.go::Clean"}),
+		goFile("util.go", []string{"Clean"}, nil),
+	}
+}
+
+type graphFixture struct {
+	*tree
+	graphs *codegraph.Service
+	writer memory.Principal
+}
+
+func newGraphFixture(t *testing.T) *graphFixture {
+	tr := newTree(t)
+	return &graphFixture{tree: tr, graphs: codegraph.NewService(tr.pool, tr.svc),
+		writer: tr.member(t, "Payments writer", "acme/platform/payments", memory.RoleWriter, false)}
+}
+
+func (f *graphFixture) ingest(t *testing.T, p memory.Principal, in codegraph.IngestInput) codegraph.IngestResult {
+	t.Helper()
+	if in.Scope == "" {
+		in.Scope = "acme/platform/payments"
+	}
+	if in.Repo == "" {
+		in.Repo, in.Ref, in.Extractor = "payments-api", "main", "codeboard/1"
+	}
+	res, err := f.graphs.Ingest(context.Background(), p, in)
+	if err != nil {
+		t.Fatalf("ingest %s: %v", in.Commit, err)
+	}
+	return res
+}
+
+// nodeIDs maps key -> id for the graph, read as the app role.
+func (f *graphFixture) nodeIDs(t *testing.T, p memory.Principal, graph uuid.UUID) map[string]uuid.UUID {
+	t.Helper()
+	out := map[string]uuid.UUID{}
+	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
+		rows, err := tx.Query(context.Background(), `SELECT key, id FROM code_nodes WHERE graph_id = $1`, graph)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var k string
+			var id uuid.UUID
+			if err := rows.Scan(&k, &id); err != nil {
+				return err
+			}
+			out[k] = id
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// edges lists "src -kind-> dst" by key for the graph.
+func (f *graphFixture) edges(t *testing.T, p memory.Principal, graph uuid.UUID) []string {
+	t.Helper()
+	var out []string
+	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
+		rows, err := tx.Query(context.Background(), `
+SELECT s.key || ' -' || e.kind || '-> ' || d.key FROM code_edges e
+JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst WHERE e.graph_id = $1`, graph)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// reachable lists the keys pgGraph reaches from seed along outgoing edges.
+func (f *graphFixture) reachable(t *testing.T, p memory.Principal, seed uuid.UUID) []string {
+	t.Helper()
+	var out []string
+	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
+		rows, err := tx.Query(context.Background(), `
+SELECT n.key FROM graph.traverse('public.code_nodes'::regclass, $1::text, max_depth := 10, direction := 'out') t
+JOIN code_nodes n ON n.id = t.node_id::uuid`, seed.String())
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestCodeGraphFullThenIncrementalIngest(t *testing.T) {
+	f := newGraphFixture(t)
+
+	r1 := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	if r1.StateVersion != 2 || r1.NodesWritten != 7 || r1.EdgesWritten != 6 || r1.EdgesUnresolved != 0 {
+		t.Fatalf("first ingest: %+v", r1)
+	}
+	ids1 := f.nodeIDs(t, f.writer, r1.GraphID)
+	if got := f.reachable(t, f.writer, ids1["main.go::main"]); !slices.Equal(got,
+		[]string{"lib.go::Run", "main.go::main", "util.go::Clean"}) {
+		t.Fatalf("pgGraph reach from main after full ingest = %v", got)
+	}
+
+	// Commit 2: lib.go drops Helper and Run now calls util.Trim instead of
+	// util.Clean; util.go renames Clean to Trim; main.go is unchanged.
+	r2 := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Files: []codegraph.File{
+		goFile("lib.go", []string{"Run"}, map[string]string{"Run": "util.go::Trim"}),
+		goFile("util.go", []string{"Trim"}, nil),
+	}})
+	if r2.StateVersion != 3 || r2.FilesChanged != 2 || r2.NodesDeleted != 2 {
+		t.Fatalf("second ingest: %+v", r2)
+	}
+	ids2 := f.nodeIDs(t, f.writer, r2.GraphID)
+	for _, k := range []string{"main.go", "main.go::main", "lib.go", "lib.go::Run", "util.go"} {
+		if ids2[k] != ids1[k] {
+			t.Errorf("node %s changed id across an incremental ingest", k)
+		}
+	}
+	for _, k := range []string{"lib.go::Helper", "util.go::Clean"} {
+		if _, ok := ids2[k]; ok {
+			t.Errorf("stale node %s survived", k)
+		}
+	}
+	want := []string{
+		"lib.go -contains-> lib.go::Run",
+		"lib.go::Run -calls-> util.go::Trim",
+		"main.go -contains-> main.go::main",
+		// main.go was not re-extracted; its edge into lib.go survives
+		// because lib.go::Run kept its id.
+		"main.go::main -calls-> lib.go::Run",
+		"util.go -contains-> util.go::Trim",
+	}
+	if got := f.edges(t, f.writer, r2.GraphID); !slices.Equal(got, want) {
+		t.Fatalf("edges after incremental ingest:\n got %v\nwant %v", got, want)
+	}
+	if got := f.reachable(t, f.writer, ids2["main.go::main"]); !slices.Equal(got,
+		[]string{"lib.go::Run", "main.go::main", "util.go::Trim"}) {
+		t.Fatalf("pgGraph reach from main after incremental ingest = %v (sync not applied?)", got)
+	}
+
+	// Commit 3: util.go is deleted. The edge into it goes with it.
+	r3 := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Removed: []string{"util.go"}})
+	if r3.FilesRemoved != 1 || r3.NodesDeleted != 2 {
+		t.Fatalf("third ingest: %+v", r3)
+	}
+	if got := f.reachable(t, f.writer, ids2["main.go::main"]); !slices.Equal(got, []string{"lib.go::Run", "main.go::main"}) {
+		t.Fatalf("pgGraph reach from main after removal = %v", got)
+	}
+
+	// The ingest log and audit trail record all three commits.
+	var commits, audits int
+	if err := f.db.Admin.QueryRow(context.Background(),
+		`SELECT (SELECT count(*) FROM code_graph_commits WHERE graph_id = $1),
+		        (SELECT count(*) FROM audit_events WHERE action = 'code_graph.ingest' AND target_id = $1::text AND outcome = 'success')`,
+		r1.GraphID).Scan(&commits, &audits); err != nil {
+		t.Fatal(err)
+	}
+	if commits != 3 || audits != 3 {
+		t.Fatalf("logged %d commits and %d audit events, want 3 and 3", commits, audits)
+	}
+}
+
+func TestCodeGraphFullReingestReplacesEverything(t *testing.T) {
+	f := newGraphFixture(t)
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Full: true, Files: []codegraph.File{
+		goFile("main.go", []string{"main"}, nil),
+	}})
+	if r.NodesDeleted != 5 {
+		t.Fatalf("full re-ingest deleted %d nodes, want 5", r.NodesDeleted)
+	}
+	if got := f.edges(t, f.writer, r.GraphID); !slices.Equal(got, []string{"main.go -contains-> main.go::main"}) {
+		t.Fatalf("edges after full re-ingest = %v", got)
+	}
+	// A full ingest with no files empties the graph.
+	r = f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Full: true})
+	if got := f.nodeIDs(t, f.writer, r.GraphID); len(got) != 0 {
+		t.Fatalf("empty full ingest left %d nodes", len(got))
+	}
+}
+
+func TestCodeGraphIngestConcurrencyAndOrdering(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	in := func(commit, base string, full bool) codegraph.IngestInput {
+		return codegraph.IngestInput{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
+			Commit: commit, BaseCommit: base, Full: full, Files: []codegraph.File{goFile("main.go", []string{"main"}, nil)}}
+	}
+	_, err := f.graphs.Ingest(ctx, f.writer, in(c1, "", false))
+	var ve *memory.ValidationError
+	if !errors.As(err, &ve) || !strings.Contains(err.Error(), "full extraction") {
+		t.Fatalf("incremental first ingest: %v", err)
+	}
+	f.ingest(t, f.writer, in(c1, "", true))
+	for _, base := range []string{"", c3} {
+		_, err = f.graphs.Ingest(ctx, f.writer, in(c2, base, false))
+		var ce *codegraph.ConflictError
+		if !errors.As(err, &ce) || ce.CurrentHead != c1 {
+			t.Fatalf("ingest based on %q against head c1: %v", base, err)
+		}
+	}
+	// Other branches of the same repository are independent graphs.
+	other := in(c2, "", true)
+	other.Ref = "feature/x"
+	if r := f.ingest(t, f.writer, other); r.StateVersion != 2 {
+		t.Fatalf("new branch graph state version %d", r.StateVersion)
+	}
+}
+
+func TestCodeGraphUnresolvedEdgesAreDropped(t *testing.T) {
+	f := newGraphFixture(t)
+	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "vendor/x.go::Missing"}),
+	}})
+	if r.EdgesUnresolved != 1 || r.EdgesWritten != 1 {
+		t.Fatalf("unresolved=%d written=%d, want 1 and 1", r.EdgesUnresolved, r.EdgesWritten)
+	}
+}
+
+func TestCodeGraphIngestStoresRedactedText(t *testing.T) {
+	f := newGraphFixture(t)
+	file := goFile("main.go", []string{"main"}, nil)
+	file.Nodes[1].Summary = "Uses ghp_1234567890abcdefghijklmnopqrstuvwxyz12 to call GitHub."
+	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{file}})
+	if r.FieldsRedacted != 1 {
+		t.Fatalf("redacted %d fields, want 1", r.FieldsRedacted)
+	}
+	var stored int
+	if err := f.db.Admin.QueryRow(context.Background(),
+		`SELECT count(*) FROM code_nodes WHERE summary LIKE '%ghp_%'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 0 {
+		t.Fatal("a credential-shaped summary was stored")
+	}
+}
+
+func TestCodeGraphIngestAuthorization(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	reader := f.member(t, "Payments reader", "acme/platform/payments", memory.RoleReader, false)
+	billing := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	teamWriter := f.member(t, "Team writer", "acme/platform", memory.RoleWriter, true)
+	in := codegraph.IngestInput{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
+		Commit: c1, Full: true, Files: repoV1()}
+
+	for _, c := range []struct {
+		who  memory.Principal
+		want error
+	}{
+		{reader, memory.ErrForbidden},
+		{billing, memory.ErrNotFound}, // sibling project: hidden, not forbidden
+	} {
+		if _, err := f.graphs.Ingest(ctx, c.who, in); !errors.Is(err, c.want) {
+			t.Errorf("%s: got %v, want %v", c.who.DisplayName, err, c.want)
+		}
+	}
+	// A cascading writer on the team may ingest into the project.
+	if _, err := f.graphs.Ingest(ctx, teamWriter, in); err != nil {
+		t.Fatalf("cascading team writer: %v", err)
+	}
+	var denied int
+	if err := f.db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM audit_events WHERE action = 'code_graph.ingest' AND outcome = 'denied'`).Scan(&denied); err != nil {
+		t.Fatal(err)
+	}
+	if denied != 2 {
+		t.Fatalf("audited %d denied ingests, want 2", denied)
+	}
+	// Nothing the refused callers sent reached the graph.
+	if n := len(f.nodeIDs(t, f.owner, f.graphID(t))); n != 7 {
+		t.Fatalf("graph has %d nodes, want the 7 from the permitted ingest", n)
+	}
+}
+
+func (f *graphFixture) graphID(t *testing.T) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := f.db.Admin.QueryRow(context.Background(), `SELECT id FROM code_graphs`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// TestCodeGraphConcurrentIngestsSerialize: two clients ingesting on the same
+// base at once; the graph row lock makes exactly one win, and the other
+// gets a conflict naming the new head.
+func TestCodeGraphConcurrentIngestsSerialize(t *testing.T) {
+	f := newGraphFixture(t)
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	errs := make(chan error, 2)
+	for _, commit := range []string{c2, c3} {
+		go func() {
+			_, err := f.graphs.Ingest(context.Background(), f.writer, codegraph.IngestInput{
+				Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
+				Commit: commit, BaseCommit: c1, Files: []codegraph.File{goFile("util.go", []string{"Clean", "Other"}, nil)}})
+			errs <- err
+		}()
+	}
+	var ok, conflicts int
+	for range 2 {
+		err := <-errs
+		var ce *codegraph.ConflictError
+		switch {
+		case err == nil:
+			ok++
+		case errors.As(err, &ce) && (ce.CurrentHead == c2 || ce.CurrentHead == c3):
+			conflicts++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if ok != 1 || conflicts != 1 {
+		t.Fatalf("%d succeeded and %d conflicted, want 1 and 1", ok, conflicts)
+	}
+}

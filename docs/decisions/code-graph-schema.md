@@ -82,8 +82,31 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   checks `graph.build()` is refused.
 - **Freshness.** Committed writes reach readers through the sync triggers and
   pgGraph's default `query_freshness = apply_pending_sync`.
-- **Maintenance still to do.** Periodic `graph.run_scheduled_maintenance()`
-  is not yet wired up, and needs a `build`-privileged connection.
+- **Maintenance must follow each ingest.** Measured with a full ingest of
+  32,000 nodes and 60,000 edges (92,000 sync-log rows):
+
+  | Step | Time |
+  | --- | --- |
+  | Ingest | 6.1 s |
+  | `graph.apply_sync()` | 13.7 s |
+  | Each traversal while the changes sit in the overlay | ~5.7 s |
+  | `graph.maintenance()` (rebuilds the base) | 0.85 s |
+  | Traversal afterwards | 145 ms |
+
+  A 20-file incremental ingest takes about 100 ms. Readers must not pay
+  for the overlay, so something has to run `graph.maintenance()` after
+  ingests. `code_graphs.analytics_due` marks graphs that changed.
+- **Who can run maintenance (verified against 1.2.1):**
+  - pgGraph's per-graph `build` grant is not enough for the `default` graph.
+  - A `SECURITY DEFINER` wrapper owned by a superuser also fails with PG002.
+    pgGraph appears to check the session's login role rather than the
+    effective one.
+  - What works is a login role with graph admin (CREATE on schema `graph`),
+    table-level SELECT on `code_nodes` and `code_edges`, and an RLS policy
+    that reads all rows. It needs no trigger privileges.
+  - The worker role has neither graph admin nor table-level SELECT (only
+    column grants), and keeps neither, so this has to be a separate role
+    (see Next steps).
 
 ## Tests
 
@@ -108,3 +131,18 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 
 Mutation check: replacing the node and edge read policies with `USING (true)`
 fails all isolation assertions in `TestCodeGraphTraversalFollowsScopeAccess`.
+
+## Next steps
+
+- **Graph maintenance role.** A `codeboard_graph` group role, with its own
+  login and connection URL, used only by the worker's graph loop:
+  - Pick up graphs with `analytics_due`, using `FOR UPDATE SKIP LOCKED`.
+  - Compute hubs and communities.
+  - Run `graph.maintenance()` once per batch, then clear the flags.
+  - It has the minimum privileges listed above, the same way
+    `codeboard_mirror` is separated from the worker.
+- **Edge diffing.** Ingest currently deletes and reinserts a changed file's
+  edges, giving them new ids and sync-log rows even when they are unchanged.
+  Diffing would cut sync churn.
+- **Re-resolving unchanged files is the client's job.** Edges from unchanged
+  files whose targets did not exist before are not re-resolved by the server.
