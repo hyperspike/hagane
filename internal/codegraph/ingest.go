@@ -16,6 +16,8 @@ import (
 type Service struct {
 	pool *pgxpool.Pool
 	mem  *memory.Service
+	// Semantic enables SearchNodes; the zero value disables it.
+	Semantic Semantic
 }
 
 // NewService returns a code graph service on the app pool. mem records
@@ -37,8 +39,8 @@ func NewService(pool *pgxpool.Pool, mem *memory.Service) *Service {
 //     also removes edges into them;
 //  6. inserts the files' edges, resolving target keys against the ingest
 //     and the existing graph (unknown targets are counted and dropped);
-//  7. advances the head, marks analytics due, and logs and audits the
-//     ingest.
+//  7. advances the head, marks analytics due, enqueues symbol embedding
+//     for each enabled model, and logs and audits the ingest.
 //
 // With in.Full, steps 3 and 5 apply to the whole graph.
 func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput) (IngestResult, error) {
@@ -154,6 +156,12 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, v *validate
 	commit, extractor := v.Commit, v.Extractor
 	res.StateVersion, err = q.AdvanceCodeGraph(ctx, db.AdvanceCodeGraphParams{HeadCommit: &commit, Extractor: &extractor, ID: g.ID})
 	if err != nil {
+		return IngestResult{}, memory.MapDBError(err)
+	}
+	// Outbox: the embedding worker brings the graph's symbol vectors up to
+	// this version (docs/decisions/code-embeddings.md).
+	if err := q.EnqueueCodeEmbedJobs(ctx, db.EnqueueCodeEmbedJobsParams{
+		OrgID: sc.OrgID, GraphID: g.ID, StateVersion: res.StateVersion}); err != nil {
 		return IngestResult{}, memory.MapDBError(err)
 	}
 	var base *string

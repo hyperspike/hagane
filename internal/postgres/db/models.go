@@ -107,6 +107,18 @@ type CodeNode struct {
 	UpdatedAt     time.Time
 }
 
+type CodeNodeEmbedding struct {
+	NodeID     uuid.UUID
+	GraphID    uuid.UUID
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	Model      string
+	Dimensions int32
+	TextHash   []byte
+	Embedding  pgvector.Vector
+	UpdatedAt  time.Time
+}
+
 type CodeRepo struct {
 	ID        uuid.UUID
 	OrgID     uuid.UUID

@@ -361,7 +361,7 @@ func TestGraphMCPTools(t *testing.T) {
 			t.Errorf("%s is not marked read-only", tool.Name)
 		}
 	}
-	for _, want := range []string{"graph_list", "graph_find", "graph_node", "graph_neighbors", "graph_traverse",
+	for _, want := range []string{"graph_list", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
 		"graph_path", "graph_affected", "graph_hubs", "graph_stats"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tool %s not listed", want)
@@ -440,6 +440,10 @@ func TestGraphMCPTools(t *testing.T) {
 	out, isErr := call(t, cs, "graph_node", map[string]any{"node": "main"})
 	if !isErr || errCode(out) != "ambiguous" || !strings.Contains(fmt.Sprint(out), "cmd/tool/main.go::main") {
 		t.Fatalf("ambiguous node: %v", out)
+	}
+	// This server has no code search configured: graph_search says so.
+	if out, isErr := call(t, cs, "graph_search", map[string]any{"query": "clean up"}); !isErr || errCode(out) != "unavailable" {
+		t.Fatalf("graph_search without a provider: %v", out)
 	}
 	// A principal without access to the scope sees no graph at all.
 	other, err := env.connect(t, e.other, "")

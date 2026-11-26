@@ -47,8 +47,15 @@ func (m Model) Predicate(alias string) string {
 // IndexName is the name of the model's HNSW index: a readable, sanitized
 // prefix of the model name plus a hash of the full name, so distinct models
 // never share a name after sanitizing or PostgreSQL's 63-byte truncation.
-func (m Model) IndexName() string {
-	b := []byte("memory_embeddings_")
+func (m Model) IndexName() string { return m.indexName("memory_embeddings_") }
+
+// CodeIndexName is the name of the model's HNSW index on
+// code_node_embeddings. Migration 00014 derives the same names in SQL for
+// the models registered when it ran.
+func (m Model) CodeIndexName() string { return m.indexName("code_embeddings_") }
+
+func (m Model) indexName(prefix string) string {
+	b := []byte(prefix)
 	for i, c := range []byte(m.Name) {
 		if i == 30 {
 			break
@@ -77,18 +84,29 @@ func ApplyVectorSettings(ctx context.Context, tx pgx.Tx, iterativeScan string, e
 	return nil
 }
 
-// CreateIndexSQL builds the model's HNSW index. Operators run it through
-// `codeboard embeddings add-model`; it needs table-owner privileges.
+// CreateIndexSQL builds the model's HNSW index on memory_embeddings.
+// Operators run it through `codeboard embeddings add-model`; it needs
+// table-owner privileges.
 func (m Model) CreateIndexSQL(concurrently bool) string {
+	return m.createIndexSQL("memory_embeddings", m.IndexName(), concurrently)
+}
+
+// CreateCodeIndexSQL builds the model's HNSW index on code_node_embeddings.
+func (m Model) CreateCodeIndexSQL(concurrently bool) string {
+	return m.createIndexSQL("code_node_embeddings", m.CodeIndexName(), concurrently)
+}
+
+func (m Model) createIndexSQL(table, index string, concurrently bool) string {
 	c := ""
 	if concurrently {
 		c = "CONCURRENTLY "
 	}
-	return fmt.Sprintf("CREATE INDEX %sIF NOT EXISTS %s ON memory_embeddings USING hnsw ((%s) vector_cosine_ops) WHERE %s",
-		c, m.IndexName(), m.VectorExpr(""), m.Predicate(""))
+	return fmt.Sprintf("CREATE INDEX %sIF NOT EXISTS %s ON %s USING hnsw ((%s) vector_cosine_ops) WHERE %s",
+		c, index, table, m.VectorExpr(""), m.Predicate(""))
 }
 
-// AddModel registers a model and builds its HNSW index. It is an operator
+// AddModel registers a model and builds its HNSW indexes (memories and code
+// graph nodes). It is an operator
 // path (DDL needs table-owner privileges). An existing registration with the
 // same dimensions is accepted, so the call is safe to repeat; different
 // dimensions are rejected.
@@ -110,18 +128,23 @@ func AddModel(ctx context.Context, pool *pgxpool.Pool, m Model, concurrently boo
 	case err != nil:
 		return err
 	}
-	if _, err := pool.Exec(ctx, m.CreateIndexSQL(concurrently)); err != nil {
-		return err
-	}
-	// IF NOT EXISTS also skips an INVALID index left by a failed concurrent
-	// build, so confirm the index is usable.
-	var valid bool
-	if err := pool.QueryRow(ctx, `SELECT coalesce((SELECT i.indisvalid FROM pg_index i
-		JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1), false)`, m.IndexName()).Scan(&valid); err != nil {
-		return err
-	}
-	if !valid {
-		return fmt.Errorf("index %s exists but is not valid (an earlier build failed); DROP INDEX it and run add-model again", m.IndexName())
+	for _, ix := range []struct{ name, sql string }{
+		{m.IndexName(), m.CreateIndexSQL(concurrently)},
+		{m.CodeIndexName(), m.CreateCodeIndexSQL(concurrently)},
+	} {
+		if _, err := pool.Exec(ctx, ix.sql); err != nil {
+			return err
+		}
+		// IF NOT EXISTS also skips an INVALID index left by a failed
+		// concurrent build, so confirm the index is usable.
+		var valid bool
+		if err := pool.QueryRow(ctx, `SELECT coalesce((SELECT i.indisvalid FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1), false)`, ix.name).Scan(&valid); err != nil {
+			return err
+		}
+		if !valid {
+			return fmt.Errorf("index %s exists but is not valid (an earlier build failed); DROP INDEX it and run add-model again", ix.name)
+		}
 	}
 	return nil
 }

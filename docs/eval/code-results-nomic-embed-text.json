@@ -1,0 +1,195 @@
+{
+  "model": "nomic-embed-text",
+  "embedded_nodes": 2655,
+  "embed_seconds": 65.623,
+  "recall_at_1": 0.333,
+  "recall_at_5": 0.667,
+  "mrr_at_10": 0.491,
+  "query_p50_ms": 19.926,
+  "queries": [
+    {
+      "query": "token bucket that decides whether a request is allowed",
+      "rank": 1,
+      "relevant_similarity": 0.706,
+      "top_key": "internal/ratelimit::Limiter.Allow",
+      "top_similarity": 0.706
+    },
+    {
+      "query": "read a BERT vocabulary file for tokenization",
+      "rank": 1,
+      "relevant_similarity": 0.691,
+      "top_key": "internal/embeddings::ReadWordPiece",
+      "top_similarity": 0.691
+    },
+    {
+      "query": "scan text for leaked credentials and API keys",
+      "rank": 6,
+      "relevant_similarity": 0.662,
+      "top_key": "internal/memory::content.scan",
+      "top_similarity": 0.692
+    },
+    {
+      "query": "delay before retrying a failed background job",
+      "rank": 1,
+      "relevant_similarity": 0.698,
+      "top_key": "internal/jobs::Backoff",
+      "top_similarity": 0.698
+    },
+    {
+      "query": "release jobs whose worker lease expired",
+      "rank": 1,
+      "relevant_similarity": 0.742,
+      "top_key": "internal/jobs::Worker.Reap",
+      "top_similarity": 0.742
+    },
+    {
+      "query": "apply a commit's extracted code graph to a branch",
+      "rank": 3,
+      "relevant_similarity": 0.757,
+      "top_key": "internal/rpc/gen/codeboard/v1/codeboardv1connect::GraphServiceClient.Ingest",
+      "top_similarity": 0.769
+    },
+    {
+      "query": "shortest chain of edges between two symbols",
+      "rank": 2,
+      "relevant_similarity": 0.648,
+      "top_key": "internal/codegraph::MinFuzzyQueryLen",
+      "top_similarity": 0.703
+    },
+    {
+      "query": "find symbols despite typos in their name",
+      "rank": 0,
+      "top_key": "internal/postgres/db::Queries.FindCodeNodes",
+      "top_similarity": 0.654
+    },
+    {
+      "query": "refuse database roles that could bypass row level security",
+      "rank": 0,
+      "top_key": "integration/security::TestCrossTenantRawSQL",
+      "top_similarity": 0.665
+    },
+    {
+      "query": "stop taking new requests before the process exits",
+      "rank": 0,
+      "top_key": "internal/memory::Service.CancelPromotion",
+      "top_similarity": 0.69
+    },
+    {
+      "query": "export memories as files into a git repository",
+      "rank": 2,
+      "relevant_similarity": 0.716,
+      "top_key": "internal/mirror",
+      "top_similarity": 0.732
+    },
+    {
+      "query": "check that the embedding provider is reachable",
+      "rank": 2,
+      "relevant_similarity": 0.72,
+      "top_key": "cmd/codeboard::embeddingSettings.provider",
+      "top_similarity": 0.753
+    },
+    {
+      "query": "create a personal access token for a user",
+      "rank": 0,
+      "top_key": "internal/portal::Portal.tokenSignInAllowed",
+      "top_similarity": 0.727
+    },
+    {
+      "query": "verify a bearer token and find who it belongs to",
+      "rank": 2,
+      "relevant_similarity": 0.689,
+      "top_key": "internal/auth::Authenticator",
+      "top_similarity": 0.714
+    },
+    {
+      "query": "apply pending database schema migrations",
+      "rank": 1,
+      "relevant_similarity": 0.625,
+      "top_key": "internal/postgres::Migrate",
+      "top_similarity": 0.625
+    },
+    {
+      "query": "sync the graph whenever the checked out commit changes",
+      "rank": 3,
+      "relevant_similarity": 0.718,
+      "top_key": "internal/client::Syncer.Sync",
+      "top_similarity": 0.775
+    },
+    {
+      "query": "error when another client moved the branch head first",
+      "rank": 0,
+      "top_key": "internal/mirror::Repo.Head",
+      "top_similarity": 0.715
+    },
+    {
+      "query": "tune the HNSW index scan for a vector query",
+      "rank": 1,
+      "relevant_similarity": 0.694,
+      "top_key": "internal/embeddings::ApplyVectorSettings",
+      "top_similarity": 0.694
+    }
+  ],
+  "unanswerable_top_similarity": [
+    0.579,
+    0.522,
+    0.611,
+    0.63
+  ],
+  "min_similarity_sweep": [
+    {
+      "min_similarity": 0,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.3,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.4,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.45,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.5,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 9.25
+    },
+    {
+      "min_similarity": 0.55,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 6.75
+    },
+    {
+      "min_similarity": 0.6,
+      "recall_at_5": 0.667,
+      "unanswerable_mean_results": 1
+    },
+    {
+      "min_similarity": 0.65,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 0
+    },
+    {
+      "min_similarity": 0.7,
+      "recall_at_5": 0.333,
+      "unanswerable_mean_results": 0
+    },
+    {
+      "min_similarity": 0.75,
+      "recall_at_5": 0.056,
+      "unanswerable_mean_results": 0
+    },
+    {
+      "min_similarity": 0.8,
+      "recall_at_5": 0,
+      "unanswerable_mean_results": 0
+    }
+  ]
+}

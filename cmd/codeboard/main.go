@@ -267,12 +267,12 @@ func serve(ctx context.Context, args []string) error {
 	tracer := telemetry.MultiTracer{guard, telemetry.PGXTracer{}}
 	return withRuntimePool(ctx, "CODEBOARD_APP_DATABASE_URL", postgres.RoleApp, tracer, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "app")
-		srch, err := newSearch(ctx, pool, logger, metrics)
+		srch, codeSearch, err := newSearch(ctx, pool, logger, metrics)
 		if err != nil {
 			return err
 		}
 		handler := server.New(server.Options{
-			Pool: pool, Search: srch, Logger: logger, DefaultScope: *defaultScope,
+			Pool: pool, Search: srch, CodeSearch: codeSearch, Logger: logger, DefaultScope: *defaultScope,
 			SSOConfigPath: os.Getenv("CODEBOARD_SSO_CONFIG"), PublicURL: os.Getenv("CODEBOARD_PUBLIC_URL"),
 			RatePerSecond: rate, RateBurst: burst,
 			Portal: pcfg, DisablePortal: pdisabled, Metrics: metrics, TrustedProxies: trusted,

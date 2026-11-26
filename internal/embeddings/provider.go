@@ -54,16 +54,20 @@ type Defaults struct {
 	MinSimilarity float64
 	// ConflictSimilarity is the conflict-candidate threshold.
 	ConflictSimilarity float64
+	// CodeMinSimilarity is the floor for semantic code graph search, whose
+	// texts (names, signatures, doc comments) score differently from
+	// memories. Zero falls back to MinSimilarity.
+	CodeMinSimilarity float64
 }
 
-// Known defaults for models evaluated in docs/eval/retrieval-report.md. The
-// thresholds were chosen on that small synthetic set and are starting points,
-// not calibrated values.
+// Known defaults for models evaluated in docs/eval/retrieval-report.md (and,
+// for CodeMinSimilarity, docs/decisions/code-embeddings.md). The thresholds
+// were chosen on small sets and are starting points, not calibrated values.
 var knownModels = map[string]Defaults{
 	"nomic-embed-text": {
 		Model: Model{Name: "nomic-embed-text", Dimensions: 768,
 			DocumentPrefix: "search_document: ", QueryPrefix: "search_query: "},
-		MinSimilarity: 0.60, ConflictSimilarity: 0.75,
+		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.60,
 	},
 	"qwen3-embedding:0.6b": {
 		Model: Model{Name: "qwen3-embedding:0.6b", Dimensions: 1024,
@@ -74,7 +78,7 @@ var knownModels = map[string]Defaults{
 	"bge-small-en-v1.5": {
 		Model: Model{Name: "bge-small-en-v1.5", Dimensions: 384,
 			QueryPrefix: "Represent this sentence for searching relevant passages: "},
-		MinSimilarity: 0.60, ConflictSimilarity: 0.75,
+		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.65,
 	},
 }
 

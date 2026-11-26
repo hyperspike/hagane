@@ -366,8 +366,9 @@ func TestGraphRoleIsNarrow(t *testing.T) {
 	// The event trigger does not get in the way of pgGraph's own DDL: the
 	// maintenance call above recreated its sync trigger functions.
 
-	// The other runtime roles cannot run maintenance, and the embedding
-	// worker no longer reads code graphs at all.
+	// The other runtime roles cannot run maintenance. The embedding worker
+	// reads only node text and graph versions, for symbol embeddings
+	// (migration 00014); see TestEmbeddingWorkerCodeGraphAccess.
 	if err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `SELECT * FROM graph.maintenance()`)
 		return err
@@ -377,7 +378,7 @@ func TestGraphRoleIsNarrow(t *testing.T) {
 	if _, err := w.db.Worker.Exec(ctx, `SELECT * FROM graph.maintenance()`); err == nil {
 		t.Error("worker role ran graph maintenance")
 	}
-	for _, stmt := range []string{`SELECT count(*) FROM code_nodes`, `SELECT count(*) FROM code_graphs`, `UPDATE code_nodes SET degree = 1`} {
+	for _, stmt := range []string{`SELECT degree FROM code_nodes`, `SELECT head_commit FROM code_graphs`, `UPDATE code_nodes SET degree = 1`} {
 		if _, err := w.db.Worker.Exec(ctx, stmt); err == nil {
 			t.Errorf("worker: %s accepted", stmt)
 		}

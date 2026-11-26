@@ -113,6 +113,8 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   and UPDATE on `code_graphs.analytics_due` and UPDATE on the `code_nodes`
   analytics columns. The analytics privileges `00010` gave the embedding
   worker were moved here, and the worker lost all access to code graphs.
+  Migration `00014` later gave it a narrower read-only slice (node text and
+  graph versions) to embed symbols; see `code-embeddings.md`.
 - **Each pass** of the worker (`internal/codegraph.Maintainer`):
   - claims graphs with `analytics_due` (`FOR UPDATE SKIP LOCKED`, so an
     ingest in progress is skipped);

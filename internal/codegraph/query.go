@@ -69,9 +69,10 @@ type NodeView struct {
 	Community     *int   `json:"community,omitempty"`
 	// Depth is the distance from the query's start node, where relevant.
 	Depth *int `json:"depth,omitempty"`
-	// Similarity is set only on approximate (trigram) matches: the best
-	// pg_trgm word_similarity of the query against the node's name or
-	// qualified name, in [0, 1].
+	// Similarity is set only on approximate matches, in [0, 1]: for trigram
+	// matches the best pg_trgm word_similarity of the query against the
+	// node's name or qualified name; for semantic matches (SearchNodes) the
+	// cosine similarity of the query and node embeddings.
 	Similarity *float32 `json:"similarity,omitempty"`
 }
 

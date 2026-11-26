@@ -37,8 +37,11 @@ import (
 type Options struct {
 	// Pool must connect as a member of codeboard_app (see
 	// postgres.CheckRuntimeRole): every request runs under RLS.
-	Pool         *pgxpool.Pool
-	Search       *search.Service
+	Pool   *pgxpool.Pool
+	Search *search.Service
+	// CodeSearch configures semantic search over code graph symbols
+	// (graph_search); the zero value disables it.
+	CodeSearch   codegraph.Semantic
 	Logger       *slog.Logger
 	DefaultScope string
 	// SSOConfigPath enables SSO when set (CODEBOARD_SSO_CONFIG). PublicURL
@@ -120,6 +123,7 @@ func New(opts Options) *Server {
 	svc := memory.NewService(opts.Pool)
 	svc.Logger = opts.Logger
 	graphs := codegraph.NewService(opts.Pool, svc)
+	graphs.Semantic = opts.CodeSearch
 	mcpOpts.Graph = graphs
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room

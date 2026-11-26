@@ -305,6 +305,9 @@ func classify(err error) toolError {
 		return toolError{Code: "not_implemented", Message: err.Error()}
 	case errors.Is(err, errUnauthenticated):
 		return toolError{Code: "unauthenticated", Message: "missing or invalid credentials"}
+	case errors.Is(err, codegraph.ErrSemanticUnavailable):
+		// The wrapped detail is fixed text; provider errors are logged, not returned.
+		return toolError{Code: "unavailable", Message: err.Error()}
 	}
 	return toolError{Code: "internal", Message: "internal error"}
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/embeddings"
 	"vouchersecurity.com/codeboard/internal/jobs"
 	"vouchersecurity.com/codeboard/internal/postgres"
@@ -31,6 +32,7 @@ type embeddingSettings struct {
 	model              embeddings.Model
 	minSimilarity      float64
 	conflictSimilarity float64
+	codeMinSimilarity  float64
 }
 
 const (
@@ -49,6 +51,7 @@ const (
 //	CODEBOARD_EMBEDDING_DOCUMENT_PREFIX  overrides the model's document instruction
 //	CODEBOARD_VECTOR_MIN_SIMILARITY      vector candidate floor (model default)
 //	CODEBOARD_CONFLICT_SIMILARITY        conflict-candidate threshold (model default; 0 disables)
+//	CODEBOARD_CODE_MIN_SIMILARITY        graph_search floor (model default, else the vector floor)
 //
 // and for the onnx provider (only in binaries built with the onnx tag):
 //
@@ -84,6 +87,7 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 	if ok {
 		s.model = known.Model
 		s.minSimilarity, s.conflictSimilarity = known.MinSimilarity, known.ConflictSimilarity
+		s.codeMinSimilarity = known.CodeMinSimilarity
 	}
 	if v := os.Getenv("CODEBOARD_EMBEDDING_DIMENSIONS"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -101,6 +105,7 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 	for key, dst := range map[string]*float64{
 		"CODEBOARD_VECTOR_MIN_SIMILARITY": &s.minSimilarity,
 		"CODEBOARD_CONFLICT_SIMILARITY":   &s.conflictSimilarity,
+		"CODEBOARD_CODE_MIN_SIMILARITY":   &s.codeMinSimilarity,
 	} {
 		if v := os.Getenv(key); v != "" {
 			f, err := strconv.ParseFloat(v, 64)
@@ -109,6 +114,9 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 			}
 			*dst = f
 		}
+	}
+	if s.codeMinSimilarity == 0 {
+		s.codeMinSimilarity = s.minSimilarity
 	}
 	if err := s.model.Validate(); err != nil {
 		return s, err
@@ -210,37 +218,40 @@ func envInt(key string, def int) (int, error) {
 //	CODEBOARD_QUERY_EMBED_TIMEOUT   query embedding timeout (default 2s)
 //	CODEBOARD_HNSW_ITERATIVE_SCAN   off | relaxed_order | strict_order (default relaxed_order)
 //	CODEBOARD_HNSW_EF_SEARCH        hnsw.ef_search (default 100)
-func newSearch(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, m *telemetry.Metrics) (*search.Service, error) {
+func newSearch(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, m *telemetry.Metrics) (*search.Service, codegraph.Semantic, error) {
 	s, err := loadEmbeddingSettings()
 	if err != nil {
-		return nil, err
+		return nil, codegraph.Semantic{}, err
 	}
 	p, err := s.provider(m, "query")
 	if err != nil {
-		return nil, err
+		return nil, codegraph.Semantic{}, err
 	}
 	timeout, err := envDuration("CODEBOARD_QUERY_EMBED_TIMEOUT", 2*time.Second)
 	if err != nil {
-		return nil, err
+		return nil, codegraph.Semantic{}, err
 	}
 	ef, err := envInt("CODEBOARD_HNSW_EF_SEARCH", 100)
 	if err != nil {
-		return nil, err
+		return nil, codegraph.Semantic{}, err
 	}
 	cfg := search.Config{Provider: p, QueryTimeout: timeout, EFSearch: ef,
 		IterativeScan: os.Getenv("CODEBOARD_HNSW_ITERATIVE_SCAN"), MinVectorSimilarity: s.minSimilarity, Logger: logger}
 	if p == nil {
-		logger.Warn(noProvider + "; search is full-text only")
-		return search.New(pool, cfg), nil
+		logger.Warn(noProvider + "; search is full-text only and graph_search is unavailable")
+		return search.New(pool, cfg), codegraph.Semantic{}, nil
 	}
 	if err := embeddings.CheckRegistered(ctx, pool, s.model); err != nil {
-		return nil, err
+		return nil, codegraph.Semantic{}, err
 	}
 	logger.Info("hybrid search enabled", "provider", s.kind, "model", s.model.Name, "dimensions", s.model.Dimensions)
-	return search.New(pool, cfg), nil
+	code := codegraph.Semantic{Provider: p, QueryTimeout: timeout, MinSimilarity: s.codeMinSimilarity,
+		IterativeScan: cfg.IterativeScan, EFSearch: ef, Logger: logger}
+	return search.New(pool, cfg), code, nil
 }
 
-// worker runs embedding jobs for the configured model.
+// worker runs embedding jobs for the configured model: memory revisions
+// (kind embed) and code graph symbols (kind embed_code).
 //
 //	CODEBOARD_WORKER_NAME           locked_by label (default hostname/pid)
 //	CODEBOARD_WORKER_BATCH          jobs per claim and per provider call (default 16)
@@ -283,8 +294,20 @@ func workerCmd(ctx context.Context, args []string) error {
 		}
 		ix.ConflictThreshold = s.conflictSimilarity
 		ix.Logger = logger
-		w := ix.Worker(cfg)
-		serveOps(ctx, logger, metrics, workerLiveness(w, cfg), func(ctx context.Context) error { return pool.Ping(ctx) })
+		cix, err := embeddings.NewCodeIndexer(ctx, pool, p)
+		if err != nil {
+			return err
+		}
+		cix.Logger = logger
+		w, cw := ix.Worker(cfg), cix.Worker(cfg)
+		memLive, codeLive := workerLiveness(w, cfg), workerLiveness(cw, cfg)
+		live := func() error {
+			if err := memLive(); err != nil {
+				return err
+			}
+			return codeLive()
+		}
+		serveOps(ctx, logger, metrics, live, func(ctx context.Context) error { return pool.Ping(ctx) })
 		// A wrong dimension count is a configuration error: stop now. An
 		// unreachable provider is not; jobs retry until it returns.
 		pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -301,11 +324,34 @@ func workerCmd(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			logger.Info("backfill", "jobs_enqueued", n)
+			c, err := cix.Backfill(ctx)
+			if err != nil {
+				return err
+			}
+			logger.Info("backfill", "jobs_enqueued", n, "code_graph_jobs_enqueued", c)
 		}
 		logger.Info("worker started", "model", s.model.Name, "name", cfg.Name)
-		return w.Run(ctx)
+		return runWorkers(ctx, w, cw)
 	})
+}
+
+// runWorkers runs job workers until ctx ends or one fails; a failure stops
+// the others too, so the process exits and is restarted.
+func runWorkers(ctx context.Context, ws ...*jobs.Worker) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, len(ws))
+	for _, w := range ws {
+		go func() { errc <- w.Run(ctx) }()
+	}
+	var first error
+	for range ws {
+		if err := <-errc; err != nil && first == nil {
+			first = err
+			cancel()
+		}
+	}
+	return first
 }
 
 // jobsConfig reads the CODEBOARD_WORKER_* settings shared by the
@@ -349,7 +395,7 @@ func embeddingsCmd(ctx context.Context, args []string) error {
 			if err := embeddings.AddModel(ctx, pool, m, true); err != nil {
 				return err
 			}
-			fmt.Printf("registered %s (%d dimensions) and built index %s\n", m.Name, m.Dimensions, m.IndexName())
+			fmt.Printf("registered %s (%d dimensions) and built indexes %s and %s\n", m.Name, m.Dimensions, m.IndexName(), m.CodeIndexName())
 			fmt.Println("new revisions now enqueue jobs for it; run a worker for this model to backfill existing memories")
 		case "list":
 			rows, err := q.ListEmbeddingModels(ctx)
