@@ -14,7 +14,7 @@ This repository holds both the service code and its planning material ([`proposa
 
 - **Versioned memories** of five types (`fact`, `decision`, `convention`, `lesson`, `context`), with immutable revisions and lifecycle events, optimistic concurrency, supersession and archival.
 - **Hierarchical scopes** (organization → team → project; levels and depth are configurable). Memories are inherited downward only, and each result says where it came from (`origin_scope`, `inherited`).
-- **Hybrid search**: PostgreSQL full-text plus pgvector similarity, fused with Reciprocal Rank Fusion and filtered to the caller's scope chain before ranking. Without a reachable embedding provider, search falls back to full-text and says so in the response.
+- **Hybrid search**: PostgreSQL full-text, typo-tolerant pg_trgm title matching and pgvector similarity, fused with Reciprocal Rank Fusion and filtered to the caller's scope chain before ranking. Without a reachable embedding provider, search falls back to full-text and says so in the response.
 - **Durable embedding jobs**: a transactional outbox in PostgreSQL and a worker with retries, backoff and dead-lettering. Embeddings come from a local [Ollama](https://ollama.com).
 - **MCP over Streamable HTTP** with eight tools and four resource views. Serves protocol 2026-07-28 and older clients that use the `initialize` handshake.
 - **Authentication**: personal access tokens (shown once, stored hashed, expiring, revocable), and optional SSO where Codeboard is the OAuth 2.1 authorization server for MCP clients and delegates sign-in to any OpenID Connect provider. There is no unauthenticated mode.
@@ -231,7 +231,7 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `memory_supersede`, `memory_approve` | maintainer |
 | `graph_list`, `graph_find`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_stats` | reader (read-only) |
 
-`memory_search` takes `query`, `scope` (alias `project`), `types`, `limit`, `include_superseded` and `include_overridden`. Each result carries `origin_scope`, `inherited`, `precedence` (scope depth), `trust`, `approved_by`/`approved_at`, `revision`, `source_uri`, `updated_at`, a 0–1 rank-based `score` (not a calibrated probability), and the `retrievers` that matched it. `meta` reports whether semantic matching ran ([retrieval scoring](docs/decisions/retrieval-scoring.md)).
+`memory_search` takes `query`, `scope` (alias `project`), `types`, `limit`, `include_superseded` and `include_overridden`. Each result carries `origin_scope`, `inherited`, `precedence` (scope depth), `trust`, `approved_by`/`approved_at`, `revision`, `source_uri`, `updated_at`, a 0–1 rank-based `score` (not a calibrated probability), and the `retrievers` that matched it. `meta` reports whether semantic matching ran and lists the retrievers that did ([retrieval scoring](docs/decisions/retrieval-scoring.md)).
 
 `memory_approve` only *requests* review of an exact revision (idempotent); it never changes trust. Approval, rejection and promotion happen only through explicit review in the portal.
 

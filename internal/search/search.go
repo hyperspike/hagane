@@ -1,5 +1,6 @@
-// Package search is hybrid retrieval over memories: PostgreSQL full-text and
-// pgvector similarity, fused with Reciprocal Rank Fusion. It searches only the
+// Package search is hybrid retrieval over memories: PostgreSQL full-text,
+// pg_trgm title matching and pgvector similarity, fused with Reciprocal Rank
+// Fusion. It searches only the
 // current revision of memories in the searcher's scope and its ancestors (the
 // visible set), filters by scope before ranking, and degrades to full-text
 // only when the query cannot be embedded.
@@ -31,7 +32,20 @@ type Mode string
 const (
 	ModeHybrid   Mode = "hybrid"
 	ModeFullText Mode = "fulltext"
+	ModeTrigram  Mode = "trigram"
 	ModeVector   Mode = "vector"
+)
+
+// Trigram title retriever parameters. MinTrigramSimilarity is a placeholder
+// until measured; see docs/decisions/fuzzy-matching.md.
+const (
+	// MinTrigramTermLen is the shortest query term (in characters, after
+	// stemming) the trigram retriever matches. Shorter terms have too few
+	// trigrams to rank by.
+	MinTrigramTermLen = 3
+	// MinTrigramSimilarity is the word_similarity a title must reach for at
+	// least one query term.
+	MinTrigramSimilarity = 0.5
 )
 
 // Vector status values reported in Meta.
@@ -157,8 +171,14 @@ type VectorInfo struct {
 
 // Meta describes how a search ran.
 type Meta struct {
-	Mode   string     `json:"mode"` // hybrid | fulltext_only | vector_only
-	Vector VectorInfo `json:"vector"`
+	// Mode says whether vector search took part: hybrid, fulltext_only (no
+	// vector search; lexical retrievers only) or vector_only (evaluation).
+	Mode string `json:"mode"`
+	// Retrievers lists the retrievers that ran. The trigram retriever is
+	// skipped for queries with websearch operators, which keep strict
+	// full-text semantics.
+	Retrievers []string   `json:"retrievers"`
+	Vector     VectorInfo `json:"vector"`
 	// OverridesInEffect counts memories in the reader's scope chain hidden by
 	// an effective override, whether or not they would have matched this
 	// query. With IncludeOverridden they are returned, flagged, instead.
@@ -187,8 +207,12 @@ func (s *Service) Search(ctx context.Context, p memory.Principal, in Input) (Res
 	if err != nil {
 		return Response{}, err
 	}
-	if in.Mode == "" {
+	switch in.Mode {
+	case "":
 		in.Mode = ModeHybrid
+	case ModeHybrid, ModeFullText, ModeTrigram, ModeVector:
+	default:
+		return Response{}, &memory.ValidationError{Msg: fmt.Sprintf("unknown search mode %q", in.Mode)}
 	}
 	limit := memory.ClampLimit(in.Limit)
 	statuses := []string{string(memory.StatusActive)}
@@ -199,7 +223,7 @@ func (s *Service) Search(ctx context.Context, p memory.Principal, in Input) (Res
 	meta := Meta{ScoreNote: scoreNote}
 	var qvec []float32
 	switch {
-	case in.Mode == ModeFullText:
+	case in.Mode == ModeFullText || in.Mode == ModeTrigram:
 		meta.Vector.Status = VectorSkipped
 	case s.cfg.Provider == nil:
 		meta.Vector.Status = VectorDisabled
@@ -211,16 +235,28 @@ func (s *Service) Search(ctx context.Context, p memory.Principal, in Input) (Res
 	if in.Mode == ModeVector && qvec == nil {
 		return Response{}, fmt.Errorf("vector-only search needs a query embedding: %s", meta.Vector.Status)
 	}
-	useFTS := in.Mode != ModeVector
-	retrievers := 0
+	useFTS := in.Mode == ModeHybrid || in.Mode == ModeFullText
+	// Websearch operators ("phrase", OR, -exclusion) ask for strict
+	// full-text semantics that approximate matching would break.
+	useTrigram := (in.Mode == ModeHybrid || in.Mode == ModeTrigram) && !hasWebsearchSyntax(in.Query)
 	switch {
-	case useFTS && qvec != nil:
-		meta.Mode, retrievers = "hybrid", 2
-	case useFTS:
-		meta.Mode, retrievers = "fulltext_only", 1
+	case qvec != nil && (useFTS || useTrigram):
+		meta.Mode = "hybrid"
+	case qvec != nil:
+		meta.Mode = "vector_only"
 	default:
-		meta.Mode, retrievers = "vector_only", 1
+		meta.Mode = "fulltext_only"
 	}
+	if useFTS {
+		meta.Retrievers = append(meta.Retrievers, RetrieverFullText)
+	}
+	if useTrigram {
+		meta.Retrievers = append(meta.Retrievers, RetrieverTrigram)
+	}
+	if qvec != nil {
+		meta.Retrievers = append(meta.Retrievers, RetrieverVector)
+	}
+	retrievers := len(meta.Retrievers)
 
 	var out []Result
 	err = postgres.WithReadTx(ctx, s.pool, p.ID, func(tx postgres.Tx) error {
@@ -272,6 +308,26 @@ func (s *Service) Search(ctx context.Context, p memory.Principal, in Input) (Res
 			}
 			for i, r := range rows {
 				get(r.ID).ftsRank = i + 1
+			}
+		}
+		if useTrigram {
+			rows, err := tx.Q.TrigramTitleCandidates(ctx, db.TrigramTitleCandidatesParams{
+				Query: in.Query, MinTermLen: MinTrigramTermLen, MinSimilarity: MinTrigramSimilarity,
+				ScopeIds: scopeIDs, Statuses: statuses, Kinds: kinds, ExcludeIds: exclude, MaxResults: int32(s.cfg.CandidateLimit),
+			})
+			if err != nil {
+				return err
+			}
+			// Title-only trigram scores tie often (two titles sharing the
+			// matched word score the same). Tied rows share a rank, so a tie
+			// broken by recency cannot outweigh another retriever's
+			// preference in fusion.
+			rank := 0
+			for i, r := range rows {
+				if i == 0 || r.Score < rows[i-1].Score {
+					rank = i + 1
+				}
+				get(r.ID).trgRank = rank
 			}
 		}
 		if qvec != nil {

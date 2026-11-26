@@ -24,6 +24,36 @@ WHERE m.scope_id = ANY(@scope_ids::uuid[])
 ORDER BY rank DESC, m.updated_at DESC, m.id
 LIMIT @max_results::integer;
 
+-- name: TrigramTitleCandidates :many
+-- Trigram (pg_trgm) candidates over current-revision titles, for typos and
+-- fragments that full-text misses. The query is split into its English
+-- lexemes (stop words dropped, stemmed, at least @min_term_len characters);
+-- a title qualifies when some term's word_similarity reaches
+-- @min_similarity, and ranks by the mean over all terms, so titles matching
+-- more terms rank higher. No index can serve word_similarity under RLS (it
+-- is not leakproof), so the scope_id filter on memories bounds the scan.
+-- See docs/decisions/fuzzy-matching.md.
+WITH terms AS (
+    SELECT t.term
+    FROM unnest(tsvector_to_array(to_tsvector('english', @query::text))) AS t(term)
+    WHERE length(t.term) >= @min_term_len::integer
+)
+SELECT m.id, s.score::real AS score
+FROM memories m
+JOIN memory_revisions r ON r.memory_id = m.id AND r.revision = m.current_revision
+CROSS JOIN LATERAL (
+    SELECT avg(word_similarity(terms.term, r.title)) AS score,
+           max(word_similarity(terms.term, r.title)) AS best
+    FROM terms
+) AS s
+WHERE m.scope_id = ANY(@scope_ids::uuid[])
+  AND m.status = ANY(@statuses::text[])
+  AND (cardinality(@kinds::text[]) = 0 OR m.kind = ANY(@kinds::text[]))
+  AND NOT (m.id = ANY(@exclude_ids::uuid[]))
+  AND s.best >= @min_similarity::real
+ORDER BY s.score DESC, m.updated_at DESC, m.id
+LIMIT @max_results::integer;
+
 -- name: SearchRows :many
 SELECT m.id, m.scope_id, s.path AS scope_path, s.depth AS scope_depth, m.kind, m.status, m.trust,
        m.current_revision, m.created_by, m.updated_at,

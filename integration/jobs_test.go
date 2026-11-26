@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,7 +176,7 @@ func TestWorkerRetriesThenDeadLetters(t *testing.T) {
 		t.Fatalf("after recovery: %+v", j)
 	}
 	res, _ = tr.search.Search(ctx, tr.owner, search.Input{Scope: "acme/platform/payments", Query: "ledger"})
-	if res.Meta.Mode != "hybrid" || res.Meta.Vector.PendingEmbeddings != 0 || len(res.Results[0].Retrievers) != 2 {
+	if res.Meta.Mode != "hybrid" || res.Meta.Vector.PendingEmbeddings != 0 || !slices.Contains(res.Results[0].Retrievers, search.RetrieverVector) {
 		t.Fatalf("after recovery: %+v %+v", res.Meta, res.Results)
 	}
 }

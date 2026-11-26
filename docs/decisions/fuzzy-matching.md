@@ -2,9 +2,11 @@
 
 Status: accepted for code graph symbol search, 2026-11-26 (migration
 `00013_trigram_matching.sql`, query `FuzzyFindCodeNodes` in
-`internal/postgres/queries/codesearch.sql`, `codegraph.Service.FuzzyFindNodes`).
-Memory title matching is still proposed. The RLS planner behaviour was
-measured in a spike (see Findings).
+`internal/postgres/queries/codesearch.sql`, `codegraph.Service.FuzzyFindNodes`),
+and for memory titles as the third search retriever, the same day (query
+`TrigramTitleCandidates` in `internal/postgres/queries/search.sql`,
+`internal/search`). The RLS planner behaviour was measured in a spike (see
+Findings).
 
 ## Context
 
@@ -73,14 +75,30 @@ This is where trigrams add the most and where nothing else fills the gap.
 - Like full-text search, it relies on the `scope_id = ANY($scope_ids)`
   prefilter on `memories` that search already passes. No trigram index is
   built.
-- It joins RRF fusion as a third retriever, with the same candidate
-  predicates (scope chain, status, kind, override exclusion) as the other two,
-  applied before ranking.
-- The fusion arithmetic already handles any number of retrievers *R*
-  (`max_fused = R / 61 × 1.10`). `retrieval-scoring.md`, `internal/search/rank.go`
-  and `meta.mode` need updating for the new combinations (for example
-  `lexical_only` when vectors are unavailable). The score note still applies:
-  scores are not comparable across modes.
+- It joins RRF fusion as a third retriever (`trigram`), with the same
+  candidate predicates as the other two (scope chain, status, kind, override
+  exclusion), applied before ranking. It runs in `hybrid` and in a new
+  `trigram` evaluation mode, but not in `fulltext` mode, so full-text
+  evaluation is unchanged.
+- **Skipped for websearch syntax.** Queries with `"phrases"`, `OR` or
+  `-exclusions` ask for strict full-text semantics, which approximate
+  matching would break.
+- **Tied scores share a rank.** Title-only scores tie often: "Ledger
+  database" and "Ledger owners" score the same for "ledger postgres". With
+  a recency tie-break, the newer title took trigram rank 1. That exactly
+  cancelled full-text's preference for the memory matching both terms, and
+  left the fused order to a uuid coin flip. Competition ranking (1, 1, 3)
+  keeps the trigram retriever neutral between tied titles.
+- **API.** `meta.mode` keeps its values (`hybrid`, `fulltext_only`,
+  `vector_only`), because tests and clients depend on them;
+  `fulltext_only` now means "no vector search". A new `meta.retrievers`
+  field lists exactly which retrievers ran, and results already report
+  theirs. An unknown `Mode` is now a validation error. It used to mean
+  full-text.
+- The fusion arithmetic handles any number of retrievers *R*
+  (`max_fused = R / 61 × 1.10`). Adding a third lowers typical scores. The
+  score note still applies: scores are not comparable across modes or
+  responses.
 
 ### Query rules
 
@@ -90,12 +108,16 @@ This is where trigrams add the most and where nothing else fills the gap.
   a parameter keeps no session state. Starting values (0.4 for symbols,
   `codegraph.DefaultMinSimilarity`; 0.5 for titles) are placeholders until
   they are measured against the evaluation set.
-- **Short queries skip the retriever.** Terms under three characters produce
-  too few trigrams to be useful. The retriever is skipped and reports itself
-  as `skipped`, like the vector retriever does.
-- **Natural-language queries are split.** For memory titles, the trigram
-  retriever matches the query's individual terms, not the whole sentence.
-  Whole-sentence similarity against a short title is close to zero.
+- **Short terms are dropped.** Terms under three characters produce too
+  few trigrams to be useful. A short symbol query is rejected. Short title
+  terms are dropped, so a query with no usable terms simply returns no
+  trigram candidates.
+- **Natural-language queries are split.** For memory titles, the query is
+  split into its English lexemes (`to_tsvector('english', …)`, so stop words
+  are dropped and terms stemmed). A title qualifies when one term reaches
+  the floor, and ranks by the mean over all terms, so titles matching more
+  terms rank higher. Whole-sentence similarity against a short title would
+  be close to zero.
 
 ## Verified
 
@@ -174,9 +196,28 @@ Implemented for symbol search:
   query finds nothing, a two-character query is rejected, and a principal
   without access gets an error and no nodes.
 
-Still to write, when memory title matching lands: the same isolation cases
-for titles, a plan check on `memory_revisions`, and fusion with one, two and
-three retrievers producing scores in [0, 1].
+Implemented for memory titles:
+
+- **`integration/security/titlesearch_test.go`**
+  - `TestTrigramTitleCandidatesFollowRLS`: given every scope id in the
+    database and no similarity floor, the query returns only the memories
+    the caller can read (a billing writer, a tenant owner in another
+    organisation, a principal with no grants).
+  - `TestTrigramTitlePlanIsBounded`: same method as the symbol plan check,
+    requiring `memories_scope_status_idx` and no sequential scan of
+    `memories`.
+- **`integration/titlesearch_test.go`** (`TestTrigramTitleRetriever`):
+  - A misspelled query that full-text cannot match finds the memory, by
+    trigram only, with a score in (0, 1].
+  - Fragments match, and the kind filter applies.
+  - Unrelated and too-short queries find nothing.
+  - Websearch queries skip the retriever.
+  - An unknown mode is rejected.
+- **`internal/search/rank_test.go`** (`TestScoreBoundsWithThreeRetrievers`):
+  with three retrievers, scores stay in [0, 1] and reach 1 only at rank 1
+  everywhere with the maximum boost.
+- `TestHybridSearchFusesRetrievers` and `TestWorkerRetriesThenDeadLetters`
+  now expect `trigram` among the retrievers where titles match.
 
 ## Alternatives considered
 

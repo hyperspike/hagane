@@ -66,12 +66,14 @@ func TestHybridSearchFusesRetrievers(t *testing.T) {
 	semantic := tr.create(t, tr.owner, p, "lesson", "Money rounding", "store amounts as integer minor units")
 	tr.create(t, tr.owner, p, "fact", "Unrelated", "the office coffee machine is on floor three")
 
-	// Before the worker runs, search is full-text only and says so.
+	// Before the worker runs, search is lexical only (full-text and trigram)
+	// and says so.
 	res, err := tr.search.Search(ctx, tr.owner, search.Input{Scope: p, Query: "ledger postgres"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Meta.Vector.PendingEmbeddings != 4 || res.Results[0].ID != both.ID || len(res.Results[0].Retrievers) != 1 {
+	if res.Meta.Vector.PendingEmbeddings != 4 || res.Results[0].ID != both.ID ||
+		slices.Contains(res.Results[0].Retrievers, search.RetrieverVector) {
 		t.Fatalf("before embedding: %+v %+v", res.Meta, res.Results)
 	}
 
@@ -89,9 +91,13 @@ func TestHybridSearchFusesRetrievers(t *testing.T) {
 	if len(got) != 3 || got[0] != both.ID {
 		t.Fatalf("the result both retrievers agree on should lead: %+v", res.Results)
 	}
+	// Both "Ledger ..." titles also match the trigram retriever.
+	if !slices.Equal(res.Meta.Retrievers, []string{search.RetrieverFullText, search.RetrieverTrigram, search.RetrieverVector}) {
+		t.Fatalf("meta retrievers: %v", res.Meta.Retrievers)
+	}
 	want := map[uuid.UUID][]string{
-		both.ID:     {search.RetrieverFullText, search.RetrieverVector},
-		ftsOnly.ID:  {search.RetrieverFullText},
+		both.ID:     {search.RetrieverFullText, search.RetrieverTrigram, search.RetrieverVector},
+		ftsOnly.ID:  {search.RetrieverFullText, search.RetrieverTrigram},
 		semantic.ID: {search.RetrieverVector},
 	}
 	for id, retrievers := range want {

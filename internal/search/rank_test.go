@@ -128,3 +128,31 @@ func slicesEqual(a, b []string) bool {
 	}
 	return true
 }
+
+// TestScoreBoundsWithThreeRetrievers: with full-text, trigram and vector
+// retrievers, scores stay in [0, 1], reach 1 only for rank 1 everywhere with
+// the maximum boost, and retrievers are reported in a fixed order.
+func TestScoreBoundsWithThreeRetrievers(t *testing.T) {
+	top := cand("aa", 1, 1, 0, memory.KindDecision, memory.TrustApproved)
+	top.trgRank = 1
+	trgOnly := cand("ba", 0, 0, 0, memory.KindFact, memory.TrustUnverified)
+	trgOnly.trgRank = 1
+	lexical := cand("ca", 2, 0, 0, memory.KindFact, memory.TrustUnverified)
+	lexical.trgRank = 2
+	out := rank([]*candidate{trgOnly, lexical, top}, 3)
+	if got := names(out); got[0] != "aa" || got[1] != "ca" || got[2] != "ba" {
+		t.Fatalf("order: %v", got)
+	}
+	if math.Abs(out[0].score-1) > 1e-9 {
+		t.Fatalf("rank 1 in all three with max boost should score 1, got %v", out[0].score)
+	}
+	for _, c := range out {
+		if c.score <= 0 || c.score > 1 {
+			t.Fatalf("score out of range: %v", c.score)
+		}
+	}
+	if !slicesEqual(out[0].retriever, []string{RetrieverFullText, RetrieverTrigram, RetrieverVector}) ||
+		!slicesEqual(out[2].retriever, []string{RetrieverTrigram}) {
+		t.Fatalf("retrievers: %v, %v", out[0].retriever, out[2].retriever)
+	}
+}

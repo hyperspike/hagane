@@ -224,3 +224,79 @@ func (q *Queries) SearchRows(ctx context.Context, ids []uuid.UUID) ([]SearchRows
 	}
 	return items, nil
 }
+
+const trigramTitleCandidates = `-- name: TrigramTitleCandidates :many
+WITH terms AS (
+    SELECT t.term
+    FROM unnest(tsvector_to_array(to_tsvector('english', $7::text))) AS t(term)
+    WHERE length(t.term) >= $8::integer
+)
+SELECT m.id, s.score::real AS score
+FROM memories m
+JOIN memory_revisions r ON r.memory_id = m.id AND r.revision = m.current_revision
+CROSS JOIN LATERAL (
+    SELECT avg(word_similarity(terms.term, r.title)) AS score,
+           max(word_similarity(terms.term, r.title)) AS best
+    FROM terms
+) AS s
+WHERE m.scope_id = ANY($1::uuid[])
+  AND m.status = ANY($2::text[])
+  AND (cardinality($3::text[]) = 0 OR m.kind = ANY($3::text[]))
+  AND NOT (m.id = ANY($4::uuid[]))
+  AND s.best >= $5::real
+ORDER BY s.score DESC, m.updated_at DESC, m.id
+LIMIT $6::integer
+`
+
+type TrigramTitleCandidatesParams struct {
+	ScopeIds      []uuid.UUID
+	Statuses      []string
+	Kinds         []string
+	ExcludeIds    []uuid.UUID
+	MinSimilarity float32
+	MaxResults    int32
+	Query         string
+	MinTermLen    int32
+}
+
+type TrigramTitleCandidatesRow struct {
+	ID    uuid.UUID
+	Score float32
+}
+
+// Trigram (pg_trgm) candidates over current-revision titles, for typos and
+// fragments that full-text misses. The query is split into its English
+// lexemes (stop words dropped, stemmed, at least @min_term_len characters);
+// a title qualifies when some term's word_similarity reaches
+// @min_similarity, and ranks by the mean over all terms, so titles matching
+// more terms rank higher. No index can serve word_similarity under RLS (it
+// is not leakproof), so the scope_id filter on memories bounds the scan.
+// See docs/decisions/fuzzy-matching.md.
+func (q *Queries) TrigramTitleCandidates(ctx context.Context, arg TrigramTitleCandidatesParams) ([]TrigramTitleCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, trigramTitleCandidates,
+		arg.ScopeIds,
+		arg.Statuses,
+		arg.Kinds,
+		arg.ExcludeIds,
+		arg.MinSimilarity,
+		arg.MaxResults,
+		arg.Query,
+		arg.MinTermLen,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrigramTitleCandidatesRow
+	for rows.Next() {
+		var i TrigramTitleCandidatesRow
+		if err := rows.Scan(&i.ID, &i.Score); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

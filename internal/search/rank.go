@@ -28,6 +28,7 @@ const (
 // Retriever names reported per result.
 const (
 	RetrieverFullText = "fulltext"
+	RetrieverTrigram  = "trigram"
 	RetrieverVector   = "vector"
 )
 
@@ -36,6 +37,7 @@ const (
 type candidate struct {
 	id        uuid.UUID
 	ftsRank   int
+	trgRank   int
 	vecRank   int
 	vecSim    float64
 	kind      memory.Kind
@@ -49,11 +51,10 @@ type candidate struct {
 // rrf returns the Reciprocal Rank Fusion score of a candidate.
 func rrf(c *candidate) float64 {
 	s := 0.0
-	if c.ftsRank > 0 {
-		s += 1.0 / float64(RRFK+c.ftsRank)
-	}
-	if c.vecRank > 0 {
-		s += 1.0 / float64(RRFK+c.vecRank)
+	for _, r := range []int{c.ftsRank, c.trgRank, c.vecRank} {
+		if r > 0 {
+			s += 1.0 / float64(RRFK+r)
+		}
 	}
 	return s
 }
@@ -81,7 +82,8 @@ func maxFused(retrievers int) float64 {
 }
 
 // rank fuses, scores and orders candidates. retrieversRun is the number of
-// retrievers that actually ran (1 when vector search fell back).
+// retrievers that actually ran (fewer when vector search fell back or the
+// trigram retriever was skipped).
 func rank(cands []*candidate, retrieversRun int) []*candidate {
 	norm := maxFused(max(retrieversRun, 1))
 	for _, c := range cands {
@@ -90,6 +92,9 @@ func rank(cands []*candidate, retrieversRun int) []*candidate {
 		c.retriever = c.retriever[:0]
 		if c.ftsRank > 0 {
 			c.retriever = append(c.retriever, RetrieverFullText)
+		}
+		if c.trgRank > 0 {
+			c.retriever = append(c.retriever, RetrieverTrigram)
 		}
 		if c.vecRank > 0 {
 			c.retriever = append(c.retriever, RetrieverVector)
