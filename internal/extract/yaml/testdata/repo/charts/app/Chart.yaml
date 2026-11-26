@@ -1,0 +1,9 @@
+apiVersion: v2
+name: app
+version: 1.2.3
+description: The app chart.
+dependencies:
+  - name: lib
+    repository: file://../lib
+  - name: redis
+    repository: https://charts.example.com

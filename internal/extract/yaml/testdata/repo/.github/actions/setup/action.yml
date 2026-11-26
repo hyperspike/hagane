@@ -1,0 +1,8 @@
+name: Setup
+description: Sets things up.
+runs:
+  using: composite
+  steps:
+    - id: prep
+      run: sh scripts/check.sh
+      shell: bash

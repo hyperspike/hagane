@@ -1,0 +1,29 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  build:
+    name: Build it
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        name: Set up
+        uses: ./.github/actions/setup
+      - run: |
+          ./scripts/check.sh --fast
+          bash -e hack/gen.sh
+          go test ./...
+          echo done
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hack
+    steps:
+      - run: ./gen.sh
+  call:
+    needs: [build, test, missing]
+    uses: ./.github/workflows/reuse.yml

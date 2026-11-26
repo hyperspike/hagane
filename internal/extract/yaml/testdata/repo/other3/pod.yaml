@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: user
+  namespace: c
+spec:
+  volumes:
+    - name: a
+      configMap:
+        name: shared
+    - name: b
+      configMap:
+        name: solo

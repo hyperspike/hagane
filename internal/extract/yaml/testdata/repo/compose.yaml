@@ -1,0 +1,27 @@
+name: shop
+x-common: &common
+  restart: always
+services:
+  web:
+    <<: *common
+    build:
+      context: ./web
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: config/web.env
+    volumes:
+      - ./config/app.conf:/etc/app.conf:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - data:/data
+    environment:
+      PASSWORD: hunter2
+  db:
+    image: postgres:18
+  worker:
+    image: ${REGISTRY}/worker:latest
+    extends:
+      file: compose.base.yaml
+      service: base
+volumes:
+  data:

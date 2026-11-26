@@ -1,0 +1,284 @@
+package yaml_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/extracttest"
+	"vouchersecurity.com/codeboard/internal/extract/markdown"
+	"vouchersecurity.com/codeboard/internal/extract/yaml"
+)
+
+const (
+	ex  = codegraph.ProvenanceExtracted
+	inf = codegraph.ProvenanceInferred
+	amb = codegraph.ProvenanceAmbiguous
+)
+
+// withMarkdown runs the Markdown and YAML extractors together, as a client
+// does, so documents link into YAML nodes.
+type withMarkdown struct{}
+
+func (withMarkdown) Name() string { return "markdown+yaml" }
+
+func (withMarkdown) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	res, err := extract.Extract(ctx, opts, markdown.Extractor{}, yaml.Extractor{})
+	if err != nil {
+		return nil, nil, err
+	}
+	return res.Files, res.Warnings, nil
+}
+
+func run(t *testing.T) extracttest.Graph {
+	t.Helper()
+	g := extracttest.Run(t, yaml.Extractor{}, "testdata/repo")
+	if len(g.Warnings) != 0 {
+		t.Fatalf("warnings: %v", g.Warnings)
+	}
+	return g
+}
+
+func language(g extracttest.Graph, p string) string {
+	for _, f := range g.Files {
+		if f.Path == p {
+			return f.Language
+		}
+	}
+	return "<none>"
+}
+
+func TestOpenAPI(t *testing.T) {
+	g := run(t)
+	const api = "api/openapi.yaml::"
+	g.WantNodes(t, map[string]string{
+		api + "/paths/~1pets~1{id}/get":                      "operation",
+		api + "/paths/~1pets~1{id}/delete":                   "operation",
+		api + "/webhooks/newPet/post":                        "operation",
+		api + "/components/schemas/Pet":                      "schema",
+		api + "/components/schemas/Pet/properties/id":        "field",
+		api + "/components/parameters/PetId":                 "parameter",
+		api + "/components/responses/NotFound":               "response",
+		api + "/components/requestBodies/PetBody":            "request_body",
+		api + "/components/securitySchemes/bearer":           "security_scheme",
+		"api/swagger.json::/definitions/Item":                "schema",
+		"api/swagger.json::/paths/~1items/get":               "operation",
+		"api/swagger.json::/definitions/Item/properties/sku": "field",
+	})
+	g.WantEdges(t, map[string]string{
+		"api/openapi.yaml -contains-> " + api + "/components/schemas/Pet":                                           ex,
+		api + "/components/schemas/Pet -contains-> " + api + "/components/schemas/Pet/properties/id":                ex,
+		api + "/paths/~1pets~1{id}/get -references-> " + api + "/components/schemas/Pet":                            ex,
+		api + "/paths/~1pets~1{id}/get -references-> " + api + "/components/responses/NotFound":                     ex,
+		api + "/paths/~1pets~1{id}/delete -references-> " + api + "/components/parameters/PetId":                    ex, // path-level
+		api + "/components/schemas/Pets -references-> " + api + "/components/schemas/Pet":                           ex,
+		api + "/webhooks/newPet/post -references-> " + api + "/components/requestBodies/PetBody":                    ex,
+		api + "/components/requestBodies/PetBody -references-> " + api + "/components/schemas/Pet/properties/owner": ex,
+		// Relative files: the target is a plain YAML file, so its file node.
+		api + "/components/schemas/Pet/properties/owner -references-> api/schemas/owner.yaml":    ex,
+		"api/openapi.yaml -references-> api/schemas/owners.yaml":                                 ex,
+		"api/swagger.json::/paths/~1items/get -references-> api/swagger.json::/definitions/Item": ex,
+	})
+	get := g.Nodes[api+"/paths/~1pets~1{id}/get"]
+	if get.Name != "getPet" || get.QualifiedName != "GET /pets/{id}" || get.Signature != "GET /pets/{id}(id) -> 200, 404" ||
+		get.Summary != "Get a pet" || get.StartLine != 10 || get.EndLine != 22 {
+		t.Errorf("get operation: %+v", get)
+	}
+	if tags, _ := get.Attrs["tags"].([]string); len(tags) != 1 || tags[0] != "pets" {
+		t.Errorf("tags %v", get.Attrs)
+	}
+	del := g.Nodes[api+"/paths/~1pets~1{id}/delete"]
+	if del.Name != "DELETE /pets/{id}" || del.Summary != "Deletes a pet." || del.Signature != "DELETE /pets/{id}(id, force) -> 204" {
+		t.Errorf("delete operation: %+v", del)
+	}
+	if s := g.Nodes[api+"/components/schemas/Pet"]; s.Signature != "object {id, owner, tag}" || s.Summary != "A pet for sale." {
+		t.Errorf("Pet schema: %+v", s)
+	}
+	if s := g.Nodes["api/openapi.yaml"].Summary; s != "Pet Store: Sells pets." {
+		t.Errorf("file summary %q", s)
+	}
+	for p, want := range map[string]string{"api/openapi.yaml": "openapi", "api/swagger.json": "openapi",
+		"data/tiny.json": "openapi", "api/schemas/owner.yaml": "yaml", "data/other.json": "<none>"} {
+		if got := language(g, p); got != want {
+			t.Errorf("%s: language %s, want %s", p, got, want)
+		}
+	}
+}
+
+func TestGitHubActions(t *testing.T) {
+	g := run(t)
+	const ci = ".github/workflows/ci.yml"
+	g.WantNodes(t, map[string]string{
+		ci + "::jobs.build":                                 "job",
+		ci + "::jobs.test":                                  "job",
+		ci + "::jobs.build.steps.setup":                     "step",
+		".github/actions/setup/action.yml::runs.steps.prep": "step",
+	})
+	g.WantEdges(t, map[string]string{
+		ci + "::jobs.build -contains-> " + ci + "::jobs.build.steps.setup":                 ex,
+		ci + "::jobs.test -references-> " + ci + "::jobs.build":                            ex,
+		ci + "::jobs.call -references-> " + ci + "::jobs.test":                             ex,
+		ci + "::jobs.call -imports-> .github/workflows/reuse.yml":                          ex,
+		ci + "::jobs.build.steps.setup -imports-> .github/actions/setup/action.yml":        ex,
+		ci + "::jobs.build -references-> scripts/check.sh":                                 ex,
+		ci + "::jobs.build -references-> hack/gen.sh":                                      ex, // bash -e hack/gen.sh
+		ci + "::jobs.test -references-> hack/gen.sh":                                       ex, // working-directory
+		".github/actions/setup/action.yml::runs.steps.prep -references-> scripts/check.sh": ex,
+	})
+	if e := g.Edges[ci+"::jobs.build -references-> hack/gen.sh"]; e.Line != 16 {
+		t.Errorf("script line %d, want 16", e.Line)
+	}
+	if n := g.Nodes[ci]; n.Summary != "CI" || n.Signature != "on push, pull_request" {
+		t.Errorf("workflow file node: %+v", n)
+	}
+	if n := g.Nodes[ci+"::jobs.build"]; n.Summary != "Build it" || n.StartLine != 4 || n.EndLine != 18 {
+		t.Errorf("build job: %+v", n)
+	}
+}
+
+func TestCompose(t *testing.T) {
+	g := run(t)
+	g.WantNodes(t, map[string]string{
+		"compose.yaml::services.web":            "service",
+		"compose.yaml::services.db":             "service",
+		"compose.override.yaml::services.extra": "service",
+		"compose.base.yaml::services.base":      "service",
+	})
+	g.WantEdges(t, map[string]string{
+		"compose.yaml::services.web -references-> compose.yaml::services.db":                     ex,
+		"compose.yaml::services.web -references-> web/Dockerfile":                                ex,
+		"compose.yaml::services.web -references-> config/web.env":                                ex,
+		"compose.yaml::services.web -references-> config/app.conf":                               ex,
+		"compose.yaml::services.worker -references-> compose.base.yaml::services.base":           ex,
+		"compose.override.yaml::services.extra -references-> compose.yaml::services.web":         inf, // merged with -f
+		"compose.override.yaml::services.extra -references-> compose.override.yaml::services.db": ex,
+	})
+	if s := g.Nodes["compose.yaml::services.db"].Signature; s != "image postgres:18" {
+		t.Errorf("db signature %q", s)
+	}
+	if s := g.Nodes["compose.yaml::services.worker"].Signature; s != "" {
+		t.Errorf("an interpolated image reached a signature: %q", s)
+	}
+}
+
+func TestKubernetes(t *testing.T) {
+	g := run(t)
+	const app = "k8s/app.yaml::"
+	g.WantNodes(t, map[string]string{
+		app + "Deployment/prod/app":           "k8s_resource",
+		app + "Service/prod/app":              "k8s_resource",
+		"k8s/rbac.yaml::ClusterRole/view-all": "k8s_resource",
+		"other3/pod.yaml::Pod/c/user":         "k8s_resource",
+	})
+	g.WantEdges(t, map[string]string{
+		app + "Deployment/prod/app -references-> " + app + "ConfigMap/prod/app-config":                    ex,
+		app + "Deployment/prod/app -references-> k8s/secret.yaml::Secret/prod/db-secret":                  ex,
+		app + "Deployment/prod/app -references-> k8s/secret.yaml::PersistentVolumeClaim/prod/data":        ex,
+		app + "Deployment/prod/app -references-> k8s/rbac.yaml::ServiceAccount/prod/app":                  ex,
+		app + "Ingress/prod/app -references-> " + app + "Service/prod/app":                                ex,
+		app + "Service/prod/app -references-> " + app + "Deployment/prod/app":                             inf, // selector
+		"k8s/rbac.yaml::RoleBinding/prod/app-reader -references-> k8s/rbac.yaml::Role/prod/reader":        ex,
+		"k8s/rbac.yaml::RoleBinding/prod/app-reader -references-> k8s/rbac.yaml::ServiceAccount/prod/app": ex,
+		"k8s/rbac.yaml::ClusterRoleBinding/app-view -references-> k8s/rbac.yaml::ClusterRole/view-all":    ex,
+		"other3/pod.yaml::Pod/c/user -references-> other1/cm.yaml::ConfigMap/a/solo":                      inf,
+		"other3/pod.yaml::Pod/c/user -references-> other1/cm.yaml::ConfigMap/a/shared":                    amb,
+		"other3/pod.yaml::Pod/c/user -references-> other2/cm.yaml::ConfigMap/b/shared":                    amb,
+		"k8s/kustomization.yaml -imports-> k8s/app.yaml":                                                  ex,
+		"k8s/kustomization.yaml -imports-> base/kustomization.yaml":                                       ex, // a directory
+		"k8s/kustomization.yaml -imports-> k8s/secret.yaml":                                               ex, // patches
+		"charts/app/Chart.yaml::app -imports-> charts/lib/Chart.yaml::lib":                                ex,
+	})
+	if n := g.Nodes[app+"Deployment/prod/app"]; n.Signature != "apps/v1 Deployment" || n.StartLine != 1 || n.EndLine != 36 {
+		t.Errorf("deployment: %+v", n)
+	}
+	if n := g.Nodes["charts/app/Chart.yaml::app"]; n.Kind != "chart" || n.Summary != "The app chart." || n.Signature != "chart app 1.2.3" {
+		t.Errorf("chart: %+v", n)
+	}
+}
+
+// Templates and other unparsable YAML get a file node only, with no
+// warning; values never leave the client.
+func TestOnlyNamesLeave(t *testing.T) {
+	g := run(t)
+	for _, p := range []string{"broken.yaml", "charts/app/templates/cm.yaml", "charts/app/templates/deploy.yaml"} {
+		if _, ok := g.Nodes[p]; !ok {
+			t.Errorf("no file node for %s", p)
+		}
+		for k := range g.Nodes {
+			if strings.HasPrefix(k, p+"::") {
+				t.Errorf("unexpected node %s", k)
+			}
+		}
+	}
+	b, err := json.Marshal(g.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"hunter2", "s3cr3t-value", "very-secret-config-value", "do-not-send", "secrets.TOKEN", "service_healthy", "REGISTRY"} {
+		if strings.Contains(string(b), secret) {
+			t.Errorf("value %q reached the extraction", secret)
+		}
+	}
+}
+
+func TestDocumentsLinkIntoYAML(t *testing.T) {
+	g := extracttest.Run(t, withMarkdown{}, "testdata/repo")
+	g.WantEdges(t, map[string]string{
+		"docs/api.md::api -references-> api/openapi.yaml::/components/schemas/Pet": ex,
+		"docs/api.md::api -references-> .github/workflows/ci.yml":                  ex,
+	})
+}
+
+func TestLimits(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, s string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	big := strings.Repeat("# padding\n", yaml.MaxSource/10+1)
+	write("big.yaml", big)
+	write("big.json", `{"openapi": "3.0.0", "x": "`+big+`"}`)
+	write("lock.json", `{"x": "`+strings.Repeat("a", yaml.MaxSource)+`"}`)
+	// Billion laughs: aliases are never expanded.
+	var laughs strings.Builder
+	laughs.WriteString("a: &a [x, x, x, x, x, x, x, x, x]\n")
+	for i := 'b'; i <= 'z'; i++ {
+		laughs.WriteString(string(i) + ": &" + string(i) + " [")
+		for j := range 9 {
+			if j > 0 {
+				laughs.WriteString(", ")
+			}
+			laughs.WriteString("*" + string(i-1))
+		}
+		laughs.WriteString("]\n")
+	}
+	laughs.WriteString("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\nspec: *z\n")
+	write("laughs.yaml", laughs.String())
+	write("deep.yaml", strings.Repeat("[", 5000)+strings.Repeat("]", 5000)+"\n")
+	write("merge.yaml", "a: &a {<<: *a}\napiVersion: v1\nkind: Pod\nmetadata: {name: p}\n")
+
+	start := time.Now()
+	g := extracttest.Run(t, yaml.Extractor{}, dir)
+	if d := time.Since(start); d > 20*time.Second {
+		t.Errorf("hostile input took %v", d)
+	}
+	if len(g.Warnings) != 2 || !strings.Contains(g.Warnings[0], "big.json") || !strings.Contains(g.Warnings[1], "big.yaml") {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	for _, p := range []string{"big.yaml", "big.json", "lock.json"} {
+		if _, ok := g.Nodes[p]; ok {
+			t.Errorf("%s was extracted", p)
+		}
+	}
+	g.WantNodes(t, map[string]string{"laughs.yaml::ConfigMap/x": "k8s_resource", "deep.yaml": "file"})
+}

@@ -98,10 +98,11 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 
 // SkipDir reports whether a directory (repository-relative, slash-separated)
 // is never part of the corpus: hidden and underscore directories, vendored
-// code, test fixtures and dependency trees.
+// code, test fixtures and dependency trees. The repository's own .github
+// directory (workflows, actions, templates) is part of it.
 func SkipDir(rel string) bool {
 	base := path.Base(rel)
-	if rel == "." {
+	if rel == "." || rel == ".github" {
 		return false
 	}
 	if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
