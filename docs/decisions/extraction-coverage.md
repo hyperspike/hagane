@@ -1,10 +1,16 @@
-# Decision: extracting C, C++, shell, Perl, web, schema and document files
+# Decision: extraction coverage beyond Go, Python, TypeScript and Rust
 
-Status: proposed, 2026-11-26. Steps 1 and 2 are implemented: cross-language
-linking and Markdown (`internal/extract/link.go`, `internal/extract/markdown`),
-then HTML and CSS (`internal/extract/web`). The rest is not yet. It extends
+Status: accepted in part, 2026-11-26. It extends
 `docs/decisions/code-extraction.md` (the extractor model) and
-`docs/decisions/tree-sitter-runtime.md` (how grammars run).
+`docs/decisions/tree-sitter-runtime.md` (how grammars run). The six types
+from Java down were added from `graphify-parity.md`.
+
+| Type | Status |
+| --- | --- |
+| Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
+| HTML, CSS | done (`internal/extract/web`) |
+| YAML, SQL, Terraform, Protocol Buffers, ASN.1 | in progress |
+| C, C++, Bash, Perl, OpenAPI, JSON, XML, PDF, images, Java, C#, Swift | planned |
 
 ## Problem
 
@@ -54,6 +60,12 @@ This repository shows the gap. It has 100 Markdown files, and
 | XML | `.xml` and recognised manifests | `encoding/xml` | `xml` |
 | PDF | `.pdf` | pure-Go reader, to be chosen (see Open questions) | `pdf` |
 | Images | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` | `image.DecodeConfig`, `x/image/webp`, `encoding/xml` | `image` |
+| Java | `.java` | tree-sitter-java (WebAssembly) | `java` |
+| C# | `.cs` | tree-sitter-c-sharp | `csharp` |
+| Swift | `.swift` | tree-sitter-swift (community, `alex-pinkus`) | `swift` |
+| SQL | `.sql` | tree-sitter-sql (community, `DerekStride`) | `sql` |
+| Terraform | `.tf`, `.tfvars` | `hashicorp/hcl/v2` `hclsyntax` (pure Go) | `terraform` |
+| YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
 
 - **`.h` is C**, unless the same directory holds C++ sources and no C
   sources. Then it is C++. That is a path-only rule, so it stays
@@ -468,11 +480,96 @@ gets a file node, so links into it resolve, and nothing else.
 - **No OCR and no vision model.** Images matter mainly as targets: Markdown
   and HTML references to them now resolve instead of being dropped.
 
+### Java
+
+`package`, `class`, `interface`, `enum`, `record`, `method`,
+`field`. Keys use the package (`com.shop.Cart.add`), as Go's do, because
+Java's package and directory agree by convention. `import` and
+`extends` / `implements` resolve by fully qualified name (`extracted`);
+wildcard imports and same-package names by lookup in the package.
+
+### C#
+
+`namespace`, `class`, `struct`, `interface`, `enum`, `record`,
+`method`, `property`. Namespaces do not follow directories, so keys are
+file-based (`src/Cart.cs::Shop.Cart.Add`). `using` plus the project's
+namespaces resolve types; `partial` classes merge by qualified name with a
+`defines`-style edge per part. `.csproj` `ProjectReference` is already
+planned under XML.
+
+### Swift
+
+`class`, `struct`, `enum`, `protocol`, `extension`, `func`,
+`var`. Modules come from `Package.swift` targets; `extension` members
+attach to the extended type (`method`), and protocol conformance is
+`implements`. The grammar is a community one, so the grammar-quality
+caveat for Perl applies.
+
+### SQL
+
+`table`, `view`, `column`, `index`, `function` and `trigger`
+nodes from DDL, keyed by schema-qualified name inside the file
+(`migrations/00010_code_graph.sql::public.code_nodes`). `REFERENCES` (foreign
+keys) are `references` edges column to column; `ALTER TABLE` in a later
+migration attaches to the table from the first. The dialect is
+PostgreSQL first. Queries in `.sql` files (sqlc's `-- name:` blocks) are
+`query` nodes with `references` to the tables they read and write.
+
+### Terraform
+
+`resource`, `data`, `module`, `variable`, `output` and
+`local` nodes (`infra/main.tf::aws_s3_bucket.logs`). Expressions
+referencing them are `references` (`extracted`, because HCL references
+are static). A local `module` `source` is `imports` to the module
+directory's files; `file()` and `templatefile()` with literal paths are
+`references`.
+
+### YAML
+
+Only recognised kinds get more than a file node, as for JSON:
+
+- **GitHub Actions** (`.github/workflows/*`): `job` and `step` nodes;
+  `uses: ./path` is `imports`; `needs` is a `references` edge between
+  jobs.
+- **Compose:** `service` nodes; `build.context` / `dockerfile` reference
+  the Dockerfile; `depends_on` links services.
+- **Kubernetes manifests and Helm values:** one node per object
+  (`kind/name`), with `references` for ConfigMap, Secret and
+  ServiceAccount names used by workloads.
+- OpenAPI stays in its own extractor (see OpenAPI).
+- Any other YAML file gets a file node, so links into it resolve.
+
+### Links from configuration and schemas into code
+
+The new languages add links that cross from configuration and schemas into
+code, through the same linking pass:
+
+- **SQL ↔ code.** sqlc query nodes link to the Go functions sqlc generates
+  for them (`GetPrincipal` → `internal/postgres/db::Queries.GetPrincipal`),
+  `extracted` by sqlc's naming rule. Table names inside SQL string
+  literals in other languages are `references` to the table, `inferred`.
+- **Generated code ↔ schema.** The same rule shape covers protobuf services
+  to connect-go handlers (see Open questions) and
+  OpenAPI operations to handlers.
+- **Environment variables.** An `env` node per variable name
+  (`CODEBOARD_OLLAMA_URL`), linking where code reads it (`os.Getenv`,
+  `process.env`, `std::env::var`), where deployment sets it (Helm
+  templates, Compose, Actions `env:`), and where documentation names it.
+  This connects a setting from its docs to the code that reads it.
+- **Infrastructure ↔ code.** Compose and Kubernetes objects reference the
+  Dockerfiles and images they build or run; Actions steps that run a
+  repository script (`run: ./scripts/x.sh`) reference it, as Bash does.
+- **Terraform ↔ Helm and Kubernetes.** A `helm_release` with a local
+  `chart` path references the chart's `Chart.yaml`.
+- Resolution strength is as in Cross-language linking: exact paths and
+  naming rules are `extracted`; matches by name are `inferred` (60) or
+  `ambiguous` (25).
+
 ### Versioning and limits
 
-- **`extract.Version` bumps with each type:** `codeboard/3` with Markdown,
-  `codeboard/4` with HTML and CSS, since unchanged trees gain files and
-  edges.
+- **`extract.Version` bumps with each type,** since unchanged trees gain
+  files and edges: `codeboard/3` with Markdown, `codeboard/4` with HTML and
+  CSS (`codeboard/5` came with fields, `code-extraction.md`).
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by
@@ -483,16 +580,16 @@ gets a file node, so links into it resolve, and nothing else.
 
 ## Order
 
-1. **Cross-language linking pass and Markdown.** This repository benefits
-   at once: documents gain edges to code.
-2. **HTML and CSS,** which share the class/selector linking.
-3. **C and Bash.**
-4. **Protocol Buffers and OpenAPI.** This repository has a `.proto` file,
-   and both reuse the JSON Pointer and linker rules.
-5. **Recognised JSON and XML, and images,** which are small.
-6. **ASN.1,** which needs its own parser.
-7. **C++ and Perl.** These are the largest grammar and the weakest grammar.
-8. **PDF,** after the library question is settled.
+1. ~~Cross-language linking pass and Markdown.~~ Done.
+2. ~~HTML and CSS.~~ Done.
+3. **In progress:** YAML with the environment-variable links, SQL with the
+   sqlc link, Terraform, Protocol Buffers and ASN.1.
+4. **C and Bash.**
+5. **OpenAPI,** which reuses the JSON Pointer and linker rules.
+6. **Recognised JSON and XML, and images,** which are small.
+7. **Java and C#, then Swift.**
+8. **C++ and Perl.** These are the largest grammar and the weakest grammar.
+9. **PDF,** after the library question is settled.
 
 ## Rejected alternatives
 
@@ -530,3 +627,10 @@ gets a file node, so links into it resolve, and nothing else.
   information object classes.
 - **Go templates** (`{{define}}` / `{{template}}`) as nodes and edges:
   worth it for this repository's portal. It needs its own small parser.
+- **hcl/v2 is MPL-2.0.** File-level copyleft is compatible with shipping an
+  Apache-2.0 binary, but it is the first MPL dependency; confirm before
+  adding it.
+- **SQL dialects.** tree-sitter-sql is permissive across dialects; how much
+  PostgreSQL-specific DDL (policies, `CREATE EXTENSION`, `DO` blocks) it
+  parses needs measuring on `migrations/`.
+- **Swift grammar quality** on modern Swift (macros, result builders).

@@ -4,8 +4,8 @@ Status: proposed, 2026-11-26. Compared against graphify's `v8` branch
 (README, `ARCHITECTURE.md`, `docs/how-it-works.md` and `graphify/serve.py`,
 read 2026-11-26). graphify (`Graphify-Labs/graphify`, Apache-2.0) is the
 reference model for the code graph (`codeboard-architecture.md`). This
-records where Codeboard matches it, where it falls short, and the languages
-to add beyond `extraction-coverage.md`.
+records where Codeboard matches it and where it falls short. Which file
+types to extract, and in what order, is `extraction-coverage.md`.
 
 graphify's benchmark claims (for example 71.5x fewer tokens on a 52-file
 corpus) come from its `BENCHMARKS.md`, which was not checked.
@@ -30,11 +30,10 @@ Roughly in order of size.
 
 1. **Language breadth: 7 against about 40.** Codeboard extracts Go, Python,
    TypeScript/JavaScript, Rust, Markdown, HTML and CSS.
-   `extraction-coverage.md` plans C, C++, Bash, Perl, Protocol Buffers,
-   ASN.1, OpenAPI, JSON, XML, PDF and images. This record adds Java, C#,
-   Swift, SQL, Terraform and YAML (below). Still unplanned from graphify's
-   list: Kotlin, Ruby, PHP, Lua, Zig, Elixir, OCaml, Julia, R, Dart, Vue,
-   Svelte, Solidity, PowerShell, COBOL and others.
+   `extraction-coverage.md` plans 17 more types, with their status. Still
+   unplanned from graphify's list: Kotlin, Ruby, PHP, Lua, Zig, Elixir,
+   OCaml, Julia, R, Dart, Vue, Svelte, Solidity, PowerShell, COBOL and
+   others.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and
    images to an LLM, and transcribes video and audio locally
    (faster-whisper). Codeboard extracts structure only (headings, links,
@@ -66,106 +65,11 @@ Roughly in order of size.
    - A `semantically_similar_to` relation. `graph_search` covers the query
      side.
 
-## Additional languages
-
-These join the plan in `extraction-coverage.md` and follow its
-constraints: a static `CGO_ENABLED=0` client, deterministic output, no
-source bodies on the server, and no schema change. Each gets its own
-section there when it is designed in detail.
-
-| Type | Files | Parser | Language |
-| --- | --- | --- | --- |
-| Java | `.java` | tree-sitter-java (WebAssembly) | `java` |
-| C# | `.cs` | tree-sitter-c-sharp | `csharp` |
-| Swift | `.swift` | tree-sitter-swift (community, `alex-pinkus`) | `swift` |
-| SQL | `.sql` | tree-sitter-sql (community, `DerekStride`) | `sql` |
-| Terraform | `.tf`, `.tfvars` | `hashicorp/hcl/v2` `hclsyntax` (pure Go) | `terraform` |
-| YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
-
-- **Java:** `package`, `class`, `interface`, `enum`, `record`, `method`,
-  `field`. Keys use the package (`com.shop.Cart.add`), as Go's do, because
-  Java's package and directory agree by convention. `import` and
-  `extends` / `implements` resolve by fully qualified name (`extracted`);
-  wildcard imports and same-package names by lookup in the package.
-- **C#:** `namespace`, `class`, `struct`, `interface`, `enum`, `record`,
-  `method`, `property`. Namespaces do not follow directories, so keys are
-  file-based (`src/Cart.cs::Shop.Cart.Add`). `using` plus the project's
-  namespaces resolve types; `partial` classes merge by qualified name with a
-  `defines`-style edge per part. `.csproj` `ProjectReference` is already
-  planned under XML.
-- **Swift:** `class`, `struct`, `enum`, `protocol`, `extension`, `func`,
-  `var`. Modules come from `Package.swift` targets; `extension` members
-  attach to the extended type (`method`), and protocol conformance is
-  `implements`. The grammar is a community one, so the grammar-quality
-  caveat for Perl applies.
-- **SQL:** `table`, `view`, `column`, `index`, `function` and `trigger`
-  nodes from DDL, keyed by schema-qualified name inside the file
-  (`migrations/00010_code_graph.sql::public.code_nodes`). `REFERENCES` (foreign
-  keys) are `references` edges column to column; `ALTER TABLE` in a later
-  migration attaches to the table from the first. The dialect is
-  PostgreSQL first. Queries in `.sql` files (sqlc's `-- name:` blocks) are
-  `query` nodes with `references` to the tables they read and write.
-- **Terraform:** `resource`, `data`, `module`, `variable`, `output` and
-  `local` nodes (`infra/main.tf::aws_s3_bucket.logs`). Expressions
-  referencing them are `references` (`extracted`, because HCL references
-  are static). A local `module` `source` is `imports` to the module
-  directory's files; `file()` and `templatefile()` with literal paths are
-  `references`.
-- **YAML:** only recognised kinds get more than a file node, as for JSON:
-  - **GitHub Actions** (`.github/workflows/*`): `job` and `step` nodes;
-    `uses: ./path` is `imports`; `needs` is a `references` edge between
-    jobs.
-  - **Compose:** `service` nodes; `build.context` / `dockerfile` reference
-    the Dockerfile; `depends_on` links services.
-  - **Kubernetes manifests and Helm values:** one node per object
-    (`kind/name`), with `references` for ConfigMap, Secret and
-    ServiceAccount names used by workloads.
-  - OpenAPI stays in its own extractor (`extraction-coverage.md`).
-  - Any other YAML file gets a file node, so links into it resolve.
-
-## Cross-language linking
-
-The linking pass in `extract.Extract` (`link.go`) already resolves paths,
-fragments and code spans across extractors. The new languages add links
-that cross from configuration and schemas into code:
-
-- **SQL ↔ code.** sqlc query nodes link to the Go functions sqlc generates
-  for them (`GetPrincipal` → `internal/postgres/db::Queries.GetPrincipal`),
-  `extracted` by sqlc's naming rule. Table names inside SQL string
-  literals in other languages are `references` to the table, `inferred`.
-- **Generated code ↔ schema.** The same rule shape covers protobuf services
-  to connect-go handlers (an open question in `extraction-coverage.md`) and
-  OpenAPI operations to handlers.
-- **Environment variables.** An `env` node per variable name
-  (`CODEBOARD_OLLAMA_URL`), linking where code reads it (`os.Getenv`,
-  `process.env`, `std::env::var`), where deployment sets it (Helm
-  templates, Compose, Actions `env:`), and where documentation names it.
-  This connects a setting from its docs to the code that reads it.
-- **Infrastructure ↔ code.** Compose and Kubernetes objects reference the
-  Dockerfiles and images they build or run; Actions steps that run a
-  repository script (`run: ./scripts/x.sh`) reference it, as Bash does.
-- **Terraform ↔ Helm and Kubernetes.** A `helm_release` with a local
-  `chart` path references the chart's `Chart.yaml`.
-- Resolution strength follows `extraction-coverage.md`: exact paths and
-  naming rules are `extracted`; matches by name are `inferred` (60) or
-  `ambiguous` (25).
-
 ## Order
 
-1. YAML and the environment-variable links: small, and they connect this
-   repository's deployment to its code.
-2. SQL with the sqlc link, then Terraform.
-3. Java and C#, then Swift.
-4. A keyword-seeded `graph_query` with a token budget, and import cycles
-   and graph diffs in the worker.
-5. A portal graph view.
+Languages follow `extraction-coverage.md`. For the other gaps:
 
-## Open questions
-
-- **hcl/v2 is MPL-2.0.** File-level copyleft is compatible with shipping an
-  Apache-2.0 binary, but it is the first MPL dependency; confirm before
-  adding it.
-- **SQL dialects.** tree-sitter-sql is permissive across dialects; how much
-  PostgreSQL-specific DDL (policies, `CREATE EXTENSION`, `DO` blocks) it
-  parses needs measuring on `migrations/`.
-- **Swift grammar quality** on modern Swift (macros, result builders).
+1. A keyword-seeded `graph_query` with a token budget (gap 5).
+2. Import cycles and graph diffs in the graph worker (gap 3).
+3. A portal graph view (gap 4).
+4. Pull request impact (gap 6) and agent hooks (gap 7).
