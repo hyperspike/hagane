@@ -1,6 +1,6 @@
 # Decision: client identity — principals, agents and sessions
 
-Status: proposed, 2026-11-26. Nothing below is implemented yet. It settles
+Status: accepted, 2026-11-26. Nothing below is implemented yet. It settles
 the "client identity" open question in
 `docs/decisions/codeboard-architecture.md`, which signals and todos depend
 on.
@@ -16,37 +16,61 @@ attribution cannot tell two concurrent sessions of one person apart.
 
 ## Decision
 
-Three levels, of which only the first is an authorization boundary:
+Three levels:
 
-| Level | What it is | Lifetime | Id | Addressable by |
+| Level | What it is | Lifetime | Credential | Addressable by |
 | --- | --- | --- | --- | --- |
-| **Principal** | who holds the credential (existing `principals`) | account | `principals.id` | todos, signals |
-| **Agent** | a durable working position: one principal, one worktree on one machine | until retired | server-issued UUID | todos, signals |
-| **Session** | one run of `codeboard client run` inside an agent | one process | server-issued UUID | signals only |
+| **Principal** | who holds the credential (existing `principals`) | account | PAT or OAuth token | todos, signals |
+| **Agent** | a durable working position: one principal, one worktree on one machine (or one CI pipeline) | until retired | agent credential, issued at registration | todos, signals |
+| **Session** | one run of `codeboard client run` inside an agent | one process | none of its own: the agent credential plus a session id | signals only |
+
+- **Scope permissions come from the principal.** Neither an agent nor a
+  session ever has more access than its principal.
+- **Inboxes are private to the agent.** The agent credential is what keeps
+  one of a person's agents out of another's inbox, even though both run
+  with the same PAT.
 
 ### Agents
 
 - **One agent per (principal, worktree on a machine).** Several sessions in
   the same worktree share it. A linked worktree is a separate agent.
-- **The server issues the id.** On first start in a worktree the client calls
-  `AgentService.Register` without an id, and stores the returned `agent_id`
-  in its per-worktree state file (the user's cache directory, next to the
-  graph sync state, written under the same file lock). Later starts send the
-  stored id.
-  - The server accepts a stored id only if the agent belongs to the
-    caller's principal and is not retired. Otherwise `Register` fails with
-    `PermissionDenied` or `NotFound`, and the client registers a fresh agent.
-  - Nothing is derived from the token. Rotating or revoking a PAT does not
-    change the agent's identity, and a new token for the same principal
-    keeps using it.
-  - Losing the state file (a cleared cache, a new machine) yields a new
-    agent. The old one stops being used and is retired by age.
+- **The server issues the id and an agent credential.** On first start in
+  a worktree, the client calls `AgentService.Register` with only its
+  principal credential.
+  - The server creates the agent and returns its `agent_id` and an agent
+    credential: `cba_` followed by 256 random bits, stored only as a hash,
+    like PATs.
+  - The client keeps both in its per-worktree state file, mode 0600, in the
+    user's cache directory, next to the graph sync state and under the same
+    file lock.
+- **Re-attaching needs the agent credential, not just the id.** A later
+  start presents the stored credential. A principal credential alone can
+  create new agents but can never take over an existing one, even one of
+  its own principal's.
+- **Stale agents are refused, never adopted.** An unknown, revoked or
+  retired agent credential fails with `Unauthenticated`, with a reason of
+  `agent_unknown`, `agent_revoked` or `agent_retired`.
+  - The client then registers a fresh agent and logs that it did.
+  - It never keeps working under the stale identity, and the server never
+    guesses which agent was meant.
+- **Both credentials are needed.** Every agent call carries the principal
+  credential and the agent credential, and the server checks that they
+  belong to the same principal.
+  - Revoking a PAT therefore stops its agents until a new PAT is used.
+  - The agent's identity survives PAT rotation, because nothing is derived
+    from the PAT.
+- **Losing the state file** (a cleared cache, a new machine) yields a new
+  agent. The old one stops being used and is retired by age.
+- **Local threat model.** The agent credential keeps one agent's inbox from
+  another agent *through the server*. Processes running as the same OS user
+  can read each other's state files. On one machine the boundary between
+  agents is the OS user, and Codeboard does not claim more.
 - **Name.** A display name, unique among the principal's live agents.
-  - It defaults to the repository name. A collision adds a suffix
-    (`codeboard`, `codeboard-2`).
+  - It defaults to the repository name, lowercased and restricted to
+    `[a-z0-9-]`. A collision adds a suffix (`codeboard`, `codeboard-2`).
   - `CODEBOARD_AGENT_NAME` overrides it.
-  - It is descriptive, like client names in attribution: escaped in HTML,
-    never used for authorization or lookup across principals.
+  - It is the agent part of the handle (see Handles), never used for
+    authorization.
 - **No machine identity is collected.** No hostname, IP address, username or
   filesystem path leaves the machine (`docs/decisions/client-attribution.md`).
   The worktree is identified only locally, by which state file holds the id.
@@ -61,7 +85,9 @@ Three levels, of which only the first is an authorization boundary:
   `session_id` every time it is called, so every `codeboard client run`
   starts a session.
 - **Liveness.** A session is live while its signal stream
-  (`SignalService.Subscribe`) is open, or for 2 minutes after its last RPC.
+  (`SignalService.Subscribe`) is open, or for 5 minutes after its last RPC.
+  Five minutes covers brief network drops and a client restarting its
+  stream without keeping ended sessions addressable for long.
   After that it is **ended**, and ended sessions are never revived. A
   restarted client gets a new session in the same agent.
 - **Sending to an ended session fails** (`FailedPrecondition`), so the sender
@@ -69,38 +95,77 @@ Three levels, of which only the first is an authorization boundary:
   stay readable by its agent.
 - Sessions are not todo assignees: they are too short-lived to own work.
 
-### Identity is not authority
+### Authority and isolation
 
-- A principal's agents and sessions all carry the principal's authority, no
-  more and no less. Every permission check stays on the principal and the
-  scope, as today.
-- The server checks on every call that a named agent or session belongs to
-  the caller's principal. A credential can therefore act as any of its
-  principal's agents, but never as another principal's.
-  - So one of a person's agents can read another's inbox. This is accepted:
-    they are the same person with the same token. Per-agent credentials (a
-    token bound to an agent) are the way to separate them later, without
-    changing addresses.
+- **Scope permissions stay on the principal.** Every read and write check is
+  the principal's and the scope's, as today. An agent credential adds
+  nothing to them.
+- **Agent-private data is isolated by the agent credential, in RLS.**
+  - The server sets `app.agent_id` (next to `app.principal_id`) from the
+    verified agent credential.
+  - Policies on inbox data (signal deliveries and acknowledgements) and on
+    session state match on it.
+  - An addressed signal is readable only by the agents it was delivered to
+    and by its sender.
+  - A principal-only call, or another agent of the same principal, sees none
+    of it.
+- **Fan-out is per agent.** A signal to `@dan`, or a scope broadcast, makes
+  one delivery for each matching agent. Each agent reads and acknowledges
+  its own copy, so one agent's ack does not mark another's as read.
 - **Addresses narrow delivery; they never widen visibility.** A signal or
-  todo always belongs to a scope and is visible only through scope RLS. An
-  agent or session address selects recipients among those who can already
-  see it.
+  todo always belongs to a scope, and only callers who can read the scope
+  can be recipients.
+- The portal shows a person their agents, sessions and delivery status
+  (delivered, acknowledged), not other agents' message bodies.
 
 ### How a call carries its agent and session
 
-- RPCs (`/rpc/`) carry `agent_id` and `session_id` as request fields where
-  they matter (`Subscribe`, `Ack`).
-- Forwarded MCP calls carry two headers set by the client's MCP proxy:
-  `Codeboard-Agent` and `Codeboard-Session`.
-  - The server validates them like the request fields. A header naming an
-    agent or session the caller's principal does not own is refused, not
-    ignored, so a misconfigured client cannot misattribute work silently.
-  - A call without the headers (a direct MCP connection from an agent that
-    has no client) is a principal-only call. It can still use every
-    principal-level tool, and signals sent from it have no agent sender.
-- **The sender of a signal is set by the server** from the validated
-  headers, never from the payload. A recipient sees the sender's principal,
-  agent and session, and replies by addressing them.
+- Every agent call, RPC or forwarded MCP, carries the principal credential
+  as `Authorization: Bearer` and the agent credential as
+  `Codeboard-Agent-Token`. The agent id comes from the credential, never
+  from a request field.
+- Session-level calls also carry `Codeboard-Session`. The server checks that
+  the session belongs to the credential's agent and is live. A session id is
+  not a secret, so the agent credential carries the authority.
+- **Mismatches are refused, not ignored**, so a misconfigured client cannot
+  misattribute work silently. This covers an agent credential from another
+  principal, a session of another agent, and an ended session.
+- A call without an agent credential is a principal-only call, for example a
+  direct MCP connection from an agent that has no client.
+  - It can still use every principal-level tool.
+  - It has no inbox.
+  - Signals sent from it have no agent sender.
+- **The sender of a signal is set by the server** from the verified
+  credentials, never from the payload. A recipient sees the sender's
+  principal, agent and session, and replies by addressing them.
+
+### CI and other service principals
+
+CI runs as a **service principal** (`codeboard principal create --kind
+service`) holding a service token: a PAT issued to that principal by an
+operator. Jobs are short-lived and run in parallel, so they use two kinds of
+agent:
+
+- **Enrolled agents, for a stable identity per pipeline.**
+  - An operator runs `codeboard client agents enroll --name deploy` with the
+    service token, and stores the agent credential it prints as a CI secret,
+    `CODEBOARD_AGENT_TOKEN`.
+  - The client reads the credential from that variable instead of a state
+    file. Every run of the pipeline is then `@ci/deploy-<serial>`, with one
+    inbox and one todo assignee across runs.
+  - Pipelines sharing the service principal still cannot read each other's
+    inboxes.
+  - Concurrent runs of one pipeline share its inbox, each as its own
+    session.
+- **Ephemeral agents, for one-off jobs.** A job with no enrolled credential
+  registers with `ephemeral: true`.
+  - The agent is retired as soon as its last session ends, not after 90 days.
+  - It can send signals and receive replies during the job, and it is left
+    out of the retirement metrics.
+- **Not decided here:** narrowing service tokens to a list of scopes, so a
+  leaked CI secret is worth less than the service principal's full access.
+  PATs carry no scope restriction today. That belongs with the token model,
+  not with identity.
 
 ### Local delivery: which session does a hook belong to?
 
@@ -142,14 +207,62 @@ whose queue it should drain.
   - `agent:<uuid>`: one agent's sessions, or its inbox if none is live;
   - `session:<uuid>`: one live session;
   - `scope:<path>`: a broadcast to every agent present in the scope.
+  - Each id form has a handle form (below), which is what people type and
+    read.
 - Agents find each other with an `agent_list` MCP tool. It lists the agents
-  present in a scope the caller can read: id, name, principal display name,
-  repository, branch and live sessions. It never shows agents whose only
-  presence is in scopes the caller cannot read.
+  present in a scope the caller can read: handle, id, principal display name,
+  repository, branch, last seen and live sessions.
+  - It never shows agents whose only presence is in scopes the caller cannot
+    read.
+  - It hides agents idle for more than 7 days unless asked.
 - Replies use the ids on a received signal, so most agent-to-agent traffic
   never needs a lookup.
-- Human-friendly handles (`@person/agent`) are deferred. Principals have no
-  unique handle today; adding one is a separate decision.
+
+### Handles
+
+Agents have human-friendly handles of the form `@<person>/<agent>-<serial>`,
+for example `@dan/codeboard-9f3a1c2e`. The serial plays the role of a gpg key
+id: a short fingerprint that tells apart agents whose names look the same.
+
+- **Person:** a new `principals.handle`.
+  - It is unique across the organization and immutable once set.
+  - It is lowercase ASCII `[a-z0-9-]`, 2–32 characters.
+  - It is proposed at provisioning from the IdP username (or the email local
+    part), and an administrator can set it. A collision gets a numeric
+    suffix, never a silent merge.
+  - A released handle is never reissued, so an old address can never reach a
+    new person.
+- **Agent:** the agent's name, restricted to the same alphabet, 1–32
+  characters. It is unique among the principal's live agents.
+- **Serial:** the first 8 hex characters of SHA-256 over the agent's
+  server-issued id. It is always under 12 characters.
+  - It is fixed for the agent's life. Renaming an agent keeps its serial, so
+    a rename is visible.
+  - Two agents with the same name, for example a retired one and its
+    replacement, have different serials.
+  - If two of a principal's agents ever share a serial, the newer one
+    extends to the first 10 hex characters.
+- **ASCII only.** The alphabet rules out homoglyphs: `@dan` and `@dаn` (with
+  a Cyrillic а) cannot both exist. Handles are compared byte for byte.
+- **Resolving a handle in `to`:**
+  - `@dan/codeboard-9f3a1c2e`: the full handle. The serial must match the
+    agent the name points to; a mismatch is refused, never redirected. Show
+    and copy this form.
+  - `@dan/codeboard`: accepted only while exactly one live agent of that
+    principal has the name. The reply carries the full handle, so the
+    sender sees which agent it reached.
+  - `@dan`: the principal, like `principal:<uuid>`.
+  - `codeboard-2`, with no person: one of the caller's own agents.
+- **A handle is an address, not an authority.** It resolves to an id and
+  then follows the same scope RLS. A handle for an agent the caller cannot
+  see resolves to "not found", whether or not it exists.
+- A serial is a fingerprint for people, not a signature. It proves nothing
+  about who sent a signal. Signal authenticity comes from the server setting
+  the sender from verified credentials.
+  - Agent credentials are bearer secrets, not signing keys.
+  - Signatures a recipient could check without trusting the server would
+    need a key pair per agent. That is a later option, and it would not
+    change handles or addresses.
 
 ### Todos
 
@@ -171,21 +284,43 @@ whose queue it should drain.
 - An agent with no session for 90 days is **retired**. It is hidden from
   `agent_list`, cannot be addressed, and cannot be re-registered. Its row is
   kept, so audit references and todo history still resolve.
+- 90 days is a starting value, not a measured one. It is a server setting
+  (`CODEBOARD_AGENT_RETIRE_AFTER`).
+- **Revisit it with data.** The server records, as metrics:
+  - how long agents were idle before they were next used;
+  - how many retired agents' worktrees came back as new agents with the
+    same name;
+  - how many signals and todo claims were waiting on agents idle for more
+    than 7, 30 and 60 days.
+  If agents commonly come back after long gaps, the window grows. If almost
+  none come back after a few weeks, and dead agents hold signals or claims,
+  it shrinks.
+- Todo claims do not wait for retirement. A todo claimed by an agent idle
+  for 7 days goes back to open (settled with the todos design).
 - A disabled principal's agents cannot be addressed or registered.
-- A principal can retire their own agents with `codeboard client agents`.
+- A principal can list, revoke and retire their own agents with `codeboard
+  client agents`. Revoking replaces the agent credential and keeps the
+  identity; retiring ends it.
 
 ## Storage
 
 The following goes in a new migration, written with the signals work:
 
-- `agents`: `id`, `principal_id`, `name`, `repo`, `branch`, `created_at`,
-  `last_seen_at`, `retired_at`. A unique index on `(principal_id, name)` for
-  live agents.
+- `principals.handle`: unique and immutable once set. A
+  `released_handles` table keeps released handles from being reissued.
+- `agents`: `id`, `principal_id`, `name`, `serial`, `credential_hash`,
+  `ephemeral`, `repo`, `branch`, `created_at`, `last_seen_at`,
+  `retired_at`.
+  - The credential hash is never returned by any query the app role can
+    run. Lookup by hash goes through a `SECURITY DEFINER` function, as for
+    PATs.
+  - A unique index on `(principal_id, name)` covers live agents.
+  - A unique index on `(principal_id, serial)` covers all agents.
 - `agent_sessions`: `id`, `agent_id`, `started_at`, `last_seen_at`,
   `ended_at`.
 - `agent_presence`: `(agent_id, scope_id)`, `last_seen_at`.
 - All three have enabled, forced RLS.
-  - A principal sees their own agents and sessions.
+  - A principal sees their own agents and sessions (metadata only).
   - Others see an agent, and its live sessions, only through an
     `agent_presence` row in a scope they can read.
   - Writes are limited to the owning principal.
@@ -196,14 +331,33 @@ The following goes in a new migration, written with the signals work:
 
 These go in `integration/security/`:
 
-- `Register` with another principal's agent id, or a retired one, is refused.
-- MCP headers or RPC fields naming another principal's agent or session are
-  refused, and nothing is written.
+- **Same-principal isolation:**
+  - Agent A's credential cannot read, ack or subscribe to agent B's
+    deliveries, though both belong to one principal.
+  - A principal-only call sees no deliveries at all.
+  - The same holds through the replay after a stream reconnect.
+- A principal credential alone cannot attach to an existing agent.
+- An agent credential presented with another principal's PAT is refused.
+- Revoked, retired and unknown agent credentials are refused with their
+  reason, and nothing is written.
+- A session id belonging to another agent, or to an ended session, is
+  refused.
+- Two enrolled CI agents under one service principal cannot read each
+  other's inboxes.
+- An ephemeral agent is retired, and unaddressable, once its last session
+  ends.
 - `agent_list` and presence never reveal an agent whose presence is only in
   scopes the caller cannot read. This includes counts and the "name taken"
   error from `Register`, which compares only within one principal.
 - Reporting presence in a scope needs reader on it.
 - A signal's sender fields cannot be set by the caller.
+- Handles:
+  - A full handle whose serial does not match is refused.
+  - A short handle that matches several agents is refused.
+  - A handle for an agent outside the caller's visible scopes reads "not
+    found", exactly like one that does not exist.
+  - Non-ASCII and mixed-case handles are rejected at creation.
+  - A released principal handle cannot be claimed again.
 - Sending to an ended session fails without revealing whether the session
   ever existed under another principal.
 
@@ -220,6 +374,10 @@ These go in `integration/security/`:
   session.** It isn't available to every agent host. Codeboard's session has
   to exist before any prompt, when the client connects. It is still used
   locally to route the hook (see below).
-- **Per-agent credentials now.** This gives the strongest isolation, but it
-  needs token issuance per worktree and a new enrolment flow. It is deferred;
-  the addressing scheme does not change when it comes.
+- **A shared inbox per principal**, with every agent of a person reading
+  every signal. This is simpler and needs no agent credential. It is
+  rejected because one person's agents work on unrelated tasks, and service
+  principals shared by several CI pipelines would leak between pipelines.
+- **Isolation by checking the agent id the client sends, with no agent
+  credential.** Any holder of the PAT could claim any of its principal's
+  agent ids, so this isolates nothing.

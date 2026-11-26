@@ -124,9 +124,11 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 
 ## Open questions
 
-- **Client identity:** proposed in `docs/decisions/client-identity.md`.
-  Principals hold authority; agents (one per worktree on a machine) and
-  sessions (one per client process) are server-issued ids used only for
-  addressing and attribution.
+- **Client identity:** settled in `docs/decisions/client-identity.md`.
+  - Principals hold scope permissions.
+  - Agents (one per worktree on a machine, or one per CI pipeline) get
+    server-issued ids, `@person/agent-serial` handles and their own
+    credentials, which keep inboxes private.
+  - Sessions are one per client process.
 - **Graph retention:** how many commits of graph history to keep per repo.
 - **Portal:** what the portal shows for graph, todos and signals.
