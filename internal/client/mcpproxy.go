@@ -80,12 +80,13 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 		local.AddTool(&t, forward(remote, t, o.Defaults))
 		n++
 	}
+	nres := proxyResources(ctx, remote, local, o, logger)
 	if o.Syncer != nil {
 		local.AddTool(&mcp.Tool{Name: "codeboard_sync_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
 			Description: "Report which commit of this repository the shared code graph reflects, and the last sync outcome.",
 			InputSchema: json.RawMessage(`{"type":"object"}`)}, syncStatus(o))
 	}
-	logger.Info("local MCP server ready", "remote_tools", n, "server", o.Server)
+	logger.Info("local MCP server ready", "remote_tools", n, "remote_resources", nres, "server", o.Server)
 	transport := o.Transport
 	if transport == nil {
 		transport = &mcp.StdioTransport{}
@@ -114,6 +115,70 @@ func connectRemote(ctx context.Context, o ProxyOptions, logger *slog.Logger) (*m
 		}
 	}
 	return nil, fmt.Errorf("connect to %s: %w", endpoint, lastErr)
+}
+
+// proxyResources re-registers the server's resources and resource
+// templates (the memory scope views), forwarding reads with the user's
+// credentials so the server still decides what each read may see. For the
+// default scope it also lists each scope view as a concrete resource, since
+// agent hosts tend to show concrete resources and not templates. It
+// returns how many it registered; a server without resources yields none.
+func proxyResources(ctx context.Context, remote *mcp.ClientSession, local *mcp.Server, o ProxyOptions, logger *slog.Logger) int {
+	ir := remote.InitializeResult()
+	if ir == nil || ir.Capabilities == nil || ir.Capabilities.Resources == nil {
+		return 0
+	}
+	read := forwardResource(remote)
+	n := 0
+	var templates []mcp.ResourceTemplate
+	for t, err := range remote.ResourceTemplates(ctx, nil) {
+		if err != nil {
+			logger.Warn("list the server's resource templates", "err", err)
+			break
+		}
+		templates = append(templates, *t)
+		tc := *t
+		local.AddResourceTemplate(&tc, read)
+		n++
+	}
+	for r, err := range remote.Resources(ctx, nil) {
+		if err != nil {
+			logger.Warn("list the server's resources", "err", err)
+			break
+		}
+		rc := *r
+		local.AddResource(&rc, read)
+		n++
+	}
+	scope := ""
+	if o.Defaults != nil {
+		scope = o.Defaults()["scope"]
+	}
+	if scope == "" {
+		return n
+	}
+	for _, t := range templates {
+		const prefix, slot = "memory://scopes/", "{+scope}"
+		if !strings.HasPrefix(t.URITemplate, prefix) || strings.Count(t.URITemplate, slot) != 1 ||
+			strings.Count(t.URITemplate, "{") != 1 {
+			continue
+		}
+		local.AddResource(&mcp.Resource{
+			URI:         strings.Replace(t.URITemplate, slot, scope, 1),
+			Name:        "this-" + strings.TrimPrefix(t.Name, "scopes-"),
+			Title:       t.Title + " (" + scope + ")",
+			Description: t.Description + " This repository's scope.",
+			MIMEType:    t.MIMEType,
+		}, read)
+		n++
+	}
+	return n
+}
+
+func forwardResource(remote *mcp.ClientSession) mcp.ResourceHandler {
+	return func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return remote.ReadResource(ctx, &mcp.ReadResourceParams{URI: req.Params.URI})
+	}
 }
 
 // forward relays one tool, filling defaulted arguments the schema declares.

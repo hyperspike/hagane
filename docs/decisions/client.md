@@ -71,6 +71,12 @@ A session's `.mcp.json` launches `codeboard client run`; setup is in
     agent leaves them out and the tool declares them.
   - It adds `codeboard_sync_status`, which reports whether the graph has
     caught up with HEAD.
+  - It forwards the server's resources too: the memory scope views
+    (`memory://scopes/{+scope}/overview|decisions|conventions|recent`).
+    For the repository's scope it also lists each view as a concrete
+    resource, because agent hosts tend to show concrete resources rather
+    than templates. Reads go to the server with the user's credentials, so
+    hidden scopes stay hidden.
   - Logs go to stderr; stdout is MCP.
 - **The credential is read from `CODEBOARD_TOKEN` only.** There is no flag,
   so the token stays out of shell history and process listings.
@@ -100,8 +106,17 @@ Run by hand with the real binaries on this repository:
 
 ## Next
 
-- **Transport:** ingest moved to Connect-RPC (`GraphService/Ingest`, see
-  `docs/decisions/client-transport.md`); the signal stream follows.
-- **Signals and todos**, with a Claude Code hook that injects pending
-  signals.
-- **Proxying resources** (the memory scope views) as well as tools.
+- **Todos.** The client side is the `todo_*` tools through the proxy, and
+  claims made as the agent.
+- **The hook in a real Claude Code session.** It is tested against
+  recorded hook input, not yet inside Claude Code. That includes whether
+  `/clear` or resume respawns the MCP server
+  (`docs/decisions/client-identity.md`).
+
+Done since this decision:
+
+- **Transport:** Connect-RPC (`docs/decisions/client-transport.md`).
+- **Agent identity, signals and the hook:**
+  `docs/decisions/client-identity.md`.
+- **Staged ingests** for large commits.
+- **Proxied resources.**
