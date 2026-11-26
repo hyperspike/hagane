@@ -2,26 +2,34 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/golang"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
-const graphUsage = `usage: codeboard graph worker
+const graphUsage = `usage: codeboard graph worker | extract [--json] [DIR]
 
   worker   keep code graphs fast to traverse after ingests: refresh node
            analytics and run pgGraph maintenance. Connects as a member of
            codeboard_graph through CODEBOARD_GRAPH_DATABASE_URL
            (codeboard db create-login --role graph). CODEBOARD_GRAPH_INTERVAL
-           sets the pass interval (default 5s).`
+           sets the pass interval (default 5s).
+  extract  extract DIR's code graph locally (default .) and print a summary,
+           or with --json the files as the ingest API takes them. Nothing is
+           sent anywhere.`
 
 func graphCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -30,6 +38,8 @@ func graphCmd(ctx context.Context, args []string) error {
 	switch args[0] {
 	case "worker":
 		return graphWorker(ctx)
+	case "extract":
+		return graphExtract(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown graph command %q\n%s", args[0], graphUsage)
 }
@@ -72,4 +82,55 @@ func graphWorker(ctx context.Context) error {
 		logger.Info("graph worker started", "interval", interval.String())
 		return m.Run(ctx, interval)
 	})
+}
+
+func graphExtract(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("graph extract", flag.ExitOnError)
+	asJSON := fs.Bool("json", false, "print the extracted files as JSON")
+	_ = fs.Parse(args)
+	root := "."
+	if fs.NArg() > 0 {
+		root = fs.Arg(0)
+	}
+	start := time.Now()
+	res, err := extract.Extract(ctx, extract.Options{Root: root}, golang.Extractor{})
+	if err != nil {
+		return err
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(map[string]any{"extractor": extract.Version, "files": res.Files})
+	}
+	nodes, edges := map[string]int{}, map[string]int{}
+	var n, e int
+	for _, f := range res.Files {
+		for _, x := range f.Nodes {
+			nodes[x.Kind]++
+		}
+		for _, x := range f.Edges {
+			edges[x.Kind]++
+		}
+		n, e = n+len(f.Nodes), e+len(f.Edges)
+	}
+	fmt.Printf("%d files, %d nodes, %d edges in %s (%s)\n", len(res.Files), n, e, time.Since(start).Round(time.Millisecond), extract.Version)
+	for _, m := range []struct {
+		title  string
+		counts map[string]int
+	}{{"nodes", nodes}, {"edges", edges}} {
+		kinds := make([]string, 0, len(m.counts))
+		for k := range m.counts {
+			kinds = append(kinds, k)
+		}
+		slices.Sort(kinds)
+		fmt.Printf("%s:", m.title)
+		for _, k := range kinds {
+			fmt.Printf(" %s=%d", k, m.counts[k])
+		}
+		fmt.Println()
+	}
+	return nil
 }

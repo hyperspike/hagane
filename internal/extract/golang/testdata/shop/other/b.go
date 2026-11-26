@@ -1,0 +1,3 @@
+package another
+
+func B() {}

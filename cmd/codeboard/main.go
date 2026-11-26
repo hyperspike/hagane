@@ -64,7 +64,7 @@ commands:
   version                       print the version
   mirror enable|status|worker|verify|requeue|mark-purged|rebuild
                                 one-way git mirror (see docs/operations/mirror.md)
-  graph worker                  code graph maintenance (CODEBOARD_GRAPH_DATABASE_URL)
+  graph worker|extract          code graph maintenance (CODEBOARD_GRAPH_DATABASE_URL); local extraction
 
 Configuration comes from the environment: DATABASE_URL (operator role),
 CODEBOARD_APP_DATABASE_URL (serve), CODEBOARD_WORKER_DATABASE_URL (worker), CODEBOARD_LISTEN,

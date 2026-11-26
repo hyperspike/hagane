@@ -1,0 +1,647 @@
+package golang
+
+import (
+	"bytes"
+	"go/ast"
+	"go/printer"
+	"go/token"
+	"go/types"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+)
+
+// Edge confidence. Type-checked facts are certain; interface satisfaction is
+// computed from method sets that may involve types from outside the corpus,
+// which are only approximated.
+const (
+	certain      = 100
+	implementsOK = 90
+	maxSignature = 400
+	maxSummary   = 2000
+)
+
+type edgeID struct{ src, dst, kind string }
+
+type emitter struct {
+	s       *state
+	ids     map[string]string // import path -> key prefix
+	recs    map[string]*codegraph.File
+	keyFile map[string]string // node key -> file path
+	edges   map[edgeID]codegraph.Edge
+}
+
+func newEmitter(s *state) *emitter {
+	e := &emitter{s: s, ids: map[string]string{}, recs: map[string]*codegraph.File{}, keyFile: map[string]string{},
+		edges: map[edgeID]codegraph.Edge{}}
+	for ip, p := range s.pkgs {
+		e.ids[ip] = dirID(p.dir)
+		e.ids[ip+"_test"] = dirID(p.dir) + "_test"
+	}
+	return e
+}
+
+func (e *emitter) line(p token.Pos) int { return e.s.fset.Position(p).Line }
+
+func (e *emitter) rec(rel string) *codegraph.File {
+	r, ok := e.recs[rel]
+	if !ok {
+		r = &codegraph.File{Path: rel, Language: "go"}
+		e.recs[rel] = r
+	}
+	return r
+}
+
+// node adds a node to the record of the file it is defined in. A key seen
+// before (invalid code: duplicate declarations) is reported and skipped.
+func (e *emitter) node(rel string, n codegraph.Node) bool {
+	if prev, dup := e.keyFile[n.Key]; dup {
+		if prev != rel || n.Kind != "package" {
+			e.s.warnf("%s: duplicate declaration %s (first in %s); skipped", rel, n.Key, prev)
+		}
+		return false
+	}
+	n.Signature = clip(n.Signature, maxSignature)
+	n.Summary = clip(n.Summary, maxSummary)
+	e.keyFile[n.Key] = rel
+	r := e.rec(rel)
+	r.Nodes = append(r.Nodes, n)
+	return true
+}
+
+func (e *emitter) edge(src, dst, kind string, line int, provenance string, confidence int) {
+	if src == "" || dst == "" || src == dst {
+		return
+	}
+	id := edgeID{src, dst, kind}
+	if prev, ok := e.edges[id]; ok && (prev.Line == 0 || prev.Line <= line) {
+		return
+	}
+	e.edges[id] = codegraph.Edge{Src: src, Dst: dst, Kind: kind, Provenance: provenance, Confidence: confidence, Line: line}
+}
+
+func (e *emitter) extracted(src, dst, kind string, line int) {
+	e.edge(src, dst, kind, line, codegraph.ProvenanceExtracted, certain)
+}
+
+// keyOf is the graph key of a package-level object or method declared in
+// the corpus; ok is false for anything else (locals, fields, objects from
+// outside the corpus).
+func (e *emitter) keyOf(obj types.Object) (string, bool) {
+	if obj == nil || obj.Pkg() == nil {
+		return "", false
+	}
+	id, ok := e.ids[obj.Pkg().Path()]
+	if !ok {
+		return "", false
+	}
+	scope := obj.Pkg().Scope()
+	switch o := obj.(type) {
+	case *types.Func:
+		f := o.Origin()
+		if recv := f.Signature().Recv(); recv != nil {
+			tn := recvTypeName(recv.Type())
+			if tn == "" {
+				return "", false
+			}
+			return id + "::" + tn + "." + f.Name(), true
+		}
+		if f.Name() == "init" || f.Parent() != scope {
+			return "", false
+		}
+		return id + "::" + f.Name(), true
+	case *types.TypeName, *types.Const:
+		if o.Parent() != scope || o.Name() == "_" {
+			return "", false
+		}
+		return id + "::" + o.Name(), true
+	case *types.Var:
+		if o.IsField() || o.Parent() != scope || o.Name() == "_" {
+			return "", false
+		}
+		return id + "::" + o.Name(), true
+	}
+	return "", false
+}
+
+func recvTypeName(t types.Type) string {
+	t = types.Unalias(t)
+	if p, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(p.Elem())
+	}
+	if n, ok := t.(*types.Named); ok {
+		return n.Origin().Obj().Name()
+	}
+	return ""
+}
+
+func (e *emitter) emitUnit(u *unit) {
+	if len(u.files) == 0 {
+		return
+	}
+	pkgName := u.files[0].Name.Name
+	order := make([]int, len(u.paths))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int { return strings.Compare(u.paths[a], u.paths[b]) })
+
+	pkgKey := u.id
+	e.node(u.paths[order[0]], codegraph.Node{Key: pkgKey, Kind: "package", Name: pkgName, QualifiedName: u.importPath,
+		Summary: packageDoc(u.files)})
+	for _, i := range order {
+		rel, f := u.paths[i], u.files[i]
+		test := strings.HasSuffix(rel, "_test.go")
+		var attrs map[string]any
+		if test {
+			attrs = map[string]any{"test": true}
+		}
+		e.node(rel, codegraph.Node{Key: rel, Kind: "file", Name: path.Base(rel), StartLine: 1,
+			EndLine: e.line(f.FileEnd), Attrs: attrs})
+		e.extracted(pkgKey, rel, "contains", 0)
+		for _, imp := range f.Imports {
+			ip, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				continue
+			}
+			if dst, ok := e.ids[ip]; ok {
+				if _, inCorpus := e.s.pkgs[ip]; inCorpus {
+					e.extracted(rel, dst, "imports", e.line(imp.Pos()))
+				}
+			}
+		}
+		e.emitFile(u, rel, f, pkgName, attrs)
+	}
+}
+
+// declSpan maps a source range to the key of the declaration covering it,
+// for attaching rationale comments.
+type declSpan struct {
+	pos, end token.Pos
+	key      string
+}
+
+func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, attrs map[string]any) {
+	info := u.info
+	var spans []declSpan
+	inits := 0
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			fn, _ := info.Defs[d.Name].(*types.Func)
+			key, recvName := "", receiverName(d)
+			switch {
+			case d.Recv == nil && d.Name.Name == "init":
+				inits++
+				key = u.id + "::init@" + path.Base(rel) + "#" + strconv.Itoa(inits)
+			case fn != nil:
+				key, _ = e.keyOf(fn)
+			}
+			if key == "" {
+				// Unresolvable receiver (invalid code): fall back to the
+				// declaration's own text.
+				key = u.id + "::" + strings.TrimPrefix(recvName+"."+d.Name.Name, ".")
+			}
+			kind, qualified := "function", pkgName+"."+d.Name.Name
+			if d.Recv != nil {
+				kind, qualified = "method", pkgName+"."+recvName+"."+d.Name.Name
+			}
+			if !e.node(rel, codegraph.Node{Key: key, Kind: kind, Name: d.Name.Name, QualifiedName: qualified,
+				StartLine: e.line(d.Pos()), EndLine: e.line(d.End()), Signature: render(e.s.fset, &ast.FuncDecl{Recv: d.Recv, Name: d.Name, Type: d.Type}),
+				Summary: doc(d.Doc), Attrs: attrs}) {
+				continue
+			}
+			e.extracted(rel, key, "contains", e.line(d.Pos()))
+			if d.Recv != nil {
+				e.extracted(u.id+"::"+recvName, key, "method", e.line(d.Pos()))
+			}
+			e.refs(info, d.Type, key)
+			if d.Recv != nil {
+				e.refs(info, d.Recv, key)
+			}
+			if d.Body != nil {
+				e.refs(info, d.Body, key)
+			}
+			spans = append(spans, declSpan{docStart(d.Doc, d.Pos()), d.End(), key})
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch sp := spec.(type) {
+				case *ast.TypeSpec:
+					if key := e.emitType(u, rel, d, sp, pkgName, attrs); key != "" {
+						spans = append(spans, declSpan{docStart(firstDoc(sp.Doc, d), sp.Pos()), sp.End(), key})
+					}
+				case *ast.ValueSpec:
+					if key := e.emitValue(u, rel, d, sp, pkgName, attrs); key != "" {
+						spans = append(spans, declSpan{docStart(firstDoc(sp.Doc, d), sp.Pos()), sp.End(), key})
+					}
+				}
+			}
+		}
+	}
+	e.emitRationale(rel, f, spans)
+}
+
+func (e *emitter) emitType(u *unit, rel string, d *ast.GenDecl, sp *ast.TypeSpec, pkgName string, attrs map[string]any) string {
+	tn, _ := u.info.Defs[sp.Name].(*types.TypeName)
+	key, ok := e.keyOf(tn)
+	if !ok {
+		return ""
+	}
+	kind := "type"
+	switch {
+	case sp.Assign.IsValid():
+		kind = "type_alias"
+	default:
+		switch sp.Type.(type) {
+		case *ast.StructType:
+			kind = "struct"
+		case *ast.InterfaceType:
+			kind = "interface"
+		}
+	}
+	sig := render(e.s.fset, &ast.GenDecl{Tok: token.TYPE, Specs: []ast.Spec{&ast.TypeSpec{Name: sp.Name, TypeParams: sp.TypeParams, Assign: sp.Assign, Type: sp.Type}}})
+	if kind == "struct" || kind == "interface" {
+		if i := strings.Index(sig, "{"); i > 0 {
+			sig = strings.TrimSpace(sig[:i])
+		}
+	}
+	if !e.node(rel, codegraph.Node{Key: key, Kind: kind, Name: sp.Name.Name, QualifiedName: pkgName + "." + sp.Name.Name,
+		StartLine: e.line(sp.Pos()), EndLine: e.line(sp.End()), Signature: sig, Summary: doc(firstDoc(sp.Doc, d)), Attrs: attrs}) {
+		return ""
+	}
+	e.extracted(rel, key, "contains", e.line(sp.Pos()))
+	if sp.TypeParams != nil {
+		e.refs(u.info, sp.TypeParams, key)
+	}
+	switch t := sp.Type.(type) {
+	case *ast.StructType:
+		for _, fld := range t.Fields.List {
+			if len(fld.Names) == 0 {
+				if dst := e.namedKey(u.info, fld.Type); dst != "" {
+					e.extracted(key, dst, "embeds", e.line(fld.Pos()))
+					continue
+				}
+			}
+			e.refs(u.info, fld.Type, key)
+		}
+	case *ast.InterfaceType:
+		for _, m := range t.Methods.List {
+			ft, isMethod := m.Type.(*ast.FuncType)
+			if len(m.Names) == 0 || !isMethod {
+				if dst := e.namedKey(u.info, m.Type); dst != "" {
+					e.extracted(key, dst, "embeds", e.line(m.Pos()))
+				} else {
+					e.refs(u.info, m.Type, key)
+				}
+				continue
+			}
+			for _, name := range m.Names {
+				mk := key + "." + name.Name
+				if e.node(rel, codegraph.Node{Key: mk, Kind: "method", Name: name.Name,
+					QualifiedName: pkgName + "." + sp.Name.Name + "." + name.Name, StartLine: e.line(m.Pos()), EndLine: e.line(m.End()),
+					Signature: name.Name + strings.TrimPrefix(render(e.s.fset, ft), "func"), Summary: doc(m.Doc), Attrs: attrs}) {
+					e.extracted(key, mk, "method", e.line(m.Pos()))
+					e.extracted(rel, mk, "contains", e.line(m.Pos()))
+					e.refs(u.info, ft, mk)
+				}
+			}
+		}
+	default:
+		e.refs(u.info, sp.Type, key)
+	}
+	return key
+}
+
+func (e *emitter) emitValue(u *unit, rel string, d *ast.GenDecl, sp *ast.ValueSpec, pkgName string, attrs map[string]any) string {
+	kind := "variable"
+	if d.Tok == token.CONST {
+		kind = "constant"
+	}
+	first := ""
+	for _, name := range sp.Names {
+		key, ok := e.keyOf(u.info.Defs[name])
+		if !ok {
+			continue
+		}
+		sig := render(e.s.fset, &ast.GenDecl{Tok: d.Tok, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{name}, Type: sp.Type}}})
+		if obj := u.info.Defs[name]; sp.Type == nil && obj != nil && validType(obj.Type()) {
+			// No declared type: show the inferred one, qualified like source.
+			sig += " " + types.TypeString(obj.Type(), types.RelativeTo(u.pkg))
+		}
+		if e.node(rel, codegraph.Node{Key: key, Kind: kind, Name: name.Name, QualifiedName: pkgName + "." + name.Name,
+			StartLine: e.line(sp.Pos()), EndLine: e.line(sp.End()), Signature: sig, Summary: doc(firstDoc(sp.Doc, d)), Attrs: attrs}) {
+			e.extracted(rel, key, "contains", e.line(name.Pos()))
+			if first == "" {
+				first = key
+			}
+		}
+	}
+	if first != "" {
+		if sp.Type != nil {
+			e.refs(u.info, sp.Type, first)
+		}
+		for _, v := range sp.Values {
+			e.refs(u.info, v, first)
+		}
+	}
+	return first
+}
+
+// namedKey is the key of the corpus type a (possibly pointer or
+// instantiated) type expression names, for embedding.
+func (e *emitter) namedKey(info *types.Info, x ast.Expr) string {
+	for {
+		switch t := x.(type) {
+		case *ast.StarExpr:
+			x = t.X
+			continue
+		case *ast.IndexExpr:
+			x = t.X
+			continue
+		case *ast.IndexListExpr:
+			x = t.X
+			continue
+		case *ast.SelectorExpr:
+			x = t.Sel
+			continue
+		case *ast.Ident:
+			k, _ := e.keyOf(info.Uses[t])
+			return k
+		}
+		return ""
+	}
+}
+
+// refs records calls and references from src to corpus declarations used in
+// n. A function used as a call's callee is a call; any other use is a
+// reference.
+func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
+	callees := map[*ast.Ident]bool{}
+	ast.Inspect(n, func(x ast.Node) bool {
+		if c, ok := x.(*ast.CallExpr); ok {
+			if id := calleeIdent(c.Fun); id != nil {
+				callees[id] = true
+			}
+		}
+		return true
+	})
+	ast.Inspect(n, func(x ast.Node) bool {
+		id, ok := x.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		obj := info.Uses[id]
+		dst, ok := e.keyOf(obj)
+		if !ok {
+			return true
+		}
+		kind := "references"
+		if _, isFunc := obj.(*types.Func); isFunc && callees[id] {
+			kind = "calls"
+		}
+		e.extracted(src, dst, kind, e.line(id.Pos()))
+		return true
+	})
+}
+
+func calleeIdent(x ast.Expr) *ast.Ident {
+	for {
+		switch t := x.(type) {
+		case *ast.ParenExpr:
+			x = t.X
+		case *ast.IndexExpr:
+			x = t.X
+		case *ast.IndexListExpr:
+			x = t.X
+		case *ast.SelectorExpr:
+			return t.Sel
+		case *ast.Ident:
+			return t
+		default:
+			return nil
+		}
+	}
+}
+
+// rationaleRe matches graphify's rationale markers at the start of a
+// comment line.
+var rationaleRe = regexp.MustCompile(`^(NOTE|WHY|HACK|IMPORTANT)(\([^)]*\))?:\s*(.+)`)
+
+// emitRationale turns NOTE:/WHY:/HACK:/IMPORTANT: comments into rationale
+// nodes linked to the declaration they sit in or document.
+func (e *emitter) emitRationale(rel string, f *ast.File, spans []declSpan) {
+	for _, cg := range f.Comments {
+		for _, c := range cg.List {
+			text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSuffix(strings.TrimPrefix(c.Text, "/*"), "*/"), "//"))
+			for i, ln := range strings.Split(text, "\n") {
+				m := rationaleRe.FindStringSubmatch(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(ln), "*")))
+				if m == nil {
+					continue
+				}
+				line := e.line(c.Pos()) + i
+				key := rel + "#L" + strconv.Itoa(line)
+				target := rel
+				for _, sp := range spans {
+					if c.Pos() >= sp.pos && c.Pos() <= sp.end {
+						target = sp.key
+						break
+					}
+				}
+				if e.node(rel, codegraph.Node{Key: key, Kind: "rationale", Name: clip(m[1]+": "+m[3], 120),
+					StartLine: line, EndLine: line, Summary: strings.TrimSpace(cg.Text())}) {
+					e.extracted(key, target, "rationale_for", line)
+					e.extracted(rel, key, "contains", line)
+				}
+			}
+		}
+	}
+}
+
+// emitImplements links corpus types to the corpus interfaces they satisfy,
+// using the library packages (as importers see them) so every type and
+// interface comes from one consistent type-checking pass.
+func (e *emitter) emitImplements(importPaths []string) {
+	type named struct {
+		key string
+		t   types.Type
+	}
+	var concretes, ifaces []named
+	for _, ip := range importPaths {
+		tp := e.s.libs[ip]
+		if tp == nil {
+			continue
+		}
+		scope := tp.Scope()
+		for _, name := range scope.Names() {
+			tn, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || tn.IsAlias() {
+				continue
+			}
+			n, ok := tn.Type().(*types.Named)
+			if !ok || n.TypeParams().Len() > 0 {
+				continue
+			}
+			key, ok := e.keyOf(tn)
+			if !ok {
+				continue
+			}
+			if it, isIface := n.Underlying().(*types.Interface); isIface {
+				if it.NumMethods() > 0 && it.IsMethodSet() {
+					ifaces = append(ifaces, named{key, n})
+				}
+				continue
+			}
+			concretes = append(concretes, named{key, n})
+		}
+	}
+	for _, c := range concretes {
+		if !validType(c.t.Underlying()) {
+			continue
+		}
+		// The pointer method set includes value-receiver methods.
+		mset := types.NewMethodSet(types.NewPointer(c.t))
+		for _, i := range ifaces {
+			if satisfies(mset, i.t.Underlying().(*types.Interface)) {
+				e.edge(c.key, i.key, "implements", 0, codegraph.ProvenanceInferred, implementsOK)
+			}
+		}
+	}
+}
+
+// satisfies is a conservative interface check. types.Implements answers
+// true whenever a type involved is invalid (to avoid follow-on compiler
+// errors), and types from outside the corpus are invalid here; so instead
+// every interface method must be in the method set with an identical
+// signature. Methods promoted through embedded types from outside the
+// corpus are not in the method set, so such types never match.
+func satisfies(mset *types.MethodSet, it *types.Interface) bool {
+	for i := range it.NumMethods() {
+		m := it.Method(i)
+		sel := mset.Lookup(m.Pkg(), m.Name())
+		if sel == nil {
+			return false
+		}
+		f, ok := sel.Obj().(*types.Func)
+		if !ok || !types.Identical(f.Type(), m.Type()) {
+			return false
+		}
+	}
+	return true
+}
+
+func validType(t types.Type) bool {
+	b, ok := t.(*types.Basic)
+	return !ok || b.Kind() != types.Invalid
+}
+
+// files assembles the per-file records: each edge goes to the file that
+// defines its source node, and edges to keys that were never emitted are
+// dropped.
+func (e *emitter) files() []codegraph.File {
+	for _, ed := range e.edges {
+		srcFile, ok := e.keyFile[ed.Src]
+		if !ok {
+			continue
+		}
+		if _, ok := e.keyFile[ed.Dst]; !ok {
+			continue
+		}
+		r := e.recs[srcFile]
+		r.Edges = append(r.Edges, ed)
+	}
+	out := make([]codegraph.File, 0, len(e.recs))
+	for _, r := range e.recs {
+		slices.SortFunc(r.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
+		slices.SortFunc(r.Edges, func(a, b codegraph.Edge) int {
+			if c := strings.Compare(a.Src, b.Src); c != 0 {
+				return c
+			}
+			if c := strings.Compare(a.Dst, b.Dst); c != 0 {
+				return c
+			}
+			return strings.Compare(a.Kind, b.Kind)
+		})
+		out = append(out, *r)
+	}
+	slices.SortFunc(out, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	return out
+}
+
+func receiverName(d *ast.FuncDecl) string {
+	if d.Recv == nil || len(d.Recv.List) == 0 {
+		return ""
+	}
+	x := d.Recv.List[0].Type
+	for {
+		switch t := x.(type) {
+		case *ast.StarExpr:
+			x = t.X
+		case *ast.ParenExpr:
+			x = t.X
+		case *ast.IndexExpr:
+			x = t.X
+		case *ast.IndexListExpr:
+			x = t.X
+		case *ast.Ident:
+			return t.Name
+		default:
+			return ""
+		}
+	}
+}
+
+func render(fset *token.FileSet, n ast.Node) string {
+	var buf bytes.Buffer
+	if err := printer.Fprint(&buf, fset, n); err != nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(buf.String()), " ")
+}
+
+func doc(cg *ast.CommentGroup) string {
+	if cg == nil {
+		return ""
+	}
+	return strings.TrimSpace(cg.Text())
+}
+
+func firstDoc(spec *ast.CommentGroup, d *ast.GenDecl) *ast.CommentGroup {
+	if spec != nil {
+		return spec
+	}
+	if len(d.Specs) == 1 {
+		return d.Doc
+	}
+	return nil
+}
+
+func docStart(cg *ast.CommentGroup, pos token.Pos) token.Pos {
+	if cg != nil {
+		return cg.Pos()
+	}
+	return pos
+}
+
+func packageDoc(files []*ast.File) string {
+	for _, f := range files {
+		if f.Doc != nil {
+			return doc(f.Doc)
+		}
+	}
+	return ""
+}
+
+// clip cuts s to at most n bytes on a rune boundary.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && n < len(s) && (s[n]&0xC0) == 0x80 {
+		n--
+	}
+	return s[:n]
+}
