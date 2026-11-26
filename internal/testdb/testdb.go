@@ -106,7 +106,7 @@ func NewDB(t testing.TB) *DB {
 	if err := postgres.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	ensureLoginRoles(t, pool)
+	ensureLoginRoles(t, admin)
 
 	connect := func(user string, tracer pgx.QueryTracer) *pgxpool.Pool {
 		ru := *u
@@ -146,20 +146,27 @@ func (d *DB) Connect(t testing.TB, user string, tracer pgx.QueryTracer) *pgxpool
 	return p
 }
 
-// ensureLoginRoles creates the cluster-wide test login roles once. An
-// advisory lock serializes parallel test packages.
-func ensureLoginRoles(t testing.TB, pool *pgxpool.Pool) {
+// rolesLockKey names the advisory lock that serializes creating the test
+// login roles.
+const rolesLockKey = "cb_test_roles"
+
+// ensureLoginRoles creates the cluster-wide test login roles once. Roles
+// belong to the cluster but advisory locks belong to one database, so the
+// lock is taken in TEST_DATABASE_URL's database, which every test package
+// shares. A lock in the test's own database would never conflict with
+// another package's, and two packages creating the same role at once would
+// fail with a duplicate key.
+func ensureLoginRoles(t testing.TB, adminURL string) {
 	t.Helper()
 	ctx := context.Background()
-	conn, err := pool.Acquire(ctx)
+	conn, err := pgx.Connect(ctx, adminURL)
 	if err != nil {
+		t.Fatalf("connect admin: %v", err)
+	}
+	defer func() { _ = conn.Close(ctx) }() // ending the session releases the lock
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1))", rolesLockKey); err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext('cb_test_roles'))"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _, _ = conn.Exec(ctx, "SELECT pg_advisory_unlock(hashtext('cb_test_roles'))") }()
 	for user, group := range map[string]string{
 		AppUser: postgres.RoleApp, WorkerUser: postgres.RoleWorker, OperatorUser: postgres.RoleOperator,
 		MirrorUser: postgres.RoleMirror, GraphUser: postgres.RoleGraph,
