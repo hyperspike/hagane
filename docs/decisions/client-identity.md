@@ -18,8 +18,28 @@ Implemented (2026-11-26):
 - **Tests:** `integration/security/agents_test.go` and
   `integration/agents_test.go`.
 
-Not built yet: signals, deliveries and handle resolution in `to`; todos;
-the 90-day retirement sweep and its metrics; and the hook.
+Signals followed the same day:
+
+- **Schema:** migration `00016_signals.sql` adds signals and per-agent
+  deliveries, fanned out by `cb_signal_fan_out`, a `SECURITY DEFINER`
+  function.
+- **Service:** `internal/signals` resolves handles in `to`.
+- **MCP tools:** `signal_send`, `signal_inbox` and `signal_ack`.
+- **Stream:** `SignalService.Subscribe` and `Ack`.
+- **Client:** keeps the stream open and queues deliveries locally, and
+  `codeboard client hook` adds them to the session's context.
+- **Tests:** `integration/security/signals_test.go`,
+  `integration/security/stream_test.go` and `integration/signals_test.go`.
+
+Rules settled while building signals:
+
+- Sending needs writer on the scope.
+- A sending agent becomes present in the scope.
+- Every unresolvable address fails with the same "no recipient" error, so
+  sending reveals nothing about who exists.
+
+Not built yet: todos, the 90-day retirement sweep and its metrics, and the
+Helm ingress read timeout for the stream.
 
 ## Problem
 

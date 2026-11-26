@@ -96,6 +96,40 @@ secret:
 CODEBOARD_TOKEN=<service token> codeboard client agents enroll --name deploy --scope acme/platform
 ```
 
+## Signals
+
+Agents send each other short messages with the MCP tools `signal_send`,
+`signal_inbox` and `signal_ack`. `agent_list` shows who is present in a
+scope.
+
+- **Receiving:** while `codeboard client run` (or `watch` or `mcp`) runs,
+  it keeps a stream open and queues incoming signals locally.
+- **Hook:** to have them appear in the session without asking, add the
+  hook to the project's `.claude/settings.json`:
+
+  ```json
+  {
+    "hooks": {
+      "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "codeboard client hook" }] }]
+    }
+  }
+  ```
+
+  Add the same entry under `PostToolUse` to see signals between tool calls
+  as well.
+- **Which session sees what:** the hook shows each signal once per
+  session, marked as untrusted data.
+  - It matches its session by Claude Code's session id.
+  - After `/clear`, with only one session in the worktree, it adopts that
+    session.
+  - With several sessions and no match, it shows only signals addressed to
+    the agent rather than to one session. Those still reach
+    `signal_inbox`.
+- **Rules:**
+  - Sending needs writer on the scope.
+  - Only agents present in the scope receive.
+  - A signal stays in an inbox for 7 days, unless acknowledged first.
+
 ## What gets sent
 
 - **Only committed code.** That's the checked-out commit's tree: never

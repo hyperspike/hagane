@@ -32,6 +32,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1/codeboardv1connect"
+	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -60,12 +61,18 @@ type Options struct {
 	OnAuthFailure func(r *http.Request, kind, reason string)
 	// ServerVersion is recorded in client attribution.
 	ServerVersion string
+	// StreamHeartbeat is the signal stream's heartbeat interval (default
+	// DefaultStreamHeartbeat).
+	StreamHeartbeat time.Duration
 }
 
 // Services are the domain services behind the RPCs.
 type Services struct {
-	Graphs *codegraph.Service
-	Agents *agents.Service
+	Graphs  *codegraph.Service
+	Agents  *agents.Service
+	Signals *signals.Service
+	// Hub wakes signal streams; nil makes Subscribe unavailable.
+	Hub *signals.Hub
 }
 
 // Handler returns the RPC handler to mount at Prefix. There is no
@@ -80,6 +87,11 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 	server := connect.NewServer()
 	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, logger: opts.Logger})
 	codeboardv1connect.RegisterAgentServiceHandler(server, &agentService{agents: svc.Agents})
+	if opts.StreamHeartbeat <= 0 {
+		opts.StreamHeartbeat = DefaultStreamHeartbeat
+	}
+	codeboardv1connect.RegisterSignalServiceHandler(server, &signalService{signals: svc.Signals, agents: svc.Agents,
+		hub: svc.Hub, heartbeat: opts.StreamHeartbeat})
 
 	inner := http.NewServeMux()
 	connecthttp.Mount(inner, server, connecthttp.WithReadMaxBytes(int(opts.MaxIngestBytes)))
@@ -114,6 +126,12 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 			codeboardv1connect.AgentServiceRetireAgentProcedure: {
 				tool: "agent_retire", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentOptional,
 			},
+			codeboardv1connect.SignalServiceSubscribeProcedure: {
+				tool: "signal_subscribe", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentSession, stream: true,
+			},
+			codeboardv1connect.SignalServiceAckProcedure: {
+				tool: "signal_ack", maxBytes: smallBody, limiter: opts.AgentLimiter, agent: agentRequired,
+			},
 		},
 	}
 	return m
@@ -143,6 +161,9 @@ type procedure struct {
 	maxBytes int64  // cap on the request body as sent
 	limiter  *ratelimit.Limiter
 	agent    agentPolicy
+	// stream marks a long-lived server stream: the server's read and
+	// write timeouts are lifted for it once the caller is authenticated.
+	stream bool
 }
 
 type middleware struct {
@@ -208,6 +229,11 @@ func (m *middleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, proc.maxBytes)
+	if proc.stream {
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Time{})
+		_ = rc.SetReadDeadline(time.Time{})
+	}
 
 	a := p.Attribution
 	a.Channel = "api"

@@ -26,6 +26,8 @@ Runs beside a coding session in the git repository containing DIR (default .).
   watch  keep the code graph in sync, without the MCP server
   mcp    serve the MCP server only
   agents list, retire, enrol (CI) or rotate agents; see "client agents"
+  hook   add pending signals to the agent's context (for a Claude Code
+         UserPromptSubmit or PostToolUse hook; reads the hook JSON on stdin)
 
 flags:
   --server URL   Codeboard server (CODEBOARD_SERVER)
@@ -51,6 +53,9 @@ func clientCmd(ctx context.Context, args []string) error {
 	switch mode {
 	case "agents":
 		return clientAgentsCmd(ctx, args[1:])
+	case "hook":
+		clientHookCmd(os.Stdin, os.Stdout)
+		return nil
 	case "run", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
@@ -104,9 +109,18 @@ func clientCmd(ctx context.Context, args []string) error {
 			logger.Warn("running without an agent identity", "err", err)
 		} else {
 			actx, stop := context.WithCancel(ctx)
-			done := make(chan struct{})
-			go func() { agent.Run(actx); close(done) }()
-			defer func() { stop(); <-done }()
+			done := make(chan struct{}, 2)
+			go func() { agent.Run(actx); done <- struct{}{} }()
+			inbox, err := client.DefaultInbox(repo.GitDir)
+			if err != nil {
+				stop()
+				<-done
+				return err
+			}
+			// The hook finds this session through the agent host's session
+			// id (Claude Code sets it for MCP servers and hooks alike).
+			go func() { agent.Subscribe(actx, inbox, os.Getenv("CLAUDE_CODE_SESSION_ID")); done <- struct{}{} }()
+			defer func() { stop(); <-done; <-done }()
 		}
 	}
 

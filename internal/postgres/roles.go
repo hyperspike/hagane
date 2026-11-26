@@ -168,7 +168,10 @@ func (g *TxGuard) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndDat
 
 func isTxControl(sql string) bool {
 	s := strings.ToLower(strings.TrimSpace(sql))
-	return strings.HasPrefix(s, "begin") || s == "-- ping" || s == ";"
+	// The signal hub's LISTEN (internal/signals) runs once on its own
+	// hijacked connection and reads no tenant data; it is exempt by exact
+	// text, so nothing else can slip through.
+	return strings.HasPrefix(s, "begin") || s == "-- ping" || s == ";" || s == "listen codeboard_signal"
 }
 
 func firstLine(s string) string {

@@ -31,6 +31,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/rpc"
 	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -60,6 +61,9 @@ type Options struct {
 	// MaxIngestBytes caps code graph ingest bodies after decompression
 	// (default rpc.DefaultMaxIngestBytes).
 	MaxIngestBytes int64
+	// SignalHeartbeat is the signal stream's heartbeat interval (default
+	// rpc.DefaultStreamHeartbeat; tests shorten it).
+	SignalHeartbeat time.Duration
 	// Portal configures the web portal. DisablePortal turns it off.
 	Portal        portal.Config
 	DisablePortal bool
@@ -77,6 +81,7 @@ type Server struct {
 	sso     *oauth.Server
 	portal  *portal.Portal
 	ready   *readiness
+	hub     *signals.Hub
 }
 
 // New builds the server. It does not fail on SSO problems: a missing or
@@ -128,16 +133,20 @@ func New(opts Options) *Server {
 	agentSvc := agents.New(opts.Pool)
 	mcpOpts.Graph = graphs
 	mcpOpts.Agents = agentSvc
+	signalSvc := signals.New(opts.Pool)
+	mcpOpts.Signals = signalSvc
+	s.hub = signals.NewHub(opts.Pool, opts.Logger)
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room
 	// for a burst of catch-up commits.
-	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc}, chain, rpc.Options{
+	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub}, chain, rpc.Options{
 		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
 		// Registration and heartbeats: one client start or one heartbeat
 		// a minute per session, with room for many sessions.
-		AgentLimiter:  ratelimit.New(2, 60),
-		ServerVersion: mcp.Version,
-		OnAuthFailure: func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
+		AgentLimiter:    ratelimit.New(2, 60),
+		StreamHeartbeat: opts.SignalHeartbeat,
+		ServerVersion:   mcp.Version,
+		OnAuthFailure:   func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
 	})))
 	if s.sso != nil {
 		oauthMux := http.NewServeMux()
@@ -199,7 +208,12 @@ func New(opts Options) *Server {
 
 // Drain makes readiness fail from now on, so load balancers stop sending
 // new requests before the listener shuts down.
-func (s *Server) Drain() { s.ready.draining.Store(true) }
+func (s *Server) Drain() {
+	s.ready.draining.Store(true)
+	// Signal streams end with UNAVAILABLE so clients move to another
+	// replica before the listener closes.
+	s.hub.Drain()
+}
 
 // withRequestContext gives every request an ID (a valid incoming
 // X-Request-Id, else the trace id, else a random one), echoes it in the
@@ -329,6 +343,7 @@ func buildSSO(opts Options) (*oauth.Server, error) {
 
 // Start begins background work (upstream discovery).
 func (s *Server) Start(ctx context.Context) {
+	s.hub.Start(ctx)
 	if s.sso != nil {
 		s.sso.Start(ctx)
 	}

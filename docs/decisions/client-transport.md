@@ -1,8 +1,21 @@
 # Decision: client ↔ server transport
 
-Status: accepted, 2026-11-26. `GraphService/Ingest` and the `/rpc/` stack
-are implemented (`internal/rpc`, `proto/codeboard/v1/`), the same day;
-`SignalService` is not, and waits on the client identity decision.
+Status: accepted, 2026-11-26. Implemented the same day:
+
+- `GraphService/Ingest` and the `/rpc/` stack (`internal/rpc`,
+  `proto/codeboard/v1/`);
+- `AgentService`;
+- `SignalService`: Subscribe and Ack. The `LISTEN` hub is in
+  `internal/signals/hub.go`.
+
+Implementation notes:
+
+- The stream handler lifts the server's read and write timeouts for its
+  connection.
+- Each wake-up re-reads the subscriber's inbox through RLS. A heartbeat
+  every 25 s also re-reads it and keeps the session live.
+
+Still to do: the longer ingress read timeout for `/rpc` in the Helm values.
 
 The Codeboard client (`docs/decisions/client.md`) talks to the server in three
 ways:

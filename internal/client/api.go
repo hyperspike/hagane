@@ -33,9 +33,10 @@ type API struct {
 	// Identity, when set, is the agent and session every call acts as.
 	Identity *Identity
 
-	once  sync.Once
-	graph codeboardv1connect.GraphServiceClient
-	agent codeboardv1connect.AgentServiceClient
+	once    sync.Once
+	graph   codeboardv1connect.GraphServiceClient
+	agent   codeboardv1connect.AgentServiceClient
+	signals codeboardv1connect.SignalServiceClient
 }
 
 // IngestConflict is an ABORTED ingest: the graph's head moved, or it was
@@ -73,7 +74,46 @@ func (a *API) clients() {
 		c := connect.NewClient(transport)
 		a.graph = codeboardv1connect.NewGraphServiceClient(c)
 		a.agent = codeboardv1connect.NewAgentServiceClient(c)
+		// The signal stream lives for hours: no overall request timeout.
+		streamHC := *hc
+		streamHC.Timeout = 0
+		streamCred := &credentialed{hc: &streamHC, token: a.Token, userAgent: a.UserAgent, identity: a.Identity}
+		a.signals = codeboardv1connect.NewSignalServiceClient(connect.NewClient(
+			connecthttp.NewTransport(streamCred, base, connecthttp.WithSendGzip())))
 	})
+}
+
+// Subscribe streams the current session's deliveries after cursor to fn
+// until the stream ends; it returns why (an *AgentRefused when the server
+// refused the session).
+func (a *API) Subscribe(ctx context.Context, after int64, fn func(*codeboardv1.Signal) error) error {
+	a.clients()
+	st, err := a.signals.Subscribe(ctx, &codeboardv1.SubscribeRequest{After: after})
+	if err != nil {
+		return apiError(err)
+	}
+	defer func() { _ = st.Close() }()
+	for {
+		res, err := st.Receive()
+		if err != nil {
+			return apiError(err)
+		}
+		if s := res.GetSignal(); s != nil {
+			if err := fn(s); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// AckSignals acknowledges the current agent's deliveries.
+func (a *API) AckSignals(ctx context.Context, ids []string) ([]string, error) {
+	a.clients()
+	res, err := a.signals.Ack(ctx, &codeboardv1.AckRequest{Ids: ids})
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res.GetAcknowledged(), nil
 }
 
 func (a *API) graphClient() codeboardv1connect.GraphServiceClient {

@@ -202,11 +202,30 @@ type Agent struct {
 	// five-minute session lifetime.
 	HeartbeatEvery time.Duration
 	Logger         *slog.Logger
+
+	regMu sync.Mutex
+}
+
+// reregister registers again after the server refused session failed,
+// unless another loop already did (the session has changed since).
+func (a *Agent) reregister(ctx context.Context, failed string) error {
+	a.regMu.Lock()
+	defer a.regMu.Unlock()
+	if a.API.Identity.Session() != failed {
+		return nil
+	}
+	return a.register(ctx)
 }
 
 // Register creates or re-attaches to this worktree's agent and starts a
 // session, then points the API's Identity at it.
 func (a *Agent) Register(ctx context.Context) error {
+	a.regMu.Lock()
+	defer a.regMu.Unlock()
+	return a.register(ctx)
+}
+
+func (a *Agent) register(ctx context.Context) error {
 	logger := a.logger()
 	if a.API.Identity == nil {
 		a.API.Identity = &Identity{}
@@ -281,13 +300,14 @@ func (a *Agent) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		session := a.API.Identity.Session()
 		err := a.API.Heartbeat(ctx)
 		var re *AgentRefused
 		switch {
 		case err == nil:
 		case errors.As(err, &re):
 			logger.Info("agent session refused; registering again", "reason", re.Reason)
-			if err := a.Register(ctx); err != nil && ctx.Err() == nil {
+			if err := a.reregister(ctx, session); err != nil && ctx.Err() == nil {
 				logger.Error("register agent", "err", err)
 			}
 		case ctx.Err() == nil:

@@ -118,6 +118,9 @@ versioned, scoped, RLS-protected shared memory and adds four things:
     manage them on demand.
 - Signal content is untrusted data, never instructions. Use the same framing as
   memories.
+- Implemented. Addressing, isolation and local delivery are in
+  `docs/decisions/client-identity.md`, and the stream is in
+  `docs/decisions/client-transport.md`.
 
 ## Todos
 

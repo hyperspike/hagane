@@ -25,6 +25,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -77,6 +78,9 @@ type Options struct {
 	// (Codeboard-Agent-Token, Codeboard-Session) and registers agent_list.
 	// Without it those headers are refused.
 	Agents *agents.Service
+	// Signals, when set, registers signal_send, signal_inbox and
+	// signal_ack.
+	Signals *signals.Service
 }
 
 // agentRefusalKey holds, in TokenInfo.Extra, why a call's agent credential
@@ -260,6 +264,9 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	if opts.Agents != nil {
 		(&agentTools{t: t, agents: opts.Agents}).register(s)
 	}
+	if opts.Signals != nil {
+		(&signalTools{t: t, signals: opts.Signals}).register(s)
+	}
 	s.AddReceivingMiddleware(observeTools(opts.Observer))
 	registerResources(s, svc)
 	return s
@@ -355,7 +362,16 @@ func classify(err error) toolError {
 	var ve *memory.ValidationError
 	var se *memory.SecretError
 	var ae *codegraph.AmbiguousError
+	var agentErr *agents.Error
 	switch {
+	case errors.As(err, &agentErr):
+		return toolError{Code: "no_agent", Message: "this call has no verified agent (" + agentErr.Reason +
+			"); signal inboxes need the Codeboard client, which acts as this worktree's agent"}
+	case errors.Is(err, signals.ErrNoRecipient):
+		return toolError{Code: "no_recipient", Message: signals.ErrNoRecipient.Error() +
+			"; check the address with agent_list (agents must be present in the signal's scope)"}
+	case errors.Is(err, signals.ErrSessionEnded):
+		return toolError{Code: "session_ended", Message: signals.ErrSessionEnded.Error()}
 	case errors.As(err, &ae):
 		return toolError{Code: "ambiguous", Message: ae.Error()}
 	case errors.As(err, &ce):

@@ -313,6 +313,26 @@ func (s *Service) EndSession(ctx context.Context, p memory.Principal) error {
 	})
 }
 
+// TouchSession keeps the caller's session live (p.AgentID and p.SessionID
+// from Authenticate), for long-lived calls such as the signal stream. It
+// fails with ReasonSessionEnded once the session has ended or lapsed.
+func (s *Service) TouchSession(ctx context.Context, p memory.Principal) error {
+	if p.AgentID == uuid.Nil || p.SessionID == uuid.Nil {
+		return &Error{Reason: ReasonSessionOther}
+	}
+	return postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		n, err := tx.Q.TouchAgentSession(ctx, db.TouchAgentSessionParams{ID: p.SessionID, AgentID: p.AgentID,
+			SessionTtlSeconds: SessionTTL.Seconds()})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return &Error{Reason: ReasonSessionEnded}
+		}
+		return tx.Q.TouchAgent(ctx, db.TouchAgentParams{ID: p.AgentID})
+	})
+}
+
 // Rotate replaces the calling agent's credential and returns the new one.
 // It needs the current agent credential (p.AgentID from Authenticate): a
 // principal credential alone can never obtain an existing agent's

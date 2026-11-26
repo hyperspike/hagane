@@ -483,3 +483,35 @@ type ScopeMember struct {
 	Source      string
 	IdpIssuer   *string
 }
+
+type Signal struct {
+	ID              uuid.UUID
+	Seq             int64
+	OrgID           uuid.UUID
+	ScopeID         uuid.UUID
+	SenderPrincipal uuid.UUID
+	SenderAgent     *uuid.UUID
+	SenderSession   *uuid.UUID
+	TargetKind      string
+	TargetID        *uuid.UUID
+	ReplyTo         *uuid.UUID
+	Subject         string
+	Body            string
+	Attribution     []byte
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+}
+
+type SignalDelivery struct {
+	SignalID        uuid.UUID
+	AgentID         uuid.UUID
+	PrincipalID     uuid.UUID
+	SessionID       *uuid.UUID
+	Seq             int64
+	OrgID           uuid.UUID
+	ScopeID         uuid.UUID
+	SenderPrincipal uuid.UUID
+	SenderAgent     *uuid.UUID
+	DeliveredAt     time.Time
+	AckedAt         *time.Time
+}
