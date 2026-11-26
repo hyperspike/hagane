@@ -47,6 +47,17 @@ A session's `.mcp.json` launches `codeboard client run`; setup is in
   - The server also reports a conflict when an incremental ingest comes from a
     different extractor version than the graph's, so mixed-version teams
     converge through full ingests.
+- **Large commits are staged, not split into commits.**
+  - Above 32 MiB per message, the client sends parts with
+    `GraphService.StageIngest`, then one final `Ingest` that applies them
+    all in a single transaction.
+  - Readers never see half a commit, and edges between parts resolve
+    (nodes first, then edges).
+  - The server holds one part in memory at a time and keeps staged parts in
+    `code_ingest_uploads` and `code_ingest_parts` (migration `00018`).
+  - For scale: gRPC (938 Go files) extracts to about 44 MB of JSON, so a
+    Kubernetes-sized repository needs a few dozen parts.
+  - The per-ingest node and edge limits still bound one commit.
 - **Detached `HEAD` is never synced.** All detached checkouts would share one
   graph.
 - **One sync at a time per graph on a machine.** Several sessions in one
@@ -93,6 +104,4 @@ Run by hand with the real binaries on this repository:
   `docs/decisions/client-transport.md`); the signal stream follows.
 - **Signals and todos**, with a Claude Code hook that injects pending
   signals.
-- **Large repositories:** split ingests that exceed the server's 64 MiB body
-  limit.
 - **Proxying resources** (the memory scope views) as well as tools.

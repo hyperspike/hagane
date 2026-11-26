@@ -88,6 +88,7 @@ type Server struct {
 	hub     *signals.Hub
 
 	agents      *agents.Service
+	graphs      *codegraph.Service
 	retireAfter time.Duration
 	logger      *slog.Logger
 }
@@ -155,7 +156,7 @@ func New(opts Options) *Server {
 	if opts.Metrics != nil {
 		agentSvc.Observer = agentObserver{opts.Metrics}
 	}
-	s.agents, s.retireAfter, s.logger = agentSvc, opts.AgentRetireAfter, opts.Logger
+	s.agents, s.graphs, s.retireAfter, s.logger = agentSvc, graphs, opts.AgentRetireAfter, opts.Logger
 	if s.retireAfter == 0 {
 		s.retireAfter = agents.DefaultRetireAfter
 	}
@@ -169,6 +170,9 @@ func New(opts Options) *Server {
 	// for a burst of catch-up commits.
 	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub}, chain, rpc.Options{
 		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
+		// A staged commit sends one part per 32 MiB or so: a burst covers a
+		// large first sync.
+		StageLimiter: ratelimit.New(5, 200),
 		// Registration and heartbeats: one client start or one heartbeat
 		// a minute per session, with room for many sessions.
 		AgentLimiter:    ratelimit.New(2, 60),
@@ -375,6 +379,8 @@ func (s *Server) Start(ctx context.Context) {
 	if s.retireAfter > 0 {
 		go s.agents.RunSweeps(ctx, s.retireAfter, agents.SweepEvery, s.logger)
 	}
+	// Abandoned staged ingests expire after an hour.
+	go s.graphs.RunPurges(ctx, 15*time.Minute)
 	if s.sso != nil {
 		s.sso.Start(ctx)
 	}

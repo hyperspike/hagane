@@ -84,6 +84,35 @@ JSON follows the protobuf JSON mapping. Requests may use `snake_case` or
   unknown targets are dropped and counted.
 - Fields that look like credentials are blanked and counted, not rejected.
 
+## Large ingests: StageIngest
+
+An extraction too large for one message is sent in parts.
+
+1. `codeboard.v1.GraphService/StageIngest` takes `{upload_id, part}`, where
+   `part` is an `IngestRequest`.
+   - The first call leaves `upload_id` empty and gets one back.
+   - Every part repeats the first part's `scope`, `repo`, `ref`, `commit`,
+     `base_commit`, `full` and `extractor` exactly, and adds files.
+   - Removed paths may travel in any part.
+2. A final `Ingest` with `upload_id` set carries the last files.
+   - It applies every staged part plus its own files in one transaction:
+     nodes of all parts first, then edges, so edges between parts resolve.
+   - It follows the same conflict rules as a single ingest.
+   - It removes the upload, and so does any refusal. After a conflict, start
+     a new upload from the new base.
+
+Limits and rules:
+
+- The per-ingest limits apply to the whole upload (files, nodes, edges),
+  together with 1 GiB of staged JSON and 1000 parts.
+- Paths and node keys must be unique across parts.
+- An upload belongs to the principal that started it. It is visible only
+  while that principal can write the scope, and it expires after an hour.
+- `StageIngest` has its own rate limit: 5 per second, burst 200.
+- The Codeboard client stages automatically above 32 MiB per message
+  (`client.DefaultPartBytes`).
+- A missing, expired or foreign upload is `not_found`.
+
 ## Responses
 
 Success is an `IngestResponse`: `graph_id`, `state_version`, files, nodes and

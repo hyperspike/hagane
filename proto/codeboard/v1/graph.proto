@@ -15,6 +15,27 @@ service GraphService {
   // IngestConflict detail. Ingests are rate-limited per principal; a refusal
   // is RESOURCE_EXHAUSTED with a google.rpc.RetryInfo detail.
   rpc Ingest(IngestRequest) returns (IngestResponse);
+  // StageIngest stores one part of an ingest too large for one request.
+  // The first part (no upload_id) starts an upload; later parts repeat its
+  // scope, repo, ref, commit, base_commit, full and extractor exactly and
+  // add files (and removed paths). An Ingest naming the upload_id applies
+  // every staged part plus its own files in one transaction, with the same
+  // conflict rules, and removes the upload; so does any refusal. Uploads
+  // belong to their caller and expire after an hour. Limits apply to the
+  // whole upload: the per-ingest node, edge and file limits, 1 GiB and
+  // 1000 parts.
+  rpc StageIngest(StageIngestRequest) returns (StageIngestResponse);
+}
+
+message StageIngestRequest {
+  // Empty for the first part.
+  string upload_id = 1;
+  IngestRequest part = 2;
+}
+
+message StageIngestResponse {
+  string upload_id = 1;
+  int32 parts = 2;
 }
 
 message IngestRequest {
@@ -39,6 +60,9 @@ message IngestRequest {
   repeated File files = 8;
   // Paths deleted since base_commit.
   repeated string removed = 9;
+  // Apply this upload's staged parts together with files and removed (the
+  // last part). See StageIngest.
+  string upload_id = 10;
 }
 
 // File is everything the extractor produced for one file.

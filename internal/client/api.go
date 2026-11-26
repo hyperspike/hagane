@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/protobuf/proto"
 
 	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -32,6 +33,8 @@ type API struct {
 	UserAgent string
 	// Identity, when set, is the agent and session every call acts as.
 	Identity *Identity
+	// PartBytes overrides DefaultPartBytes (tests).
+	PartBytes int
 
 	once    sync.Once
 	graph   codeboardv1connect.GraphServiceClient
@@ -172,15 +175,64 @@ func (a *API) RotateCredential(ctx context.Context) (string, error) {
 	return res.GetAgentToken(), nil
 }
 
+// stage sends all but the last part of req and returns the last part,
+// naming the upload. Removed paths travel with the first part; a file
+// larger than max is a part of its own.
+func (a *API) stage(ctx context.Context, req *codeboardv1.IngestRequest, max int) (*codeboardv1.IngestRequest, error) {
+	header := func() *codeboardv1.IngestRequest {
+		return &codeboardv1.IngestRequest{Scope: req.GetScope(), Repo: req.GetRepo(), Ref: req.GetRef(), Commit: req.GetCommit(),
+			BaseCommit: req.GetBaseCommit(), Full: req.GetFull(), Extractor: req.GetExtractor()}
+	}
+	var chunks []*codeboardv1.IngestRequest
+	cur, size := header(), 0
+	cur.Removed = req.GetRemoved()
+	for _, f := range req.GetFiles() {
+		fs := proto.Size(f)
+		if size > 0 && size+fs > max {
+			chunks = append(chunks, cur)
+			cur, size = header(), 0
+		}
+		cur.Files = append(cur.Files, f)
+		size += fs
+	}
+	chunks = append(chunks, cur)
+	upload := ""
+	for _, part := range chunks[:len(chunks)-1] {
+		res, err := a.graphClient().StageIngest(ctx, &codeboardv1.StageIngestRequest{UploadId: upload, Part: part})
+		if err != nil {
+			return nil, apiError(err)
+		}
+		upload = res.GetUploadId()
+	}
+	last := chunks[len(chunks)-1]
+	last.UploadId = upload
+	return last, nil
+}
+
 // registerKey carries, for a Register call, the agent credential to send
 // in place of the Identity's (and no session).
 type registerKey struct{}
 
-// Ingest sends one ingest, gzip-compressed.
+// DefaultPartBytes is the encoded size above which an ingest is sent in
+// parts: well under the server's 64 MiB message limit.
+const DefaultPartBytes = 32 << 20
+
+// Ingest sends one ingest, gzip-compressed. One larger than PartBytes is
+// staged in parts (GraphService.StageIngest) and applied by a final Ingest,
+// still as one transaction on the server.
 func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.IngestResult, error) {
 	req, err := rpc.IngestRequest(in)
 	if err != nil {
 		return codegraph.IngestResult{}, err
+	}
+	max := a.PartBytes
+	if max <= 0 {
+		max = DefaultPartBytes
+	}
+	if proto.Size(req) > max {
+		if req, err = a.stage(ctx, req, max); err != nil {
+			return codegraph.IngestResult{}, err
+		}
 	}
 	res, err := a.graphClient().Ingest(ctx, req)
 	if err != nil {

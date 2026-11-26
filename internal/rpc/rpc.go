@@ -54,6 +54,9 @@ type Options struct {
 	MaxIngestBytes int64
 	// IngestLimiter rate-limits ingests per principal; nil means no limit.
 	IngestLimiter *ratelimit.Limiter
+	// StageLimiter rate-limits staged ingest parts per principal (a large
+	// commit sends many); nil means no limit.
+	StageLimiter *ratelimit.Limiter
 	// AgentLimiter rate-limits AgentService calls per principal; nil means
 	// no limit.
 	AgentLimiter *ratelimit.Limiter
@@ -105,6 +108,9 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 		procedures: map[string]procedure{
 			codeboardv1connect.GraphServiceIngestProcedure: {
 				tool: "graph_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.IngestLimiter, agent: agentOptional,
+			},
+			codeboardv1connect.GraphServiceStageIngestProcedure: {
+				tool: "graph_stage_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.StageLimiter, agent: agentOptional,
 			},
 			// Register reads the agent credential itself: a stale one is
 			// the service's answer to give, not the middleware's.

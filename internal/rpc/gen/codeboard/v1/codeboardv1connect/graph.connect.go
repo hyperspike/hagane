@@ -26,6 +26,8 @@ const (
 const (
 	// GraphServiceIngestProcedure is the procedure name of the GraphService's Ingest RPC.
 	GraphServiceIngestProcedure = "/codeboard.v1.GraphService/Ingest"
+	// GraphServiceStageIngestProcedure is the procedure name of the GraphService's StageIngest RPC.
+	GraphServiceStageIngestProcedure = "/codeboard.v1.GraphService/StageIngest"
 )
 
 var (
@@ -34,6 +36,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("Ingest"),
 			Procedure:  GraphServiceIngestProcedure,
+		}
+	})
+	graphServiceStageIngestSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("StageIngest"),
+			Procedure:  GraphServiceStageIngestProcedure,
 		}
 	})
 )
@@ -46,6 +55,16 @@ type GraphServiceClient interface {
 	// IngestConflict detail. Ingests are rate-limited per principal; a refusal
 	// is RESOURCE_EXHAUSTED with a google.rpc.RetryInfo detail.
 	Ingest(context.Context, *v1.IngestRequest) (*v1.IngestResponse, error)
+	// StageIngest stores one part of an ingest too large for one request.
+	// The first part (no upload_id) starts an upload; later parts repeat its
+	// scope, repo, ref, commit, base_commit, full and extractor exactly and
+	// add files (and removed paths). An Ingest naming the upload_id applies
+	// every staged part plus its own files in one transaction, with the same
+	// conflict rules, and removes the upload; so does any refusal. Uploads
+	// belong to their caller and expire after an hour. Limits apply to the
+	// whole upload: the per-ingest node, edge and file limits, 1 GiB and
+	// 1000 parts.
+	StageIngest(context.Context, *v1.StageIngestRequest) (*v1.StageIngestResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -62,6 +81,16 @@ type GraphServiceHandler interface {
 	// IngestConflict detail. Ingests are rate-limited per principal; a refusal
 	// is RESOURCE_EXHAUSTED with a google.rpc.RetryInfo detail.
 	Ingest(context.Context, *v1.IngestRequest) (*v1.IngestResponse, error)
+	// StageIngest stores one part of an ingest too large for one request.
+	// The first part (no upload_id) starts an upload; later parts repeat its
+	// scope, repo, ref, commit, base_commit, full and extractor exactly and
+	// add files (and removed paths). An Ingest naming the upload_id applies
+	// every staged part plus its own files in one transaction, with the same
+	// conflict rules, and removes the upload; so does any refusal. Uploads
+	// belong to their caller and expire after an hour. Limits apply to the
+	// whole upload: the per-ingest node, edge and file limits, 1 GiB and
+	// 1000 parts.
+	StageIngest(context.Context, *v1.StageIngestRequest) (*v1.StageIngestResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -70,6 +99,7 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 	adapter := graphServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: graphServiceIngestSpec(), Handler: adapter.ingest},
+		connect.Method{Spec: graphServiceStageIngestSpec(), Handler: adapter.stageIngest},
 	)
 }
 
@@ -78,6 +108,10 @@ type UnimplementedGraphServiceHandler struct{}
 
 func (UnimplementedGraphServiceHandler) Ingest(context.Context, *v1.IngestRequest) (*v1.IngestResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.Ingest is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) StageIngest(context.Context, *v1.StageIngestRequest) (*v1.StageIngestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.StageIngest is not implemented")
 }
 
 type graphServiceClient struct {
@@ -92,6 +126,14 @@ func (c *graphServiceClient) Ingest(ctx context.Context, req *v1.IngestRequest) 
 	return &res, nil
 }
 
+func (c *graphServiceClient) StageIngest(ctx context.Context, req *v1.StageIngestRequest) (*v1.StageIngestResponse, error) {
+	var res v1.StageIngestResponse
+	if err := c.client.CallUnary(ctx, graphServiceStageIngestSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type graphServiceHandler struct{ svc GraphServiceHandler }
 
 func (h graphServiceHandler) ingest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -100,6 +142,18 @@ func (h graphServiceHandler) ingest(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Ingest(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) stageIngest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StageIngestRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StageIngest(ctx, &req)
 	if err != nil {
 		return err
 	}

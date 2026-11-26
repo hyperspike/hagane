@@ -12,6 +12,31 @@ import (
 	"github.com/google/uuid"
 )
 
+const addIngestUploadTotals = `-- name: AddIngestUploadTotals :exec
+UPDATE code_ingest_uploads SET parts = parts + 1, files = files + $1, nodes = nodes + $2,
+    edges = edges + $3, bytes = bytes + $4
+WHERE id = $5
+`
+
+type AddIngestUploadTotalsParams struct {
+	Files int32
+	Nodes int32
+	Edges int32
+	Bytes int64
+	ID    uuid.UUID
+}
+
+func (q *Queries) AddIngestUploadTotals(ctx context.Context, arg AddIngestUploadTotalsParams) error {
+	_, err := q.db.Exec(ctx, addIngestUploadTotals,
+		arg.Files,
+		arg.Nodes,
+		arg.Edges,
+		arg.Bytes,
+		arg.ID,
+	)
+	return err
+}
+
 const advanceCodeGraph = `-- name: AdvanceCodeGraph :one
 UPDATE code_graphs
 SET head_commit = $1, extractor = $2, state_version = state_version + 1,
@@ -976,6 +1001,15 @@ func (q *Queries) DeleteCodeNodesNotIn(ctx context.Context, arg DeleteCodeNodesN
 	return result.RowsAffected(), nil
 }
 
+const deleteIngestUpload = `-- name: DeleteIngestUpload :exec
+DELETE FROM code_ingest_uploads WHERE id = $1
+`
+
+func (q *Queries) DeleteIngestUpload(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteIngestUpload, id)
+	return err
+}
+
 const deleteStaleCodeNodes = `-- name: DeleteStaleCodeNodes :execrows
 DELETE FROM code_nodes
 WHERE graph_id = $1 AND file_path = ANY($2::text[]) AND NOT (key = ANY($3::text[]))
@@ -1184,6 +1218,22 @@ func (q *Queries) GetCodeRepo(ctx context.Context, arg GetCodeRepoParams) (CodeR
 	return i, err
 }
 
+const getIngestPart = `-- name: GetIngestPart :one
+SELECT payload FROM code_ingest_parts WHERE upload_id = $1 AND n = $2
+`
+
+type GetIngestPartParams struct {
+	UploadID uuid.UUID
+	N        int32
+}
+
+func (q *Queries) GetIngestPart(ctx context.Context, arg GetIngestPartParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getIngestPart, arg.UploadID, arg.N)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const insertCodeEdges = `-- name: InsertCodeEdges :execrows
 INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line)
 SELECT $1, $2, $3, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
@@ -1268,6 +1318,67 @@ func (q *Queries) InsertCodeGraphCommit(ctx context.Context, arg InsertCodeGraph
 	return err
 }
 
+const insertIngestPart = `-- name: InsertIngestPart :exec
+INSERT INTO code_ingest_parts (upload_id, n, principal_id, scope_id, payload)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertIngestPartParams struct {
+	UploadID    uuid.UUID
+	N           int32
+	PrincipalID uuid.UUID
+	ScopeID     uuid.UUID
+	Payload     []byte
+}
+
+func (q *Queries) InsertIngestPart(ctx context.Context, arg InsertIngestPartParams) error {
+	_, err := q.db.Exec(ctx, insertIngestPart,
+		arg.UploadID,
+		arg.N,
+		arg.PrincipalID,
+		arg.ScopeID,
+		arg.Payload,
+	)
+	return err
+}
+
+const insertIngestUpload = `-- name: InsertIngestUpload :one
+
+INSERT INTO code_ingest_uploads (org_id, scope_id, principal_id, repo, ref, commit_sha, base_commit, full_extract, extractor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id
+`
+
+type InsertIngestUploadParams struct {
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	PrincipalID uuid.UUID
+	Repo        string
+	Ref         string
+	CommitSha   string
+	BaseCommit  *string
+	FullExtract bool
+	Extractor   string
+}
+
+// Staged ingests (migration 00018).
+func (q *Queries) InsertIngestUpload(ctx context.Context, arg InsertIngestUploadParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertIngestUpload,
+		arg.OrgID,
+		arg.ScopeID,
+		arg.PrincipalID,
+		arg.Repo,
+		arg.Ref,
+		arg.CommitSha,
+		arg.BaseCommit,
+		arg.FullExtract,
+		arg.Extractor,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listCodeGraphsInScope = `-- name: ListCodeGraphsInScope :many
 
 SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
@@ -1346,6 +1457,52 @@ func (q *Queries) LockCodeGraph(ctx context.Context, arg LockCodeGraphParams) (C
 	return i, err
 }
 
+const lockIngestUpload = `-- name: LockIngestUpload :one
+SELECT id, org_id, scope_id, repo, ref, commit_sha, base_commit, full_extract, extractor, parts, files, nodes, edges, bytes, expires_at
+FROM code_ingest_uploads WHERE id = $1 FOR UPDATE
+`
+
+type LockIngestUploadRow struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	Repo        string
+	Ref         string
+	CommitSha   string
+	BaseCommit  *string
+	FullExtract bool
+	Extractor   string
+	Parts       int32
+	Files       int32
+	Nodes       int32
+	Edges       int32
+	Bytes       int64
+	ExpiresAt   time.Time
+}
+
+func (q *Queries) LockIngestUpload(ctx context.Context, id uuid.UUID) (LockIngestUploadRow, error) {
+	row := q.db.QueryRow(ctx, lockIngestUpload, id)
+	var i LockIngestUploadRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ScopeID,
+		&i.Repo,
+		&i.Ref,
+		&i.CommitSha,
+		&i.BaseCommit,
+		&i.FullExtract,
+		&i.Extractor,
+		&i.Parts,
+		&i.Files,
+		&i.Nodes,
+		&i.Edges,
+		&i.Bytes,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const presentCodeEdgeKinds = `-- name: PresentCodeEdgeKinds :many
 SELECT DISTINCT kind FROM code_edges WHERE graph_id = $1 AND kind = ANY($2::text[])
 `
@@ -1373,6 +1530,17 @@ func (q *Queries) PresentCodeEdgeKinds(ctx context.Context, arg PresentCodeEdgeK
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeIngestUploads = `-- name: PurgeIngestUploads :one
+SELECT cb_purge_ingest_uploads()::bigint AS purged
+`
+
+func (q *Queries) PurgeIngestUploads(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, purgeIngestUploads)
+	var purged int64
+	err := row.Scan(&purged)
+	return purged, err
 }
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows

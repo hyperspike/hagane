@@ -268,3 +268,32 @@ LIMIT @max_rows;
 -- name: CodeDegreePercentile :one
 SELECT coalesce(percentile_disc(@fraction::float8) WITHIN GROUP (ORDER BY degree), 0)::integer
 FROM code_nodes WHERE graph_id = @graph_id;
+
+-- Staged ingests (migration 00018).
+
+-- name: InsertIngestUpload :one
+INSERT INTO code_ingest_uploads (org_id, scope_id, principal_id, repo, ref, commit_sha, base_commit, full_extract, extractor)
+VALUES (@org_id, @scope_id, @principal_id, @repo, @ref, @commit_sha, sqlc.narg('base_commit'), @full_extract, @extractor)
+RETURNING id;
+
+-- name: LockIngestUpload :one
+SELECT id, org_id, scope_id, repo, ref, commit_sha, base_commit, full_extract, extractor, parts, files, nodes, edges, bytes, expires_at
+FROM code_ingest_uploads WHERE id = @id FOR UPDATE;
+
+-- name: InsertIngestPart :exec
+INSERT INTO code_ingest_parts (upload_id, n, principal_id, scope_id, payload)
+VALUES (@upload_id, @n, @principal_id, @scope_id, @payload);
+
+-- name: AddIngestUploadTotals :exec
+UPDATE code_ingest_uploads SET parts = parts + 1, files = files + @files, nodes = nodes + @nodes,
+    edges = edges + @edges, bytes = bytes + @bytes
+WHERE id = @id;
+
+-- name: GetIngestPart :one
+SELECT payload FROM code_ingest_parts WHERE upload_id = @upload_id AND n = @n;
+
+-- name: DeleteIngestUpload :exec
+DELETE FROM code_ingest_uploads WHERE id = @id;
+
+-- name: PurgeIngestUploads :one
+SELECT cb_purge_ingest_uploads()::bigint AS purged;

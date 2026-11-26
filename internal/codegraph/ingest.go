@@ -51,7 +51,7 @@ func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput
 	var res IngestResult
 	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		var err error
-		res, err = ingest(ctx, tx, p, v)
+		res, err = ingest(ctx, tx, p, in, onePart(v))
 		return err
 	})
 	if err != nil {
@@ -63,8 +63,86 @@ func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput
 	return res, nil
 }
 
-func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, v *validated) (IngestResult, error) {
+// parts is an ingest's files as a sequence of validated parts. A single
+// request is one part; a staged upload is read back part by part, so the
+// whole extraction is never held in memory at once.
+type parts struct {
+	n   int
+	get func(ctx context.Context, i int) (*validated, error)
+}
+
+func onePart(v *validated) parts {
+	return parts{n: 1, get: func(context.Context, int) (*validated, error) { return v, nil }}
+}
+
+// partSummary is what the ingest needs from every part before it writes:
+// the paths it replaces and the keys it keeps, checked for duplicates and
+// limits across parts as validate checks them within one.
+type partSummary struct {
+	paths, keep                          []string
+	files, removed, nodes, edges, redact int
+}
+
+func summarize(ctx context.Context, src parts) (partSummary, error) {
+	var s partSummary
+	seenPath := map[string]bool{}
+	keyPath := map[string]string{}
+	for i := range src.n {
+		v, err := src.get(ctx, i)
+		if err != nil {
+			return s, err
+		}
+		for _, p := range v.Removed {
+			if seenPath[p] {
+				return s, invalidf("path %q is listed more than once", p)
+			}
+			seenPath[p] = true
+			s.paths = append(s.paths, p)
+		}
+		for _, f := range v.Files {
+			if seenPath[f.Path] {
+				return s, invalidf("path %q is listed more than once", f.Path)
+			}
+			seenPath[f.Path] = true
+			s.paths = append(s.paths, f.Path)
+			for _, n := range f.Nodes {
+				if prev, dup := keyPath[n.Key]; dup {
+					return s, invalidf("node key %q is defined in both %q and %q", n.Key, prev, f.Path)
+				}
+				keyPath[n.Key] = f.Path
+				s.keep = append(s.keep, n.Key)
+			}
+		}
+		s.files += len(v.Files)
+		s.removed += len(v.Removed)
+		s.nodes += v.nodes
+		s.edges += v.edges
+		s.redact += v.redacted
+	}
+	switch {
+	case s.files+s.removed > MaxFiles:
+		return s, invalidf("at most %d files per ingest", MaxFiles)
+	case s.nodes > MaxNodes || s.edges > MaxEdges:
+		return s, invalidf("at most %d nodes and %d edges per ingest", MaxNodes, MaxEdges)
+	}
+	if s.paths == nil {
+		s.paths = []string{}
+	}
+	if s.keep == nil {
+		s.keep = []string{}
+	}
+	return s, nil
+}
+
+// ingest applies hdr's commit from src's parts. hdr carries the scope,
+// repository, ref, commits, extractor and Full; its Files are ignored.
+func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestInput, src parts) (IngestResult, error) {
 	q := tx.Q
+	sum, err := summarize(ctx, src)
+	if err != nil {
+		return IngestResult{}, err
+	}
+	v := &validated{IngestInput: hdr}
 	sc, err := memory.ResolveScopeTx(ctx, q, v.Scope)
 	if err != nil {
 		return IngestResult{}, err
@@ -109,21 +187,12 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, v *validate
 	}
 
 	res := IngestResult{GraphID: g.ID, Repo: v.Repo, Ref: v.Ref, Commit: v.Commit,
-		FilesChanged: len(v.Files), FilesRemoved: len(v.Removed), FieldsRedacted: v.redacted}
+		FilesChanged: sum.files, FilesRemoved: sum.removed, FieldsRedacted: sum.redact}
 
-	// Non-nil slices throughout: a nil array is NULL in SQL, and
-	// "key = ANY(NULL)" would silently match nothing in the deletes.
-	paths := make([]string, 0, len(v.Files)+len(v.Removed))
-	for _, f := range v.Files {
-		paths = append(paths, f.Path)
-	}
-	paths = append(paths, v.Removed...)
-	keep := make([]string, 0, v.nodes)
-	for _, f := range v.Files {
-		for _, n := range f.Nodes {
-			keep = append(keep, n.Key)
-		}
-	}
+	// Non-nil slices throughout (summarize guarantees it): a nil array is
+	// NULL in SQL, and "key = ANY(NULL)" would silently match nothing in
+	// the deletes.
+	paths, keep := sum.paths, sum.keep
 
 	if v.Full {
 		_, err = q.DeleteCodeEdgesOfGraph(ctx, g.ID)
@@ -134,10 +203,18 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, v *validate
 		return IngestResult{}, memory.MapDBError(err)
 	}
 
-	if err := upsertNodes(ctx, q, sc.OrgID, sc.ID, g.ID, v); err != nil {
-		return IngestResult{}, err
+	// Every part's nodes before any part's edges, so an edge into a later
+	// part resolves.
+	for i := range src.n {
+		part, err := src.get(ctx, i)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		if err := upsertNodes(ctx, q, sc.OrgID, sc.ID, g.ID, part); err != nil {
+			return IngestResult{}, err
+		}
 	}
-	res.NodesWritten = v.nodes
+	res.NodesWritten = sum.nodes
 
 	if v.Full {
 		res.NodesDeleted, err = q.DeleteCodeNodesNotIn(ctx, db.DeleteCodeNodesNotInParams{GraphID: g.ID, Keep: keep})
@@ -148,9 +225,17 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, v *validate
 		return IngestResult{}, memory.MapDBError(err)
 	}
 
-	res.EdgesWritten, res.EdgesUnresolved, err = insertEdges(ctx, q, sc.OrgID, sc.ID, g.ID, v)
-	if err != nil {
-		return IngestResult{}, err
+	for i := range src.n {
+		part, err := src.get(ctx, i)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		written, unresolved, err := insertEdges(ctx, q, sc.OrgID, sc.ID, g.ID, part)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		res.EdgesWritten += written
+		res.EdgesUnresolved += unresolved
 	}
 
 	commit, extractor := v.Commit, v.Extractor
