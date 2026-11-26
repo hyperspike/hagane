@@ -6,6 +6,9 @@ func TestRoute(t *testing.T) {
 	for _, c := range []struct{ path, base, want string }{
 		{"/mcp", "/portal", "/mcp"},
 		{"/mcp/extra", "/portal", "other"},
+		{"/rpc/codeboard.v1.GraphService/Ingest", "/portal", "/rpc"},
+		{"/rpc/no.such.Service/Method", "/", "/rpc"},
+		{"/rpcx", "", "other"},
 		{"/oauth/callback/keycloak", "/portal", "/oauth"},
 		{"/.well-known/oauth-protected-resource", "/portal", "/.well-known"},
 		{"/portal", "/portal", "/portal"},

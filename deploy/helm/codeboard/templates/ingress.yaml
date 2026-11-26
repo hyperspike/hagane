@@ -21,8 +21,9 @@ spec:
       secretName: {{ .Values.ingress.tls.secretName }}
   {{- end }}
   rules:
-    # One hostname serves MCP, the OAuth facade (including the IdP callback
-    # /oauth/callback/<id>), discovery and the portal: the portal's cookies,
+    # One hostname serves MCP, the client RPCs (/rpc), the OAuth facade
+    # (including the IdP callback /oauth/callback/<id>), discovery and the
+    # portal: the portal's cookies,
     # Origin check and SSO callback are bound to publicURL. /healthz,
     # /readyz and metrics are deliberately not routed.
     - host: {{ .Values.ingress.host | quote }}
@@ -37,7 +38,7 @@ spec:
                 name: {{ $svc }}
                 port: {number: {{ $port }}}
           {{- end }}
-          {{- $paths := list "/welcome" "/mcp" "/oauth" "/.well-known" }}
+          {{- $paths := list "/welcome" "/mcp" "/rpc" "/oauth" "/.well-known" }}
           {{- if .Values.portal.enabled }}
           {{- $paths = append $paths .Values.portal.basePath }}
           {{- end }}

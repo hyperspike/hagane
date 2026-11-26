@@ -20,7 +20,7 @@ class IngressTests(unittest.TestCase):
                 self.assertEqual(len(routes), len(set(path for path, _ in routes)))
                 self.assertIn(("/welcome", "Prefix"), routes)
                 self.assertIn(("/", "Prefix" if enabled and base == "/" else "Exact"), routes)
-                for path in ["/mcp", "/oauth", "/.well-known"]:
+                for path in ["/mcp", "/rpc", "/oauth", "/.well-known"]:
                     self.assertIn((path, "Prefix"), routes)
                 if base != "/":
                     self.assertEqual((base, "Prefix") in routes, enabled)

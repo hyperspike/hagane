@@ -1,32 +1,41 @@
 package client
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/connect/v2/connectproto"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+
 	"vouchersecurity.com/codeboard/internal/codegraph"
-	"vouchersecurity.com/codeboard/internal/graphapi"
+	"vouchersecurity.com/codeboard/internal/rpc"
+	codeboardv1 "vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1"
+	"vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1/codeboardv1connect"
 )
 
-// API talks to a Codeboard server.
+// API talks to a Codeboard server over Connect-RPC.
 type API struct {
-	// Base is the server's URL, e.g. https://codeboard.example.com.
+	// Base is the server's URL, e.g. https://codeboard.example.com. RPCs go
+	// to Base followed by /rpc.
 	Base  string
 	Token string
 	HTTP  *http.Client
 	// UserAgent identifies the client in the server's attribution.
 	UserAgent string
+
+	once  sync.Once
+	graph codeboardv1connect.GraphServiceClient
 }
 
-// IngestConflict is a 409 from the ingest endpoint.
+// IngestConflict is an ABORTED ingest: the graph's head moved, or it was
+// built by another extractor.
 type IngestConflict struct {
 	CurrentHead      string
 	CurrentExtractor string
@@ -37,75 +46,82 @@ func (e *IngestConflict) Error() string { return e.Message }
 
 // APIError is any other refusal.
 type APIError struct {
-	Status     int
-	Code       string
-	Message    string
+	Code    connect.Code
+	Message string
+	// RetryAfter is the server's requested delay when it rate-limited the
+	// call.
 	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("codeboard server: %d %s: %s", e.Status, e.Code, e.Message)
+	return fmt.Sprintf("codeboard server: %s: %s", e.Code, e.Message)
 }
 
-// Ingest posts one ingest, gzip-compressed.
-func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.IngestResult, error) {
-	var body bytes.Buffer
-	zw := gzip.NewWriter(&body)
-	if err := json.NewEncoder(zw).Encode(in); err != nil {
-		return codegraph.IngestResult{}, err
-	}
-	if err := zw.Close(); err != nil {
-		return codegraph.IngestResult{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(a.Base, "/")+graphapi.Path, &body)
-	if err != nil {
-		return codegraph.IngestResult{}, err
-	}
-	req.Header.Set("Authorization", "Bearer "+a.Token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Content-Encoding", "gzip")
-	if a.UserAgent != "" {
-		req.Header.Set("User-Agent", a.UserAgent)
-	}
-	hc := a.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 5 * time.Minute}
-	}
-	resp, err := hc.Do(req)
-	if err != nil {
-		return codegraph.IngestResult{}, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return codegraph.IngestResult{}, err
-	}
-	if resp.StatusCode == http.StatusOK {
-		var res codegraph.IngestResult
-		if err := json.Unmarshal(raw, &res); err != nil {
-			return res, fmt.Errorf("codeboard server: unreadable ingest result: %w", err)
+func (a *API) graphClient() codeboardv1connect.GraphServiceClient {
+	a.once.Do(func() {
+		hc := a.HTTP
+		if hc == nil {
+			hc = &http.Client{Timeout: 5 * time.Minute}
 		}
-		return res, nil
+		base := strings.TrimRight(a.Base, "/") + strings.TrimSuffix(rpc.Prefix, "/")
+		transport := connecthttp.NewTransport(&credentialed{hc: hc, token: a.Token, userAgent: a.UserAgent}, base,
+			connecthttp.WithSendGzip())
+		a.graph = codeboardv1connect.NewGraphServiceClient(connect.NewClient(transport))
+	})
+	return a.graph
+}
+
+// Ingest sends one ingest, gzip-compressed.
+func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.IngestResult, error) {
+	req, err := rpc.IngestRequest(in)
+	if err != nil {
+		return codegraph.IngestResult{}, err
 	}
-	var body2 struct {
-		Error struct {
-			Code             string `json:"code"`
-			Message          string `json:"message"`
-			CurrentHead      string `json:"current_head"`
-			CurrentExtractor string `json:"current_extractor"`
-		} `json:"error"`
+	res, err := a.graphClient().Ingest(ctx, req)
+	if err != nil {
+		return codegraph.IngestResult{}, apiError(err)
 	}
-	_ = json.Unmarshal(raw, &body2)
-	if resp.StatusCode == http.StatusConflict {
-		return codegraph.IngestResult{}, &IngestConflict{CurrentHead: body2.Error.CurrentHead,
-			CurrentExtractor: body2.Error.CurrentExtractor, Message: body2.Error.Message}
+	return rpc.IngestResult(res)
+}
+
+// apiError turns a failed RPC into *IngestConflict or *APIError. Transport
+// failures (no connection, a cancelled context) are returned unchanged.
+func apiError(err error) error {
+	var ce *connect.Error
+	if !errors.As(err, &ce) || !ce.IsRemote() {
+		return err
 	}
-	e := &APIError{Status: resp.StatusCode, Code: body2.Error.Code, Message: body2.Error.Message}
-	if e.Code == "" {
-		e.Code, e.Message = http.StatusText(resp.StatusCode), strings.TrimSpace(string(raw))
+	out := &APIError{Code: ce.Code(), Message: ce.Message()}
+	for _, d := range ce.Details() {
+		msg, derr := connectproto.UnmarshalErrorDetail(d)
+		if derr != nil {
+			continue
+		}
+		switch m := msg.(type) {
+		case *codeboardv1.IngestConflict:
+			if ce.Code() == connect.CodeAborted {
+				return &IngestConflict{CurrentHead: m.GetHeadCommit(), CurrentExtractor: m.GetExtractor(), Message: ce.Message()}
+			}
+		case *errdetails.RetryInfo:
+			out.RetryAfter = m.GetRetryDelay().AsDuration()
+		}
 	}
-	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
-		e.RetryAfter = time.Duration(s) * time.Second
+	return out
+}
+
+// credentialed adds the bearer token and User-Agent to every request. The
+// token goes only to the server URL the transport was built with.
+type credentialed struct {
+	hc        *http.Client
+	token     string
+	userAgent string
+}
+
+func (c *credentialed) Do(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.userAgent != "" {
+		req.Header.Set("User-Agent", c.userAgent)
 	}
-	return codegraph.IngestResult{}, e
+	return c.hc.Do(req)
 }

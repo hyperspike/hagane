@@ -35,7 +35,8 @@ A session's `.mcp.json` launches `codeboard client run`; setup is in
   - Because the diff is between extractions rather than git diffs, it is
     correct across rebases, resets and branch switches on the same machine.
 - **One graph per branch, and the server's head wins unless we're ahead.**
-  On a 409 conflict (another client moved the graph):
+  On a conflict (an `ABORTED` ingest whose `IngestConflict` detail names the
+  server's head; another client moved the graph):
   - **Same commit as ours:** adopt it without re-sending, since the output
     would be identical.
   - **The server's head is an ancestor of our commit:** send a full
@@ -43,7 +44,7 @@ A session's `.mcp.json` launches `codeboard client run`; setup is in
   - **Unknown locally, or diverged** (a teammate's newer or rebased push not
     yet fetched): skip, rather than overwrite newer work. The next commit,
     after a fetch, catches up.
-  - The server also returns 409 when an incremental ingest comes from a
+  - The server also reports a conflict when an incremental ingest comes from a
     different extractor version than the graph's, so mixed-version teams
     converge through full ingests.
 - **Detached `HEAD` is never synced.** All detached checkouts would share one
@@ -88,6 +89,8 @@ Run by hand with the real binaries on this repository:
 
 ## Next
 
+- **Transport:** ingest moved to Connect-RPC (`GraphService/Ingest`, see
+  `docs/decisions/client-transport.md`); the signal stream follows.
 - **Signals and todos**, with a Claude Code hook that injects pending
   signals.
 - **Large repositories:** split ingests that exceed the server's 64 MiB body

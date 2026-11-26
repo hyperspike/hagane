@@ -8,10 +8,10 @@ The public welcome page is served at `/` and `/welcome`, with assets under `/wel
 
 ```
             ingress (Traefik or any class), one hostname, TLS
-                 │  /mcp  /oauth/*  /.well-known/*  /portal
+                 │  /mcp  /rpc/*  /oauth/*  /.well-known/*  /portal
                  ▼
    ┌──────── api (serve) ×2 ───────┐       ┌── worker ×1 ──┐   ┌── mirror ×1 (optional) ──┐
-   │ MCP, OAuth facade, portal     │       │ embedding jobs │   │ git_mirror jobs          │
+   │ MCP, client RPC, OAuth, portal│       │ embedding jobs │   │ git_mirror jobs          │
    │ app DB role (RLS)             │       │ worker DB role │   │ mirror DB role           │
    └───────┬──────────┬────────────┘       └──┬──────────┬──┘   └──┬───────────────┬───────┘
            │          └── IdPs (team mode)    │          │         │               └── git remote (SSH/HTTPS)

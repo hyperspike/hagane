@@ -46,7 +46,7 @@ jobs:
         run: go build ./...
       - name: Vet
         run: go vet ./...
-      - name: sqlc generated code is current
+      - name: Generated code (sqlc, protobuf) is current
         run: make check-generate
       - name: Unit and integration tests
         run: go test -race -count=1 ./...
@@ -57,9 +57,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # buf breaking compares against origin/main
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: buf lint
+        run: make buf-lint
+      - name: buf breaking against main
+        run: |
+          if git cat-file -e origin/main:proto 2>/dev/null; then
+            make buf-breaking BUF_AGAINST='.git#ref=refs/remotes/origin/main'
+          else
+            echo "main has no protobuf schemas yet; nothing to compare"
+          fi
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8
         with:

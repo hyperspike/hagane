@@ -129,6 +129,10 @@ func Route(path, portalBase string) string {
 		return "/mcp"
 	case path == "/healthz", path == "/readyz":
 		return path
+	case strings.HasPrefix(path, "/rpc/"):
+		// One label for every procedure: unknown paths under /rpc/ must not
+		// add labels.
+		return "/rpc"
 	case strings.HasPrefix(path, "/oauth/"):
 		return "/oauth"
 	case strings.HasPrefix(path, "/.well-known/"):

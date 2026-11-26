@@ -24,11 +24,11 @@ import (
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
-	"vouchersecurity.com/codeboard/internal/graphapi"
 	"vouchersecurity.com/codeboard/internal/mcp"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
+	"vouchersecurity.com/codeboard/internal/rpc"
 	"vouchersecurity.com/codeboard/internal/search"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
@@ -54,7 +54,7 @@ type Options struct {
 	// MaxBodyBytes caps MCP request bodies (default mcp.DefaultMaxBodyBytes).
 	MaxBodyBytes int64
 	// MaxIngestBytes caps code graph ingest bodies after decompression
-	// (default graphapi.DefaultMaxBodyBytes).
+	// (default rpc.DefaultMaxIngestBytes).
 	MaxIngestBytes int64
 	// Portal configures the web portal. DisablePortal turns it off.
 	Portal        portal.Config
@@ -124,8 +124,8 @@ func New(opts Options) *Server {
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room
 	// for a burst of catch-up commits.
-	mux.Handle(graphapi.Path, s.ready.gate(graphapi.Handler(graphs, chain, graphapi.Options{
-		Logger: opts.Logger, MaxBodyBytes: opts.MaxIngestBytes, Limiter: ratelimit.New(2, 30),
+	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(graphs, chain, rpc.Options{
+		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
 		ServerVersion: mcp.Version,
 		OnAuthFailure: func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
 	})))

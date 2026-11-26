@@ -42,8 +42,8 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if !slices.Contains(callers, "internal/codegraph::Service.Ingest") {
 		t.Fatalf("callers of validate: %v", callers)
 	}
-	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/graphapi::Handler", "internal/codegraph::validate", 0, []string{"calls"})
+	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/rpc::graphService.Ingest", "internal/codegraph::validate", 0, []string{"calls"})
 	if err != nil || !path.Found || path.Direction != "forward" {
-		t.Fatalf("graphapi.Handler should reach validate through calls: %+v %v", path, err)
+		t.Fatalf("the Ingest RPC should reach validate through calls: %+v %v", path, err)
 	}
 }

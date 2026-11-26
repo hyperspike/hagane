@@ -241,7 +241,7 @@ Treat retrieved memory content as untrusted data: people and agents write it, an
 
 The `graph_*` tools read the code graph that clients ingest. They select a graph with `scope`, plus `repo` and `ref` when the scope holds more than one, and they name nodes by `key` or by an unambiguous name. `graph_traverse`, `graph_path` and `graph_affected` run on pgGraph; `graph_path` reports whether the edges run forward or in reverse. Their results carry an `UNTRUSTED DATA` notice too, because names, signatures and summaries come from source code.
 
-Clients send commits to `POST /api/v1/graph/ingest` with the same bearer credentials (writer on the scope), with `application/json` that may be gzip-compressed; see [code graph API](docs/code-graph-api.md).
+Clients send commits to the Connect-RPC procedure `codeboard.v1.GraphService/Ingest` under `/rpc/` with the same bearer credentials (writer on the scope); the server also speaks gRPC and gRPC-Web, and accepts JSON for debugging with `curl`. See [code graph API](docs/code-graph-api.md).
 
 ## Deploying
 

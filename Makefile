@@ -2,9 +2,13 @@ SHELL := /bin/bash
 DATABASE_URL ?= postgres://codeboard:codeboard-dev@127.0.0.1:55432/codeboard?sslmode=disable
 TEST_DATABASE_URL ?= postgres://codeboard:codeboard-dev@127.0.0.1:55432/postgres?sslmode=disable
 SQLC_VERSION := v1.31.1
+# buf runs with go run, not from go.mod's tool block, so its dependencies stay
+# out of the server's module graph.
+BUF_VERSION := v1.75.0
+BUF := go run github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate lint dev-idp-up dev-idp-down
+.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate buf-lint buf-breaking lint dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -60,13 +64,23 @@ bench-vector: db-up ## Vector index benchmark; CODEBOARD_VECTOR_BENCH=20000,1000
 	CODEBOARD_VECTOR_BENCH=$${CODEBOARD_VECTOR_BENCH:-20000,100000} CODEBOARD_BENCH_OUT=$(CURDIR)/docs/eval/vectorbench-results.json \
 		go test -count=1 -v -timeout 120m ./integration/vectorbench/
 
-generate: ## Regenerate sqlc code
+generate: ## Regenerate sqlc and protobuf/Connect code
 	go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
+	$(BUF) generate
 
 check-generate: generate ## Fail if generated code is stale
-	git diff --exit-code -- internal/postgres/db
+	git diff --exit-code -- internal/postgres/db internal/rpc/gen
+	@untracked="$$(git ls-files --others --exclude-standard -- internal/postgres/db internal/rpc/gen)"; \
+		test -z "$$untracked" || { echo "generated files not committed:"; echo "$$untracked"; exit 1; }
 
-lint: ## go vet and golangci-lint (if installed)
+buf-lint: ## Lint the protobuf schemas
+	$(BUF) lint
+
+BUF_AGAINST ?= .git\#branch=main
+buf-breaking: ## Fail on breaking protobuf changes against BUF_AGAINST (default: main)
+	$(BUF) breaking --against '$(BUF_AGAINST)'
+
+lint: buf-lint ## go vet, buf lint and golangci-lint (if installed)
 	go vet ./...
 	@if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else echo "golangci-lint not installed; skipped"; fi
 

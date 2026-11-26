@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package codeboard.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1;codeboardv1";
+
+// GraphService receives code graph extractions from Codeboard clients. See
+// docs/code-graph-api.md.
+service GraphService {
+  // Ingest applies one commit's extraction to a branch graph. The caller
+  // needs writer on the scope. A stale base_commit, or an incremental ingest
+  // onto a graph built by another extractor, fails with ABORTED and an
+  // IngestConflict detail. Ingests are rate-limited per principal; a refusal
+  // is RESOURCE_EXHAUSTED with a google.rpc.RetryInfo detail.
+  rpc Ingest(IngestRequest) returns (IngestResponse);
+}
+
+message IngestRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  // Repository name within the scope; created on first use.
+  string repo = 2;
+  // Branch, without refs/heads/, or "HEAD" when detached.
+  string ref = 3;
+  // Commit the extraction reflects.
+  string commit = 4;
+  // Graph head the changes were computed against: the graph's current head,
+  // or empty for a new graph.
+  string base_commit = 5;
+  // Replace the whole graph with files. A graph's first ingest must be full,
+  // and a full ingest has no removed paths.
+  bool full = 6;
+  // Extractor name and version, for example "codeboard/1".
+  string extractor = 7;
+  // Changed files (all files when full), each with its complete nodes and
+  // outgoing edges.
+  repeated File files = 8;
+  // Paths deleted since base_commit.
+  repeated string removed = 9;
+}
+
+// File is everything the extractor produced for one file.
+message File {
+  // Repository-relative, slash-separated and clean.
+  string path = 1;
+  string language = 2;
+  // Nodes defined in this file, normally including the file node itself.
+  repeated Node nodes = 3;
+  // Edges whose source is one of this file's nodes. The target may be in any
+  // file of the graph.
+  repeated Edge edges = 4;
+}
+
+// Node is a file, symbol, rationale comment or document reference.
+message Node {
+  // Extractor's stable identity, unique within the graph.
+  string key = 1;
+  string kind = 2;
+  string name = 3;
+  string qualified_name = 4;
+  int32 start_line = 5;
+  int32 end_line = 6;
+  string signature = 7;
+  string summary = 8;
+  google.protobuf.Struct attrs = 9;
+}
+
+// Edge is a directed relation between two nodes, by key.
+message Edge {
+  string src = 1;
+  string dst = 2;
+  string kind = 3;
+  // EXTRACTED, INFERRED or AMBIGUOUS.
+  string provenance = 4;
+  // 0-100.
+  int32 confidence = 5;
+  int32 line = 6;
+}
+
+message IngestResponse {
+  string graph_id = 1;
+  string repo = 2;
+  string ref = 3;
+  string commit = 4;
+  int64 state_version = 5;
+  int64 files_changed = 6;
+  int64 files_removed = 7;
+  int64 nodes_written = 8;
+  int64 nodes_deleted = 9;
+  int64 edges_written = 10;
+  // Edges whose target key is neither in this ingest nor already in the
+  // graph. They are dropped.
+  int64 edges_unresolved = 11;
+  // Node signatures, summaries and attributes dropped because they looked
+  // like they contained a credential.
+  int64 fields_redacted = 12;
+}
+
+// IngestConflict is the detail of an ABORTED Ingest.
+message IngestConflict {
+  // The graph's current head; empty when the graph has no commits. The
+  // client re-extracts against it.
+  string head_commit = 1;
+  // Set when the head matched but the graph was built by a different
+  // extractor; the client then sends a full ingest.
+  string extractor = 2;
+}

@@ -1,13 +1,15 @@
 # Decision: client ↔ server transport
 
-Status: accepted, 2026-11-26. Nothing below is implemented yet.
+Status: accepted, 2026-11-26. `GraphService/Ingest` and the `/rpc/` stack
+are implemented (`internal/rpc`, `proto/codeboard/v1/`), the same day;
+`SignalService` is not, and waits on the client identity decision.
 
 The Codeboard client (`docs/decisions/client.md`) talks to the server in three
 ways:
 
 | Traffic | Shape | Today |
 | --- | --- | --- |
-| Graph ingest, one per commit | unary, up to 64 MiB decoded | `POST /api/v1/graph/ingest`, JSON (`internal/graphapi`) |
+| Graph ingest, one per commit | unary, up to 64 MiB decoded | `GraphService/Ingest` under `/rpc/` (`internal/rpc`); it replaced `POST /api/v1/graph/ingest` |
 | Forwarded agent tools | unary | `/mcp`, streamable HTTP (`internal/client/mcpproxy.go`) |
 | Signal delivery | server push, long-lived | not built |
 
@@ -15,9 +17,17 @@ This decision covers the first and third. The second stays MCP.
 
 ## Decision
 
-Client-to-server RPC uses **Connect-RPC** (`connectrpc.com/connect`) with
-protobuf schemas. It is mounted on the existing `net/http` mux, so the server
-keeps a single listener and a single middleware stack.
+Client-to-server RPC uses **Connect-RPC** with protobuf schemas. It is
+mounted on the existing `net/http` mux, so the server keeps a single listener
+and a single middleware stack.
+
+The implementation uses **connect-go v2** (`connectrpc.com/connect/v2`,
+v2.0.2), not v1. v2 is the current major version: its generated code has
+plain `func(ctx, *Req) (*Res, error)` signatures, its `ErrorWriter` lets HTTP
+middleware answer in the caller's protocol, it enforces the decompressed-size
+limit while inflating, and it never serializes an error message that was not
+written on purpose (`connect.NewError`). Handlers are registered on a
+`connect.Server` and mounted with `connecthttp.Mount`.
 
 ### Services
 
@@ -63,7 +73,7 @@ HTTP/1.1.
 
 ### Limits and errors
 
-- Ingest: `connect.WithReadMaxBytes` is set from
+- Ingest: `connecthttp.WithReadMaxBytes` is set from
   `server.Options.MaxIngestBytes` (64 MiB). gzip is Connect's built-in
   compression, so the hand-rolled `Content-Encoding` handling goes.
 - The HTTP statuses used today map to Connect codes:
@@ -109,19 +119,21 @@ HTTP/1.1.
 - `protoc-gen-go` and `protoc-gen-connect-go` generate code into
   `internal/rpc/gen/`. `make generate` runs `buf generate` alongside sqlc, and
   generated files are committed, as sqlc output is.
-- `make lint` runs `buf lint`, and CI runs `buf breaking` against `main`.
-  Breaking changes go in a new package (`codeboard.v2`), not into `v1`.
+- `make lint` runs `buf lint`, and CI runs `buf breaking` against `main`
+  (`make buf-breaking`; skipped while `main` has no `proto/`). Breaking
+  changes go in a new package (`codeboard.v2`), not into `v1`.
 - Protobuf types stay in the transport layer. `internal/codegraph` and the
   coming signal service keep their Go types, and `internal/rpc` converts
   between them.
 
-### Migration
+### Migration (done)
 
-- `POST /api/v1/graph/ingest` was never in a release, so it is removed when
-  the client switches to `GraphService/Ingest`; no deprecation period is
-  needed.
+- `POST /api/v1/graph/ingest` and `internal/graphapi` were never in a
+  release, so they were removed when the client switched to
+  `GraphService/Ingest`, with no deprecation period.
 - `docs/code-graph-api.md` is rewritten around the proto.
-- The ingest tests and `integration/client_test.go` move to the RPC client.
+- The ingest tests (`integration/graphrpc_test.go`) and
+  `integration/client_test.go` use the RPC client.
 
 ### Discovery
 
@@ -134,11 +146,14 @@ HTTP/1.1.
 
 ## Security tests
 
-These belong in `integration/security/` and run with `make test-security`:
+These belong in `integration/security/` and run with `make test-security`.
+The first two are in `integration/security/rpc_test.go`; the rest arrive with
+`SignalService`.
 
 - RPCs without a credential, with a revoked or expired one, and with a
   credential that cannot write the scope.
-- A body over the decoded limit, including a gzip bomb.
+- A body over the decoded limit, including a gzip bomb (Connect and
+  gRPC-Web), and an unauthenticated bomb, refused before decompression.
 - **Stream isolation:** a subscriber to scope A never receives, or learns the
   existence of, a signal in scope B, including through the replay that runs
   after a reconnect.
@@ -148,12 +163,24 @@ These belong in `integration/security/` and run with `make test-security`:
 
 ## Consequences
 
-- New dependency: `connectrpc.com/connect`. `google.golang.org/protobuf` is
-  already in the module graph (indirect) and becomes direct.
-- New tools: buf, `protoc-gen-go` and `protoc-gen-connect-go`, pinned in
-  `go.mod`'s `tool` block so `make generate` needs nothing else installed.
-- The Helm ingress gains the `/rpc` path and a longer read timeout for it. The
-  service, port and network policy are unchanged.
+- New dependency: `connectrpc.com/connect/v2`.
+  `google.golang.org/protobuf` and `google.golang.org/genproto/googleapis/rpc`
+  (for `google.rpc.RetryInfo`) were already in the module graph and become
+  direct.
+- New tools, so `make generate` needs nothing else installed:
+  - `protoc-gen-go` and `protoc-gen-connect-go` are pinned in `go.mod`'s
+    `tool` block. They come from the same modules as the runtimes the
+    generated code links against, so they cannot drift from them.
+  - buf is pinned in the Makefile (`BUF_VERSION`) and run with `go run`,
+    like sqlc. In the `tool` block its dependencies would join the server's
+    module graph; buf v1.75.0 alone would have pulled in a protobuf release
+    candidate and dozens of indirect modules.
+- The Helm ingress gains the `/rpc` path. The longer read timeout comes with
+  `SignalService`, the first long-lived call; ingress timeouts are set per
+  controller, not portably per Ingress. The service, port and network policy
+  are unchanged.
+- Metrics label every `/rpc/` request as the route `/rpc`, so unknown paths
+  cannot add labels.
 - The portal could call these services from the browser over the Connect
   protocol later, but nothing here depends on that.
 
