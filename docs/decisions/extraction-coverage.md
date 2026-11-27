@@ -1387,10 +1387,35 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
 `resources` and patches, and Helm `Chart.yaml` are done (see YAML).
 
 - **CustomResourceDefinitions:**
-  - A CRD keeps its `k8s_resource` node. It gains `field` nodes for its
-    `openAPIV3Schema` properties, per served version, keyed by path
-    (`path::CustomResourceDefinition/carts.shop.io/v1.spec.items`) and
-    summarised by their descriptions.
+  - **Schemas go through the OpenAPI walker.** Each version's
+    `schema.openAPIV3Schema` is an OpenAPI 3.0 Schema Object, in the
+    structural subset. The API server serves it as an OpenAPI v3 document
+    at `/openapi/v3/apis/<group>/<version>`. So the CRD reuses
+    `openapi.go`'s schema handling rather than a model of its own:
+    - The CRD keeps its `k8s_resource` node, and each version's schema is
+      a `schema` node it contains.
+    - Properties are `field` nodes with the same signatures as OpenAPI
+      schemas (`object {spec, status}`), summarised by their
+      descriptions.
+    - Keys are JSON Pointers, as for OpenAPI:
+      `crds/cart.yaml::/spec/versions/0/schema/openAPIV3Schema/properties/spec/properties/items`.
+      A version index in the key changes if versions are reordered. That
+      is the same trade-off OpenAPI arrays already accept.
+  - **Differences from OpenAPI documents:**
+    - Structural schemas allow no `$ref`, so there are no reference edges
+      inside a CRD.
+    - Schemas are fully inlined, so they nest deeper than OpenAPI
+      components. The walk recurses into `properties`, `items` and
+      `additionalProperties`, down to a depth cap (8 levels), and a
+      warning marks a cut.
+    - `x-kubernetes-int-or-string`, `x-kubernetes-preserve-unknown-fields`,
+      `x-kubernetes-embedded-resource` and `x-kubernetes-list-type` /
+      `list-map-keys` go in the signature.
+    - CEL rules in `x-kubernetes-validations` are values and are dropped,
+      except for their `message`.
+  - **Operations are not synthesized.** The API server generates CRUD
+    paths for each CRD (`GET /apis/shop.io/v1/namespaces/{namespace}/carts`),
+    but nothing in a corpus links to them, so they are not nodes.
   - A custom resource whose `apiVersion` group and `kind` match a CRD in
     the corpus `references` that CRD, `extracted`.
   - **Go:** controller-gen and kubebuilder generate CRDs from Go types. A
