@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
 	"vouchersecurity.com/codeboard/internal/mcp"
@@ -48,6 +50,9 @@ refused one is replaced by a new agent. Environment:
   CODEBOARD_AGENT_NAME       name for a new agent (default: the repository)
   CODEBOARD_AGENT_TOKEN      an enrolled agent's credential (CI); never stored
   CODEBOARD_AGENT_EPHEMERAL  1 to register a one-off agent, retired at exit
+  CODEBOARD_CA_FILE          PEM file of a private CA to trust for the server,
+                             on top of the system roots (deploy/lan's
+                             codeboard-ca.crt)
 
 The credential is read from CODEBOARD_TOKEN only, never from a flag. Logs go
 to stderr; stdout carries MCP.`
@@ -105,7 +110,12 @@ func clientCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	identity := &client.Identity{}
-	api := &client.API{Base: *server, Token: token, UserAgent: ua, Identity: identity}
+	rt, err := client.TransportWithCA(os.Getenv("CODEBOARD_CA_FILE"))
+	if err != nil {
+		return fmt.Errorf("CODEBOARD_CA_FILE: %w", err)
+	}
+	api := &client.API{Base: *server, Token: token, UserAgent: ua, Identity: identity,
+		HTTP: &http.Client{Timeout: 5 * time.Minute, Transport: rt}}
 	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger, API: api,
 		Source: client.LoadSourceOptions(repo.Root)}
 	guard, err := client.DefaultGuard(repo.GitDir)
@@ -155,7 +165,7 @@ func clientCmd(ctx context.Context, args []string) error {
 		return syncer.Watch(ctx, client.WatchOptions{})
 	}
 
-	opts := client.ProxyOptions{Server: *server, Token: token, UserAgent: ua, Version: mcp.Version, Logger: logger,
+	opts := client.ProxyOptions{Server: *server, Token: token, UserAgent: ua, Version: mcp.Version, Logger: logger, HTTPTransport: rt,
 		Identity: identity, Guard: &guard, SessionID: os.Getenv("CLAUDE_CODE_SESSION_ID"),
 		Defaults: func() map[string]string {
 			d := map[string]string{"scope": *scope, "repo": *repoName}

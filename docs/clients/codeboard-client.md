@@ -41,6 +41,11 @@ Design and guarantees: [the client decision](../decisions/client.md).
    }
    ```
 
+   For a server whose certificate comes from a private CA (such as
+   `deploy/lan`'s), add `"CODEBOARD_CA_FILE": "/path/to/codeboard-ca.crt"`.
+   The client then trusts that CA as well as the system roots, without a
+   system-wide change.
+
    `CODEBOARD_REPO` names the repository on the server. It defaults to the
    repository directory's name, so set it when teammates' checkouts are named
    differently.

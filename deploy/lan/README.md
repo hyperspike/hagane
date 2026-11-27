@@ -77,16 +77,34 @@ Changing the hostname makes a new CA, which every client must trust again. Back 
 
 ## Trust the certificate
 
-Every client must trust `.local/codeboard-ca.crt`. Copy the file to each client (it
-is public), then:
+Clients must trust `.local/codeboard-ca.crt`. Copy the file to each client; it is
+public.
+
+### Per program (no system change)
+
+Each of these adds the CA for that program only, on top of the normal trust store:
+
+- **The `codeboard` client:** `export CODEBOARD_CA_FILE=/path/to/codeboard-ca.crt`,
+  or set it in the `env` of its `.mcp.json` entry.
+- **Claude Code and other Node-based clients:**
+  `export NODE_EXTRA_CA_CERTS=/path/to/codeboard-ca.crt`. Set it in the shell that
+  starts Claude Code.
+- **curl:** `curl --cacert /path/to/codeboard-ca.crt https://codeboard.lan/...`.
+
+The portal in a browser still needs the system store, or the browser's own
+certificate settings.
+
+### System-wide
+
+To trust it for every program on a machine instead:
 
 - **Linux (Debian/Ubuntu):** `sudo cp codeboard-ca.crt /usr/local/share/ca-certificates/codeboard.crt && sudo update-ca-certificates`.
 - **Linux (Fedora):** `sudo trust anchor codeboard-ca.crt`.
 - **Linux (Gentoo):** use the Debian/Ubuntu steps.
 - **macOS:** `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain codeboard-ca.crt`.
 - **Windows:** `certutil -addstore -f Root codeboard-ca.crt` in an administrator prompt.
-- **Node-based clients** (some MCP clients), which ignore the system store:
-  `export NODE_EXTRA_CA_CERTS=/path/to/codeboard-ca.crt`.
+- **Node-based clients**, such as Claude Code, ignore the system store, so they
+  still need `NODE_EXTRA_CA_CERTS` as above.
 - **Firefox**, if it doesn't use the system store: Settings → Certificates → Import.
 
 ## Connect clients

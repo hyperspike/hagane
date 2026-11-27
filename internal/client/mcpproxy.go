@@ -40,6 +40,9 @@ type ProxyOptions struct {
 	Logger   *slog.Logger
 	// Transport overrides stdio (tests).
 	Transport mcp.Transport
+	// HTTPTransport carries calls to the server (default
+	// http.DefaultTransport); TransportWithCA trusts a private CA.
+	HTTPTransport http.RoundTripper
 }
 
 const clientInstructions = "This Codeboard server runs locally beside your session and forwards to the team's Codeboard server. " +
@@ -118,11 +121,15 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 func connectRemote(ctx context.Context, o ProxyOptions, logger *slog.Logger) (*mcp.ClientSession, error) {
 	c := mcp.NewClient(&mcp.Implementation{Name: "codeboard-client", Version: o.Version}, nil)
 	endpoint := strings.TrimRight(o.Server, "/") + "/mcp"
+	base := o.HTTPTransport
+	if base == nil {
+		base = http.DefaultTransport
+	}
 	var lastErr error
 	for attempt, wait := 0, time.Second; attempt < 4; attempt, wait = attempt+1, wait*2 {
 		s, err := c.Connect(ctx, &mcp.StreamableClientTransport{
 			Endpoint:   endpoint,
-			HTTPClient: &http.Client{Transport: bearerTransport{token: o.Token, userAgent: o.UserAgent, identity: o.Identity, base: http.DefaultTransport}},
+			HTTPClient: &http.Client{Transport: bearerTransport{token: o.Token, userAgent: o.UserAgent, identity: o.Identity, base: base}},
 		}, nil)
 		if err == nil {
 			return s, nil

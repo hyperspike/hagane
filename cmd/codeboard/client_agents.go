@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"text/tabwriter"
+	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
 	"vouchersecurity.com/codeboard/internal/mcp"
@@ -76,7 +78,12 @@ func clientAgentsCmd(ctx context.Context, args []string) error {
 	case token == "":
 		return errors.New("CODEBOARD_TOKEN is not set")
 	}
-	api := &client.API{Base: *server, Token: token, UserAgent: "codeboard-client/" + mcp.Version}
+	rt, err := client.TransportWithCA(os.Getenv("CODEBOARD_CA_FILE"))
+	if err != nil {
+		return fmt.Errorf("CODEBOARD_CA_FILE: %w", err)
+	}
+	api := &client.API{Base: *server, Token: token, UserAgent: "codeboard-client/" + mcp.Version,
+		HTTP: &http.Client{Timeout: 5 * time.Minute, Transport: rt}}
 
 	switch cmd {
 	case "list":
