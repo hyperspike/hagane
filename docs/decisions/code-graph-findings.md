@@ -25,8 +25,8 @@ findings:
 - **No source on the server** (`code-embeddings.md`). A finding carries a
   tool, rule id, severity, path, line range and message, never a code
   snippet. Tool messages that quote code are truncated and pass through
-  credential redaction. If `source-on-server.md` is accepted, this
-  constraint relaxes along with it.
+  credential redaction. `source-on-server.md` is accepted; once it is
+  built, this constraint relaxes along with it for scopes in `full` mode.
 - **Determinism.** Findings computed by the client depend only on file
   contents, paths and pinned analyzer versions. The analyzer set gets its
   own version, like `extract.Version`, so a change in the analyzers forces

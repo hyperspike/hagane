@@ -52,10 +52,12 @@ This repository shows the gap. It has 100 Markdown files, and
 
 ## Constraints carried over
 
-- **The server never receives source code** (`code-embeddings.md`). For
+- **The graph carries no source code** (`code-embeddings.md`). For
   documents, prose bodies count as source. Node text is limited to what code
   nodes already carry: names, signatures, short summaries, paths and lines,
-  after credential redaction.
+  after credential redaction. Files themselves may reach the server
+  separately, per scope, once `source-on-server.md` (accepted, not yet
+  built) is in place; extraction does not change for it.
 - **Static `CGO_ENABLED=0` client.** New grammars are WebAssembly modules
   built by `make grammars`, or the parser is pure Go.
 - **Deterministic output.** Every rule below depends only on file contents

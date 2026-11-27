@@ -9,8 +9,9 @@ heading of the same or a higher level, at most 8,000 characters. An agent
 then reads one section of a long document instead of the whole file.
 
 Codeboard's server does not hold section bodies: document text counts as
-source (`extraction-coverage.md`). Until `source-on-server.md` is decided
-and built, the text is read where it is, by the client.
+source (`extraction-coverage.md`). Until `source-on-server.md` (accepted)
+is built, and afterwards for scopes in `off` or `index` mode, the text is
+read where it is, by the client.
 
 ## Decisions
 

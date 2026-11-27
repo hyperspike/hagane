@@ -191,5 +191,6 @@ comment and are found only by name and signature.
 If either is pursued, option 2 behind a per-scope opt-in is the simpler path:
 it keeps one model and one trust boundary on the server.
 
-`source-on-server.md` proposes option 2 with storage on by default and an
-opt-out per scope.
+`source-on-server.md` adopts option 2: storage on by default for new
+organizations, opt-out per scope, organization and deployment ceilings,
+and an `index` mode that embeds bodies without keeping them.

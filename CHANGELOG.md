@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Changed
+- Decision accepted (not yet built), `docs/decisions/source-on-server.md`: clients may upload the files they extract, in one of three modes per scope (`off`, `index` to embed bodies without keeping them, `full`), on by default for new organizations with an opt-out per scope, an organization ceiling descendants cannot exceed, and a deployment default and ceiling. Existing organizations start at `off`. Stored source does not inherit down the scope tree: reading it needs a role on the owning scope.
 - Security linting: gosec runs as part of golangci-lint (`.golangci.yml`; also `make gosec`), and checkov scans the Dockerfiles, GitHub Actions workflows and rendered Helm chart (`.checkov.yaml`, `make checkov`, and in CI). Each skipped rule records why. `make lint` now fails when golangci-lint is missing instead of skipping it. The Helm test Pod and the mirror verify CronJob now set resource requests and limits.
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 

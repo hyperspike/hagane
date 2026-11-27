@@ -22,7 +22,7 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 | MCP queries | `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `affected`, `get_community`, `god_nodes`, `graph_stats` | `graph_traverse`, `graph_node`, `graph_neighbors`, `graph_path`, `graph_affected`, `graph_community`, `graph_hubs`, `graph_stats`, plus `graph_find` and `graph_list` |
 | Semantic search | None | `graph_search` over symbol embeddings (`code-embeddings.md`) |
 | Incremental updates | SHA-256 file cache, `graphify watch`, git hooks | Client watches `.git` and sends per-commit diffs, with conflict handling (`client.md`) |
-| Deployment | One user, local `graphify-out/` | Multi-tenant server with forced RLS, one graph per branch, shared memory; source never leaves the client |
+| Deployment | One user, local `graphify-out/` | Multi-tenant server with forced RLS, one graph per branch, shared memory; source stays on the client unless a scope stores it (`source-on-server.md`, accepted, not yet built) |
 
 ## Gaps
 

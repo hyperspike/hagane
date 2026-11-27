@@ -1,12 +1,14 @@
 # Decision: source code on the server, opt-out per scope
 
-Status: proposed, 2026-11-27. Supersedes, once accepted, the constraint
+Status: accepted, 2026-11-27; not yet built. Supersedes the constraint
 "the server never receives source code" (`code-embeddings.md`,
-`extraction-coverage.md`, `graphify-parity.md`).
+`extraction-coverage.md`, `graphify-parity.md`) once built; until then the
+server holds no source and those records describe current behaviour.
 
 Codeboard was built so that only a graph of names, signatures, doc comments
-and paths reaches the server. This record proposes letting clients upload
-the files they extract, unless a scope opts out.
+and paths reaches the server. This record lets clients upload the files
+they extract, unless a scope opts out, with three modes: off, index (the
+server embeds source but keeps no readable copy) and full.
 
 ## Why reconsider
 
@@ -19,36 +21,85 @@ it in several places:
   comment. `graph_search` finds them only by name and signature. Embedding
   bodies is the largest quality gain available (`code-embeddings.md`,
   option 2).
-- **Answers that need text.** `get_section` for documents, the code of a
-  symbol, and snippets inside `graph_query`'s token budget, which is most of
-  graphify's token saving. Today these can only be served by a local
-  client, so web, CI and remote agents without one get nothing.
+- **Answers that need text.** A document section, the code of a symbol, and
+  snippets inside `graph_query`'s token budget, which is most of graphify's
+  token saving. Today only a local client can serve them (`doc_section`,
+  `doc-section.md`), so web, CI and remote agents without one get nothing.
 - **Line-level impact.** Matching a pull request's hunks to the symbols
   they touch needs each symbol's text, not just its line span at the graph
-  head.
+  head (`pr-impact.md`).
 - **Meaning from documents** (parity gap 2) without a model on every
   developer's machine.
 
-## Decision (proposed)
+For an agent working in a checkout, the client already serves text, so the
+gain there is mostly search. The rest of the gain is for agents without a
+checkout.
 
-### Policy
+## Decision
 
-- **On by default, opt-out per scope.** A maintainer of a scope can turn
-  source storage off for it.
-  - The setting inherits down the scope tree: the nearest explicit setting
-    wins, and the organization root defaults to on.
-  - A deployment can set the default to off (`CODEBOARD_SOURCE_DEFAULT=off`)
-    for installations that promised the old behaviour.
-  - Turning it off purges the scope's stored source (below) in the same
-    transaction as the setting change, and is audited.
-- **Developers can refuse too.** The client uploads nothing when
+### Modes
+
+| Mode | Server receives | Server keeps | Serves |
+| --- | --- | --- | --- |
+| `off` | the graph only (today) | the graph | graph tools; text only through the local client |
+| `index` | the graph and redacted files | the graph, and vectors of the files' text; no readable copy | body search in `graph_search` |
+| `full` | the graph and redacted files | the graph, vectors and the redacted files | body search, `graph_source`, server-side `doc_section`, snippets in `graph_query`, hunk-level PR impact |
+
+- **`index` keeps no text.** Uploaded files go to a staging table like
+  staged ingests (`code_ingest_uploads`), the embedding worker chunks and
+  embeds them, and the staged text is deleted when the job finishes, or
+  after an hour if it fails. Only vectors and content hashes remain.
+  Vectors can be partly inverted (`code-embeddings.md`, option 3), so
+  `index` lowers the cost of a leak rather than removing it.
+- Text-serving tools are unavailable in `index` and `off` scopes, which
+  fall back to the client's local tools.
+
+### Who decides
+
+- **Per scope, opt-out.** A maintainer of a scope sets its mode. The
+  setting inherits down the scope tree: the nearest explicit setting wins.
+- **Ceilings.** A maintainer of the organization root can set a ceiling
+  (`off` or `index`) that no scope below may exceed. A descendant's setting
+  above the ceiling counts as the ceiling, and the portal says so. Lowering
+  a ceiling takes effect at once, with the purge below.
+- **The deployment default and ceiling.** `CODEBOARD_SOURCE_DEFAULT`
+  (`off`, `index`, `full`; default `full`) is the mode of an organization
+  with no setting. `CODEBOARD_SOURCE_MAX` caps every organization, for
+  deployments that must never hold source.
+- **Existing deployments start at `off`.** The migration that adds source
+  storage records an explicit `off` on every organization that exists when
+  it runs, so upgrading never starts collecting source. Operators and
+  organization maintainers turn it on deliberately; release notes call it
+  out. "Opt-out" applies to organizations created afterwards.
+- **The effective mode** is the lowest of the scope's setting, the
+  organization ceiling and the deployment ceiling.
+- **Lowering the mode purges.** Going from `full` to `index` or `off`
+  deletes the scope's stored files in the same transaction as the setting
+  change; going to `off` deletes their vectors too. Every change is
+  audited.
+- **Developers can refuse.** The client uploads nothing when
   `CODEBOARD_CLIENT_SOURCE=off` is set or the repository's
   `.codeboard/config` says `source = off`. Paths matching
-  `.codeboard/source-ignore` (gitignore syntax) are never uploaded. A
-  scope cannot force a client to send.
-- **The client asks first.** Before each sync it learns the scope's
-  effective setting from the server; with storage off it behaves exactly as
-  today.
+  `.codeboard/source-ignore` (gitignore syntax) are never uploaded. A scope
+  cannot force a client to send.
+- **The client asks first.** Before each sync it learns the effective mode
+  from the server; with `off` it behaves exactly as today.
+
+### Who reads source
+
+- **Source does not inherit.** Today anyone who can read a descendant scope
+  reads an ancestor's graphs. For source, that would expose a repository
+  registered at a team or organization scope to every project below it.
+  So reading stored text (`graph_source`, `doc_section`, snippets) needs a
+  role on the scope that owns the repository: a direct membership, or a
+  cascading grant on one of its ancestors. Readers who only inherit see
+  the graph and get "source not available here".
+- Body search follows the same rule: an inherited reader's `graph_search`
+  uses names, signatures and doc comments only, so vectors of text it
+  cannot read never rank its results.
+- The policies live in the database (RLS on the blob and body-embedding
+  tables), like every other access rule, with adversarial tests in
+  `integration/security/`.
 
 ### What is stored
 
@@ -78,66 +129,70 @@ it in several places:
   that returns the location of each match, so a match can be replaced by a
   same-length placeholder (`⟦redacted⟧` padded) and line numbers stay
   right.
-- The server scans each blob again with the same rules and refuses one with
-  findings (an old client, or a modified one). Same-version clients never
-  trip it.
+- The server scans each upload again with the same rules and refuses one
+  with findings (an old client, or a modified one). Same-version clients
+  never trip it.
 - The scanner's false-positive rate now costs readable code, so its rules
   are measured on real repositories before this ships.
 
 ### Storage and lifetime
 
-- `code_blobs (scope_id, sha256, bytes, size)` with enabled, forced RLS in
-  the same model as `code_nodes`. Readers of the scope, including
-  descendant scopes that inherit it, can read it. Writers insert. Nobody
-  updates.
+- `code_blobs (scope_id, sha256, bytes, size)` with enabled, forced RLS:
+  readable only as described under "Who reads source", inserted by writers,
+  never updated.
 - **Derived data, deletable.**
   - A blob no graph of its scope references is purged by the graph
     worker after a grace period (one day, so a staged ingest can upload
     blobs before it commits).
-  - Blobs are never copied into append-only tables: not the ingest log,
-    not the change log (`code-graph-cycles-and-diff.md`), not the memory
-    mirror. That keeps the opt-out purge complete.
+  - Blobs and body text are never copied into append-only tables: not the
+    ingest log, not the change log (`code-graph-cycles-and-diff.md`), not
+    the memory mirror. That keeps the opt-out purge complete.
 - **Size.** Source is about 10× the graph (2.4 MB against a few hundred KB
   for this repository). TOAST compresses text, typically 3–4×.
 
-### Consumers, in order
+### Build order
 
-1. `get_section` and a `graph_source` tool (a node's text, capped), served
-   by the server, so every agent has them.
-2. Snippets in `graph_query` within its token budget.
-3. Body embeddings for `graph_search` (option 2 in `code-embeddings.md`),
-   with chunking for long symbols and a model chosen by measurement.
-4. Hunk-level pull request impact.
+1. The secret scanner's span mode, measured on real repositories.
+2. Settings: modes, ceilings, the deployment default and ceiling, and the
+   migration that sets existing organizations to `off`.
+3. Upload during sync, with the missing-hash exchange, and `code_blobs`
+   with its non-inheriting read policy and purges.
+4. `graph_source` and a server-side `doc_section`.
+5. Body embeddings for `graph_search` (`full` and `index`), with chunking
+   for long symbols and a model chosen by measurement.
+6. Snippets in `graph_query`, then hunk-level pull request impact.
 
-The local-client implementations stay as the fallback for scopes that opt
-out: `get_section` reads the working tree there.
+The client's local tools (`doc_section`) stay as the fallback for `off`
+and `index` scopes.
 
 ## Consequences
 
-- **The database becomes a copy of every repository that has not opted
-  out,** with its backups and replicas. Deployment documentation and the
-  Helm chart's notes must say so, and operators must classify the
-  database accordingly. Encryption at rest is the platform's (disk or
-  managed database); per-organization keys are an open question.
-- **Inheritance widens who reads source.** Anyone who can read a
-  descendant scope reads an ancestor's graphs, and so its source. A
-  repository registered at an organization or team scope is readable by
-  every project below it. Maintainers should register repositories at the
-  narrowest scope, and the portal should show the effective readers.
-- **The default changes what existing users were promised.** Upgrading an
-  existing deployment must not start collecting source silently: the
-  migration sets `CODEBOARD_SOURCE_DEFAULT=off` behaviour for organizations
-  created before it, and the release notes call it out.
+- **The database becomes a copy of every repository in `full` mode,** with
+  its backups and replicas. Deployment documentation and the Helm chart's
+  notes must say so, and operators must classify the database accordingly.
+  Encryption at rest is the platform's (disk or managed database);
+  per-organization keys are an open question. `index` keeps vectors, which
+  leak less but not nothing.
+- **Two access models for one repository.** Graph metadata inherits down
+  the tree and source does not. Tools must say which applies when they
+  refuse, and the portal must show both sets of readers.
 - **Ingest grows.** First syncs upload the whole tree; later syncs only
   changed files. The 64 MiB request limit applies per staged part, as now.
 - **Secret scanning gets harder to get right,** and a miss now stores a
   credential (until the blob is purged), not just a signature.
+- **More settings to explain:** three modes, two ceilings and a deployment
+  default. The portal shows each scope's effective mode and why.
 
 ## Alternatives considered
 
 - **Opt-in per scope.** Safer by default, but most teams would never turn
   it on, and every feature above would need its client-only fallback
   maintained as the main path.
+- **Source inheriting like the graph.** Simpler, one access model, but it
+  silently shares a repository registered high in the tree with every
+  project below.
+- **A separate `source_reader` rank.** More flexible than "role on the
+  owning scope", but a second rank to manage on every membership.
 - **Client embeds bodies, sends vectors** (option 3 in
   `code-embeddings.md`): needs a model server on every machine, every
   client must agree on the model, and vectors can be partly inverted.
@@ -151,8 +206,7 @@ out: `get_section` reads the working tree there.
 
 - Per-organization encryption keys (pgcrypto or envelope encryption) for
   `code_blobs`.
-- Whether readers inheriting a scope should see its source, or only its
-  graph. A separate `source_reader` rank would allow that at the cost of a
-  second access model.
 - Retention for branches nobody has synced in months.
 - The secret scanner's span mode and its false-positive rate on real code.
+- In `index` mode, whether body chunks may feed `graph_query`'s ranking
+  (not its text) without leaking content through what ranks where.
