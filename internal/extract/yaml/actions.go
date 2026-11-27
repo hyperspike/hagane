@@ -177,6 +177,7 @@ func (d *doc) runBuilds(src, dir string, r *goyaml.Node) {
 		}
 	}
 	for i, ln := range strings.Split(r.Value, "\n") {
+		d.refs = append(d.refs, extract.Ref{Src: src, Kind: "references", Line: r.Line + 1 + i, Command: ln})
 		for _, t := range extract.CommandTargets(ln) {
 			if t.Kind != extract.CommandDockerfile {
 				continue

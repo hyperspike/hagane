@@ -189,3 +189,22 @@ func walkPairs(n *goyaml.Node, fn func(k, v *goyaml.Node) bool) {
 	}
 	walk(n, 0)
 }
+
+// words is a command given as a sequence of strings or one string, split
+// on spaces.
+func words(n *goyaml.Node) []string {
+	n = deref(n)
+	if n == nil {
+		return nil
+	}
+	if s, ok := str(n); ok {
+		return strings.Fields(s)
+	}
+	var out []string
+	for _, it := range items(n) {
+		if s, ok := str(it); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}

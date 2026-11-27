@@ -152,3 +152,37 @@ func CommandTargets(line string) []CommandTarget {
 	}
 	return out
 }
+
+// Program commands are graph nodes of kind CommandKind: a subcommand of a
+// command-line program (a Go cobra command), qualified by its path from
+// the program, "voucher admin rotate". A shell command line elsewhere
+// names one through Ref.Command; see commandLinks.
+const CommandKind = "command"
+
+var commandWordRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
+
+// CommandName reports whether s can be a command's name.
+func CommandName(s string) bool { return len(s) <= 64 && commandWordRe.MatchString(s) }
+
+// commandWords are the words of each simple command in line, with leading
+// variable assignments and wrappers (sudo, exec, env) dropped, the
+// program as its base name, and words in quotes unquoted.
+func commandWords(line string) [][]string {
+	var out [][]string
+	for _, cmd := range commandSplit.Split(line, -1) {
+		f := strings.Fields(cmd)
+		for len(f) > 0 && (envAssign.MatchString(f[0]) || f[0] == "exec" || f[0] == "time" || f[0] == "sudo" ||
+			f[0] == "command" || f[0] == "env" || f[0] == "$" || f[0] == "nohup") {
+			f = f[1:]
+		}
+		if len(f) == 0 {
+			continue
+		}
+		for i := range f {
+			f[i] = strings.Trim(f[i], `"',[]`)
+		}
+		f[0] = path.Base(f[0])
+		out = append(out, f)
+	}
+	return out
+}

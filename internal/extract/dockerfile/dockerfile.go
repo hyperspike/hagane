@@ -290,6 +290,7 @@ func (f *file) mounts(cur string, n *parser.Node) {
 // packages, relative to the build context (where COPY put them).
 func (f *file) commands(cur string, n *parser.Node, args []string) {
 	line := strings.Join(args, " ")
+	f.refs = append(f.refs, extract.Ref{Src: cur, Kind: "references", Line: n.StartLine, Command: line})
 	for _, t := range extract.CommandTargets(line) {
 		if t.Kind == extract.CommandDockerfile {
 			continue

@@ -509,6 +509,7 @@ func (p *parser) recipe(src string, ln line) {
 			p.ref(extract.Ref{Src: src, Kind: "calls", Line: ln.n, Path: mk, Fragment: g})
 		}
 	}
+	p.ref(extract.Ref{Src: src, Kind: "references", Line: ln.n, Command: text})
 	for _, t := range extract.CommandTargets(text) {
 		if f, ok := p.path(t.Path); ok {
 			p.ref(extract.Ref{Src: src, Kind: "references", Line: ln.n, Path: f})

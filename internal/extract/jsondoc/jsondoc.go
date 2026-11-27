@@ -184,6 +184,7 @@ func (d *doc) packageJSON(root *value) {
 			if !ok {
 				continue
 			}
+			d.refs = append(d.refs, extract.Ref{Src: d.rel, Kind: "references", Line: scripts.obj[k].line, Command: s})
 			for _, t := range extract.CommandTargets(s) {
 				if p, ok := d.local(t.Path, false); ok {
 					d.ref("references", scripts.obj[k], p, "")

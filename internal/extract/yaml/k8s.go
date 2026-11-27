@@ -193,6 +193,13 @@ func (o *k8sObj) walkRefs(n *goyaml.Node) {
 			add("Secret", v, "name")
 		case "persistentVolumeClaim":
 			add("PersistentVolumeClaim", v, "claimName")
+		case "containers", "initContainers", "ephemeralContainers":
+			// What each container runs: a program's command.
+			for _, it := range items(v) {
+				if line := extract.ContainerCommand(words(get(it, "command")), words(get(it, "args"))); line != "" {
+					o.d.refs = append(o.d.refs, extract.Ref{Src: o.key, Kind: "references", Line: it.Line, Command: line})
+				}
+			}
 		case "image":
 			// A container's image references the Dockerfile building it.
 			if s, ok := str(v); ok && v.Kind == goyaml.ScalarNode {

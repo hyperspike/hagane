@@ -71,6 +71,10 @@ type emitter struct {
 	vip *viperState
 	// otel collects OpenTelemetry instruments (otel.go).
 	otel *otelState
+	// cob collects cobra commands (cobra.go).
+	cob *cobraState
+	// cmds are the program command lines code runs (cobra.go).
+	cmds []extract.Ref
 }
 
 func newEmitter(s *state) *emitter {
@@ -546,6 +550,8 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 	})
 	e.envRefs(info, n, src)
 	e.viperRefs(info, n, src)
+	e.cobraRefs(info, n, src)
+	e.commandLines(info, n, src)
 	e.metricDefs(info, n, src)
 	e.sqlRefs(info, n, src)
 	ast.Inspect(n, func(x ast.Node) bool {

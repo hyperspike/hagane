@@ -1,0 +1,2 @@
+run:
+	voucher serve --debug

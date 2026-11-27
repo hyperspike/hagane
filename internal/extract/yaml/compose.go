@@ -109,6 +109,7 @@ func (d *doc) compose(root *goyaml.Node) {
 	}
 	d.composeInterpolation(root)
 	d.composeHosts(root)
+	d.composeCommands(root)
 }
 
 // contextDir resolves a build context relative to the Compose file. Unlike

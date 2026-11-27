@@ -431,6 +431,7 @@ func (p *parser) body(src string, b bodyLine) {
 			break
 		}
 	}
+	p.refs = append(p.refs, extract.Ref{Src: src, Kind: "references", Line: b.line, Command: text})
 	for _, t := range extract.CommandTargets(text) {
 		if f, ok := p.path(t.Path); ok {
 			p.refs = append(p.refs, extract.Ref{Src: src, Kind: "references", Line: b.line, Path: f})

@@ -1,0 +1,11 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rotate
+spec:
+  template:
+    spec:
+      containers:
+        - name: rotate
+          image: voucher
+          command: ["voucher", "admin", "rotate"]

@@ -193,6 +193,15 @@ func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, 
 		}
 		if fc, ok := n.(*ast.FencedCodeBlock); ok && fc.Lines().Len() > 0 {
 			lang := strings.ToLower(strings.TrimSpace(string(fc.Language(body))))
+			if shellFences[lang] {
+				// Each line may run a program's command.
+				for i := 0; i < fc.Lines().Len(); i++ {
+					seg := fc.Lines().At(i)
+					if ln := strings.TrimSpace(string(seg.Value(body))); ln != "" && !strings.HasPrefix(ln, "#") {
+						d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: d.line(seg.Start), Command: ln})
+					}
+				}
+			}
 			var ds []*diagram.Diagram
 			switch lang {
 			case "mermaid":
@@ -263,6 +272,9 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 						d.refs = append(d.refs, r) // also a Kconfig symbol
 					}
 					r.Span, r.Env = "", name
+				} else if strings.Contains(s, " ") {
+					// A command line, when it runs a program's command.
+					d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: r.Line, Command: s})
 				} else if key, ok := extract.ConfigMention(s); ok {
 					// Also a configuration key, when code reads one.
 					d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: r.Line, ConfigKey: key})
@@ -460,3 +472,8 @@ func clip(s string, n int) string {
 	}
 	return s[:n]
 }
+
+// shellFences are the code block languages whose lines are command lines;
+// an unlabelled block too.
+var shellFences = map[string]bool{"": true, "sh": true, "bash": true, "shell": true, "console": true, "zsh": true,
+	"shell-session": true}

@@ -37,6 +37,12 @@ type Ref struct {
 	// variable. It resolves only to a variable some extractor linked (see
 	// EnvKey).
 	Env string
+	// Command, instead of a path, is a shell command line ("voucher admin
+	// rotate --dry-run"): it resolves to the deepest program command
+	// (CommandKind) its words reach, from a command whose name is the
+	// program, through subcommand names, skipping flags and arguments.
+	// One match is inferred, more ambiguous.
+	Command string
 	// ConfigKey, instead of Path or Span, is a configuration key ("a.b")
 	// a configuration file sets or a document mentions. It resolves only
 	// to a key some extractor linked (see ConfigKey), inferred.
@@ -276,6 +282,9 @@ type linker struct {
 	tables, standIns map[string][]string
 	// roots caches project roots by directory (orm.go).
 	roots map[string]string
+	// commands indexes program commands by their path, and children
+	// their subcommands by name; built on the first Command ref.
+	commands *commandIndex
 }
 
 func (l *linker) resolve(r Ref) {
@@ -409,6 +418,10 @@ func (l *linker) resolve(r Ref) {
 				l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
 			}
 		}
+		return
+	}
+	if r.Command != "" {
+		l.commandLink(r)
 		return
 	}
 	if r.ConfigKey != "" {

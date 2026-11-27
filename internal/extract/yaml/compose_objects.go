@@ -167,6 +167,19 @@ func (d *doc) composeInterpolation(root *goyaml.Node) {
 	}
 }
 
+// composeCommands references the program command each service runs:
+// its entrypoint and command, or without an entrypoint the command as
+// arguments to the image's (extract.ContainerCommand).
+func (d *doc) composeCommands(root *goyaml.Node) {
+	for _, s := range pairs(get(root, "services")) {
+		v := deref(s.v)
+		if line := extract.ContainerCommand(words(get(v, "entrypoint")), words(get(v, "command"))); line != "" {
+			d.refs = append(d.refs, extract.Ref{Src: d.rel + "::services." + s.k.Value, Kind: "references", Line: s.k.Line,
+				Command: line})
+		}
+	}
+}
+
 // composeHosts links a service to the services whose names (or network
 // aliases, hostname or container_name) its environment, command,
 // entrypoint or healthcheck uses as a host: postgres://u@db:5432/x,

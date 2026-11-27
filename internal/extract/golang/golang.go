@@ -235,10 +235,11 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	e.emitAPI(importPaths)
 	e.emitViperEnv()
 	e.emitOTel()
+	e.emitCobra()
 	gorm, models := e.gormRefs()
 	files := e.files()
 	extract.MarkModels(files, models)
-	return files, slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics, e.sql, gorm), s.warnings, nil
+	return files, slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics, e.sql, gorm, e.cmds), s.warnings, nil
 }
 
 func dirID(dir string) string {

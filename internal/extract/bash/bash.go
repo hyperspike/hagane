@@ -472,6 +472,13 @@ func (f *file) command(n ts.Node, d *resolve.Def) {
 		}
 		words = append(words, v.s)
 	}
+	if len(words) > 1 {
+		src := f.rel
+		if d != nil {
+			src = d.Key
+		}
+		f.r.refs = append(f.r.refs, extract.Ref{Src: src, Kind: "references", Line: line, Command: strings.Join(words, " ")})
+	}
 	for _, t := range extract.CommandTargets(strings.Join(words, " ")) {
 		p := t.Path
 		if !rooted[p] {

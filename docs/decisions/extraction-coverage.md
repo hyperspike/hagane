@@ -17,6 +17,7 @@ Linting and SAST findings are a separate proposal,
 | Claude Code memory files: `@path` imports in `CLAUDE.md` and `CLAUDE.local.md` | done (`internal/extract/markdown`) |
 | Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
 | Configuration keys: viper reads and writes in Go, YAML config files, mentions in Markdown | done (`internal/extract/config.go`) |
+| Program commands: cobra commands in Go, the command lines that run them | done (`internal/extract/golang/cobra.go`) |
 | HTML, CSS | done (`internal/extract/web`) |
 | SQL | done (`internal/extract/sql`) |
 | Terraform | done (`internal/extract/terraform`) |
@@ -3612,6 +3613,45 @@ Implemented in `internal/extract/config.go`, `golang/viper.go` and
 - **Not yet:** `Unmarshal` into structs by `mapstructure` tags, TOML and
   JSON config files, `BindPFlag` to the flag, and other libraries (koanf,
   Python's dynaconf).
+
+### Program commands
+
+Implemented in `internal/extract/golang/cobra.go` and
+`internal/extract/commandlink.go`.
+
+- **Nodes:** each `&cobra.Command{Use: "rotate [flags]"}` with a constant
+  `Use` is a `command` node keyed `dir::command:<path>`, where the path is
+  the command and its parents' first `Use` words, root first
+  (`voucher admin rotate`). Name is the last word, summary `Short`.
+  Parents come from `AddCommand`, whose receiver and arguments are
+  followed through variables, fields, functions returning a command
+  (directly or through a local) and inline literals, by declaring
+  position, since cobra is outside the corpus.
+- **Edges:** a parent `contains` its subcommands; a command `references`
+  its handlers (`Run`, `RunE` and the hooks): the named function, or the
+  declaration holding a function literal. Changing a handler reaches the
+  command, and the Jobs and scripts that run it.
+- **Command lines** are `Ref.Command`, resolved after extraction: a line
+  starting with a program's name follows subcommand names, skipping
+  flags and other words, to the deepest command (`inferred`; ambiguous
+  when programs share a name, at most three). Sources:
+  - Kubernetes containers (`command` and `args`; `sh -c` scripts) and
+    Compose services (`entrypoint` and `command`). With no command or
+    entrypoint, the arguments go to the image's entrypoint: they resolve
+    to the one program whose subcommands they reach deepest.
+  - Go code: a composite literal's `Command` and `Args` string slices (a
+    Job spec an operator builds), and `exec.Command` with constant
+    arguments.
+  - Dockerfile `RUN`, `CMD`, `ENTRYPOINT`; Make and Just recipes; shell
+    scripts; Actions `run` blocks; `package.json` scripts.
+  - Markdown: code spans with a space, and the lines of shell code blocks
+    (`sh`, `bash`, `console`, unlabelled), `$` prompts dropped.
+- **Measured** on filebrowser: all 26 commands, 40 command lines linked
+  (documentation, an entrypoint script), every one correct. cobra's
+  generated `completion` commands are not in the source, so lines running
+  them reach the root.
+- **Not yet:** aliases, commands whose `Use` is computed, other libraries
+  (urfave/cli, Python's click and argparse, clap).
 
 ### Versioning and limits
 
