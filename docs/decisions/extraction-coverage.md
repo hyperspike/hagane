@@ -32,7 +32,8 @@ Linting and SAST findings are a separate proposal,
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
 | CMake | done (`internal/extract/cmake`) |
 | Go assembly | done (`internal/extract/goasm`) |
-| Java, C#, Perl, Lua, Zig, PowerShell | planned |
+| Java | done (`internal/extract/java`) |
+| C#, Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
 | CUE, Rego, Cedar, GraphQL, NASM | planned |
@@ -88,7 +89,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | XML | `.xml` and recognised manifests | `encoding/xml` | `xml` |
 | PDF | `.pdf` | pure-Go reader, to be chosen (see Open questions) | `pdf` |
 | Images | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` | `image.DecodeConfig`, `x/image/webp`, `encoding/xml` | `image` |
-| Java | `.java` | tree-sitter-java (WebAssembly) | `java` |
+| Java | `.java` | tree-sitter-java 0.23.5 (WebAssembly) | `java` |
 | C# | `.cs` | tree-sitter-c-sharp | `csharp` |
 | Swift | `.swift` | tree-sitter-swift 0.7.4 (community, `alex-pinkus`) | `swift` |
 | SQL | `.sql` | hand-written statement scanner (PostgreSQL first) | `sql` |
@@ -733,6 +734,47 @@ Implemented in the YAML extractor (`internal/extract/yaml`).
   and HTML references to them now resolve instead of being dropped.
 
 ### Java
+
+Implemented in `internal/extract/java`, on the shared resolver, as
+planned:
+
+- **Keys** are package-qualified (`com.shop.Cart.add`), and nested types
+  continue the path (`com.shop.Cart.Line`). Constructors are `<init>`, the
+  JVM's name: a constructor named like its class would capture `Cart.x`
+  inside `Cart` through implicit this. Classes in the default package are
+  keyed by file (`examples/Hello.java::Hello`), since example code repeats
+  such names. Two source trees with the same fully qualified names (Guava's
+  `android/` flavour) share keys, and the first file wins.
+- **Packages** are `package` nodes keyed `com.shop.*`, so a one-segment
+  package cannot collide with a Go package directory, containing their
+  files and summarised by `package-info.java`'s Javadoc. A package is a
+  shared scope (`resolve.Module.Package`), so same-package names need no
+  import.
+- **Imports:** `import a.b.C` binds `C` (the package is the prefix up to
+  the first capitalised segment, so nested classes import too),
+  `import a.b.*` star-imports the package, and `import static a.b.C.m`
+  binds `m`. `imports` edges go from the file to the class or package
+  node. Static wildcard imports bind nothing.
+- **Kinds:** `class`, `interface` (also annotation types), `enum` with
+  `enum_member`s, `record` with its components as `field`s, `method`,
+  `field`. `extends` is `inherits`, `implements` and an interface's
+  `extends` are `implements` and `inherits`. Annotations are references to
+  their types.
+- **Resolution** reuses what Swift and C++ added: implicit this, stated
+  types of parameters, locals, fields and return values (`resolve.Def.Type`
+  and `Call` paths), `var x = new T()` typed by `T`, `this.x`, `super.m()`
+  and method references (`Cart::add`). JDK method names on receivers of
+  unknown type are not matched by name. `System.getenv("X")` reads.
+- **Summaries:** the Javadoc above, up to its block tags (`@param`).
+- **Measured** (Java extractor only):
+
+  | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Warnings |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | spring-petclinic | 50 | 0.02 s | 372 | 1,360 | 268 / 8 / 4 | 0 |
+  | Apache Commons Lang | 649 | 0.92 s | 14,254 | 60,404 | 15,861 / 1,119 / 1,938 | 0 |
+  | Guava | 3,258 | 2.29 s | 41,217 | 200,438 | 48,428 / 6,653 / 2,383 | 0 |
+
+The plan as accepted:
 
 `package`, `class`, `interface`, `enum`, `record`, `method`,
 `field`. Keys use the package (`com.shop.Cart.add`), as Go's do, because
@@ -1994,7 +2036,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
   `codeboard/16` with Vue components (scripts, templates and styles) and
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
-  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly.
+  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2025,7 +2067,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
    through it. Dockerfile last, so it can use the build contexts that Make
    and Just recipes name.
 6. ~~CMake,~~ whose targets link to the C and C++ sources they build. Done.
-7. **Java and C#.** The resolver already has what Swift and C++ needed:
+7. ~~Java~~ (done) **and C#.** The resolver already has what Swift and C++ needed:
    implicit `this`, stated types and package scope.
 8. ~~Go assembly,~~ for `TEXT ·f(SB)` links to the Go declarations it
    implements. Done.

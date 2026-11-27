@@ -429,7 +429,7 @@ func (c *Corpus) declare(m *Module) {
 			}
 		}
 		switch d.Kind {
-		case "method", "function", "class", "struct", "union", "interface", "trait", "protocol", "enum":
+		case "method", "function", "class", "struct", "union", "interface", "trait", "protocol", "enum", "record":
 			c.byName[d.Name] = append(c.byName[d.Name], d)
 		}
 	}
@@ -571,7 +571,7 @@ func (c *Corpus) resolveUses(m *Module) {
 }
 
 var (
-	typeKinds     = map[string]bool{"class": true, "struct": true, "union": true, "interface": true, "trait": true, "protocol": true, "enum": true}
+	typeKinds     = map[string]bool{"class": true, "struct": true, "union": true, "interface": true, "trait": true, "protocol": true, "enum": true, "record": true}
 	methodKinds   = map[string]bool{"method": true}
 	functionKinds = map[string]bool{"function": true}
 	callable      = map[string]bool{"function": true, "method": true, "class": true, "struct": true, "macro": true}

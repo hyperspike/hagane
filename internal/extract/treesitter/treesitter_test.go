@@ -48,6 +48,8 @@ func TestGrammars(t *testing.T) {
 			"(translation_unit (namespace_definition name: (namespace_identifier) body: (declaration_list (function_definition type: (primitive_type) declarator: (function_declarator declarator: (qualified_identifier scope: (namespace_identifier) name: (identifier)) parameters: (parameter_list)) body: (compound_statement (return_statement (call_expression function: (identifier) arguments: (argument_list))))))))"},
 		{Bash, "f() { g \"$1\"; }",
 			"(program (function_definition name: (word) body: (compound_statement (command name: (command_name (word)) argument: (string (simple_expansion (variable_name)))))))"},
+		{Java, "class A { int f(int x) { return g(x); } }",
+			"(program (class_declaration name: (identifier) body: (class_body (method_declaration type: (integral_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (integral_type) name: (identifier))) body: (block (return_statement (method_invocation name: (identifier) arguments: (argument_list (identifier)))))))))"},
 		{Swift, "func f(x: Int) -> Int { g(x) }",
 			"(source_file (function_declaration name: (simple_identifier) (parameter name: (simple_identifier) name: (user_type (type_identifier))) name: (user_type (type_identifier)) body: (function_body (statements (call_expression (simple_identifier) (call_suffix (value_arguments (value_argument value: (simple_identifier)))))))))"},
 	} {
