@@ -1,0 +1,7 @@
+apiVersion: v2
+name: web
+version: 0.1.0
+dependencies:
+- name: common
+  repository: oci://registry.example.com/charts
+  version: 1.x

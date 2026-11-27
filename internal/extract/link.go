@@ -59,6 +59,12 @@ type Ref struct {
 	// it is an image a container runs: it references the Dockerfiles
 	// that build that repository (ImageRepo), inferred.
 	Image string
+	// APIType, with no Kind, declares Src as the Go type of a Kubernetes
+	// API type, "group/version/Kind" (a struct in a package with a
+	// +groupName marker). With Kind, Src is that API type's schema (a
+	// CustomResourceDefinition version): it links to the declared types,
+	// nearest first, extracted.
+	APIType string
 	// Metric, instead of a path, is a Prometheus metric: Kind "defines"
 	// where code defines it, "references" where PromQL selects it (see
 	// metrics.go).
@@ -122,6 +128,10 @@ const (
 	maxCopies = 8
 )
 
+// helmKinds are the node kinds of Helm values keys and templates, which
+// code spans resolve to nearest first.
+var helmKinds = map[string]bool{"value": true, "template": true}
+
 var (
 	lineFragment = regexp.MustCompile(`^L([0-9]+)(?:-L?[0-9]+)?$`)
 	cueDefSpan   = regexp.MustCompile(`^#[A-Za-z_][A-Za-z0-9_]*$`)
@@ -169,6 +179,12 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 			if repo := ImageRepo(r.Image); repo != "" && !slices.Contains(l.images[repo], r.Path) {
 				l.images[repo] = append(l.images[repo], r.Path)
 			}
+		}
+	}
+	l.apiTypes = map[string][]string{}
+	for _, r := range refs {
+		if r.APIType != "" && r.Kind == "" && !slices.Contains(l.apiTypes[r.APIType], r.Src) {
+			l.apiTypes[r.APIType] = append(l.apiTypes[r.APIType], r.Src)
 		}
 	}
 	l.metricLinks(refs)
@@ -227,6 +243,8 @@ type linker struct {
 	contexts map[string][]string
 	// images maps an image repository to the Dockerfiles that build it.
 	images map[string][]string
+	// apiTypes maps a Kubernetes API type to the Go types declaring it.
+	apiTypes map[string][]string
 }
 
 func (l *linker) resolve(r Ref) {
@@ -239,6 +257,10 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.Metric != "" {
 		return // metricLinks
+	}
+	if r.APIType != "" {
+		l.apiType(r)
+		return
 	}
 	if r.Dockerfile != "" {
 		l.contextPath(r)
@@ -501,6 +523,19 @@ func (l *linker) span(r Ref) {
 		// monorepo trees copy one proto into many directories. Otherwise
 		// all stay, ambiguous: the nearest subtree can miss the copy a
 		// build uses.
+		if near, _ := l.nearest(r.Src, cands); len(near) == 1 {
+			cands = near
+		}
+	}
+	if len(cands) > 1 && !slices.ContainsFunc(cands, func(k string) bool { return !helmKinds[l.kinds[k]] }) {
+		// Helm values keys and templates: a README's parameter table
+		// names its own chart's keys in full (`image.repository`, not
+		// `metrics.image.repository`), and charts of a monorepo share
+		// key names.
+		q := strings.ReplaceAll(s, "::", ".")
+		if exact := slices.DeleteFunc(slices.Clone(cands), func(k string) bool { return l.quals[k] != q }); len(exact) > 0 {
+			cands = exact
+		}
 		if near, _ := l.nearest(r.Src, cands); len(near) == 1 {
 			cands = near
 		}
@@ -957,4 +992,24 @@ func (l *linker) qualifiedOf(key string) string {
 		}
 	}
 	return ""
+}
+
+// apiType links a CustomResourceDefinition version's schema to the Go
+// types declaring its API type: those nearest it, extracted when they are
+// in one directory, else two or three ambiguous.
+func (l *linker) apiType(r Ref) {
+	keys := slices.Clone(l.apiTypes[r.APIType])
+	slices.Sort(keys)
+	keys, sameDir := l.nearest(r.Src, keys)
+	switch {
+	case len(keys) == 0:
+	case sameDir:
+		for _, k := range keys {
+			l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+		}
+	case len(keys) <= maxSpanCandidates:
+		for _, k := range keys {
+			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+		}
+	}
 }

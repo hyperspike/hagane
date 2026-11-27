@@ -14,11 +14,16 @@
 //   - Kubernetes manifests: a node per object, linked by name to the
 //     ConfigMaps, Secrets, claims, service accounts, roles and services it
 //     uses; kustomization.yaml resources and patches are imports.
-//   - Helm Chart.yaml: a chart node and its `file://` dependencies.
+//     CustomResourceDefinitions' version schemas and properties are schema
+//     and field nodes, linked to the Go types they were generated from;
+//     custom resources reference their CRD.
+//   - Helm charts: a Chart.yaml chart node and its `file://` dependencies;
+//     values.yaml keys as value nodes; templates' {{define}} blocks, the
+//     templates they include and the values keys they read.
 //
 // Only names, kinds, keys, signatures and documentation (descriptions,
 // summaries) leave the client: never values, which in YAML are often
-// configuration or secrets. Files that do not parse, such as Helm or Jinja
+// configuration or secrets. Files that do not parse, such as Jinja
 // templates, get a file node only. See
 // docs/decisions/extraction-coverage.md.
 package yaml
@@ -86,7 +91,7 @@ func isJSON(name string) bool { return strings.ToLower(path.Ext(name)) == ".json
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
-	if err := extract.WalkFiles(fsys, opts, func(n string) bool { return isYAML(n) || isJSON(n) },
+	if err := extract.WalkFiles(fsys, opts, func(n string) bool { return isYAML(n) || isJSON(n) || isTemplateName(path.Base(n)) },
 		func(rel string) error { paths = append(paths, rel); return nil }); err != nil {
 		return nil, nil, nil, err
 	}
@@ -97,7 +102,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		}
 	}
 	c := &corpus{fsys: fsys, byPath: map[string]*doc{}, k8sIndex: map[string][]*k8sObj{},
-		templates: map[string][]*k8sObj{}}
+		templates: map[string][]*k8sObj{}, crds: map[string][]*k8sObj{}, deps: map[string][]string{},
+		depNames: map[string][]string{}, charts: map[string][]string{}}
 	var warnings []string
 	for _, rel := range paths {
 		if err := ctx.Err(); err != nil {
@@ -107,6 +113,10 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: %v", rel, err))
 			continue
+		}
+		chart := chartOf(rel, charts)
+		if chart == "" && !isYAML(rel) && !isJSON(rel) {
+			continue // a .tpl or NOTES.txt outside a chart
 		}
 		jsonFile := isJSON(rel)
 		if len(src) > MaxSource {
@@ -126,7 +136,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			src = bytes.ReplaceAll(src, []byte{'\t'}, []byte{' '})
 		}
 		var docs []*goyaml.Node
-		ok := utf8.Valid(src) && !inTemplates(rel, charts)
+		ok := utf8.Valid(src) && chart == ""
 		if ok {
 			docs, ok = parse(src)
 		}
@@ -139,6 +149,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		if ok {
 			c.classify(d, docs)
 		}
+		if chart != "" && utf8.Valid(src) {
+			d.helmTemplate(chart, src)
+		}
 	}
 	c.resolve()
 	files := make([]codegraph.File, 0, len(c.docs))
@@ -148,6 +161,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		refs = append(refs, d.refs...)
 		if d.capped {
 			warnings = append(warnings, fmt.Sprintf("%s: more than %d nodes, the rest dropped", d.rel, codegraph.MaxNodesPerFile))
+		}
+		if d.cut {
+			warnings = append(warnings, fmt.Sprintf("%s: CRD properties nested deeper than %d levels dropped", d.rel, maxSchemaDepth))
 		}
 	}
 	return files, refs, warnings, nil
@@ -165,21 +181,6 @@ func ClaimsJSON(src []byte) bool {
 
 func sniffOpenAPI(b []byte) bool {
 	return bytes.Contains(b, []byte(`"openapi"`)) || bytes.Contains(b, []byte(`"swagger"`))
-}
-
-// inTemplates reports whether rel is under a Helm chart's templates/
-// directory, whose files are Go templates rather than YAML.
-func inTemplates(rel string, charts []string) bool {
-	for _, c := range charts {
-		prefix := c + "/templates/"
-		if c == "." {
-			prefix = "templates/"
-		}
-		if strings.HasPrefix(rel, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 // parse decodes every document of a stream; ok is false if any fails.
@@ -212,6 +213,14 @@ type corpus struct {
 	// templates are Gatekeeper ConstraintTemplates by the constraint
 	// kind they declare.
 	templates map[string][]*k8sObj
+	// crds are CustomResourceDefinitions by "group/Kind".
+	crds map[string][]*k8sObj
+	// deps are each chart directory's file:// dependency directories.
+	deps map[string][]string
+	// depNames are each chart directory's other dependencies' names, and
+	// charts the chart directories by name, to find a dependency fetched
+	// from a repository that the corpus also holds (a chart monorepo).
+	depNames, charts map[string][]string
 }
 
 // helmValuesName are a chart's values files (values.yaml,
@@ -245,6 +254,7 @@ func (c *corpus) classify(d *doc, docs []*goyaml.Node) {
 			d.skaffold(root)
 		case helmValuesName.MatchString(base) && d.c.firstFile(path.Dir(d.rel), "Chart.yaml") != "":
 			d.helmValues(root)
+			d.valueNodes(root)
 		default:
 			c.k8sDoc(d, root, 0)
 		}
@@ -255,6 +265,7 @@ func (c *corpus) resolve() {
 	c.resolveOpenAPI()
 	c.resolveCompose()
 	c.resolveK8s()
+	c.resolveHelm()
 }
 
 // doc is one file being extracted.
@@ -268,10 +279,12 @@ type doc struct {
 	edges  map[[3]string]codegraph.Edge
 	refs   []extract.Ref
 	capped bool
+	cut    bool // a CRD schema nested deeper than maxSchemaDepth
 
 	apiRefs  []apiRef
 	services map[string]bool
 	deps     []pending
+	helm     *helmTmpl // a chart template, until resolveHelm
 }
 
 // pending is a name reference resolved once every file is read.

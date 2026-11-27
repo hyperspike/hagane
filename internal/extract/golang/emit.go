@@ -62,12 +62,15 @@ type emitter struct {
 	// mounts maps a function's key to the prefix its router is mounted at
 	// (routes.go).
 	mounts map[string]string
+	// groups caches each unit's Kubernetes API group and version
+	// ("shop.io/v1", or "" for none; kube.go).
+	groups map[string]string
 }
 
 func newEmitter(s *state) *emitter {
 	e := &emitter{s: s, ids: map[string]string{}, recs: map[string]*codegraph.File{}, keyFile: map[string]string{},
 		fields: map[*types.Var]string{}, indexed: map[*types.Package]bool{},
-		edges: map[edgeID]codegraph.Edge{}, wrappers: map[token.Pos]int{}}
+		edges: map[edgeID]codegraph.Edge{}, wrappers: map[token.Pos]int{}, groups: map[string]string{}}
 	for ip, p := range s.pkgs {
 		e.ids[ip] = dirID(p.dir)
 		e.ids[ip+"_test"] = dirID(p.dir) + "_test"
@@ -363,6 +366,9 @@ func (e *emitter) emitType(u *unit, rel string, d *ast.GenDecl, sp *ast.TypeSpec
 		return ""
 	}
 	e.schemaRef(key, firstDoc(sp.Doc, d), e.line(sp.Pos()))
+	if kind == "struct" {
+		e.apiType(u, key, sp.Name.Name)
+	}
 	e.extracted(rel, key, "contains", e.line(sp.Pos()))
 	if sp.TypeParams != nil {
 		e.refs(u.info, sp.TypeParams, key)

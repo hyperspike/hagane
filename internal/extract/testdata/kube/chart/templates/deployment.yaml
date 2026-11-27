@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "shop.name" . }}
+  labels: {{- include "shop.labels" . | nindent 4 }}
+  annotations: {{- toYaml .Values.podAnnotations | nindent 4 }}
+spec:
+  template:
+    spec:
+      containers:
+      - name: app
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        {{- with .Values.resources }}
+        resources: {{- toYaml .limits | nindent 10 }}
+        {{- end }}
+        env:
+        {{- range .Values.extraEnv }}
+        - name: {{ .name }}
+          value: {{ $.Values.global.domain }}
+        {{- end }}
+        - name: MISSING
+          value: {{ .Values.nope.deep }}
+        - name: IDX
+          value: {{ index .Values "image" "tag" }}
+      volumes:
+      - configMap:
+          data: {{ .Files.Get "files/app.ini" | quote }}

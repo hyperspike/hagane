@@ -29,6 +29,8 @@ var clusterScoped = map[string]bool{"ClusterRole": true, "ClusterRoleBinding": t
 type k8sObj struct {
 	d                   *doc
 	key, kind, name, ns string
+	api                 string // apiVersion
+	line                int
 	labels, selector    map[string]string // pod template labels; a Service's selector
 	selLine             int
 	refs                []k8sRef
@@ -66,7 +68,7 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	if ns != "" {
 		id = kind + "/" + ns + "/" + name
 	}
-	o := &k8sObj{d: d, key: d.rel + "::" + id, kind: kind, name: name, ns: ns}
+	o := &k8sObj{d: d, key: d.rel + "::" + id, kind: kind, name: name, ns: ns, api: api, line: root.Line}
 	if !d.child(d.rel, codegraphNode(o.key, "k8s_resource", name, id, api+" "+kind, "", root.Line, endLine(root))) {
 		return
 	}
@@ -74,6 +76,9 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	c.k8sIndex[kind+"/"+name] = append(c.k8sIndex[kind+"/"+name], o)
 	if kind == "ConstraintTemplate" {
 		c.constraintTemplate(o, root)
+	}
+	if kind == "CustomResourceDefinition" {
+		c.crd(o, root)
 	}
 	if kind == "PrometheusRule" {
 		d.promRules(o.key, o.key+"/", getPath(root, "spec", "groups"))
@@ -225,6 +230,7 @@ func strMap(m *goyaml.Node) map[string]string {
 // to the workloads whose pod labels it matches, inferred.
 func (c *corpus) resolveK8s() {
 	for _, o := range c.k8s {
+		c.customResource(o)
 		// A Gatekeeper constraint references its template.
 		if ts := c.templates[o.kind]; o.kind != "ConstraintTemplate" && len(ts) > 0 {
 			prov, conf := codegraph.ProvenanceExtracted, confCertain
@@ -421,13 +427,18 @@ func (d *doc) chart(root *goyaml.Node) {
 	if !d.child(d.rel, codegraphNode(key, "chart", name, name, sig, firstParagraph(strOf(root, "description")), root.Line, endLine(root))) {
 		return
 	}
+	d.c.charts[name] = append(d.c.charts[name], path.Dir(d.rel))
 	for _, dep := range items(get(root, "dependencies")) {
 		repo, ok := strings.CutPrefix(strOf(dep, "repository"), "file://")
 		if !ok {
+			if n := strOf(dep, "name"); n != "" {
+				d.c.depNames[path.Dir(d.rel)] = append(d.c.depNames[path.Dir(d.rel)], n)
+			}
 			continue
 		}
 		if dir, ok := fsPath(d.rel, repo); ok {
 			d.ref(key, "imports", dir+"/Chart.yaml", strOf(dep, "name"), dep.Line)
+			d.c.deps[path.Dir(d.rel)] = append(d.c.deps[path.Dir(d.rel)], dir)
 		}
 	}
 }

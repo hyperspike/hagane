@@ -1,0 +1,15 @@
+# Default values for shop.
+
+image:
+  # -- The image repository.
+  repository: shop
+  ## @param image.tag Image tag (immutable tags are recommended)
+  tag: ""
+# Resource requests and limits.
+resources: {}
+podAnnotations:
+  example.com/a: "1"
+extraEnv: []
+global:
+  domain: example.com
+"bad key": 1

@@ -47,7 +47,8 @@ Linting and SAST findings are a separate proposal,
 | GraphQL (schemas, operations, `gql` templates, gqlgen resolvers and models) | done (`internal/extract/graphql`) |
 | NASM | planned |
 | Prometheus metrics: definitions in Go, Python and JavaScript; alerting and recording rules; Grafana dashboards | done (`internal/extract/metrics.go`, with the Go, YAML and JSON extractors) |
-| Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
+| Kubernetes CRDs (schemas, custom resources, Go types), Helm templates and values | done (`internal/extract/yaml`, with the Go extractor) |
+| kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
 ## Problem
 
@@ -1113,8 +1114,9 @@ Implemented in `internal/extract/yaml` with `go.yaml.in/yaml/v3` node
 trees. Every `.yaml` and `.yml` file gets a file node, so links into it
 resolve. Recognised documents get more, and only names, kinds, keys and
 documentation leave the client, never values: env values, data,
-annotations and labels stay local. Files that do not parse, and Helm chart
-`templates/`, get a file node only, with no warning. Aliases are never
+annotations and labels stay local. Files that do not parse get a file
+node only, with no warning; Helm chart `templates/` are Go templates (see
+Kubernetes, Helm and kustomize below). Aliases are never
 expanded, and merge keys are followed to a bounded depth.
 
 - **GitHub Actions** (`.github/workflows/*`, `action.yml`): the file
@@ -1163,6 +1165,8 @@ expanded, and merge keys are followed to a bounded depth.
   Environment variables), names only.
 - **Helm `Chart.yaml`:** a `chart` node (`path::<name>`) summarised by
   `description`. `file://` dependencies are `imports` of that chart.
+- **CRDs and Helm templates and values:** see Kubernetes, Helm and
+  kustomize: next steps.
 - Any other YAML file gets a file node only.
 - **Measured:** this repository's 34 YAML files in 4.5 ms; argo-cd's 329
   in 157 ms (450 Kubernetes objects, 87 operations, 221 schemas, 661
@@ -2402,6 +2406,30 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
     `+groupName` marker (or `GroupVersion` variable) names its group,
     `extracted`. The CRD's field descriptions come from those types' doc
     comments.
+  - **Implemented** (`internal/extract/yaml/crd.go`,
+    `internal/extract/golang/kube.go`, `extract.Ref.APIType`):
+    - Each version's schema is a `schema` node of the CRD named by its
+      kind, with the qualified name `group/version/Kind`; properties are
+      `field` nodes (`group/version/Kind.spec.items`). A v1beta1 CRD's
+      shared `spec.validation` schema is one node for every version.
+      Properties of `items` and `additionalProperties` schemas belong to
+      the field that holds them. The OpenAPI walker's `schemaSig` gives
+      the signatures; the four extensions above are appended in brackets.
+    - **Go:** a package's `+groupName=` marker (with `+versionName=`, else
+      the package name, as the version) makes each exported struct
+      declare `group/version/Kind`. A version schema `references` the
+      declaring types nearest it, `extracted` when they are in one
+      directory, two or three in different directories `ambiguous`. The
+      `GroupVersion` variable is not read: kubebuilder writes the marker
+      too.
+    - Custom resources reference the CRD of their group and kind:
+      `extracted` for one, nearest first and `ambiguous` for copies.
+    - **Measured** on prometheus-operator: all 21 version schemas link to
+      the right type in `pkg/apis/monitoring/{v1,v1alpha1,v1beta1}`;
+      26,555 field nodes (the inlined pod templates are most of them),
+      and four CRD files cut at the depth cap. Custom resources in
+      `example/` link to the CRD, `ambiguous` between the two copies in
+      `example/prometheus-operator-crd` and `-crd-full`.
 - **Helm templates:**
   - Template files are parsed with `text/template/parse` in
     `SkipFuncCheck` mode, so the Sprig and Helm functions need no stubs.
@@ -2423,6 +2451,40 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
   - Keys link to `values.schema.json` properties.
   - Keys that no template references and references to missing keys
     become visible through `graph_find`.
+- **Helm: implemented** (`internal/extract/yaml/helm.go`). Template files
+  (`.yaml`, `.tpl` and `NOTES.txt` under a chart's `templates/`) have the
+  file language `helm`:
+  - `define` blocks are `template` nodes, summarised by a `{{/* */}}`
+    comment just above them; a file's literal `kind:` lines give
+    `attrs.kind`.
+  - `include` and `template` are `calls`: within the chart, then its
+    `charts/` subcharts and `file://` dependencies, `extracted`; failing
+    those, a dependency from a repository by chart name (bitnami's
+    `common`, in a chart monorepo), `inferred`.
+  - `.Values.a.b`, `$.Values.a.b`, `index .Values "a" "b"` and fields of
+    `.` inside `with .Values.a` reference the longest key path that
+    exists in the chart's `values.yaml` (`podAnnotations` for
+    `.Values.podAnnotations.foo` when it is an empty map). Inside `range`,
+    `.` is unknown, so only `$.Values` resolves.
+  - `.Files.Get` with a literal path references the chart file.
+  - Values keys are `value` nodes in every values file, with the YAML type
+    (`map`, `list`, `string`) as signature. Summaries are helm-docs'
+    `# --` comment, bitnami's `@param key description` lines (wherever
+    they are in the file), else the last paragraph of the comment above.
+    Keys that cannot be a template field (`example.com/a`) are not nodes.
+  - Code spans naming a values key or template (a README's parameter
+    table) prefer exact key matches, then the nearest chart, so charts of
+    a monorepo that share key names do not make them ambiguous.
+  - **Not yet:** `values.schema.json` properties, `.Files.Glob`, `env:`
+    names in templates, and parent charts' values for a subchart
+    (`subchart.key`).
+  - **Measured** on bitnami's nginx, redis and common charts: 975 value
+    and 133 template nodes; 1,203 template-to-value references, 147
+    extracted calls and 317 inferred ones into `common`; README and
+    CHANGELOG code spans give 811 inferred links to values keys (2
+    ambiguous, from `common`'s README, which names keys of both charts).
+    This repository's `deploy/`: 198 values keys, 12 templates, 73 calls
+    and 182 value references.
 - **kustomize:**
   - `configMapGenerator` and `secretGenerator` `files` and `envs` are
     path `references`, never contents.
@@ -3101,7 +3163,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   spans, string literals and one-word diagram labels, `codeboard/44` with
   container images linked to the Dockerfiles that build them, `codeboard/45`
   with GraphQL, `codeboard/46` with Prometheus metrics, `codeboard/47` with SQL in
-  code.
+  code, `codeboard/48` with CRDs and Helm templates and values.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -3137,9 +3199,9 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 8. ~~Go assembly,~~ for `TEXT ·f(SB)` links to the Go declarations it
    implements. Done.
 9. ~~Recognised JSON and XML~~ (done, with SVG), **and raster images,** which are small.
-10. **Kubernetes next steps:** Helm templates and values first, then CRDs,
-    kustomize and the extra manifest links. These extend an extractor
-    that already exists.
+10. **Kubernetes next steps:** ~~Helm templates and values, then CRDs~~
+    (done), then kustomize and the extra manifest links. These extend an
+    extractor that already exists.
 11. ~~draw.io, Graphviz and Mermaid.~~ Done.
 12. **Perl,** the weakest grammar.
 13. **Lua, Zig and PowerShell.** ~~Vue~~ is done, ahead of order, with

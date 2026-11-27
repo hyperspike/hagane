@@ -1,0 +1,4 @@
+apiVersion: shop.io/v1
+kind: Cart
+metadata:
+  name: sample
