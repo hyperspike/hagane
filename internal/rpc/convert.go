@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 
@@ -26,7 +27,7 @@ func IngestRequest(in codegraph.IngestInput) (*codeboardv1.IngestRequest, error)
 			pn := &codeboardv1.Node{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: n.QualifiedName,
 				StartLine: int32Of(n.StartLine), EndLine: int32Of(n.EndLine), Signature: n.Signature, Summary: n.Summary}
 			if len(n.Attrs) > 0 {
-				s, err := structpb.NewStruct(n.Attrs)
+				s, err := attrsStruct(n.Attrs)
 				if err != nil {
 					return nil, fmt.Errorf("node %s attributes: %w", n.Key, err)
 				}
@@ -108,4 +109,22 @@ func int32Of(v int) int32 {
 		return math.MinInt32
 	}
 	return int32(v)
+}
+
+// attrsStruct converts node attributes to a protobuf Struct. Extractors
+// use ordinary Go values ([]string, typed maps), which structpb does not
+// take, so those go through JSON, the form the server stores anyway.
+func attrsStruct(attrs map[string]any) (*structpb.Struct, error) {
+	if s, err := structpb.NewStruct(attrs); err == nil {
+		return s, nil
+	}
+	b, err := json.Marshal(attrs)
+	if err != nil {
+		return nil, err
+	}
+	var plain map[string]any
+	if err := json.Unmarshal(b, &plain); err != nil {
+		return nil, err
+	}
+	return structpb.NewStruct(plain)
 }
