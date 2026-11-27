@@ -48,7 +48,7 @@ Linting and SAST findings are a separate proposal,
 | NASM | planned |
 | Prometheus metrics: definitions in Go, Python and JavaScript; alerting and recording rules; Grafana dashboards | done (`internal/extract/metrics.go`, with the Go, YAML and JSON extractors) |
 | Kubernetes CRDs (schemas, custom resources, Go types), Helm templates and values | done (`internal/extract/yaml`, with the Go extractor) |
-| kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
+| kustomize generators, patches and replacements; Gateway API, selector, webhook and GitOps links | done (`internal/extract/yaml`) |
 
 ## Problem
 
@@ -2496,6 +2496,28 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
     `replacements` sources and targets are references too.
   - `helmCharts` with a local chart imports the chart. `namePrefix` and
     `nameSuffix` are ignored, so references resolve on base names.
+  - **Implemented** (`internal/extract/yaml/kustomize.go`):
+    - Generators reference their `files` (`key=path` too), `envs` and
+      `env` files, and add a `k8s_resource` node (`ConfigMap/<name>`,
+      signature `generated ConfigMap`). References to it are `inferred`.
+    - A kustomization's base is the files its `resources`, `bases` and
+      `components` include, transitively (a directory without a
+      kustomization contributes its YAML files). A `kind: Component`'s
+      base is that of the kustomizations including it. When nothing
+      includes it (microservices-demo's components are commented out of
+      the root kustomization), targets resolve to the nearest copy,
+      `inferred`.
+    - Patch files' objects reference the base object of their kind and
+      name, `extracted`, and are then left out of selectors and by-name
+      references, so a patch is not a second Deployment. A patch-file
+      object with no base object stays an object of its own.
+    - `patches[].target`, `patchesJson6902[].target`, inline strategic
+      merge patches (`patch:` strings, parsed for their `kind` and
+      `metadata.name`) and `replacements` sources and `select` targets are
+      references from the kustomization file. Targets with wildcards or
+      only label selectors are skipped.
+    - `helmCharts` imports `<helmGlobals.chartHome or charts>/<name>/Chart.yaml`
+      when it exists and the entry has no remote `repo`.
 - **More manifest links:**
   - **Gateway API:** `parentRefs` and `backendRefs` on `HTTPRoute`,
     `GRPCRoute` and `TCPRoute`.
@@ -2532,6 +2554,31 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
     `HelmRelease` objects with a `path` that exists in the corpus import
     that directory's kustomization or chart, `inferred`, because the
     repository URL cannot be checked against this repository.
+  - **Implemented** (`internal/extract/yaml/k8s.go`, `kustomize.go`):
+    - `parentRefs` (default kind Gateway) and `backendRefs` (default
+      Service) anywhere in an object, with their `namespace`, so
+      cert-manager's `gatewayHTTPRoute` solvers and chart values link too.
+    - NetworkPolicy `podSelector.matchLabels` and PodDisruptionBudget
+      `selector.matchLabels` select workloads as Service selectors do; an
+      empty selector selects nothing.
+    - `clientConfig.service` (admission webhooks, CRD conversion) and
+      `APIService` `spec.service` reference the Service.
+    - GitOps: Argo CD `Application` (`source.path`, `sources[].path`) and
+      `ApplicationSet` template paths, Flux `Kustomization` `spec.path` and
+      `HelmRelease` charts from a `GitRepository` or `Bucket`, relative to
+      the repository root. Templated paths are skipped.
+    - By-name candidates now resolve nearest up the tree: the referrer's
+      file, else the nearest ancestor directory holding any, instead of
+      the file, its directory or every copy.
+    - **Measured** on microservices-demo: NetworkPolicies 12 `inferred`
+      links to `kustomize/base` (36 `ambiguous` across three copies
+      before); components' inline patches give 19 Deployment, 5 Service
+      and 3 ServiceAccount targets. On envoyproxy/gateway: 31 route to
+      Gateway and 20 route to Service links, 36 webhook to Service.
+      kustomize's own examples: 6 references to generated ConfigMaps and
+      Secrets. The Argo CD and Flux example repositories give no GitOps
+      links: their paths are templated or relative to an
+      `ExternalArtifact`, so are rightly skipped.
 
 ### OpenAPI to code
 
@@ -3163,7 +3210,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   spans, string literals and one-word diagram labels, `codeboard/44` with
   container images linked to the Dockerfiles that build them, `codeboard/45`
   with GraphQL, `codeboard/46` with Prometheus metrics, `codeboard/47` with SQL in
-  code, `codeboard/48` with CRDs and Helm templates and values.
+  code, `codeboard/48` with CRDs and Helm templates and values, `codeboard/49`
+  with kustomize generators, patches and replacements and Gateway API,
+  selector, webhook and GitOps links.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -3199,9 +3248,8 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 8. ~~Go assembly,~~ for `TEXT ·f(SB)` links to the Go declarations it
    implements. Done.
 9. ~~Recognised JSON and XML~~ (done, with SVG), **and raster images,** which are small.
-10. **Kubernetes next steps:** ~~Helm templates and values, then CRDs~~
-    (done), then kustomize and the extra manifest links. These extend an
-    extractor that already exists.
+10. ~~**Kubernetes next steps:** Helm templates and values, CRDs,
+    kustomize and the extra manifest links.~~ Done.
 11. ~~draw.io, Graphviz and Mermaid.~~ Done.
 12. **Perl,** the weakest grammar.
 13. **Lua, Zig and PowerShell.** ~~Vue~~ is done, ahead of order, with

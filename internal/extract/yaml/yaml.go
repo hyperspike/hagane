@@ -221,6 +221,7 @@ type corpus struct {
 	// charts the chart directories by name, to find a dependency fetched
 	// from a repository that the corpus also holds (a chart monorepo).
 	depNames, charts map[string][]string
+	kusts            []*kust
 }
 
 // helmValuesName are a chart's values files (values.yaml,
@@ -264,6 +265,7 @@ func (c *corpus) classify(d *doc, docs []*goyaml.Node) {
 func (c *corpus) resolve() {
 	c.resolveOpenAPI()
 	c.resolveCompose()
+	c.resolveKustomize()
 	c.resolveK8s()
 	c.resolveHelm()
 }

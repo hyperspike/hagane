@@ -350,3 +350,53 @@ func TestImages(t *testing.T) {
 		}
 	}
 }
+
+func TestKustomizeAndManifestLinks(t *testing.T) {
+	g := extracttest.Run(t, yaml.Extractor{}, "testdata/kustomize")
+	if len(g.Warnings) != 0 {
+		t.Fatalf("warnings: %v", g.Warnings)
+	}
+	const (
+		base  = "base/kustomization.yaml"
+		prod  = "overlays/prod/kustomization.yaml"
+		dep   = "base/deployment.yaml::Deployment/web"
+		svc   = "base/service.yaml::Service/web"
+		patch = "overlays/prod/replicas.yaml::Deployment/web"
+	)
+	g.WantNodes(t, map[string]string{
+		base + "::ConfigMap/app-config": "k8s_resource",
+		base + "::Secret/creds":         "k8s_resource",
+	})
+	g.WantEdges(t, map[string]string{
+		// Generators: the files they read, and what references them.
+		base + " -references-> base/app.ini":                      ex,
+		base + " -references-> base/conf/x.ini":                   ex,
+		base + " -references-> base/app.env":                      ex,
+		base + " -references-> base/creds.env":                    ex,
+		dep + " -references-> " + base + "::ConfigMap/app-config": inf,
+		dep + " -references-> " + base + "::Secret/creds":         inf,
+		// Patches and replacements reference the base objects.
+		patch + " -references-> " + dep:                            ex,
+		prod + " -references-> " + svc:                             ex,
+		prod + " -references-> " + dep:                             ex,
+		prod + " -imports-> overlays/prod/charts/redis/Chart.yaml": ex,
+		// Selectors, routes and services named by other objects.
+		"overlays/prod/policy.yaml::NetworkPolicy/web -references-> " + dep:                          inf,
+		"overlays/prod/policy.yaml::PodDisruptionBudget/web -references-> " + dep:                    inf,
+		"overlays/prod/route.yaml::HTTPRoute/web -references-> overlays/prod/route.yaml::Gateway/gw": ex,
+		"overlays/prod/route.yaml::HTTPRoute/web -references-> " + svc:                               ex,
+		"overlays/prod/webhook.yaml::ValidatingWebhookConfiguration/web-check -references-> " + svc:  ex,
+		"overlays/prod/webhook.yaml::APIService/v1.metrics.example.com -references-> " + svc:         ex,
+		// A component's inline patch targets the bases of what includes
+		// it; one nothing includes, the nearest copy.
+		"components/tls/kustomization.yaml -references-> " + svc:   ex,
+		"components/loose/kustomization.yaml -references-> " + dep: inf,
+		// GitOps.
+		"gitops/apps.yaml::Application/web -imports-> " + prod:    inf,
+		"gitops/apps.yaml::Kustomization/base -imports-> " + base: inf,
+	})
+	// The patch is not a second Deployment: selectors and references
+	// resolve to the base object alone.
+	g.NoEdges(t, svc+" -references-> "+patch, "overlays/prod/policy.yaml::NetworkPolicy/web -references-> "+patch,
+		"overlays/prod/policy.yaml::NetworkPolicy/all -references-> "+dep)
+}

@@ -31,9 +31,12 @@ type k8sObj struct {
 	key, kind, name, ns string
 	api                 string // apiVersion
 	line                int
-	labels, selector    map[string]string // pod template labels; a Service's selector
-	selLine             int
-	refs                []k8sRef
+	// generated: a kustomize generator's ConfigMap or Secret, whose name
+	// gets a hash suffix. patch: an object of a patch file.
+	generated, patch bool
+	labels, selector map[string]string // pod template labels; a Service's selector
+	selLine          int
+	refs             []k8sRef
 }
 
 // k8sRef is a by-name reference from an object.
@@ -80,6 +83,7 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	if kind == "CustomResourceDefinition" {
 		c.crd(o, root)
 	}
+	o.gitOps(root)
 	if kind == "PrometheusRule" {
 		d.promRules(o.key, o.key+"/", getPath(root, "spec", "groups"))
 	}
@@ -94,10 +98,23 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	case tmpl != nil:
 		o.labels = strMap(getPath(tmpl, "metadata", "labels"))
 	}
-	if kind == "Service" {
-		if sel := getPath(root, "spec", "selector"); sel != nil {
-			o.selector, o.selLine = strMap(sel), sel.Line
+	// Selectors of pods: a Service's, a NetworkPolicy's and a
+	// PodDisruptionBudget's (an empty one selects every pod, so is none).
+	var sel *goyaml.Node
+	switch kind {
+	case "Service":
+		sel = getPath(root, "spec", "selector")
+	case "NetworkPolicy":
+		sel = getPath(root, "spec", "podSelector", "matchLabels")
+	case "PodDisruptionBudget":
+		sel = getPath(root, "spec", "selector", "matchLabels")
+	case "APIService":
+		if s := getPath(root, "spec", "service"); s != nil {
+			o.refs = append(o.refs, svcRef(s, ns))
 		}
+	}
+	if sel != nil {
+		o.selector, o.selLine = strMap(sel), sel.Line
 	}
 	if kind == "RoleBinding" || kind == "ClusterRoleBinding" {
 		if rr := get(root, "roleRef"); rr != nil {
@@ -201,6 +218,32 @@ func (o *k8sObj) walkRefs(n *goyaml.Node) {
 			if v.Kind == goyaml.SequenceNode {
 				o.d.envSets(o.key, v)
 			}
+		case "clientConfig":
+			// An admission or conversion webhook's service.
+			if svc := get(v, "service"); svc != nil && strOf(svc, "name") != "" {
+				o.refs = append(o.refs, svcRef(svc, o.ns))
+			}
+		case "parentRefs", "backendRefs":
+			// Gateway API routes: Gateways they attach to and the
+			// Services they route to, by default.
+			def := "Gateway"
+			if k.Value == "backendRefs" {
+				def = "Service"
+			}
+			for _, it := range items(v) {
+				kind := strOf(it, "kind")
+				if kind == "" {
+					kind = def
+				}
+				if n := strOf(it, "name"); k8sKind.MatchString(kind) && n != "" {
+					ns := strOf(it, "namespace")
+					if ns == "" {
+						ns = o.ns
+					}
+					o.refs = append(o.refs, k8sRef{kind, n, ns, it.Line})
+				}
+			}
+			return false
 		case "scaleTargetRef":
 			if kind := strOf(v, "kind"); k8sKind.MatchString(kind) {
 				add(kind, v, "name")
@@ -208,6 +251,14 @@ func (o *k8sObj) walkRefs(n *goyaml.Node) {
 		}
 		return true
 	})
+}
+
+// svcRef references the Service a {name, namespace} mapping names.
+func svcRef(s *goyaml.Node, ns string) k8sRef {
+	if n := strOf(s, "namespace"); n != "" {
+		ns = n
+	}
+	return k8sRef{"Service", strOf(s, "name"), ns, s.Line}
 }
 
 func strMap(m *goyaml.Node) map[string]string {
@@ -247,7 +298,7 @@ func (c *corpus) resolveK8s() {
 			}
 			var all, sameNS, sameFile []*k8sObj
 			for _, t := range c.k8sIndex[r.kind+"/"+r.name] {
-				if t == o {
+				if t == o || t.patch {
 					continue
 				}
 				all = append(all, t)
@@ -258,11 +309,19 @@ func (c *corpus) resolveK8s() {
 					}
 				}
 			}
+			// A generated ConfigMap's real name has a hash suffix.
+			certain := func(t *k8sObj) {
+				if t.generated {
+					o.d.edge(o.key, t.key, "references", codegraph.ProvenanceInferred, confUnique, r.line)
+					return
+				}
+				o.d.edge(o.key, t.key, "references", codegraph.ProvenanceExtracted, confCertain, r.line)
+			}
 			switch {
 			case len(sameFile) == 1:
-				o.d.edge(o.key, sameFile[0].key, "references", codegraph.ProvenanceExtracted, confCertain, r.line)
+				certain(sameFile[0])
 			case len(sameNS) == 1:
-				o.d.edge(o.key, sameNS[0].key, "references", codegraph.ProvenanceExtracted, confCertain, r.line)
+				certain(sameNS[0])
 			default:
 				pool := sameNS
 				if len(pool) == 0 {
@@ -276,7 +335,7 @@ func (c *corpus) resolveK8s() {
 		}
 		var pool []*k8sObj
 		for _, t := range c.k8s {
-			if t != o && t.labels != nil && t.ns == o.ns && matches(o.selector, t.labels) {
+			if t != o && !t.patch && t.labels != nil && t.ns == o.ns && matches(o.selector, t.labels) {
 				pool = append(pool, t)
 			}
 		}
@@ -284,24 +343,29 @@ func (c *corpus) resolveK8s() {
 	}
 }
 
-// nearest are the keys of the candidates in o's file, else its directory,
-// else all of them, sorted.
+// nearest are the keys of the candidates in o's file, else in the
+// nearest directory up from o's that holds any (a copy of the base next
+// to an overlay, not one in release/), sorted.
 func nearest(o *k8sObj, pool []*k8sObj) []string {
-	var file, dir, all []string
+	return nearestKeys(o.d.rel, pool)
+}
+
+func nearestKeys(from string, pool []*k8sObj) []string {
+	var out []string
 	for _, t := range pool {
-		all = append(all, t.key)
-		if t.d == o.d {
-			file = append(file, t.key)
-		}
-		if path.Dir(t.d.rel) == path.Dir(o.d.rel) {
-			dir = append(dir, t.key)
+		if t.d.rel == from {
+			out = append(out, t.key)
 		}
 	}
-	out := all
-	if len(file) > 0 {
-		out = file
-	} else if len(dir) > 0 {
-		out = dir
+	for dir := path.Dir(from); len(out) == 0; dir = path.Dir(dir) {
+		for _, t := range pool {
+			if d := path.Dir(t.d.rel); dir == "." || d == dir || strings.HasPrefix(d, dir+"/") {
+				out = append(out, t.key)
+			}
+		}
+		if dir == "." {
+			break
+		}
 	}
 	slices.Sort(out)
 	return out
@@ -319,6 +383,7 @@ func matches(sel, labels map[string]string) bool {
 // kustomization imports the resources, bases, components and patches a
 // kustomization.yaml names.
 func (d *doc) kustomization(root *goyaml.Node) {
+	var imports []string
 	for _, field := range []string{"resources", "bases", "components", "patchesStrategicMerge", "patches", "patchesJson6902", "crds"} {
 		for _, it := range items(get(root, field)) {
 			if it.Kind == goyaml.MappingNode {
@@ -338,8 +403,12 @@ func (d *doc) kustomization(root *goyaml.Node) {
 				}
 			}
 			d.ref(d.rel, "imports", t, "", it.Line)
+			if field == "resources" || field == "bases" || field == "components" {
+				imports = append(imports, t)
+			}
 		}
 	}
+	d.c.kustomize(d, root, imports)
 	// images: overrides name the images the bases run.
 	for _, it := range items(get(root, "images")) {
 		img := strOf(it, "newName")
