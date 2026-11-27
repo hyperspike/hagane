@@ -468,6 +468,7 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 	r.mod.Test = slices.Contains(strings.Split(path.Dir(rel), "/"), "tests")
 	f.items(root, nil, nil)
 	f.calls(root)
+	f.grpc(root, src)
 	root.Walk(func(n ts.Node) bool {
 		if k := n.Kind(); k == "line_comment" || k == "block_comment" {
 			if !isDoc(n.Text()) {
