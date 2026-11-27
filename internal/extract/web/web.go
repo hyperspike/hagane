@@ -88,6 +88,8 @@ func language(name string) string {
 		return "css"
 	case strings.HasSuffix(name, ".vue"):
 		return "vue"
+	case strings.HasSuffix(lower, ".scss"):
+		return "scss"
 	}
 	return ""
 }
@@ -103,7 +105,7 @@ func vueView(src []byte) []byte {
 		case b.Tag == "template" && !template && (b.Lang() == "" || b.Lang() == "html"):
 			template = true
 			keep = append(keep, [2]int{b.Open, b.Close})
-		case b.Tag == "style" && (b.Lang() == "" || b.Lang() == "css" || b.Lang() == "postcss"):
+		case b.Tag == "style" && (b.Lang() == "" || b.Lang() == "css" || b.Lang() == "postcss" || b.Lang() == "scss"):
 			keep = append(keep, [2]int{b.Open, b.Close})
 		}
 	}
@@ -123,7 +125,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		return nil, nil, nil, nil
 	}
 	docs, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, func(p string) *ts.Language {
-		if language(p) == "css" {
+		if l := language(p); l == "css" || l == "scss" {
 			return ts.CSS
 		}
 		return ts.HTML
@@ -134,6 +136,13 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		return src
 	}, func(rel string, tree *ts.Tree) *doc {
 		d := newDoc(rel, language(rel), tree)
+		if d.lang == "scss" || d.lang == "vue" {
+			d.sassFile = sassResolver(fsys, rel)
+		}
+		if d.lang == "scss" {
+			d.scss(string(tree.Source()), 0)
+			return d
+		}
 		if p := vite.For(projects, rel); p != nil && d.lang != "css" {
 			d.site = siteResolver(fsys, *p)
 		}
@@ -178,6 +187,12 @@ func parseInlineStyles(ctx context.Context, docs []*doc) error {
 	}()
 	for _, d := range docs {
 		for _, s := range d.styles {
+			if s.scss {
+				d.scopedNow = s.scoped
+				d.scss(string(s.src), s.line-1)
+				d.scopedNow = false
+				continue
+			}
 			if p == nil {
 				var err error
 				if p, err = ts.NewParser(ctx, ts.CSS); err != nil {
@@ -211,6 +226,7 @@ type style struct {
 	src    []byte
 	line   int
 	scoped bool // a Vue <style scoped> block
+	scss   bool // a Vue <style lang="scss"> block
 }
 
 // doc is one file being extracted.
@@ -236,6 +252,8 @@ type doc struct {
 	modules []string
 	// site, in a Vite project, resolves root-absolute paths.
 	site func(target string) string
+	// sassFile resolves an @use, @forward or @import (scss.go).
+	sassFile func(spec string) string
 }
 
 func newDoc(rel, lang string, tree *ts.Tree) *doc {
@@ -337,9 +355,10 @@ func (d *doc) page(root ts.Node) {
 			}
 			if n.Kind() == "style_element" {
 				scoped := d.lang == "vue" && (hasAttr(tag, "scoped") || hasAttr(tag, "module"))
+				sass := strings.EqualFold(attrValue(tag, "lang"), "scss")
 				for _, c := range n.NamedChildren() {
 					if c.Kind() == "raw_text" {
-						d.styles = append(d.styles, style{src: []byte(c.Text()), line: c.StartLine(), scoped: scoped})
+						d.styles = append(d.styles, style{src: []byte(c.Text()), line: c.StartLine(), scoped: scoped, scss: sass})
 					}
 				}
 				return
@@ -794,7 +813,7 @@ func (c *corpus) visible(d *doc) []*doc {
 	out := []*doc{d}
 	for i := 0; i < len(out); i++ {
 		for _, s := range out[i].sheets {
-			if t := c.byPath[s]; t != nil && t.lang == "css" && !seen[s] {
+			if t := c.byPath[s]; t != nil && (t.lang == "css" || t.lang == "scss") && !seen[s] {
 				seen[s] = true
 				out = append(out, t)
 			}
@@ -811,7 +830,7 @@ func (c *corpus) resolve() {
 		vis := c.visible(d)
 		for _, u := range d.uses {
 			name := u.kind + u.name
-			if u.kind == "--" {
+			if u.kind == "--" || u.kind == "$" {
 				name = u.name
 			}
 			var local []string

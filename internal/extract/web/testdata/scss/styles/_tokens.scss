@@ -1,0 +1,8 @@
+// Design tokens.
+$gap: 8px;
+$brand: #3366ff;
+
+@mixin card($pad: $gap) {
+  padding: $pad;
+  border-radius: 4px;
+}

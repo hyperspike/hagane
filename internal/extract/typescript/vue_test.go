@@ -26,8 +26,8 @@ func TestVue(t *testing.T) {
 		"web/src/components/CartItem.vue::.item-row": "selector",
 		"web/src/views/Lazy.vue::.secret":            "selector",
 	})
-	if len(g.Nodes) != 61 {
-		t.Errorf("%d nodes, want 61", len(g.Nodes))
+	if len(g.Nodes) != 62 {
+		t.Errorf("%d nodes, want 62", len(g.Nodes))
 	}
 	for _, f := range g.Files {
 		if f.Path == "web/src/App.vue" && f.Language != "vue" {
@@ -162,9 +162,9 @@ func TestVue(t *testing.T) {
 		// The component's scoped .cart wins over the global stylesheet's.
 		"web/src/App.vue -references-> web/src/styles/main.css::.cart",
 	)
-	// A Sass block is not parsed as CSS.
-	if _, ok := g.Nodes["web/src/components/CartItem.vue::.nested"]; ok {
-		t.Error("scss block extracted")
+	// A Sass block goes through the SCSS scanner.
+	if n := g.Nodes["web/src/components/CartItem.vue::.nested"]; n.Kind != "selector" || n.StartLine != 39 {
+		t.Errorf("scss block selector: %+v", n)
 	}
 	if e := g.Edges["web/src/App.vue::App -references-> web/src/components/CartItem.vue::CartItem"]; e.Line != 16 {
 		t.Errorf("CartItem use at line %d, want 16", e.Line)

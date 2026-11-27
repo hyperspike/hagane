@@ -29,6 +29,7 @@ Linting and SAST findings are a separate proposal,
 | protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
 | Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
 | `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
+| SCSS: `.scss` files and `<style lang="scss">` blocks | done (`internal/extract/web/scss.go`) |
 | Vite front ends: vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
@@ -1118,8 +1119,9 @@ Implemented by two extractors over one block scanner
   - The TypeScript extractor keeps the `<script>` and `<script setup>`
     contents.
   - The web extractor keeps the HTML `<template>` and the CSS
-    `<style>` elements (no `lang`, `css` or `postcss`). Sass, Less and
-    Stylus blocks are blanked, as are custom blocks.
+    `<style>` elements (no `lang`, `css`, `postcss` or `scss`; SCSS
+    blocks go to the SCSS scanner). Indented Sass, Less and Stylus
+    blocks are blanked, as are custom blocks.
   - `lang="ts"` uses the TypeScript grammar. Anything else uses TSX,
     which also parses JavaScript.
   - Both blocks parse as one program, so imports in either are visible to
@@ -1397,10 +1399,30 @@ embeds and serves.
     method is taken from the call's options where literal.
   - OpenAPI operations join the same matching when a document is in the
     corpus.
-- **SCSS and Less.** `.scss` and `.less` files, and `<style lang="scss">`
-  blocks, are not extracted. A later step can handle `@use` / `@import`
-  as imports, and selectors through a small scanner. tree-sitter-scss is
-  a community grammar.
+- ~~**SCSS**~~ is done (`internal/extract/web/scss.go`), as a scanner in
+  the web extractor for `.scss` files and `<style lang="scss">` blocks.
+  The CSS grammar does not parse nesting, and tree-sitter-scss is a
+  community grammar.
+  - **Selectors:** rule headers resolve against their parents, as Sass
+    does: `&` is the parent selector (`.block { &__elem {} }` is
+    `.block__elem`), and anything else descends from it. Class and id
+    selectors become selector nodes. A rule's uses come from its subject,
+    the last class or id of its first selector.
+  - **Variables and mixins:** `$variables`, custom properties and
+    `@mixin`s are nodes. `$x`, `var(--x)` and `@include x` (or a
+    namespaced `ns.x`) are uses, resolved like CSS names: the file and
+    the sheets it loads, then by unique name.
+  - **Imports:** `@use`, `@forward` and `@import` resolve as Sass does,
+    to the path, its partial (`_x.scss`) and then its index
+    (`x/_index.scss`). `sass:` modules and load paths (`~pkg`) are not
+    followed.
+  - **Kept as in CSS:** scoped Vue blocks stay local, and `url()`
+    references its file.
+  - **Measured:** GitLab's 256 `.scss` files give 8,341 selectors, 1,175
+    variables and 68 mixins, with 229 imports and 1,261 extracted
+    references, and no warnings.
+  - **Not handled:** Less, Stylus and indented Sass (`.sass`), as well
+    as `%placeholder` selectors and `@extend`.
 
 ### Zig
 
@@ -2226,7 +2248,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     4. ~~Vue template expressions.~~ Done.
     5. ~~`go:embed`.~~ Done.
     6. vue-router.
-    7. REST routes and SCSS, as needed.
+    7. REST routes, and ~~SCSS~~ (done).
 14. **GraphQL.**
 15. **CUE, Rego and Cedar,** the policy and configuration languages.
 16. **NASM,** for the `extern` links into C.
