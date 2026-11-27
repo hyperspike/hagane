@@ -224,11 +224,29 @@ plan below holds, with these additions and changes:
   1,002 to 21. Names that error recovery still mangles are dropped.
 - **`int (f)(void)` declares a function;** `int (*f)(void)` a pointer
   variable.
-- **Locals of a stated type:** a parameter or local declared with a class,
-  struct or typedef type (not `auto`, not `std::`) resolves `x.m()`,
-  `x->m()` and `x.field` through that type, `extracted`. On LevelDB this
-  raised extracted calls from 1,524 to 2,432. Other receivers use the
-  50/25 tiers, except standard-library names (`push_back`, `size`).
+- **Stated types:** a parameter or local declared with a class, struct or
+  typedef type (not `auto`, not `std::`) resolves `x.m()`, `x->m()` and
+  `x.field` through that type, `extracted`. So do fields and variables
+  (`Def.Type`) and functions' return types: `this->status_->ok()`,
+  `compact->builder->FileSize()`, `Env::Default()->NewFile()` and C's
+  `c->ops->close(c)` (a function-pointer field) all resolve through the
+  chain. A path element `resolve.Call` (`()`) takes a call's result. When
+  a receiver's type is unknown, the method falls back to the 50/25 name
+  tiers (`Use.Method`), except standard-library names (`push_back`,
+  `size`). On LevelDB, typed locals raised extracted calls from 1,524 to
+  2,432; typed fields and returns, fixtures and ERROR recovery (below)
+  to 3,811, with ambiguous calls down from 949 to 145.
+- **gtest fixtures:** a `TEST_F`, `TEST_P`, `TYPED_TEST` or
+  `TYPED_TEST_P` body is attached to its fixture class, so its members
+  resolve through implicit `this`.
+- **Nested types defined out of line** (`struct DBImpl::CompactionState
+  { ... }`) are members of their class.
+- **ERROR recovery:** when one line defeats the grammar, tree-sitter
+  often wraps the rest of the file in an ERROR node that still holds
+  well-formed declarations. Those are read as declarations, and a
+  `namespace x {` whose structure was lost scopes the rest of the node.
+  On {fmt} this recovered 2,000 nodes; a few are noise (a doubled
+  namespace in a key).
 - **Locals never match globals or members:** parameters, declarations,
   loop and condition variables, structured bindings and lambda parameters.
 - **C++ name lookup:** a name inside a namespace is looked up there and in
@@ -261,16 +279,16 @@ plan below holds, with these additions and changes:
 
   | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | `defines` | Warnings |
   | --- | --- | --- | --- | --- | --- | --- | --- |
-  | Lua (C) | 68 | 0.18 s | 3,655 | 19,269 | 7,130 / 21 / 0 | 358 | 0 |
-  | Redis with its deps (C, some C++) | 856 | 2.02 s | 32,077 | 154,128 | 42,406 / 798 / 0 | 3,767 | 0 |
-  | LevelDB (C++) | 133 | 0.14 s | 3,132 | 14,298 | 2,432 / 208 / 633 | 323 | 0 |
-  | {fmt} (C++, header-heavy) | 75 | 0.59 s | 5,488 | 16,215 | 2,627 / 504 / 853 | 45 | 0 |
+  | Lua (C) | 68 | 0.17 s | 3,655 | 19,522 | 7,130 / 21 / 0 | 358 | 0 |
+  | Redis with its deps (C, some C++) | 856 | 1.75 s | 32,271 | 161,673 | 42,625 / 797 / 0 | 3,782 | 0 |
+  | LevelDB (C++) | 133 | 0.14 s | 3,467 | 16,710 | 3,811 / 100 / 145 | 323 | 0 |
+  | {fmt} (C++, header-heavy) | 75 | 0.60 s | 7,486 | 24,395 | 4,245 / 464 / 936 | 89 | 0 |
 
   Redis's inferred calls are mostly into its vendored jemalloc and Lua,
   whose headers are generated or reached through include paths the
-  suffix rule does not find. C++'s ambiguous calls are method calls on
-  members and call results, whose types are not tracked (`status_.ok()`
-  matches `Status::ok` and `TableBuilder::ok`).
+  suffix rule does not find. C++'s remaining ambiguous calls are on
+  receivers whose type is `auto`, a template parameter or a standard
+  container's element; {fmt}, a template library, keeps the most.
 
 The plan as accepted:
 
@@ -1631,7 +1649,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   with environment variables, `codeboard/7` with SQL, Terraform, Protocol
   Buffers, ASN.1 and YAML, `codeboard/8` with Swift, `codeboard/10` with C
   and C++ (`codeboard/9` came with similarity edges,
-  `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig.
+  `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig, `codeboard/12` with C++ stated
+  types and ERROR recovery.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by

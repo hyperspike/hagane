@@ -29,6 +29,9 @@ import (
 const (
 	Self  = "\x00self"
 	Super = "\x00super"
+	// Call in a path is the result of calling what precedes it, typed by
+	// its Def.Type: make().get() is ["make", Call, "get"].
+	Call = "()"
 )
 
 // Extern, as a Ref's or Use's From, marks a path into a module outside the
@@ -194,6 +197,11 @@ type Def struct {
 	// declaration, innermost first (IncludeScope): the class and namespaces
 	// of a C++ member defined out of line.
 	Lookup []string
+	// Type is the type a value's declaration states: a field's or
+	// variable's type, a function's return type. Paths through the value
+	// continue in that type's members; Call in a path takes a function's
+	// result.
+	Type *Ref
 	// SpanStart and SpanEnd are the byte range, leading documentation
 	// included, that rationale comments attach to.
 	SpanStart, SpanEnd int
@@ -241,6 +249,10 @@ type Use struct {
 	Field bool
 	// Strict: no name fallback when the path does not resolve.
 	Strict bool
+	// Method: the last name is a method called on a receiver the rest of
+	// the path names through fields and calls. When the receiver's type is
+	// not known, the method is matched by name, as for an unknown receiver.
+	Method bool
 }
 
 // Import binds a local name to a module or to a declaration in one.
@@ -278,8 +290,7 @@ type Corpus struct {
 	top      map[*Module]map[string]*Def
 	pkgTop   map[string]map[string]*Def
 	qual     map[string][]*Def // IncludeScope declarations by qualified name
-	clMod    *Module           // the module closure was computed for
-	closure  map[string]int    // its include closure: file -> distance order
+	closures map[*Module]map[string]int // include closures: file -> distance order
 	keys     map[string]*Def
 	keyFile  map[string]string
 	byName   map[string][]*Def // fallback index: methods and types by name
@@ -599,7 +610,13 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 				return
 			}
 		}
-		if mem := owner.members[u.Path[1]]; mem != nil {
+		var typed *Def // through the field's stated type: this->conn.open()
+		if fld != nil && len(u.Path) > 2 {
+			typed = c.walk(fld, u.Path[2:], 0)
+		}
+		if typed != nil {
+			t = typed
+		} else if mem := owner.members[u.Path[1]]; mem != nil {
 			t = c.walk(mem, u.Path[2:], 0)
 		} else if mem := c.inherited(owner, u.Path[1], 0, map[*Def]bool{}); mem != nil {
 			t, conf, prov = c.walk(mem, u.Path[2:], 0), inheritedConf, codegraph.ProvenanceInferred
@@ -624,6 +641,9 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 		fallback = !bound
 	}
 	if t == nil {
+		if u.Method {
+			fallback = true
+		}
 		if fallback && u.Call && len(u.Path) == 1 && m.IncludeScope {
 			// C: a function no visible declaration names, by its unique
 			// external definition.
@@ -787,11 +807,18 @@ func (c *Corpus) visible(m *Module, q string) *Def {
 	return best
 }
 
+// maxClosures bounds the include closures kept at once.
+const maxClosures = 64
+
 // closureOf is m's transitive include closure, breadth first, m itself 0.
-// One module's closure is kept: resolution works module by module.
 func (c *Corpus) closureOf(m *Module) map[string]int {
-	if c.clMod == m {
-		return c.closure
+	if cl, ok := c.closures[m]; ok {
+		return cl
+	}
+	// Resolution works module by module, with lookups into a few others
+	// (through stated types), so a small cache is enough.
+	if c.closures == nil || len(c.closures) >= maxClosures {
+		c.closures = map[*Module]map[string]int{}
 	}
 	cl := map[string]int{m.Path: 0}
 	queue := []*Module{m}
@@ -808,7 +835,7 @@ func (c *Corpus) closureOf(m *Module) map[string]int {
 			}
 		}
 	}
-	c.clMod, c.closure = m, cl
+	c.closures[m] = cl
 	return cl
 }
 
@@ -926,6 +953,17 @@ func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
 		if d == nil {
 			return nil
 		}
+		if n == Call {
+			d = c.typeOf(d, depth)
+			continue
+		}
+		if !typeKinds[d.Kind] && d.Type != nil {
+			// A value: its members are its type's.
+			d = c.typeOf(d, depth)
+			if d == nil {
+				return nil
+			}
+		}
 		mem := d.members[n]
 		if mem == nil {
 			mem = c.inherited(d, n, depth, map[*Def]bool{})
@@ -936,6 +974,18 @@ func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
 		d = mem
 	}
 	return d
+}
+
+// typeOf is the type d's declaration states, if it resolves.
+func (c *Corpus) typeOf(d *Def, depth int) *Def {
+	if d == nil || d.Type == nil || d.module == nil || depth > maxDepth {
+		return nil
+	}
+	t, _ := c.lookupRef(d.module, scopeOf(d), *d.Type)
+	if t == nil || !typeKinds[t.Kind] {
+		return nil
+	}
+	return t
 }
 
 // fieldOf finds a field of d by name, on d itself or else on its base

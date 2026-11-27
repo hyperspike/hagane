@@ -463,6 +463,8 @@ func (f *file) item(n ts.Node, sc scope) {
 		f.aliasDecl(n, n, sc)
 	case "using_declaration":
 		f.using(n, sc)
+	case "ERROR":
+		f.errorItems(n, sc)
 	case "comment", "access_specifier", "friend_declaration", "preproc_call", "static_assert_declaration", "concept_definition":
 	default:
 		if sc.parent != nil {
@@ -499,6 +501,36 @@ var validName = regexp.MustCompile(`^(~?[A-Za-z_$][A-Za-z0-9_$]*|operator\b.*|[A
 const maxName = 200
 
 var identRe = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+
+// errorItems reads the declarations inside an ERROR node: tree-sitter
+// keeps well-formed subtrees there when it cannot fit them into the tree,
+// often everything after one unparsable line. A `namespace x {` whose
+// structure was lost scopes the rest of the node.
+func (f *file) errorItems(n ts.Node, sc scope) {
+	kids := n.Children()
+	for i := 0; i < len(kids); i++ {
+		c := kids[i]
+		if c.Kind() == "namespace" && i+1 < len(kids) {
+			next := kids[i+1]
+			switch next.Kind() {
+			case "namespace_identifier", "identifier":
+				if d := f.def(c, c, sc, "namespace", next.Text(), false); d != nil {
+					d.Scope = true
+					d.Signature = "namespace " + d.Qualified
+					sc = scope{parent: d, ns: append(slices.Clone(sc.ns), next.Text()), private: sc.private}
+				}
+				i++
+				continue
+			case "{":
+				sc.private = true
+				continue
+			}
+		}
+		if c.Named() {
+			f.item(c, sc)
+		}
+	}
+}
 
 // isZero reports an `#if 0` condition.
 func isZero(n ts.Node) bool {
@@ -624,8 +656,17 @@ func (f *file) function(n, doc ts.Node, sc scope) {
 	qual, name := nameOf(nameNode)
 	// TEST(Suite, Name) { ... }: a macro-defined function (gtest and
 	// similar), named by its arguments.
+	fixture := ""
 	if n.ChildByField("type").IsNull() && len(qual) == 0 && isMacroName(name) && !fn.IsNull() {
-		name = name + resolve.Flatten(fn.ChildByField("parameters").Text())
+		params := fn.ChildByField("parameters")
+		switch name {
+		case "TEST_F", "TEST_P", "TYPED_TEST", "TYPED_TEST_P":
+			// The body is a method of a subclass of the fixture.
+			if ps := params.NamedChildren(); len(ps) > 0 && identRe.MatchString(strings.TrimSpace(ps[0].Text())) {
+				fixture = strings.TrimSpace(ps[0].Text())
+			}
+		}
+		name = name + resolve.Flatten(params.Text())
 	}
 	kind := "function"
 	if sc.parent != nil && isType(sc.parent.Kind) {
@@ -643,7 +684,11 @@ func (f *file) function(n, doc ts.Node, sc scope) {
 	if !sc.private && hasStorage(n, "static") && sc.parent == nil {
 		d.FilePrivate = true
 	}
+	if fixture != "" && d.ImplOf == nil {
+		d.ImplOf = &resolve.Ref{Path: []string{fixture}, Line: n.StartLine()}
+	}
 	d.Signature = signature(n, n.ChildByField("body"))
+	f.setType(d, n.ChildByField("type"), n.StartLine())
 	loc := locals(n)
 	for _, c := range n.Children() {
 		switch {
@@ -752,6 +797,7 @@ func (f *file) declaration(n, doc ts.Node, sc scope) {
 			d = f.def(n, doc, sc, kind, name, !isDefaulted(n))
 			if d != nil {
 				d.Signature = signature(n, ts.Node{})
+				f.setType(d, typ, n.StartLine())
 				if static && !inClass {
 					d.FilePrivate = true
 				}
@@ -773,8 +819,12 @@ func (f *file) declaration(n, doc ts.Node, sc scope) {
 		if d == nil {
 			continue
 		}
+		f.setType(d, typ, n.StartLine())
 		d.Signature = signature(n, valueOf(dc))
 		if typeDef != nil {
+			if d.Type == nil {
+				d.Type = &resolve.Ref{Path: []string{typeDef.Name}, Line: n.StartLine()}
+			}
 			d.AddUse(resolve.Use{Path: []string{typeDef.Name}, Line: n.StartLine()})
 		} else {
 			f.uses(typ, d, nil)
@@ -948,10 +998,20 @@ func (f *file) typeSpec(n, doc ts.Node, sc scope, name string) *resolve.Def {
 	if body.IsNull() {
 		return nil
 	}
+	var outer []string // the class of a nested type defined out of line
 	if nm := n.ChildByField("name"); !nm.IsNull() {
 		qual, simple := nameOf(nm)
 		if len(qual) > 0 {
-			return nil // a specialization or out-of-line nested type
+			// struct DBImpl::CompactionState { ... }
+			if sc.parent != nil && sc.parent.Kind != "namespace" {
+				return nil
+			}
+			for _, q := range qual {
+				if !identRe.MatchString(q) {
+					return nil
+				}
+			}
+			outer = qual
 		}
 		name = simple
 	}
@@ -961,9 +1021,23 @@ func (f *file) typeSpec(n, doc ts.Node, sc scope, name string) *resolve.Def {
 	if !f.cpp && sc.parent != nil {
 		inner = scope{private: sc.private}
 	}
+	var base []string
+	if outer != nil {
+		base = sc.ns
+		if sc.parent != nil {
+			base = strings.Split(sc.parent.Qualified, "::")
+		}
+		inner = scope{ns: append(slices.Clone(base), outer...), private: sc.private}
+	}
 	d := f.def(n, doc, inner, kind, name, false)
 	if d == nil {
 		return nil
+	}
+	if outer != nil && d.ImplOf == nil && d.Parent == nil {
+		d.ImplOf = &resolve.Ref{Path: outer, Line: n.StartLine()}
+		for i := len(base); i >= 1; i-- {
+			d.Lookup = append(d.Lookup, strings.Join(base[:i], "::"))
+		}
 	}
 	d.Signature = signature(n, body)
 	if n.ChildByField("name").IsNull() {
@@ -1122,20 +1196,13 @@ func (f *file) uses(n ts.Node, d *resolve.Def, loc map[string][]string) {
 			f.uses(x.ChildByField("arguments"), d, loc)
 			return false
 		case "field_expression":
-			arg := x.ChildByField("argument")
-			name := x.ChildByField("field")
-			if arg.Kind() == "this" {
-				if name.Kind() == "field_identifier" {
-					add(resolve.Use{Path: []string{resolve.Self, name.Text()}, Line: x.StartLine()})
-				}
-				return false
+			// a.b, p->q.r, this->x, make().field: through stated types.
+			if p := f.receiverPath(x, loc); len(p) >= 2 {
+				add(resolve.Use{Path: p, Line: x.StartLine()})
 			}
-			if t := loc[arg.Text()]; arg.Kind() == "identifier" && t != nil && name.Kind() == "field_identifier" {
-				// A local of a stated type: its field.
-				add(resolve.Use{Path: append(slices.Clone(t), name.Text()), Line: x.StartLine()})
-				return false
+			if arg := x.ChildByField("argument"); arg.Kind() != "this" {
+				f.uses(arg, d, loc)
 			}
-			f.uses(arg, d, loc)
 			return false
 		case "identifier":
 			if name := x.Text(); !has(loc, name) {
@@ -1195,6 +1262,66 @@ func (f *file) uses(n ts.Node, d *resolve.Def, loc map[string][]string) {
 	})
 }
 
+// receiverPath is the path of an expression whose type the resolver can
+// follow: this, a local (by its stated type), a name, a qualified name, a
+// field of one of these, or a call's result (resolve.Call). nil otherwise,
+// including for locals without a stated type.
+func (f *file) receiverPath(n ts.Node, loc map[string][]string) []string {
+	switch n.Kind() {
+	case "this":
+		return []string{resolve.Self}
+	case "identifier":
+		if t, ok := loc[n.Text()]; ok {
+			return slices.Clone(t)
+		}
+		return []string{n.Text()}
+	case "qualified_identifier":
+		return qualifiedPath(n)
+	case "field_expression":
+		base := f.receiverPath(n.ChildByField("argument"), loc)
+		_, name := nameOf(n.ChildByField("field"))
+		if base == nil || name == "" {
+			return nil
+		}
+		return append(base, name)
+	case "call_expression":
+		fn := n.ChildByField("function")
+		var p []string
+		switch fn.Kind() {
+		case "identifier":
+			if has(loc, fn.Text()) {
+				return nil
+			}
+			p = []string{fn.Text()}
+		case "qualified_identifier", "template_function":
+			p = qualifiedPath(fn)
+		case "field_expression":
+			p = f.receiverPath(fn, loc)
+		}
+		if p == nil {
+			return nil
+		}
+		return append(p, resolve.Call)
+	case "parenthesized_expression":
+		if kids := n.NamedChildren(); len(kids) == 1 {
+			return f.receiverPath(kids[0], loc)
+		}
+	case "pointer_expression":
+		return f.receiverPath(n.ChildByField("argument"), loc)
+	}
+	return nil
+}
+
+// setType records the type a declaration states, for paths through it.
+func (f *file) setType(d *resolve.Def, typ ts.Node, line int) {
+	if d.Type != nil {
+		return
+	}
+	if p := statedType(typ); p != nil {
+		d.Type = &resolve.Ref{Path: f.rewrite(p), Line: line}
+	}
+}
+
 // templateArgs walks the template arguments inside a qualified name.
 func (f *file) templateArgs(n ts.Node, d *resolve.Def, loc map[string][]string) {
 	n.Walk(func(x ts.Node) bool {
@@ -1229,10 +1356,15 @@ func (f *file) callee(fn ts.Node, add func(resolve.Use), d *resolve.Def, loc map
 			add(resolve.Use{Path: []string{resolve.Self, name}, Line: fn.StartLine(), Call: true})
 			return
 		}
-		if t := loc[arg.Text()]; arg.Kind() == "identifier" && t != nil && name != "" {
-			// A method of a local's stated type. A common name is not
-			// matched by name if the type is outside the corpus.
-			add(resolve.Use{Path: append(slices.Clone(t), name), Line: fn.StartLine(), Call: true, Strict: commonMethods[name]})
+		if p := f.receiverPath(arg, loc); p != nil && name != "" {
+			// A method of a receiver reached through stated types (a typed
+			// local, a field, a call's result). If its type is unknown the
+			// method is matched by name, unless the name is a common one.
+			add(resolve.Use{Path: append(p, name), Line: fn.StartLine(), Call: true, Method: true,
+				Strict: commonMethods[name]})
+			if arg.Kind() != "identifier" {
+				f.uses(arg, d, loc)
+			}
 			return
 		}
 		f.uses(arg, d, loc)

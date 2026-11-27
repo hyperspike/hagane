@@ -74,6 +74,9 @@ func TestC(t *testing.T) {
 		"src/conn.c::retry -references-> include/net/conn.h::CONN_MAX":                 ex,
 		"src/conn.c::conn_open -references-> include/net/conn.h::conn_state.CONN_BUSY": ex,
 		"src/conn.c::conn_open -references-> include/net/conn.h::conn":                 ex,
+		// A function pointer through a typed parameter's fields.
+		"src/conn.c::conn_open -references-> include/net/conn.h::conn.ops":       ex,
+		"src/conn.c::conn_open -references-> include/net/conn.h::conn_ops.close": ex,
 		// No declaration in sight: the unique external definition.
 		"src/main.c::main -calls-> src/extra.c::undeclared_fn": inf,
 		// Rationale and the environment.
@@ -143,6 +146,13 @@ func TestCPP(t *testing.T) {
 		"cpp/src/main.cpp::main -calls-> cpp/include/shop/cart.hpp::shop.Cart.total":                     ex,
 		"cpp/src/main.cpp::main -references-> cpp/include/shop/cart.hpp::shop.Cart.count":                ex,
 		"cpp/tests/cart_test.cc::TEST(CartTest, Adds) -calls-> cpp/include/shop/cart.hpp::shop.Cart.add": ex,
+		// Through a member's stated type and a call's return type.
+		"cpp/src/cart.cpp::shop.Cart.add -calls-> cpp/include/shop/cart.hpp::shop.Pricer.quote":  ex,
+		"cpp/src/cart.cpp::shop.Cart.add -calls-> cpp/include/shop/cart.hpp::shop.defaultPricer": ex,
+		// A TEST_F body is a method of its fixture.
+		"cpp/tests/cart_test.cc::TEST_F(CartFixture, Totals) -calls-> cpp/include/shop/cart.hpp::shop.Cart.total": ex,
+		// A nested struct defined out of line is the class's member.
+		"cpp/include/shop/cart.hpp::shop.Cart -contains-> cpp/src/cart.cpp::shop.Cart.Line": ex,
 	})
 	g.NoEdges(t,
 		// The class holds the declaration, not the out-of-line definition.

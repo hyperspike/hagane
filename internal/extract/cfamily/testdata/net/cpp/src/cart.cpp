@@ -14,7 +14,13 @@ void Cart::add(const Item &item) {
     helper();
     State s = State::Busy;
     size_ += item.price;
+    size_ += pricer_.quote(item);
+    size_ += defaultPricer().quote(item);
 }
+
+struct Cart::Line {
+    int qty;
+};
 
 int helper2() { return 2; }
 }

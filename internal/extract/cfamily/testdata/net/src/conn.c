@@ -17,6 +17,7 @@ int conn_open(struct conn *c, int port) {
     c->fd = CONN_FD(c) + conn_count;
     const char *h = getenv("NET_HOST");
     enum conn_state s = CONN_BUSY;
+    c->ops->close(c);
     return retry(c) + s;
 }
 

@@ -4,9 +4,14 @@
 #define CONN_MAX 16
 #define CONN_FD(c) conn_fd_of(c)
 
+struct conn_ops {
+    int (*close)(struct conn *c);
+};
+
 /* A connection. */
 struct conn {
     int fd;
+    struct conn_ops *ops;
     struct {
         int retries;
     };
