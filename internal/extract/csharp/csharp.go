@@ -102,6 +102,7 @@ func parseFile(rel string, tree *ts.Tree) *file {
 	root := tree.Root()
 	f.members(root, nil)
 	f.minimal(root)
+	f.grpc(root)
 	// Using directives anywhere at the top (also inside namespaces).
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {

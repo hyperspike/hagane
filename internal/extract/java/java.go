@@ -221,6 +221,7 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 		f.decl(c, nil)
 	}
 	f.requests(root)
+	f.grpc(root)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "line_comment", "block_comment":
