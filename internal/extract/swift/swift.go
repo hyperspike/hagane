@@ -51,7 +51,13 @@ func isManifest(rel string) bool {
 }
 
 // Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+func (e Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := e.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker.
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths, projects []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
@@ -65,16 +71,16 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		}
 		return nil
 	}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// SwiftPM's build output (.build) is hidden and so already skipped.
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Swift },
 		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree) })
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var files []*raw
 	for i, r := range raws {
@@ -83,8 +89,12 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		}
 	}
 	mods := group(files, projects)
+	var refs []extract.Ref
+	for _, r := range files {
+		refs = append(refs, r.refs...)
+	}
 	out, w := resolve.Resolve(link(files, mods))
-	return addModules(out, mods), append(warnings, w...), nil
+	return addModules(out, mods), refs, append(warnings, w...), nil
 }
 
 // module is a Swift module: a SwiftPM target or a group of other files.
@@ -378,6 +388,7 @@ type raw struct {
 	imports []rawImport
 	targets []target // a manifest's
 	edges   []codegraph.Edge
+	refs    []extract.Ref // gRPC rpcs, for Link
 }
 
 // rawImport is `import M` (names empty) or `import struct M.T` (names
@@ -389,8 +400,9 @@ type rawImport struct {
 }
 
 type file struct {
-	rel string
-	r   *raw
+	rel  string
+	r    *raw
+	refs []extract.Ref
 }
 
 // member is where a declaration sits: in a type (parent), in an extension
@@ -424,6 +436,8 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 	if isManifest(rel) {
 		r.targets = targets(root)
 	}
+	f.grpc(src)
+	r.refs = f.refs
 	r.mod.Compact()
 	return r
 }
