@@ -28,15 +28,27 @@ import (
 //   - the client interface's method references it, so calls to the client
 //     (which go/types already resolves to that method) lead to the rpc,
 //     and so does the generated client struct's (graphServiceClient).
+//
+// Twirp generates one PathPrefix constant per service,
+// PetServicePathPrefix = "/twirp/shop.v1.PetService/", and one interface
+// named after the service (PetService) that both its clients and servers
+// satisfy. The interface's methods are the rpcs: they reference them, so
+// calls through the interface lead to the rpc; corpus types satisfying it
+// implement them, except the generated clients (petServiceProtobufClient,
+// petServiceJSONClient), which reference them.
 
 // procedure matches a generated procedure value: "/package.Service/Method".
 var procedure = regexp.MustCompile(`^/((?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Za-z_][A-Za-z0-9_]*))/([A-Za-z_][A-Za-z0-9_]*)$`)
+
+// twirpPrefix matches a Twirp service's path prefix: "/twirp/shop.v1.PetService/".
+var twirpPrefix = regexp.MustCompile(`^(?:/[A-Za-z0-9_.-]+)*/((?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Za-z_][A-Za-z0-9_]*))/$`)
 
 // rpcService is a service whose generated code is in one package.
 type rpcService struct {
 	pkg     *types.Package
 	short   string            // GraphService
 	methods map[string]string // Go method name -> rpc qualified name
+	twirp   bool              // the service interface is named short
 }
 
 // emitRPCs records the refs described above. It runs after
@@ -52,8 +64,16 @@ func (e *emitter) emitRPCs(importPaths []string) {
 		byService := map[string]*rpcService{}
 		for _, name := range scope.Names() {
 			c, ok := scope.Lookup(name).(*types.Const)
-			if !ok || c.Val().Kind() != constant.String ||
-				!strings.HasSuffix(name, "Procedure") && !strings.HasSuffix(name, "_FullMethodName") {
+			if !ok || c.Val().Kind() != constant.String {
+				continue
+			}
+			if strings.HasSuffix(name, "PathPrefix") {
+				if s := e.twirpService(tp, c); s != nil {
+					services = append(services, s)
+				}
+				continue
+			}
+			if !strings.HasSuffix(name, "Procedure") && !strings.HasSuffix(name, "_FullMethodName") {
 				continue
 			}
 			m := procedure.FindStringSubmatch(constant.StringVal(c.Val()))
@@ -83,7 +103,11 @@ func (e *emitter) emitRPCs(importPaths []string) {
 	}
 	var handlers []handler
 	for _, s := range services {
-		for _, suffix := range []string{"Handler", "Server", "Client"} {
+		suffixes := []string{"Handler", "Server", "Client"}
+		if s.twirp {
+			suffixes = []string{""}
+		}
+		for _, suffix := range suffixes {
 			tn, ok := s.pkg.Scope().Lookup(s.short + suffix).(*types.TypeName)
 			if !ok {
 				continue
@@ -93,7 +117,7 @@ func (e *emitter) emitRPCs(importPaths []string) {
 				continue
 			}
 			kind := "implements"
-			if suffix == "Client" {
+			if suffix == "Client" || s.twirp {
 				kind = "references"
 			}
 			for i := range it.NumMethods() {
@@ -135,7 +159,8 @@ func (e *emitter) emitRPCs(importPaths []string) {
 				// (graphServiceClient) satisfies the handler: it calls
 				// the rpcs rather than serving them.
 				kind := "implements"
-				if tp == h.svc.pkg && name == lowerFirst(h.svc.short)+"Client" {
+				if tp == h.svc.pkg && (name == lowerFirst(h.svc.short)+"Client" ||
+					h.svc.twirp && strings.HasPrefix(name, lowerFirst(h.svc.short)) && strings.HasSuffix(name, "Client")) {
 					kind = "references"
 				}
 				for i := range h.iface.NumMethods() {
@@ -161,6 +186,34 @@ func (e *emitter) emitRPCs(importPaths []string) {
 	e.rpcs = slices.CompactFunc(e.rpcs, func(a, b extract.Ref) bool {
 		return a.Src == b.Src && a.Kind == b.Kind && a.Qualified == b.Qualified
 	})
+}
+
+// twirpService is the service a Twirp PathPrefix constant names, with the
+// rpcs its service interface declares, or nil.
+func (e *emitter) twirpService(tp *types.Package, c *types.Const) *rpcService {
+	m := twirpPrefix.FindStringSubmatch(constant.StringVal(c.Val()))
+	if m == nil {
+		return nil
+	}
+	full, short := m[1], m[2]
+	tn, ok := tp.Scope().Lookup(short).(*types.TypeName)
+	if !ok {
+		return nil
+	}
+	it, ok := tn.Type().Underlying().(*types.Interface)
+	if !ok || it.NumMethods() == 0 {
+		return nil
+	}
+	s := &rpcService{pkg: tp, short: short, methods: map[string]string{}, twirp: true}
+	for i := range it.NumMethods() {
+		s.methods[it.Method(i).Name()] = full + "." + it.Method(i).Name()
+	}
+	if key, ok := e.keyOf(c); ok {
+		for _, rpc := range s.methods {
+			e.rpcRef(key, "references", rpc, c)
+		}
+	}
+	return s
 }
 
 func lowerFirst(s string) string {
