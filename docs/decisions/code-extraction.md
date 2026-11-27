@@ -4,8 +4,8 @@ Status: accepted, 2026-11-26. Code: `internal/extract`,
 `internal/extract/{golang,python,typescript,rust}`, shared resolution in
 `internal/extract/resolve`, parsing in `internal/extract/treesitter`.
 CLI: `codeboard graph extract [--json] [DIR]`. Extractor version
-`codeboard/49`. Markdown, HTML, CSS, SQL, Terraform, Protocol Buffers,
-ASN.1, YAML, Swift, C, C++, Make, Kconfig, Bash, Just, Dockerfile, CMake, Go assembly, Java, C#, JSON, XML, SVG, draw.io, SAML metadata, Graphviz, Mermaid, CUE, Rego, Cedar, GraphQL, Kubernetes CRDs, Helm templates and values, environment variables and cross-language
+`codeboard/50`. Markdown, HTML, CSS, SQL, Terraform, Protocol Buffers,
+ASN.1, YAML, Swift, C, C++, Make, Kconfig, Bash, Just, Dockerfile, CMake, Go assembly, Java, C#, JSON, XML, SVG, draw.io, SAML metadata, Graphviz, Mermaid, CUE, Rego, Cedar, GraphQL, NASM, MASM, Kubernetes CRDs, Helm templates and values, environment variables and cross-language
 linking:
 `docs/decisions/extraction-coverage.md`.
 

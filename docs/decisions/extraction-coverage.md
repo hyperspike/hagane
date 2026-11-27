@@ -45,7 +45,7 @@ Linting and SAST findings are a separate proposal,
 | Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
 | CUE, Rego (and Gatekeeper ConstraintTemplates), Cedar | done (`internal/extract/cue`, `internal/extract/rego`, `internal/extract/cedar`) |
 | GraphQL (schemas, operations, `gql` templates, gqlgen resolvers and models) | done (`internal/extract/graphql`) |
-| NASM | planned |
+| x86 assembly: NASM and MASM | done (`internal/extract/x86asm`) |
 | Prometheus metrics: definitions in Go, Python and JavaScript; alerting and recording rules; Grafana dashboards | done (`internal/extract/metrics.go`, with the Go, YAML and JSON extractors) |
 | Kubernetes CRDs (schemas, custom resources, Go types), Helm templates and values | done (`internal/extract/yaml`, with the Go extractor) |
 | kustomize generators, patches and replacements; Gateway API, selector, webhook and GitOps links | done (`internal/extract/yaml`) |
@@ -121,7 +121,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | Rego | `.rego`; Rego embedded in Gatekeeper `ConstraintTemplate`s | hand-written scanner (OPA's `v1/ast` adds 5.9 MB to the binary) | `rego` |
 | CMake | `CMakeLists.txt`, `*.cmake` | hand-written scanner of command invocations | `cmake` |
 | GraphQL | `.graphql`, `.graphqls`, `.gql` | `vektah/gqlparser/v2` (pure Go, MIT) | `graphql` |
-| NASM | `.asm`, `.nasm`; `.inc` beside them | hand-written line scanner | `nasm` |
+| NASM and MASM | `.asm`, `.nasm`; `.inc` and `.mac` beside them or included | hand-written line scanner | `nasm`, `masm` |
 | Graphviz | `.dot`, `.gv`; `dot` and `graphviz` fences in Markdown | hand-written recursive-descent parser | `dot` |
 | Mermaid | `.mmd`, `.mermaid`; `mermaid` fences in Markdown | hand-written parser for a subset of diagram types | `mermaid` |
 | Helm templates and values | a chart's `templates/*`, `values.yaml` | `text/template/parse` with `SkipFuncCheck`; `go.yaml.in/yaml/v3` | `helm` |
@@ -2296,6 +2296,58 @@ The plan as accepted:
     `extracted` when unique.
 - GAS (`.S`, and `.s` outside Go packages) would use the same model with
   `.globl` and `.type sym,@function`. See Open questions.
+- **Implemented with MASM** (`internal/extract/x86asm`), since both use
+  `.asm` and the same Intel instruction syntax:
+  - **Dialect** per file, from its directives: `section`, `global`,
+    `%macro`, `struc` against `PROC`/`ENDP`, `.MODEL`, `PUBLIC`, `EXTRN`,
+    unquoted `INCLUDE`, `IFDEF`/`ENDIF`. A file with neither (an equates
+    file) takes the dialect most sources in the corpus state. The file
+    language is `nasm` or `masm`.
+  - **MASM:** `name PROC` … `ENDP` is a `function` whose signature is the
+    PROC line (`Tick PROC C uses ebx, delta:DWORD`), with its labels local
+    except `name::`. `MACRO` … `ENDM` (nested `REPT`, `IRP`, `FOR`, `WHILE`
+    counted), `STRUCT`/`STRUC`/`UNION` … `ENDS` with fields, `PUBLIC`,
+    `EXTRN`/`EXTERN`/`EXTERNDEF`, `PROTO`, `INCLUDE`, `INVOKE` (a call),
+    `name LABEL`, data (`DB`, `DWORD`, `REAL8`, struct instances
+    `pt POINT <>`), `EQU` and `=` constants, `COMMENT` blocks, and nothing
+    after `END`. Names match case-insensitively when no exact match
+    exists.
+  - **NASM:** also the bracketed `[extern x]` and `[bits 16]` forms, data
+    labels without a colon (`msg db 0`), `equ` constants, `struc` fields
+    (`point.x`), and x86inc's `cglobal`/`cextern` (FFmpeg, x264, dav1d).
+    Labels inside a macro body are per expansion, so not nodes; the
+    body's calls are the macro's.
+  - Both: `jmp` to another code label is a tail call; conditional
+    branches and operands are `references`; a `call` through a data
+    symbol is a reference. A code label that is neither global nor
+    called stays a `label`. Data values, strings and constants' values
+    are never read.
+  - **Resolution:** the file, then the files it includes transitively
+    (`%include`/`INCLUDE` relative to the file, then the root, then by
+    unique path suffix, `inferred`), then an `extern` to another file's
+    global, nearest copy first (`extracted` when one, `ambiguous` for two
+    or three).
+  - **C:** C and C++ prototypes now carry `attrs.declaration`. A global
+    assembly function `defines` the prototype of its name and a call to
+    an `extern` no assembly defines `calls` the C definition
+    (`extract.Ref.CSymbol`), `inferred`, one leading underscore stripped
+    for decorated names, nearest copy first.
+  - **Measured:**
+    - MS-DOS (Microsoft's 1.25, 2.0 and 4.0 sources, 942 files) in 4.7 s:
+      4,375 functions, 971 macros, 557 structs, 6,749 extracted calls and
+      8,119 macro calls (DOS 2.0's own `procedure`, `invoke` and
+      `transfer` macros in `DOSMAC.ASM`). Copies across versions left 403
+      `ambiguous` references, from 6,150 before nearest-copy resolution;
+      the rest are names two programs in one directory both export.
+      Version 1.25 is written for Seattle Computer Products' assembler
+      (`FCB: EQU 5CH`), which reads as MASM.
+    - cfenollosa/os-tutorial: each chapter's `kernel_entry.asm` calls its
+      own `kernel.c::main`, and `interrupt.asm`'s handlers define their
+      `isr.h` prototypes: 224 `defines` and 16 calls into C.
+    - dav1d: 658 `cglobal` functions, 4,099 macro calls into x86inc.
+  - **Not yet:** DOS 2.0-style procedure macros (`procedure NAME,NEAR`)
+    are calls, not declarations; C calls into assembly resolve through
+    the prototype, not to the assembly directly.
 
 ### Graphviz and Mermaid
 
@@ -3212,7 +3264,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   with GraphQL, `codeboard/46` with Prometheus metrics, `codeboard/47` with SQL in
   code, `codeboard/48` with CRDs and Helm templates and values, `codeboard/49`
   with kustomize generators, patches and replacements and Gateway API,
-  selector, webhook and GitOps links.
+  selector, webhook and GitOps links, `codeboard/50` with NASM and MASM.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -3268,7 +3320,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
        complete.
 14. ~~GraphQL.~~ Done.
 15. ~~CUE, Rego and Cedar.~~ Done.
-16. **NASM,** for the `extern` links into C.
+16. ~~**NASM,** for the `extern` links into C.~~ Done, with MASM.
 17. **PDF,** after the library question is settled.
 
 ## Rejected alternatives
@@ -3329,7 +3381,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
   directive and heredocs.
 - ~~**CUE module size.**~~ About 0.5 MB with v0.17.0, which forces no
   upgrades. Adopted.
-- **GAS.** NASM is planned. GAS (`.S`, and `.s` outside Go packages)
+- **GAS.** NASM and MASM are done. GAS (`.S`, and `.s` outside Go packages)
   fits the same model, but its syntax varies by architecture (`call`,
   `bl`, `jal`) and `.S` files go through the C preprocessor. Decide after
   NASM and C.

@@ -29,6 +29,7 @@ var (
 	jsStyle    = commentStyle{line: []string{"//"}, block: true, quotes: "\"'`"}
 	hashStyle  = commentStyle{line: []string{"#"}, quotes: "\"'"}
 	dashStyle  = commentStyle{line: []string{"--"}, quotes: "'"}
+	semiStyle  = commentStyle{line: []string{";"}, quotes: "\"'`"}
 )
 
 // styleOf is the comment style of a file, by name.
@@ -65,6 +66,8 @@ func styleOf(rel string) (commentStyle, bool) {
 		return s, true
 	case ".sql", ".lua", ".hs", ".asn", ".asn1", ".ada", ".adb", ".ads":
 		return dashStyle, true
+	case ".asm", ".nasm", ".inc", ".mac":
+		return semiStyle, true
 	}
 	return commentStyle{}, false
 }

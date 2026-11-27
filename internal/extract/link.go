@@ -65,6 +65,13 @@ type Ref struct {
 	// CustomResourceDefinition version): it links to the declared types,
 	// nearest first, extracted.
 	APIType string
+	// CSymbol, instead of a path, is a linker symbol an assembly file
+	// defines or calls: with Kind "defines", it links to the C and C++
+	// prototypes of that name (attrs.declaration); with "calls", to the
+	// function definitions. A leading underscore is also tried without
+	// it (32-bit Windows and macOS decorate C names). One match is
+	// inferred, two or three ambiguous; of several, those nearest Src.
+	CSymbol string
 	// Metric, instead of a path, is a Prometheus metric: Kind "defines"
 	// where code defines it, "references" where PromQL selects it (see
 	// metrics.go).
@@ -245,6 +252,9 @@ type linker struct {
 	images map[string][]string
 	// apiTypes maps a Kubernetes API type to the Go types declaring it.
 	apiTypes map[string][]string
+	// cFuncs maps C and C++ top-level function names to their prototypes
+	// ([0]) and definitions ([1]); built on the first CSymbol ref.
+	cFuncs map[string][2][]string
 }
 
 func (l *linker) resolve(r Ref) {
@@ -260,6 +270,10 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.APIType != "" {
 		l.apiType(r)
+		return
+	}
+	if r.CSymbol != "" {
+		l.cSymbol(r)
 		return
 	}
 	if r.Dockerfile != "" {
@@ -1008,6 +1022,53 @@ func (l *linker) apiType(r Ref) {
 			l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
 		}
 	case len(keys) <= maxSpanCandidates:
+		for _, k := range keys {
+			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+		}
+	}
+}
+
+// cSymbol links an assembly symbol to the C functions of its name.
+func (l *linker) cSymbol(r Ref) {
+	if l.cFuncs == nil {
+		l.cFuncs = map[string][2][]string{}
+		for i := range l.files {
+			f := &l.files[i]
+			if f.Language != "c" && f.Language != "cpp" {
+				continue
+			}
+			for _, n := range f.Nodes {
+				if n.Kind != "function" || n.QualifiedName != n.Name {
+					continue
+				}
+				e := l.cFuncs[n.Name]
+				j := 1
+				if n.Attrs["declaration"] == true {
+					j = 0
+				}
+				e[j] = append(e[j], n.Key)
+				l.cFuncs[n.Name] = e
+			}
+		}
+	}
+	j := 1
+	if r.Kind == "defines" {
+		j = 0
+	}
+	keys := l.cFuncs[r.CSymbol][j]
+	if t, ok := strings.CutPrefix(r.CSymbol, "_"); ok && len(keys) == 0 && t != "" {
+		keys = l.cFuncs[t][j]
+	}
+	keys = slices.Sorted(slices.Values(keys))
+	if len(keys) > 1 {
+		// The copy nearest the assembly: each chapter of a tutorial has
+		// its own kernel.c.
+		keys, _ = l.nearest(r.Src, keys)
+	}
+	switch {
+	case len(keys) == 1:
+		l.edge(r, keys[0], codegraph.ProvenanceInferred, linkUnique)
+	case len(keys) > 1 && len(keys) <= maxSpanCandidates:
 		for _, k := range keys {
 			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
 		}

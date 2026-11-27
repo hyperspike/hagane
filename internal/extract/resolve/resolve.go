@@ -15,6 +15,7 @@
 package resolve
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -392,8 +393,18 @@ func (c *Corpus) declare(m *Module) {
 		if m.IncludeScope {
 			c.qual[d.Qualified] = append(c.qual[d.Qualified], d)
 		}
+		nattrs := attrs
+		if m.IncludeScope && d.Decl && d.Kind == "function" {
+			// A C or C++ prototype: what an assembly or other definition
+			// elsewhere implements.
+			nattrs = maps.Clone(attrs)
+			if nattrs == nil {
+				nattrs = map[string]any{}
+			}
+			nattrs["declaration"] = true
+		}
 		if !c.node(m.Path, codegraph.Node{Key: d.Key, Kind: d.Kind, Name: clip(d.Name, maxName), QualifiedName: d.Qualified,
-			StartLine: d.StartLine, EndLine: d.EndLine, Signature: d.Signature, Summary: d.Summary, Attrs: attrs}) {
+			StartLine: d.StartLine, EndLine: d.EndLine, Signature: d.Signature, Summary: d.Summary, Attrs: nattrs}) {
 			continue
 		}
 		c.extracted(m.Path, d.Key, "contains", d.StartLine)
