@@ -280,6 +280,7 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 			}
 			if d.Body != nil {
 				e.refs(info, d.Body, key)
+				e.emitRoutes(u, rel, d.Body, key, attrs)
 			}
 			spans = append(spans, declSpan{docStart(d.Doc, d.Pos()), d.End(), key})
 		case *ast.GenDecl:

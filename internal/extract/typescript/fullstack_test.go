@@ -1,0 +1,65 @@
+package typescript
+
+import (
+	"testing"
+
+	"vouchersecurity.com/codeboard/internal/extract/extracttest"
+	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/web"
+	"vouchersecurity.com/codeboard/internal/extract/yaml"
+)
+
+// TestFullStack: client requests reach Go routes and OpenAPI operations,
+// vue-router routes link to their components, and navigations to routes.
+func TestFullStack(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/fullstack", golang.Extractor{}, Extractor{}, web.Extractor{}, yaml.Extractor{})
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	const (
+		api    = "web/src/api.ts::"
+		router = "web/src/router.ts::"
+		views  = "web/src/views/"
+	)
+	g.WantNodes(t, map[string]string{
+		"server::route:GET /api/items/{id}": "route",
+		"server::route:POST /api/items":     "route",
+		"server::route:GET /api/health":     "route",
+		"server::route:/static/":            "route",
+		router + "/":                        "route",
+		router + "/items":                   "route",
+		router + "/items/:id":               "route",
+		router + "/:pathMatch(.*)*":         "route",
+	})
+	g.WantEdges(t, map[string]string{
+		// Go: the registering function and the handlers.
+		"server::Routes -references-> server::route:GET /api/items/{id}":      ex,
+		"server::route:GET /api/items/{id} -references-> server::server.item": ex,
+		"server::route:POST /api/items -references-> server::server.create":   ex,
+		"server::route:GET /api/health -references-> server::health":          ex,
+		// Requests: a template literal, a method option, an axios verb, an
+		// instance with a computed base and a query, and a subtree route.
+		api + "getItem -calls-> server::route:GET /api/items/{id}":              inf,
+		api + "addItem -calls-> server::route:POST /api/items":                  inf,
+		api + "health -calls-> server::route:GET /api/health":                   inf,
+		api + "order -calls-> api/openapi.yaml::/paths/~1api~1orders~1{id}/get": inf,
+		api + "asset -calls-> server::route:/static/":                           inf,
+		// Routes: components, a lazy import and nesting.
+		router + "/ -references-> " + views + "Home.vue::Home":                  ex,
+		router + "/items -references-> " + views + "Items.vue::Items":           ex,
+		router + "/items -contains-> " + router + "/items/:id":                  ex,
+		router + "/items/:id -references-> " + views + "ItemView.vue::ItemView": ex,
+		// Navigations: a path, a template link and a named route.
+		views + "Items.vue::open -references-> " + router + "/items/:id":  inf,
+		views + "Items.vue::Items -references-> " + router + "/":          inf,
+		views + "Items.vue::Items -references-> " + router + "/items/:id": ex,
+	})
+	// A request no server route matches gives no edge; the POST does not
+	// match the GET route.
+	for k := range g.Edges {
+		if len(k) > len(api+"missing") && k[:len(api+"missing")] == api+"missing" {
+			t.Errorf("unexpected edge %s", k)
+		}
+	}
+	g.NoEdges(t, api+"addItem -calls-> server::route:GET /api/items/{id}")
+}

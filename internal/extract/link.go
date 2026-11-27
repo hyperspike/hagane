@@ -55,6 +55,13 @@ type Ref struct {
 	// the path was reached by a convention, not stated (a go:embed of a
 	// Vite project's build output, which links to the project).
 	Inferred bool
+	// Route, instead of a path, span or name, is an HTTP request a client
+	// makes: "GET /api/users/*", with * for a segment computed at run time.
+	// It resolves to the route node (a Go handler registration, kind
+	// "route") or OpenAPI operation (kind "operation") whose method and
+	// path pattern it matches: the best match inferred, two or three
+	// equally good ones ambiguous.
+	Route string
 	// Qualified, instead of a path, span or name, names every node with
 	// that qualified name (and of NodeKind, when set): a protobuf rpc by
 	// its full name, "codeboard.v1.GraphService.Ingest", from the code
@@ -161,6 +168,9 @@ type linker struct {
 	// qualified maps qualified names to nodes; built on the first
 	// Qualified ref.
 	qualified map[string][]codegraph.Node
+	// routes are the route and operation nodes; built on the first Route
+	// ref.
+	routes []routeNode
 	// contexts maps a Dockerfile to the build contexts declared for it.
 	contexts map[string][]string
 }
@@ -175,6 +185,10 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.Span != "" {
 		l.span(r)
+		return
+	}
+	if r.Route != "" {
+		l.route(r)
 		return
 	}
 	if r.Qualified != "" {
@@ -401,4 +415,105 @@ func (l *linker) edge(r Ref, dst, provenance string, confidence int) {
 	if !slices.Contains(l.touched, fi) {
 		l.touched = append(l.touched, fi)
 	}
+}
+
+// routeNode is a server route or API operation, parsed for matching.
+type routeNode struct {
+	key, method string
+	segs        []string
+	prefix      bool // a Go pattern ending in "/" or "{x...}" matches a subtree
+}
+
+// route resolves a Route ref (see Ref.Route).
+func (l *linker) route(r Ref) {
+	if l.routes == nil {
+		l.routes = []routeNode{}
+		for i := range l.files {
+			for _, n := range l.files[i].Nodes {
+				if n.Kind != "route" && n.Kind != "operation" {
+					continue
+				}
+				if rn, ok := parseRoute(n.QualifiedName); ok {
+					rn.key = n.Key
+					l.routes = append(l.routes, rn)
+				}
+			}
+		}
+	}
+	method, p, _ := strings.Cut(r.Route, " ")
+	want := splitPath(p)
+	best, score := []string(nil), -1
+	for _, rn := range l.routes {
+		// A GET route also serves HEAD.
+		if rn.method != "" && rn.method != method && (rn.method != "GET" || method != "HEAD") {
+			continue
+		}
+		s, ok := matchRoute(rn, want)
+		switch {
+		case !ok || s < score:
+		case s > score:
+			best, score = []string{rn.key}, s
+		default:
+			best = append(best, rn.key)
+		}
+	}
+	switch {
+	case len(best) == 1:
+		l.edge(r, best[0], codegraph.ProvenanceInferred, linkUnique)
+	case len(best) > 1 && len(best) <= maxSpanCandidates:
+		for _, k := range best {
+			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+		}
+	}
+}
+
+// parseRoute reads a route's qualified name: "GET /users/{id}" (Go 1.22,
+// OpenAPI), "/static/" or a host-qualified "GET example.com/x" (the host
+// is dropped).
+func parseRoute(q string) (routeNode, bool) {
+	var rn routeNode
+	if m, rest, ok := strings.Cut(q, " "); ok {
+		rn.method, q = strings.ToUpper(m), strings.TrimSpace(rest)
+	}
+	if i := strings.IndexByte(q, '/'); i > 0 {
+		q = q[i:] // a host
+	}
+	if !strings.HasPrefix(q, "/") {
+		return rn, false
+	}
+	rn.prefix = strings.HasSuffix(q, "/") && q != "/"
+	rn.segs = splitPath(q)
+	if n := len(rn.segs); n > 0 && rn.segs[n-1] == "{$}" {
+		// Go's {$}: exactly the path before it, no subtree.
+		rn.segs, rn.prefix = rn.segs[:n-1], false
+		return rn, true
+	}
+	if n := len(rn.segs); n > 0 && (strings.HasSuffix(rn.segs[n-1], "...}") || rn.segs[n-1] == "*" || strings.HasPrefix(rn.segs[n-1], "*")) {
+		rn.segs, rn.prefix = rn.segs[:n-1], true
+	}
+	return rn, true
+}
+
+func splitPath(p string) []string {
+	return strings.FieldsFunc(p, func(r rune) bool { return r == '/' })
+}
+
+// matchRoute reports whether a request path matches a route, and how
+// many literal segments agree (more is a better match).
+func matchRoute(rn routeNode, want []string) (int, bool) {
+	if len(want) < len(rn.segs) || len(want) > len(rn.segs) && !rn.prefix {
+		return 0, false
+	}
+	score := 0
+	for i, s := range rn.segs {
+		param := strings.HasPrefix(s, "{") || strings.HasPrefix(s, ":")
+		switch {
+		case param || want[i] == "*":
+		case s == want[i]:
+			score++
+		default:
+			return 0, false
+		}
+	}
+	return score, true
 }

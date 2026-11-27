@@ -30,7 +30,7 @@ Linting and SAST findings are a separate proposal,
 | Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
 | `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
 | SCSS: `.scss` files and `<style lang="scss">` blocks | done (`internal/extract/web/scss.go`) |
-| Vite front ends: vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
+| vue-router routes and navigations; Go HTTP routes and the client requests that reach them | done (`internal/extract/typescript/routes.go`, `internal/extract/golang/routes.go`) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
@@ -1381,24 +1381,58 @@ embeds and serves.
       graphs (`reference-graphs.md`) would supply.
   - **Not linked:** grpc-web, twirp and oapi-codegen; and TypeScript
     clients passed around through untyped variables.
-- **vue-router routes.** A literal `routes` array (in a
-  `createRouter({ routes })` call, or exported and passed to it) gives a
-  `route` node per entry, keyed by path within the router file
-  (`web/src/router.ts::/memories/:id`). Each route is linked to its
-  `component` (static or `() => import('./X.vue')`) and its children.
-  `router.push('/memories')` and `<RouterLink to="/memories">` with
-  literal paths reference the route, `inferred`.
-- **REST routes,** for front ends that call the server with `fetch` or
-  axios.
-  - Go `http.ServeMux` patterns (`mux.Handle("GET /api/x/{id}", h)`,
-    Go 1.22 syntax) and chi's, echo's and gin's literal routes become
-    `route` nodes, linked to their handlers.
-  - A literal URL in `fetch`, `axios` or `ky` calls (template literals
-    with placeholders become wildcards) is a `references` edge to the
-    matching route, `inferred`, or `ambiguous` when several match. The
-    method is taken from the call's options where literal.
-  - OpenAPI operations join the same matching when a document is in the
-    corpus.
+- ~~**vue-router routes**~~ are done (`internal/extract/typescript/routes.go`).
+  - **Route records:** an object with a string `path` and a `component`,
+    `components`, `children`, `redirect` or `name` is a route record,
+    wherever its array is (a `routes` constant or inline in
+    `createRouter`). Each record is a `route` node keyed by its full path
+    (`web/src/router.ts::/items/:id`), contained by its parent route.
+    A route references its components, including lazy ones (`() =>
+    import('./X.vue')`, through the module's default export), and the
+    names in its other options (guards, props).
+  - **Navigations:** `router.push`, `router.replace` and `<RouterLink to>`
+    or `:to` (also `router-link`) with a literal path or `{ name }`
+    reference the route they open.
+    - **By name:** `extracted`, or `inferred` when several routers share
+      the name.
+    - **By path:** the best match is `inferred`. Literal segments score,
+      `:params` match any one segment, and a catch-all
+      (`:pathMatch(.*)*`) matches only when nothing else does.
+    - Only receivers named `router` or `$router`, or `useRouter()`,
+      count.
+  - **Not followed:** routes built at run time, and nested route arrays
+    reached through spreads or imports.
+- ~~**REST routes**~~ are done.
+  - **Server** (`internal/extract/golang/routes.go`): a call with a
+    literal pattern registers a `route` node, keyed by package and
+    pattern (`server::route:GET /api/items/{id}`). That covers net/http's
+    `Handle`/`HandleFunc` with Go 1.22 patterns (method, host, `{x}`,
+    `{x...}`, `{$}`), chi's, echo's, gin's and fiber's verb methods
+    (`Get`, `GET`, …, `Any`), and chi's `Method`/`MethodFunc`.
+    - The registering function references the route, and the route
+      references its handler.
+    - A pattern registered again (another mux, a test) reuses the node.
+    - On this repository: 19 routes.
+  - **Client** (`internal/extract/typescript/routes.go`): the request is
+    an `extract.Ref` `Route` (`POST /api/items`). Requests come from
+    `fetch(url, { method })` (also `$fetch` and `ofetch`), and from calls
+    of an HTTP verb method (`axios.get`, `api.post`, `ky.delete`) whose
+    URL is a literal path.
+    - In template literals, each `${}` becomes `*`.
+    - A leading computed base (`${API}/x`), a scheme and host, and the
+      query are dropped.
+  - **Matching** (`extract.Link`): against Go route nodes and OpenAPI
+    operations, by method (a GET route also serves HEAD) and path
+    pattern, preferring the most literal segments. One best match is
+    `inferred`, and two or three are `ambiguous`. A route ending in `/`
+    or `{x...}` matches its subtree.
+  - **Not followed:**
+    - prefixes from route groups and mounts (`r.Group("/api")`,
+      `r.Route`, `r.Mount`, `http.StripPrefix`);
+    - request helpers that wrap `fetch` under other names.
+
+    Gitea has both: 560 Go routes, mostly inside groups, and a
+    `GET(url)` helper, so its requests do not link yet.
 - ~~**SCSS**~~ is done (`internal/extract/web/scss.go`), as a scanner in
   the web extractor for `.scss` files and `<style lang="scss">` blocks.
   The CSS grammar does not parse nesting, and tree-sitter-scss is a
@@ -2195,7 +2229,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java, `codeboard/22` with rpc links from
   connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
   expressions, `codeboard/24` with C#, `codeboard/25` with options-API
-  members, `codeboard/26` with `go:embed`.
+  members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
+  HTTP routes and vue-router.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2247,8 +2282,9 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
        with grpc-go.
     4. ~~Vue template expressions.~~ Done.
     5. ~~`go:embed`.~~ Done.
-    6. vue-router.
-    7. REST routes, and ~~SCSS~~ (done).
+    6. ~~vue-router.~~ Done.
+    7. ~~REST routes~~ and ~~SCSS~~. Done: the Vite front-end plan is
+       complete.
 14. **GraphQL.**
 15. **CUE, Rego and Cedar,** the policy and configuration languages.
 16. **NASM,** for the `extern` links into C.

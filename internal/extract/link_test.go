@@ -72,3 +72,28 @@ func TestLink(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteMatching(t *testing.T) {
+	for _, tc := range []struct {
+		route, req string
+		ok         bool
+	}{
+		{"GET /api/items/{id}", "/api/items/*", true},
+		{"GET /api/items/{id}", "/api/items/42", true},
+		{"GET /api/items/{id}", "/api/items", false},
+		{"/static/", "/static/css/app.css", true},
+		{"GET /files/{path...}", "/files/a/b", true},
+		{"GET /{$}", "/", true},
+		{"GET /{$}", "/x", false},
+		{"GET /users/:id", "/users/7", true},
+		{"GET example.com/x", "/x", true},
+	} {
+		rn, ok := parseRoute(tc.route)
+		if !ok {
+			t.Fatalf("parseRoute(%q) failed", tc.route)
+		}
+		if _, got := matchRoute(rn, splitPath(tc.req)); got != tc.ok {
+			t.Errorf("%q against %q: %v, want %v", tc.req, tc.route, got, tc.ok)
+		}
+	}
+}

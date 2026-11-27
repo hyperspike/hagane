@@ -120,6 +120,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		refs     []extract.Ref
 		pending  []rpcUse
 		services = map[string]map[string]*genService{}
+		declared []routeInfo
+		navs     []nav
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -128,6 +130,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			mu.Lock()
 			refs = append(refs, f.refs...)
 			pending = append(pending, f.pending...)
+			declared = append(declared, f.declared...)
+			navs = append(navs, f.navs...)
 			if f.services != nil {
 				services[rel] = f.services
 			}
@@ -145,6 +149,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	files, w := resolve.Resolve(parsed)
 	refs = append(refs, resolveRPCs(pending, services)...)
+	sortRoutes(declared)
+	refs = append(refs, resolveNavs(navs, declared)...)
 	// Parsing is concurrent; the refs' order must not be.
 	slices.SortFunc(refs, func(a, b extract.Ref) int {
 		return strings.Compare(refOrder(a), refOrder(b))
@@ -153,7 +159,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 }
 
 func refOrder(r extract.Ref) string {
-	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, strconv.Itoa(r.Line)}, "\x00")
+	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, r.Route, strconv.Itoa(r.Line)}, "\x00")
 }
 
 // component is a .vue file as read before parsing.
@@ -609,6 +615,10 @@ type file struct {
 	// name, and pending its client calls to them (rpc.go).
 	services map[string]*genService
 	pending  []rpcUse
+	// declared are the file's vue-router routes and navs its navigations
+	// to them (routes.go).
+	declared []routeInfo
+	navs     []nav
 }
 
 func (f *file) module() *resolve.Module {
@@ -659,6 +669,12 @@ func (f *file) module() *resolve.Module {
 	})
 	f.generated()
 	f.rpcUses(root)
+	f.routes(root)
+	f.requests(root)
+	f.routerNavs(root)
+	if f.comp != nil {
+		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)
+	}
 	f.mod.Compact()
 	return f.mod
 }
