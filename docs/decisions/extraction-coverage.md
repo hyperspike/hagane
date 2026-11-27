@@ -16,6 +16,7 @@ from Java down were added from `graphify-parity.md`.
 | ASN.1 | done (`internal/extract/asn1`) |
 | YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
 | C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C#, Swift | planned |
+| Lua, Vue, Zig, PowerShell | planned |
 
 ## Problem
 
@@ -71,6 +72,10 @@ This repository shows the gap. It has 100 Markdown files, and
 | SQL | `.sql` | hand-written statement scanner (PostgreSQL first) | `sql` |
 | Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
+| Lua | `.lua`; extensionless files with a `lua` shebang | tree-sitter-lua (`tree-sitter-grammars`, MIT) | `lua` |
+| Vue | `.vue` | tree-sitter-vue (`tree-sitter-grammars`, MIT) for the blocks; the TypeScript and CSS front ends for their contents | `vue` |
+| Zig | `.zig`, `.zon` | tree-sitter-zig (`tree-sitter-grammars`, MIT) | `zig` |
+| PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
 
 - **`.h` is C**, unless the same directory holds C++ sources and no C
   sources. Then it is C++. That is a path-only rule, so it stays
@@ -725,6 +730,73 @@ expanded, and merge keys are followed to a bounded depth.
   in 157 ms (450 Kubernetes objects, 87 operations, 221 schemas, 661
   extracted references), with no warnings.
 
+### Lua
+
+- **Nodes:** the file node, `function` (global and `local function`,
+  `M.name` / `M:name` on a module table) and `table` for a module's
+  returned table. Keys are file-based (`lua/cart.lua::M.add`).
+- **`require("a.b")`** resolves to `a/b.lua` or `a/b/init.lua` under the
+  repository's Lua roots (`package.path` is not read; `lua/` and the
+  repository root are tried), `extracted` when unique, else `ambiguous`.
+- **Calls:** to locals and to `M.name` of a required module are
+  `extracted`; other names resolve by unique name (`inferred`).
+- **Summaries:** the `--` or `---` (LuaLS annotation) block above a
+  function.
+
+### Vue
+
+- **A single-file component is three documents.** tree-sitter-vue finds
+  the `<template>`, `<script>` (and `<script setup>`) and `<style>`
+  blocks; each block's text goes to the existing front end with its line
+  offset, so lines stay right.
+  - `<script lang="ts">` and plain `<script>` use the TypeScript
+    extractor's rules, with the `.vue` file as their file. `<style>` (CSS
+    only; `lang="scss"` and others are skipped) uses the CSS front end.
+- **Nodes:** the file node and a `component` node named after the file
+  (or its `name` option), plus the script's declarations.
+- **Edges:**
+  - Imports of other `.vue` files and modules, as in TypeScript.
+  - A component used in the template (`<CartItem>` or `<cart-item>`)
+    `references` the imported component it names, `extracted` when the
+    script imports it, `inferred` for global registrations found by name.
+  - Template class names reference CSS selectors as HTML's do.
+- **Template expressions are not parsed.** Calls from `@click="add()"`
+  would need a JavaScript expression parser per attribute.
+
+### Zig
+
+- **Nodes:** the file node (a Zig file is a struct), `struct`, `enum`,
+  `union`, `error_set`, `function`, `const` / `var` at container level,
+  and `test` blocks marked `{"test": true}`. Keys follow files
+  (`src/cart.zig::Cart.add`).
+- **`@import("x.zig")`** with a relative path is `imports`; a package name
+  resolves through `build.zig.zon` `.path` dependencies and
+  `b.addModule` / `createModule` names in `build.zig`, else is dropped.
+  `std` and `builtin` are external.
+- **Calls:** through an imported file's constant (`cart.add()` after
+  `const cart = @import("cart.zig")`) are `extracted`; other names resolve
+  within the file, then by unique name (`inferred`).
+- **Summaries:** `///` doc comments; `//!` is the file's summary.
+
+### PowerShell
+
+- **Nodes:** the file node, `function` (including `filter` and advanced
+  functions), `class`, `enum` and class `method` / `property`. A module
+  manifest (`.psd1`) gets a `module` node.
+- **Edges:**
+  - Dot-sourcing (`. $PSScriptRoot/lib.ps1`) and `Import-Module` with a
+    relative path are `imports`. A manifest's `RootModule` and
+    `NestedModules` import their files, and `FunctionsToExport` names
+    reference the functions.
+  - Commands that name a corpus function are `calls`, `extracted` when the
+    function is in the file or a dot-sourced or imported one, else by
+    unique name (`inferred`). Cmdlets are external.
+  - `class A : B` is `inherits`.
+- **Summaries:** comment-based help (`<# .SYNOPSIS #>`) inside or above a
+  function; the synopsis is the summary.
+- **Environment variables:** `$env:NAME` reads and writes join the
+  environment-variable links below.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -832,6 +904,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 7. **Java and C#, then Swift.**
 8. **C++ and Perl.** These are the largest grammar and the weakest grammar.
 9. **PDF,** after the library question is settled.
+10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
+    CSS front ends, so it comes after them.
 
 ## Rejected alternatives
 
@@ -876,3 +950,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   PostgreSQL-specific DDL (policies, `CREATE EXTENSION`, `DO` blocks) it
   parses needs measuring on `migrations/`.
 - **Swift grammar quality** on modern Swift (macros, result builders).
+- **Vue grammar and Vue 2.** tree-sitter-vue splits blocks reliably, but
+  options-API components (Vue 2) register children in `components: {}`
+  rather than imports; check how many real repositories need that.
+- **Zig is not 1.0.** Syntax still changes between releases; pin the
+  grammar to the release the target repositories build with, and expect
+  to re-pin.
