@@ -124,6 +124,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	slices.Sort(importPaths)
 
 	e := newEmitter(s)
+	e.findMounts()
 	for _, ip := range importPaths {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, nil, err

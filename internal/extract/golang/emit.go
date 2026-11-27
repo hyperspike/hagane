@@ -48,6 +48,9 @@ type emitter struct {
 	// (embed.go).
 	rpcs, embeds []extract.Ref
 	vite         []vite.Project // read on the first unmatched go:embed
+	// mounts maps a function's key to the prefix its router is mounted at
+	// (routes.go).
+	mounts map[string]string
 }
 
 func newEmitter(s *state) *emitter {
@@ -108,7 +111,7 @@ func (e *emitter) extracted(src, dst, kind string, line int) {
 // the corpus; ok is false for anything else (locals, fields, objects from
 // outside the corpus).
 func (e *emitter) keyOf(obj types.Object) (string, bool) {
-	if obj == nil || obj.Pkg() == nil {
+	if isNilObject(obj) || obj.Pkg() == nil {
 		return "", false
 	}
 	id, ok := e.ids[obj.Pkg().Path()]
@@ -145,6 +148,25 @@ func (e *emitter) keyOf(obj types.Object) (string, bool) {
 		return id + "::" + o.Name(), true
 	}
 	return "", false
+}
+
+// isNilObject reports a nil object, including a typed nil: go/types
+// records one for a name declared twice in a package (invalid code, which
+// must not stop the extraction).
+func isNilObject(obj types.Object) bool {
+	switch o := obj.(type) {
+	case nil:
+		return true
+	case *types.TypeName:
+		return o == nil
+	case *types.Func:
+		return o == nil
+	case *types.Var:
+		return o == nil
+	case *types.Const:
+		return o == nil
+	}
+	return false
 }
 
 // fieldKey is the key of a named field of a top-level struct type

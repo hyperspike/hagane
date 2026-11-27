@@ -122,6 +122,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		services = map[string]map[string]*genService{}
 		declared []routeInfo
 		navs     []nav
+		cands    []helperCand
+		reqCalls []reqCall
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -132,6 +134,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			pending = append(pending, f.pending...)
 			declared = append(declared, f.declared...)
 			navs = append(navs, f.navs...)
+			cands = append(cands, f.helperCands...)
+			reqCalls = append(reqCalls, f.reqCalls...)
 			if f.services != nil {
 				services[rel] = f.services
 			}
@@ -151,6 +155,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	refs = append(refs, resolveRPCs(pending, services)...)
 	sortRoutes(declared)
 	refs = append(refs, resolveNavs(navs, declared)...)
+	slices.SortFunc(cands, func(a, b helperCand) int { return strings.Compare(a.fn[0]+"\x00"+a.fn[1], b.fn[0]+"\x00"+b.fn[1]) })
+	refs = append(refs, resolveHelpers(cands, reqCalls)...)
 	// Parsing is concurrent; the refs' order must not be.
 	slices.SortFunc(refs, func(a, b extract.Ref) int {
 		return strings.Compare(refOrder(a), refOrder(b))
@@ -619,6 +625,10 @@ type file struct {
 	// to them (routes.go).
 	declared []routeInfo
 	navs     []nav
+	// helperCands and reqCalls are possible request helpers and calls of
+	// them (routes.go).
+	helperCands []helperCand
+	reqCalls    []reqCall
 }
 
 func (f *file) module() *resolve.Module {
@@ -671,6 +681,7 @@ func (f *file) module() *resolve.Module {
 	f.rpcUses(root)
 	f.routes(root)
 	f.requests(root)
+	f.helpers(root)
 	f.routerNavs(root)
 	if f.comp != nil {
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)

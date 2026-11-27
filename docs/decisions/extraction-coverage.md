@@ -1452,13 +1452,49 @@ embeds and serves.
     pattern, preferring the most literal segments. One best match is
     `inferred`, and two or three are `ambiguous`. A route ending in `/`
     or `{x...}` matches its subtree.
-  - **Not followed:**
-    - prefixes from route groups and mounts (`r.Group("/api")`,
-      `r.Route`, `r.Mount`, `http.StripPrefix`);
-    - request helpers that wrap `fetch` under other names.
-
-    Gitea has both: 560 Go routes, mostly inside groups, and a
-    `GET(url)` helper, so its requests do not link yet.
+  - **Route prefixes** (`internal/extract/golang/routes.go`):
+    - **Lexical groups:** a `Group`, `Route` or `PathGroup` call whose
+      function, a literal or a local closure variable, registers under the
+      prefix. That covers chi's `Route("/x", func(r) {...})` and Gitea's
+      `m.Group("/x", func() {...})` and `m.Group("/x", addRoutes)`.
+    - **Router variables:** `g := r.Group("/api")` (gin, echo, fiber),
+      nesting.
+    - **Local route closures:** `addRoutes := func() {...}` is walked
+      where it is called, with the caller's prefix. One never called
+      registers where it is defined.
+    - **Chains:** `Combo("/x").Get(h).Post(h)` registers each verb, and
+      `Methods("GET,POST", "/x", h)` each method.
+    - **Mounts:** `r.Mount("/api/v1", pkg.Routes())` gives the mounted
+      function's registrations the prefix (a pre-pass over every parsed
+      file, `findMounts`).
+  - **Request helpers** (`internal/extract/typescript/routes.go`): a
+    function whose first parameter flows into `fetch`, or into another
+    helper, is a request helper, found to a fixed point across the corpus.
+    - Its method is fixed when the call it makes states one (`POST =
+      (url) => request(url, {method: 'POST'})`), else it is the caller's
+      `{method}`, GET by default.
+    - Calls of a helper with a literal URL are requests.
+  - **Computed starts:** a leading `${}` that names a base URL
+    (`appSubUrl`, `baseUrl`, `API`, `origin`, `prefix`) is dropped. Any
+    other (`${repoLink}/issues`) becomes `**`, which matches any number of
+    leading route segments.
+  - **Weak matches are refused:** a request with no literal segment
+    (`${url}/${x}`) is not a request, and a route that agrees on no
+    literal segment (`/{owner}/{repo}` for `/api/nowhere`) is not a
+    match.
+  - **Measured on Gitea 1.25.4:**
+    - 1,517 routes (560 before groups, closures and mounts were
+      followed), in about 3.5 s.
+    - Its front end makes 29 requests with a literal URL, and 26 link:
+      20 `inferred`, 6 `ambiguous`. The ambiguous ones are genuine, such
+      as `{type:issues}` and `{type:pulls}` sharing routes.
+    - The other 3 match more than three routes (`${run.link}/cancel`) and
+      stay unlinked.
+    - Its other helper calls pass URLs computed at run time, often read
+      from `data-*` attributes the server rendered, which static
+      extraction cannot follow.
+  - **Not followed:** prefixes through routers passed to other functions,
+    mounts of variables, and `http.StripPrefix`.
 - ~~**SCSS**~~ is done (`internal/extract/web/scss.go`), as a scanner in
   the web extractor for `.scss` files and `<style lang="scss">` blocks.
   The CSS grammar does not parse nesting, and tree-sitter-scss is a
@@ -2276,7 +2312,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
   expressions, `codeboard/24` with C#, `codeboard/25` with options-API
   members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
-  HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io.
+  HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io,
+  `codeboard/29` with route prefixes and request helpers.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

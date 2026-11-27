@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"strings"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
@@ -62,4 +63,38 @@ func TestFullStack(t *testing.T) {
 		}
 	}
 	g.NoEdges(t, api+"addItem -calls-> server::route:GET /api/items/{id}")
+
+	// Route prefixes: Gitea-style groups (a literal and a named closure),
+	// a closure called inside a group, Combo and Methods, chi's Route, gin
+	// router variables and a mounted router.
+	g.WantNodes(t, map[string]string{
+		"server::route:GET /{owner}/{repo}":                            "route",
+		"server::route:GET /{owner}/{repo}/labels":                     "route",
+		"server::route:POST /{owner}/{repo}/labels":                    "route",
+		"server::route:GET /{owner}/{repo}/topics":                     "route",
+		"server::route:POST /{owner}/{repo}/topics":                    "route",
+		"server::route:POST /{owner}/{repo}/settings":                  "route",
+		"server::route:GET /{owner}/{repo}/{type:issues}/posters":      "route",
+		"server::route:GET /{owner}/{repo}/{type:issues}/{index}/info": "route",
+		"server::route:GET /admin/stats":                               "route",
+		"server::route:GET /api/v1/users/:id":                          "route",
+		"server/api::route:GET /api/v2/version":                        "route",
+	})
+	const issues = "web/src/issues.ts::"
+	g.WantEdges(t, map[string]string{
+		"server::route:GET /{owner}/{repo}/labels -references-> server::list":  ex,
+		"server::route:POST /{owner}/{repo}/labels -references-> server::edit": ex,
+		// Requests through helpers: a computed path prefix, a dropped base
+		// URL, the wrapper itself, and helpers' fixed methods.
+		issues + "issueInfo -calls-> server::route:GET /{owner}/{repo}/{type:issues}/{index}/info": inf,
+		issues + "labels -calls-> server::route:POST /{owner}/{repo}/labels":                       inf,
+		issues + "version -calls-> server/api::route:GET /api/v2/version":                          inf,
+		issues + "users -calls-> server::route:GET /api/v1/users/:id":                              inf,
+		issues + "stats -calls-> server::route:GET /admin/stats":                                   inf,
+	})
+	for k := range g.Edges {
+		if strings.HasPrefix(k, issues+"anything ") && strings.Contains(k, "::route:") {
+			t.Errorf("a request without a literal segment linked: %s", k)
+		}
+	}
 }

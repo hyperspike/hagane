@@ -442,16 +442,19 @@ func (l *linker) route(r Ref) {
 	}
 	method, p, _ := strings.Cut(r.Route, " ")
 	want := splitPath(p)
-	best, score := []string(nil), -1
+	var best []string
+	score := 0
 	for _, rn := range l.routes {
 		// A GET route also serves HEAD.
 		if rn.method != "" && rn.method != method && (rn.method != "GET" || method != "HEAD") {
 			continue
 		}
+		// A route that agrees on no literal segment (/{owner}/{repo} for
+		// /api/nowhere) is too weak a match.
 		s, ok := matchRoute(rn, want)
 		switch {
-		case !ok || s < score:
-		case s > score:
+		case !ok || s == 0 && len(want) > 0 || len(best) > 0 && s < score:
+		case len(best) == 0 || s > score:
 			best, score = []string{rn.key}, s
 		default:
 			best = append(best, rn.key)
@@ -499,8 +502,25 @@ func splitPath(p string) []string {
 }
 
 // matchRoute reports whether a request path matches a route, and how
-// many literal segments agree (more is a better match).
+// many literal segments agree (more is a better match). A request whose
+// first segment is "**" (a computed prefix, `${repoLink}/issues`) may
+// start anywhere in the route.
 func matchRoute(rn routeNode, want []string) (int, bool) {
+	if len(want) > 0 && want[0] == "**" {
+		rest := want[1:]
+		best, found := 0, false
+		for k := 0; k <= len(rn.segs); k++ {
+			sub := routeNode{segs: rn.segs[k:], prefix: rn.prefix}
+			if s, ok := matchSegments(sub, rest); ok && (!found || s > best) {
+				best, found = s, true
+			}
+		}
+		return best, found
+	}
+	return matchSegments(rn, want)
+}
+
+func matchSegments(rn routeNode, want []string) (int, bool) {
 	if len(want) < len(rn.segs) || len(want) > len(rn.segs) && !rn.prefix {
 		return 0, false
 	}

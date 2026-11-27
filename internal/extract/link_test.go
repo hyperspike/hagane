@@ -87,6 +87,10 @@ func TestRouteMatching(t *testing.T) {
 		{"GET /{$}", "/x", false},
 		{"GET /users/:id", "/users/7", true},
 		{"GET example.com/x", "/x", true},
+		// A computed prefix: any leading segments.
+		{"GET /{username}/{reponame}/activity/recent-commits/data", "**/activity/recent-commits/data", true},
+		{"GET /{username}/{reponame}/issues/suggestions", "**/*/*/issues/suggestions", true},
+		{"GET /{username}/{reponame}/issues", "**/pulls", false},
 	} {
 		rn, ok := parseRoute(tc.route)
 		if !ok {

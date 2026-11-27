@@ -26,6 +26,10 @@ import (
 // <RouterLink to> with a literal path or { name } reference the route
 // they open: by name, extracted; by path, inferred.
 
+// baseURL matches the expressions that usually hold a base URL rather
+// than path segments: appSubUrl, baseURL, API_BASE, origin.
+var baseURL = regexp.MustCompile(`(?i)(?:^|[.\s])(?:app[_]?sub[_]?url|base[_]?(?:url|path|uri)?|api[_]?(?:url|base|root|prefix)?|origin|host|root[_]?url|url[_]?prefix|prefix)$`)
+
 var httpVerbs = map[string]string{"get": "GET", "post": "POST", "put": "PUT", "patch": "PATCH", "delete": "DELETE", "head": "HEAD"}
 
 var fetchers = map[string]bool{"fetch": true, "window.fetch": true, "globalThis.fetch": true, "$fetch": true, "ofetch": true}
@@ -86,11 +90,16 @@ func requestURL(n ts.Node) string {
 		s = unquote(n)
 	case "template_string":
 		var b strings.Builder
-		for _, c := range n.NamedChildren() {
+		for i, c := range n.NamedChildren() {
 			switch c.Kind() {
 			case "string_fragment":
 				b.WriteString(c.Text())
 			case "template_substitution":
+				// A leading base URL (`${appSubUrl}/x`, `${API}/x`) is
+				// dropped; any other computed start may be path segments.
+				if i == 0 && baseURL.MatchString(strings.Trim(c.Text(), "${} ")) {
+					continue
+				}
 				b.WriteString("*")
 			}
 		}
@@ -106,19 +115,36 @@ func requestURL(n ts.Node) string {
 		}
 		s = rest[j:]
 	}
-	s = strings.TrimLeft(s, "*")
 	if i := strings.IndexAny(s, "?#"); i >= 0 {
 		s = s[:i]
 	}
-	if !strings.HasPrefix(s, "/") || s == "/" && n.Kind() != "string" {
+	// A computed start (`${base}/x`, `${repoLink}/issues`) may be a base
+	// URL or leading path segments: "**" matches any number of them.
+	if strings.HasPrefix(s, "*") {
+		rest := strings.TrimLeft(s, "*")
+		if !strings.HasPrefix(rest, "/") || rest == "/" {
+			return ""
+		}
+		s = "**" + rest
+	}
+	if !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "**/") || s == "/" && n.Kind() != "string" {
 		return ""
 	}
-	// A segment partly computed ("v*.json") is computed.
+	// A segment partly computed ("v*.json") is computed. A request with no
+	// literal segment at all could be anything.
 	segs := strings.Split(s, "/")
+	literal := false
 	for i, seg := range segs {
-		if strings.Contains(seg, "*") {
+		switch {
+		case i == 0 && seg == "**", seg == "":
+		case strings.Contains(seg, "*"):
 			segs[i] = "*"
+		default:
+			literal = true
 		}
+	}
+	if !literal && s != "/" {
+		return ""
 	}
 	return strings.Join(segs, "/")
 }
@@ -408,4 +434,203 @@ func sortRoutes(routes []routeInfo) {
 	slices.SortFunc(routes, func(a, b routeInfo) int {
 		return strings.Compare(a.file+"\x00"+a.path, b.file+"\x00"+b.path)
 	})
+}
+
+// Request helpers. A function whose first parameter flows into fetch (or
+// into another helper) is a request helper, like Gitea's
+//
+//	export function request(url, {method = 'GET', ...}) { return fetch(url, {method, ...}) }
+//	export const GET = (url, opts) => request(url, {method: 'GET', ...opts})
+//
+// Its method is fixed when the call it makes states one ({method:
+// 'GET'}), else it is its caller's (a {method} option, GET by default).
+// Helpers are found across the corpus after parsing (resolveHelpers),
+// and calls of them with a literal path are requests.
+
+// helperCall is a call inside a function that passes the function's first
+// parameter on as a URL.
+type helperCall struct {
+	callee [2]string // file and name; {"", "fetch"} for fetch itself
+	method string    // stated in the call's options, else ""
+}
+
+// helperCand is a function that may be a request helper.
+type helperCand struct {
+	fn    [2]string
+	calls []helperCall
+}
+
+// reqCall is a call with a literal URL to a function that may be a helper.
+type reqCall struct {
+	src    string
+	line   int
+	callee [2]string
+	url    string
+	method string // stated in the call's options, else ""
+}
+
+// helpers records the file's functions that pass their first parameter on
+// as a URL, and its calls with literal URLs to functions.
+func (f *file) helpers(root ts.Node) {
+	for _, st := range root.NamedChildren() {
+		if st.Kind() == "export_statement" {
+			if d := st.ChildByField("declaration"); !d.IsNull() {
+				st = d
+			}
+		}
+		switch st.Kind() {
+		case "function_declaration":
+			f.helperCand(st.ChildByField("name").Text(), st)
+		case "lexical_declaration", "variable_declaration":
+			for _, d := range st.NamedChildren() {
+				if v := d.ChildByField("value"); d.Kind() == "variable_declarator" && isFunction(v) {
+					f.helperCand(d.ChildByField("name").Text(), v)
+				}
+			}
+		}
+	}
+	root.Walk(func(n ts.Node) bool {
+		if n.Kind() != "call_expression" {
+			return true
+		}
+		fn := n.ChildByField("function")
+		if fn.Kind() != "identifier" || fetchers[fn.Text()] {
+			return true
+		}
+		args := n.ChildByField("arguments").NamedChildren()
+		if len(args) == 0 {
+			return true
+		}
+		url := requestURL(args[0])
+		if url == "" {
+			return true
+		}
+		callee, ok := f.binding(fn.Text())
+		if !ok {
+			return true
+		}
+		method := ""
+		if len(args) > 1 && args[1].Kind() == "object" {
+			method = strings.ToUpper(stringProp(args[1], "method"))
+		}
+		f.reqCalls = append(f.reqCalls, reqCall{src: f.innermost(n.StartLine()), line: n.StartLine(), callee: callee, url: url, method: method})
+		return true
+	})
+}
+
+// helperCand records the calls of fn that pass its first parameter on.
+func (f *file) helperCand(name string, fn ts.Node) {
+	param := firstParam(fn)
+	body := fn.ChildByField("body")
+	if name == "" || param == "" || body.IsNull() {
+		return
+	}
+	c := helperCand{fn: [2]string{f.rel, name}}
+	body.Walk(func(n ts.Node) bool {
+		if n.Kind() != "call_expression" {
+			return true
+		}
+		args := n.ChildByField("arguments").NamedChildren()
+		if len(args) == 0 || args[0].Kind() != "identifier" || args[0].Text() != param {
+			return true
+		}
+		callee := n.ChildByField("function").Text()
+		var to [2]string
+		if fetchers[callee] {
+			to = [2]string{"", "fetch"}
+		} else if t, ok := f.binding(callee); ok {
+			to = t
+		} else {
+			return true
+		}
+		hc := helperCall{callee: to}
+		if len(args) > 1 && args[1].Kind() == "object" {
+			hc.method = strings.ToUpper(stringProp(args[1], "method"))
+		}
+		c.calls = append(c.calls, hc)
+		return true
+	})
+	if len(c.calls) > 0 {
+		f.helperCands = append(f.helperCands, c)
+	}
+}
+
+// firstParam is the name of a function's first parameter, if it is a
+// plain identifier.
+func firstParam(fn ts.Node) string {
+	ps := fn.ChildByField("parameters")
+	if ps.IsNull() {
+		if p := fn.ChildByField("parameter"); p.Kind() == "identifier" {
+			return p.Text() // x => ...
+		}
+		return ""
+	}
+	kids := ps.NamedChildren()
+	if len(kids) == 0 {
+		return ""
+	}
+	p := kids[0]
+	if p.Kind() == "required_parameter" || p.Kind() == "optional_parameter" {
+		p = p.ChildByField("pattern")
+	}
+	if p.Kind() == "identifier" {
+		return p.Text()
+	}
+	return ""
+}
+
+// binding is the declaration a name in this file stands for: a named or
+// default import, or a top-level declaration of its own.
+func (f *file) binding(name string) ([2]string, bool) {
+	for _, imp := range f.mod.Imports {
+		if imp.Local == name && imp.File != "" && len(imp.Names) == 1 {
+			return [2]string{imp.File, imp.Names[0]}, true
+		}
+	}
+	if f.declares(name) {
+		return [2]string{f.rel, name}, true
+	}
+	return [2]string{}, false
+}
+
+// resolveHelpers finds the request helpers among cands, to a fixed point,
+// and turns calls of them into route refs.
+func resolveHelpers(cands []helperCand, calls []reqCall) []extract.Ref {
+	// method per helper: a fixed method, or "" to take the caller's.
+	helpers := map[[2]string]string{{"", "fetch"}: ""}
+	for changed := true; changed; {
+		changed = false
+		for _, c := range cands {
+			if _, done := helpers[c.fn]; done {
+				continue
+			}
+			for _, hc := range c.calls {
+				m, ok := helpers[hc.callee]
+				if !ok {
+					continue
+				}
+				if hc.method != "" {
+					m = hc.method
+				}
+				helpers[c.fn] = m
+				changed = true
+				break
+			}
+		}
+	}
+	var refs []extract.Ref
+	for _, rc := range calls {
+		m, ok := helpers[rc.callee]
+		if !ok {
+			continue
+		}
+		if m == "" {
+			m = rc.method
+		}
+		if m == "" {
+			m = "GET"
+		}
+		refs = append(refs, extract.Ref{Src: rc.src, Kind: "calls", Line: rc.line, Route: m + " " + rc.url})
+	}
+	return refs
 }
