@@ -42,7 +42,7 @@ func TestProgramCommands(t *testing.T) {
 		"deploy/job.yaml::Job/rotate -references-> " + rotate: inf,
 		"compose.yaml::services.app -references-> " + serve:   inf,
 		"operator::RotateJob -references-> " + rotate:         inf,
-		"operator::Local -references-> " + serve:              inf,
+		"operator::TestLocal -references-> " + serve:          inf,
 		"Makefile::run -references-> " + serve:                inf,
 		"README.md::voucher -references-> " + rotate:          inf,
 		"scripts/rotate.sh -references-> " + rotate:           inf,
