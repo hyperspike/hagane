@@ -138,7 +138,8 @@ func TestPythonORMModelsLinkToTables(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"db/001.sql": "CREATE TABLE shop_order (id int);\nCREATE TABLE shop_special (id int);\nCREATE TABLE legacy_items (id int);\n" +
 			"CREATE TABLE users (id int);\nCREATE SCHEMA audit;\nCREATE TABLE audit.events (id int);\nCREATE TABLE hero (id int);\n" +
-			"CREATE TABLE html_layout (id int);\nCREATE TABLE tags (id int);\n",
+			"CREATE TABLE html_layout (id int);\nCREATE TABLE tags (id int);\n" +
+			"CREATE TABLE blog_blogpage (id int);\nCREATE TABLE blog_slot (id int);\nCREATE TABLE blog_card (id int);\n",
 		"shop/__init__.py": "",
 		"shop/models.py": `from django.db import models
 
@@ -159,6 +160,20 @@ class Item(models.Model):
 class OrderProxy(Order):
     class Meta:
         proxy = True
+`,
+		"blog/__init__.py": "",
+		"blog/models.py": `from django.db import models
+from wagtail.models import Orderable, Page
+from wagtail.blocks import StructBlock
+
+class BlogPage(Page):
+    pass
+
+class Slot(Orderable):
+    pass
+
+class Card(StructBlock):
+    pass
 `,
 		"app/__init__.py": "",
 		"app/db.py": `from sqlalchemy import Table, Column, MetaData
@@ -192,19 +207,22 @@ tags = Table("tags", metadata, Column("id"))
 	g := extracttest.RunAll(t, root, languages.All()...)
 	ex, inf := codegraph.ProvenanceExtracted, codegraph.ProvenanceInferred
 	g.WantEdges(t, map[string]string{
-		"shop/models.py::Order -references-> db/001.sql::public.shop_order":      inf, // through an abstract base
-		"shop/models.py::Special -references-> db/001.sql::public.shop_special":  inf, // multi-table inheritance
-		"shop/models.py::Item -references-> db/001.sql::public.legacy_items":     ex,
-		"app/db.py::User -references-> db/001.sql::public.users":                 ex,
-		"app/db.py::Event -references-> db/001.sql::audit.events":                ex,
-		"app/db.py::Hero -references-> db/001.sql::public.hero":                  inf,
-		"app/db.py::tags -references-> db/001.sql::public.tags":                  ex,
-		"web/models.py::HTMLLayout -references-> db/001.sql::public.html_layout": inf,
+		"shop/models.py::Order -references-> db/001.sql::public.shop_order":       inf, // through an abstract base
+		"shop/models.py::Special -references-> db/001.sql::public.shop_special":   inf, // multi-table inheritance
+		"shop/models.py::Item -references-> db/001.sql::public.legacy_items":      ex,
+		"blog/models.py::BlogPage -references-> db/001.sql::public.blog_blogpage": inf,
+		"blog/models.py::Slot -references-> db/001.sql::public.blog_slot":         inf,
+		"app/db.py::User -references-> db/001.sql::public.users":                  ex,
+		"app/db.py::Event -references-> db/001.sql::audit.events":                 ex,
+		"app/db.py::Hero -references-> db/001.sql::public.hero":                   inf,
+		"app/db.py::tags -references-> db/001.sql::public.tags":                   ex,
+		"web/models.py::HTMLLayout -references-> db/001.sql::public.html_layout":  inf,
 	})
 	g.NoEdges(t,
 		"shop/models.py::Stamped -references-> db/001.sql::public.shop_order",
 		"shop/models.py::OrderProxy -references-> db/001.sql::public.shop_order",
 		"app/db.py::HeroBase -references-> db/001.sql::public.hero",
+		"blog/models.py::Card -references-> db/001.sql::public.blog_card",
 		"ml/net.py::Tags -references-> db/001.sql::public.tags")
 	if t.Failed() {
 		g.Dump(t)
@@ -350,6 +368,36 @@ func TestGORMModelsLinkToTables(t *testing.T) {
 		"single::Account -references-> db/001.sql::public.t_account":    inf,
 	})
 	g.NoEdges(t, "store::Plain -references-> db/001.sql::public.plains")
+	if t.Failed() {
+		g.Dump(t)
+	}
+}
+
+// A repository of separate examples: a model links to its own project's
+// tables, or tables above it, never a sibling project's.
+func TestORMTablesStayInTheirProject(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"db/shared.sql":                                "CREATE TABLE settings (id int);\n",
+		"examples/a/e2e/fixtures/demo.sql":             "CREATE TABLE \"User\" (id int);\n",
+		"examples/a/package.json":                      "{}",
+		"examples/a/prisma/schema.prisma":              "model User {\n  id Int @id\n}\nmodel Setting {\n  id Int @id\n  @@map(\"settings\")\n}\n",
+		"examples/a/src/q.ts":                          "export const q = 'SELECT id FROM \"User\" WHERE id = 1';\n",
+		"examples/b/package.json":                      "{}",
+		"examples/b/prisma/schema.prisma":              "model User {\n  id Int @id\n}\n",
+		"examples/b/prisma/migrations/1/migration.sql": "CREATE TABLE \"User\" (id int);\n",
+	})
+	g := extracttest.RunAll(t, root, languages.All()...)
+	ex, inf := codegraph.ProvenanceExtracted, codegraph.ProvenanceInferred
+	g.WantEdges(t, map[string]string{
+		"examples/b/prisma/schema.prisma::User -references-> examples/b/prisma/migrations/1/migration.sql::public.User": inf,
+		"examples/a/prisma/schema.prisma::Setting -references-> db/shared.sql::public.settings":                         ex,
+		// a's SQL reaches a's model, which stands in for its table.
+		"examples/a/src/q.ts::q -references-> examples/a/prisma/schema.prisma::User": inf,
+	})
+	g.NoEdges(t,
+		"examples/a/prisma/schema.prisma::User -references-> examples/b/prisma/migrations/1/migration.sql::public.User",
+		"examples/a/src/q.ts::q -references-> examples/b/prisma/migrations/1/migration.sql::public.User",
+		"examples/a/prisma/schema.prisma::User -references-> examples/a/e2e/fixtures/demo.sql::public.User")
 	if t.Failed() {
 		g.Dump(t)
 	}

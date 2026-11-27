@@ -29,6 +29,7 @@ type pyModel struct {
 	core      bool // a Table(...) assignment
 	appLabel  string
 	django    bool // the file mentions django
+	modelBase bool // a base is imported from a models module (wagtail.models.Page)
 	sqla      bool // the file mentions sqlalchemy
 }
 
@@ -36,6 +37,29 @@ type pyModel struct {
 func (f *file) ormModels(root ts.Node) {
 	src := string(f.tree.Source())
 	django, sqla := strings.Contains(src, "django"), strings.Contains(src, "sqlalchemy")
+	// Names imported from a models module are Django model bases when the
+	// file is Django's: wagtail.models.Page, modelcluster.models
+	// .ClusterableModel, taggit.models.TaggedItemBase.
+	modelBases := map[string]bool{}
+	for _, st := range root.NamedChildren() {
+		if st.Kind() != "import_from_statement" {
+			continue
+		}
+		mod := st.ChildByField("module_name").Text()
+		if mod != "models" && mod != ".models" && !strings.HasSuffix(mod, ".models") {
+			continue
+		}
+		for _, c := range st.NamedChildren() {
+			if c.Field() != "name" {
+				continue
+			}
+			if c.Kind() == "aliased_import" {
+				modelBases[c.ChildByField("alias").Text()] = true
+			} else {
+				modelBases[c.Text()] = true
+			}
+		}
+	}
 	for _, st := range root.NamedChildren() {
 		n := st
 		if n.Kind() == "decorated_definition" {
@@ -45,6 +69,7 @@ func (f *file) ormModels(root ts.Node) {
 		case "class_definition":
 			if m, ok := f.ormClass(n, st); ok {
 				m.django, m.sqla = django, sqla
+				m.modelBase = slices.ContainsFunc(m.bases, func(b string) bool { return modelBases[b] })
 				f.models = append(f.models, m)
 			}
 		case "expression_statement":
@@ -237,7 +262,7 @@ func ormTables(files []codegraph.File, models []pyModel) []extract.Ref {
 			if djangoModel[m.key] || !m.django || m.core {
 				continue
 			}
-			is := slices.ContainsFunc(m.bases, func(b string) bool { return b == "models.Model" || b == "Model" })
+			is := m.modelBase || slices.ContainsFunc(m.bases, func(b string) bool { return b == "models.Model" || b == "Model" })
 			for _, p := range parents[m.key] {
 				is = is || djangoModel[p]
 			}

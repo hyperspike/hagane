@@ -36,6 +36,14 @@ Two shapes of repository matter:
     SQL Server compares case-insensitively by default), re-created
     definitions collapsed to the lexically last file as SQL does; one
     match is an edge, two or three ambiguous;
+  - only tables the model's project can see: a table whose own project
+    root (the nearest directory with a manifest: `package.json`,
+    `go.mod`, `*.csproj`, `pyproject.toml`, `manage.py`, ...) contains the
+    model, nearest first, so a repository of separate examples does not
+    link one example's model to another's migration; and none in test
+    directories (`test`, `tests`, `e2e`, `fixtures`, `spec`, ...) for a
+    model outside them, since a fixture database is not the model's.
+    Embedded SQL follows the same two rules;
   - no match: the model stands in for the table. Embedded SQL that names a
     table no SQL defines then references the model, inferred.
 - **Provenance.** A name the code states (`[Table("blogs")]`,
@@ -49,7 +57,7 @@ Two shapes of repository matter:
 | --- | --- | --- | --- |
 | EF Core | entity of a `DbSet<T>` property, `Entity<T>()`, `IEntityTypeConfiguration<T>`, or `[Table]` | `[Table("n", Schema = "s")]`, `ToTable("n", "s")` (fluent or `EntityTypeBuilder<T>` in `Configure`), migration snapshot `Entity("Ns.T", b => b.ToTable("n"))` | the `DbSet` property's name, else the class name; snake_case with `UseSnakeCaseNamingConvention()` |
 | EF 6 (`System.Data.Entity`) | as EF Core | `[Table]`, `ToTable` | the class name, pluralized |
-| Django | subclass of `models.Model` (or of another model), not `abstract` | `Meta.db_table` | `<app label>_<model name lower-cased>`, the app label being the app's directory name |
+| Django | subclass of `models.Model`, of another model, or of a class imported from a `*.models` module (Wagtail's `Page` and `Orderable`, `ClusterableModel`, `TaggedItemBase`), not `abstract` | `Meta.db_table` | `<app label>_<model name lower-cased>`, the app label being the app's directory name |
 | SQLAlchemy, SQLModel | declarative class with `__tablename__`, `Table("n", metadata)`, SQLModel `table=True` | `__tablename__`, `Table("n", ..., schema=)` | SQLModel: class name lower-cased; Flask-SQLAlchemy 3 (`db.Model`): CamelCase to snake_case |
 | Drizzle | `pgTable`, `mysqlTable`, `sqliteTable`, `pgSchema(s).table` | the first argument | none |
 | TypeORM | `@Entity` class | `@Entity("n")`, `@Entity({ name, schema })` | class name snake_cased (`DefaultNamingStrategy`) |
@@ -70,6 +78,24 @@ Two shapes of repository matter:
   inheritance mappings beyond "a subclass of a model is a model" (TPH, TPT,
   single-table), and Ruby (no extractor). Java's JPA and Hibernate
   (`@Entity`, `@Table`) fit the same shape and come next.
+
+## Measured
+
+Six public projects, every model checked against the project's own
+declarations:
+
+| Project | ORM | Models found | Tables right | Notes |
+| --- | --- | --- | --- | --- |
+| eShopOnWeb | EF Core | 8 of 8 | 8 | `Catalog` from an `IEntityTypeConfiguration`, `AspNetUsers` from the Identity snapshot |
+| bakerydemo | Django, Wagtail | 29 of 29 | 29 | 6 before `*.models` bases counted |
+| golang-gin-realworld-example-app | GORM v1 | 7 of 7 | 7 | |
+| full-stack-fastapi-template | SQLModel | 2 of 2 | 2 | |
+| redash | Flask-SQLAlchemy | 19 of 19 | 19 | `Event` matched a demo data source's `events` fixture until test directories were excluded |
+| prisma-examples | Prisma, Drizzle, TypeORM | 151 | 18 linked, all within their own example | 126 links before project scoping, most to other examples' migrations |
+
+None of these keep their schema in SQL beside the models except Prisma's
+migrations, so most models stand in for their tables. Extraction of
+prisma-examples (177 MB) takes 0.75 s.
 
 ## Consequences
 

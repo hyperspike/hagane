@@ -1,6 +1,8 @@
 package extract
 
 import (
+	"io/fs"
+	"path"
 	"regexp"
 	"strings"
 
@@ -54,7 +56,7 @@ func (l *linker) tableLinks(refs []Ref) {
 		if i := strings.LastIndexByte(r.Table, '.'); i >= 0 {
 			schema, name = r.Table[:i], r.Table[i+1:]
 		}
-		keys := l.tableMatches(schema, name)
+		keys := l.tableMatches(r.Src, schema, name)
 		switch {
 		case len(keys) == 0:
 			k := strings.ToLower(name)
@@ -72,11 +74,15 @@ func (l *linker) tableLinks(refs []Ref) {
 }
 
 // tableMatches are the table and view nodes named name (in schema, when
-// given): exact matches when there are any, else case-insensitive ones,
-// re-created definitions collapsed to the latest.
-func (l *linker) tableMatches(schema, name string) []string {
+// given) that src's project can see (inProject), nearest first: exact
+// matches when there are any, else case-insensitive ones, re-created
+// definitions collapsed to the latest.
+func (l *linker) tableMatches(src, schema, name string) []string {
 	var exact, folded []string
 	for _, k := range l.tables[strings.ToLower(name)] {
+		if !l.inProject(src, k) {
+			continue
+		}
 		n := l.node(k)
 		if schema != "" {
 			s, _, _ := strings.Cut(n.QualifiedName, ".")
@@ -90,10 +96,76 @@ func (l *linker) tableMatches(schema, name string) []string {
 			folded = append(folded, k)
 		}
 	}
-	if len(exact) > 0 {
-		return l.latest(exact)
+	if len(exact) == 0 {
+		exact = folded
 	}
-	return l.latest(folded)
+	exact, _ = l.nearest(src, exact)
+	return l.latest(exact)
+}
+
+// projectManifests mark a project's root directory.
+var projectManifests = map[string]bool{"package.json": true, "go.mod": true, "Cargo.toml": true, "pyproject.toml": true,
+	"setup.py": true, "setup.cfg": true, "manage.py": true, "pom.xml": true, "build.gradle": true, "build.gradle.kts": true,
+	"composer.json": true, "Gemfile": true, "mix.exs": true, "deno.json": true}
+
+// projectRoot is the nearest directory at or above dir with a project
+// manifest (a .csproj or .sln counts), "" when there is none.
+func (l *linker) projectRoot(dir string) string {
+	if l.roots == nil {
+		l.roots = map[string]string{}
+	}
+	if r, ok := l.roots[dir]; ok {
+		return r
+	}
+	r := ""
+	if ents, err := fs.ReadDir(l.fsys, dir); err == nil {
+		for _, e := range ents {
+			n := e.Name()
+			if !e.IsDir() && (projectManifests[n] || strings.HasSuffix(n, ".csproj") || strings.HasSuffix(n, ".sln")) {
+				r = dir
+				break
+			}
+		}
+	}
+	if r == "" && dir != "." {
+		r = l.projectRoot(path.Dir(dir))
+	}
+	l.roots[dir] = r
+	return r
+}
+
+// testDirs hold tests and their fixtures.
+var testDirs = map[string]bool{"test": true, "tests": true, "e2e": true, "fixtures": true, "__tests__": true,
+	"spec": true, "specs": true, "cypress": true}
+
+func testPath(rel string) bool {
+	for _, s := range strings.Split(path.Dir(rel), "/") {
+		if testDirs[s] {
+			return true
+		}
+	}
+	return false
+}
+
+// inProject reports whether dst's project contains src: a table in a
+// sibling project (another example in a repository of examples) is not
+// src's, one at or above src's project is. Tables in test directories
+// (a fixture database) are only tests' own.
+func (l *linker) inProject(src, dst string) bool {
+	si, ok1 := l.keyFile[src]
+	di, ok2 := l.keyFile[dst]
+	if !ok1 || !ok2 {
+		return true
+	}
+	if testPath(l.files[di].Path) && !testPath(l.files[si].Path) {
+		return false
+	}
+	if l.fsys == nil {
+		return true
+	}
+	root := l.projectRoot(path.Dir(l.files[di].Path))
+	sdir := path.Dir(l.files[si].Path)
+	return root == "" || root == "." || sdir == root || strings.HasPrefix(sdir, root+"/")
 }
 
 func (l *linker) node(key string) codegraph.Node {

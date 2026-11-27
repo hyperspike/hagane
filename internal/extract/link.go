@@ -264,6 +264,8 @@ type linker struct {
 	// tables indexes table and view nodes by case-folded name, and
 	// standIns the ORM models of tables no SQL defines (orm.go).
 	tables, standIns map[string][]string
+	// roots caches project roots by directory (orm.go).
+	roots map[string]string
 }
 
 func (l *linker) resolve(r Ref) {
@@ -368,8 +370,14 @@ func (l *linker) resolve(r Ref) {
 		if r.Latest {
 			keys = l.latest(keys)
 		}
-		if len(keys) == 0 && r.NodeKind == "table|view" {
-			keys = l.standIns[strings.ToLower(r.Name)]
+		if r.NodeKind == "table|view" {
+			// SQL in code names tables of its own project, else the
+			// models standing in for them.
+			keys = slices.DeleteFunc(keys, func(k string) bool { return !l.inProject(r.Src, k) })
+			if len(keys) == 0 {
+				keys = slices.DeleteFunc(slices.Clone(l.standIns[strings.ToLower(r.Name)]),
+					func(k string) bool { return !l.inProject(r.Src, k) })
+			}
 		}
 		if r.Unique {
 			// By name alone (a class diagram's class, an ER entity): the
