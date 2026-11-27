@@ -665,6 +665,47 @@ func TestCodeGraphQuery(t *testing.T) {
 	}
 }
 
+// TestCodeGraphQueryDFS: depth-first follows the best outgoing chain to
+// the end before the next. Alpha calls C1 (sure) and B1 (inferred); C1
+// calls C2. Best-first takes B1 (one hop) before C2 (two hops); DFS
+// finishes Alpha -> C1 -> C2 first.
+func TestCodeGraphQueryDFS(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	file := goFile("q.go", []string{"Alpha", "B1", "C1", "C2"}, nil)
+	call := func(src, dst string, conf int) codegraph.Edge {
+		return codegraph.Edge{Src: "q.go::" + src, Dst: "q.go::" + dst, Kind: "calls", Provenance: codegraph.ProvenanceInferred, Confidence: conf}
+	}
+	file.Edges = append(file.Edges, call("Alpha", "C1", 100), call("Alpha", "B1", 90), call("C1", "C2", 100))
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{file}})
+	order := func(mode string) []string {
+		t.Helper()
+		_, r, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "alpha", Mode: mode, EdgeKinds: []string{"calls"}, Depth: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys []string
+		for _, line := range strings.Split(r.Text, "\n")[1:] {
+			if line == "" || line == "edges:" {
+				break
+			}
+			keys = append(keys, strings.Fields(line)[0])
+		}
+		return keys
+	}
+	if got := order(""); !slices.Equal(got, []string{"q.go::Alpha", "q.go::C1", "q.go::B1", "q.go::C2"}) {
+		t.Errorf("best-first: %v", got)
+	}
+	if got := order(codegraph.QueryDFS); !slices.Equal(got, []string{"q.go::Alpha", "q.go::C1", "q.go::C2", "q.go::B1"}) {
+		t.Errorf("depth-first: %v", got)
+	}
+	var invalid *memory.ValidationError
+	if _, _, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "alpha", Mode: "sideways"}); !errors.As(err, &invalid) {
+		t.Errorf("bad mode: %v", err)
+	}
+}
+
 // importer is a file node that imports other nodes.
 func importer(path, lang string, test bool, imports ...string) codegraph.File {
 	f := codegraph.File{Path: path, Language: lang, Nodes: []codegraph.Node{{Key: path, Kind: "file", Name: path}}}

@@ -57,7 +57,20 @@ type QueryInput struct {
 	// IncludeDocs ranks Markdown, HTML and CSS nodes like code. By default
 	// they score half, as test code does, so code comes first.
 	IncludeDocs bool
+	// Mode is QueryBest (default) or QueryDFS.
+	Mode string
 }
+
+// Query modes.
+const (
+	// QueryBest expands the best-scoring node reached so far, so the
+	// result is the neighbourhood most relevant to the question.
+	QueryBest = "best"
+	// QueryDFS follows each chain from the best seed to full depth before
+	// the next, outgoing edges first, as graphify's DFS mode does: call
+	// chains and how one part reaches another, listed in walk order.
+	QueryDFS = "dfs"
+)
 
 // QueryResult is a budgeted subgraph around a question.
 type QueryResult struct {
@@ -106,6 +119,17 @@ func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, i
 	if in.HubPercentile < 0 || in.HubPercentile > 100 {
 		return Graph{}, QueryResult{}, invalidf("hub_percentile must be between 0 and 100")
 	}
+	switch in.Mode {
+	case "":
+		in.Mode = QueryBest
+	case QueryBest, QueryDFS, "bfs":
+		// graphify calls its default "bfs"; ours is best-first.
+		if in.Mode == "bfs" {
+			in.Mode = QueryBest
+		}
+	default:
+		return Graph{}, QueryResult{}, invalidf("mode must be best or dfs")
+	}
 	if in.Budget == 0 {
 		in.Budget = DefaultQueryBudget
 	}
@@ -152,7 +176,11 @@ func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, i
 				return err
 			}
 		}
-		nodes, capped, err := expandQuery(ctx, q, seeds, in, kinds, none, hubDegree)
+		expand := expandQuery
+		if in.Mode == QueryDFS {
+			expand = expandQueryDFS
+		}
+		nodes, capped, err := expand(ctx, q, seeds, in, kinds, none, hubDegree)
 		if err != nil {
 			return err
 		}
@@ -164,7 +192,7 @@ func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, i
 		if err != nil {
 			return err
 		}
-		res = renderQuery(nodes, edges, in.Budget)
+		res = renderQuery(nodes, edges, in.Budget, in.Mode)
 		res.Capped = res.Capped || capped
 		res.Semantic = vec != nil
 		for _, sd := range seeds {
@@ -315,6 +343,82 @@ func expandQuery(ctx context.Context, q *db.Queries, seeds []seed, in QueryInput
 	return out, false, nil
 }
 
+// expandQueryDFS walks depth-first from the seeds, best seed first, and
+// returns the nodes in the order it reached them, until their estimated
+// size reaches the budget. At each node, outgoing neighbours come before
+// incoming ones and better-scoring before worse, so chains of calls read
+// top-down. Hubs and containers end a chain as in expandQuery.
+func expandQueryDFS(ctx context.Context, q *db.Queries, seeds []seed, in QueryInput, kinds []string, noKinds bool, hubDegree int32) ([]queryNode, bool, error) {
+	start := make([]queryNode, len(seeds))
+	for i, sd := range seeds {
+		sd.score *= nodeFactor(sd.queryNode, in.IncludeDocs)
+		start[i] = sd.queryNode
+	}
+	slices.SortFunc(start, compareQueryNodes)
+	// The stack's top is its end: push the worst first.
+	stack := slices.Clone(start)
+	slices.Reverse(stack)
+	taken := map[uuid.UUID]bool{}
+	var out []queryNode
+	used := 0
+	budget := int(float64(in.Budget) * queryNodeShare)
+	for len(stack) > 0 {
+		x := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if taken[x.n.ID] {
+			continue
+		}
+		cost := len(nodeLine(x.n)) / bytesPerToken
+		if used+cost > budget || len(out) >= maxQueryNodes {
+			return out, true, nil
+		}
+		taken[x.n.ID] = true
+		used += cost
+		out = append(out, x)
+		if x.depth >= in.Depth || noKinds || (!x.seed && (x.n.Degree > hubDegree || container(x.n))) {
+			continue
+		}
+		var outN, inN []queryNode
+		hop := func(n db.CodeNode, edgeKind string, conf int16) queryNode {
+			w := 0.5 + 0.5*float64(conf)/100
+			if edgeKind == "contains" || edgeKind == "method" {
+				w *= 0.7
+			}
+			y := queryNode{n: n, depth: x.depth + 1}
+			y.score = x.score * queryHopDecay * w * nodeFactor(y, in.IncludeDocs)
+			return y
+		}
+		outRows, err := q.CodeOutgoing(ctx, db.CodeOutgoingParams{NodeID: x.n.ID, Kinds: nonNil(kinds), MaxRows: queryFanout})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, r := range outRows {
+			if !taken[r.CodeNode.ID] {
+				outN = append(outN, hop(r.CodeNode, r.EdgeKind, r.Confidence))
+			}
+		}
+		inRows, err := q.CodeIncoming(ctx, db.CodeIncomingParams{NodeID: x.n.ID, Kinds: nonNil(kinds), MaxRows: queryFanout})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, r := range inRows {
+			if !taken[r.CodeNode.ID] {
+				inN = append(inN, hop(r.CodeNode, r.EdgeKind, r.Confidence))
+			}
+		}
+		slices.SortFunc(outN, compareQueryNodes)
+		slices.SortFunc(inN, compareQueryNodes)
+		// Popped first: the best outgoing neighbour.
+		for i := len(inN) - 1; i >= 0; i-- {
+			stack = append(stack, inN[i])
+		}
+		for i := len(outN) - 1; i >= 0; i-- {
+			stack = append(stack, outN[i])
+		}
+	}
+	return out, false, nil
+}
+
 // docLanguages are document languages, ranked below code by default.
 var docLanguages = map[string]bool{"markdown": true, "html": true, "css": true}
 
@@ -364,9 +468,13 @@ func nodeLine(n db.CodeNode) string {
 // renderQuery writes the nodes, then as many edges among them as the
 // budget leaves room for. contains and method edges are left out: node
 // keys and files already say where things are.
-func renderQuery(nodes []queryNode, edges []db.CodeEdgesAmongRow, budget int) QueryResult {
+func renderQuery(nodes []queryNode, edges []db.CodeEdgesAmongRow, budget int, mode string) QueryResult {
 	var b strings.Builder
-	b.WriteString("nodes (best first):\n")
+	if mode == QueryDFS {
+		b.WriteString("nodes (depth-first, in walk order):\n")
+	} else {
+		b.WriteString("nodes (best first):\n")
+	}
 	key := make(map[uuid.UUID]string, len(nodes))
 	rank := make(map[uuid.UUID]int, len(nodes))
 	for i, n := range nodes {

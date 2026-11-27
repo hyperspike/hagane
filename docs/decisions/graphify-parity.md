@@ -52,8 +52,8 @@ Roughly in order of size.
 5. **Query ergonomics.** Done: `graph_query` seeds a best-first walk from
    a question's terms (and semantic matches) and stops at a token budget,
    with a hub percentile and document demotion, as graphify's
-   `query_graph` does (`code-graph-query.md`). graphify's DFS mode is not
-   offered.
+   `query_graph` does (`code-graph-query.md`), and `mode: "dfs"` follows
+   chains depth-first like graphify's DFS mode.
 6. **Pull requests.** graphify has `list_prs`, `get_pr_impact` and
    `triage_prs` (CI and review state plus graph impact). Codeboard has none.
 7. **Agent integration.** graphify ships Claude Code PreToolUse hooks that

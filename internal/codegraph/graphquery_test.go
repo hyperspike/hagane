@@ -49,7 +49,7 @@ func TestRenderQueryFitsBudget(t *testing.T) {
 		{Src: f.n.ID, Dst: a.n.ID, Kind: "contains", Provenance: ProvenanceExtracted, Confidence: 100},
 		{Src: b.n.ID, Dst: a.n.ID, Kind: "references", Provenance: ProvenanceInferred, Confidence: 50},
 	}
-	r := renderQuery([]queryNode{a, b, f}, edges, 1000)
+	r := renderQuery([]queryNode{a, b, f}, edges, 1000, QueryBest)
 	for _, want := range []string{
 		"a.go::Run [function] a.go:3  func Run()\n", "b.go::Clean [function] b.go:7",
 		"edges:\na.go::Run -calls-> b.go::Clean\n", "b.go::Clean -references-> a.go::Run (inferred 50)\n",
@@ -65,7 +65,7 @@ func TestRenderQueryFitsBudget(t *testing.T) {
 		t.Errorf("tokens %d for %d bytes", r.Tokens, len(r.Text))
 	}
 	// A budget too small for the edges drops them and says so.
-	small := renderQuery([]queryNode{a, b}, edges, (len("nodes (best first):\n")+len(nodeLine(a.n))+len(nodeLine(b.n)))/4)
+	small := renderQuery([]queryNode{a, b}, edges, (len("nodes (best first):\n")+len(nodeLine(a.n))+len(nodeLine(b.n)))/4, QueryBest)
 	if small.Edges != 0 || !small.Capped || strings.Contains(small.Text, "edges:") {
 		t.Errorf("small budget: %+v", small)
 	}

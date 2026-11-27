@@ -40,6 +40,15 @@ validate edges?" with no key in hand.
 
     So a widely imported package or a generated `Queries` struct does not
     pull in the whole graph.
+- **`mode: "dfs"`** walks depth-first instead, as graphify's DFS mode does.
+  - It starts from the best seed and follows each chain to full depth
+    before the next. At each node, outgoing neighbours come before incoming
+    ones, and better-scoring before worse, so a call chain reads top-down.
+  - Scores, the hub and container rule and the budget are unchanged. Nodes
+    are listed in walk order, not by score.
+  - It answers "how does A reach B" questions, where best-first spreads
+    across every neighbour of the seeds. graphify's `bfs` is accepted as a
+    name for the default.
 - **The budget** (default 2,000 tokens, 200 to 8,000) is estimated at four
   bytes a token.
   - Nodes may use 65% of it, best first.
