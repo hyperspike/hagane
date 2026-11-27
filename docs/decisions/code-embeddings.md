@@ -190,3 +190,6 @@ comment and are found only by name and signature.
 
 If either is pursued, option 2 behind a per-scope opt-in is the simpler path:
 it keeps one model and one trust boundary on the server.
+
+`source-on-server.md` proposes option 2 with storage on by default and an
+opt-out per scope.
