@@ -12,6 +12,7 @@ const total = format(1250)
 <template>
   <div class="cart">
     <img :src="logo" />
+    <img src="./assets/logo.svg" alt="" id="banner" />
     <CartItem v-for="i in 3" :key="i">
       <template #label="{ text }">
         <span>{{ text }}</span>
@@ -25,5 +26,6 @@ const total = format(1250)
 </template>
 
 <style scoped>
+/* The cart grid. */
 .cart { gap: 1rem; }
 </style>

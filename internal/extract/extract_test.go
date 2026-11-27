@@ -63,3 +63,52 @@ func TestKeyCollisionAcrossExtractors(t *testing.T) {
 		}
 	}
 }
+
+// TestSharedFile: two extractors may both produce a file when they give it
+// the same language (a Vue component's scripts and its template and
+// styles). The files merge under the first extractor's file node, sorted,
+// with a shared edge once. Different languages are still an error.
+func TestSharedFile(t *testing.T) {
+	file := func(lang string, nodes []codegraph.Node, edges ...codegraph.Edge) []codegraph.File {
+		return []codegraph.File{{Path: "src/App.vue", Language: lang, Nodes: append([]codegraph.Node{
+			{Key: "src/App.vue", Kind: "file", Name: "App.vue", Summary: lang}}, nodes...), Edges: edges}}
+	}
+	contains := func(dst string) codegraph.Edge {
+		return codegraph.Edge{Src: "src/App.vue", Dst: dst, Kind: "contains", Provenance: "extracted", Confidence: 100}
+	}
+	scripts := fakeExtractor{name: "typescript", files: file("vue",
+		[]codegraph.Node{{Key: "src/App.vue::App", Kind: "component", Name: "App"}},
+		contains("src/App.vue::App"), contains("src/App.vue::.cart"))}
+	styles := fakeExtractor{name: "web", files: file("vue",
+		[]codegraph.Node{{Key: "src/App.vue::.cart", Kind: "selector", Name: ".cart"}},
+		contains("src/App.vue::.cart"))}
+
+	res, err := Extract(context.Background(), Options{Root: t.TempDir()}, scripts, styles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 0 || len(res.Files) != 1 {
+		t.Fatalf("warnings %v, files %d", res.Warnings, len(res.Files))
+	}
+	f := res.Files[0]
+	var keys []string
+	for _, n := range f.Nodes {
+		keys = append(keys, n.Key)
+	}
+	if strings.Join(keys, " ") != "src/App.vue src/App.vue::.cart src/App.vue::App" {
+		t.Errorf("nodes %v", keys)
+	}
+	if f.Nodes[0].Summary != "vue" || len(f.Edges) != 2 {
+		t.Errorf("file node %+v, edges %+v", f.Nodes[0], f.Edges)
+	}
+	in := codegraph.IngestInput{Repo: "r", Ref: "main", Commit: strings.Repeat("a", 40), Full: true, Extractor: Version, Files: res.Files}
+	if err := codegraph.Validate(in); err != nil {
+		t.Fatalf("merged extraction is invalid: %v", err)
+	}
+
+	styles.files[0].Language = "html"
+	if _, err := Extract(context.Background(), Options{Root: t.TempDir()}, scripts, styles); err == nil ||
+		!strings.Contains(err.Error(), "both produced src/App.vue") {
+		t.Errorf("different languages: %v", err)
+	}
+}

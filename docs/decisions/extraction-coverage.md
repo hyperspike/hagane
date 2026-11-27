@@ -23,7 +23,7 @@ Linting and SAST findings are a separate proposal,
 | YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
 | Swift | done (`internal/extract/swift`) |
 | C, C++ | done (`internal/extract/cfamily`) |
-| Vue single-file components: scripts in place, template component tags | done (`internal/extract/typescript/vue.go`) |
+| Vue single-file components: scripts in place, template component tags, `<style>` blocks and template class names | done (`internal/extract/sfc`, `internal/extract/typescript/vue.go`, `internal/extract/web`) |
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
 | Vite front ends: the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
@@ -90,7 +90,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
 | Lua | `.lua`; extensionless files with a `lua` shebang | tree-sitter-lua (`tree-sitter-grammars`, MIT) | `lua` |
-| Vue | `.vue` | a block scanner in the TypeScript extractor; scripts parsed in place by the TypeScript grammars | `vue` |
+| Vue | `.vue` | a block scanner (`internal/extract/sfc`); scripts parsed in place by the TypeScript grammars, template and styles by the HTML and CSS ones | `vue` |
 | Zig | `.zig`, `.zon` | tree-sitter-zig (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
 | Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
@@ -997,7 +997,16 @@ expanded, and merge keys are followed to a bounded depth.
 
 ### Vue
 
-Implemented in the TypeScript extractor (`internal/extract/typescript/vue.go`).
+Implemented by two extractors over one block scanner
+(`internal/extract/sfc`):
+
+- The TypeScript extractor (`internal/extract/typescript/vue.go`) reads
+  the scripts and the template's component tags.
+- The web extractor reads the template's HTML and the `<style>` blocks.
+- Both give the file the language `vue`, and `extract.Extract` merges two
+  extractors' output for one path only when their languages agree. The
+  first extractor's file node stands for the file, and any other overlap
+  is still an error.
 
 - **Blocks:** a component is split into its top-level blocks as Vue's
   compiler does.
@@ -1006,11 +1015,15 @@ Implemented in the TypeScript extractor (`internal/extract/typescript/vue.go`).
     balances nested `<template>` elements (slots, `v-if` groups).
   - The first template without a `lang` (or with `lang="html"`) is used,
     so Pug templates are skipped.
-- **Scripts are parsed in place.**
-  - Everything outside the `<script>` and `<script setup>` blocks is
-    blanked to spaces, keeping newlines, and the file is parsed whole. So
-    lines and byte offsets are the `.vue` file's, with no offset
-    bookkeeping.
+- **Each extractor parses the file in place.**
+  - Everything it does not read is blanked to spaces, keeping newlines,
+    and the file is parsed whole. So lines and byte offsets are the
+    `.vue` file's, with no offset bookkeeping.
+  - The TypeScript extractor keeps the `<script>` and `<script setup>`
+    contents.
+  - The web extractor keeps the HTML `<template>` and the CSS
+    `<style>` elements (no `lang`, `css` or `postcss`). Sass, Less and
+    Stylus blocks are blanked, as are custom blocks.
   - `lang="ts"` uses the TypeScript grammar. Anything else uses TSX,
     which also parses JavaScript.
   - Both blocks parse as one program, so imports in either are visible to
@@ -1039,14 +1052,33 @@ Implemented in the TypeScript extractor (`internal/extract/typescript/vue.go`).
       yet.
     - Plain HTML elements are lowercase without a dash, so they never
       match.
-- **Not yet:**
-  - `<style>` blocks, which belong to the CSS front end in another
-    extractor.
-  - Template class names to CSS selectors.
-  - Template expressions (`@click="add()"`), which come with Vite front
-    ends below.
-- **Measured:** Gitea 1.25.4's `web_src`: 292 files, 16 components, 3,741
-  nodes and 7,079 edges in 0.25 s, with no warnings.
+- **Styles and classes** (web extractor):
+  - `<style>` blocks give selector, variable and keyframes nodes, as a
+    page's `<style>` does.
+  - Template `class` attributes, and the names a `:class` binding states,
+    reference selectors. Stated names are quoted strings in arrays and
+    ternaries, and the keys of an object (`{ active: on, 'text-red':
+    err }`).
+  - The component's own blocks resolve first, `extracted`. Otherwise a
+    name unique in the corpus is `inferred`, and two or three are
+    `ambiguous`.
+  - **`<style scoped>`:** classes and keyframes defined only in scoped
+    blocks apply only to their component, so no other file resolves to
+    them by name.
+  - Template ids are anchors, and static `src`/`href` attributes are
+    references, as in HTML.
+  - Class uses come from the file node, because the web extractor does
+    not know the component's key.
+- **Not yet:** template expressions (`@click="add()"`), which come with
+  Vite front ends below. Classes from CSS modules (`$style.x`) and from
+  stylesheets a component's script imports are not followed: the import
+  is the TypeScript extractor's edge, not a sheet the web extractor sees.
+- **Measured:** Gitea 1.25.4's `web_src`: 292 files, 16 components, 3,840
+  nodes and 7,461 edges in 0.25 s, with no warnings.
+  - 97 selectors come from its 12 `<style>` blocks (11 of them scoped).
+  - 185 template class names reference selectors: 82 `extracted` from a
+    component's own styles, 47 `inferred` and 56 `ambiguous` among
+    Gitea's global stylesheets.
   - Its `<svg-icon>` and `<SvgIcon>` tags both resolve to
     `js/svg.ts::SvgIcon`.
   - Child components resolve: `RepoActionView` → `ActionRunStatus`,
@@ -1827,8 +1859,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   types and ERROR recovery, `codeboard/13` with generated files marked in
   every tree-sitter extractor, `codeboard/14` with Python's
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
-  `codeboard/16` with Vue components and TypeScript imports of stylesheets
-  and assets.
+  `codeboard/16` with Vue components (scripts, templates and styles) and
+  TypeScript imports of stylesheets and assets.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

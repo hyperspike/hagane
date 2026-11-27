@@ -147,7 +147,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 // component is a .vue file as read before parsing.
 type component struct {
 	src []byte
-	sfc sfc
+	sfc sfcFile
 }
 
 // resolver maps import specifiers to corpus files.

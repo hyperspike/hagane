@@ -1,3 +1,3 @@
 <template>
-  <p>Total: {{ total }}</p>
+  <p class="item-row secret" :class="[big ? 'big' : '']">Total: {{ total }}</p>
 </template>

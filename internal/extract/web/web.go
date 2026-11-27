@@ -13,6 +13,13 @@
 // resolve the same way. Paths go through extract.Link, so a page can import
 // a script another extractor produced. See
 // docs/decisions/extraction-coverage.md.
+//
+// Vue components (.vue) are read for their HTML template and CSS <style>
+// blocks, with everything else blanked (package sfc); the TypeScript
+// extractor reads their scripts, and extract.Extract merges the two. A
+// template's class and :class names resolve like a page's. Classes and
+// keyframes of <style scoped> blocks apply only to their component, so no
+// other file resolves to them by name.
 package web
 
 import (
@@ -25,6 +32,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/sfc"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 )
 
@@ -70,8 +78,28 @@ func language(name string) string {
 		return "html"
 	case strings.HasSuffix(lower, ".css") && !strings.HasSuffix(lower, ".min.css"):
 		return "css"
+	case strings.HasSuffix(name, ".vue"):
+		return "vue"
 	}
 	return ""
+}
+
+// vueView keeps a component's HTML template and CSS style blocks, whole,
+// and blanks the rest: scripts, Pug templates, Sass and Less styles and
+// custom blocks.
+func vueView(src []byte) []byte {
+	var keep [][2]int
+	template := false
+	for _, b := range sfc.Parse(src) {
+		switch {
+		case b.Tag == "template" && !template && (b.Lang() == "" || b.Lang() == "html"):
+			template = true
+			keep = append(keep, [2]int{b.Open, b.Close})
+		case b.Tag == "style" && (b.Lang() == "" || b.Lang() == "css" || b.Lang() == "postcss"):
+			keep = append(keep, [2]int{b.Open, b.Close})
+		}
+	}
+	return sfc.Blank(src, keep)
 }
 
 // ExtractRefs implements extract.Linker.
@@ -85,14 +113,19 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	if len(paths) == 0 {
 		return nil, nil, nil, nil
 	}
-	docs, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(p string) *ts.Language {
-		if language(p) == "html" {
-			return ts.HTML
+	docs, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, func(p string) *ts.Language {
+		if language(p) == "css" {
+			return ts.CSS
 		}
-		return ts.CSS
+		return ts.HTML
+	}, func(rel string, src []byte) []byte {
+		if language(rel) == "vue" {
+			return vueView(src)
+		}
+		return src
 	}, func(rel string, tree *ts.Tree) *doc {
 		d := newDoc(rel, language(rel), tree)
-		if d.lang == "html" {
+		if d.lang != "css" {
 			d.page(tree.Root())
 		} else {
 			d.sheet(tree.Root(), 0)
@@ -146,7 +179,9 @@ func parseInlineStyles(ctx context.Context, docs []*doc) error {
 				p = nil
 				continue
 			}
+			d.scopedNow = s.scoped
 			d.sheet(tree.Root(), s.line-1)
+			d.scopedNow = false
 		}
 		d.styles = nil
 	}
@@ -161,8 +196,9 @@ type use struct {
 }
 
 type style struct {
-	src  []byte
-	line int
+	src    []byte
+	line   int
+	scoped bool // a Vue <style scoped> block
 }
 
 // doc is one file being extracted.
@@ -178,6 +214,11 @@ type doc struct {
 	// sheets are the stylesheets a page loads, or a stylesheet's @imports.
 	sheets []string
 	styles []style
+	// scoped are defs ("." and "@" names) only <style scoped> blocks make,
+	// which other files never resolve to; scopedNow is set while one is
+	// walked.
+	scoped    map[string]bool
+	scopedNow bool
 }
 
 func newDoc(rel, lang string, tree *ts.Tree) *doc {
@@ -259,9 +300,10 @@ func (d *doc) page(root ts.Node) {
 				owner = d.tag(tag, n, owner)
 			}
 			if n.Kind() == "style_element" {
+				scoped := d.lang == "vue" && hasAttr(tag, "scoped")
 				for _, c := range n.NamedChildren() {
 					if c.Kind() == "raw_text" {
-						d.styles = append(d.styles, style{src: []byte(c.Text()), line: c.StartLine()})
+						d.styles = append(d.styles, style{src: []byte(c.Text()), line: c.StartLine(), scoped: scoped})
 					}
 				}
 				return
@@ -318,7 +360,15 @@ func (d *doc) tag(tag, el ts.Node, owner string) string {
 		}
 		owner = key
 	}
-	for _, cls := range strings.Fields(templateX.ReplaceAllString(html.UnescapeString(attrs["class"]), " ")) {
+	classes := strings.Fields(templateX.ReplaceAllString(html.UnescapeString(attrs["class"]), " "))
+	if d.lang == "vue" {
+		for _, k := range []string{":class", "v-bind:class"} {
+			if v, ok := attrs[k]; ok {
+				classes = append(classes, boundClasses(html.UnescapeString(v))...)
+			}
+		}
+	}
+	for _, cls := range classes {
 		if cssIdent.MatchString(cls) {
 			d.uses = append(d.uses, use{src: owner, kind: ".", name: cls, line: line})
 		}
@@ -346,6 +396,44 @@ func (d *doc) tag(tag, el ts.Node, owner string) string {
 		}
 	}
 	return owner
+}
+
+// boundClassLiteral matches the class names a Vue :class binding states:
+// quoted strings ('a b', in arrays and ternaries too) and the keys of an
+// object ({ active: on, 'text-red': err }).
+var (
+	boundClassString = regexp.MustCompile(`'([^']*)'|"([^"]*)"|` + "`([^`$]*)`")
+	boundClassKey    = regexp.MustCompile(`(?:^|[{,])\s*([A-Za-z_][A-Za-z0-9_-]*)\s*:`)
+)
+
+// boundClasses are the class names in a :class expression. Names held in
+// variables are not followed.
+func boundClasses(expr string) []string {
+	var out []string
+	for _, m := range boundClassString.FindAllStringSubmatch(expr, -1) {
+		out = append(out, strings.Fields(m[1]+m[2]+m[3])...)
+	}
+	if strings.HasPrefix(strings.TrimSpace(expr), "{") {
+		for _, m := range boundClassKey.FindAllStringSubmatch(expr, -1) {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// hasAttr reports whether a start tag has the attribute.
+func hasAttr(tag ts.Node, name string) bool {
+	for _, a := range tag.NamedChildren() {
+		if a.Kind() != "attribute" {
+			continue
+		}
+		for _, c := range a.NamedChildren() {
+			if c.Kind() == "attribute_name" && strings.EqualFold(c.Text(), name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func tagName(tag ts.Node) string {
@@ -399,6 +487,7 @@ func (d *doc) sheet(root ts.Node, off int) {
 							StartLine: c.StartLine() + off, EndLine: c.EndLine() + off}) {
 							d.contains(key, c.StartLine()+off)
 							d.defs["@"+k.Text()] = key
+							d.markScope("@" + k.Text())
 						}
 					}
 				}
@@ -452,6 +541,7 @@ func (d *doc) rule(r ts.Node, off int, comment ts.Node, src string) string {
 			}
 			if name[0] == '.' {
 				d.defs[name] = key
+				d.markScope(name)
 			}
 			if first == "" {
 				first = key
@@ -564,6 +654,22 @@ func stringValue(n ts.Node) string {
 	return strings.TrimSpace(n.Text())
 }
 
+// markScope records whether a def comes from a <style scoped> block. A
+// name any unscoped block defines is visible to other files.
+func (d *doc) markScope(name string) {
+	if d.lang != "vue" {
+		return
+	}
+	if d.scoped == nil {
+		d.scoped = map[string]bool{}
+	}
+	if !d.scopedNow {
+		d.scoped[name] = false
+	} else if _, seen := d.scoped[name]; !seen {
+		d.scoped[name] = true
+	}
+}
+
 // corpus resolves CSS names across every parsed file.
 type corpus struct {
 	docs   []*doc
@@ -576,7 +682,9 @@ func newCorpus(docs []*doc) *corpus {
 	for _, d := range docs {
 		c.byPath[d.rel] = d
 		for name, key := range d.defs {
-			c.global[name] = append(c.global[name], key)
+			if !d.scoped[name] {
+				c.global[name] = append(c.global[name], key)
+			}
 		}
 	}
 	for _, keys := range c.global {

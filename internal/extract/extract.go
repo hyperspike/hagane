@@ -67,9 +67,17 @@ type Extractor interface {
 // dropped from the later one's output, with the edges into and out of it
 // and its refs, and a
 // warning, rather than letting the server reject the whole ingest.
+//
+// A file holding several languages (a Vue component: scripts for one
+// extractor, template and styles for another) may come from two extractors
+// that give it the same language. Their nodes and edges are merged into
+// one file, keeping the first extractor's file node. Any other path two
+// extractors both produce is an error.
 func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Result, error) {
 	res := &Result{}
 	seen := map[string]string{}
+	at := map[string]int{} // path -> index in res.Files
+	merged := map[int]bool{}
 	keys := map[string]string{}
 	var refs []Ref
 	for _, x := range extractors {
@@ -88,9 +96,16 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 			return nil, fmt.Errorf("%s extractor: %w", x.Name(), err)
 		}
 		dropped := map[string]bool{}
+		var mine []int
 		for _, f := range files {
+			share := false
 			if prev, dup := seen[f.Path]; dup {
-				return nil, fmt.Errorf("%s and %s extractors both produced %s", prev, x.Name(), f.Path)
+				if f.Language == "" || f.Language != res.Files[at[f.Path]].Language {
+					return nil, fmt.Errorf("%s and %s extractors both produced %s", prev, x.Name(), f.Path)
+				}
+				// The first extractor's file node stands for the file.
+				share = true
+				f.Nodes = slices.DeleteFunc(f.Nodes, func(n codegraph.Node) bool { return n.Key == f.Path })
 			}
 			seen[f.Path] = x.Name()
 			f.Nodes = slices.DeleteFunc(f.Nodes, func(n codegraph.Node) bool {
@@ -102,10 +117,20 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 				keys[n.Key] = x.Name()
 				return false
 			})
+			if share {
+				i := at[f.Path]
+				res.Files[i].Nodes = append(res.Files[i].Nodes, f.Nodes...)
+				res.Files[i].Edges = append(res.Files[i].Edges, f.Edges...)
+				merged[i] = true
+				mine = append(mine, i)
+				continue
+			}
+			at[f.Path] = len(res.Files)
+			mine = append(mine, len(res.Files))
 			res.Files = append(res.Files, f)
 		}
 		if len(dropped) > 0 {
-			for i := len(res.Files) - len(files); i < len(res.Files); i++ {
+			for _, i := range mine {
 				res.Files[i].Edges = slices.DeleteFunc(res.Files[i].Edges, func(e codegraph.Edge) bool { return dropped[e.Src] || dropped[e.Dst] })
 			}
 			xrefs = slices.DeleteFunc(xrefs, func(r Ref) bool { return dropped[r.Src] })
@@ -115,9 +140,31 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 			res.Warnings = append(res.Warnings, x.Name()+": "+w)
 		}
 	}
+	for i := range merged {
+		sortFile(&res.Files[i])
+	}
 	slices.SortFunc(res.Files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	res.Files = Link(opts, res.Files, refs)
 	return res, nil
+}
+
+// sortFile orders a merged file's nodes by key and its edges by source,
+// target and kind, dropping an edge both extractors produced.
+func sortFile(f *codegraph.File) {
+	// Every other key extends the file's path, so the file node stays first.
+	slices.SortFunc(f.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(f.Edges, func(a, b codegraph.Edge) int {
+		if x := strings.Compare(a.Src, b.Src); x != 0 {
+			return x
+		}
+		if x := strings.Compare(a.Dst, b.Dst); x != 0 {
+			return x
+		}
+		return strings.Compare(a.Kind, b.Kind)
+	})
+	f.Edges = slices.CompactFunc(f.Edges, func(a, b codegraph.Edge) bool {
+		return a.Src == b.Src && a.Dst == b.Dst && a.Kind == b.Kind
+	})
 }
 
 // SkipDir reports whether a directory (repository-relative, slash-separated)

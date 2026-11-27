@@ -18,18 +18,30 @@ func TestVue(t *testing.T) {
 		"web/src/components/CartItem.vue::CartItem":       "component",
 		"web/src/components/CartSummary.vue::CartSummary": "component",
 		"web/src/views/Lazy.vue::Lazy":                    "component",
+		// From the web extractor, merged into the same files: <style>
+		// selectors and template ids.
+		"web/src/App.vue::.cart":                     "selector",
+		"web/src/App.vue::#banner":                   "anchor",
+		"web/src/components/CartItem.vue::.item-row": "selector",
+		"web/src/views/Lazy.vue::.secret":            "selector",
 	})
+	if len(g.Nodes) != 23 {
+		t.Errorf("%d nodes, want 23", len(g.Nodes))
+	}
 	for _, f := range g.Files {
 		if f.Path == "web/src/App.vue" && f.Language != "vue" {
 			t.Errorf("App.vue language %q", f.Language)
 		}
 	}
-	if n := g.Nodes["web/src/App.vue::App"]; n.StartLine != 1 || n.EndLine != 29 {
+	if n := g.Nodes["web/src/App.vue::App"]; n.StartLine != 1 || n.EndLine != 31 {
 		t.Errorf("App component lines %d-%d", n.StartLine, n.EndLine)
 	}
-	// Script positions are the .vue file's, not the script block's.
+	// Script and style positions are the .vue file's, not the block's.
 	if n := g.Nodes["web/src/App.vue::total"]; n.StartLine != 9 {
 		t.Errorf("total at line %d, want 9", n.StartLine)
+	}
+	if n := g.Nodes["web/src/App.vue::.cart"]; n.Summary != "The cart grid." || n.StartLine != 30 {
+		t.Errorf(".cart: summary %q line %d", n.Summary, n.StartLine)
 	}
 	g.WantEdges(t, map[string]string{
 		// Script imports: components, a tsconfig alias, a stylesheet and
@@ -52,73 +64,29 @@ func TestVue(t *testing.T) {
 		"web/src/main.ts::app -references-> web/src/App.vue::App": ex,
 		"web/src/main.ts -imports-> web/src/views/Lazy.vue":       ex,
 		"web/src/main.ts -references-> web/src/assets/logo.svg":   ex,
+		// Template classes: the component's own (scoped) selector, a
+		// :class object's keys, and another component's unscoped selector
+		// by unique name.
+		"web/src/App.vue -references-> web/src/App.vue::.cart":                                        ex,
+		"web/src/components/CartItem.vue -references-> web/src/components/CartItem.vue::.item-row":    ex,
+		"web/src/components/CartItem.vue -references-> web/src/components/CartItem.vue::.active":      ex,
+		"web/src/components/CartSummary.vue -references-> web/src/components/CartItem.vue::.item-row": inf,
+		"web/src/views/Lazy.vue -references-> web/src/views/Lazy.vue::.secret":                        ex,
+		// A static src in the template.
+		"web/src/App.vue::#banner -references-> web/src/assets/logo.svg": ex,
 	})
-	if e := g.Edges["web/src/App.vue::App -references-> web/src/components/CartItem.vue::CartItem"]; e.Line != 15 {
-		t.Errorf("CartItem use at line %d, want 15", e.Line)
+	g.NoEdges(t,
+		// A scoped selector applies only to its own component.
+		"web/src/components/CartSummary.vue -references-> web/src/views/Lazy.vue::.secret",
+		// The component's scoped .cart wins over the global stylesheet's.
+		"web/src/App.vue -references-> web/src/styles/main.css::.cart",
+	)
+	// A Sass block is not parsed as CSS.
+	if _, ok := g.Nodes["web/src/components/CartItem.vue::.nested"]; ok {
+		t.Error("scss block extracted")
 	}
-	// RouterView is global; a tag in an HTML comment is not a use.
-	for k := range g.Edges {
-		if k == "web/src/App.vue::App -references-> Fake" {
-			t.Error(k)
-		}
-	}
-	if len(g.Nodes) != 18 {
-		t.Errorf("%d nodes, want 18", len(g.Nodes))
-	}
-}
-
-func TestParseSFC(t *testing.T) {
-	src := []byte(`<!-- <script>no</script> -->
-<template/>
-<TEMPLATE lang="pug">p hi</TEMPLATE>
-<template>
-  <a title="</template">x</a>
-  <template v-if="a"><b /></template>
-  <template v-slot:x />
-</template>
-<script lang="ts">const a = "</scripts>"; </script >
-<script setup lang="ts">
-const b = 1
-</SCRIPT>
-<i18n>{"en": {}}</i18n>
-<style>a{}</style>`)
-	c := parseSFC(src)
-	if len(c.scripts) != 2 || !c.ts || !c.scripts[1].setup || c.scripts[0].setup {
-		t.Fatalf("scripts %+v ts %v", c.scripts, c.ts)
-	}
-	if got := string(src[c.scripts[0].start:c.scripts[0].end]); got != `const a = "</scripts>"; ` {
-		t.Errorf("script %q", got)
-	}
-	if got := string(src[c.scripts[1].start:c.scripts[1].end]); got != "\nconst b = 1\n" {
-		t.Errorf("script setup %q", got)
-	}
-	// A pug template is skipped; the first HTML template wins. The
-	// "</template>" inside an attribute value ends it early, as it would
-	// end Vue's own block scan: only nesting is counted.
-	if c.template == nil {
-		t.Fatal("no template")
-	}
-	out := c.scriptOnly(src)
-	if len(out) != len(src) {
-		t.Fatalf("scriptOnly changed length")
-	}
-	for i := range src {
-		if src[i] == '\n' && out[i] != '\n' {
-			t.Fatalf("scriptOnly moved a newline at %d", i)
-		}
-	}
-
-	// An unclosed template runs to the end; an unclosed script too.
-	c = parseSFC([]byte("<template><div>\n<script>let x"))
-	if c.template == nil || len(c.scripts) != 0 {
-		t.Errorf("unclosed template: %+v", c)
-	}
-	c = parseSFC([]byte("<script>let x"))
-	if len(c.scripts) != 1 || c.ts {
-		t.Errorf("unclosed script: %+v", c)
-	}
-	for _, s := range []string{"", "<", "<<>", "</template>", "<script", `<script lang="ts`} {
-		parseSFC([]byte(s)) // must not panic
+	if e := g.Edges["web/src/App.vue::App -references-> web/src/components/CartItem.vue::CartItem"]; e.Line != 16 {
+		t.Errorf("CartItem use at line %d, want 16", e.Line)
 	}
 }
 
