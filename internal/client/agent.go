@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,6 +32,19 @@ type Identity struct {
 	token   string
 	session string
 	handle  string
+	// follow, when set, is another Identity whose headers requests carry
+	// instead: a daemon's shared watcher acts as one of the sessions
+	// attached to its worktree.
+	follow atomic.Pointer[Identity]
+}
+
+// Follow makes requests read o's agent and session (nil: none of its own
+// either, so requests carry only the user's credential).
+func (i *Identity) Follow(o *Identity) {
+	if o == i {
+		o = nil
+	}
+	i.follow.Store(o)
 }
 
 // Handle is the agent's @person/agent-serial, or "" before registration.
@@ -70,6 +84,9 @@ func (i *Identity) set(token, session, handle string) {
 func (i *Identity) headers() (token, session string) {
 	if i == nil {
 		return "", ""
+	}
+	if f := i.follow.Load(); f != nil {
+		return f.headers()
 	}
 	i.mu.RLock()
 	defer i.mu.RUnlock()

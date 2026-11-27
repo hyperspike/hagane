@@ -43,9 +43,13 @@ type SourceOptions struct {
 }
 
 // LoadSourceOptions reads the environment and the repository at root.
-func LoadSourceOptions(root string) SourceOptions {
+func LoadSourceOptions(root string) SourceOptions { return LoadSourceOptionsFrom(root, os.Getenv) }
+
+// LoadSourceOptionsFrom is LoadSourceOptions reading settings through
+// getenv.
+func LoadSourceOptionsFrom(root string, getenv Getenv) SourceOptions {
 	var o SourceOptions
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("CODEBOARD_CLIENT_SOURCE")), "off") {
+	if strings.EqualFold(strings.TrimSpace(getenv("CODEBOARD_CLIENT_SOURCE")), "off") {
 		o.Disabled = true
 	}
 	// Read inside the repository only (os.Root): a symlinked .codeboard

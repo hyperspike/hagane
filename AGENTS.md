@@ -8,7 +8,7 @@ Codeboard is a Go modular monolith using PostgreSQL 18 with pgvector (and, plann
 
 Use the Go version in `go.mod` and Docker.
 
-- `make build`: build `bin/codeboard`.
+- `make build`: build `bin/codeboard` and the thin session shim `bin/codeboard-shim`.
 - `make db-up dev-roles`: start PostgreSQL, migrate, and create development roles; then `make run` serves locally.
 - `make worker`: run embeddings processing; requires `CODEBOARD_OLLAMA_URL` (or `CODEBOARD_EMBEDDING_PROVIDER=onnx` in a `make build-onnx` binary).
 - `make test`: run unit and integration tests with PostgreSQL and the race detector.

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -38,8 +40,11 @@ type ProxyOptions struct {
 	// from this working tree (section.go).
 	RepoRoot string
 	Logger   *slog.Logger
-	// Transport overrides stdio (tests).
+	// Transport overrides stdio: a daemon's shim connection, or tests.
 	Transport mcp.Transport
+	// Tools, when set, caches the server's lists across sessions
+	// (a daemon's), so a session serves before it has connected.
+	Tools *ToolCache
 	// HTTPTransport carries calls to the server (default
 	// http.DefaultTransport); TransportWithCA trusts a private CA.
 	HTTPTransport http.RoundTripper
@@ -67,40 +72,53 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // ServeMCP connects to the server's MCP endpoint and serves its tools on
 // stdio (or o.Transport) until ctx ends or the local client disconnects.
+//
+// With o.Tools holding this server's lists for this user, it serves them
+// at once and connects in the background; calls wait for the connection.
+// Either way the lists follow the server's list-changed notifications, and
+// the cache is refreshed from every new connection.
 func ServeMCP(ctx context.Context, o ProxyOptions) error {
 	logger := o.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	remote, err := connectRemote(ctx, o, logger)
-	if err != nil {
-		return err
+	key := o.Server + "\x00" + fingerprint(o.Token)
+	rs := newRemoteSession()
+	defer rs.close()
+	p := &proxy{o: o, logger: logger, remote: rs, key: key}
+	opts := &mcp.ClientOptions{
+		// The handlers run on the client's read loop: list in the
+		// background, never inline.
+		ToolListChangedHandler:     func(context.Context, *mcp.ToolListChangedRequest) { go p.refresh(ctx) },
+		ResourceListChangedHandler: func(context.Context, *mcp.ResourceListChangedRequest) { go p.refresh(ctx) },
 	}
-	defer func() { _ = remote.Close() }()
+
+	lists := o.Tools.get(key)
+	cached := lists != nil
+	if !cached {
+		s, err := connectRemote(ctx, o, opts, logger)
+		if err != nil {
+			return err
+		}
+		rs.set(s, nil)
+		if lists, err = fetchLists(ctx, s, logger); err != nil {
+			return err
+		}
+		o.Tools.put(key, lists)
+	}
 
 	instructions := clientInstructions
-	if ir := remote.InitializeResult(); ir != nil && ir.Instructions != "" {
-		instructions = ir.Instructions + "\n\n" + clientInstructions
+	if lists.Instructions != "" {
+		instructions = lists.Instructions + "\n\n" + clientInstructions
 	}
 	local := mcp.NewServer(&mcp.Implementation{Name: "codeboard", Title: "Codeboard", Version: o.Version},
 		&mcp.ServerOptions{Instructions: instructions, Logger: logger})
-	n := 0
-	for tool, err := range remote.Tools(ctx, nil) {
-		if err != nil {
-			return fmt.Errorf("list the server's tools: %w", err)
-		}
-		// The local doc_section reads the working tree, which is at least
-		// as fresh as the server's stored copy.
-		if tool.Name == "doc_section" && o.RepoRoot != "" {
-			continue
-		}
-		t := *tool
-		local.AddTool(&t, forward(remote, t, o))
-		n++
-	}
-	nres := proxyResources(ctx, remote, local, o, logger)
+	p.mu.Lock()
+	p.local = local
+	p.mu.Unlock()
+	n, nres := p.reconcile(lists)
 	if o.PRs != nil {
-		registerPRTools(local, remote, o)
+		registerPRTools(local, rs, o)
 	}
 	if o.RepoRoot != "" {
 		registerSectionTool(local, o)
@@ -110,7 +128,18 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 			Description: "Report which commit of this repository the shared code graph reflects, and the last sync outcome.",
 			InputSchema: json.RawMessage(`{"type":"object"}`)}, syncStatus(o))
 	}
-	logger.Info("local MCP server ready", "remote_tools", n, "remote_resources", nres, "server", o.Server)
+	if cached {
+		go func() {
+			s, err := connectRemote(ctx, o, opts, logger)
+			rs.set(s, err)
+			if err == nil {
+				p.refresh(ctx)
+			} else if ctx.Err() == nil {
+				logger.Error("connect to the Codeboard server", "err", err)
+			}
+		}()
+	}
+	logger.Info("local MCP server ready", "remote_tools", n, "remote_resources", nres, "server", o.Server, "cached", cached)
 	transport := o.Transport
 	if transport == nil {
 		transport = &mcp.StdioTransport{}
@@ -118,8 +147,249 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 	return local.Run(ctx, transport)
 }
 
-func connectRemote(ctx context.Context, o ProxyOptions, logger *slog.Logger) (*mcp.ClientSession, error) {
-	c := mcp.NewClient(&mcp.Implementation{Name: "codeboard-client", Version: o.Version}, nil)
+// remoteSession is the connection to the server, which may still be
+// connecting when the local server starts serving cached lists.
+type remoteSession struct {
+	ready chan struct{}
+	once  sync.Once
+	s     *mcp.ClientSession
+	err   error
+}
+
+func newRemoteSession() *remoteSession { return &remoteSession{ready: make(chan struct{})} }
+
+func (r *remoteSession) set(s *mcp.ClientSession, err error) {
+	r.once.Do(func() { r.s, r.err = s, err; close(r.ready) })
+}
+
+// get waits for the connection.
+func (r *remoteSession) get(ctx context.Context) (*mcp.ClientSession, error) {
+	select {
+	case <-r.ready:
+		if r.err != nil {
+			return nil, r.err
+		}
+		return r.s, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (r *remoteSession) close() {
+	r.set(nil, errors.New("the session ended"))
+	if r.s != nil {
+		_ = r.s.Close()
+	}
+}
+
+// remoteLists is what the local server mirrors from the server: its
+// instructions, tools, resource templates and resources.
+type remoteLists struct {
+	Instructions string
+	Tools        []*mcp.Tool
+	Templates    []*mcp.ResourceTemplate
+	Resources    []*mcp.Resource
+	Fetched      time.Time
+}
+
+// ToolCache keeps each server's lists per user, so a new session can serve
+// before it has connected. A nil cache keeps nothing.
+type ToolCache struct {
+	mu sync.Mutex
+	m  map[string]*remoteLists
+}
+
+func (c *ToolCache) get(key string) *remoteLists {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.m[key]
+}
+
+func (c *ToolCache) put(key string, l *remoteLists) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]*remoteLists{}
+	}
+	c.m[key] = l
+}
+
+// Len is the number of servers and users cached.
+func (c *ToolCache) Len() int {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.m)
+}
+
+func fetchLists(ctx context.Context, remote *mcp.ClientSession, logger *slog.Logger) (*remoteLists, error) {
+	l := &remoteLists{Fetched: time.Now()}
+	ir := remote.InitializeResult()
+	if ir != nil {
+		l.Instructions = ir.Instructions
+	}
+	for tool, err := range remote.Tools(ctx, nil) {
+		if err != nil {
+			return nil, fmt.Errorf("list the server's tools: %w", err)
+		}
+		l.Tools = append(l.Tools, tool)
+	}
+	if ir == nil || ir.Capabilities == nil || ir.Capabilities.Resources == nil {
+		return l, nil
+	}
+	for t, err := range remote.ResourceTemplates(ctx, nil) {
+		if err != nil {
+			logger.Warn("list the server's resource templates", "err", err)
+			break
+		}
+		l.Templates = append(l.Templates, t)
+	}
+	for r, err := range remote.Resources(ctx, nil) {
+		if err != nil {
+			logger.Warn("list the server's resources", "err", err)
+			break
+		}
+		l.Resources = append(l.Resources, r)
+	}
+	return l, nil
+}
+
+// proxy is one local server mirroring the server's lists.
+type proxy struct {
+	o      ProxyOptions
+	logger *slog.Logger
+	remote *remoteSession
+	key    string
+	local  *mcp.Server
+
+	mu        sync.Mutex
+	tools     map[string]string // name: JSON, to see changes
+	templates map[string]string
+	resources map[string]string
+}
+
+// refresh lists the server's tools and resources again, updates the local
+// server and the cache.
+func (p *proxy) refresh(ctx context.Context) {
+	s, err := p.remote.get(ctx)
+	if err != nil {
+		return
+	}
+	l, err := fetchLists(ctx, s, p.logger)
+	if err != nil {
+		if ctx.Err() == nil {
+			p.logger.Warn("refresh the server's tools", "err", err)
+		}
+		return
+	}
+	p.o.Tools.put(p.key, l)
+	p.reconcile(l)
+}
+
+// reconcile makes the local server's forwarded tools and resources l's,
+// adding, replacing and removing only what changed. It returns how many
+// tools and resources it mirrors.
+func (p *proxy) reconcile(l *remoteLists) (tools, resources int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.local == nil {
+		return 0, 0 // a list change before the local server exists
+	}
+	o := p.o
+	wantTools := map[string]*mcp.Tool{}
+	for _, t := range l.Tools {
+		// The local doc_section reads the working tree, which is at least
+		// as fresh as the server's stored copy.
+		if t.Name == "doc_section" && o.RepoRoot != "" {
+			continue
+		}
+		wantTools[t.Name] = t
+	}
+	wantTemplates := map[string]*mcp.ResourceTemplate{}
+	for _, t := range l.Templates {
+		wantTemplates[t.URITemplate] = t
+	}
+	wantResources := map[string]*mcp.Resource{}
+	for _, r := range l.Resources {
+		wantResources[r.URI] = r
+	}
+	// For the default scope, each scope view is also a concrete resource,
+	// since agent hosts tend to show concrete resources and not templates.
+	scope := ""
+	if o.Defaults != nil {
+		scope = o.Defaults()["scope"]
+	}
+	for _, t := range l.Templates {
+		const prefix, slot = "memory://scopes/", "{+scope}"
+		if scope == "" || !strings.HasPrefix(t.URITemplate, prefix) || strings.Count(t.URITemplate, slot) != 1 ||
+			strings.Count(t.URITemplate, "{") != 1 {
+			continue
+		}
+		r := &mcp.Resource{
+			URI:         strings.Replace(t.URITemplate, slot, scope, 1),
+			Name:        "this-" + strings.TrimPrefix(t.Name, "scopes-"),
+			Title:       t.Title + " (" + scope + ")",
+			Description: t.Description + " This repository's scope.",
+			MIMEType:    t.MIMEType,
+		}
+		wantResources[r.URI] = r
+	}
+
+	read := forwardResource(p.remote)
+	p.tools = sync1(p.tools, wantTools, p.local.RemoveTools, func(t *mcp.Tool) {
+		tc := *t
+		p.local.AddTool(&tc, forward(p.remote, tc, o))
+	})
+	p.templates = sync1(p.templates, wantTemplates, p.local.RemoveResourceTemplates, func(t *mcp.ResourceTemplate) {
+		tc := *t
+		p.local.AddResourceTemplate(&tc, read)
+	})
+	p.resources = sync1(p.resources, wantResources, p.local.RemoveResources, func(r *mcp.Resource) {
+		rc := *r
+		p.local.AddResource(&rc, read)
+	})
+	return len(p.tools), len(p.templates) + len(p.resources)
+}
+
+// sync1 brings one kind of item from have (key: JSON) to want, through
+// remove and add, and returns the new have.
+func sync1[T any](have map[string]string, want map[string]T, remove func(...string), add func(T)) map[string]string {
+	next := make(map[string]string, len(want))
+	var gone []string
+	for k := range have {
+		if _, ok := want[k]; !ok {
+			gone = append(gone, k)
+		}
+	}
+	if len(gone) > 0 {
+		slices.Sort(gone)
+		remove(gone...)
+	}
+	keys := make([]string, 0, len(want))
+	for k := range want {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		b, _ := json.Marshal(want[k])
+		next[k] = string(b)
+		if have[k] != string(b) {
+			add(want[k])
+		}
+	}
+	return next
+}
+
+func connectRemote(ctx context.Context, o ProxyOptions, opts *mcp.ClientOptions, logger *slog.Logger) (*mcp.ClientSession, error) {
+	c := mcp.NewClient(&mcp.Implementation{Name: "codeboard-client", Version: o.Version}, opts)
 	endpoint := strings.TrimRight(o.Server, "/") + "/mcp"
 	base := o.HTTPTransport
 	if base == nil {
@@ -145,72 +415,18 @@ func connectRemote(ctx context.Context, o ProxyOptions, logger *slog.Logger) (*m
 	return nil, fmt.Errorf("connect to %s: %w", endpoint, lastErr)
 }
 
-// proxyResources re-registers the server's resources and resource
-// templates (the memory scope views), forwarding reads with the user's
-// credentials so the server still decides what each read may see. For the
-// default scope it also lists each scope view as a concrete resource, since
-// agent hosts tend to show concrete resources and not templates. It
-// returns how many it registered; a server without resources yields none.
-func proxyResources(ctx context.Context, remote *mcp.ClientSession, local *mcp.Server, o ProxyOptions, logger *slog.Logger) int {
-	ir := remote.InitializeResult()
-	if ir == nil || ir.Capabilities == nil || ir.Capabilities.Resources == nil {
-		return 0
-	}
-	read := forwardResource(remote)
-	n := 0
-	var templates []mcp.ResourceTemplate
-	for t, err := range remote.ResourceTemplates(ctx, nil) {
-		if err != nil {
-			logger.Warn("list the server's resource templates", "err", err)
-			break
-		}
-		templates = append(templates, *t)
-		tc := *t
-		local.AddResourceTemplate(&tc, read)
-		n++
-	}
-	for r, err := range remote.Resources(ctx, nil) {
-		if err != nil {
-			logger.Warn("list the server's resources", "err", err)
-			break
-		}
-		rc := *r
-		local.AddResource(&rc, read)
-		n++
-	}
-	scope := ""
-	if o.Defaults != nil {
-		scope = o.Defaults()["scope"]
-	}
-	if scope == "" {
-		return n
-	}
-	for _, t := range templates {
-		const prefix, slot = "memory://scopes/", "{+scope}"
-		if !strings.HasPrefix(t.URITemplate, prefix) || strings.Count(t.URITemplate, slot) != 1 ||
-			strings.Count(t.URITemplate, "{") != 1 {
-			continue
-		}
-		local.AddResource(&mcp.Resource{
-			URI:         strings.Replace(t.URITemplate, slot, scope, 1),
-			Name:        "this-" + strings.TrimPrefix(t.Name, "scopes-"),
-			Title:       t.Title + " (" + scope + ")",
-			Description: t.Description + " This repository's scope.",
-			MIMEType:    t.MIMEType,
-		}, read)
-		n++
-	}
-	return n
-}
-
-func forwardResource(remote *mcp.ClientSession) mcp.ResourceHandler {
+func forwardResource(remote *remoteSession) mcp.ResourceHandler {
 	return func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		return remote.ReadResource(ctx, &mcp.ReadResourceParams{URI: req.Params.URI})
+		s, err := remote.get(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("the Codeboard server could not be reached: %w", err)
+		}
+		return s.ReadResource(ctx, &mcp.ReadResourceParams{URI: req.Params.URI})
 	}
 }
 
 // forward relays one tool, filling defaulted arguments the schema declares.
-func forward(remote *mcp.ClientSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandler {
+func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandler {
 	props := schemaProperties(tool.InputSchema)
 	defaults := o.Defaults
 	graphTool := strings.HasPrefix(tool.Name, "graph_")
@@ -228,7 +444,11 @@ func forward(remote *mcp.ClientSession, tool mcp.Tool, o ProxyOptions) mcp.ToolH
 				}
 			}
 		}
-		res, err := remote.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: args})
+		s, err := remote.get(ctx)
+		if err != nil {
+			return toolError("unavailable", "the Codeboard server could not be reached: "+err.Error()), nil
+		}
+		res, err := s.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: args})
 		if err != nil {
 			return toolError("unavailable", "the Codeboard server could not be reached: "+err.Error()), nil
 		}
@@ -292,7 +512,7 @@ type prImpactIn struct {
 
 // registerPRTools adds the pull request tools, which run gh locally and
 // ask the server's graph_impact what each change touches.
-func registerPRTools(local *mcp.Server, remote *mcp.ClientSession, o ProxyOptions) {
+func registerPRTools(local *mcp.Server, remote *remoteSession, o ProxyOptions) {
 	impact := mcp.Tool{Name: "graph_impact", InputSchema: json.RawMessage(
 		`{"type":"object","properties":{"scope":{},"repo":{},"base":{},"head":{},"files":{}}}`)}
 	call := forward(remote, impact, o)

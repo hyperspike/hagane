@@ -54,11 +54,66 @@ Design and guarantees: [the client decision](../decisions/client.md).
    (a full extraction the first time) and then follows every commit,
    checkout, merge and rebase.
 
+## One daemon for every session
+
+With several sessions open, each `client run` is a process with its own
+watcher, connection and tool listing, and graphs sync only while a session
+is open. A per-user **client daemon** serves them all instead
+([decision](../decisions/client-daemon.md)):
+
+- **Setup:** use `codeboard-shim` (built beside `codeboard` by `make build`)
+  in place of `codeboard client run` in `.mcp.json`. The `env` block stays
+  as it is:
+
+  ```json
+  "command": "codeboard-shim",
+  "args": []
+  ```
+
+  The shim finds `codeboard` next to itself or on `PATH` (`--codeboard` or
+  `CODEBOARD_BIN` to choose another) and starts the daemon the first time.
+  `codeboard client shim` does the same from the main binary, at about
+  9 MiB more per session.
+- **What it costs:** on this repository's measurement (ten sessions in one
+  worktree, 40 files), sessions used 76 MiB in all instead of 180 MiB, a
+  commit woke one watcher instead of ten, and sessions after the first were
+  ready in about 11 ms, from cached tool lists.
+- **Sync with no session open:** `codeboard client daemon add [DIR]` puts
+  a worktree on the daemon's watch list, with your current `CODEBOARD_*`
+  settings. `remove`, `list` and `status` manage it. The list lives in
+  `~/.config/codeboard/client.json` (mode 0600 when it holds a token).
+- **Run it as a service** so the watch list survives logouts and reboots:
+  `deploy/client/codeboard-client-daemon.service` (systemd user unit; logs
+  in the journal) or `deploy/client/io.codeboard.client-daemon.plist`
+  (launchd). A shim-started daemon instead exits 30 minutes after its last
+  session when the watch list is empty, and logs to
+  `~/.cache/codeboard/daemon.log`.
+- **Defaults:** the daemon's environment or the config file's `"env"` can
+  hold `CODEBOARD_SERVER`, `CODEBOARD_SCOPE`, `CODEBOARD_TOKEN`,
+  `CODEBOARD_CA_FILE` and the GitHub variables. Sessions that leave one out
+  use the default, so `.mcp.json` need not carry a token.
+- **Upgrades:** a shim from a newer `codeboard` replaces an idle daemon.
+  When other sessions are attached, that session runs in process and the
+  daemon exits after its last session ends.
+- **Turning it off:** `CODEBOARD_CLIENT_DAEMON=off` makes the shim run
+  `codeboard client run` itself. It does the same when the daemon cannot be
+  used, and logs why.
+
+The daemon's socket is in a 0700 directory (`$XDG_RUNTIME_DIR/codeboard`
+on Linux) and checks every connection's uid, so only your own processes
+reach it. A daemon crash ends every session's Codeboard tools at once;
+reconnect them (`/mcp` in Claude Code) to start a new one.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `codeboard client run` | MCP on stdio plus commit sync (for `.mcp.json`) |
+| `codeboard-shim` | `client run`, served by your client daemon (for `.mcp.json`) |
+| `codeboard client shim` | The same from the main binary |
+| `codeboard client daemon` | Run the client daemon in the foreground (`--linger`, `--supervised`, `--log`) |
+| `codeboard client daemon add\|remove [DIR]` | Put a worktree on, or take it off, the daemon's watch list |
+| `codeboard client daemon list\|status\|stop` | The watch list; sessions and watchers; drain and exit |
 | `codeboard client sync` | Sync the checked-out commit once and print the outcome |
 | `codeboard client watch` | Commit sync only, in the foreground |
 | `codeboard client mcp` | MCP on stdio only |
@@ -224,4 +279,13 @@ codeboard client install-hooks --shared   # .claude/settings.json, for the team
 - **`CODEBOARD_AGENT_TOKEN was refused`:** the enrolled agent was retired,
   or its credential was rotated. Enrol again and update the secret.
 - **Logs:** they go to stderr (the MCP client's server log); stdout carries
-  MCP.
+  MCP. Sessions served by the daemon log to its log instead: the journal for
+  the systemd unit, `~/.cache/codeboard/daemon.log` for one a shim started.
+  Each line carries the session and worktree.
+- **"client daemon unavailable; running in process":** the shim could not
+  use the daemon and ran `client run` itself; the reason follows. The
+  daemon's log says more.
+- **The daemon is still the old binary after an upgrade:** it is replaced
+  when a newer shim finds it idle. A daemon serving only its watch list is
+  replaced at the next session, or with `codeboard client daemon stop`
+  (`systemctl --user restart codeboard-client-daemon` for the unit).

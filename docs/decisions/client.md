@@ -115,6 +115,10 @@ Run by hand with the real binaries on this repository:
 
 Done since this decision:
 
+- **A per-user client daemon with stdio shims**
+  (`docs/decisions/client-daemon.md`): `codeboard-shim` sessions share one
+  daemon, with one watcher per worktree, a watch list that syncs with no
+  session open, and cached tool lists. `client run` stays as the fallback.
 - **Transport:** Connect-RPC (`docs/decisions/client-transport.md`).
 - **Agent identity, signals and the hook:**
   `docs/decisions/client-identity.md`.

@@ -1,0 +1,505 @@
+package client
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"vouchersecurity.com/codeboard/internal/shim"
+)
+
+// Daemon is the per-user client daemon (docs/decisions/client-daemon.md):
+// it serves every shim's session on one Unix socket, with one watcher per
+// worktree, shared server connections and cached tool lists, and keeps the
+// watch list's worktrees in sync with no session open.
+type Daemon struct {
+	Paths shim.DaemonPaths
+	// Linger is how long the daemon stays with no shim attached and an
+	// empty watch list; 0 means forever.
+	Linger time.Duration
+	// Supervised means a service manager restarts the daemon: after
+	// draining for an upgrade it just exits, rather than starting the new
+	// binary itself.
+	Supervised bool
+	Build      shim.Build
+	Version    string
+	UserAgent  string
+	Logger     *slog.Logger
+	// Env is the daemon's own SessionEnv settings: defaults for shims that
+	// leave them out, over the config file's.
+	Env map[string]string
+	// LogPath is the log file a successor started after an upgrade writes
+	// to ("" for stderr).
+	LogPath string
+	// PeerUID overrides the peer credential check (tests).
+	PeerUID func(*net.UnixConn) (int, error)
+
+	mu        sync.Mutex
+	config    DaemonConfig
+	pins      map[string]func()
+	sessions  map[int64]*SessionStatus
+	nextID    int64
+	idleSince time.Time
+	draining  bool
+	started   time.Time
+	shared    *Shared
+	stopc     chan string
+}
+
+// SessionStatus describes one shim's session.
+type SessionStatus struct {
+	ID          int64     `json:"id"`
+	HostSession string    `json:"host_session,omitempty"`
+	Worktree    string    `json:"worktree,omitempty"`
+	Mode        string    `json:"mode"`
+	Agent       string    `json:"agent,omitempty"`
+	Since       time.Time `json:"since"`
+}
+
+// DaemonStatus is the answer to the status operation.
+type DaemonStatus struct {
+	PID        int             `json:"pid"`
+	Build      shim.Build      `json:"build"`
+	Started    time.Time       `json:"started"`
+	Linger     string          `json:"linger"`
+	Supervised bool            `json:"supervised"`
+	Draining   bool            `json:"draining"`
+	Sessions   []SessionStatus `json:"sessions"`
+	Watchers   []WatcherStatus `json:"watchers"`
+	Watch      []WatchStatus   `json:"watch"`
+	ToolLists  int             `json:"cached_tool_lists"`
+}
+
+// WatchStatus is one watch list entry, without its credentials.
+type WatchStatus struct {
+	Dir      string   `json:"dir"`
+	Server   string   `json:"server,omitempty"`
+	Scope    string   `json:"scope,omitempty"`
+	Repo     string   `json:"repo,omitempty"`
+	Running  bool     `json:"running"`
+	LastSync *Outcome `json:"last_sync,omitempty"`
+}
+
+// ErrDaemonRunning means another daemon holds this user's run lock.
+var ErrDaemonRunning = errors.New("a client daemon is already running for this user")
+
+func (d *Daemon) logger() *slog.Logger {
+	if d.Logger == nil {
+		return slog.New(slog.DiscardHandler)
+	}
+	return d.Logger
+}
+
+// Run serves until ctx ends, the daemon idles out, drains for an upgrade
+// or is told to stop.
+func (d *Daemon) Run(ctx context.Context) error {
+	logger := d.logger()
+	if err := shim.EnsurePrivateDir(d.Paths.Dir); err != nil {
+		return err
+	}
+	unlock, err := shim.TryLock(d.Paths.RunLock)
+	if errors.Is(err, shim.ErrLocked) {
+		return ErrDaemonRunning
+	}
+	if err != nil {
+		return err
+	}
+	cfg, err := LoadDaemonConfig(d.Paths.Config)
+	if err != nil {
+		unlock()
+		return err
+	}
+	d.config, d.pins, d.sessions = cfg, map[string]func(){}, map[int64]*SessionStatus{}
+	d.started, d.idleSince, d.stopc = time.Now(), time.Now(), make(chan string, 1)
+
+	// The run lock is ours, so a socket left behind is stale.
+	_ = os.Remove(d.Paths.Socket)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: d.Paths.Socket, Net: "unix"})
+	if err != nil {
+		unlock()
+		return err
+	}
+	if err := os.Chmod(d.Paths.Socket, 0o600); err != nil {
+		_ = ln.Close()
+		unlock()
+		return err
+	}
+	_ = os.WriteFile(d.Paths.PID, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
+
+	sctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	d.shared = NewShared(sctx, logger)
+	d.mu.Lock()
+	for _, w := range d.config.Watch {
+		d.pinLocked(w)
+	}
+	d.mu.Unlock()
+	logger.Info("client daemon started", "pid", os.Getpid(), "socket", d.Paths.Socket, "version", d.Version,
+		"linger", d.Linger.String(), "watch", len(d.config.Watch), "supervised", d.Supervised)
+
+	var conns sync.WaitGroup
+	go func() {
+		for {
+			c, err := ln.AcceptUnix()
+			if err != nil {
+				return
+			}
+			conns.Add(1)
+			go func() { defer conns.Done(); d.serve(sctx, c) }()
+		}
+	}()
+
+	tick := time.Second
+	if d.Linger > 0 {
+		tick = min(max(d.Linger/10, time.Second), 30*time.Second)
+	}
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	var reason string
+	for reason == "" {
+		select {
+		case <-ctx.Done():
+			reason = "signal"
+		case reason = <-d.stopc:
+		case <-t.C:
+			if d.idle() {
+				reason = "idle"
+			}
+		}
+	}
+
+	logger.Info("client daemon stopping", "reason", reason)
+	_ = ln.Close() // removes the socket: new shims start another daemon or run in process
+	d.shared.Watchers.Drain(2 * time.Minute)
+	cancel() // ends the sessions: their shims see the connection close and exit
+	done := make(chan struct{})
+	go func() { conns.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		logger.Warn("sessions did not end in time")
+	}
+	_ = os.Remove(d.Paths.PID)
+	d.mu.Lock()
+	watching := len(d.config.Watch) > 0
+	d.mu.Unlock()
+	unlock()
+	// After an upgrade drain, the watch list needs a daemon even if no
+	// shim comes along to start the new one.
+	if reason == "upgrade" && watching && !d.Supervised {
+		if err := d.startSuccessor(); err != nil {
+			logger.Error("start the upgraded daemon", "err", err)
+		}
+	}
+	logger.Info("client daemon stopped", "reason", reason)
+	return nil
+}
+
+func (d *Daemon) stop(reason string) {
+	select {
+	case d.stopc <- reason:
+	default:
+	}
+}
+
+func (d *Daemon) idle() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.Linger > 0 && len(d.sessions) == 0 && len(d.config.Watch) == 0 && time.Since(d.idleSince) >= d.Linger
+}
+
+// defaults are the settings for shims that leave them out: the daemon's
+// environment, then its config file.
+func (d *Daemon) defaults() map[string]string {
+	out := map[string]string{}
+	for k, v := range d.config.Env {
+		if slices.Contains(defaultable, k) {
+			out[k] = v
+		}
+	}
+	for k, v := range d.Env {
+		if slices.Contains(defaultable, k) {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func (d *Daemon) serve(ctx context.Context, c *net.UnixConn) {
+	defer func() { _ = c.Close() }()
+	logger := d.logger()
+	peer := d.PeerUID
+	if peer == nil {
+		peer = peerUID
+	}
+	// Only this user's processes may use the daemon: they could read its
+	// state files anyway (client-identity.md), others could not.
+	if uid, err := peer(c); err != nil || uid != os.Getuid() {
+		logger.Warn("refused a connection from another user", "uid", uid, "err", err)
+		return
+	}
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	br := bufio.NewReaderSize(c, 64<<10)
+	reply := shim.Reply{Protocol: shim.Protocol, Build: d.Build, PID: os.Getpid()}
+	var p shim.Preamble
+	if err := shim.ReadLine(br, &p); err != nil {
+		reply.Code, reply.Error = shim.ReplyInvalid, "a preamble line is required: "+err.Error()
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	_ = c.SetReadDeadline(time.Time{})
+	if p.Protocol != shim.Protocol {
+		reply.Code, reply.Error = shim.ReplyProtocol, fmt.Sprintf("this daemon speaks protocol %d, not %d", shim.Protocol, p.Protocol)
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	switch p.Kind {
+	case "session":
+		d.session(ctx, c, br, p, reply)
+	case "control":
+		d.control(c, p, reply)
+	default:
+		reply.Code, reply.Error = shim.ReplyInvalid, fmt.Sprintf("unknown kind %q", p.Kind)
+		_ = shim.WriteLine(c, reply)
+	}
+}
+
+type connReader struct {
+	io.Reader
+	io.Closer
+}
+
+func (d *Daemon) session(ctx context.Context, c *net.UnixConn, br *bufio.Reader, p shim.Preamble, reply shim.Reply) {
+	logger := d.logger()
+	if p.Mode == "" {
+		p.Mode = ModeRun
+	}
+	if (p.Mode != ModeRun && p.Mode != ModeMCP) || !filepath.IsAbs(p.Dir) {
+		reply.Code, reply.Error = shim.ReplyInvalid, "a session needs an absolute dir and mode run or mcp"
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	d.mu.Lock()
+	if d.draining {
+		d.mu.Unlock()
+		reply.Code, reply.Error = shim.ReplyDraining, "the daemon is exiting for an upgrade"
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	if p.Build.NewerThan(d.Build) {
+		// Replace the daemon only when that cuts no session off; otherwise
+		// it exits when its last shim leaves.
+		idle := len(d.sessions) == 0
+		d.draining = true
+		d.mu.Unlock()
+		reply.Code, reply.Idle = shim.ReplyUpgrade, idle
+		reply.Error = "this client is newer than the daemon"
+		_ = shim.WriteLine(c, reply)
+		logger.Info("a newer client connected; draining", "idle", idle, "client_build", p.Build)
+		if idle {
+			d.stop("upgrade")
+		}
+		return
+	}
+	d.nextID++
+	info := &SessionStatus{ID: d.nextID, HostSession: p.Env["CLAUDE_CODE_SESSION_ID"], Mode: p.Mode, Since: time.Now()}
+	d.sessions[info.ID] = info
+	d.mu.Unlock()
+	defer d.endSession(info.ID)
+
+	slogger := logger.With("session", info.ID)
+	if info.HostSession != "" {
+		slogger = slogger.With("host_session", info.HostSession)
+	}
+	cfg := SessionConfig{Dir: p.Dir, Getenv: LayerEnv(FilterEnv(p.Env), d.defaults()), Mode: p.Mode, Shared: d.shared,
+		UserAgent: d.UserAgent, Version: d.Version}
+	_, repo, err := ResolveSettings(cfg)
+	if err != nil {
+		reply.Code, reply.Error = shim.ReplySettings, err.Error()
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	d.mu.Lock()
+	info.Worktree = repo.Root
+	d.mu.Unlock()
+	slogger = slogger.With("worktree", repo.Root)
+	reply.OK = true
+	if err := shim.WriteLine(c, reply); err != nil {
+		return
+	}
+	cfg.Logger = slogger
+	cfg.Transport = &mcp.IOTransport{Reader: connReader{br, c}, Writer: c}
+	cfg.Started = func(id *Identity) {
+		d.mu.Lock()
+		info.Agent = id.Handle()
+		d.mu.Unlock()
+	}
+	slogger.Info("session started", "mode", p.Mode)
+	if err := RunSession(ctx, cfg); err != nil && ctx.Err() == nil {
+		slogger.Error("session ended", "err", err)
+		return
+	}
+	slogger.Info("session ended")
+}
+
+func (d *Daemon) endSession(id int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.sessions, id)
+	if len(d.sessions) == 0 {
+		d.idleSince = time.Now()
+		if d.draining {
+			d.stop("upgrade")
+		}
+	}
+}
+
+func (d *Daemon) control(c *net.UnixConn, p shim.Preamble, reply shim.Reply) {
+	result, code, err := d.op(p)
+	if err != nil {
+		reply.Code, reply.Error = code, err.Error()
+	} else {
+		reply.OK = true
+		reply.Result, _ = json.Marshal(result)
+	}
+	_ = shim.WriteLine(c, reply)
+	if err == nil && p.Op == "stop" {
+		d.stop("stop")
+	}
+}
+
+func (d *Daemon) op(p shim.Preamble) (any, string, error) {
+	switch p.Op {
+	case "status":
+		return d.status(), "", nil
+	case "list":
+		return d.status().Watch, "", nil
+	case "stop":
+		return map[string]string{"stopping": "true"}, "", nil
+	case "add":
+		return d.add(p)
+	case "remove":
+		return d.remove(p)
+	}
+	return nil, shim.ReplyInvalid, fmt.Errorf("unknown operation %q", p.Op)
+}
+
+func (d *Daemon) status() DaemonStatus {
+	st := DaemonStatus{PID: os.Getpid(), Build: d.Build, Started: d.started, Linger: d.Linger.String(), Supervised: d.Supervised,
+		Watchers: d.shared.Watchers.Status(), ToolLists: d.shared.Tools.Len()}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st.Draining = d.draining
+	st.Sessions = []SessionStatus{}
+	for _, s := range d.sessions {
+		st.Sessions = append(st.Sessions, *s)
+	}
+	slices.SortFunc(st.Sessions, func(a, b SessionStatus) int { return int(a.ID - b.ID) })
+	running := map[string]WatcherStatus{}
+	for _, w := range st.Watchers {
+		if w.Pinned {
+			running[w.Worktree] = w
+		}
+	}
+	st.Watch = []WatchStatus{}
+	for _, e := range d.config.Watch {
+		env := LayerEnv(e.Env, d.defaults())
+		ws := WatchStatus{Dir: e.Dir, Server: env("CODEBOARD_SERVER"), Scope: env("CODEBOARD_SCOPE"), Repo: e.Env["CODEBOARD_REPO"]}
+		if w, ok := running[e.Dir]; ok {
+			last := w.LastSync
+			ws.Running, ws.LastSync, ws.Repo = true, &last, w.Repo
+		}
+		st.Watch = append(st.Watch, ws)
+	}
+	return st
+}
+
+func (d *Daemon) add(p shim.Preamble) (any, string, error) {
+	if !filepath.IsAbs(p.Dir) {
+		return nil, shim.ReplyInvalid, errors.New("add needs an absolute directory")
+	}
+	env := watchVars(FilterEnv(p.Env))
+	_, repo, err := ResolveSettings(SessionConfig{Dir: p.Dir, Getenv: LayerEnv(env, d.defaults()), Mode: ModeWatch})
+	if err != nil {
+		return nil, shim.ReplySettings, err
+	}
+	entry := WatchEntry{Dir: repo.Root, Env: env}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	next := d.config
+	next.Watch = slices.DeleteFunc(slices.Clone(d.config.Watch), func(w WatchEntry) bool { return w.Dir == entry.Dir })
+	next.Watch = append(next.Watch, entry)
+	if err := SaveDaemonConfig(d.Paths.Config, next); err != nil {
+		return nil, "", err
+	}
+	d.config = next
+	if release, ok := d.pins[entry.Dir]; ok {
+		release()
+		delete(d.pins, entry.Dir)
+	}
+	d.pinLocked(entry)
+	return map[string]string{"dir": entry.Dir}, "", nil
+}
+
+func (d *Daemon) remove(p shim.Preamble) (any, string, error) {
+	if !filepath.IsAbs(p.Dir) {
+		return nil, shim.ReplyInvalid, errors.New("remove needs an absolute directory")
+	}
+	dir := filepath.Clean(p.Dir)
+	if repo, err := OpenRepo(dir); err == nil {
+		dir = repo.Root
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	next := d.config
+	next.Watch = slices.DeleteFunc(slices.Clone(d.config.Watch), func(w WatchEntry) bool { return w.Dir == dir })
+	if len(next.Watch) == len(d.config.Watch) {
+		return nil, shim.ReplyInvalid, fmt.Errorf("%s is not on the watch list", dir)
+	}
+	if err := SaveDaemonConfig(d.Paths.Config, next); err != nil {
+		return nil, "", err
+	}
+	d.config = next
+	if release, ok := d.pins[dir]; ok {
+		release()
+		delete(d.pins, dir)
+	}
+	return map[string]string{"dir": dir}, "", nil
+}
+
+// pinLocked starts holding the watcher for a watch list entry.
+func (d *Daemon) pinLocked(w WatchEntry) {
+	logger := d.logger().With("worktree", w.Dir, "watch", true)
+	getenv := LayerEnv(w.Env, d.defaults())
+	st, repo, err := ResolveSettings(SessionConfig{Dir: w.Dir, Getenv: getenv, Mode: ModeWatch})
+	if err != nil {
+		logger.Error("cannot watch", "err", err)
+		return
+	}
+	_, release, err := d.shared.Watch(repo, st, getenv, nil, d.UserAgent, logger)
+	if err != nil {
+		logger.Error("cannot watch", "err", err)
+		return
+	}
+	d.pins[w.Dir] = release
+}
+
+func (d *Daemon) startSuccessor() error {
+	args := []string{"client", "daemon", "--config", d.Paths.Config, "--linger", d.Linger.String()}
+	if d.LogPath != "" {
+		args = append(args, "--log", d.LogPath)
+	}
+	return shim.StartDaemonProcess(d.Build.Exe, args, os.Environ(), d.LogPath)
+}

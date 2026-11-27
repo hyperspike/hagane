@@ -6,17 +6,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
 	"vouchersecurity.com/codeboard/internal/mcp"
+	"vouchersecurity.com/codeboard/internal/shim"
 )
 
-const clientUsage = `usage: codeboard client run|sync|watch|mcp [flags] [DIR]
+const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp [flags] [DIR]
+       codeboard client daemon [add|remove|list|status|stop] [flags]
        codeboard client agents list|retire|enroll|rotate [flags]
        codeboard client hook|hook-guard|install-hooks
 
@@ -25,9 +28,14 @@ Runs beside a coding session in the git repository containing DIR (default .).
   run    serve a local MCP server on stdio that forwards to the Codeboard
          server, and keep the repository's code graph in sync with each
          commit (what a session's .mcp.json launches)
+  shim   what run does, served by this user's client daemon, which it
+         starts if needed: one watcher per worktree and shared connections
+         for every session. Falls back to run in process when the daemon
+         cannot be used, or with CODEBOARD_CLIENT_DAEMON=off
   sync   extract the checked-out commit and send it once, then exit
   watch  keep the code graph in sync, without the MCP server
   mcp    serve the MCP server only
+  daemon run or manage the per-user client daemon; see "client daemon -h"
   agents list, retire, enrol (CI) or rotate agents; see "client agents"
   hook   add pending signals to the agent's context (for a Claude Code
          UserPromptSubmit or PostToolUse hook; reads the hook JSON on stdin)
@@ -44,8 +52,8 @@ flags:
   --repo NAME    repository name on the server (CODEBOARD_REPO; default:
                  the repository directory's name)
 
-run, watch and mcp act as this worktree's agent (@person/agent-serial). The
-agent's credential is kept in a 0600 file in the user's cache directory; a
+run, shim, watch and mcp act as this worktree's agent (@person/agent-serial).
+The agent's credential is kept in a 0600 file in the user's cache directory; a
 refused one is replaced by a new agent. Environment:
   CODEBOARD_AGENT_NAME       name for a new agent (default: the repository)
   CODEBOARD_AGENT_TOKEN      an enrolled agent's credential (CI); never stored
@@ -55,7 +63,38 @@ refused one is replaced by a new agent. Environment:
                              codeboard-ca.crt)
 
 The credential is read from CODEBOARD_TOKEN only, never from a flag. Logs go
-to stderr; stdout carries MCP.`
+to stderr (a shim's session logs to the daemon's log); stdout carries MCP.`
+
+const clientDaemonUsage = `usage: codeboard client daemon [--linger 30m] [--config FILE] [--log FILE|-] [--supervised]
+       codeboard client daemon add|remove [--server URL] [--scope PATH] [--repo NAME] [DIR]
+       codeboard client daemon list|status|stop
+
+With no command, runs this user's client daemon, which serves every
+'codeboard client shim' on a Unix socket only this user can reach
+(docs/decisions/client-daemon.md). A shim starts it when needed; a systemd
+user unit or launchd agent can run it instead (docs/client-daemon.md).
+
+  --linger D    exit after D with no session and an empty watch list
+                (default 30m; 0 never)
+  --config FILE defaults and watch list (default ~/.config/codeboard/client.json);
+                a file holding a token must be mode 0600
+  --log FILE    log to FILE (rotated at 10 MiB at each start); - or empty
+                for stderr
+  --supervised  a service manager restarts the daemon: after an upgrade
+                drain, exit instead of starting the new binary
+
+  add DIR       keep DIR's graph in sync with no session open, with the
+                current CODEBOARD_* settings (over the daemon's defaults);
+                starts the daemon if none is running
+  remove DIR    take DIR off the watch list
+  list          the watch list and each entry's last sync
+  status        sessions, watchers and the watch list
+  stop          drain and exit (sessions end; their shims exit)
+
+The daemon reads CODEBOARD_SERVER, CODEBOARD_SCOPE, CODEBOARD_TOKEN,
+CODEBOARD_CA_FILE, CODEBOARD_CLIENT_SOURCE, GH_TOKEN, GITHUB_TOKEN and
+GITHUB_API_URL from its environment, then from the config file's "env", as
+defaults for shims and watch entries that leave them out.`
 
 func clientCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -65,6 +104,8 @@ func clientCmd(ctx context.Context, args []string) error {
 	switch mode {
 	case "agents":
 		return clientAgentsCmd(ctx, args[1:])
+	case "daemon":
+		return clientDaemonCmd(ctx, args[1:])
 	case "hook":
 		clientHookCmd(os.Stdin, os.Stdout)
 		return nil
@@ -73,87 +114,32 @@ func clientCmd(ctx context.Context, args []string) error {
 		return nil
 	case "install-hooks":
 		return clientInstallHooksCmd(args[1:], os.Stdout)
-	case "run", "sync", "watch", "mcp":
+	case "run", "shim", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
 	}
 	fs := flag.NewFlagSet("client "+mode, flag.ExitOnError)
-	server := fs.String("server", os.Getenv("CODEBOARD_SERVER"), "Codeboard server URL")
-	scope := fs.String("scope", os.Getenv("CODEBOARD_SCOPE"), "scope that owns the repository's graph")
-	repoName := fs.String("repo", os.Getenv("CODEBOARD_REPO"), "repository name on the server")
+	server, scope, repoName := sessionFlags(fs)
 	_ = fs.Parse(args[1:])
 	dir := "."
 	if fs.NArg() > 0 {
 		dir = fs.Arg(0)
 	}
-	token := os.Getenv("CODEBOARD_TOKEN")
-	switch {
-	case *server == "":
-		return errors.New("--server or CODEBOARD_SERVER is required")
-	case token == "":
-		return errors.New("CODEBOARD_TOKEN is not set; create a token with `codeboard token create` or in the portal")
-	case *scope == "" && mode != "mcp":
-		return errors.New("--scope or CODEBOARD_SCOPE is required")
-	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	ua := "codeboard-client/" + mcp.Version
-
-	repo, err := client.OpenRepo(dir)
-	if err != nil {
-		return err
-	}
-	if *repoName == "" {
-		*repoName = filepath.Base(repo.Root)
-	}
-	store, err := client.DefaultStateStore()
-	if err != nil {
-		return err
-	}
-	identity := &client.Identity{}
-	rt, err := client.TransportWithCA(os.Getenv("CODEBOARD_CA_FILE"))
-	if err != nil {
-		return fmt.Errorf("CODEBOARD_CA_FILE: %w", err)
-	}
-	api := &client.API{Base: *server, Token: token, UserAgent: ua, Identity: identity,
-		HTTP: &http.Client{Timeout: 5 * time.Minute, Transport: rt}}
-	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger, API: api,
-		Source: client.LoadSourceOptions(repo.Root)}
-	guard, err := client.DefaultGuard(repo.GitDir)
-	if err != nil {
-		return err
-	}
-	syncer.Guard = &guard
-	if mode != "sync" {
-		agent, err := newAgent(api, *server, repo, *repoName, *scope, logger)
-		if err != nil {
-			return err
-		}
-		if err := agent.Register(ctx); err != nil {
-			if os.Getenv("CODEBOARD_AGENT_TOKEN") != "" {
-				return err
-			}
-			// Signals and agent attribution need the agent; graph sync and
-			// the forwarded tools work without it.
-			logger.Warn("running without an agent identity", "err", err)
-		} else {
-			actx, stop := context.WithCancel(ctx)
-			done := make(chan struct{}, 2)
-			go func() { agent.Run(actx); done <- struct{}{} }()
-			inbox, err := client.DefaultInbox(repo.GitDir)
-			if err != nil {
-				stop()
-				<-done
-				return err
-			}
-			// The hook finds this session through the agent host's session
-			// id (Claude Code sets it for MCP servers and hooks alike).
-			go func() { agent.Subscribe(actx, inbox, os.Getenv("CLAUDE_CODE_SESSION_ID")); done <- struct{}{} }()
-			defer func() { stop(); <-done; <-done }()
-		}
-	}
+	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
+		Mode: mode, Logger: logger, UserAgent: userAgent(), Version: mcp.Version}
 
 	switch mode {
 	case "sync":
+		cfg.Mode = client.ModeWatch // needs a scope, like watch
+		st, repo, err := client.ResolveSettings(cfg)
+		if err != nil {
+			return err
+		}
+		syncer, err := client.NewSyncer(repo, st, os.Getenv, cfg.UserAgent, logger)
+		if err != nil {
+			return err
+		}
 		out, err := syncer.Sync(ctx)
 		if err != nil {
 			return err
@@ -161,37 +147,149 @@ func clientCmd(ctx context.Context, args []string) error {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		return enc.Encode(out)
-	case "watch":
-		return syncer.Watch(ctx, client.WatchOptions{})
+	case "shim":
+		cfg.Mode = client.ModeRun
+		return clientShim(ctx, cfg, logger)
 	}
+	return client.RunSession(ctx, cfg)
+}
 
-	opts := client.ProxyOptions{Server: *server, Token: token, UserAgent: ua, Version: mcp.Version, Logger: logger, HTTPTransport: rt,
-		Identity: identity, Guard: &guard, SessionID: os.Getenv("CLAUDE_CODE_SESSION_ID"),
-		Defaults: func() map[string]string {
-			d := map[string]string{"scope": *scope, "repo": *repoName}
-			if h, err := repo.Head(); err == nil && h.Ref != "HEAD" {
-				d["ref"] = h.Ref
-			}
-			return d
-		}}
-	// Pull request tools, when a GitHub token is set and origin is on
-	// GitHub.
-	if gh := client.GitHubFromEnv(repo); gh != nil {
-		opts.PRs = gh
-	}
-	opts.RepoRoot = repo.Root
-	if mode == "mcp" {
-		return client.ServeMCP(ctx, opts)
-	}
-	opts.Syncer = syncer
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go func() {
-		if err := syncer.Watch(ctx, client.WatchOptions{}); err != nil {
-			logger.Error("watch stopped", "err", err)
+func sessionFlags(fs *flag.FlagSet) (server, scope, repo *string) {
+	server = fs.String("server", os.Getenv("CODEBOARD_SERVER"), "Codeboard server URL")
+	scope = fs.String("scope", os.Getenv("CODEBOARD_SCOPE"), "scope that owns the repository's graph")
+	repo = fs.String("repo", os.Getenv("CODEBOARD_REPO"), "repository name on the server")
+	return server, scope, repo
+}
+
+func userAgent() string { return "codeboard-client/" + mcp.Version }
+
+// shimEnv is this process's session settings with the flags applied.
+func shimEnv(server, scope, repo string) map[string]string {
+	env := client.CaptureEnv()
+	for k, v := range map[string]string{"CODEBOARD_SERVER": server, "CODEBOARD_SCOPE": scope, "CODEBOARD_REPO": repo} {
+		if v != "" {
+			env[k] = v
 		}
-	}()
-	// The session ends when the MCP client disconnects; the watcher goes
-	// with it.
-	return client.ServeMCP(ctx, opts)
+	}
+	return env
+}
+
+func shimConfig(dir string, env map[string]string) (shim.Config, error) {
+	paths, err := shim.DefaultDaemonPaths()
+	if err != nil {
+		return shim.Config{}, err
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return shim.Config{}, err
+	}
+	return shim.Config{Paths: paths, Build: shim.CurrentBuild(mcp.Version), Dir: abs, Env: env,
+		DaemonArgs: []string{"client", "daemon", "--log", paths.Log}}, nil
+}
+
+// clientShim attaches the session to the daemon, or runs it in process
+// when the daemon cannot be used.
+func clientShim(ctx context.Context, cfg client.SessionConfig, logger *slog.Logger) error {
+	if os.Getenv("CODEBOARD_CLIENT_DAEMON") == "off" {
+		return client.RunSession(ctx, cfg)
+	}
+	sc, err := shimConfig(cfg.Dir, shimEnv(cfg.Server, cfg.Scope, cfg.Repo))
+	if err != nil {
+		logger.Warn("client daemon unavailable; running in process", "err", err)
+		return client.RunSession(ctx, cfg)
+	}
+	sc.Mode, sc.Stdin, sc.Stdout, sc.Logger = cfg.Mode, os.Stdin, os.Stdout, logger
+	err = shim.Run(ctx, sc)
+	var fb *shim.FallbackError
+	if errors.As(err, &fb) {
+		logger.Warn("client daemon unavailable; running in process", "reason", fb.Reason)
+		return client.RunSession(ctx, cfg)
+	}
+	return err
+}
+
+func clientDaemonCmd(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		switch op := args[0]; op {
+		case "add", "remove", "list", "status", "stop":
+			return clientDaemonControl(op, args[1:], os.Stdout)
+		}
+	}
+	fs := flag.NewFlagSet("client daemon", flag.ExitOnError)
+	fs.Usage = func() { fmt.Fprintln(fs.Output(), clientDaemonUsage) }
+	paths, err := shim.DefaultDaemonPaths()
+	if err != nil {
+		return err
+	}
+	linger := fs.Duration("linger", 30*time.Minute, "exit after this long idle with an empty watch list; 0 never")
+	config := fs.String("config", paths.Config, "defaults and watch list")
+	logPath := fs.String("log", "", "log file (- or empty: stderr)")
+	supervised := fs.Bool("supervised", false, "a service manager restarts the daemon")
+	_ = fs.Parse(args)
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unknown daemon command %q\n%s", fs.Arg(0), clientDaemonUsage)
+	}
+	paths.Config = *config
+	var out io.Writer = os.Stderr
+	if *logPath != "" && *logPath != "-" {
+		f, err := shim.OpenDaemonLog(*logPath)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		out = f
+	} else {
+		*logPath = ""
+	}
+	d := &client.Daemon{Paths: paths, Linger: *linger, Supervised: *supervised, Build: shim.CurrentBuild(mcp.Version),
+		Version: mcp.Version, UserAgent: userAgent(), Logger: slog.New(slog.NewTextHandler(out, nil)),
+		Env: client.CaptureEnv(), LogPath: *logPath}
+	err = d.Run(ctx)
+	if errors.Is(err, client.ErrDaemonRunning) {
+		fmt.Fprintln(os.Stderr, err)
+		return nil
+	}
+	return err
+}
+
+func clientDaemonControl(op string, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("client daemon "+op, flag.ExitOnError)
+	server, scope, repo := sessionFlags(fs)
+	_ = fs.Parse(args)
+	dir := "."
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	var env map[string]string
+	if op == "add" {
+		env = shimEnv(*server, *scope, *repo)
+	}
+	sc, err := shimConfig(dir, env)
+	if err != nil {
+		return err
+	}
+	if op != "add" && op != "remove" {
+		sc.Dir = ""
+	}
+	res, err := shim.Control(sc, op, op == "add")
+	if err != nil {
+		if op != "add" && isNotRunning(err) {
+			fmt.Fprintln(stdout, "no client daemon is running")
+			return nil
+		}
+		return err
+	}
+	var v any
+	if err := json.Unmarshal(res, &v); err != nil {
+		return err
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// isNotRunning reports a dial that found no daemon: no socket, or one
+// nobody listens on.
+func isNotRunning(err error) bool {
+	return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)
 }

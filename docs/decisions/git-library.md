@@ -23,7 +23,7 @@ All are compatible with distributing Codeboard under Apache-2.0. MPL-2.0 is file
 
 ## Enforcement
 
-- `internal/mirror/noexec_test.go`, `TestNoProcessExecution`: no non-test package of the module imports `os/exec` or `golang.org/x/sys/execabs`.
+- `internal/mirror/noexec_test.go`, `TestNoProcessExecution`: no non-test package of the module imports `os/exec` or `golang.org/x/sys/execabs`, or calls `os.StartProcess`, `syscall.Exec`, `syscall.ForkExec`, `syscall.StartProcess` or `unix.Exec`. The one exemption, by directory, is the client shim (`internal/shim`, `cmd/codeboard-shim`; added 2026-11-27, `docs/decisions/client-daemon.md`): it starts the user's own `codeboard` binary, as the client daemon or as `codeboard client run` when the daemon cannot be used, on the developer's machine, never `git` and never in the service.
 - `TestFileTransportIsInProcess`: the `file://` transport is replaced (below).
 
 ## What was tested

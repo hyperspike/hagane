@@ -18,13 +18,16 @@ type WatchOptions struct {
 	// Poll re-reads HEAD periodically in case a file event was missed
 	// (network file systems, refs moved by another worktree). Default 30s.
 	Poll time.Duration
+	// Stop, when closed, ends Watch between syncs: unlike cancelling ctx,
+	// it lets a sync in flight finish (a daemon draining for an upgrade).
+	Stop <-chan struct{}
 }
 
 // Watch syncs now, then whenever HEAD moves: a commit, checkout, merge,
 // rebase or reset. It watches the git directory (HEAD, packed-refs) and its
 // logs directory (git appends the HEAD reflog on every move), with a slow
 // poll as a backstop. Sync failures are logged and retried on the next
-// move or poll; Watch returns only when ctx ends.
+// move or poll; Watch returns only when ctx ends or o.Stop closes.
 func (s *Syncer) Watch(ctx context.Context, o WatchOptions) error {
 	if o.Debounce <= 0 {
 		o.Debounce = 750 * time.Millisecond
@@ -91,6 +94,8 @@ func (s *Syncer) Watch(ctx context.Context, o WatchOptions) error {
 	for {
 		select {
 		case <-ctx.Done():
+			return nil
+		case <-o.Stop:
 			return nil
 		case ev, ok := <-w.Events:
 			if !ok {

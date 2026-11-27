@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"text/tabwriter"
@@ -29,30 +28,6 @@ const clientAgentsUsage = `usage: codeboard client agents COMMAND [flags]
                              and print the new one
 
 All commands need CODEBOARD_SERVER (or --server) and CODEBOARD_TOKEN`
-
-// newAgent configures this worktree's agent from the environment.
-func newAgent(api *client.API, server string, repo *client.Repo, repoName, scope string, logger *slog.Logger) (*client.Agent, error) {
-	store, err := client.DefaultAgentStore()
-	if err != nil {
-		return nil, err
-	}
-	a := &client.Agent{API: api, Store: store, Server: server, Worktree: repo.GitDir, Name: os.Getenv("CODEBOARD_AGENT_NAME"),
-		Repo: repoName, EnvToken: os.Getenv("CODEBOARD_AGENT_TOKEN"), Ephemeral: os.Getenv("CODEBOARD_AGENT_EPHEMERAL") == "1",
-		Logger: logger,
-		Branch: func() string {
-			if h, err := repo.Head(); err == nil && h.Ref != "HEAD" {
-				return h.Ref
-			}
-			return ""
-		}}
-	if scope != "" {
-		a.Scopes = []string{scope}
-	}
-	if a.EnvToken != "" && a.Ephemeral {
-		return nil, errors.New("CODEBOARD_AGENT_TOKEN and CODEBOARD_AGENT_EPHEMERAL cannot both be set")
-	}
-	return a, nil
-}
 
 type scopeList []string
 

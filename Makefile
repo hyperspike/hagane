@@ -26,8 +26,9 @@ db-up: ## Start local PostgreSQL 18 + pgvector + pgGraph (builds the image on fi
 db-down: ## Stop local PostgreSQL and delete its data
 	docker compose down -v
 
-build: ## Build bin/codeboard
+build: ## Build bin/codeboard and bin/codeboard-shim
 	go build -o bin/codeboard ./cmd/codeboard
+	go build -o bin/codeboard-shim ./cmd/codeboard-shim
 
 dev-roles: migrate ## Create local login roles cb_app, cb_worker and cb_graph (throwaway passwords from .env.example)
 	CODEBOARD_NEW_LOGIN_PASSWORD=cb-app-dev ./bin/codeboard db create-login --role app --user cb_app || true

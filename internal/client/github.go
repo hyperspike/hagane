@@ -33,12 +33,15 @@ var githubRemote = regexp.MustCompile(`^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+
 
 // GitHubFromEnv returns a client for the repository's origin remote, or nil
 // when no token is set or origin is not on the GitHub host.
-func GitHubFromEnv(r *Repo) *GitHub {
-	token := firstNonEmpty(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN"))
+func GitHubFromEnv(r *Repo) *GitHub { return GitHubFrom(r, os.Getenv) }
+
+// GitHubFrom is GitHubFromEnv reading settings through getenv.
+func GitHubFrom(r *Repo, getenv Getenv) *GitHub {
+	token := firstNonEmpty(getenv("GH_TOKEN"), getenv("GITHUB_TOKEN"))
 	if token == "" || r == nil {
 		return nil
 	}
-	api := strings.TrimRight(firstNonEmpty(os.Getenv("GITHUB_API_URL"), "https://api.github.com"), "/")
+	api := strings.TrimRight(firstNonEmpty(getenv("GITHUB_API_URL"), "https://api.github.com"), "/")
 	host := "github.com"
 	graphql := api + "/graphql"
 	if u, err := url.Parse(api); err == nil && u.Host != "api.github.com" {
