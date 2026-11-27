@@ -39,8 +39,9 @@ Linting and SAST findings are a separate proposal,
 | Java | done (`internal/extract/java`) |
 | C# | done (`internal/extract/csharp`) |
 | Perl, Lua, Zig, PowerShell | planned |
-| JSON, XML, images, PDF | planned |
-| draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
+| JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`) | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
+| Raster images, PDF | planned |
+| Graphviz, Mermaid | planned |
 | CUE, Rego, Cedar, GraphQL, NASM | planned |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
@@ -545,6 +546,31 @@ extractor alone takes 5.7 s of gtk-doc's 6.4 s.
   rationale.
 
 ### JSON and XML
+
+Implemented in `internal/extract/jsondoc` and `internal/extract/xmldoc`,
+as planned:
+
+- **Which JSON:** every `.json` file the YAML extractor does not claim
+  (OpenAPI and Swagger documents, `yaml.ClaimsJSON`) gets a file node;
+  files over 4 MiB get only that. A small parser keeps each value's line
+  and accepts JSONC (comments and trailing commas) everywhere.
+- **package.json** also references what its `scripts` run, through
+  `extract.CommandTargets`, and `browser`.
+- **tsconfig** includes `tsconfig.*.json`; `extends` without `.json`
+  gains it, and a reference to a directory names its `tsconfig.json`.
+  Package-name `extends` (`@tsconfig/node20`) are outside the corpus.
+- **JSON Schema:** `$defs` and `definitions` entries are `schema` nodes,
+  with their `type` as signature and `description` (else `title`) as
+  summary; the document's own description summarises the file. A `$ref`
+  is attributed to the innermost definition holding it.
+- **XML:** MSBuild paths use `\`, which becomes `/`; paths with
+  `$(...)` are dropped. Any XML whose root is `mxfile` or
+  `mxGraphModel` is read as a draw.io diagram (draw.io saves `.xml` too).
+- **Measured:** on Newtonsoft.Json, 25 JSON and 8 XML files, with its
+  `ProjectReference`s; nothing claimed twice across all extractors on the
+  corpora above.
+
+The plan as accepted:
 
 Only recognised files get more than a file node. Any other `.json` or `.xml`
 gets a file node, so links into it resolve, and nothing else.
@@ -1756,6 +1782,26 @@ services.
 
 ### draw.io
 
+Implemented in `internal/extract/xmldoc` (`drawio.go`), as planned:
+`.drawio`, editable `.drawio.svg` (the root's `content` attribute) and
+`.drawio.png` (a `tEXt`, `zTXt` or `iTXt` chunk with keyword `mxfile`,
+URI-encoded or not), and draw.io XML saved as `.xml`. Compressed pages
+(base64, raw DEFLATE, URI encoding) inflate up to 32 MiB and 100 times
+their size; a page past that costs that page with a warning. Shapes
+wrapped in `<object>` or `<UserObject>` take its label, tooltip and link.
+Compressed pages have no line numbers; inline pages keep the file's. A
+`.drawio.png` file node also carries its PNG size. On jgraph's
+`drawio-diagrams` examples: 86 diagrams, 115 pages, 2,888 shapes and 621
+`connects` edges in 0.1 s, with no warnings.
+
+SVG (from the Images section) is done with it: the file node carries
+`{format: "svg", width, height}` from `width`/`height` in user units or
+px, else the `viewBox`; `<title>` is the summary; `<a>`, `<image>`,
+`<use>` and `<feImage>` links with relative paths are references. Raster
+images are still planned.
+
+The plan as accepted:
+
 Architecture diagrams are often draw.io files, saved as plain `.drawio`
 files or as an editable `.drawio.svg` or `.drawio.png` that renders in
 Markdown. A diagram's boxes and arrows say how its authors think the system
@@ -2230,7 +2276,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
   expressions, `codeboard/24` with C#, `codeboard/25` with options-API
   members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
-  HTTP routes and vue-router.
+  HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2265,11 +2311,11 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
    implicit `this`, stated types and package scope.
 8. ~~Go assembly,~~ for `TEXT ·f(SB)` links to the Go declarations it
    implements. Done.
-9. **Recognised JSON and XML, and images,** which are small.
+9. ~~Recognised JSON and XML~~ (done, with SVG), **and raster images,** which are small.
 10. **Kubernetes next steps:** Helm templates and values first, then CRDs,
     kustomize and the extra manifest links. These extend an extractor
     that already exists.
-11. **draw.io, Graphviz and Mermaid,** which share their diagram rules.
+11. ~~draw.io~~ (done with XML), **Graphviz and Mermaid,** which share its diagram rules.
 12. **Perl,** the weakest grammar.
 13. **Lua, Zig and PowerShell.** ~~Vue~~ is done, ahead of order, with
     its scripts, templates and styles. If the embedded UI (`web-ui.md`) is

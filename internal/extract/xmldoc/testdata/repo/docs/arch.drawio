@@ -1,0 +1,10 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Overview" id="p1">pVTBboMwDP2aXCsapN0ZLdMOk3aYtLMpFs2aksyYjv39ElK2QdaJdQeEsfOen18SRJof+zsCu38wFWqRbkWakzEcomOfo9ZCJqoS6UZImbhHyOJCdT1UEwuEDUeAJPsJA1YF1Al0hyGXPd4Lj7zRjuW2dEHtgxbphDSmHetn5cyAxNhflLKeSTHlC+74m5SqDCANpbfCp1TDSA04wUXLhjAsYGM0KxuWPO1dNqmAoYQWB/i7VzkwqeYQVg3o1bHy+al5y1WnuQvOqi/6WZON/Hw2dEBqr3IpavC2jvixZ4Idr7bhvajPqPOXThh3eu2QFJ4nwarGCX9rOtrh7FwxUI083eE/DYxyQbvRlX93a5yZ0dgbZFC6nR8qf+hEmllwwmThGGRu5VW77OKvW+8+Zj+FDw==</diagram>
+  <diagram name="Details" id="p2">
+    <mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+      <mxCell id="a" value="Ingest" vertex="1" parent="1"/>
+      <mxCell id="b" value="Graph" vertex="1" parent="1"/>
+      <mxCell id="ab" edge="1" source="a" target="b" parent="1"/>
+    </root></mxGraphModel>
+  </diagram>
+</mxfile>

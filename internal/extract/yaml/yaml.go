@@ -151,6 +151,16 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	return files, refs, warnings, nil
 }
 
+// ClaimsJSON reports whether this extractor emits a JSON file (an OpenAPI
+// or Swagger document), so a JSON extractor leaves it alone.
+func ClaimsJSON(src []byte) bool {
+	if len(src) > MaxSource || !sniffOpenAPI(src) || !utf8.Valid(src) {
+		return false
+	}
+	docs, ok := parse(bytes.ReplaceAll(src, []byte{'\t'}, []byte{' '}))
+	return ok && len(docs) > 0 && isOpenAPI(docs[0])
+}
+
 func sniffOpenAPI(b []byte) bool {
 	return bytes.Contains(b, []byte(`"openapi"`)) || bytes.Contains(b, []byte(`"swagger"`))
 }
