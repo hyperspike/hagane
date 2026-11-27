@@ -432,6 +432,13 @@ func (l *linker) span(r Ref) {
 		// Only nodes of that kind: an rpc named by convention
 		// (PetService.GetPet) is not a class of the same name.
 		cands = slices.DeleteFunc(slices.Clone(cands), func(k string) bool { return l.kinds[k] != r.NodeKind })
+		// Of several, the nearest when it is the only one: example and
+		// monorepo trees copy one proto into many directories. Otherwise
+		// all stay, ambiguous: the nearest subtree can miss the copy a
+		// build uses.
+		if near, _ := l.nearest(r.Src, cands); len(near) == 1 {
+			cands = near
+		}
 	}
 	switch {
 	case len(cands) == 1:

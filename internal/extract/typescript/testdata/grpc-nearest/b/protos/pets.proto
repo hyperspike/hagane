@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package helloworld;
+
+message Pet {
+  string name = 1;
+}
+
+service PetService {
+  rpc GetPet(Pet) returns (Pet);
+  rpc ListPets(Pet) returns (stream Pet);
+}

@@ -2773,9 +2773,43 @@ Implemented in `internal/extract/protobuf/http.go`.
   fields (`get_pet` calls `GetPet`).
 - **How naming links resolve:** by the rpc's qualified-name suffix,
   limited to rpc nodes (`extract.Ref` `Span` with `NodeKind`), `inferred`.
+- **Swift:** types conforming to grpc-swift 1 providers
+  (`Shop_V1_PetServiceAsyncProvider`) or grpc-swift 2 service protocols
+  (`Shop_V1_PetService.SimpleServiceProtocol`), directly or in extensions.
+  grpc-swift and Connect-Swift clients (`…AsyncClient`, `…ClientInterface`,
+  `Shop_V1_PetService.Client`).
+- **Twirp (Go):** the `PetServicePathPrefix` constant names the service.
+  The service interface's methods reference the rpcs; corpus types
+  satisfying it implement them, and the generated protobuf and JSON
+  clients reference them. Extracted.
+- **Copies of one proto.** Example and monorepo trees copy a proto into
+  many directories. A naming link goes to the nearest copy when that is
+  unique, and otherwise to every copy (up to three) as `ambiguous`: the
+  nearest subtree can miss the copy a build compiles. tonic links are
+  qualified by the file's single `include_proto!` package when it has one.
+  Exact links from generated code reach every identical copy.
+- **Measurement** (rpc edges from code, by provenance, on each project's
+  examples):
+
+  | Corpus | Linked rpcs | Inferred | Ambiguous | Extracted |
+  | --- | --- | --- | --- | --- |
+  | grpc/grpc (Python, C++) | 19 of 21 | 56 | 0 | 80 |
+  | grpc-node | 8 of 13 | 32 | 0 | 5 |
+  | grpc-java | 27 of 33 | 93 | 0 | 0 |
+  | grpc-dotnet | 49 of 49 | 89 | 0 | 0 |
+  | tonic | 12 of 42 | 68 | 21 | 0 |
+  | grpc-swift 2 | 9 of 10 | 26 | 0 | 0 |
+  | twirp | 1 of 1 | 0 | 0 | 5 |
+
+  tonic's 30 unlinked rpcs are vendored googleapis Pub/Sub protos its
+  examples do not use. Before the nearest-copy rule, Java had 24 and C# 34
+  ambiguous edges, and both now have none.
 - **Still open:**
-  - Swift (grpc-swift, Connect-Swift) and Twirp;
-  - measurement on real projects.
+  - proto-loader clients only when the package object comes from
+    `grpc.loadPackageDefinition` in the same file;
+  - Python servicer subclasses of a service copied into more than three
+    protos get no edge;
+  - Twirp's `/twirp/pkg.Svc/Method` as HTTP routes for front-end requests.
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2895,8 +2929,11 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
   `codeboard/34` with Java HTTP routes and requests, `codeboard/35` with C# HTTP
   routes and requests, `codeboard/36` with Rust HTTP routes and requests, `codeboard/37` with
-  CUE, Rego and Cedar, `codeboard/38` with `google.api.http` routes, `codeboard/40` with links from
-  comments to documents and from READMEs to packages.
+  CUE, Rego and Cedar, `codeboard/38` with `google.api.http` routes,
+  `codeboard/39` with gRPC links in Python, TypeScript, Java, C#, C++ and
+  Rust, `codeboard/40` with links from comments to documents and from
+  READMEs to packages, `codeboard/41` with Swift and Twirp and nearest-copy
+  rpc links.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

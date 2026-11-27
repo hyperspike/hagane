@@ -18,13 +18,28 @@ import (
 //     (PetServiceClient::connect(...), GreeterClient<Channel>) calls the rpc
 //     of each method called on it.
 //
-// The rpc is found by its qualified name's suffix (PetService.GetPet)
-// among rpcs, inferred.
+// The rpc is found by its qualified name, inferred: in the proto package
+// the file includes (tonic::include_proto!("shop.v1")) when it includes
+// one, otherwise by its suffix (PetService.GetPet) among rpcs.
 
 var (
-	clientLet   = regexp.MustCompile(`let\s+(?:mut\s+)?(\w+)\s*(?::[^=;]+)?=\s*(?:[\w:]+::)?(\w+)Client\s*(?:::<[^>]*>)?\s*::\s*(?:connect|new|with_origin|with_interceptor)\b`)
-	clientField = regexp.MustCompile(`(\w+)\s*:\s*(?:[\w:]+::)?(\w+)Client\s*<`)
+	clientLet    = regexp.MustCompile(`let\s+(?:mut\s+)?(\w+)\s*(?::[^=;]+)?=\s*(?:[\w:]+::)?(\w+)Client\s*(?:::<[^>]*>)?\s*::\s*(?:connect|new|with_origin|with_interceptor)\b`)
+	clientField  = regexp.MustCompile(`(\w+)\s*:\s*(?:[\w:]+::)?(\w+)Client\s*<`)
+	includeProto = regexp.MustCompile(`include_proto!\s*\(\s*"([\w.]+)"\s*\)`)
 )
+
+// rpcRef refers to the rpc svc.rpc: in the one proto package the file
+// includes (tonic::include_proto!("grpc.examples.echo")) when there is
+// one, otherwise by name.
+func rpcRef(src, kind string, line int, pkg, svc, rpc string) extract.Ref {
+	r := extract.Ref{Src: src, Kind: kind, Line: line, NodeKind: "rpc"}
+	if pkg != "" {
+		r.Qualified, r.Inferred = pkg+"."+svc+"."+rpc, true
+	} else {
+		r.Span = svc + "." + rpc
+	}
+	return r
+}
 
 // pascal turns an rpc method's snake_case name into the rpc's: get_pet is
 // GetPet.
@@ -40,6 +55,10 @@ func pascal(s string) string {
 
 func (f *file) grpc(root ts.Node, src []byte) {
 	text := string(src)
+	var pkg string
+	if ms := includeProto.FindAllStringSubmatch(text, -1); len(ms) == 1 {
+		pkg = ms[0][1]
+	}
 	for _, d := range f.r.mod.Defs {
 		if d.Kind != "method" || d.ImplTrait == nil {
 			continue
@@ -52,8 +71,7 @@ func (f *file) grpc(root ts.Node, src []byte) {
 			server = imported.MatchString(text)
 		}
 		if server {
-			f.r.refs = append(f.r.refs, extract.Ref{Src: d.Key, Kind: "implements", Line: d.StartLine,
-				Span: svc + "." + pascal(d.Name), NodeKind: "rpc"})
+			f.r.refs = append(f.r.refs, rpcRef(d.Key, "implements", d.StartLine, pkg, svc, pascal(d.Name)))
 		}
 	}
 	clients := map[string]string{}
@@ -85,8 +103,7 @@ func (f *file) grpc(root ts.Node, src []byte) {
 			return true
 		}
 		line := n.StartLine()
-		f.r.refs = append(f.r.refs, extract.Ref{Src: f.innermost(line), Kind: "calls", Line: line,
-			Span: svc + "." + pascal(method), NodeKind: "rpc"})
+		f.r.refs = append(f.r.refs, rpcRef(f.innermost(line), "calls", line, pkg, svc, pascal(method)))
 		return true
 	})
 }

@@ -35,15 +35,26 @@ var procedurePath = regexp.MustCompile(`^/([A-Za-z_][\w.]*)/([A-Za-z_]\w*)$`)
 func grpcService(name string) string {
 	name = name[strings.LastIndexAny(name, ".")+1:]
 	for _, suf := range []string{"PromiseClient", "Client", "Definition", "Implementation", "Server"} {
-		if s, ok := strings.CutSuffix(name, suf); ok && strings.HasSuffix(s, "Service") {
+		if s, ok := strings.CutSuffix(name, suf); ok && s != "" && s[0] >= 'A' && s[0] <= 'Z' {
 			if len(s) > 1 && s[0] == 'I' && s[1] >= 'A' && s[1] <= 'Z' && suf == "Server" {
 				s = s[1:] // IPetServiceServer
 			}
 			return s
 		}
 	}
-	if s, ok := strings.CutSuffix(name, "Service"); ok && strings.HasSuffix(s, "Service") {
-		return s // PetServiceService
+	return ""
+}
+
+// addServiceArg is the service an addService argument names: grpc-js
+// static code's GreeterService, ts-proto's PetServiceService, or
+// proto-loader's hello_proto.Greeter.service.
+func addServiceArg(t string) string {
+	if p, ok := strings.CutSuffix(t, ".service"); ok {
+		return p[strings.LastIndexByte(p, '.')+1:]
+	}
+	t = t[strings.LastIndexByte(t, '.')+1:]
+	if s, ok := strings.CutSuffix(t, "Service"); ok && s != "" {
+		return s
 	}
 	return ""
 }
@@ -57,6 +68,7 @@ func upperFirst(s string) string {
 
 func (f *file) grpc(root ts.Node) {
 	clients := map[string]string{} // variable or field -> service
+	loaded := map[string]bool{}    // grpc.loadPackageDefinition(...) results
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "pair":
@@ -86,9 +98,15 @@ func (f *file) grpc(root ts.Node) {
 			if value.Kind() == "await_expression" {
 				value = value.NamedChildren()[0]
 			}
+			if strings.Contains(value.Text(), "loadPackageDefinition(") {
+				loaded[name] = true
+			}
 			switch value.Kind() {
 			case "new_expression":
-				if svc := grpcService(value.ChildByField("constructor").Text()); svc != "" {
+				ctor := value.ChildByField("constructor").Text()
+				if head, _, ok := strings.Cut(ctor, "."); ok && loaded[head] {
+					clients[name] = ctor[strings.LastIndexByte(ctor, '.')+1:] // new hello_proto.Greeter(...)
+				} else if svc := grpcService(ctor); svc != "" && !strings.HasSuffix(ctor, "Server") {
 					clients[name] = svc
 				}
 			case "call_expression":
@@ -109,13 +127,7 @@ func (f *file) grpc(root ts.Node) {
 			method := fn.ChildByField("property").Text()
 			as := n.ChildByField("arguments").NamedChildren()
 			if method == "addService" && len(as) >= 2 && as[1].Kind() == "object" {
-				svc := grpcService(as[0].Text())
-				if svc == "" && strings.HasSuffix(as[0].Text(), ".service") {
-					// proto-loader: proto.shop.v1.PetService.service
-					t := strings.TrimSuffix(as[0].Text(), ".service")
-					svc = t[strings.LastIndexByte(t, '.')+1:]
-				}
-				if svc != "" {
+				if svc := addServiceArg(as[0].Text()); svc != "" {
 					for _, p := range as[1].NamedChildren() {
 						var key string
 						switch p.Kind() {
