@@ -746,7 +746,12 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 		if !fallback || !u.Call || len(u.Path) < 2 || u.Strict {
 			return
 		}
-		cands := c.candidates(u.Path[len(u.Path)-1], methodKinds)
+		// A file-private method (C++ internal linkage, Swift fileprivate,
+		// a Vue component's options member) is no candidate from another
+		// file.
+		cands := slices.DeleteFunc(c.candidates(u.Path[len(u.Path)-1], methodKinds), func(x *Def) bool {
+			return x.FilePrivate && x.module != m
+		})
 		switch {
 		case len(cands) == 1:
 			c.edge(src, cands[0].Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueCallConf)

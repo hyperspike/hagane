@@ -596,8 +596,12 @@ type file struct {
 	rel  string
 	tree *ts.Tree
 	mod  *resolve.Module
-	comp *component    // for a .vue file
-	refs []extract.Ref // imports of files that are not scripts
+	comp *component // for a .vue file
+	// compDef is a .vue file's component node; optionMembers are the
+	// names its options object declares (options.go).
+	compDef       *resolve.Def
+	optionMembers map[string]bool
+	refs          []extract.Ref // imports of files that are not scripts
 	// cssMods maps a local name to the CSS module it holds: an import of
 	// x.module.css, or a Vue component's own $style.
 	cssMods map[string]string
@@ -620,6 +624,7 @@ func (f *file) module() *resolve.Module {
 			StartLine: 1, EndLine: max(f.mod.Lines, 1), SpanStart: 0, SpanEnd: len(src)}
 		f.mod.Defs = append(f.mod.Defs, comp)
 		f.bind(1, "default", f.rel, name)
+		f.compDef, f.optionMembers = comp, map[string]bool{}
 	}
 	f.statements(root, nil)
 	if comp != nil {
@@ -627,9 +632,15 @@ func (f *file) module() *resolve.Module {
 		// locals (v-for aliases, slot props, $event): a name the script
 		// does not bind is never matched elsewhere by name.
 		tFrom, tTo := f.comp.sfc.templateLines(f.comp.src)
+		// An options-API template sees the component instance, not the
+		// script's module scope: its names are the component's members.
+		options := len(f.optionMembers) > 0 && !f.comp.sfc.setup()
 		for _, u := range f.mod.Uses {
 			if u.Line >= tFrom && u.Line <= tTo {
 				u.Strict = true
+				if options && len(u.Path) > 0 && f.optionMembers[u.Path[0]] {
+					u.Path = append([]string{comp.Name}, u.Path...)
+				}
 			}
 			comp.AddUse(u)
 		}
@@ -833,6 +844,9 @@ func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
 				f.bind(line, "default", f.rel, name)
 			}
 		default:
+			if f.compDef != nil && f.vueOptions(v) {
+				break
+			}
 			f.uses(v, scope)
 		}
 	}

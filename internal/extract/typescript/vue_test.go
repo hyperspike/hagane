@@ -26,8 +26,8 @@ func TestVue(t *testing.T) {
 		"web/src/components/CartItem.vue::.item-row": "selector",
 		"web/src/views/Lazy.vue::.secret":            "selector",
 	})
-	if len(g.Nodes) != 44 {
-		t.Errorf("%d nodes, want 44", len(g.Nodes))
+	if len(g.Nodes) != 61 {
+		t.Errorf("%d nodes, want 61", len(g.Nodes))
 	}
 	for _, f := range g.Files {
 		if f.Path == "web/src/App.vue" && f.Language != "vue" {
@@ -57,8 +57,8 @@ func TestVue(t *testing.T) {
 		"web/src/App.vue::App -references-> web/src/components/CartItem.vue::CartItem":       ex,
 		"web/src/App.vue::App -references-> web/src/components/CartSummary.vue::CartSummary": ex,
 		// <script setup> code and an options-API script.
-		"web/src/App.vue::total -calls-> web/src/lib/money.ts::format":                    ex,
-		"web/src/components/CartItem.vue::CartItem -calls-> web/src/lib/money.ts::format": ex,
+		"web/src/App.vue::total -calls-> web/src/lib/money.ts::format":                          ex,
+		"web/src/components/CartItem.vue::CartItem.price -calls-> web/src/lib/money.ts::format": ex,
 		// From TypeScript: a component import, a lazy route and a ?url
 		// asset.
 		"web/src/main.ts -imports-> web/src/App.vue":              ex,
@@ -110,6 +110,48 @@ func TestVue(t *testing.T) {
 	if e := g.Edges[counter+"Counter -calls-> "+counter+"add"]; e.Line != 17 {
 		t.Errorf("add called at line %d, want 17", e.Line)
 	}
+	// The options API: props, data() keys, computed, methods and hooks are
+	// members of the component; this.x in them and names in the template
+	// resolve to them.
+	const item = "web/src/components/CartItem.vue::CartItem"
+	const legacy = "web/src/components/Legacy.vue::Legacy"
+	g.WantNodes(t, map[string]string{
+		legacy + ".store": "field",
+		legacy + ".id":    "field",
+		legacy + ".label": "field",
+		legacy + ".draft": "field",
+		legacy + ".full":  "method",
+		legacy + ".save":  "method",
+	})
+	g.WantNodes(t, map[string]string{
+		item + ".cents":   "field",
+		item + ".on":      "field",
+		item + ".count":   "field",
+		item + ".price":   "method",
+		item + ".toggle":  "method",
+		item + ".bump":    "method",
+		item + ".mounted": "method",
+	})
+	g.WantEdges(t, map[string]string{
+		item + " -method-> " + item + ".toggle":          ex,
+		item + ".price -references-> " + item + ".cents": ex,
+		item + ".toggle -references-> " + item + ".on":   ex,
+		item + ".toggle -calls-> " + item + ".bump":      ex,
+		item + ".bump -references-> " + item + ".count":  ex,
+		item + ".mounted -calls-> " + item + ".toggle":   ex,
+		// defineComponent, inject, object props, an arrow data, a get/set
+		// computed and an arrow method.
+		legacy + ".full -references-> " + legacy + ".label": ex,
+		legacy + ".full -references-> " + legacy + ".draft": ex,
+		legacy + " -references-> " + legacy + ".label":      ex,
+		legacy + " -calls-> " + legacy + ".save":            ex,
+		legacy + " -references-> " + legacy + ".id":         ex,
+		legacy + " -references-> " + legacy + ".full":       ex,
+		// The template: a handler, a computed and a data key in :class.
+		item + " -references-> " + item + ".toggle": ex,
+		item + " -references-> " + item + ".price":  ex,
+		item + " -references-> " + item + ".on":     ex,
+	})
 	g.NoEdges(t,
 		// A name the script does not bind is not matched by name.
 		counter+"Counter -calls-> web/src/lib/decoy.ts::missing",

@@ -114,6 +114,16 @@ func templateExpressions(src []byte, start, end int, out []byte) {
 	}
 }
 
+// setup reports whether the component has a <script setup> block.
+func (c sfcFile) setup() bool {
+	for _, s := range c.scripts {
+		if s.Has("setup") {
+			return true
+		}
+	}
+	return false
+}
+
 // templateLines is the template's first and last line (0, -1 if none).
 func (c sfcFile) templateLines(src []byte) (int, int) {
 	if c.template == nil {

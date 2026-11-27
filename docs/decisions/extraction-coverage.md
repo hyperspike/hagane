@@ -27,7 +27,7 @@ Linting and SAST findings are a separate proposal,
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
 | Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
 | protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
-| Vue template expressions (event handlers, bindings, directives, `{{ }}`) | done (`internal/extract/typescript/vue.go`) |
+| Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
 | Vite front ends: `go:embed`; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
@@ -1199,8 +1199,37 @@ Implemented by two extractors over one block scanner
     are expressions in HTML comments.
   - **Measured:** on Gitea 1.25.4, 34 new edges, all `extracted`, and none
     lost; 0.27 s, unchanged.
-  - **Not followed:** options-API members (`methods:`, `computed:`,
-    `data()`), which are object properties rather than declarations.
+- **Options API** (TypeScript extractor, `options.go`):
+  - **What becomes a member:** a component whose default export is an
+    options object (`export default {...}`, or wrapped in
+    `defineComponent`, `Vue.extend` or `defineNuxtComponent`) declares
+    members under its component node.
+    - `methods` and `computed` entries (a get/set computed is one),
+      lifecycle hooks and other function options are `method`s.
+    - `props`, `inject` and the keys `data()` returns are `field`s
+      (`CartItem.vue::CartItem.count`).
+    - Other options (`components`, `watch`, `emits`, spreads like
+      `...mapGetters`) stay uses of the component.
+  - **Resolution:**
+    - `this.x` inside a member resolves to the component's members, as
+      in a class.
+    - In a component without `<script setup>`, template names that are
+      members resolve to them, because an options-API template sees the
+      instance, not the module scope.
+  - **Kept out of name matches:** members are file-private, so the
+    resolver's method-name fallback from other files skips them. Without
+    this, GitLab's tests calling vue-test-utils' `wrapper.attributes()`
+    or `wrapper.classes()` matched computed members with those names:
+    3,000 and 1,026 false ambiguous calls. The fallback now skips
+    file-private methods from other files in every language, which also
+    suits C++ internal linkage and Swift `fileprivate`.
+  - **Measured:** GitLab, against the previous version:
+    - 22,630 methods and 17,401 fields in its 3,700 components;
+    - 36,675 new extracted references and 4,689 extracted calls;
+    - 520 new ambiguous calls, all on receivers of unknown type inside
+      components (`this.$refs.modal.hide()`);
+    - most removed edges moved to the member that makes them;
+    - 12.1 s, peak RSS 1.7 GB.
 - **Not yet:** classes from global stylesheets a component's
   script imports are not followed: the import is the TypeScript
   extractor's edge, not a sheet the web extractor sees.
@@ -2131,7 +2160,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
   Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java, `codeboard/22` with rpc links from
   connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
-  expressions, `codeboard/24` with C#.
+  expressions, `codeboard/24` with C#, `codeboard/25` with options-API
+  members.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
