@@ -97,6 +97,7 @@ type CodeGraph struct {
 	CreatedBy    uuid.UUID
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	SimilarityAt *time.Time
 }
 
 type CodeGraphChange struct {

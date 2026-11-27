@@ -26,7 +26,10 @@ const graphUsage = `usage: codeboard graph worker | extract [--json] [DIR]
            analytics and run pgGraph maintenance. Connects as a member of
            codeboard_graph through CODEBOARD_GRAPH_DATABASE_URL
            (codeboard db create-login --role graph). CODEBOARD_GRAPH_INTERVAL
-           sets the pass interval (default 5s).
+           sets the pass interval (default 5s). With the embedding settings
+           serve uses (CODEBOARD_EMBEDDING_MODEL ...), it also joins
+           declarations whose embeddings are close with
+           semantically_similar_to edges (CODEBOARD_CODE_SIMILAR_THRESHOLD).
   extract  extract DIR's code graph locally (default .) and print a summary,
            or with --json the files as the ingest API takes them. Nothing is
            sent anywhere.`
@@ -54,6 +57,10 @@ func graphWorker(ctx context.Context) error {
 		}
 		interval = d
 	}
+	es, err := loadEmbeddingSettings()
+	if err != nil {
+		return err
+	}
 	metrics, stopTracing, err := startTelemetry(ctx, "graph", logger)
 	if err != nil {
 		return err
@@ -63,6 +70,12 @@ func graphWorker(ctx context.Context) error {
 		metrics.RegisterPool(pool, "graph")
 		m := codegraph.NewMaintainer(pool)
 		m.Logger = logger
+		// Similarity edges compare the vectors graph_search uses; the
+		// worker reads them and needs no provider of its own.
+		if es.kind != "" && es.codeSimilar > 0 {
+			m.Similarity = &codegraph.Similarity{Model: es.model.Name, Threshold: es.codeSimilar}
+			logger.Info("similarity edges enabled", "model", es.model.Name, "threshold", es.codeSimilar)
+		}
 		started := time.Now()
 		// A pass includes graph.maintenance(), which rebuilds the whole
 		// graph; allow it several intervals plus slack before reporting the

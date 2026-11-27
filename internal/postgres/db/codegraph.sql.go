@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	pgvector "github.com/pgvector/pgvector-go"
 )
 
 const addIngestUploadTotals = `-- name: AddIngestUploadTotals :exec
@@ -444,10 +445,10 @@ func (q *Queries) CodeDegreePercentile(ctx context.Context, arg CodeDegreePercen
 const codeEdgeDiff = `-- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.src)
@@ -519,10 +520,10 @@ func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]C
 const codeEdgeDiffCounts = `-- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.src)
@@ -750,7 +751,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 }
 
 const codeEdgesForCommunities = `-- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind <> 'semantically_similar_to'
 `
 
 type CodeEdgesForCommunitiesRow struct {
@@ -759,6 +760,7 @@ type CodeEdgesForCommunitiesRow struct {
 	Confidence int16
 }
 
+// Similarity edges are left out: communities are structural.
 func (q *Queries) CodeEdgesForCommunities(ctx context.Context, graphID uuid.UUID) ([]CodeEdgesForCommunitiesRow, error) {
 	rows, err := q.db.Query(ctx, codeEdgesForCommunities, graphID)
 	if err != nil {
@@ -1506,8 +1508,28 @@ func (q *Queries) CodePackageFiles(ctx context.Context, graphID uuid.UUID) ([]Co
 	return items, nil
 }
 
+const countSimilarityCandidates = `-- name: CountSimilarityCandidates :one
+SELECT count(*)::bigint FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = $1
+WHERE n.graph_id = $2 AND n.kind = ANY($3::text[])
+  AND NOT coalesce((n.attrs->>'test')::boolean, false) AND NOT coalesce((n.attrs->>'generated')::boolean, false)
+`
+
+type CountSimilarityCandidatesParams struct {
+	Model   string
+	GraphID uuid.UUID
+	Kinds   []string
+}
+
+func (q *Queries) CountSimilarityCandidates(ctx context.Context, arg CountSimilarityCandidatesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSimilarityCandidates, arg.Model, arg.GraphID, arg.Kinds)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteCodeEdgesByOrigin = `-- name: DeleteCodeEdgesByOrigin :execrows
-DELETE FROM code_edges WHERE graph_id = $1 AND origin_path = ANY($2::text[])
+DELETE FROM code_edges
+WHERE graph_id = $1 AND origin_path = ANY($2::text[]) AND kind <> 'semantically_similar_to'
 `
 
 type DeleteCodeEdgesByOriginParams struct {
@@ -1515,6 +1537,9 @@ type DeleteCodeEdgesByOriginParams struct {
 	Paths   []string
 }
 
+// semantically_similar_to edges are the graph worker's (migration 00020):
+// they depend on embeddings, not on a file's extraction, and go with their
+// nodes when those are deleted.
 func (q *Queries) DeleteCodeEdgesByOrigin(ctx context.Context, arg DeleteCodeEdgesByOriginParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteCodeEdgesByOrigin, arg.GraphID, arg.Paths)
 	if err != nil {
@@ -1524,7 +1549,7 @@ func (q *Queries) DeleteCodeEdgesByOrigin(ctx context.Context, arg DeleteCodeEdg
 }
 
 const deleteCodeEdgesOfGraph = `-- name: DeleteCodeEdgesOfGraph :execrows
-DELETE FROM code_edges WHERE graph_id = $1
+DELETE FROM code_edges WHERE graph_id = $1 AND kind <> 'semantically_similar_to'
 `
 
 func (q *Queries) DeleteCodeEdgesOfGraph(ctx context.Context, graphID uuid.UUID) (int64, error) {
@@ -1561,6 +1586,18 @@ func (q *Queries) DeleteIngestUpload(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteSimilarityEdges = `-- name: DeleteSimilarityEdges :execrows
+DELETE FROM code_edges WHERE id = ANY($1::uuid[]) AND kind = 'semantically_similar_to'
+`
+
+func (q *Queries) DeleteSimilarityEdges(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSimilarityEdges, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteStaleCodeNodes = `-- name: DeleteStaleCodeNodes :execrows
 DELETE FROM code_nodes
 WHERE graph_id = $1 AND file_path = ANY($2::text[]) AND NOT (key = ANY($3::text[]))
@@ -1580,6 +1617,51 @@ func (q *Queries) DeleteStaleCodeNodes(ctx context.Context, arg DeleteStaleCodeN
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const dueSimilarityGraphs = `-- name: DueSimilarityGraphs :many
+SELECT g.id, m.latest::timestamptz AS latest
+FROM code_graphs g
+CROSS JOIN LATERAL (SELECT max(e.updated_at) AS latest FROM code_node_embeddings e
+                    WHERE e.model = $1 AND e.graph_id = g.id) m
+WHERE m.latest IS NOT NULL AND m.latest < now() - make_interval(secs => $2::float8)
+  AND (g.similarity_at IS NULL OR m.latest > g.similarity_at)
+ORDER BY m.latest
+LIMIT $3
+`
+
+type DueSimilarityGraphsParams struct {
+	Model        string
+	QuietSeconds float64
+	MaxRows      int32
+}
+
+type DueSimilarityGraphsRow struct {
+	ID     uuid.UUID
+	Latest time.Time
+}
+
+// Similarity edges (graph worker, migration 00020). Graphs whose newest
+// embedding for @model is newer than their last pass and older than
+// @quiet, so a graph still being embedded is not recomputed repeatedly.
+func (q *Queries) DueSimilarityGraphs(ctx context.Context, arg DueSimilarityGraphsParams) ([]DueSimilarityGraphsRow, error) {
+	rows, err := q.db.Query(ctx, dueSimilarityGraphs, arg.Model, arg.QuietSeconds, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DueSimilarityGraphsRow
+	for rows.Next() {
+		var i DueSimilarityGraphsRow
+		if err := rows.Scan(&i.ID, &i.Latest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const ensureCodeGraph = `-- name: EnsureCodeGraph :exec
@@ -2080,6 +2162,40 @@ func (q *Queries) InsertIngestUpload(ctx context.Context, arg InsertIngestUpload
 	return id, err
 }
 
+const insertSimilarityEdges = `-- name: InsertSimilarityEdges :execrows
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+SELECT $1, $2, $3, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path
+FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::uuid[]) AS dst, unnest($6::smallint[]) AS confidence,
+             unnest($7::text[]) AS origin_path) u
+ON CONFLICT (graph_id, src, dst, kind) DO NOTHING
+`
+
+type InsertSimilarityEdgesParams struct {
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	GraphID     uuid.UUID
+	Srcs        []uuid.UUID
+	Dsts        []uuid.UUID
+	Confidences []int16
+	OriginPaths []string
+}
+
+func (q *Queries) InsertSimilarityEdges(ctx context.Context, arg InsertSimilarityEdgesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSimilarityEdges,
+		arg.OrgID,
+		arg.ScopeID,
+		arg.GraphID,
+		arg.Srcs,
+		arg.Dsts,
+		arg.Confidences,
+		arg.OriginPaths,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listCodeGraphsInScope = `-- name: ListCodeGraphsInScope :many
 
 SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
@@ -2130,7 +2246,7 @@ func (q *Queries) ListCodeGraphsInScope(ctx context.Context, scopeID uuid.UUID) 
 }
 
 const lockCodeGraph = `-- name: LockCodeGraph :one
-SELECT id, org_id, scope_id, repo_id, ref, head_commit, extractor, state_version, analytics_due, created_by, created_at, updated_at FROM code_graphs WHERE repo_id = $1 AND ref = $2 FOR UPDATE
+SELECT id, org_id, scope_id, repo_id, ref, head_commit, extractor, state_version, analytics_due, created_by, created_at, updated_at, similarity_at FROM code_graphs WHERE repo_id = $1 AND ref = $2 FOR UPDATE
 `
 
 type LockCodeGraphParams struct {
@@ -2154,8 +2270,20 @@ func (q *Queries) LockCodeGraph(ctx context.Context, arg LockCodeGraphParams) (C
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SimilarityAt,
 	)
 	return i, err
+}
+
+const lockCodeGraphForSimilarity = `-- name: LockCodeGraphForSimilarity :one
+SELECT id FROM code_graphs WHERE id = $1 FOR UPDATE SKIP LOCKED
+`
+
+func (q *Queries) LockCodeGraphForSimilarity(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockCodeGraphForSimilarity, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockIngestUpload = `-- name: LockIngestUpload :one
@@ -2246,9 +2374,9 @@ func (q *Queries) PurgeIngestUploads(ctx context.Context) (int64, error) {
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid
+    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind <> 'semantically_similar_to'
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = $1::uuid
+    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind <> 'semantically_similar_to'
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -2261,12 +2389,27 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree
 
 // In+out edge count per node. Only changed values are written, so pgGraph's
 // sync log sees only nodes whose degree moved.
+// Similarity edges are left out: degree measures structure.
 func (q *Queries) RefreshCodeNodeDegrees(ctx context.Context, graphID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, refreshCodeNodeDegrees, graphID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setCodeGraphSimilarityAt = `-- name: SetCodeGraphSimilarityAt :exec
+UPDATE code_graphs SET similarity_at = $1 WHERE id = $2
+`
+
+type SetCodeGraphSimilarityAtParams struct {
+	SimilarityAt *time.Time
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetCodeGraphSimilarityAt(ctx context.Context, arg SetCodeGraphSimilarityAtParams) error {
+	_, err := q.db.Exec(ctx, setCodeGraphSimilarityAt, arg.SimilarityAt, arg.ID)
+	return err
 }
 
 const setCodeNodeCommunities = `-- name: SetCodeNodeCommunities :execrows
@@ -2288,6 +2431,94 @@ func (q *Queries) SetCodeNodeCommunities(ctx context.Context, arg SetCodeNodeCom
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const similarityCandidates = `-- name: SimilarityCandidates :many
+SELECT n.id, n.key, n.file_path, n.org_id, n.scope_id, e.embedding
+FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = $1
+WHERE n.graph_id = $2 AND n.kind = ANY($3::text[])
+  AND NOT coalesce((n.attrs->>'test')::boolean, false) AND NOT coalesce((n.attrs->>'generated')::boolean, false)
+ORDER BY n.key
+`
+
+type SimilarityCandidatesParams struct {
+	Model   string
+	GraphID uuid.UUID
+	Kinds   []string
+}
+
+type SimilarityCandidatesRow struct {
+	ID        uuid.UUID
+	Key       string
+	FilePath  string
+	OrgID     uuid.UUID
+	ScopeID   uuid.UUID
+	Embedding pgvector.Vector
+}
+
+// Declarations with an embedding for @model, tests and generated code
+// left out, in key order.
+func (q *Queries) SimilarityCandidates(ctx context.Context, arg SimilarityCandidatesParams) ([]SimilarityCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, similarityCandidates, arg.Model, arg.GraphID, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SimilarityCandidatesRow
+	for rows.Next() {
+		var i SimilarityCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.FilePath,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.Embedding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const similarityEdges = `-- name: SimilarityEdges :many
+SELECT id, src, dst, confidence FROM code_edges WHERE graph_id = $1 AND kind = 'semantically_similar_to'
+`
+
+type SimilarityEdgesRow struct {
+	ID         uuid.UUID
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Confidence int16
+}
+
+func (q *Queries) SimilarityEdges(ctx context.Context, graphID uuid.UUID) ([]SimilarityEdgesRow, error) {
+	rows, err := q.db.Query(ctx, similarityEdges, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SimilarityEdgesRow
+	for rows.Next() {
+		var i SimilarityEdgesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Src,
+			&i.Dst,
+			&i.Confidence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertCodeNodes = `-- name: UpsertCodeNodes :exec

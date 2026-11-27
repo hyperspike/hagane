@@ -58,6 +58,10 @@ type Defaults struct {
 	// texts (names, signatures, doc comments) score differently from
 	// memories. Zero falls back to MinSimilarity.
 	CodeMinSimilarity float64
+	// CodeSimilarThreshold is the least similarity between two symbols for
+	// a semantically_similar_to edge (docs/decisions/code-graph-similarity.md).
+	// Zero disables the edges.
+	CodeSimilarThreshold float64
 }
 
 // Known defaults for models evaluated in docs/eval/retrieval-report.md (and,
@@ -67,7 +71,7 @@ var knownModels = map[string]Defaults{
 	"nomic-embed-text": {
 		Model: Model{Name: "nomic-embed-text", Dimensions: 768,
 			DocumentPrefix: "search_document: ", QueryPrefix: "search_query: "},
-		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.60,
+		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.60, CodeSimilarThreshold: 0.90,
 	},
 	"qwen3-embedding:0.6b": {
 		Model: Model{Name: "qwen3-embedding:0.6b", Dimensions: 1024,
@@ -78,7 +82,7 @@ var knownModels = map[string]Defaults{
 	"bge-small-en-v1.5": {
 		Model: Model{Name: "bge-small-en-v1.5", Dimensions: 384,
 			QueryPrefix: "Represent this sentence for searching relevant passages: "},
-		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.65,
+		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.65, CodeSimilarThreshold: 0.90,
 	},
 }
 

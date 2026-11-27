@@ -68,6 +68,7 @@ func TestValidateRejects(t *testing.T) {
 		"foreign edge source":  func(in *IngestInput) { in.Files[0].Edges[1].Src = "lib/x.go::Run" },
 		"edge without target":  func(in *IngestInput) { in.Files[0].Edges[1].Dst = "" },
 		"bad edge kind":        func(in *IngestInput) { in.Files[0].Edges[1].Kind = "CALLS" },
+		"server-computed kind": func(in *IngestInput) { in.Files[0].Edges[1].Kind = SimilarKind },
 		"uppercase provenance": func(in *IngestInput) { in.Files[0].Edges[1].Provenance = "EXTRACTED" },
 		"confidence above 100": func(in *IngestInput) { in.Files[0].Edges[1].Confidence = 101 },
 		"negative confidence":  func(in *IngestInput) { in.Files[0].Edges[1].Confidence = -1 },

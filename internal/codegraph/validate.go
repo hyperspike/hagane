@@ -232,6 +232,9 @@ func validEdge(file string, e *Edge, own map[string]bool) error {
 	if !identRe.MatchString(e.Kind) {
 		return invalidf("file %q: edge %q -> %q has invalid kind %q", file, e.Src, e.Dst, e.Kind)
 	}
+	if e.Kind == SimilarKind {
+		return invalidf("file %q: %s edges are computed by the server, not extracted", file, SimilarKind)
+	}
 	switch e.Provenance {
 	case ProvenanceExtracted, ProvenanceInferred, ProvenanceAmbiguous:
 	default:

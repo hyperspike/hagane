@@ -180,6 +180,7 @@ Set them for both `serve` and the worker. Settings, threads and measurements: [l
 | `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
 | `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
 | `CODEBOARD_CODE_MIN_SIMILARITY` | from the model's defaults (`graph_search` floor) | serve |
+| `CODEBOARD_CODE_SIMILAR_THRESHOLD` | from the model's defaults (`semantically_similar_to` edges; `0` disables) | graph worker |
 | `CODEBOARD_QUERY_EMBED_TIMEOUT` | `2s` | serve |
 | `CODEBOARD_HNSW_ITERATIVE_SCAN`, `CODEBOARD_HNSW_EF_SEARCH` | `relaxed_order`, `100` | serve |
 | `CODEBOARD_CONFLICT_SIMILARITY` | from the model's defaults | worker |

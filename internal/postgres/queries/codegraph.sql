@@ -17,11 +17,15 @@ ON CONFLICT (repo_id, ref) DO NOTHING;
 -- name: LockCodeGraph :one
 SELECT * FROM code_graphs WHERE repo_id = @repo_id AND ref = @ref FOR UPDATE;
 
+-- semantically_similar_to edges are the graph worker's (migration 00020):
+-- they depend on embeddings, not on a file's extraction, and go with their
+-- nodes when those are deleted.
 -- name: DeleteCodeEdgesByOrigin :execrows
-DELETE FROM code_edges WHERE graph_id = @graph_id AND origin_path = ANY(@paths::text[]);
+DELETE FROM code_edges
+WHERE graph_id = @graph_id AND origin_path = ANY(@paths::text[]) AND kind <> 'semantically_similar_to';
 
 -- name: DeleteCodeEdgesOfGraph :execrows
-DELETE FROM code_edges WHERE graph_id = @graph_id;
+DELETE FROM code_edges WHERE graph_id = @graph_id AND kind <> 'semantically_similar_to';
 
 -- Parallel arrays, one element per row; the Go caller passes equal lengths
 -- (PostgreSQL zips select-list unnest calls row by row).
@@ -123,10 +127,11 @@ SELECT id FROM code_graphs WHERE analytics_due ORDER BY updated_at LIMIT @batch 
 -- In+out edge count per node. Only changed values are written, so pgGraph's
 -- sync log sees only nodes whose degree moved.
 -- name: RefreshCodeNodeDegrees :execrows
+-- Similarity edges are left out: degree measures structure.
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid
+    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid AND kind <> 'semantically_similar_to'
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid
+    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid AND kind <> 'semantically_similar_to'
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -142,8 +147,9 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree;
 -- name: CodeNodesForCommunities :many
 SELECT id, community FROM code_nodes WHERE graph_id = @graph_id::uuid ORDER BY key;
 
+-- Similarity edges are left out: communities are structural.
 -- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid;
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind <> 'semantically_similar_to';
 
 -- Only changed values are written, as for degrees.
 -- name: SetCodeNodeCommunities :execrows
@@ -373,10 +379,10 @@ ORDER BY count(*) DESC, 1;
 -- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -396,10 +402,10 @@ LIMIT @max_rows;
 -- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -437,3 +443,49 @@ ORDER BY c.state_version, ch.seq;
 
 -- name: CodeNodesByKeys :many
 SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);
+
+-- Similarity edges (graph worker, migration 00020). Graphs whose newest
+-- embedding for @model is newer than their last pass and older than
+-- @quiet, so a graph still being embedded is not recomputed repeatedly.
+-- name: DueSimilarityGraphs :many
+SELECT g.id, m.latest::timestamptz AS latest
+FROM code_graphs g
+CROSS JOIN LATERAL (SELECT max(e.updated_at) AS latest FROM code_node_embeddings e
+                    WHERE e.model = @model AND e.graph_id = g.id) m
+WHERE m.latest IS NOT NULL AND m.latest < now() - make_interval(secs => @quiet_seconds::float8)
+  AND (g.similarity_at IS NULL OR m.latest > g.similarity_at)
+ORDER BY m.latest
+LIMIT @max_rows;
+
+-- name: LockCodeGraphForSimilarity :one
+SELECT id FROM code_graphs WHERE id = @id FOR UPDATE SKIP LOCKED;
+
+-- Declarations with an embedding for @model, tests and generated code
+-- left out, in key order.
+-- name: SimilarityCandidates :many
+SELECT n.id, n.key, n.file_path, n.org_id, n.scope_id, e.embedding
+FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = @model
+WHERE n.graph_id = @graph_id AND n.kind = ANY(@kinds::text[])
+  AND NOT coalesce((n.attrs->>'test')::boolean, false) AND NOT coalesce((n.attrs->>'generated')::boolean, false)
+ORDER BY n.key;
+
+-- name: CountSimilarityCandidates :one
+SELECT count(*)::bigint FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = @model
+WHERE n.graph_id = @graph_id AND n.kind = ANY(@kinds::text[])
+  AND NOT coalesce((n.attrs->>'test')::boolean, false) AND NOT coalesce((n.attrs->>'generated')::boolean, false);
+
+-- name: SimilarityEdges :many
+SELECT id, src, dst, confidence FROM code_edges WHERE graph_id = @graph_id AND kind = 'semantically_similar_to';
+
+-- name: DeleteSimilarityEdges :execrows
+DELETE FROM code_edges WHERE id = ANY(@ids::uuid[]) AND kind = 'semantically_similar_to';
+
+-- name: InsertSimilarityEdges :execrows
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path
+FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@dsts::uuid[]) AS dst, unnest(@confidences::smallint[]) AS confidence,
+             unnest(@origin_paths::text[]) AS origin_path) u
+ON CONFLICT (graph_id, src, dst, kind) DO NOTHING;
+
+-- name: SetCodeGraphSimilarityAt :exec
+UPDATE code_graphs SET similarity_at = @similarity_at WHERE id = @id;

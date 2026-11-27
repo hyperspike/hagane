@@ -33,6 +33,8 @@ type embeddingSettings struct {
 	minSimilarity      float64
 	conflictSimilarity float64
 	codeMinSimilarity  float64
+	// codeSimilar is the semantically_similar_to threshold (0: off).
+	codeSimilar float64
 }
 
 const (
@@ -52,6 +54,7 @@ const (
 //	CODEBOARD_VECTOR_MIN_SIMILARITY      vector candidate floor (model default)
 //	CODEBOARD_CONFLICT_SIMILARITY        conflict-candidate threshold (model default; 0 disables)
 //	CODEBOARD_CODE_MIN_SIMILARITY        graph_search floor (model default, else the vector floor)
+//	CODEBOARD_CODE_SIMILAR_THRESHOLD     semantically_similar_to edges (model default; 0 disables)
 //
 // and for the onnx provider (only in binaries built with the onnx tag):
 //
@@ -88,6 +91,7 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 		s.model = known.Model
 		s.minSimilarity, s.conflictSimilarity = known.MinSimilarity, known.ConflictSimilarity
 		s.codeMinSimilarity = known.CodeMinSimilarity
+		s.codeSimilar = known.CodeSimilarThreshold
 	}
 	if v := os.Getenv("CODEBOARD_EMBEDDING_DIMENSIONS"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -103,9 +107,10 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 		s.model.DocumentPrefix = v
 	}
 	for key, dst := range map[string]*float64{
-		"CODEBOARD_VECTOR_MIN_SIMILARITY": &s.minSimilarity,
-		"CODEBOARD_CONFLICT_SIMILARITY":   &s.conflictSimilarity,
-		"CODEBOARD_CODE_MIN_SIMILARITY":   &s.codeMinSimilarity,
+		"CODEBOARD_VECTOR_MIN_SIMILARITY":  &s.minSimilarity,
+		"CODEBOARD_CONFLICT_SIMILARITY":    &s.conflictSimilarity,
+		"CODEBOARD_CODE_MIN_SIMILARITY":    &s.codeMinSimilarity,
+		"CODEBOARD_CODE_SIMILAR_THRESHOLD": &s.codeSimilar,
 	} {
 		if v := os.Getenv(key); v != "" {
 			f, err := strconv.ParseFloat(v, 64)

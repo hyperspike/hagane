@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"net/http/httptest"
 
@@ -297,5 +298,90 @@ func TestGraphSearchMCPTool(t *testing.T) {
 	}
 	if n, _ := out["notice"].(string); !strings.HasPrefix(n, "UNTRUSTED DATA") {
 		t.Errorf("result lacks the untrusted-data notice: %v", out["notice"])
+	}
+}
+
+// TestCodeGraphSimilarityEdges: the graph worker joins declarations whose
+// embeddings are close with semantically_similar_to edges, leaving out
+// same-file pairs, tests and generated code; ingest keeps the edges until
+// their nodes go, and structure analytics ignore them.
+func TestCodeGraphSimilarityEdges(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	const doc = "Parse reads a comma separated ledger export, validates every column and returns the posted entries."
+	withAttrs := func(file codegraph.File, attrs map[string]any) codegraph.File {
+		for i := range file.Nodes {
+			file.Nodes[i].Attrs = attrs
+		}
+		return file
+	}
+	files := []codegraph.File{
+		documented("a.go", "ParseLedger", doc),
+		documented("b.go", "ReadLedger", doc),
+		withAttrs(documented("a_test.go", "TestParse", doc), map[string]any{"test": true}),
+		withAttrs(documented("gen.go", "GenParse", doc), map[string]any{"generated": true}),
+		documented("z.go", "Zebra", "Zebra paints stripes on a canvas in alternating colours."),
+	}
+	res := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: files})
+	f.drainCode(t, f.codeIndexer(t, f.embedder))
+
+	m := codegraph.NewMaintainer(f.db.Graph)
+	m.Similarity = &codegraph.Similarity{Model: f.embedder.Model().Name, Threshold: 0.8, Quiet: time.Nanosecond}
+	pass, err := m.RunOnce(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pass.Similarity.Graphs != 1 || pass.Similarity.Added != 1 {
+		t.Fatalf("first pass: %+v", pass.Similarity)
+	}
+	similar := func() []string {
+		var out []string
+		for _, e := range f.edges(t, f.writer, res.GraphID) {
+			if strings.Contains(e, "-semantically_similar_to->") {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	if got := similar(); len(got) != 1 || got[0] != "a.go::ParseLedger -semantically_similar_to-> b.go::ReadLedger" {
+		t.Fatalf("similar edges: %v", got)
+	}
+	// Nothing changed: the next pass does nothing.
+	if pass, err = m.RunOnce(ctx); err != nil || pass.Similarity.Graphs != 0 {
+		t.Fatalf("idle pass: %+v, %v", pass.Similarity, err)
+	}
+	// Re-extracting b.go with the same declarations keeps the edge.
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Files: []codegraph.File{documented("b.go", "ReadLedger", doc)}})
+	if got := similar(); len(got) != 1 {
+		t.Fatalf("after re-ingesting b.go: %v", got)
+	}
+	// Degrees, recomputed now that the edge exists, measure structure:
+	// ParseLedger has no other edge.
+	if _, err := m.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var degree int
+	if err := f.db.Admin.QueryRow(ctx, `SELECT degree FROM code_nodes WHERE graph_id = $1 AND key = 'a.go::ParseLedger'`,
+		res.GraphID).Scan(&degree); err != nil || degree != 0 {
+		t.Fatalf("degree %d, %v", degree, err)
+	}
+	// ...and the change log does not record the worker's edges.
+	if d, err := f.graphs.History(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, c1, 0); err != nil ||
+		d.Edges != (codegraph.EdgeCounts{}) {
+		t.Fatalf("history: %+v, %v", d.Edges, err)
+	}
+	// Removing b.go removes its node and the edge with it.
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Removed: []string{"b.go"}})
+	if got := similar(); len(got) != 0 {
+		t.Fatalf("after removing b.go: %v", got)
+	}
+	// Clients cannot send the kind.
+	bad := documented("y.go", "Y", "y")
+	bad.Edges = []codegraph.Edge{{Src: "y.go::Y", Dst: "a.go::ParseLedger", Kind: codegraph.SimilarKind,
+		Provenance: codegraph.ProvenanceInferred, Confidence: 90}}
+	var invalid *memory.ValidationError
+	if _, err := f.graphs.Ingest(ctx, f.writer, codegraph.IngestInput{Scope: "acme/platform/payments", Repo: "payments-api",
+		Ref: "main", Extractor: "codeboard/1", Commit: c4, BaseCommit: c3, Files: []codegraph.File{bad}}); !errors.As(err, &invalid) {
+		t.Fatalf("client similarity edge: %v", err)
 	}
 }

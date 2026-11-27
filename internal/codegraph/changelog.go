@@ -21,7 +21,8 @@ const maxLoggedChanges = 10000
 // Edges out of a graph's changed files, read before an ingest replaces
 // them. Streamed rather than collected: a full re-ingest reads every edge.
 // contains and method edges follow from node changes and are not logged,
-// as graph_diff leaves them out between branches.
+// as graph_diff leaves them out between branches; similarity edges are the
+// graph worker's, not the ingest's.
 const (
 	changeLogEdgesSQL = `
 WITH n AS (SELECT m.id FROM code_nodes m WHERE m.graph_id = $1 AND m.file_path = ANY($2::text[])),
@@ -30,14 +31,16 @@ WITH n AS (SELECT m.id FROM code_nodes m WHERE m.graph_id = $1 AND m.file_path =
              UNION SELECT e.id FROM code_edges e JOIN n ON e.dst = n.id)
 SELECT s.key, e.kind, d.key, e.origin_path, e.provenance, coalesce(e.line, 0)
 FROM code_edges e JOIN ids ON ids.id = e.id JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-WHERE e.kind NOT IN ('contains', 'method')`
+WHERE e.kind NOT IN ('contains', 'method', 'semantically_similar_to')`
 	changeLogAllEdgesSQL = `
 SELECT s.key, e.kind, d.key, e.origin_path, e.provenance, coalesce(e.line, 0)
 FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-WHERE e.graph_id = $1 AND e.kind NOT IN ('contains', 'method')`
+WHERE e.graph_id = $1 AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')`
 )
 
-func loggedEdgeKind(kind string) bool { return kind != "contains" && kind != "method" }
+func loggedEdgeKind(kind string) bool {
+	return kind != "contains" && kind != "method" && kind != SimilarKind
+}
 
 // changeCounts are an ingest's exact change counts.
 type changeCounts struct {

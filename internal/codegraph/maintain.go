@@ -32,6 +32,9 @@ type Maintainer struct {
 	// Batch is the most graphs claimed per pass (default 50).
 	Batch  int
 	Logger *slog.Logger
+	// Similarity, when set, keeps semantically_similar_to edges current
+	// with the graphs' symbol embeddings (similar.go).
+	Similarity *Similarity
 
 	pending  bool
 	lastPass atomic.Int64 // unix nanoseconds of the last completed pass
@@ -61,6 +64,8 @@ type PassResult struct {
 	// Deferred means maintenance could not take its locks because writers
 	// were active (SQLSTATE 55P03); it is retried on the next pass.
 	Deferred bool
+	// Similarity reports the similarity pass, when configured.
+	Similarity SimilarityResult
 }
 
 // RunOnce performs one pass.
@@ -73,6 +78,14 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	res.Graphs, res.NodesUpdate, res.CommunityUpdates = len(ids), updated, moved
 	if len(ids) > 0 {
 		m.pending = true
+	}
+	if m.Similarity != nil {
+		if res.Similarity, err = m.refreshSimilarity(ctx); err != nil {
+			return res, err
+		}
+		if res.Similarity.Added+res.Similarity.Removed > 0 {
+			m.pending = true
+		}
 	}
 	if m.pending {
 		// graph.maintenance() must run outside a transaction holding locks
@@ -149,9 +162,11 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		switch {
 		case err != nil:
 			logger.Error("graph maintenance pass", "err", err)
-		case res.Graphs > 0 || res.Maintained || res.Deferred:
+		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
-				"community_updates", res.CommunityUpdates, "maintained", res.Maintained, "deferred", res.Deferred)
+				"community_updates", res.CommunityUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
+				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
+				"similarity_removed", res.Similarity.Removed)
 		}
 		select {
 		case <-ctx.Done():

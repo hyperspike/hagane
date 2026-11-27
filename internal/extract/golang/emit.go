@@ -201,6 +201,14 @@ func (e *emitter) emitUnit(u *unit) {
 		if test {
 			attrs = map[string]any{"test": true}
 		}
+		// "// Code generated ... DO NOT EDIT." marks sqlc, protoc and
+		// similar output: real code, but not where people make changes.
+		if ast.IsGenerated(f) {
+			if attrs == nil {
+				attrs = map[string]any{}
+			}
+			attrs["generated"] = true
+		}
 		e.node(rel, codegraph.Node{Key: rel, Kind: "file", Name: path.Base(rel), StartLine: 1,
 			EndLine: e.line(f.FileEnd), Attrs: attrs})
 		e.extracted(pkgKey, rel, "contains", 0)

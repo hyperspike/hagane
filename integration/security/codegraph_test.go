@@ -421,7 +421,6 @@ func TestGraphRoleIsNarrow(t *testing.T) {
 		`UPDATE code_nodes SET graph_id = graph_id`,
 		`UPDATE code_graphs SET head_commit = NULL`,
 		`DELETE FROM code_nodes`,
-		`DELETE FROM code_edges`,
 		`INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
 		 SELECT org_id, scope_id, graph_id, id, id, 'calls', 'extracted', 1, 'x' FROM code_nodes LIMIT 1`,
 		`SELECT count(*) FROM code_repos`,
@@ -442,6 +441,38 @@ func TestGraphRoleIsNarrow(t *testing.T) {
 	}
 	// The event trigger does not get in the way of pgGraph's own DDL: the
 	// maintenance call above recreated its sync trigger functions.
+
+	// Similarity edges (migration 00020): the graph role writes that kind
+	// and no other, and its deletes reach only that kind.
+	if _, err := w.db.Graph.Exec(ctx, `
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+SELECT org_id, scope_id, graph_id, $1, $2, 'semantically_similar_to', 'inferred', 90, 'x' FROM code_nodes WHERE id = $1`,
+		g.nodes["a"], g.nodes["b"]); err != nil {
+		t.Fatalf("graph role similarity edge: %v", err)
+	}
+	if _, err := w.db.Graph.Exec(ctx, `
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+SELECT org_id, scope_id, graph_id, $1, $2, 'semantically_similar_to', 'extracted', 90, 'x' FROM code_nodes WHERE id = $1`,
+		g.nodes["b"], g.nodes["a"]); err == nil {
+		t.Error("graph role wrote an extracted similarity edge")
+	}
+	tag, err := w.db.Graph.Exec(ctx, `DELETE FROM code_edges WHERE graph_id = $1`, g.graph)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("graph role delete: %d rows, %v", tag.RowsAffected(), err)
+	}
+	var calls int
+	if err := w.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_edges WHERE graph_id = $1 AND kind = 'calls'`, g.graph).Scan(&calls); err != nil || calls != 1 {
+		t.Fatalf("calls edges left after the graph role's delete: %d, %v", calls, err)
+	}
+	if err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+SELECT org_id, scope_id, graph_id, $1, $2, 'semantically_similar_to', 'inferred', 90, 'x' FROM code_nodes WHERE id = $1`,
+			g.nodes["a"], g.nodes["b"])
+		return err
+	}); err == nil {
+		t.Error("app role wrote a similarity edge")
+	}
 
 	// The other runtime roles cannot run maintenance. The embedding worker
 	// reads only node text and graph versions, for symbol embeddings

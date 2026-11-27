@@ -34,7 +34,8 @@ const (
 // method only say where a declaration is. imports join file and package
 // nodes, which sit in whichever community their neighbours pull them
 // into, and repeat what the importing declarations' own edges say.
-var structuralKinds = []string{"contains", "method", "imports"}
+// Similarity edges are heuristic and would crowd out real dependencies.
+var structuralKinds = []string{"contains", "method", "imports", SimilarKind}
 
 // Report is an overview of one graph for an agent starting work in a
 // repository: what it holds, what everything flows through, how it

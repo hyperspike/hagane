@@ -64,8 +64,8 @@ Roughly in order of size.
    - `get_section` returns a Markdown section's text. Codeboard does not
      send section bodies (above).
    - Hyperedges (relations among three or more nodes).
-   - A `semantically_similar_to` relation. `graph_search` covers the query
-     side.
+   - Done: `semantically_similar_to` edges, from nearest neighbours over
+     symbol embeddings rather than an LLM (`code-graph-similarity.md`).
 
 ## Order
 
