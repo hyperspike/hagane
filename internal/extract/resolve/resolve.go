@@ -190,6 +190,11 @@ type Def struct {
 	// Scope marks a namespace or inline module: its members are visible
 	// unqualified to the declarations inside it.
 	Scope bool
+	// Partial marks one part of a type declared in several (C# partial):
+	// each part is a node, the package's first part is the type the others
+	// define (an edge) and that every part's members (declared with ImplOf
+	// naming the type) belong to.
+	Partial bool
 	// FilePrivate keeps a top-level declaration out of its package's shared
 	// scope (Swift private and fileprivate), or marks internal linkage (C
 	// static, C++ anonymous namespaces), which name fallbacks skip.
@@ -413,20 +418,12 @@ func (c *Corpus) declare(m *Module) {
 				d.owner = p
 			}
 			c.extracted(p.Key, d.Key, kind, d.StartLine)
-		} else if d.ImplOf == nil {
-			if _, ok := top[d.Name]; !ok {
-				top[d.Name] = d
+			// A C# namespace's types are top-level names of that namespace.
+			if p.Kind == "namespace" && m.Package != "" {
+				c.addTop(top, d, p.Qualified)
 			}
-			if m.Package != "" && !d.FilePrivate {
-				pt := c.pkgTop[m.Package]
-				if pt == nil {
-					pt = map[string]*Def{}
-					c.pkgTop[m.Package] = pt
-				}
-				if _, ok := pt[d.Name]; !ok {
-					pt[d.Name] = d
-				}
-			}
+		} else if d.ImplOf == nil || d.Partial {
+			c.addTop(top, d, m.Package)
 		}
 		switch d.Kind {
 		case "method", "function", "class", "struct", "union", "interface", "trait", "protocol", "enum", "record":
@@ -459,6 +456,52 @@ func (c *Corpus) declare(m *Module) {
 	c.binds[m] = binds
 }
 
+// addTop makes d a top-level name of its module and, outside internal
+// linkage, of package pkg. The first declaration of a name wins.
+func (c *Corpus) addTop(top map[string]*Def, d *Def, pkg string) {
+	if _, ok := top[d.Name]; !ok {
+		top[d.Name] = d
+	}
+	if pkg == "" || d.FilePrivate {
+		return
+	}
+	pt := c.pkgTop[pkg]
+	if pt == nil {
+		pt = map[string]*Def{}
+		c.pkgTop[pkg] = pt
+	}
+	if prev, ok := pt[d.Name]; !ok || prev.Partial && d.Partial && !namedFile(prev) && namedFile(d) {
+		// The canonical part of a partial type is the one in the file
+		// named after it (Cart.cs), else the first.
+		pt[d.Name] = d
+	}
+}
+
+// namedFile reports a declaration in the file named after it.
+func namedFile(d *Def) bool {
+	b := lastSegment(d.module.Path)
+	if i := strings.LastIndexByte(b, '.'); i >= 0 {
+		b = b[:i]
+	}
+	return b == d.Name
+}
+
+// canonical is the part of a partial type that its other parts and all
+// their members attach to: the package's first declaration of the name.
+func (c *Corpus) canonical(t *Def) *Def {
+	if !t.Partial {
+		return t
+	}
+	pkg := t.module.Package
+	if t.Parent != nil && t.Parent.Kind == "namespace" {
+		pkg = t.Parent.Qualified
+	}
+	if x := c.pkgTop[pkg][t.Name]; x != nil {
+		return x
+	}
+	return t
+}
+
 // attachImpls makes Rust impl methods and Swift extension members members
 // of their type, and links the type to the extension's supertypes.
 func (c *Corpus) attachImpls(m *Module) {
@@ -466,10 +509,18 @@ func (c *Corpus) attachImpls(m *Module) {
 		if d.ImplOf == nil || c.keys[d.Key] != d {
 			continue
 		}
+		if d.Partial {
+			// A part of a partial type (C#) defines the canonical part.
+			if t := c.canonical(d); t != d {
+				c.extracted(d.Key, t.Key, "defines", d.StartLine)
+			}
+			continue
+		}
 		t, _ := c.lookupRef(m, scopeOf(d), *d.ImplOf)
 		if t == nil || t.Kind == "namespace" {
 			continue
 		}
+		t = c.canonical(t)
 		// A definition of a member its type declares (C++ out of line):
 		// the declaration stays the member, joined by defines.
 		if mem := t.members[d.Name]; mem != nil && mem != d && mem.Decl {
@@ -547,11 +598,14 @@ func (c *Corpus) base(m *Module, d, scope *Def, r Ref) {
 	case t == d:
 	case t != nil:
 		c.extracted(d.Key, t.Key, baseKind(r, t), r.Line)
-		d.bases = appendUnique(d.bases, t)
+		// Every part of a partial type contributes the type's bases.
+		ct := c.canonical(d)
+		ct.bases = appendUnique(ct.bases, t)
 	case !bound && len(r.Path) > 0:
 		if cands := c.candidates(r.Path[len(r.Path)-1], typeKinds); len(cands) == 1 && cands[0] != d {
 			c.edge(d.Key, cands[0].Key, baseKind(r, cands[0]), r.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
-			d.bases = appendUnique(d.bases, cands[0])
+			ct := c.canonical(d)
+			ct.bases = appendUnique(ct.bases, cands[0])
 		}
 	}
 }

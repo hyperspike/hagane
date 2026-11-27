@@ -24,6 +24,7 @@ C=github.com/tree-sitter/tree-sitter-c@v0.24.2
 CPP=github.com/tree-sitter/tree-sitter-cpp@v0.23.4
 BASH=github.com/tree-sitter/tree-sitter-bash@v0.25.1
 JAVA=github.com/tree-sitter/tree-sitter-java@v0.23.5
+CSHARP=github.com/tree-sitter/tree-sitter-c-sharp@v0.24.0
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/../wasm
@@ -42,6 +43,7 @@ c=$(dir $C)
 cpp=$(dir $CPP)
 bash=$(dir $BASH)
 java=$(dir $JAVA)
+csharp=$(dir $CSHARP)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -75,6 +77,7 @@ build c tree_sitter_c "$c/src"
 build cpp tree_sitter_cpp "$cpp/src"
 build bash tree_sitter_bash "$bash/src"
 build java tree_sitter_java "$java/src"
+build csharp tree_sitter_c_sharp "$csharp/src"
 
 {
 	echo "Third-party code compiled into these modules."
@@ -84,7 +87,8 @@ build java tree_sitter_java "$java/src"
 		"tree-sitter-html ($HTML)|$html/LICENSE" "tree-sitter-css ($CSS)|$css/LICENSE" \
 		"tree-sitter-swift ($SWIFT)|$swift/LICENSE" "tree-sitter-c ($C)|$c/LICENSE" \
 		"tree-sitter-cpp ($CPP)|$cpp/LICENSE" "tree-sitter-bash ($BASH)|$bash/LICENSE" \
-		"tree-sitter-java ($JAVA)|$java/LICENSE"; do
+		"tree-sitter-java ($JAVA)|$java/LICENSE" \
+		"tree-sitter-c-sharp ($CSHARP)|$csharp/LICENSE"; do
 		echo "== ${m%%|*}"
 		echo
 		cat "${m#*|}"

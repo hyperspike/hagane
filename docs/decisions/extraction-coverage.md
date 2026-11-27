@@ -35,7 +35,8 @@ Linting and SAST findings are a separate proposal,
 | CMake | done (`internal/extract/cmake`) |
 | Go assembly | done (`internal/extract/goasm`) |
 | Java | done (`internal/extract/java`) |
-| C#, Perl, Lua, Zig, PowerShell | planned |
+| C# | done (`internal/extract/csharp`) |
+| Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
 | CUE, Rego, Cedar, GraphQL, NASM | planned |
@@ -92,7 +93,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | PDF | `.pdf` | pure-Go reader, to be chosen (see Open questions) | `pdf` |
 | Images | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` | `image.DecodeConfig`, `x/image/webp`, `encoding/xml` | `image` |
 | Java | `.java` | tree-sitter-java 0.23.5 (WebAssembly) | `java` |
-| C# | `.cs` | tree-sitter-c-sharp | `csharp` |
+| C# | `.cs` | tree-sitter-c-sharp 0.24.0 | `csharp` |
 | Swift | `.swift` | tree-sitter-swift 0.7.4 (community, `alex-pinkus`) | `swift` |
 | SQL | `.sql` | hand-written statement scanner (PostgreSQL first) | `sql` |
 | Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
@@ -785,6 +786,51 @@ Java's package and directory agree by convention. `import` and
 wildcard imports and same-package names by lookup in the package.
 
 ### C#
+
+Implemented in `internal/extract/csharp`, on the shared resolver, as
+planned:
+
+- **Keys** are file-based (`src/Cart.cs::Shop.Orders.Cart.Add`), and each
+  file's namespace (block or file-scoped) is a `namespace` node.
+- **Namespaces are scopes** shared by every file that declares them, as
+  Java packages are: a namespace's types need no `using` within it, and a
+  file also sees its enclosing namespaces' types (`Shop.Orders` sees
+  `Shop`). `using X.Y;` imports a namespace, `using A = X.Y.Z;` aliases a
+  type; `using static` and fully qualified names in code are not yet
+  resolved.
+- **Partial types:** each part is a node in its file. The canonical part
+  is the one in the file named after the type (`Cart.cs`), else the first
+  by path; the other parts `define` it, every part's members (and bases)
+  belong to it, and implicit this reaches across parts
+  (`resolve.Def.Partial`).
+- **Kinds:** `class`, `struct`, `interface`, `enum` with `enum_member`s,
+  `record` (positional parameters are properties), `method` (constructors
+  `.ctor`), `property` (also indexers and events), `field`, `delegate`. A
+  base list does not say class or interface, so the edge kind is the
+  target's. Attributes reference their types (`[Audited]` names
+  `AuditedAttribute`).
+- **Resolution** as for Java: implicit this, stated types of parameters,
+  locals, fields, properties and return values, `var x = new T()`,
+  `this.`, `base.`. `.NET` method names on receivers of unknown type are not
+  matched by name. `Environment.Get/SetEnvironmentVariable` link variables.
+  `*.g.cs` and `*.Designer.cs` are generated.
+- **Summaries:** the `///` XML documentation's `<summary>`, tags dropped
+  (`<see cref="X"/>` keeps `X`).
+- **Binary size:** tree-sitter-c-sharp is the largest grammar so far: a
+  7.3 MB module, 7.4 MB of binary. Its size is the parse tables.
+- **Measured** (C# extractor only):
+
+  | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Warnings |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | MediatR | 160 | 0.10 s | 2,110 | 8,009 | 625 / 259 / 224 | 0 |
+  | AutoMapper | 520 | 0.39 s | 19,134 | 61,545 | 3,123 / 1,674 / 4,116 | 0 |
+  | Newtonsoft.Json | 951 | 0.71 s | 9,981 | 42,406 | 7,991 / 544 / 206 | 0 |
+
+  AutoMapper's ambiguous calls are 93% in its tests, on its fluent API
+  through lambda parameters (`cfg => cfg.CreateMap<A, B>()`), whose types
+  come from the delegate and are not inferred.
+
+The plan as accepted:
 
 `namespace`, `class`, `struct`, `interface`, `enum`, `record`,
 `method`, `property`. Namespaces do not follow directories, so keys are
@@ -2085,7 +2131,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
   Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java, `codeboard/22` with rpc links from
   connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
-  expressions.
+  expressions, `codeboard/24` with C#.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2116,7 +2162,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
    through it. Dockerfile last, so it can use the build contexts that Make
    and Just recipes name.
 6. ~~CMake,~~ whose targets link to the C and C++ sources they build. Done.
-7. ~~Java~~ (done) **and C#.** The resolver already has what Swift and C++ needed:
+7. ~~Java and C#.~~ Done. The resolver already has what Swift and C++ needed:
    implicit `this`, stated types and package scope.
 8. ~~Go assembly,~~ for `TEXT ·f(SB)` links to the Go declarations it
    implements. Done.
