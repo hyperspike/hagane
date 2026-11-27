@@ -51,6 +51,11 @@ type Ref struct {
 	// context, extracted, else against the Dockerfile's directory and then
 	// the repository root, inferred.
 	Dockerfile string
+	// Qualified, instead of a path, span or name, names every node with
+	// that qualified name (and of NodeKind, when set): a protobuf rpc by
+	// its full name, "codeboard.v1.GraphService.Ingest", from the code
+	// generated for it. Each is an extracted edge.
+	Qualified string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -149,6 +154,9 @@ type linker struct {
 	suffixes map[string][]string
 	// named maps (kind, name) to node keys; built on the first NodeKind ref.
 	named map[[2]string][]string
+	// qualified maps qualified names to nodes; built on the first
+	// Qualified ref.
+	qualified map[string][]codegraph.Node
 	// contexts maps a Dockerfile to the build contexts declared for it.
 	contexts map[string][]string
 }
@@ -163,6 +171,24 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.Span != "" {
 		l.span(r)
+		return
+	}
+	if r.Qualified != "" {
+		if l.qualified == nil {
+			l.qualified = map[string][]codegraph.Node{}
+			for i := range l.files {
+				for _, n := range l.files[i].Nodes {
+					if n.QualifiedName != "" {
+						l.qualified[n.QualifiedName] = append(l.qualified[n.QualifiedName], n)
+					}
+				}
+			}
+		}
+		for _, n := range l.qualified[r.Qualified] {
+			if r.NodeKind == "" || n.Kind == r.NodeKind {
+				l.edge(r, n.Key, codegraph.ProvenanceExtracted, linkCertain)
+			}
+		}
 		return
 	}
 	if r.NodeKind != "" {

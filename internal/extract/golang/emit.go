@@ -42,6 +42,8 @@ type emitter struct {
 	// byFile maps token files to their ASTs, built on first use.
 	wrappers map[token.Pos]int
 	byFile   map[*token.File]*ast.File
+	// rpcs are refs from generated RPC code to protobuf rpcs (rpc.go).
+	rpcs []extract.Ref
 }
 
 func newEmitter(s *state) *emitter {

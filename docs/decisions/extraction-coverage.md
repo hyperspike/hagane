@@ -26,7 +26,8 @@ Linting and SAST findings are a separate proposal,
 | Vue single-file components: scripts in place, template component tags, `<style>` blocks and template class names | done (`internal/extract/sfc`, `internal/extract/typescript/vue.go`, `internal/extract/web`) |
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
 | Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
-| Vite front ends: Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
+| protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
+| Vite front ends: Vue template expressions; `go:embed`; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
@@ -1230,21 +1231,47 @@ embeds and serves.
     the corpus) resolves through the project whose literal `outDir`
     names that directory. It is a `references` edge to the project's
     `index.html` and `vite.config`, `inferred`.
-- **rpcs to their clients and handlers.** These are naming rules, like
-  sqlc's.
-  - **connect-go:** a service's generated `<Service>Handler` interface
-    method is implemented by the type passed to `New<Service>Handler`.
-    The proto rpc links to that method, `extracted` through the generated
-    code's package and names. This also answers the open question
-    "Schemas to implementations" for connect-go. grpc-go
-    (`Register<Service>Server`) uses the same rule shape.
-  - **Connect-ES and protobuf-es:** the generated `*_pb.ts` and
-    `*_connect.ts` (or the service descriptors in `*_pb.ts` in v2)
-    declare the service by full proto name. A `createClient(Service,
-    transport)` call's method uses link to the proto rpc, `extracted`
-    when the generated code is in the corpus.
-  - The result is that a UI action traces through the graph: Vue
-    component → TypeScript client call → proto rpc → Go handler method.
+- ~~**rpcs to their clients and handlers.**~~ Done. Both sides emit
+  `extract.Ref`s with a `Qualified` name, which `extract.Link` resolves to
+  the node of that kind with that qualified name (the protobuf rpc,
+  service, message or enum), `extracted`.
+  - **Go** (`internal/extract/golang/rpc.go`): the anchors are the
+    procedure constants connect-go and grpc-go generate per rpc
+    (`GraphServiceIngestProcedure`, `GraphService_Ingest_FullMethodName`),
+    whose value `/codeboard.v1.GraphService/Ingest` names the rpc.
+    - The constant references the rpc.
+    - The serving interface's method (`GraphServiceHandler`,
+      `GraphServiceServer`) implements it, and so does the method of
+      every corpus type that satisfies that interface, by method set.
+    - The client interface's method (`GraphServiceClient`) references
+      it, and so does the generated client struct's
+      (`graphServiceClient`). connect-go gives that struct the handler's
+      signatures, so it would otherwise count as a handler.
+    - Callers already reach the client interface through `go/types`.
+  - **TypeScript** (`internal/extract/typescript/rpc.go`): protobuf-es
+    (v1 and v2) and connect-es mark what they generate with
+    `@generated from service|rpc|message|enum <full name>` comments.
+    - A declaration under such a comment references the protobuf node.
+    - A member under an rpc comment inside a generated service (`add:
+      {...}`) maps its local name to the rpc.
+    - A client made with `createClient`, `createPromiseClient` or
+      `createCallbackClient`, as a variable or a class field, calls the
+      rpc wherever a method is called on it. The service is found
+      through the caller's named or namespace import.
+    - `Service.method.add` (connect-query v2's descriptors) references
+      the rpc.
+  - The chain a UI action follows is now in the graph: Vue component →
+    client call → proto rpc → Go handler method.
+  - **Measured:**
+    - This repository: all 10 rpcs have their handler (`internal/rpc`)
+      implementing them.
+    - connect-go v1.21.1: 6 of 6 rpcs implemented, in 0.28 s.
+    - grpc-go v1.85.0: 6 of 6 rpcs whose protos are in the repository,
+      in 3.05 s. Most of its generated code (health, channelz,
+      reflection) comes from protos kept elsewhere, which reference
+      graphs (`reference-graphs.md`) would supply.
+  - **Not linked:** grpc-web, twirp and oapi-codegen; and TypeScript
+    clients passed around through untyped variables.
 - **vue-router routes.** A literal `routes` array (in a
   `createRouter({ routes })` call, or exported and passed to it) gives a
   `route` node per entry, keyed by path within the router file
@@ -2036,7 +2063,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
   `codeboard/16` with Vue components (scripts, templates and styles) and
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
-  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java.
+  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java, `codeboard/22` with rpc links from
+  connect-go, grpc-go, Connect-ES and protobuf-es code.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2084,7 +2112,8 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     1. ~~Vue single-file components, with imports of `.vue`, CSS and
        asset files from TypeScript.~~ Done.
     2. ~~The Vite root and aliases.~~ Done, with CSS modules.
-    3. The rpc naming rules for connect-go and Connect-ES.
+    3. ~~The rpc naming rules for connect-go and Connect-ES.~~ Done,
+       with grpc-go.
     4. Vue template expressions.
     5. `go:embed`.
     6. vue-router.
@@ -2121,11 +2150,10 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 - **tree-sitter-perl** is a community grammar. Check before adopting it
   that a pinned release builds with the current runtime, and how often it
   errors on CPAN code.
-- **Schemas to implementations.** Linking protobuf rpcs and OpenAPI
-  operations to the code that serves them needs per-generator naming rules
-  (connect-go, grpc-go, oapi-codegen). connect-go, grpc-go and Connect-ES
-  are now planned under Vite front ends and the Go server. oapi-codegen
-  and others remain open.
+- **Schemas to implementations.** connect-go, grpc-go, Connect-ES and
+  protobuf-es are done (Vite front ends and the Go server). OpenAPI
+  operations need per-generator rules (oapi-codegen, openapi-typescript)
+  and remain open.
 - **ASN.1 corpus.** Choose test modules: the PKIX RFC modules (RFC 5912)
   and 3GPP specifications are both large and use parameterised types and
   information object classes.

@@ -20,6 +20,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -115,18 +116,22 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	r := newResolver(fsys, paths, configs)
 	r.vite = vite.Projects(fsys, opts)
 	var (
-		mu   sync.Mutex
-		refs []extract.Ref
+		mu       sync.Mutex
+		refs     []extract.Ref
+		pending  []rpcUse
+		services = map[string]map[string]*genService{}
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
 			f := &file{r: r, rel: rel, tree: tree, comp: comps[rel]}
 			m := f.module()
-			if len(f.refs) > 0 {
-				mu.Lock()
-				refs = append(refs, f.refs...)
-				mu.Unlock()
+			mu.Lock()
+			refs = append(refs, f.refs...)
+			pending = append(pending, f.pending...)
+			if f.services != nil {
+				services[rel] = f.services
 			}
+			mu.Unlock()
 			return m
 		})
 	if err != nil {
@@ -139,11 +144,16 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		}
 	}
 	files, w := resolve.Resolve(parsed)
+	refs = append(refs, resolveRPCs(pending, services)...)
 	// Parsing is concurrent; the refs' order must not be.
 	slices.SortFunc(refs, func(a, b extract.Ref) int {
-		return strings.Compare(a.Src+"\x00"+a.Path+"\x00"+a.Kind, b.Src+"\x00"+b.Path+"\x00"+b.Kind)
+		return strings.Compare(refOrder(a), refOrder(b))
 	})
 	return files, refs, append(append(warnings, r.warnings...), w...), nil
+}
+
+func refOrder(r extract.Ref) string {
+	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, strconv.Itoa(r.Line)}, "\x00")
 }
 
 // component is a .vue file as read before parsing.
@@ -591,6 +601,10 @@ type file struct {
 	// cssMods maps a local name to the CSS module it holds: an import of
 	// x.module.css, or a Vue component's own $style.
 	cssMods map[string]string
+	// services are the file's generated protobuf services by declaration
+	// name, and pending its client calls to them (rpc.go).
+	services map[string]*genService
+	pending  []rpcUse
 }
 
 func (f *file) module() *resolve.Module {
@@ -625,6 +639,8 @@ func (f *file) module() *resolve.Module {
 		}
 		return true
 	})
+	f.generated()
+	f.rpcUses(root)
 	f.mod.Compact()
 	return f.mod
 }

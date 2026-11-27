@@ -78,22 +78,30 @@ type state struct {
 	warnings []string
 }
 
-// Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+// Extract implements extract.Extractor. It drops the refs to protobuf rpcs;
+// extract.Extract calls ExtractRefs instead.
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := x.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker: generated connect-go and grpc-go
+// code links to the protobuf rpcs it serves and calls (rpc.go).
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	s := &state{fsys: fsys, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
 		libs: map[string]*types.Package{}, checking: map[string]bool{}}
 
 	modules, err := findModules(fsys, opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	byDir := map[string][]string{}
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".go") }, func(rel string) error {
 		byDir[path.Dir(rel)] = append(byDir[path.Dir(rel)], rel)
 		return nil
 	}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	dirs := make([]string, 0, len(byDir))
 	for d := range byDir {
@@ -103,7 +111,7 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 	bctx := buildContext(fsys)
 	for _, dir := range dirs {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		s.loadDir(&bctx, modules, dir, byDir[dir])
 	}
@@ -117,7 +125,7 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 	e := newEmitter(s)
 	for _, ip := range importPaths {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		p := s.pkgs[ip]
 		// The library alone, as importers see it (cached for them), and
@@ -133,7 +141,8 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		}
 	}
 	e.emitImplements(importPaths)
-	return e.files(), s.warnings, nil
+	e.emitRPCs(importPaths)
+	return e.files(), e.rpcs, s.warnings, nil
 }
 
 func dirID(dir string) string {
