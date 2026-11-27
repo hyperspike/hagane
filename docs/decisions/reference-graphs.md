@@ -138,19 +138,220 @@ operators, and Linux and glibc for C.
   `graph_query` follow external references explicitly. Results label
   them with the dataset and version, and say which tier they came from.
 
-## Initial catalog
+## Catalog
 
-| Dataset | Tier | Why |
-| --- | --- | --- |
-| `sigs.k8s.io/controller-runtime`, `k8s.io/apimachinery`, `k8s.io/client-go`, `k8s.io/api` | public | What every operator calls |
-| `sigs.k8s.io/controller-tools` | public | Markers and CRD generation; ties into the CRD plan in `extraction-coverage.md` |
-| `sigs.k8s.io/kubebuilder` | public, later | Mostly scaffolding; less linked than the libraries it generates code for |
-| Linux (latest mainline, current LTS releases) | public | Kernel modules and drivers; pairs with the C extractor and the planned Kconfig and Kbuild links |
-| glibc | public | libc calls from C |
-| gcc | not planned | Large, macro-heavy and generated, and useful mainly to gcc's own developers |
+### How entries are chosen
 
-Later, the catalog can be ranked from tenants' own manifests (`go.mod`
-first): the modules most depended on come first.
+- **How often tenant code calls into the project.** Standard libraries
+  and the main framework of each ecosystem come first.
+- **Whether an extractor exists.** Go, Python, TypeScript/JavaScript,
+  Rust, Swift, C and C++, SQL, Terraform, protobuf, ASN.1 and YAML exist
+  today. Java and C# are planned (`extraction-coverage.md`), so their
+  entries wait for those extractors.
+- **Whether the licence passes the public-tier rule.**
+  - **Public domain:** the rule also needs to accept public-domain
+    dedications, for SQLite.
+  - **Relicensed projects:** the licence is checked per version, because
+    projects relicense. MediatR and AutoMapper moved to commercial
+    licences in recent major versions, so only the versions before the
+    change can be public.
+  - **Licences in the tables** were written from memory on 2026-11-27.
+    Check each against the release's own licence file.
+- **Later:** the catalog can be ranked from tenants' own manifests and
+  lockfiles, with the packages most depended on first.
+
+### Where to start
+
+1. **The Go standard library,** one graph per Go release. Every Go
+   repository calls it, and Go links are exact.
+2. **controller-runtime and the Kubernetes libraries.**
+3. **googleapis,** because protobuf is already extracted and most
+   `import "google/..."` lines point there.
+4. **pgx, connect-go and OpenTelemetry Go.** This repository calls them,
+   so linking can be tested on Codeboard itself.
+5. **The standard libraries of Python, TypeScript and Rust,** whose
+   extractors already exist.
+6. **`terraform-provider-aws`,** for Terraform users.
+7. **Linux and glibc,** once the licence and scale questions are settled.
+
+### Standard libraries and runtimes
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| Go standard library, per Go release | public | BSD-3-Clause | Every Go repository; exact links |
+| CPython standard library | public | PSF-2.0 | Every Python repository |
+| TypeScript `lib.*.d.ts`, `@types/node` | public | Apache-2.0, MIT | Every TypeScript and Node repository |
+| Rust `std`, `core`, `alloc` | public | MIT OR Apache-2.0 | Every Rust repository |
+| swift-foundation, swift-corelibs | public | Apache-2.0 | Swift on Linux. Apple's SDK frameworks are not open source |
+| OpenJDK class library (`java.base` and friends) | public, after Java | GPL-2.0 WITH Classpath-exception-2.0 | Every Java repository. It raises the same distribution question as Linux |
+| .NET base class library (`dotnet/runtime`) | public, after C# | MIT | Every C# repository |
+
+### Go
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| `sigs.k8s.io/controller-runtime`, `k8s.io/apimachinery`, `k8s.io/client-go`, `k8s.io/api` | public | Apache-2.0 | What every operator calls |
+| `sigs.k8s.io/controller-tools` | public | Apache-2.0 | Markers and CRD generation; ties into the CRD plan |
+| `sigs.k8s.io/kubebuilder` | public, later | Apache-2.0 | Mostly scaffolding; less linked than the libraries it generates code for |
+| `grpc-go`, `connectrpc/connect-go`, `protobuf-go` | public | Apache-2.0, Apache-2.0, BSD-3-Clause | RPC on the Go side of protobuf graphs |
+| `jackc/pgx` | public | MIT | PostgreSQL access; links into sqlc-generated code |
+| OpenTelemetry Go, `prometheus/client_golang` | public | Apache-2.0 | Observability calls everywhere |
+| `chi`, `echo`, `gin`, `cobra`, `viper` | public | MIT, MIT, MIT, Apache-2.0, MIT | HTTP routers and CLIs |
+| `aws-sdk-go-v2` and the GCP and Azure Go SDKs | public | Apache-2.0, Apache-2.0, MIT | Very large; split into one dataset per service |
+| Codeboard's own dependencies: go-git, wazero, goldmark, protocompile, `hashicorp/hcl` | public | Apache-2.0, Apache-2.0, MIT, Apache-2.0, MPL-2.0 | Dogfood: test linking on this repository |
+
+### Python
+
+The Python extractor exists. Packages are fetched as the sdist (or
+wheel) a lockfile pins, from PyPI.
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| `requests`, `httpx`, `urllib3` | public | Apache-2.0, BSD-3-Clause, MIT | HTTP clients |
+| FastAPI, Starlette, Pydantic | public | MIT, BSD-3-Clause, MIT | The common API stack. pydantic-core is Rust, so it is a second dataset |
+| Django, Flask (with Werkzeug and Jinja2) | public | BSD-3-Clause | Web frameworks |
+| SQLAlchemy, `psycopg` | public | MIT, LGPL-3.0 | Database access; links to the SQL extractor's tables |
+| `pytest`, `click`, `typer`, Celery | public | MIT, BSD-3-Clause, MIT, BSD-3-Clause | Tests, CLIs and task queues |
+| NumPy, pandas, scikit-learn | public | BSD-3-Clause | Data work. Large, with C and Cython parts the Python extractor does not see |
+| PyTorch, `transformers` | public, later | BSD-3-Clause, Apache-2.0 | Very large. PyTorch's Python API is mostly bindings to C++ |
+| `boto3` / `botocore` | public, special | Apache-2.0 | Client methods are generated at run time from JSON service models, so static extraction finds almost nothing. It needs an extractor for the models (see Open questions) |
+| `kubernetes` (Python client), `kopf` | public | Apache-2.0, MIT | Kubernetes clients and operators in Python |
+| `anthropic`, `openai` SDKs | public | MIT | LLM application code |
+
+### Rust
+
+The Rust extractor exists. Crates are fetched from crates.io at the
+version `Cargo.lock` pins.
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| `tokio`, `futures`, `hyper`, `tower`, `axum`, `reqwest` | public | MIT (and MIT OR Apache-2.0) | The async and HTTP stack |
+| `serde`, `serde_json` | public | MIT OR Apache-2.0 | Nearly every crate. Derived impls are macro output that the extractor does not expand |
+| `clap`, `tracing`, `anyhow`, `thiserror` | public | MIT OR Apache-2.0 (tracing: MIT) | CLIs, logging and errors |
+| `sqlx`, `diesel` | public | MIT OR Apache-2.0 | Database access |
+| `tonic`, `prost` | public | MIT, Apache-2.0 | gRPC; pairs with protobuf graphs |
+| `rustls` | public | Apache-2.0 OR ISC OR MIT | TLS |
+| `kube` (kube-rs) | public | Apache-2.0 | Kubernetes operators in Rust; pairs with the CRD plan |
+| `wasmtime` | public, later | Apache-2.0 WITH LLVM-exception | Large; for WebAssembly hosts |
+| `aws-sdk-rust` | public, later | Apache-2.0 | Generated, very large; split by service |
+
+### Java (after the Java extractor)
+
+Artifacts are fetched from Maven Central as the `-sources.jar` that
+matches the resolved version.
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| Spring Framework, Spring Boot | public | Apache-2.0 | The most called Java framework |
+| Jakarta EE APIs | public | EPL-2.0 (some GPL-2.0 WITH Classpath-exception-2.0) | Servlet, JPA, CDI and the other APIs |
+| Guava, Jackson, Netty | public | Apache-2.0 | Core libraries |
+| Hibernate ORM | public | Check per version: LGPL-2.1, Apache-2.0 in recent releases | JPA implementation |
+| JUnit 5, Mockito | public | EPL-2.0, MIT | Tests |
+| SLF4J, Logback | public | MIT, EPL-1.0 OR LGPL-2.1 | Logging |
+| `grpc-java`, Kafka clients | public | Apache-2.0 | RPC and messaging |
+| fabric8 `kubernetes-client`, Java Operator SDK | public | Apache-2.0 | Kubernetes operators in Java |
+| Quarkus, Micronaut | public, later | Apache-2.0 | Alternative frameworks |
+| AWS SDK for Java v2 | public, later | Apache-2.0 | Generated, very large; split by service |
+
+### C# (after the C# extractor)
+
+NuGet packages hold compiled assemblies, not source. So C# datasets are
+extracted from the source repository at the tag that matches the package
+version (SourceLink metadata names the commit).
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| ASP.NET Core (`dotnet/aspnetcore`) | public | MIT | Web applications |
+| Entity Framework Core | public | MIT | Data access; links to SQL tables |
+| Newtonsoft.Json | public | MIT | Still very widely used beside `System.Text.Json` |
+| Serilog, Polly, Dapper | public | Apache-2.0, BSD-3-Clause, Apache-2.0 | Logging, resilience and data access |
+| xUnit, NUnit | public | Apache-2.0, MIT | Tests |
+| `grpc-dotnet`, `KubernetesClient`, KubeOps | public | Apache-2.0 | RPC, Kubernetes clients and operators in C# |
+| MediatR, AutoMapper | public up to their licence change only | Apache-2.0 for older versions | Later versions are commercial, so those go in the tenant tier |
+| Orleans, Avalonia | public, later | MIT | Actor framework and UI |
+
+### TypeScript and JavaScript
+
+The TypeScript extractor exists. Most npm packages ship compiled
+JavaScript with `.d.ts` declarations. The published `.d.ts` files at the
+locked version are the API contract, so they are extracted from the
+package tarball. The source repository at the matching tag is extracted
+too, when calls need to resolve into the implementation. Packages
+without their own types use DefinitelyTyped.
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| React (with `@types/react`), Next.js | public | MIT | Front ends |
+| Vue, Angular | public | MIT | Front ends. Vue pairs with the Vue extraction plan |
+| Express, Fastify, NestJS | public | MIT | Servers |
+| Prisma, Drizzle, TypeORM | public | Apache-2.0, Apache-2.0, MIT | Data access. Prisma's client is generated from the tenant's `schema.prisma`, so the link goes through that schema (see Open questions) |
+| `zod`, `axios`, tRPC, RxJS, lodash | public | MIT, MIT, MIT, Apache-2.0, MIT | Very common libraries |
+| AWS SDK for JavaScript v3 | public, later | Apache-2.0 | One package per service, so one dataset per client |
+| `@kubernetes/client-node` | public | Apache-2.0 | Kubernetes clients in TypeScript |
+| Playwright, Vitest, Jest | public | Apache-2.0, MIT, MIT | Tests. This repository uses Playwright |
+
+### Operators and the cloud-native control plane
+
+These pair with the CRD, Helm and Rego plans in `extraction-coverage.md`:
+custom resources link to CRDs, CRDs link to their Go types, and Helm
+releases link to charts.
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| cert-manager, prometheus-operator, Gateway API, KEDA | public | Apache-2.0 | CRDs and Go types that tenant manifests use |
+| Istio, Envoy Gateway | public | Apache-2.0 | Service mesh and gateway CRDs |
+| Argo CD, Argo Rollouts, Flux | public | Apache-2.0 | GitOps CRDs; Argo and Flux path links |
+| Crossplane, Cluster API (and providers) | public | Apache-2.0 | Infrastructure CRDs |
+| Upstream Helm charts of the projects above | public | Apache-2.0 | `helm_release`, kustomize `helmCharts` and chart dependencies |
+| OPA Gatekeeper library, Kyverno policies | public | Apache-2.0 | Policy libraries; pair with Rego |
+
+### Schemas and specifications
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| googleapis (`google/api`, `google/rpc`, well-known types) | public | Apache-2.0 | Most third-party `.proto` imports |
+| Kubernetes OpenAPI | public | Apache-2.0 | API clients and CRDs |
+| GitHub REST (`github/rest-api-description`), Stripe | public | MIT | Link API clients to operations |
+| Terraform providers: `aws`, `google`, `azurerm`, `kubernetes`, `helm` | public | MPL-2.0 | Link tenant `.tf` resources to their schemas and docs. Terraform core is BSL and excluded; OpenTofu (MPL-2.0) is not |
+| PKIX and CMS ASN.1 modules (RFC 5912 and related) | public | BSD-2-Clause code components under the IETF Trust's licence | Exercises the ASN.1 extractor. 3GPP specifications are restricted and go in the tenant tier |
+| OpenTelemetry semantic conventions | public | Apache-2.0 | Link attribute names in code to definitions |
+
+### C and systems
+
+| Dataset | Tier | Licence | Why |
+| --- | --- | --- | --- |
+| Linux (latest mainline, current LTS releases) | public | GPL-2.0 WITH Linux-syscall-note | Kernel modules and drivers; pairs with the C extractor and the planned Kconfig and Kbuild links |
+| glibc | public | LGPL-2.1-or-later | libc calls from C |
+| musl | public | MIT | A smaller, cleaner libc |
+| OpenSSL 3, BoringSSL | public | Apache-2.0; ISC and OpenSSL | TLS and crypto calls from C, and from Go through cgo |
+| libcurl, zlib | public | curl, Zlib | Small and everywhere |
+| SQLite | public, after the rule accepts public domain | public domain | Embedded databases |
+| PostgreSQL | public | PostgreSQL | Extension APIs and SQL functions; links to SQL nodes |
+| Zephyr, U-Boot | public | Apache-2.0, GPL-2.0-or-later | The other large Kconfig users |
+| LLVM/Clang | public, later | Apache-2.0 WITH LLVM-exception | Large; for compiler work |
+| gcc | not planned | GPL-3.0-or-later | Large, macro-heavy and generated, and useful mainly to gcc's own developers |
+| Elastic, Redis 7.4 and later, MongoDB, Terraform core, Vault | tenant only | SSPL, BSL and other source-available licences | Fail the OSI rule; available through in-tenant backfill |
+
+### Fetching and linking per ecosystem
+
+| Ecosystem | Version source | Fetched from | Import to package |
+| --- | --- | --- | --- |
+| Go | `go.mod`, `go.sum` | Module proxy zip | Exact: import path within module path |
+| Python | `uv.lock`, `poetry.lock`, `requirements*.txt` pins, `pyproject.toml` | PyPI sdist, or wheel for pure-Python packages | Import names to distributions through the wheel's `top_level.txt` and `RECORD`. Namespace packages may map to several |
+| TypeScript/JavaScript | `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` | npm tarball (`.d.ts`), source repository at the tag | Exact: package name, then the `exports` subpath |
+| Rust | `Cargo.lock` | crates.io crate archive | Exact: crate name, with renames from `Cargo.toml` |
+| Java | `pom.xml`, Gradle lockfiles | Maven Central `-sources.jar` | Package to artifact by an index of the catalog's artifacts. Split packages are `ambiguous` |
+| C# | `packages.lock.json`, `PackageReference` | Source repository at the SourceLink commit | Namespace to assembly by an index. Shared namespaces are `ambiguous` |
+| C | Configuration, `KERNELRELEASE` | Upstream release tarball or tag | `EXPORT_SYMBOL` and public headers; `inferred` otherwise |
+
+- **Exact ecosystems come first:** Go, Rust and TypeScript links are
+  `extracted`. Python's are `extracted` when the import maps to exactly
+  one distribution. Java and C# are `inferred` unless the index is
+  unambiguous.
+- **Registry archives over git tags.** Where a registry holds source,
+  its archive is what the lockfile resolves to, so the reference graph
+  matches the code that runs. A git tag can differ from what was
+  published.
 
 ## Security
 
@@ -193,6 +394,18 @@ first): the modules most depended on come first.
   symbols only, or opt-in per dataset, may be the right default.
 - **`k8s.io/kubernetes`** may need splitting per staging repository: the
   Go extractor type-checks a repository at once, and memory grows with it.
+- **APIs defined outside code.**
+  - botocore builds clients from JSON service models.
+  - Prisma generates its client from each tenant's `schema.prisma`.
+  - Rust derives and attribute macros (`serde`, `tokio::main`) produce
+    code the extractor never sees.
+
+  Each needs either a model extractor (botocore's JSON models, Prisma
+  schemas) or links from the macro or schema to its runtime library,
+  rather than to generated code.
+- **Per-service datasets for cloud SDKs** (AWS, GCP and Azure, in every
+  language). Split them per service and import on demand, from the
+  services a tenant's lockfile actually uses.
 - **Out-of-date reference graphs** when a tenant pins a version the
   catalog never published: request a backfill, or resolve to the nearest
   version, `inferred`.
