@@ -57,6 +57,16 @@ type unit struct {
 	paths      []string // repository-relative, parallel to files
 	pkg        *types.Package
 	info       *types.Info
+	// testSuites caches testifySuites(files); see suites.
+	testSuites map[string]bool
+}
+
+// suites are the unit's testify suite types.
+func (u *unit) suites() map[string]bool {
+	if u.testSuites == nil {
+		u.testSuites = testifySuites(u.files)
+	}
+	return u.testSuites
 }
 
 type pkgDir struct {

@@ -95,7 +95,7 @@ func TestShop(t *testing.T) {
 		"web/App.tsx::Row -calls-> src/item.ts::Item.label":  inf,
 		// CommonJS destructuring require.
 		"legacy/util.js::helper -calls-> src/lib/money.ts::format": ex,
-		"src/cart.test.ts -calls-> src/cart.ts::Basket":            ex,
+		"src/cart.test.ts::add -calls-> src/cart.ts::Basket":       ex, // from the test block
 		"src/cart.ts#L7 -rationale_for-> src/cart.ts::Cart.total":  ex,
 	})
 	if t.Failed() {

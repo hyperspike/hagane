@@ -609,11 +609,13 @@ func (r *resolver) file(p string) string {
 }
 
 type file struct {
-	r    *resolver
-	rel  string
-	tree *ts.Tree
-	mod  *resolve.Module
-	comp *component // for a .vue file
+	// framework caches testFramework (tests.go).
+	framework *string
+	r         *resolver
+	rel       string
+	tree      *ts.Tree
+	mod       *resolve.Module
+	comp      *component // for a .vue file
 	// models are the ORM models the file declares, as node attributes by
 	// key (orm.go).
 	models map[string]map[string]any
@@ -773,6 +775,9 @@ func (f *file) statement(st, outer ts.Node, scope *resolve.Def) {
 	case "lexical_declaration", "variable_declaration":
 		f.variables(st, outer, scope)
 	case "expression_statement":
+		if f.testStatement(st, scope) {
+			return
+		}
 		f.requireOrUses(st, scope)
 	case "comment":
 	default:

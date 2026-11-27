@@ -304,9 +304,13 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 			if d.Recv != nil {
 				kind, qualified = "method", pkgName+"."+recvName+"."+d.Name.Name
 			}
+			fattrs := attrs
+			if strings.HasSuffix(rel, "_test.go") {
+				fattrs = goTestAttrs(f, d, u.suites(), attrs)
+			}
 			if !e.node(rel, codegraph.Node{Key: key, Kind: kind, Name: d.Name.Name, QualifiedName: qualified,
 				StartLine: e.line(d.Pos()), EndLine: e.line(d.End()), Signature: render(e.s.fset, &ast.FuncDecl{Recv: d.Recv, Name: d.Name, Type: d.Type}),
-				Summary: doc(d.Doc), Attrs: attrs}) {
+				Summary: doc(d.Doc), Attrs: fattrs}) {
 				continue
 			}
 			e.extracted(rel, key, "contains", e.line(d.Pos()))

@@ -3137,6 +3137,131 @@ Implemented in `internal/extract/protobuf/http.go`.
 - **Possible next step:** pick the copy a Python servicer's generated
   module (`helloworld_pb2_grpc`) was compiled from, by the proto path in
   its serialized descriptor, to turn those ambiguous edges into one.
+### Test frameworks
+
+A test is recognised by more than its file's path: each test case carries
+what it is, which framework runs it and how to select it, and `tests`
+edges lead from tests to what they test.
+
+- **Attributes on test declarations:**
+  - `test_kind`: `test`, `benchmark`, `fuzz`, `example`, `suite`, `setup`
+    or `fixture`;
+  - `test_framework`: `go`, `testify`, `pytest`, `unittest`, `vitest`,
+    `jest`, `playwright`, `node`, `mocha`;
+  - `test_id`: what the framework's runner selects it by.
+
+  The file-level `test: true` is unchanged.
+
+#### Go, Python and TypeScript (done)
+
+- **Go:** `go test`'s rules, by syntax.
+  - `TestXxx(*testing.T)`, `BenchmarkXxx(*testing.B)`,
+    `FuzzXxx(*testing.F)`, `ExampleXxx()` with no parameters or results,
+    and `TestMain(*testing.M)` as setup.
+  - `Xxx` must not start with a lower-case letter. `testing` is matched by
+    the file's own import name.
+  - testify suites: `TestXxx` methods of a type embedding `suite.Suite`
+    are framework `testify`.
+  - `test_id` is the function name, for `go test -run '^Name$'`.
+  - Not yet: `t.Run` subtests.
+- **Python:** pytest's default collection.
+  - `test*` functions in `test_*.py` and `*_test.py`, and `test*` methods
+    of `Test*` classes, nested ones included. `setup_method`,
+    `setup_module` and the like are setup.
+  - unittest: `test*` methods of classes based on a `...TestCase`, in any
+    file, with `setUp`, `tearDown`, `setUpClass` and `asyncSetUp` as setup.
+  - `@pytest.fixture` functions (also `fixture` and
+    `pytest_asyncio.fixture`) are fixtures, in test files and
+    `conftest.py`. `@pytest.mark.parametrize` adds `test_parametrized`.
+  - `test_id` is the pytest node id (`tests/test_cart.py::TestCart::test_add`),
+    which runs unittest cases too.
+- **JavaScript and TypeScript:** test blocks are calls, so each becomes a
+  `test` node.
+  - `describe`, `suite` and `context` are suites; `it`, `test` and
+    `specify` are tests; `beforeEach`, `afterEach`, `beforeAll`,
+    `afterAll`, `before` and `after` are setup.
+  - Variants count: `.only`, `.skip`, `.todo`, `.concurrent`,
+    `.each(table)(title, fn)`, and Playwright's `test.describe` and
+    `test.beforeEach`.
+  - Only literal titles are kept: strings, and template literals without
+    substitutions.
+  - A test nests under its suite (`file::Cart.adds items`). The calls in
+    its callback are its own, so the test, rather than the file, calls what
+    it exercises.
+  - `test_id` is the titles joined by spaces, which Jest's and Vitest's
+    `-t` and Mocha's `-g` match.
+  - The framework comes from the file's imports (`vitest`,
+    `@playwright/test`, `@jest/globals`, `node:test`, `mocha`) or a
+    `jest.fn` style call. With neither, it is left out.
+- **`__tests__` and `__mocks__` are extracted.** The walk used to skip
+  every directory starting with `_`, so Jest's conventional test
+  directories were missing from the graph.
+
+#### `tests` edges (done)
+
+All are `inferred`, added after linking (`internal/extract/tests.go`).
+`graph_affected` follows them backwards along with calls, so a changed
+declaration reaches the tests named after it even when they call it
+indirectly.
+
+- **File to file.** A test file tests the file its name strips to:
+  - `cart_test.go`, `test_cart.py` and `cart_test.py`;
+  - `cart.test.ts` and `cart.spec.jsx`;
+  - `CartTest.java`, `CartTests.cs`, `CartIT.java` and `TestCart.java`;
+  - `CartTests.swift`, `cart_unittest.cc` and `cart_test.rs`.
+
+  When several files match:
+  - a file the test imports beats one it does not;
+  - then the same directory wins;
+  - then the most matching trailing directories, with test directories
+    ignored (`src/test/java/com/x` and `src/main/java/com/x`);
+  - then the longest common prefix.
+
+  A tie is no edge.
+- **Test to declaration.** A test whose name names a declaration tests it:
+  - Go: `TestCart_Add` → `Cart.Add` and then `Cart`; `TestParse` →
+    `Parse`.
+  - Python: `test_total_empty` → `total_empty`, then `total`; a method
+    `test_add` of class `TestCart` → `Cart.add`.
+  - TypeScript: `describe("Cart")` → `Cart`; `it("add")` inside it →
+    `Cart.add`; `describe("total()")` → `total`.
+
+  The declaration is looked for in four places: the test's own file, its
+  subject file, the files it imports, and, for Go, its package. Only
+  functions, methods and types count, never fields, variables or
+  constants, which short names collide with. A bare name prefers top-level
+  declarations; when only members match, one is a match and several are no
+  edge.
+- **Not done:** `tests` edges from calls. Calls from tests are already
+  edges, and duplicating them adds nothing.
+- **Measured:**
+
+  | Corpus | Test files linked to a subject | Symbol links | Test cases |
+  | --- | --- | --- | --- |
+  | this repository | 118 of 185 | 31 | 474 Go tests, 1 benchmark, 1 fuzz target, 6 Playwright, 1 unittest |
+  | pallets/flask | 11 of 48 | 47 | 391 pytest tests, 23 fixtures |
+  | pmndrs/zustand | 4 of 16 | 1 | 261 Vitest tests, 57 suites, 15 hooks |
+
+  Sampled links were all correct. Before fields and variables were
+  excluded, short names produced 20 ambiguous links in Flask
+  (`test_app_tearing_down` → an `app` attribute). Most tests in these
+  projects are named for behaviour (`"updates state"`, `TestComposeMore`),
+  so symbol links stay few by design.
+
+#### Next
+
+- Java (JUnit 4/5, TestNG), C# (xUnit, NUnit, MSTest), Rust (`#[test]`,
+  `#[tokio::test]`), Swift (XCTest, Swift Testing) and C++ (GoogleTest,
+  Catch2).
+- Fixtures and setup:
+  - pytest fixtures linked to the tests that request them by parameter
+    name, scoped by `conftest.py`;
+  - setup hooks linked to the tests they wrap.
+- Test configuration: `pytest.ini`, `pyproject.toml` `[tool.pytest]`,
+  and Jest, Vitest and Playwright configs.
+- `graph_affected` listing affected test cases with a command that runs
+  just those.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -3322,7 +3447,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `codeboard/52` with assembly macros that declare procedures and C
   references into assembly, `codeboard/53` with Compose objects,
   interpolation, service hosts and root build contexts, and environment
-  files.
+  files, `codeboard/54` with `CLAUDE.md` `@path` imports, `codeboard/55`
+  with test cases in Go, Python and TypeScript, `tests` edges and
+  `__tests__` directories.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

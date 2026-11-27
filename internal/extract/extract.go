@@ -26,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/54"
+const Version = "codeboard/55"
 
 // Options configures an extraction.
 type Options struct {
@@ -146,7 +146,7 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 	slices.SortFunc(res.Files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	refs = append(refs, commentPass(opts, res.Files)...)
 	refs = append(refs, metricPass(opts, res.Files)...)
-	res.Files = Link(opts, res.Files, refs)
+	res.Files = LinkTests(Link(opts, res.Files, refs))
 	return res, nil
 }
 
@@ -176,6 +176,10 @@ func sortFile(f *codegraph.File) {
 func SkipDir(rel string) bool {
 	base := path.Base(rel)
 	if rel == "." || rel == ".github" {
+		return false
+	}
+	// Jest's conventional test and mock directories.
+	if base == "__tests__" || base == "__mocks__" {
 		return false
 	}
 	if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {

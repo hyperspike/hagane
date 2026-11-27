@@ -179,6 +179,8 @@ type file struct {
 	// (http.go).
 	web  web
 	refs []extract.Ref
+	// decorators are each definition's decorators, without the @ (tests.go).
+	decorators map[*resolve.Def][]string
 	// models are the file's candidate ORM models (orm.go).
 	models []pyModel
 }
@@ -192,6 +194,7 @@ func (f *file) module() *resolve.Module {
 	f.block(root, nil, true)
 	f.http(root, src)
 	f.grpc(root)
+	f.tests()
 	f.sqlRefs(root)
 	f.ormModels(root)
 	root.Walk(func(n ts.Node) bool {
@@ -224,6 +227,12 @@ func (f *file) statement(st ts.Node, class *resolve.Def, moduleLevel bool) {
 		for _, dec := range st.NamedChildren() {
 			if dec.Kind() == "decorator" {
 				f.uses(dec, d, true)
+				if d != class {
+					if f.decorators == nil {
+						f.decorators = map[*resolve.Def][]string{}
+					}
+					f.decorators[d] = append(f.decorators[d], strings.TrimSpace(strings.TrimPrefix(dec.Text(), "@")))
+				}
 			}
 		}
 	case "function_definition", "class_definition":

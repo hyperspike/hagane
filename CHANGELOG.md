@@ -12,6 +12,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- Test frameworks in the code graph:
+  - **Go:** test cases carry `test_kind`, `test_framework` and `test_id`, covering `go test` tests, benchmarks, fuzz targets, examples, `TestMain` and testify suites.
+  - **Python:** pytest and unittest tests, setup and fixtures, with pytest node ids.
+  - **JavaScript/TypeScript:** `describe`/`it`/`test` blocks and hooks become nested `test` nodes for Jest, Vitest, Mocha, Playwright and node:test, and the calls inside them are theirs.
+  - **`tests` edges:** test files link to the files they test, and tests to the declarations their names name, by each language's conventions. `graph_affected` follows these edges.
+  - **Fix:** Jest's `__tests__` and `__mocks__` directories are now extracted; the walk skipped them before.
+
+  Extractor version `codeboard/55`.
 - Claude Code memory files (`CLAUDE.md`, `CLAUDE.local.md`) import the files their `@path` mentions name, as Claude Code expands them: relative to the file, not in code spans or code blocks, and not e-mail addresses. Home and absolute paths add no edge. So `CLAUDE.md -imports-> AGENTS.md`. Extractor version `codeboard/54`.
 - More Compose in the code graph:
   - top-level networks, volumes, secrets and configs as nodes that services reference;

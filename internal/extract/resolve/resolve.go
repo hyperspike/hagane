@@ -237,6 +237,9 @@ type Def struct {
 	// definition marks the out-of-line definition of a declared member:
 	// name fallbacks match the declaration instead.
 	definition bool
+	// Attrs are extra node attributes (test_kind, test_framework, test_id),
+	// merged over the module's.
+	Attrs map[string]any
 }
 
 // Ref is a path naming a declaration, as written.
@@ -394,10 +397,17 @@ func (c *Corpus) declare(m *Module) {
 			c.qual[d.Qualified] = append(c.qual[d.Qualified], d)
 		}
 		nattrs := attrs
+		if len(d.Attrs) > 0 {
+			nattrs = maps.Clone(attrs)
+			if nattrs == nil {
+				nattrs = map[string]any{}
+			}
+			maps.Copy(nattrs, d.Attrs)
+		}
 		if m.IncludeScope && d.Decl && d.Kind == "function" {
 			// A C or C++ prototype: what an assembly or other definition
 			// elsewhere implements.
-			nattrs = maps.Clone(attrs)
+			nattrs = maps.Clone(nattrs)
 			if nattrs == nil {
 				nattrs = map[string]any{}
 			}
