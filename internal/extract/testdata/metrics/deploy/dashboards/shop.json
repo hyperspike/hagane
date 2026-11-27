@@ -1,0 +1,12 @@
+{
+  "title": "Shop",
+  "schemaVersion": 39,
+  "panels": [
+    {"id": 1, "type": "timeseries", "title": "Requests",
+     "targets": [{"expr": "sum(rate(shop_http_requests_total[$__rate_interval]))"}]},
+    {"type": "row", "title": "Queue", "panels": [
+      {"id": 3, "type": "stat", "title": "Depth", "targets": [{"expr": "shop_queue_depth"}]},
+      {"id": 4, "type": "stat", "title": "Renders", "targets": [{"expr": "increase(web_renders_total[1h])"}]}
+    ]}
+  ]
+}

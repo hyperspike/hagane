@@ -118,6 +118,10 @@ func extractFile(rel string, src []byte) (codegraph.File, []extract.Ref) {
 		d.tsconfig(root)
 	case root.get("$schema") != nil:
 		d.schema(root)
+	default:
+		if db, ok := isDashboard(root); ok {
+			d.dashboard(db)
+		}
 	}
 	slices.SortFunc(d.f.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
 	slices.SortFunc(d.f.Edges, func(a, b codegraph.Edge) int {

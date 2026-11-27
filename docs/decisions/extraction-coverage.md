@@ -46,6 +46,7 @@ Linting and SAST findings are a separate proposal,
 | CUE, Rego (and Gatekeeper ConstraintTemplates), Cedar | done (`internal/extract/cue`, `internal/extract/rego`, `internal/extract/cedar`) |
 | GraphQL (schemas, operations, `gql` templates, gqlgen resolvers and models) | done (`internal/extract/graphql`) |
 | NASM | planned |
+| Prometheus metrics: definitions in Go, Python and JavaScript; alerting and recording rules; Grafana dashboards | done (`internal/extract/metrics.go`, with the Go, YAML and JSON extractors) |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
 ## Problem
@@ -2924,6 +2925,7 @@ code, through the same linking pass:
   diagrams link to types and tables.
 - **Policies ↔ code.** Rego rule paths and Cedar action UIDs in code
   reference the rules and actions.
+- **Metrics ↔ alerts and dashboards.** See Metrics below.
 - **GraphQL ↔ resolvers** through gqlgen's naming rule, and **CRDs ↔ Go
   types** through controller-gen's.
 - **Images ↔ Dockerfiles.** Kubernetes `image:` references the Dockerfile
@@ -2934,6 +2936,54 @@ code, through the same linking pass:
 - Resolution strength is as in Cross-language linking: exact paths and
   naming rules are `extracted`; matches by name are `inferred` (60) or
   `ambiguous` (25).
+
+### Metrics
+
+Renaming a metric silently breaks the alerts and dashboards that query
+it, and nothing linked them to the code. Implemented in
+`internal/extract/metrics.go`, `internal/extract/golang/metrics.go`,
+`internal/extract/yaml/prometheus.go` and
+`internal/extract/jsondoc/grafana.go`:
+
+- **Metric nodes** are shared, like environment variables: one `metric`
+  node per name (`metric:shop_http_requests_total`) in the synthetic file
+  `.codeboard/metrics`, created only for metrics the corpus defines, so
+  an exporter's metrics (`up`, `node_cpu_seconds_total`) are no nodes.
+- **Definitions** (`defines`, `extracted`), from the declaration that
+  holds them:
+  - **Go:** client_golang's `CounterOpts`, `GaugeOpts`, `HistogramOpts`
+    and `SummaryOpts` (the Vec constructors take the same) with constant
+    `Namespace`, `Subsystem` and `Name`; `NewDesc` with a constant name;
+    `BuildFQName`. Recognised by import path, since packages outside the
+    corpus are not type-checked.
+  - **Python:** prometheus_client's `Counter`, `Gauge`, `Histogram`,
+    `Summary`, `Info` and `Enum` with `namespace` and `subsystem`, in
+    files that import it.
+  - **JavaScript and TypeScript:** prom-client's `new Counter({ name })`
+    and the other kinds, in files that import it.
+  - **Recording rules** define the metric they record.
+- **Uses** (`references`, `extracted`): the metric names PromQL selects,
+  read by a small scanner that skips functions, aggregations (`sum by
+  (job) (...)` included), keywords, label lists, label matchers,
+  strings, durations and `$` variables, and reads `{__name__="..."}`. A
+  derived series (`_bucket`, `_sum`, `_count`, `_total`, `_created`,
+  `_info`) resolves to its base when only the base is defined:
+  prometheus_client's `Counter("jobs")` serves `jobs_total`.
+  - **Prometheus rule files** (`groups` of `rules`) and `PrometheusRule`
+    objects: an `alert` (signature with its `for`, summary from
+    `annotations.summary` or `description`) or `recording_rule` node per
+    rule, keyed `file::alert:Name` or under the object.
+  - **Grafana dashboards** (`panels` or the older `rows`, with a
+    `schemaVersion`, alone or under `dashboard`): a `panel` node per panel
+    with queries, keyed `file::panels.<id>`, referencing what its
+    Prometheus `expr` targets select.
+- **Not yet:** OpenTelemetry instruments (their Prometheus names depend
+  on the exporter's unit and suffix rules), Micrometer, dashboards
+  embedded in ConfigMaps or written in Jsonnet, and Loki or Mimir rules
+  in other query languages.
+- **Measured:** this repository: 42 metrics, 13 used by 27 alerts.
+  Thanos: 290 metrics, 63 used by 110 alerts, recording rules and
+  dashboard panels (162 panels in the older row layout).
 
 ### Environment variables
 
@@ -3023,7 +3073,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   proto-loader clients and links to up to eight copies of an rpc, `codeboard/43` with policy names in code
   spans, string literals and one-word diagram labels, `codeboard/44` with
   container images linked to the Dockerfiles that build them, `codeboard/45`
-  with GraphQL.
+  with GraphQL, `codeboard/46` with Prometheus metrics.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

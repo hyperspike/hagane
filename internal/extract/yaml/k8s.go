@@ -75,6 +75,9 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	if kind == "ConstraintTemplate" {
 		c.constraintTemplate(o, root)
 	}
+	if kind == "PrometheusRule" {
+		d.promRules(o.key, o.key+"/", getPath(root, "spec", "groups"))
+	}
 
 	tmpl := getPath(root, "spec", "template")
 	if kind == "CronJob" {

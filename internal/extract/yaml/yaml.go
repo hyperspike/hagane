@@ -239,6 +239,8 @@ func (c *corpus) classify(d *doc, docs []*goyaml.Node) {
 			d.kustomization(root)
 		case base == "Chart.yaml":
 			d.chart(root)
+		case isRuleFile(root) && strOf(root, "kind") == "":
+			d.promRules(d.rel, d.rel+"::", get(root, "groups"))
 		case strings.HasPrefix(strOf(root, "apiVersion"), "skaffold/"):
 			d.skaffold(root)
 		case helmValuesName.MatchString(base) && d.c.firstFile(path.Dir(d.rel), "Chart.yaml") != "":

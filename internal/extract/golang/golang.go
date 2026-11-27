@@ -145,7 +145,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	e.emitImplements(importPaths)
 	e.emitRPCs(importPaths)
 	e.emitAPI(importPaths)
-	return e.files(), slices.Concat(e.rpcs, e.embeds, e.api, e.policy), s.warnings, nil
+	return e.files(), slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics), s.warnings, nil
 }
 
 func dirID(dir string) string {

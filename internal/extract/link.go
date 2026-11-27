@@ -59,6 +59,10 @@ type Ref struct {
 	// it is an image a container runs: it references the Dockerfiles
 	// that build that repository (ImageRepo), inferred.
 	Image string
+	// Metric, instead of a path, is a Prometheus metric: Kind "defines"
+	// where code defines it, "references" where PromQL selects it (see
+	// metrics.go).
+	Metric string
 	// Exact: a Fragment that names no node drops the ref rather than
 	// falling back to Path's own node.
 	Exact bool
@@ -162,6 +166,7 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 			}
 		}
 	}
+	l.metricLinks(refs)
 	for _, r := range refs {
 		l.resolve(r)
 	}
@@ -226,6 +231,9 @@ func (l *linker) resolve(r Ref) {
 	if r.Image != "" {
 		l.image(r)
 		return
+	}
+	if r.Metric != "" {
+		return // metricLinks
 	}
 	if r.Dockerfile != "" {
 		l.contextPath(r)
