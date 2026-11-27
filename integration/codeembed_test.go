@@ -385,3 +385,39 @@ func TestCodeGraphSimilarityEdges(t *testing.T) {
 		t.Fatalf("client similarity edge: %v", err)
 	}
 }
+
+// TestCodeSearchRanksDocumentsBelowCode: graph_search ranks Markdown,
+// HTML and CSS nodes below code of similar meaning unless asked not to;
+// reported similarities are the raw cosines.
+func TestCodeSearchRanksDocumentsBelowCode(t *testing.T) {
+	ctx := context.Background()
+	f := newGraphFixture(t)
+	f.graphs.Semantic = codegraph.Semantic{Provider: f.embedder, MinSimilarity: fakeMinSimilarity}
+	doc := codegraph.File{Path: "docs/limits.md", Language: "markdown", Nodes: []codegraph.Node{
+		{Key: "docs/limits.md", Kind: "file", Name: "limits.md"},
+		{Key: "docs/limits.md::rate-limits", Kind: "section", Name: "Rate limits",
+			Summary: "Allow reports whether a request fits within the token bucket rate limit of its principal, per replica and scope."},
+	}}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: append(semanticRepo(), doc)})
+	f.drainCode(t, f.codeIndexer(t, f.embedder))
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	search := func(includeDocs bool) []codegraph.NodeView {
+		_, got, _, err := f.graphs.SearchNodesOpts(ctx, f.writer, ref, codegraph.SearchOptions{
+			Query: "whether a request fits the token bucket rate limit of its principal", Limit: 2, IncludeDocs: includeDocs})
+		if err != nil || len(got) != 2 {
+			t.Fatalf("search: %v %v", matchKeys(got), err)
+		}
+		return got
+	}
+	with := search(true)
+	if with[0].Key != "docs/limits.md::rate-limits" || *with[0].Similarity <= *with[1].Similarity {
+		t.Fatalf("with documents ranked like code, the closer section should lead: %v %v %v", matchKeys(with), *with[0].Similarity, *with[1].Similarity)
+	}
+	without := search(false)
+	if without[0].Key != "ratelimit.go::Allow" || without[1].Key != "docs/limits.md::rate-limits" {
+		t.Fatalf("by default code should lead: %v", matchKeys(without))
+	}
+	if *without[1].Similarity != *with[0].Similarity {
+		t.Errorf("reported similarity changed: %v vs %v", *without[1].Similarity, *with[0].Similarity)
+	}
+}

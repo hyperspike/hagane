@@ -135,6 +135,36 @@ treat these as a smoke test, not an estimate.
   (`TestCodeEmbeddingsFollowIngests`): a commit touching one function costs
   one embedding.
 
+- **Documents rank below code** (2026-11-27). Markdown, HTML and CSS
+  nodes' similarity counts 0.90 for ranking in `graph_search` (reported
+  similarities are unchanged), as `graph_query` demotes them;
+  `include_docs` turns it off. On the 33-query set below, with bge-small
+  over 12,912 nodes, MRR went from 0.447 to 0.463 and recall did not
+  move: most misses were not documents outranking code but the right
+  symbol ranking below 10th.
+
+### Bodies measured (2026-11-27)
+
+With source on the server (`source-on-server.md`), declarations' bodies
+became available to embed. Measured before building, on this repository
+(12,823 non-file nodes, 4,763 with bodies) with the 18 queries above plus
+15 written beforehand about undocumented helpers, where bodies should help
+most:
+
+| Text embedded (bge-small-en-v1.5, 512 tokens) | recall@1 | recall@5 | MRR | Embed time |
+| --- | --- | --- | --- | --- |
+| Name, signature, doc comment, path (today) | **0.394** | **0.545** | **0.447** | 2.5 min |
+| The same plus the body, truncated by the model | 0.273 | 0.424 | 0.355 | 13 min |
+| The better of that and each ~1,200-character body chunk | 0.333 | 0.485 | 0.411 | 11 min |
+| The best body chunk alone | 0.273 | 0.394 | 0.342 | 8 min |
+
+Bodies made a general English model worse: code tokens dilute the words
+that say what a function does, and chunks of unrelated functions land
+closer to queries than the answer's header. Body embeddings are therefore
+not built with general text models. The next steps are lexical search over
+stored bodies, then a code-trained embedding model measured the same way
+(`source-on-server.md`, step 5).
+
 ## Extending to source bodies (options 2 and 3)
 
 These are the trade-offs to weigh if names, signatures and doc comments turn

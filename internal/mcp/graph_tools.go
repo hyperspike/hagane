@@ -69,9 +69,10 @@ type graphFindIn struct {
 
 type graphSearchIn struct {
 	graphSel
-	Query string   `json:"query" jsonschema:"what the code does, in plain words, e.g. where are rate limits enforced"`
-	Kinds []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, struct, interface"`
-	Limit int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
+	Query       string   `json:"query" jsonschema:"what the code does, in plain words, e.g. where are rate limits enforced"`
+	Kinds       []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, struct, interface"`
+	Limit       int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
+	IncludeDocs bool     `json:"include_docs,omitempty" jsonschema:"rank Markdown, HTML and CSS sections like code instead of below it"`
 }
 
 type graphNodeIn struct {
@@ -287,7 +288,8 @@ func (g *graphTools) find(ctx context.Context, req *mcp.CallToolRequest, in grap
 
 func (g *graphTools) search(ctx context.Context, req *mcp.CallToolRequest, in graphSearchIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
-		gr, nodes, meta, err := g.graph.SearchNodes(ctx, p, ref, in.Query, in.Kinds, in.Limit)
+		gr, nodes, meta, err := g.graph.SearchNodesOpts(ctx, p, ref, codegraph.SearchOptions{Query: in.Query, Kinds: in.Kinds,
+			Limit: in.Limit, IncludeDocs: in.IncludeDocs})
 		return map[string]any{"graph": gr, "nodes": nodes, "meta": meta}, err
 	})
 }

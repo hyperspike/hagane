@@ -1,10 +1,12 @@
 package codegraph
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,9 +52,31 @@ type SemanticMeta struct {
 
 // SearchNodes finds the graph's symbols closest in meaning to a
 // natural-language query ("where are rate limits enforced?"), most similar
-// first, each with its cosine Similarity. File nodes are not embedded.
+// first, each with its cosine Similarity, with documents ranked below code
+// (SearchNodesOpts). File nodes are not embedded.
 func (s *Service) SearchNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, SemanticMeta, error) {
-	query = strings.TrimSpace(query)
+	return s.SearchNodesOpts(ctx, p, ref, SearchOptions{Query: query, Kinds: kinds, Limit: limit})
+}
+
+// SearchOptions are SearchNodesOpts' inputs.
+type SearchOptions struct {
+	Query string
+	Kinds []string
+	Limit int
+	// IncludeDocs ranks Markdown, HTML and CSS nodes like code. By default
+	// their similarity counts docSearchFactor for ranking, as graph_query
+	// demotes them; the reported Similarity is unchanged.
+	IncludeDocs bool
+}
+
+// docSearchFactor demotes documents in graph_search. Measured on this
+// repository's 33 evaluation queries (bge-small): MRR 0.447 to 0.463,
+// recall unchanged (docs/decisions/code-embeddings.md).
+const docSearchFactor = 0.90
+
+// SearchNodesOpts is SearchNodes with options.
+func (s *Service) SearchNodesOpts(ctx context.Context, p memory.Principal, ref GraphRef, o SearchOptions) (Graph, []NodeView, SemanticMeta, error) {
+	query, kinds, limit := strings.TrimSpace(o.Query), o.Kinds, o.Limit
 	if query == "" {
 		return Graph{}, nil, SemanticMeta{}, invalidf("query is required")
 	}
@@ -63,10 +87,19 @@ func (s *Service) SearchNodes(ctx context.Context, p memory.Principal, ref Graph
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
-		hits, err := s.semanticMatches(ctx, tx, g, vec, kinds, limit)
+		// Twice the candidates, so documents ranked down still leave room.
+		hits, err := s.semanticMatches(ctx, tx, g, vec, kinds, min(2*limit, MaxLimit))
 		if err != nil {
 			return err
 		}
+		rank := func(h semanticMatch) float64 {
+			if !o.IncludeDocs && h.node.Language != nil && docLanguages[*h.node.Language] {
+				return h.similarity * docSearchFactor
+			}
+			return h.similarity
+		}
+		slices.SortStableFunc(hits, func(a, b semanticMatch) int { return cmp.Compare(rank(b), rank(a)) })
+		hits = hits[:min(len(hits), limit)]
 		for _, h := range hits {
 			v := nodeView(h.node, true)
 			f := float32(h.similarity)

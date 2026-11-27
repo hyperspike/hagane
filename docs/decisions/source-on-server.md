@@ -249,7 +249,16 @@ checkout.
    - The client's MCP server keeps its local `doc_section`, which reads
      the working tree, and does not forward the server's.
 5. Body embeddings for `graph_search` (`full` and `index`), with chunking
-   for long symbols and a model chosen by measurement.
+   for long symbols and a model chosen by measurement. **Measured first,
+   and not built as planned:** with bge-small, adding bodies lowered
+   recall@5 from 0.545 to 0.424 (0.485 with chunks) at five times the
+   embedding cost (`code-embeddings.md`, "Bodies measured"). Instead:
+   - lexical search over stored bodies, which needs no model;
+   - then a code-trained embedding model, measured the same way, before
+     any body vectors are stored.
+
+   `index` mode stays as decided but uploads nothing until one of these
+   gives it something to index.
 6. Snippets in `graph_query`, then hunk-level pull request impact.
 
 The client's local tools (`doc_section`) stay as the fallback for `off`
