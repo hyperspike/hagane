@@ -44,7 +44,19 @@ var (
 )
 
 // Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, w, err := x.ExtractRefs(ctx, opts)
+	return files, w, err
+}
+
+// ExtractRefs implements extract.Linker: CONFIG_FOO in C and C++ refers to
+// every Kconfig definition of FOO.
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
+	files, refs, warnings, err := extractAll(ctx, opts)
+	return files, refs, warnings, err
+}
+
+func extractAll(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
@@ -54,10 +66,10 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		paths = append(paths, rel)
 		return nil
 	}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	cpp := languages(fsys, paths)
 	raws, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, func(p string) *ts.Language {
@@ -68,12 +80,14 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 	}, func(_ string, src []byte) []byte { return maskMacros(src) },
 		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree, cpp[rel]) })
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var files []*raw
+	var refs []extract.Ref
 	for i, r := range raws {
 		if ok[i] {
 			files = append(files, r)
+			refs = append(refs, r.refs...)
 		}
 	}
 	parsed := make([]string, len(files))
@@ -97,7 +111,7 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		mods = append(mods, r.mod)
 	}
 	out, w := resolve.Resolve(mods)
-	return addEdges(out, files), append(warnings, w...), nil
+	return addEdges(out, files), refs, append(warnings, w...), nil
 }
 
 var (
@@ -271,6 +285,7 @@ type raw struct {
 	mod      *resolve.Module
 	includes []include
 	edges    []codegraph.Edge
+	refs     []extract.Ref // CONFIG_ symbols, for the Kconfig extractor
 }
 
 type include struct {
@@ -306,6 +321,7 @@ func parseFile(rel string, tree *ts.Tree, cpp bool) *raw {
 	f := &file{rel: rel, cpp: cpp, r: r, byKey: map[string]*resolve.Def{}, alias: map[string][]string{}}
 	root := tree.Root()
 	f.items(root, scope{})
+	var configs []config
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":
@@ -313,11 +329,42 @@ func parseFile(rel string, tree *ts.Tree, cpp bool) *raw {
 			return false
 		case "call_expression":
 			envAccess(r.mod, n)
+		case "identifier":
+			if name, ok := strings.CutPrefix(n.Text(), "CONFIG_"); ok && name != "" {
+				configs = append(configs, config{n.StartLine(), name})
+			}
 		}
 		return true
 	})
+	r.refs = configRefs(r.mod, configs)
 	r.mod.Compact()
 	return r
+}
+
+type config struct {
+	line int
+	name string
+}
+
+// configRefs links each CONFIG_FOO (in #ifdef, #if, IS_ENABLED() or code)
+// to the Kconfig symbol FOO, from the innermost declaration spanning its
+// line, else the file.
+func configRefs(m *resolve.Module, configs []config) []extract.Ref {
+	var out []extract.Ref
+	seen := map[[2]string]bool{}
+	for _, c := range configs {
+		src, span := m.Path, -1
+		for _, d := range m.Defs {
+			if d.StartLine <= c.line && c.line <= d.EndLine && (span < 0 || d.EndLine-d.StartLine < span) {
+				src, span = d.Key, d.EndLine-d.StartLine
+			}
+		}
+		if k := [2]string{src, c.name}; !seen[k] {
+			seen[k] = true
+			out = append(out, extract.Ref{Src: src, Kind: "references", Line: c.line, NodeKind: "config", Name: c.name})
+		}
+	}
+	return out
 }
 
 // isTest reports test code by path: a test directory, or a name such as

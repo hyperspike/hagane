@@ -4,8 +4,8 @@ Status: accepted, 2026-11-26. Code: `internal/extract`,
 `internal/extract/{golang,python,typescript,rust}`, shared resolution in
 `internal/extract/resolve`, parsing in `internal/extract/treesitter`.
 CLI: `codeboard graph extract [--json] [DIR]`. Extractor version
-`codeboard/10`. Markdown, HTML, CSS, SQL, Terraform, Protocol Buffers,
-ASN.1, YAML, Swift, C, C++, environment variables and cross-language
+`codeboard/11`. Markdown, HTML, CSS, SQL, Terraform, Protocol Buffers,
+ASN.1, YAML, Swift, C, C++, Make, Kconfig, environment variables and cross-language
 linking:
 `docs/decisions/extraction-coverage.md`.
 

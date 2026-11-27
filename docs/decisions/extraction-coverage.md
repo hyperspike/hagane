@@ -25,7 +25,8 @@ Linting and SAST findings are a separate proposal,
 | C, C++ | done (`internal/extract/cfamily`) |
 | Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
 | Lua, Vue, Zig, PowerShell | planned |
-| Go assembly, Dockerfile, Make, Just, Kconfig, draw.io (and draw.io SVG and PNG), CUE | planned |
+| Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
+| Go assembly, Dockerfile, Just, draw.io (and draw.io SVG and PNG), CUE | planned |
 | Cedar, Rego, CMake, GraphQL, NASM, Graphviz, Mermaid | planned |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
@@ -1059,6 +1060,35 @@ end in the graph.
 
 ### Make
 
+Implemented in `internal/extract/makefile`, a line scanner (Makefile,
+makefile, GNUmakefile, Kbuild, `*.mk`, `*.make`). As planned, with these
+details:
+
+- **Shared pieces:** recipe lines go through `extract.CommandTargets`,
+  which Just, Dockerfile and Actions can share: scripts run directly or
+  through an interpreter, `go build|run|test|install|generate|vet ./pkg`
+  (a `references` edge to the Go package node), and `docker build -f`. File
+  and package targets are `extract.Ref`s, resolved by the linker.
+- **Sub-makes:** `$(MAKE) x` calls a target of the same file;
+  `$(MAKE) -C dir x` and `-f file` call `x` in that Makefile. Targets of
+  included files are not followed.
+- **Environment reads** are upper-case names only (`$$NAME`, `$${NAME}`,
+  `$${NAME:-default}`): lower-case ones are the recipe's shell variables.
+- **Kbuild:** every `x-y`, `x-m`, `x-objs` and `x-$(CONFIG_FOO)` list is
+  read, so `foo-y := a.o b.o` reaches `a.c` and `b.c`. An object links to
+  its `.c`, `.S` or `.rs` source, whichever exists. `CONFIG_FOO` anywhere
+  outside a recipe (`ifeq`, `ifdef`, list names) references the symbol.
+- **Not done:** the Dockerfile build context (no Dockerfile extractor
+  yet), `define` blocks, and `$(eval)`-generated rules.
+- **Measured:** this repository's Makefile gives 41 targets, all with
+  their `##` help as summaries, 15 prerequisite and sub-make calls, and
+  links to 7 scripts and 6 Go packages. On a Linux subset (Intel
+  Ethernet drivers, the scheduler, x86 defconfigs and the top-level
+  Makefiles): 137 targets and every Kbuild object list linked to its
+  sources and symbols.
+
+The plan as accepted:
+
 - **Nodes:** the file node and a `target` per explicit target, keyed by
   file (`Makefile::test`).
   - Targets that use variables are expanded only through simple
@@ -1109,6 +1139,32 @@ end in the graph.
     are reads. Values are never kept.
 
 ### Kconfig
+
+Implemented in `internal/extract/kconfig`, a line scanner (Kconfig,
+`Kconfig.*`, `defconfig`, `*_defconfig` and Zephyr `prj.conf`). As
+planned, with these details:
+
+- **Symbols link by name:** `extract.Ref` gained `NodeKind` and `Name`,
+  which the linker resolves to every node of that kind and name,
+  `extracted`. Kconfig's own references, Kbuild, defconfigs and C use it,
+  so a symbol defined per architecture gets an edge to each definition.
+- **Keys:** a named choice is a `section` keyed by its symbol; a menu or
+  unnamed choice is keyed by a slug of its prompt
+  (`drivers/net/Kconfig::menu-network-device-support`). The same symbol
+  defined twice in one file is one node.
+- **`# CONFIG_FOO is not set`** in a defconfig also `configures` FOO.
+- **C:** the C and C++ extractor is now a `Linker`. Every `CONFIG_FOO`
+  identifier, in `#ifdef`, `#if`, `IS_ENABLED()` or plain code (such as
+  `CONFIG_NR_CPUS`), references FOO from the innermost declaration
+  spanning it, else the file. With no Kconfig in the corpus the refs
+  resolve to nothing.
+- **Measured:** on a Zephyr subset (serial drivers, kernel, logging):
+  142 Kconfig files, 762 symbols, 61 sections, 320 `select` and `imply`
+  edges and 1,790 references from C to symbols. On the Linux subset above:
+  869 symbols and 386 `configures` edges from `select`, `imply` and the
+  x86 defconfigs. Both pass ingest validation with no warnings.
+
+The plan as accepted:
 
 Kconfig is the configuration language of Linux, Zephyr, U-Boot, Buildroot
 and others. Its symbols gate C code, much as environment variables gate
@@ -1575,7 +1631,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   with environment variables, `codeboard/7` with SQL, Terraform, Protocol
   Buffers, ASN.1 and YAML, `codeboard/8` with Swift, `codeboard/10` with C
   and C++ (`codeboard/9` came with similarity edges,
-  `code-graph-similarity.md`).
+  `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by
@@ -1599,12 +1655,12 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 9. **PDF,** after the library question is settled.
 10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
     CSS front ends, so it comes after them.
-11. **Go assembly, Make, Just and Dockerfile.** These are small scanners
+11. **Go assembly, ~~Make~~ (done), Just and Dockerfile.** These are small scanners
     that link into nodes that already exist, so any of them can go ahead
     of order. Dockerfile goes after Make and Just, so it can use the
     build contexts their recipes name.
 12. **draw.io and CUE.**
-13. **Kconfig,** after C, because most of its value is the link from C.
+13. ~~Kconfig,~~ after C, because most of its value is the link from C. Done.
 14. **Kubernetes next steps:** Helm templates and values first, then CRDs,
     kustomize and the extra manifest links. These extend an extractor
     that already exists.

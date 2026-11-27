@@ -1,0 +1,87 @@
+package extract
+
+import (
+	"path"
+	"regexp"
+	"strings"
+)
+
+// Command kinds CommandTargets recognises.
+const (
+	CommandScript     = "script"     // ./scripts/x.sh, sh scripts/x.sh, python3 tools/y.py
+	CommandPackage    = "package"    // go build ./cmd/x (a directory)
+	CommandDockerfile = "dockerfile" // docker build -f deploy/Dockerfile .
+)
+
+// CommandTarget is a repository path a shell command runs or builds, as
+// written: relative to the directory the command runs in.
+type CommandTarget struct {
+	Kind, Path string
+}
+
+var (
+	interpreters = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "python": true,
+		"python3": true, "node": true, "ruby": true, "perl": true, "deno": true, "bun": true}
+	goBuilds     = map[string]bool{"build": true, "run": true, "install": true, "test": true, "generate": true, "vet": true}
+	commandSplit = regexp.MustCompile(`&&|\|\||[;|]`)
+	envAssign    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	scriptExt    = regexp.MustCompile(`\.(sh|bash|py|js|mjs|ts|rb|pl)$`)
+)
+
+// CommandTargets recognises what a shell command line runs in the
+// repository: scripts, run directly or through an interpreter, Go packages
+// built, run or tested, and Dockerfiles built. Words with variables or
+// globs are not paths. Recipes, RUN lines and run blocks share it.
+func CommandTargets(line string) []CommandTarget {
+	var out []CommandTarget
+	for _, cmd := range commandSplit.Split(line, -1) {
+		f := strings.Fields(cmd)
+		for len(f) > 0 && (envAssign.MatchString(f[0]) || f[0] == "exec" || f[0] == "time" || f[0] == "sudo" ||
+			f[0] == "command" || f[0] == "env") {
+			f = f[1:]
+		}
+		if len(f) == 0 {
+			continue
+		}
+		add := func(kind, p string) {
+			p = strings.Trim(p, `"'`)
+			if p == "" || strings.ContainsAny(p, "$*?[`{") || path.IsAbs(p) {
+				return
+			}
+			out = append(out, CommandTarget{kind, path.Clean(p)})
+		}
+		switch {
+		case interpreters[f[0]]:
+			for _, a := range f[1:] {
+				if a == "-c" || a == "-m" {
+					break
+				}
+				if !strings.HasPrefix(a, "-") {
+					if strings.Contains(a, "/") || scriptExt.MatchString(a) {
+						add(CommandScript, a)
+					}
+					break
+				}
+			}
+		case f[0] == "go" && len(f) > 1 && goBuilds[f[1]]:
+			for _, a := range f[2:] {
+				if strings.HasPrefix(a, "./") && a != "./..." {
+					add(CommandPackage, strings.TrimSuffix(a, "/..."))
+				}
+			}
+		case f[0] == "docker" && len(f) > 1 && (f[1] == "build" || f[1] == "buildx"):
+			for i, a := range f {
+				switch {
+				case (a == "-f" || a == "--file") && i+1 < len(f):
+					add(CommandDockerfile, f[i+1])
+				case strings.HasPrefix(a, "--file="):
+					add(CommandDockerfile, strings.TrimPrefix(a, "--file="))
+				}
+			}
+		case strings.HasPrefix(f[0], "./") || strings.HasPrefix(f[0], "../") ||
+			strings.Contains(f[0], "/") && scriptExt.MatchString(f[0]):
+			add(CommandScript, f[0])
+		}
+	}
+	return out
+}

@@ -1,0 +1,5 @@
+config NET_LEGACY
+	bool "Legacy networking"
+
+config CRC32
+	bool

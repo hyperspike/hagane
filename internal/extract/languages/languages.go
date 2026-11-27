@@ -6,6 +6,8 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract/asn1"
 	"vouchersecurity.com/codeboard/internal/extract/cfamily"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/kconfig"
+	"vouchersecurity.com/codeboard/internal/extract/makefile"
 	"vouchersecurity.com/codeboard/internal/extract/markdown"
 	"vouchersecurity.com/codeboard/internal/extract/protobuf"
 	"vouchersecurity.com/codeboard/internal/extract/python"
@@ -20,5 +22,5 @@ import (
 
 // All is every language extractor, in a fixed order.
 func All() []extract.Extractor {
-	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, markdown.Extractor{}, web.Extractor{}, sql.Extractor{}, terraform.Extractor{}, protobuf.Extractor{}, asn1.Extractor{}, yaml.Extractor{}}
+	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, markdown.Extractor{}, web.Extractor{}, sql.Extractor{}, terraform.Extractor{}, protobuf.Extractor{}, asn1.Extractor{}, yaml.Extractor{}, makefile.Extractor{}, kconfig.Extractor{}}
 }

@@ -35,6 +35,10 @@ type Ref struct {
 	// variable. It resolves only to a variable some extractor linked (see
 	// EnvKey).
 	Env string
+	// NodeKind and Name, instead of the above, name every node of that
+	// kind with that name, in any file: a Kconfig symbol (kind "config")
+	// defined once per architecture. Each is an extracted edge.
+	NodeKind, Name string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -123,6 +127,8 @@ type linker struct {
 	// suffixes maps dotted qualified-name suffixes of two or more segments
 	// to the keys that end with them; built on the first span.
 	suffixes map[string][]string
+	// named maps (kind, name) to node keys; built on the first NodeKind ref.
+	named map[[2]string][]string
 }
 
 func (l *linker) resolve(r Ref) {
@@ -131,6 +137,21 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.Span != "" {
 		l.span(r)
+		return
+	}
+	if r.NodeKind != "" {
+		if l.named == nil {
+			l.named = map[[2]string][]string{}
+			for i := range l.files {
+				for _, n := range l.files[i].Nodes {
+					k := [2]string{n.Kind, n.Name}
+					l.named[k] = append(l.named[k], n.Key)
+				}
+			}
+		}
+		for _, k := range l.named[[2]string{r.NodeKind, r.Name}] {
+			l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+		}
 		return
 	}
 	if r.Env != "" {

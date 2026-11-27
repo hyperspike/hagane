@@ -26,12 +26,33 @@ type Graph struct {
 // emitted keys, sorted and deterministic output, and server-side validity.
 func Run(t *testing.T, x extract.Extractor, root string) Graph {
 	t.Helper()
-	files, warnings, err := x.Extract(context.Background(), extract.Options{Root: root})
-	if err != nil {
-		t.Fatal(err)
+	run := func() ([]codegraph.File, []string) {
+		files, warnings, err := x.Extract(context.Background(), extract.Options{Root: root})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Environment variables get their nodes from Link, as in Extract.
+		return extract.Link(extract.Options{Root: root}, files, nil), warnings
 	}
-	// Environment variables get their nodes from Link, as in Extract.
-	files = extract.Link(extract.Options{Root: root}, files, nil)
+	return check(t, run)
+}
+
+// RunAll is Run for several extractors through extract.Extract, so
+// cross-language refs (Linkers) are resolved.
+func RunAll(t *testing.T, root string, xs ...extract.Extractor) Graph {
+	t.Helper()
+	return check(t, func() ([]codegraph.File, []string) {
+		res, err := extract.Extract(context.Background(), extract.Options{Root: root}, xs...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Files, res.Warnings
+	})
+}
+
+func check(t *testing.T, run func() ([]codegraph.File, []string)) Graph {
+	t.Helper()
+	files, warnings := run()
 	g := Graph{Files: files, Warnings: warnings, Nodes: map[string]codegraph.Node{}, NodeFile: map[string]string{},
 		Edges: map[string]codegraph.Edge{}}
 	for _, f := range files {
@@ -56,11 +77,7 @@ func Run(t *testing.T, x extract.Extractor, root string) Graph {
 	if !slices.IsSortedFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) }) {
 		t.Error("files not sorted")
 	}
-	again, _, err := x.Extract(context.Background(), extract.Options{Root: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	again = extract.Link(extract.Options{Root: root}, again, nil)
+	again, _ := run()
 	a, _ := json.Marshal(files)
 	b, _ := json.Marshal(again)
 	if string(a) != string(b) {

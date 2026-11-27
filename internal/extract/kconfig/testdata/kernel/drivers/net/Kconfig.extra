@@ -1,0 +1,4 @@
+config CRC32
+	tristate
+	help
+	  CRC32 functions.
