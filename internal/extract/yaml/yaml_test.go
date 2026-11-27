@@ -11,7 +11,9 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/dockerfile"
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
+	"vouchersecurity.com/codeboard/internal/extract/makefile"
 	"vouchersecurity.com/codeboard/internal/extract/markdown"
 	"vouchersecurity.com/codeboard/internal/extract/rego"
 	"vouchersecurity.com/codeboard/internal/extract/yaml"
@@ -323,4 +325,28 @@ func TestGatekeeper(t *testing.T) {
 		"template.yaml -imports-> lib/helpers.rego::data.lib.helpers":            ex,
 		"template.yaml::K8sRequiredLabels/must-have-owner -references-> " + tmpl: ex,
 	})
+}
+
+func TestImages(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/images", yaml.Extractor{}, makefile.Extractor{}, dockerfile.Extractor{})
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	const dep = "deploy/k8s/app.yaml::Deployment/api"
+	g.WantEdges(t, map[string]string{
+		// Built by Make, run by Kubernetes, Helm and kustomize.
+		dep + " -references-> api/Dockerfile":                    inf,
+		"deploy/chart/values.yaml -references-> api/Dockerfile":  inf,
+		"deploy/kustomization.yaml -references-> api/Dockerfile": inf,
+		// Built by build-push-action with metadata-action's images.
+		dep + " -references-> web/Dockerfile":                                  inf,
+		".github/workflows/release.yml::jobs.web -references-> web/Dockerfile": ex,
+		// Built by Compose; a local tag matches by its last segment.
+		dep + " -references-> worker/Dockerfile": inf,
+	})
+	for k, e := range g.Edges {
+		if e.Kind == "references" && e.Src == "compose.yaml::services.cache" {
+			t.Errorf("redis is not built here: %s", k)
+		}
+	}
 }

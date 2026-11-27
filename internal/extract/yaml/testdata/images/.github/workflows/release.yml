@@ -1,0 +1,15 @@
+name: release
+on: push
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: |
+            ghcr.io/acme/web
+      - uses: docker/build-push-action@v6
+        with:
+          context: web
+          tags: ${{ steps.meta.outputs.tags }}

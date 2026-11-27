@@ -20,6 +20,8 @@ const (
 type CommandTarget struct {
 	Kind, Path string
 	Context    string
+	// Images are the tags a Dockerfile is built with (-t, --tag).
+	Images []string
 }
 
 var (
@@ -41,12 +43,12 @@ var dockerValueFlags = map[string]bool{"-f": true, "--file": true, "-t": true, "
 
 // dockerBuild reads `[buildx|image] build [options] CONTEXT`: the -f file
 // and the context, as written.
-func dockerBuild(args []string) (file, ctx string) {
+func dockerBuild(args []string) (file, ctx string, tags []string) {
 	if len(args) > 0 && (args[0] == "buildx" || args[0] == "image") {
 		args = args[1:]
 	}
 	if len(args) == 0 || args[0] != "build" {
-		return "", ""
+		return "", "", nil
 	}
 	for i := 1; i < len(args); i++ {
 		a := args[i]
@@ -58,6 +60,13 @@ func dockerBuild(args []string) (file, ctx string) {
 			i++
 		case strings.HasPrefix(a, "--file="):
 			file = strings.TrimPrefix(a, "--file=")
+		case a == "-t" || a == "--tag":
+			if i+1 < len(args) {
+				tags = append(tags, strings.Trim(args[i+1], `"'`))
+			}
+			i++
+		case strings.HasPrefix(a, "--tag="):
+			tags = append(tags, strings.Trim(strings.TrimPrefix(a, "--tag="), `"'`))
 		case strings.HasPrefix(a, "-f") && len(a) > 2 && !strings.HasPrefix(a, "--"):
 			file = a[2:]
 		case dockerValueFlags[a]:
@@ -67,7 +76,7 @@ func dockerBuild(args []string) (file, ctx string) {
 			ctx = strings.Trim(a, `"'`)
 		}
 	}
-	return file, ctx
+	return file, ctx, tags
 }
 
 // literal reports a word without variables, globs or URLs.
@@ -117,7 +126,7 @@ func CommandTargets(line string) []CommandTarget {
 				}
 			}
 		case (f[0] == "docker" || f[0] == "podman") && len(f) > 1 && (f[1] == "build" || f[1] == "buildx" || f[1] == "image"):
-			file, ctx := dockerBuild(f[1:])
+			file, ctx, tags := dockerBuild(f[1:])
 			if ctx != "" && !literal(ctx) {
 				ctx = ""
 			}
@@ -128,6 +137,11 @@ func CommandTargets(line string) []CommandTarget {
 				t := CommandTarget{Kind: CommandDockerfile, Path: path.Clean(strings.Trim(file, `"'`))}
 				if ctx != "" {
 					t.Context = path.Clean(ctx)
+				}
+				for _, tag := range tags {
+					if literal(tag) {
+						t.Images = append(t.Images, tag)
+					}
 				}
 				out = append(out, t)
 			}

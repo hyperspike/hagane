@@ -1,0 +1,6 @@
+resources:
+  - k8s/app.yaml
+images:
+  - name: api
+    newName: ghcr.io/acme/api
+    newTag: v2

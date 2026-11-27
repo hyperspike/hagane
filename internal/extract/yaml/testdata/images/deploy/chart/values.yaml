@@ -1,0 +1,7 @@
+api:
+  image:
+    registry: ghcr.io
+    repository: acme/api
+    tag: v1
+templated:
+  image: "{{ .Values.image }}"

@@ -2377,7 +2377,27 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
     tag stripped) matches an image built in the corpus references its
     Dockerfile, `inferred`. Built images are found from Compose
     `image:` with `build:`, `docker build -t` in Make or Just recipes, and
-    `docker/build-push-action` tags.
+    `docker/build-push-action` tags. **Implemented** through
+    `extract.Ref.Image` (declarations with a Dockerfile `Path`, uses with a
+    `Kind`) and `extract.ImageRepo`:
+    - **Builders:** `docker build -t`/`--tag` in Make, Just, Bash and
+      Actions `run:` blocks (literal tags only); Compose services with
+      `build:` and `image:`; `docker/build-push-action` with literal tags
+      or `docker/metadata-action`'s `images` through
+      `steps.<id>.outputs.tags`; Skaffold `build.artifacts` (and
+      profiles').
+    - **Uses:** every scalar `image:` in a Kubernetes object, Compose
+      `image:` without `build:`, Helm values (`image:` as a string, or
+      `registry` and `repository`), and kustomize `images[].newName`.
+    - **Matching:** the repository without registry (a first segment with
+      a dot, a port or `localhost`), tag, digest or `library/`; failing an
+      exact match, a single-segment name matches by last segment
+      (`worker:dev` and `registry.local:5000/worker`). One Dockerfile is
+      `inferred`, two or three `ambiguous`. Templated values are skipped.
+    - **Measured** on microservices-demo: 67 links from 27 manifest files
+      (plain, kustomize bases and the registry component), each to its
+      service's Dockerfile; on this repository, the Helm values and
+      rendered manifests to the root Dockerfile.
   - **GitOps:** Argo CD `Application` and Flux `Kustomization` and
     `HelmRelease` objects with a `path` that exists in the corpus import
     that directory's kustomization or chart, `inferred`, because the
@@ -2960,7 +2980,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   READMEs to packages, `codeboard/41` with Swift and Twirp and nearest-copy
   rpc links, `codeboard/42` with Twirp routes, credential-given
   proto-loader clients and links to up to eight copies of an rpc, `codeboard/43` with policy names in code
-  spans, string literals and one-word diagram labels.
+  spans, string literals and one-word diagram labels, `codeboard/44` with
+  container images linked to the Dockerfiles that build them.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

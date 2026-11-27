@@ -1,0 +1,6 @@
+services:
+  worker:
+    build: ./worker
+    image: acme/worker:dev
+  cache:
+    image: redis:7

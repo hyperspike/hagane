@@ -31,6 +31,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -213,6 +214,10 @@ type corpus struct {
 	templates map[string][]*k8sObj
 }
 
+// helmValuesName are a chart's values files (values.yaml,
+// values-prod.yaml).
+var helmValuesName = regexp.MustCompile(`^values(?:[.-][A-Za-z0-9_.-]+)?\.ya?ml$`)
+
 // classify extracts each recognised document of d.
 func (c *corpus) classify(d *doc, docs []*goyaml.Node) {
 	d.c = c
@@ -234,6 +239,10 @@ func (c *corpus) classify(d *doc, docs []*goyaml.Node) {
 			d.kustomization(root)
 		case base == "Chart.yaml":
 			d.chart(root)
+		case strings.HasPrefix(strOf(root, "apiVersion"), "skaffold/"):
+			d.skaffold(root)
+		case helmValuesName.MatchString(base) && d.c.firstFile(path.Dir(d.rel), "Chart.yaml") != "":
+			d.helmValues(root)
 		default:
 			c.k8sDoc(d, root, 0)
 		}

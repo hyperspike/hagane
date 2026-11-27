@@ -437,6 +437,9 @@ func (p *parser) body(src string, b bodyLine) {
 			if c, ok := p.path(t.Context); ok && t.Context != "" {
 				p.refs = append(p.refs, extract.Ref{Src: src, Path: f, Context: c})
 			}
+			for _, img := range t.Images {
+				p.refs = append(p.refs, extract.Ref{Src: src, Path: f, Image: img})
+			}
 		}
 	}
 }

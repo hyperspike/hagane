@@ -55,7 +55,13 @@ func (d *doc) compose(root *goyaml.Node) {
 		for _, n := range names(get(v, "depends_on")) {
 			d.deps = append(d.deps, pending{src: key, name: n.name, line: n.line})
 		}
-		d.build(key, get(v, "build"))
+		img := strOf(v, "image")
+		if df := d.build(key, get(v, "build")); df != "" && img != "" {
+			// image with build names the image the build produces.
+			d.refs = append(d.refs, extract.Ref{Src: key, Path: df, Image: img})
+		} else if img != "" && get(v, "build") == nil {
+			d.refs = append(d.refs, extract.Ref{Src: key, Kind: "references", Line: get(v, "image").Line, Image: img})
+		}
 		d.envSets(key, get(v, "environment"))
 		for _, ef := range items(get(v, "env_file")) {
 			if ef.Kind == goyaml.MappingNode {
@@ -101,10 +107,10 @@ func (d *doc) compose(root *goyaml.Node) {
 	}
 }
 
-// build references the Dockerfile a service builds.
-func (d *doc) build(key string, b *goyaml.Node) {
+// build references the Dockerfile a service builds, and returns it.
+func (d *doc) build(key string, b *goyaml.Node) string {
 	if b == nil {
-		return
+		return ""
 	}
 	ctx, file := ".", "Dockerfile"
 	if s, ok := str(b); ok {
@@ -114,20 +120,20 @@ func (d *doc) build(key string, b *goyaml.Node) {
 			ctx = c
 		}
 		if get(b, "dockerfile_inline") != nil {
-			return
+			return ""
 		}
 		if f := strOf(b, "dockerfile"); f != "" {
 			file = f
 		}
 	} else {
-		return
+		return ""
 	}
 	dir, ok := fsPath(d.rel, ctx)
 	if path.Clean(ctx) == "." {
 		dir, ok = path.Dir(d.rel), true
 	}
 	if !ok {
-		return
+		return ""
 	}
 	if t, ok := joinPath(dir, file); ok {
 		d.ref(key, "references", t, "", b.Line)
@@ -137,7 +143,9 @@ func (d *doc) build(key string, b *goyaml.Node) {
 		if tg := strOf(b, "target"); tg != "" && b.Kind == goyaml.MappingNode {
 			d.ref(key, "references", t, tg, get(b, "target").Line)
 		}
+		return t
 	}
+	return ""
 }
 
 // resolveCompose links depends_on to services: in the same file

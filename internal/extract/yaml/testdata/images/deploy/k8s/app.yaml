@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/acme/api:v1.2.3
+        - name: web
+          image: docker.io/acme/web@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        - name: worker
+          image: registry.local:5000/worker:dev
+        - name: redis
+          image: redis:7

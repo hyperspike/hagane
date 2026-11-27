@@ -53,6 +53,12 @@ type Ref struct {
 	// Dockerfile is built with (a Make, Just or Bash `docker build`, a
 	// Compose `build.context`). It adds no edge.
 	Context string
+	// Image, with Path a Dockerfile and no Kind, declares an image the
+	// Dockerfile builds (`docker build -t`, a Compose service with build
+	// and image, docker/build-push-action tags). With Kind and no Path,
+	// it is an image a container runs: it references the Dockerfiles
+	// that build that repository (ImageRepo), inferred.
+	Image string
 	// Exact: a Fragment that names no node drops the ref rather than
 	// falling back to Path's own node.
 	Exact bool
@@ -148,6 +154,14 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 			}
 		}
 	}
+	l.images = map[string][]string{}
+	for _, r := range refs {
+		if r.Image != "" && r.Kind == "" && r.Path != "" {
+			if repo := ImageRepo(r.Image); repo != "" && !slices.Contains(l.images[repo], r.Path) {
+				l.images[repo] = append(l.images[repo], r.Path)
+			}
+		}
+	}
 	for _, r := range refs {
 		l.resolve(r)
 	}
@@ -201,10 +215,16 @@ type linker struct {
 	routes []routeNode
 	// contexts maps a Dockerfile to the build contexts declared for it.
 	contexts map[string][]string
+	// images maps an image repository to the Dockerfiles that build it.
+	images map[string][]string
 }
 
 func (l *linker) resolve(r Ref) {
 	if _, ok := l.keyFile[r.Src]; !ok || r.Kind == "" {
+		return
+	}
+	if r.Image != "" {
+		l.image(r)
 		return
 	}
 	if r.Dockerfile != "" {
@@ -813,3 +833,66 @@ func (l *linker) nearest(src string, keys []string) (kept []string, sameDir bool
 		}
 	}
 }
+
+// image links a container image to the Dockerfiles that build its
+// repository; failing that, those building an image whose last path
+// segment matches (a local tag, "codeboard", for "ghcr.io/org/codeboard").
+func (l *linker) image(r Ref) {
+	repo := ImageRepo(r.Image)
+	if repo == "" {
+		return
+	}
+	cands := l.images[repo]
+	if len(cands) == 0 {
+		base := path.Base(repo)
+		for other, ds := range l.images {
+			if path.Base(other) == base && (other == base || repo == base) {
+				for _, d := range ds {
+					if !slices.Contains(cands, d) {
+						cands = append(cands, d)
+					}
+				}
+			}
+		}
+	}
+	var keep []string
+	for _, c := range cands {
+		if _, ok := l.keyFile[c]; ok || l.bareFile(c) {
+			keep = append(keep, c)
+		}
+	}
+	slices.Sort(keep)
+	switch {
+	case len(keep) == 1:
+		l.edge(r, keep[0], codegraph.ProvenanceInferred, linkUnique)
+	case len(keep) > 1 && len(keep) <= maxSpanCandidates:
+		for _, k := range keep {
+			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+		}
+	}
+}
+
+// ImageRepo is an image reference's repository without registry, tag or
+// digest, lower-cased: "ghcr.io/org/app:1.2@sha256:..." is "org/app",
+// "docker.io/library/redis" "redis". References with variables or
+// template expressions have none.
+func ImageRepo(img string) string {
+	img = strings.ToLower(strings.TrimSpace(strings.Trim(img, `"'`)))
+	if img == "" || strings.ContainsAny(img, "${}<> ") || strings.Contains(img, "://") {
+		return ""
+	}
+	img, _, _ = strings.Cut(img, "@")
+	if i := strings.LastIndexByte(img, ':'); i > strings.LastIndexByte(img, '/') {
+		img = img[:i]
+	}
+	if first, rest, ok := strings.Cut(img, "/"); ok && (strings.ContainsAny(first, ".:") || first == "localhost") {
+		img = rest
+	}
+	img = strings.TrimPrefix(img, "library/")
+	if !imageRepoRe.MatchString(img) {
+		return ""
+	}
+	return img
+}
+
+var imageRepoRe = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$`)

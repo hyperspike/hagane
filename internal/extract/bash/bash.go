@@ -488,6 +488,9 @@ func (f *file) command(n ts.Node, d *resolve.Def) {
 			f.refSeen[k] = true
 			f.r.refs = append(f.r.refs, extract.Ref{Src: src, Kind: "references", Line: line, Path: p})
 		}
+		for _, img := range t.Images {
+			f.r.refs = append(f.r.refs, extract.Ref{Src: src, Path: p, Image: img})
+		}
 		if t.Context != "" {
 			c := t.Context
 			if !rooted[c] {

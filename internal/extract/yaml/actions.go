@@ -8,6 +8,7 @@ import (
 	goyaml "go.yaml.in/yaml/v3"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 )
 
 // GitHub Actions workflows and actions.
@@ -66,6 +67,16 @@ func (d *doc) steps(owner, qual string, v *goyaml.Node) {
 	if wd == "" {
 		wd = strOf(getPath(v, "defaults", "run"), "working-directory")
 	}
+	// docker/metadata-action steps name the images build-push-action tags.
+	meta := map[string][]string{}
+	var anyMeta []string
+	for _, s := range items(get(v, "steps")) {
+		if strings.HasPrefix(strOf(s, "uses"), "docker/metadata-action@") {
+			imgs := listValue(strOf(get(s, "with"), "images"))
+			meta[strOf(s, "id")] = imgs
+			anyMeta = append(anyMeta, imgs...)
+		}
+	}
 	for _, s := range items(get(v, "steps")) {
 		src := owner
 		if id := strOf(s, "id"); id != "" && !strings.Contains(id, "${{") {
@@ -84,12 +95,100 @@ func (d *doc) steps(owner, qual string, v *goyaml.Node) {
 				d.ref(src, "imports", t, "", u.Line)
 			}
 		}
+		if strings.HasPrefix(strOf(s, "uses"), "docker/build-push-action@") {
+			d.buildPush(src, get(s, "with"), meta, anyMeta)
+		}
 		if r := get(s, "run"); r != nil {
 			dir := strOf(s, "working-directory")
 			if dir == "" {
 				dir = wd
 			}
 			d.runScripts(src, dir, r)
+			d.runBuilds(src, dir, r)
+		}
+	}
+}
+
+// listValue splits an action input list: lines or commas.
+func listValue(s string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == ',' }) {
+		if f = strings.TrimSpace(f); f != "" {
+			// metadata-action allows "name=ghcr.io/x/y,enable=..." entries.
+			f = strings.TrimPrefix(f, "name=")
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+var metaTags = regexp.MustCompile(`\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.tags\s*\}\}`)
+
+// buildPush references the Dockerfile docker/build-push-action builds and
+// declares the images it tags (literal tags, or a metadata-action step's
+// images).
+func (d *doc) buildPush(src string, with *goyaml.Node, meta map[string][]string, anyMeta []string) {
+	ctx := strOf(with, "context")
+	if ctx == "" || strings.Contains(ctx, "${{") {
+		ctx = "."
+	}
+	dir, ok := joinPath(".", ctx)
+	if !ok {
+		return
+	}
+	file := strOf(with, "file")
+	var df string
+	if file == "" {
+		df, ok = joinPath(dir, "Dockerfile")
+	} else {
+		df, ok = joinPath(".", file) // relative to the workspace, not the context
+	}
+	if !ok || strings.Contains(df, "${{") {
+		return
+	}
+	line := with.Line
+	d.ref(src, "references", df, "", line)
+	d.refs = append(d.refs, extract.Ref{Src: src, Path: df, Context: dir})
+	var imgs []string
+	tags := strOf(with, "tags")
+	for _, m := range metaTags.FindAllStringSubmatch(tags, -1) {
+		imgs = append(imgs, meta[m[1]]...)
+	}
+	for _, t := range listValue(tags) {
+		if !strings.Contains(t, "${{") {
+			imgs = append(imgs, t)
+		}
+	}
+	if len(imgs) == 0 && strings.Contains(tags, "${{") {
+		imgs = anyMeta
+	}
+	for _, img := range imgs {
+		d.refs = append(d.refs, extract.Ref{Src: src, Path: df, Image: img})
+	}
+}
+
+// runBuilds declares the images `docker build -t` in a run block tags.
+func (d *doc) runBuilds(src, dir string, r *goyaml.Node) {
+	base := "."
+	if dir != "" {
+		var ok bool
+		if base, ok = joinPath(".", dir); !ok {
+			return
+		}
+	}
+	for i, ln := range strings.Split(r.Value, "\n") {
+		for _, t := range extract.CommandTargets(ln) {
+			if t.Kind != extract.CommandDockerfile {
+				continue
+			}
+			df, ok := joinPath(base, t.Path)
+			if !ok {
+				continue
+			}
+			d.ref(src, "references", df, "", r.Line+1+i)
+			for _, img := range t.Images {
+				d.refs = append(d.refs, extract.Ref{Src: src, Path: df, Image: img})
+			}
 		}
 	}
 }

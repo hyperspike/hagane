@@ -10,6 +10,7 @@ import (
 	goyaml "go.yaml.in/yaml/v3"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/rego"
 )
 
@@ -167,6 +168,11 @@ func (o *k8sObj) walkRefs(n *goyaml.Node) {
 			add("Secret", v, "name")
 		case "persistentVolumeClaim":
 			add("PersistentVolumeClaim", v, "claimName")
+		case "image":
+			// A container's image references the Dockerfile building it.
+			if s, ok := str(v); ok && v.Kind == goyaml.ScalarNode {
+				o.d.refs = append(o.d.refs, extract.Ref{Src: o.key, Kind: "references", Line: v.Line, Image: s})
+			}
 		case "imagePullSecrets":
 			for _, it := range items(v) {
 				add("Secret", it, "name")
@@ -325,6 +331,79 @@ func (d *doc) kustomization(root *goyaml.Node) {
 			d.ref(d.rel, "imports", t, "", it.Line)
 		}
 	}
+	// images: overrides name the images the bases run.
+	for _, it := range items(get(root, "images")) {
+		img := strOf(it, "newName")
+		if img == "" {
+			img = strOf(it, "name")
+		}
+		if img != "" {
+			d.refs = append(d.refs, extract.Ref{Src: d.rel, Kind: "references", Line: it.Line, Image: img})
+		}
+	}
+}
+
+// skaffold declares the images a skaffold.yaml builds: each artifact's
+// image from its context's Dockerfile (docker.dockerfile, default
+// Dockerfile). Profiles' artifacts count too.
+func (d *doc) skaffold(root *goyaml.Node) {
+	builds := []*goyaml.Node{get(root, "build")}
+	for _, p := range items(get(root, "profiles")) {
+		builds = append(builds, get(p, "build"))
+	}
+	for _, b := range builds {
+		for _, a := range items(get(b, "artifacts")) {
+			img, ctx := strOf(a, "image"), strOf(a, "context")
+			if img == "" {
+				continue
+			}
+			if ctx == "" {
+				ctx = "."
+			}
+			dir, ok := fsPath(d.rel, ctx)
+			if path.Clean(ctx) == "." {
+				dir, ok = path.Dir(d.rel), true
+			}
+			if !ok {
+				continue
+			}
+			file := strOf(get(a, "docker"), "dockerfile")
+			if file == "" {
+				file = "Dockerfile"
+			}
+			if df, ok := joinPath(dir, file); ok {
+				d.ref(d.rel, "references", df, "", a.Line)
+				d.refs = append(d.refs, extract.Ref{Src: d.rel, Path: df, Context: dir},
+					extract.Ref{Src: d.rel, Path: df, Image: img})
+			}
+		}
+	}
+}
+
+// helmValues references the images a chart's values set: `image:` as a
+// string, or as a mapping of registry and repository.
+func (d *doc) helmValues(root *goyaml.Node) {
+	walkPairs(root, func(k, v *goyaml.Node) bool {
+		if k.Value != "image" {
+			return true
+		}
+		v = deref(v)
+		img := ""
+		switch v.Kind {
+		case goyaml.ScalarNode:
+			img = v.Value
+		case goyaml.MappingNode:
+			if img = strOf(v, "repository"); img != "" {
+				if reg := strOf(v, "registry"); reg != "" {
+					img = reg + "/" + img
+				}
+			}
+		}
+		if img != "" {
+			d.refs = append(d.refs, extract.Ref{Src: d.rel, Kind: "references", Line: v.Line, Image: img})
+		}
+		return false
+	})
 }
 
 // chart adds a Helm chart node and imports its file:// dependencies'

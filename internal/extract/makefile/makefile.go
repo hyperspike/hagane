@@ -515,6 +515,9 @@ func (p *parser) recipe(src string, ln line) {
 			if c, ok := p.path(t.Context); ok && t.Context != "" {
 				p.ref(extract.Ref{Src: src, Path: f, Context: c})
 			}
+			for _, img := range t.Images {
+				p.ref(extract.Ref{Src: src, Path: f, Image: img})
+			}
 		}
 	}
 }
