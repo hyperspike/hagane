@@ -43,6 +43,9 @@ type Ref struct {
 	// Dockerfile is built with (a Make, Just or Bash `docker build`, a
 	// Compose `build.context`). It adds no edge.
 	Context string
+	// Exact: a Fragment that names no node drops the ref rather than
+	// falling back to Path's own node.
+	Exact bool
 	// Dockerfile, with Path, makes Path relative to that Dockerfile's
 	// build context (a COPY source): resolved against each declared
 	// context, extracted, else against the Dockerfile's directory and then
@@ -186,6 +189,9 @@ func (l *linker) resolve(r Ref) {
 		return
 	}
 	dst := l.target(r.Path, r.Fragment)
+	if r.Exact && r.Fragment != "" && dst == r.Path {
+		return
+	}
 	if dst != "" {
 		l.edge(r, dst, codegraph.ProvenanceExtracted, linkCertain)
 	}

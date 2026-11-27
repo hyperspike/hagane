@@ -31,7 +31,7 @@ Linting and SAST findings are a separate proposal,
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
 | CMake | done (`internal/extract/cmake`) |
-| Go assembly | planned |
+| Go assembly | done (`internal/extract/goasm`) |
 | Java, C#, Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
@@ -1262,6 +1262,28 @@ embeds and serves.
 
 ### Go assembly
 
+Implemented in `internal/extract/goasm`, a line scanner, as planned:
+
+- **Symbols:** `·f`, `pkg·f` and full paths with `∕`; `<>` marks a
+  file-local symbol, and ABI selectors (`·f<ABIInternal>`) are dropped from
+  names. A symbol of another package (`runtime·memmove`) resolves through
+  the corpus's `go.mod` files to that package's directory, else is
+  external.
+- **Resolution:** a call or reference to `·name` prefers the same file's
+  symbol, then the package's other assembly files, then the package's Go
+  declaration. Links into Go use `extract.Ref.Exact`, which drops a ref
+  whose fragment names no node instead of falling back to the package
+  node, so a declaration outside the Go extractor's build context gives no
+  edge, as planned.
+- **Measured on the Go standard library** (Go and assembly extractors,
+  10 s): 500 assembly files, 4,030 exported TEXT symbols, 2,114 `defines`
+  edges, 926 calls and 706 references, valid for ingest. amd64 files
+  define 343 of their 788 symbols' Go declarations; the rest have no Go
+  declaration (runtime entry points called from assembly) or one behind
+  build tags (windows, race, asan, msan, libfuzzer).
+
+The plan as accepted:
+
 Go's assembler files (`sum_amd64.s`) implement functions that Go declares
 without a body (`func Sum(xs []int) int`). Today the declaration is a dead
 end in the graph.
@@ -1972,7 +1994,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
   `codeboard/16` with Vue components (scripts, templates and styles) and
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
-  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake.
+  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2005,8 +2027,8 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 6. ~~CMake,~~ whose targets link to the C and C++ sources they build. Done.
 7. **Java and C#.** The resolver already has what Swift and C++ needed:
    implicit `this`, stated types and package scope.
-8. **Go assembly,** for `TEXT ·f(SB)` links to the Go declarations it
-   implements.
+8. ~~Go assembly,~~ for `TEXT ·f(SB)` links to the Go declarations it
+   implements. Done.
 9. **Recognised JSON and XML, and images,** which are small.
 10. **Kubernetes next steps:** Helm templates and values first, then CRDs,
     kustomize and the extra manifest links. These extend an extractor
