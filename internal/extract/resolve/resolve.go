@@ -80,8 +80,25 @@ type Module struct {
 	// Env are the environment variables the file reads or sets, each
 	// attributed to the innermost declaration spanning its line.
 	Env []Env
+	// Package, when set, groups modules whose top-level declarations are
+	// visible to one another without imports (a Swift module).
+	Package string
+	// ImplicitSelf means a bare name inside a type's member may name a
+	// member of that type or of an enclosing type (Swift).
+	ImplicitSelf bool
+	// Extensions state conformances of a type declared elsewhere (Swift
+	// `extension T: P`).
+	Extensions []Extension
 
 	seen map[useKey]bool
+}
+
+// Extension adds stated supertypes to the type Of names. A Bases entry
+// with an empty Kind is "implements" when it names an interface or
+// protocol and "inherits" otherwise.
+type Extension struct {
+	Of    Ref
+	Bases []Ref
 }
 
 // Env is a read or write of an environment variable named by a literal:
@@ -155,16 +172,21 @@ type Def struct {
 	// Scope marks a namespace or inline module: its members are visible
 	// unqualified to the declarations inside it.
 	Scope bool
+	// FilePrivate keeps a top-level declaration out of its package's shared
+	// scope (Swift private and fileprivate).
+	FilePrivate bool
 	// SpanStart and SpanEnd are the byte range, leading documentation
 	// included, that rationale comments attach to.
 	SpanStart, SpanEnd int
-	// Bases are stated supertypes (Kind "inherits" or "implements").
+	// Bases are stated supertypes (Kind "inherits" or "implements"; empty
+	// to decide by the target, as for Extension).
 	Bases []Ref
 	// Uses are the calls and references in the declaration's body.
 	Uses []Use
-	// ImplOf, for a method in a Rust impl block, is the implemented type;
-	// ImplTrait is the trait, if any. The resolver attaches the method to
-	// the type and links the type to the trait.
+	// ImplOf, for a method in a Rust impl block or a member of a Swift
+	// extension, is the type it belongs to; ImplTrait is the trait, if any.
+	// The resolver attaches the member to the type and links the type to
+	// the trait.
 	ImplOf, ImplTrait *Ref
 
 	seen    map[useKey]bool
@@ -209,6 +231,10 @@ type Import struct {
 	Names []string
 	// Star makes every name of the target module visible.
 	Star bool
+	// Package, when set instead of File, is an imported package (see
+	// Module.Package): Star makes its top-level names visible, and Local
+	// binds a name to it.
+	Package string
 }
 
 // Comment is a source comment, for rationale.
@@ -226,6 +252,7 @@ type Corpus struct {
 	binds    map[*Module]map[string]*Import
 	stars    map[*Module][]*Import
 	top      map[*Module]map[string]*Def
+	pkgTop   map[string]map[string]*Def
 	keys     map[string]*Def
 	keyFile  map[string]string
 	byName   map[string][]*Def // fallback index: methods and types by name
@@ -237,7 +264,7 @@ type Corpus struct {
 // Resolve links modules and returns their files, sorted, plus warnings.
 func Resolve(modules []*Module) ([]codegraph.File, []string) {
 	c := &Corpus{mods: map[string]*Module{}, binds: map[*Module]map[string]*Import{}, stars: map[*Module][]*Import{},
-		top: map[*Module]map[string]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
+		top: map[*Module]map[string]*Def{}, pkgTop: map[string]map[string]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
 		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}}
 	c.order = slices.Clone(modules)
 	slices.SortFunc(c.order, func(a, b *Module) int { return strings.Compare(a.Path, b.Path) })
@@ -332,9 +359,19 @@ func (c *Corpus) declare(m *Module) {
 			if _, ok := top[d.Name]; !ok {
 				top[d.Name] = d
 			}
+			if m.Package != "" && !d.FilePrivate {
+				pt := c.pkgTop[m.Package]
+				if pt == nil {
+					pt = map[string]*Def{}
+					c.pkgTop[m.Package] = pt
+				}
+				if _, ok := pt[d.Name]; !ok {
+					pt[d.Name] = d
+				}
+			}
 		}
 		switch d.Kind {
-		case "method", "class", "struct", "interface", "trait", "enum":
+		case "method", "class", "struct", "interface", "trait", "protocol", "enum":
 			c.byName[d.Name] = append(c.byName[d.Name], d)
 		}
 	}
@@ -346,7 +383,7 @@ func (c *Corpus) declare(m *Module) {
 			}
 		}
 		if imp.Star {
-			if imp.File != "" {
+			if imp.File != "" || imp.Package != "" {
 				c.stars[m] = append(c.stars[m], imp)
 			}
 			continue
@@ -360,7 +397,8 @@ func (c *Corpus) declare(m *Module) {
 	c.binds[m] = binds
 }
 
-// attachImpls makes Rust impl methods members of their type.
+// attachImpls makes Rust impl methods and Swift extension members members
+// of their type, and links the type to the extension's supertypes.
 func (c *Corpus) attachImpls(m *Module) {
 	for _, d := range m.Defs {
 		if d.ImplOf == nil || c.keys[d.Key] != d {
@@ -370,14 +408,31 @@ func (c *Corpus) attachImpls(m *Module) {
 		if t == nil {
 			continue
 		}
-		if t.members == nil {
-			t.members = map[string]*Def{}
+		kind := "contains"
+		switch d.Kind {
+		case FieldKind:
+			if t.fields == nil {
+				t.fields = map[string]*Def{}
+			}
+			if _, ok := t.fields[d.Name]; !ok {
+				t.fields[d.Name] = d
+			}
+		default:
+			if t.members == nil {
+				t.members = map[string]*Def{}
+			}
+			if _, ok := t.members[d.Name]; !ok {
+				t.members[d.Name] = d
+			}
+			if d.Kind == "method" {
+				kind = "method"
+			}
 		}
-		if _, ok := t.members[d.Name]; !ok {
-			t.members[d.Name] = d
+		// A nested type is its own Self; any other member's is t.
+		if !typeKinds[d.Kind] {
+			d.owner = t
 		}
-		d.owner = t
-		c.extracted(t.Key, d.Key, "method", d.StartLine)
+		c.extracted(t.Key, d.Key, kind, d.StartLine)
 		if d.ImplTrait != nil {
 			if tr, _ := c.lookupRef(m, nil, *d.ImplTrait); tr != nil {
 				c.extracted(t.Key, tr.Key, "implements", d.ImplTrait.Line)
@@ -385,20 +440,46 @@ func (c *Corpus) attachImpls(m *Module) {
 			}
 		}
 	}
+	for _, x := range m.Extensions {
+		t, _ := c.lookupRef(m, nil, x.Of)
+		if t == nil {
+			continue
+		}
+		for _, r := range x.Bases {
+			c.base(m, t, nil, r)
+		}
+	}
+}
+
+// baseKind is r's edge kind to t.
+func baseKind(r Ref, t *Def) string {
+	switch {
+	case r.Kind != "":
+		return r.Kind
+	case t.Kind == "interface" || t.Kind == "protocol" || t.Kind == "trait":
+		return "implements"
+	}
+	return "inherits"
 }
 
 func (c *Corpus) resolveBases(m *Module, d *Def) {
 	for _, r := range d.Bases {
-		t, bound := c.lookupRef(m, d.Parent, r)
-		switch {
-		case t != nil:
-			c.extracted(d.Key, t.Key, r.Kind, r.Line)
-			d.bases = appendUnique(d.bases, t)
-		case !bound && len(r.Path) > 0:
-			if cands := c.candidates(r.Path[len(r.Path)-1], typeKinds); len(cands) == 1 {
-				c.edge(d.Key, cands[0].Key, r.Kind, r.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
-				d.bases = appendUnique(d.bases, cands[0])
-			}
+		c.base(m, d, d.Parent, r)
+	}
+}
+
+// base links d to the supertype r names, looked up from scope.
+func (c *Corpus) base(m *Module, d, scope *Def, r Ref) {
+	t, bound := c.lookupRef(m, scope, r)
+	switch {
+	case t == d:
+	case t != nil:
+		c.extracted(d.Key, t.Key, baseKind(r, t), r.Line)
+		d.bases = appendUnique(d.bases, t)
+	case !bound && len(r.Path) > 0:
+		if cands := c.candidates(r.Path[len(r.Path)-1], typeKinds); len(cands) == 1 && cands[0] != d {
+			c.edge(d.Key, cands[0].Key, baseKind(r, cands[0]), r.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
+			d.bases = appendUnique(d.bases, cands[0])
 		}
 	}
 }
@@ -418,7 +499,7 @@ func (c *Corpus) resolveUses(m *Module) {
 }
 
 var (
-	typeKinds   = map[string]bool{"class": true, "struct": true, "interface": true, "trait": true, "enum": true}
+	typeKinds   = map[string]bool{"class": true, "struct": true, "interface": true, "trait": true, "protocol": true, "enum": true}
 	methodKinds = map[string]bool{"method": true}
 	callable    = map[string]bool{"function": true, "method": true, "class": true, "struct": true, "macro": true}
 )
@@ -445,6 +526,11 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 			}
 		}
 		return
+	}
+	if m.ImplicitSelf && u.From == "" && u.Path[0] != Self && u.Path[0] != Super && u.Path[0] != "" {
+		if c.implicitSelf(m, d, src, &u) {
+			return
+		}
 	}
 	var t *Def
 	// fallback: the receiver's type is unknown, so a method call may be
@@ -518,6 +604,40 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 	c.edge(src, t.Key, kind, u.Line, prov, conf)
 }
 
+// implicitSelf handles a bare name that names a member of the type the use
+// is in (rewriting u to a Self path), or of an enclosing type: a nested
+// type or static member, linked here. It reports whether the use is done.
+func (c *Corpus) implicitSelf(m *Module, d *Def, src string, u *Use) bool {
+	owner := ownerOf(d)
+	if owner == nil {
+		return false
+	}
+	name := u.Path[0]
+	if f, _ := c.fieldOf(owner, name); f != nil || owner.members[name] != nil || c.inherited(owner, name, 0, map[*Def]bool{}) != nil {
+		u.Path = append([]string{Self}, u.Path...)
+		return false
+	}
+	for o := ownerOf(owner.Parent); o != nil; o = ownerOf(o.Parent) {
+		var t *Def
+		if mem := o.members[name]; mem != nil {
+			t = c.walk(mem, u.Path[1:], 0)
+		} else if f := o.fields[name]; f != nil {
+			t = f // a static property; what follows it has an unknown type
+		} else {
+			continue
+		}
+		if t != nil {
+			kind := "references"
+			if u.Call && callable[t.Kind] {
+				kind = "calls"
+			}
+			c.extracted(src, t.Key, kind, u.Line)
+		}
+		return true
+	}
+	return false
+}
+
 // ownerOf is the type whose members Self names inside d.
 func ownerOf(d *Def) *Def {
 	for x := d; x != nil; x = x.Parent {
@@ -575,16 +695,30 @@ func (c *Corpus) lookupIn(file string, names []string, depth int) (*Def, bool) {
 	if d := c.top[m][names[0]]; d != nil {
 		return c.walk(d, names[1:], depth), true
 	}
+	if m.Package != "" {
+		if d := c.pkgTop[m.Package][names[0]]; d != nil {
+			return c.walk(d, names[1:], depth), true
+		}
+	}
 	// Longest dotted binding first, for Python's `import a.b.c`.
 	for k := len(names); k >= 1; k-- {
 		imp := c.binds[m][strings.Join(names[:k], ".")]
 		if imp == nil {
 			continue
 		}
+		rest := append(slices.Clone(imp.Names), names[k:]...)
+		if imp.Package != "" {
+			if len(rest) == 0 {
+				return nil, true
+			}
+			if d := c.pkgTop[imp.Package][rest[0]]; d != nil {
+				return c.walk(d, rest[1:], depth), true
+			}
+			return nil, true
+		}
 		if imp.File == "" {
 			return nil, true
 		}
-		rest := append(slices.Clone(imp.Names), names[k:]...)
 		if len(rest) == 0 {
 			return nil, true // the module itself
 		}
@@ -595,6 +729,12 @@ func (c *Corpus) lookupIn(file string, names []string, depth int) (*Def, bool) {
 		return d, true
 	}
 	for _, s := range c.stars[m] {
+		if s.Package != "" {
+			if d := c.pkgTop[s.Package][names[0]]; d != nil && s.Package != m.Package {
+				return c.walk(d, names[1:], depth), true
+			}
+			continue
+		}
 		if s.File == file {
 			continue
 		}

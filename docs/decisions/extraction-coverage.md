@@ -15,7 +15,8 @@ from Java down were added from `graphify-parity.md`.
 | Protocol Buffers | done (`internal/extract/protobuf`) |
 | ASN.1 | done (`internal/extract/asn1`) |
 | YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
-| C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C#, Swift | planned |
+| Swift | done (`internal/extract/swift`) |
+| C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
 | Lua, Vue, Zig, PowerShell | planned |
 
 ## Problem
@@ -68,7 +69,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | Images | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` | `image.DecodeConfig`, `x/image/webp`, `encoding/xml` | `image` |
 | Java | `.java` | tree-sitter-java (WebAssembly) | `java` |
 | C# | `.cs` | tree-sitter-c-sharp | `csharp` |
-| Swift | `.swift` | tree-sitter-swift (community, `alex-pinkus`) | `swift` |
+| Swift | `.swift` | tree-sitter-swift 0.7.4 (community, `alex-pinkus`) | `swift` |
 | SQL | `.sql` | hand-written statement scanner (PostgreSQL first) | `sql` |
 | Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
@@ -567,11 +568,84 @@ planned under XML.
 
 ### Swift
 
-`class`, `struct`, `enum`, `protocol`, `extension`, `func`,
-`var`. Modules come from `Package.swift` targets; `extension` members
-attach to the extended type (`method`), and protocol conformance is
-`implements`. The grammar is a community one, so the grammar-quality
-caveat for Perl applies.
+Implemented in `internal/extract/swift`, with tree-sitter-swift 0.7.4.
+The grammar's repository commits generated sources only on its
+`with-generated-files` branch, so `csrc/build.sh` pins that branch's commit
+for the release.
+
+- **Modules come first.** Every file of a Swift module sees the module's
+  top-level declarations without an import, so files are grouped before
+  resolution, by path only:
+  - **SwiftPM targets:** each `Package.swift` (and `Package@swift-*.swift`)
+    names its targets with literal `name:` and `path:` arguments. Targets
+    without a path use SwiftPM's defaults (`Sources/`, `Source/`, `src/`,
+    `srcs/`, `Tests/`, `Plugins/`). Undeclared directories under those are
+    targets too, since manifests often build their target lists in code.
+  - **Xcode projects:** a file outside every target belongs to the
+    directory beside the nearest enclosing `*.xcodeproj` that holds it
+    (`App/App`, `App/AppTests`). `project.pbxproj` is not parsed.
+  - **Otherwise,** the file's top-level directory.
+  - Each module is a `module` node keyed by its directory, with the target
+    or directory name, and `contains` edges to its files.
+- **Nodes:** `class` (also actors), `struct`, `enum`, `protocol`, `method`
+  (including `init`, `deinit` and `subscript`), `function`, `field` for
+  stored and computed properties and protocol property requirements,
+  `enum_member` for each case, `type_alias` for typealiases and associated
+  types, `macro`, and top-level `constant` (`let`) and `variable` (`var`).
+  Keys are file-based (`Sources/Shop/Cart.swift::Cart.add`). Qualified names
+  start with the module (`Shop.Cart.add`). Signatures drop attributes and
+  bodies; summaries are the `///` or `/** */` block above.
+- **Extensions:** an extension's members are keyed like the type's members
+  in the extension's file (`Sources/Shop/Cart+Codable.swift::Cart.encode`)
+  and attached to the extended type wherever it is declared. Its
+  conformances are edges from that type.
+- **Supertypes:** a stated supertype that resolves to a protocol is
+  `implements`; to a class, `inherits`. Swift's syntax cannot tell a
+  superclass from a protocol, so the target decides. A protocol extension's
+  defaults are members of the protocol, reached by conforming types as
+  inherited members (`inferred` 80).
+- **Imports:** `import M` of a corpus module is `imports` from the file to
+  the module node, and makes its top-level declarations visible, below
+  the file's own module. `import struct M.T` binds `T` alone, and `M.T`
+  works as a qualified name. Imports of modules outside the corpus (the SDK
+  and dependencies) bind the name, so paths through it get no fallback.
+- **Resolution:** a bare name inside a type is first a member of the type,
+  its supertypes or its extensions (implicit `self`), then a nested type or
+  static member of an enclosing type, then a top-level name of the file,
+  the module and the imported modules. Parameters, `let`/`var`, pattern,
+  `for`, `catch` and closure bindings are locals, never members.
+  `private`/`fileprivate` top-level declarations stay in their file.
+- **Calls:** `f()`, `T()` (initializers call the type), `T.m()`,
+  `self.m()`, `super.m()` and macro expansions (`#m()`) are `extracted`.
+  Methods on values of unknown type use the 50/25 tiers, except standard
+  library and Foundation names (`append`, `map`, `sink` and the like).
+  Implicit member expressions (`.red`) are skipped: their type is inferred.
+- **Attributes:** the types an attribute names (property wrappers, result
+  builders, global actors, attached macros) are `references`.
+- **Environment:** `getenv`, `setenv`, `unsetenv` and
+  `ProcessInfo.processInfo.environment["X"]` with a literal name.
+- **Resolver support** (`internal/extract/resolve`), which other languages
+  can reuse: `Module.Package` (a shared top-level scope), `Import.Package`
+  (importing such a scope), `Module.ImplicitSelf`, `Def.FilePrivate`,
+  extension members of any kind through `ImplOf`, and `Module.Extensions`
+  for conformances. A base with no stated kind takes it from its target.
+- **Not modelled:** overload selection (overloads merge into one node by
+  key), conditional compilation (both branches contribute), result
+  builder and macro expansion, `@_exported` re-exports, and the types of
+  values, so `x.m()` on a stored value of known type still uses the
+  name tiers.
+- **Measured** (Swift extractor only, 8 workers):
+
+  | Corpus | Swift files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Files with parse errors |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Alamofire | 101 | 0.24 s | 3,369 | 14,724 | 1,837 / 713 / 1,524 | 5 |
+  | swift-argument-parser | 171 | 0.15 s | 4,176 | 12,779 | 1,245 / 176 / 138 | 1 |
+  | swift-composable-architecture | 798 | 0.35 s | 10,142 | 29,638 | 3,826 / 482 / 264 | 48 |
+
+  Alamofire's ambiguous calls are mostly `response`, `download` and
+  `publishDecodable` on request chains: each is declared on two or three
+  request types, and the receiver's type is not known. A file that parses
+  with errors still contributes what parsed.
 
 ### SQL
 
@@ -883,25 +957,26 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   files and edges: `codeboard/3` with Markdown, `codeboard/4` with HTML and
   CSS (`codeboard/5` came with fields, `code-extraction.md`), `codeboard/6`
   with environment variables, `codeboard/7` with SQL, Terraform, Protocol
-  Buffers, ASN.1 and YAML.
+  Buffers, ASN.1 and YAML, `codeboard/8` with Swift.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by
   provenance.
-- **Binary size is reported per grammar.** The four current grammars plus
-  wazero added 7.8 MB. tree-sitter-cpp's parser is several times larger
-  than the others.
+- **Binary size is reported per grammar.** The first four grammars plus
+  wazero added 7.8 MB. Swift added 4.2 MB (a 4.3 MB module: its generated
+  parser turns off optimization for itself). tree-sitter-cpp's parser is
+  several times larger than the others.
 
 ## Order
 
 1. ~~Cross-language linking pass and Markdown.~~ Done.
 2. ~~HTML and CSS.~~ Done.
-3. **In progress:** YAML with the environment-variable links, SQL with the
-   sqlc link, Terraform, Protocol Buffers and ASN.1.
+3. ~~YAML with the environment-variable links, SQL with the sqlc link,
+   Terraform, Protocol Buffers and ASN.1.~~ Done.
 4. **C and Bash.**
 5. **OpenAPI,** which reuses the JSON Pointer and linker rules.
 6. **Recognised JSON and XML, and images,** which are small.
-7. **Java and C#, then Swift.**
+7. **Java and C#.** ~~Swift~~ is done, ahead of order.
 8. **C++ and Perl.** These are the largest grammar and the weakest grammar.
 9. **PDF,** after the library question is settled.
 10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
@@ -949,7 +1024,11 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 - **SQL dialects.** tree-sitter-sql is permissive across dialects; how much
   PostgreSQL-specific DDL (policies, `CREATE EXTENSION`, `DO` blocks) it
   parses needs measuring on `migrations/`.
-- **Swift grammar quality** on modern Swift (macros, result builders).
+- **Swift grammar quality** on modern Swift. tree-sitter-swift 0.7.4 parses
+  macros, result builders and `#if` blocks, but 6% of
+  swift-composable-architecture's files (48 of 798, mostly macro-heavy
+  tests) have a parse error somewhere. Those files still contribute what
+  parsed.
 - **Vue grammar and Vue 2.** tree-sitter-vue splits blocks reliably, but
   options-API components (Vue 2) register children in `components: {}`
   rather than imports; check how many real repositories need that.

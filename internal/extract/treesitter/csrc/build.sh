@@ -17,6 +17,9 @@ TYPESCRIPT=github.com/tree-sitter/tree-sitter-typescript@v0.23.2
 RUST=github.com/tree-sitter/tree-sitter-rust@v0.24.2
 HTML=github.com/tree-sitter/tree-sitter-html@v0.23.2
 CSS=github.com/tree-sitter/tree-sitter-css@v0.25.0
+# The community Swift grammar commits generated sources only on its
+# with-generated-files branch; this is that branch at release 0.7.4.
+SWIFT=github.com/alex-pinkus/tree-sitter-swift@v0.0.0-20261004031734-82bb3a533e08
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/../wasm
@@ -30,6 +33,7 @@ ts=$(dir $TYPESCRIPT)
 rs=$(dir $RUST)
 html=$(dir $HTML)
 css=$(dir $CSS)
+swift=$(dir $SWIFT)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -55,13 +59,15 @@ build tsx tree_sitter_tsx "$ts/tsx/src"
 build rust tree_sitter_rust "$rs/src"
 build html tree_sitter_html "$html/src"
 build css tree_sitter_css "$css/src"
+build swift tree_sitter_swift "$swift/src"
 
 {
 	echo "Third-party code compiled into these modules."
 	echo
 	for m in "tree-sitter runtime ($RUNTIME)|$rt/LICENSE" "tree-sitter-python ($PYTHON, patched: csrc/python-lazy-imports.patch)|$py/LICENSE" \
 		"tree-sitter-typescript ($TYPESCRIPT)|$ts/LICENSE" "tree-sitter-rust ($RUST)|$rs/LICENSE" \
-		"tree-sitter-html ($HTML)|$html/LICENSE" "tree-sitter-css ($CSS)|$css/LICENSE"; do
+		"tree-sitter-html ($HTML)|$html/LICENSE" "tree-sitter-css ($CSS)|$css/LICENSE" \
+		"tree-sitter-swift ($SWIFT)|$swift/LICENSE"; do
 		echo "== ${m%%|*}"
 		echo
 		cat "${m#*|}"

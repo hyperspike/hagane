@@ -47,6 +47,7 @@ var (
 	Rust       = &Language{name: "rust"}
 	HTML       = &Language{name: "html"}
 	CSS        = &Language{name: "css"}
+	Swift      = &Language{name: "swift"}
 )
 
 // Name is the grammar's name.
