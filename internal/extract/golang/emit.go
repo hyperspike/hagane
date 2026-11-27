@@ -50,6 +50,8 @@ type emitter struct {
 	// api are refs from OpenAPI-generated code to operations and schemas
 	// (openapi.go).
 	api []extract.Ref
+	// gorm collects GORM models across units (gorm.go).
+	gorm *gormState
 	// sql are references from declarations to the tables their SQL string
 	// constants name (sqlrefs.go).
 	sql []extract.Ref
@@ -267,6 +269,7 @@ func (e *emitter) emitUnit(u *unit) {
 		}
 		e.emitFile(u, rel, f, pkgName, attrs)
 	}
+	e.gormUnit(u)
 }
 
 // declSpan maps a source range to the key of the declaration covering it,

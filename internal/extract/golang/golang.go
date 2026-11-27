@@ -69,6 +69,8 @@ type pkgDir struct {
 }
 
 type state struct {
+	// modules are the corpus's go.mod files, longest directory first.
+	modules  []module
 	fsys     fs.FS
 	opts     extract.Options
 	fset     *token.FileSet
@@ -97,6 +99,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	s.modules = modules
 	byDir := map[string][]string{}
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".go") }, func(rel string) error {
 		byDir[path.Dir(rel)] = append(byDir[path.Dir(rel)], rel)
@@ -145,7 +148,10 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	e.emitImplements(importPaths)
 	e.emitRPCs(importPaths)
 	e.emitAPI(importPaths)
-	return e.files(), slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics, e.sql), s.warnings, nil
+	gorm, models := e.gormRefs()
+	files := e.files()
+	extract.MarkModels(files, models)
+	return files, slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics, e.sql, gorm), s.warnings, nil
 }
 
 func dirID(dir string) string {

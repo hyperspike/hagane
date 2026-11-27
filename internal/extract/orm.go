@@ -121,3 +121,35 @@ func SnakeCase(s string) string {
 // Plural is an English noun's plural as jinzhu/inflection (GORM's) gives
 // it: "Category" is "Categories", "Person" "People".
 func Plural(s string) string { return inflection.Plural(s) }
+
+// ModelAttrs records an ORM model's mapping on its node: orm, table and,
+// when stated, schema.
+func ModelAttrs(orm, schema, table string) map[string]any {
+	a := map[string]any{"orm": orm, "table": table}
+	if schema != "" {
+		a["schema"] = schema
+	}
+	return a
+}
+
+// MarkModels adds attrs (by node key) to files' nodes.
+func MarkModels(files []codegraph.File, attrs map[string]map[string]any) {
+	if len(attrs) == 0 {
+		return
+	}
+	for i := range files {
+		for j := range files[i].Nodes {
+			n := &files[i].Nodes[j]
+			a, ok := attrs[n.Key]
+			if !ok {
+				continue
+			}
+			if n.Attrs == nil {
+				n.Attrs = map[string]any{}
+			}
+			for k, v := range a {
+				n.Attrs[k] = v
+			}
+		}
+	}
+}

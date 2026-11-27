@@ -124,6 +124,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		navs     []nav
 		cands    []helperCand
 		reqCalls []reqCall
+		models   = map[string]map[string]any{}
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -136,6 +137,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			navs = append(navs, f.navs...)
 			cands = append(cands, f.helperCands...)
 			reqCalls = append(reqCalls, f.reqCalls...)
+			for k, a := range f.models {
+				models[k] = a
+			}
 			if f.services != nil {
 				services[rel] = f.services
 			}
@@ -152,6 +156,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		}
 	}
 	files, w := resolve.Resolve(parsed)
+	extract.MarkModels(files, models)
 	refs = append(refs, resolveRPCs(pending, services)...)
 	sortRoutes(declared)
 	refs = append(refs, resolveNavs(navs, declared)...)
@@ -609,6 +614,9 @@ type file struct {
 	tree *ts.Tree
 	mod  *resolve.Module
 	comp *component // for a .vue file
+	// models are the ORM models the file declares, as node attributes by
+	// key (orm.go).
+	models map[string]map[string]any
 	// compDef is a .vue file's component node; optionMembers are the
 	// names its options object declares (options.go).
 	compDef       *resolve.Def
@@ -685,6 +693,7 @@ func (f *file) module() *resolve.Module {
 	f.schemas()
 	f.grpc(root)
 	f.sqlRefs(root)
+	f.ormModels(root)
 	f.routerNavs(root)
 	if f.comp != nil {
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)

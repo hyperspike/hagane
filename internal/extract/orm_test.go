@@ -210,3 +210,147 @@ tags = Table("tags", metadata, Column("id"))
 		g.Dump(t)
 	}
 }
+
+func TestTypeScriptORMModelsLinkToTables(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"db/001.sql": "CREATE TABLE users (id int);\nCREATE SCHEMA billing;\nCREATE TABLE billing.invoices (id int);\n" +
+			"CREATE TABLE user_profile (id int);\nCREATE TABLE accounts (id int);\nCREATE TABLE audit.logs (id int);\n",
+		"src/schema.ts": `import { pgTable, pgSchema, serial } from "drizzle-orm/pg-core";
+export const users = pgTable("users", { id: serial("id") });
+export const billing = pgSchema("billing");
+export const invoices = billing.table("invoices", { id: serial("id") });
+`,
+		"src/entities.ts": `import { Entity, PrimaryColumn } from "typeorm";
+@Entity()
+export class UserProfile { @PrimaryColumn() id!: number; }
+
+@Entity("accounts")
+export class Account { id!: number; }
+
+@Entity({ name: "logs", schema: "audit" })
+export class Log { id!: number; }
+
+export class Plain { }
+`,
+	})
+	g := extracttest.RunAll(t, root, languages.All()...)
+	ex, inf := codegraph.ProvenanceExtracted, codegraph.ProvenanceInferred
+	g.WantEdges(t, map[string]string{
+		"src/schema.ts::users -references-> db/001.sql::public.users":                ex,
+		"src/schema.ts::invoices -references-> db/001.sql::billing.invoices":         ex,
+		"src/entities.ts::UserProfile -references-> db/001.sql::public.user_profile": inf,
+		"src/entities.ts::Account -references-> db/001.sql::public.accounts":         ex,
+		"src/entities.ts::Log -references-> db/001.sql::audit.logs":                  ex,
+	})
+	if a := g.Nodes["src/entities.ts::Account"].Attrs; a["orm"] != "typeorm" || a["table"] != "accounts" {
+		t.Errorf("Account attrs %v", a)
+	}
+	if t.Failed() {
+		g.Dump(t)
+	}
+}
+
+const prismaSchema = `datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// A registered user.
+model User {
+  id      Int      @id @default(autoincrement())
+  email   String   @unique // login
+  role    Role     @default(USER)
+  posts   Post[]
+  @@map("users")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+`
+
+func TestPrismaSchemaAndClient(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"prisma/migrations/0001_init/migration.sql": "CREATE TABLE \"users\" (id int);\nCREATE TABLE \"Post\" (id int);\n",
+		"prisma/schema/schema.prisma":               prismaSchema,
+		"prisma/schema/post.prisma":                 "model Post {\n  id Int @id\n  author User @relation(fields: [authorId], references: [id])\n  authorId Int\n}\n",
+		"src/users.ts": "import { PrismaClient } from \"@prisma/client\";\nconst prisma = new PrismaClient();\n" +
+			"export async function listUsers() { return prisma.user.findMany({ where: { role: \"ADMIN\" } }); }\n" +
+			"export async function unrelated(x: any) { return x.cache.findMany(); }\n",
+	})
+	g := extracttest.RunAll(t, root, languages.All()...)
+	ex, inf := codegraph.ProvenanceExtracted, codegraph.ProvenanceInferred
+	g.WantNodes(t, map[string]string{
+		"prisma/schema/schema.prisma::User":       "model",
+		"prisma/schema/schema.prisma::User.email": "field",
+		"prisma/schema/schema.prisma::Role.ADMIN": "enum_member",
+	})
+	g.WantEdges(t, map[string]string{
+		"prisma/schema/schema.prisma::User -references-> prisma/migrations/0001_init/migration.sql::public.users": ex,
+		"prisma/schema/post.prisma::Post -references-> prisma/migrations/0001_init/migration.sql::public.Post":    inf,
+		"prisma/schema/schema.prisma::User.role -references-> prisma/schema/schema.prisma::Role":                  ex,
+		"prisma/schema/post.prisma::Post.author -references-> prisma/schema/schema.prisma::User":                  ex,
+		"src/users.ts::listUsers -references-> prisma/schema/schema.prisma::User":                                 inf,
+	})
+	if s := g.Nodes["prisma/schema/schema.prisma::User"].Summary; s != "A registered user." {
+		t.Errorf("summary %q", s)
+	}
+	if s := g.Nodes["prisma/schema/schema.prisma::User.email"].Signature; s != "email String @unique" {
+		t.Errorf("signature %q", s)
+	}
+	if t.Failed() {
+		g.Dump(t)
+	}
+}
+
+const gormStore = `package store
+
+import "gorm.io/gorm"
+
+type User struct {
+	gorm.Model
+	Name string
+}
+
+type OrderItem struct {
+	ID  uint ` + "`gorm:\"primaryKey\"`" + `
+	Qty int
+}
+
+type Profile struct{ ID uint }
+
+func (Profile) TableName() string { return "profile_v2" }
+
+type Category struct{ ID uint }
+
+type Plain struct{ ID uint }
+
+func Migrate(db *gorm.DB) error { return db.AutoMigrate(&Category{}) }
+`
+
+func TestGORMModelsLinkToTables(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"db/001.sql": "CREATE TABLE users (id int);\nCREATE TABLE order_items (id int);\nCREATE TABLE profile_v2 (id int);\n" +
+			"CREATE TABLE categories (id int);\nCREATE TABLE plains (id int);\nCREATE TABLE t_account (id int);\n",
+		"go.mod":         "module example.com/shop\n\ngo 1.24\n\nrequire gorm.io/gorm v1.30.0\n",
+		"store/store.go": gormStore,
+		"single/go.mod":  "module example.com/single\n\ngo 1.24\n",
+		"single/single.go": "package single\n\nimport (\n\t\"gorm.io/gorm\"\n\t\"gorm.io/gorm/schema\"\n)\n\n" +
+			"type Account struct {\n\tgorm.Model\n}\n\n" +
+			"var cfg = &gorm.Config{NamingStrategy: schema.NamingStrategy{SingularTable: true, TablePrefix: \"t_\"}}\n",
+	})
+	g := extracttest.RunAll(t, root, languages.All()...)
+	ex, inf := codegraph.ProvenanceExtracted, codegraph.ProvenanceInferred
+	g.WantEdges(t, map[string]string{
+		"store::User -references-> db/001.sql::public.users":            inf,
+		"store::OrderItem -references-> db/001.sql::public.order_items": inf,
+		"store::Profile -references-> db/001.sql::public.profile_v2":    ex,
+		"store::Category -references-> db/001.sql::public.categories":   inf,
+		"single::Account -references-> db/001.sql::public.t_account":    inf,
+	})
+	g.NoEdges(t, "store::Plain -references-> db/001.sql::public.plains")
+	if t.Failed() {
+		g.Dump(t)
+	}
+}
