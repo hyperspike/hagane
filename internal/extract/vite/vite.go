@@ -33,7 +33,10 @@ type Project struct {
 	// start (Dir unless the config sets root); Public is the public
 	// directory, served at the root ("" when disabled).
 	Dir, Root, Public string
-	Aliases           []Alias
+	// Config is the config file; OutDir is where vite build writes
+	// (build.outDir, relative to Root; Root/dist by default).
+	Config, OutDir string
+	Aliases        []Alias
 }
 
 // Alias is a resolve.alias entry with a string find.
@@ -57,7 +60,9 @@ func Projects(fsys fs.FS, opts extract.Options) []Project {
 			return nil
 		}
 		seen[dir] = true
-		out = append(out, Parse(dir, string(src)))
+		p := Parse(dir, string(src))
+		p.Config = rel
+		out = append(out, p)
 		return nil
 	})
 	slices.SortStableFunc(out, func(a, b Project) int {
@@ -81,6 +86,7 @@ func For(projects []Project, rel string) *Project {
 
 var (
 	rootOpt   = regexp.MustCompile(`(?:^|[{,\s])root\s*:\s*(?:'([^']*)'|"([^"]*)")`)
+	outDirOpt = regexp.MustCompile(`(?:^|[{,\s])outDir\s*:\s*(?:'([^']*)'|"([^"]*)")`)
 	publicOpt = regexp.MustCompile(`(?:^|[{,\s])publicDir\s*:\s*(?:'([^']*)'|"([^"]*)"|(false))`)
 	aliasOpt  = regexp.MustCompile(`\balias\s*:\s*`)
 )
@@ -99,6 +105,10 @@ func Parse(dir, src string) Project {
 		} else {
 			p.Public = clean(p.Root, m[1]+m[2])
 		}
+	}
+	p.OutDir = clean(p.Root, "dist")
+	if m := outDirOpt.FindStringSubmatch(src); m != nil {
+		p.OutDir = clean(p.Root, m[1]+m[2])
 	}
 	if loc := aliasOpt.FindStringIndex(src); loc != nil {
 		p.Aliases = aliases(dir, p.Root, src[loc[1]:])

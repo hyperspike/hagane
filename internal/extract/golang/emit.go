@@ -14,6 +14,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/vite"
 )
 
 // Edge confidence. Type-checked facts are certain; interface satisfaction is
@@ -42,8 +43,11 @@ type emitter struct {
 	// byFile maps token files to their ASTs, built on first use.
 	wrappers map[token.Pos]int
 	byFile   map[*token.File]*ast.File
-	// rpcs are refs from generated RPC code to protobuf rpcs (rpc.go).
-	rpcs []extract.Ref
+	// rpcs are refs from generated RPC code to protobuf rpcs (rpc.go);
+	// embeds are refs from //go:embed variables to their files
+	// (embed.go).
+	rpcs, embeds []extract.Ref
+	vite         []vite.Project // read on the first unmatched go:embed
 }
 
 func newEmitter(s *state) *emitter {
@@ -420,6 +424,9 @@ func (e *emitter) emitValue(u *unit, rel string, d *ast.GenDecl, sp *ast.ValueSp
 		}
 	}
 	if first != "" {
+		if d.Tok == token.VAR {
+			e.emitEmbeds(rel, d, sp, first)
+		}
 		if sp.Type != nil {
 			e.refs(u.info, sp.Type, first)
 		}

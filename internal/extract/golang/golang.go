@@ -70,6 +70,7 @@ type pkgDir struct {
 
 type state struct {
 	fsys     fs.FS
+	opts     extract.Options
 	fset     *token.FileSet
 	parsed   map[string]*ast.File // rel path -> AST
 	pkgs     map[string]*pkgDir   // import path -> package
@@ -89,7 +90,7 @@ func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegra
 // code links to the protobuf rpcs it serves and calls (rpc.go).
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
-	s := &state{fsys: fsys, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
+	s := &state{fsys: fsys, opts: opts, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
 		libs: map[string]*types.Package{}, checking: map[string]bool{}}
 
 	modules, err := findModules(fsys, opts)
@@ -142,7 +143,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	e.emitImplements(importPaths)
 	e.emitRPCs(importPaths)
-	return e.files(), e.rpcs, s.warnings, nil
+	return e.files(), append(e.rpcs, e.embeds...), s.warnings, nil
 }
 
 func dirID(dir string) string {

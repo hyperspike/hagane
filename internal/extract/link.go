@@ -51,6 +51,10 @@ type Ref struct {
 	// context, extracted, else against the Dockerfile's directory and then
 	// the repository root, inferred.
 	Dockerfile string
+	// Inferred, with Path, makes the edge inferred rather than extracted:
+	// the path was reached by a convention, not stated (a go:embed of a
+	// Vite project's build output, which links to the project).
+	Inferred bool
 	// Qualified, instead of a path, span or name, names every node with
 	// that qualified name (and of NodeKind, when set): a protobuf rpc by
 	// its full name, "codeboard.v1.GraphService.Ingest", from the code
@@ -218,7 +222,10 @@ func (l *linker) resolve(r Ref) {
 	if r.Exact && r.Fragment != "" && dst == r.Path {
 		return
 	}
-	if dst != "" {
+	switch {
+	case dst != "" && r.Inferred:
+		l.edge(r, dst, codegraph.ProvenanceInferred, linkUnique)
+	case dst != "":
 		l.edge(r, dst, codegraph.ProvenanceExtracted, linkCertain)
 	}
 }

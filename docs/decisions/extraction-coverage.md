@@ -28,7 +28,8 @@ Linting and SAST findings are a separate proposal,
 | Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
 | protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
 | Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
-| Vite front ends: `go:embed`; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
+| `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
+| Vite front ends: vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
@@ -1317,15 +1318,26 @@ embeds and serves.
     options-API members are `calls` or `references` from the component,
     `extracted`.
   - The expression text itself never leaves the client.
-- **`//go:embed` → embedded files.**
-  - The Go extractor records each `//go:embed` pattern on the variable it
-    embeds. A pattern that matches corpus files is a `references` edge
-    from the variable to each matched file (or to the directory's
-    package or project node), `extracted`.
-  - A pattern into a Vite `build.outDir` (gitignored build output, not in
-    the corpus) resolves through the project whose literal `outDir`
-    names that directory. It is a `references` edge to the project's
-    `index.html` and `vite.config`, `inferred`.
+- ~~**`//go:embed` → embedded files.**~~ Done
+  (`internal/extract/golang/embed.go`).
+  - **Matching:** each pattern on a variable's `//go:embed` lines (a
+    spec's own, else its declaration's; quoted patterns may hold spaces)
+    is matched from the package directory, as the go command matches.
+    - A matched file, and every file of a matched directory (without
+      `.` and `_` names unless the pattern starts with `all:`), is a
+      `references` edge from the variable, `extracted`, through
+      `extract.Link`.
+    - Files the corpus excludes (gitignored) do not count.
+    - At most 256 files per variable, with a warning beyond.
+  - **Vite build output:** a pattern that matches no corpus file, and
+    whose leading directories are inside a Vite project's
+    `build.outDir` (literal, relative to the root; `dist` by default),
+    references that project's `index.html` and config instead,
+    `inferred` (`extract.Ref.Inferred`).
+  - **Measured on this repository:** `internal/portal::assets` links its
+    14 templates and static files, `migrations::FS` its 22 migrations,
+    and `internal/extract/treesitter::modules` its 12 WebAssembly
+    grammars.
 - ~~**rpcs to their clients and handlers.**~~ Done. Both sides emit
   `extract.Ref`s with a `Qualified` name, which `extract.Link` resolves to
   the node of that kind with that qualified name (the protobuf rpc,
@@ -2161,7 +2173,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java, `codeboard/22` with rpc links from
   connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
   expressions, `codeboard/24` with C#, `codeboard/25` with options-API
-  members.
+  members, `codeboard/26` with `go:embed`.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2212,7 +2224,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     3. ~~The rpc naming rules for connect-go and Connect-ES.~~ Done,
        with grpc-go.
     4. ~~Vue template expressions.~~ Done.
-    5. `go:embed`.
+    5. ~~`go:embed`.~~ Done.
     6. vue-router.
     7. REST routes and SCSS, as needed.
 14. **GraphQL.**

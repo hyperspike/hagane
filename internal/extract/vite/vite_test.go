@@ -22,10 +22,11 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     },
   },
-})`, Project{Dir: "web", Root: "web", Public: "web/public", Aliases: []Alias{{"@", "web/src"}}}},
+})`, Project{Dir: "web", Root: "web", Public: "web/public", OutDir: "web/dist", Aliases: []Alias{{"@", "web/src"}}}},
 		"docs forms": {`export default {
   root: 'app',
   publicDir: "static",
+  build: { outDir: '../../internal/webui/dist', emptyOutDir: true },
   resolve: {
     alias: [
       { find: '~', replacement: path.resolve(__dirname, 'app', "lib") },
@@ -35,13 +36,13 @@ export default defineConfig({
       { find: 'rel', replacement: './rel' }, // relative strings are not resolved
     ],
   },
-}`, Project{Dir: "web", Root: "web/app", Public: "web/app/static", Aliases: []Alias{
+}`, Project{Dir: "web", Root: "web/app", Public: "web/app/static", OutDir: "internal/webui/dist", Aliases: []Alias{
 			{"~", "web/app/lib"}, {"shared", "shared"}, {"abs", "web/app/assets"}}}},
 		"comments and no public": {`/* alias: { 'x': '/no' } */
 export default { publicDir: false, resolve: { alias: { components: resolve(__dirname, './src/components') } } }`,
-			Project{Dir: "web", Root: "web", Aliases: []Alias{{"components", "web/src/components"}}}},
+			Project{Dir: "web", Root: "web", OutDir: "web/dist", Aliases: []Alias{{"components", "web/src/components"}}}},
 		"outside the repository": {`export default { resolve: { alias: { '@': path.resolve(__dirname, '../../..') } } }`,
-			Project{Dir: "web", Root: "web", Public: "web/public"}},
+			Project{Dir: "web", Root: "web", Public: "web/public", OutDir: "web/dist"}},
 	} {
 		got := Parse("web", tc.src)
 		if !reflect.DeepEqual(got, tc.want) {
