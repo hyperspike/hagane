@@ -86,6 +86,11 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 		if err != nil {
 			return fmt.Errorf("list the server's tools: %w", err)
 		}
+		// The local doc_section reads the working tree, which is at least
+		// as fresh as the server's stored copy.
+		if tool.Name == "doc_section" && o.RepoRoot != "" {
+			continue
+		}
 		t := *tool
 		local.AddTool(&t, forward(remote, t, o))
 		n++

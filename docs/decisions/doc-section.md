@@ -40,8 +40,10 @@ read where it is, by the client.
 
 ## Consequences
 
-- **Agents without the client cannot read sections.** A server-side
-  `doc_section` needs stored document text (`source-on-server.md`); this
-  tool stays as the fallback for scopes that opt out.
+- **Without the client, sections come from stored source.** The server
+  has its own `doc_section` for scopes in `full` source mode
+  (`source-on-server.md`, step 4). The client does not forward it: its
+  local tool reads the working tree, which is at least as fresh, and
+  works in every mode.
 - **Only Markdown.** HTML sections and PDF outlines can follow the same
   pattern when needed.

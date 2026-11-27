@@ -52,6 +52,8 @@ type Graph struct {
 	// the graph worker yet: degrees may lag and traversal may be slower.
 	AnalyticsPending bool      `json:"analytics_pending,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// scope owns the graph (unexported: not part of results).
+	scope db.Scope
 }
 
 // NodeView is a node as tools report it.
@@ -173,7 +175,7 @@ func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, erro
 			for _, def := range []string{"main", "master"} {
 				for _, c := range cands {
 					if c.Ref == def {
-						return graphView(c), nil
+						return withScope(graphView(c), sc), nil
 					}
 				}
 			}
@@ -183,13 +185,18 @@ func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, erro
 	case 0:
 		return Graph{}, memory.ErrNotFound
 	case 1:
-		return graphView(cands[0]), nil
+		return withScope(graphView(cands[0]), sc), nil
 	}
 	names := make([]string, 0, len(cands))
 	for _, c := range cands {
 		names = append(names, c.Repo+"@"+c.Ref)
 	}
 	return Graph{}, invalidf("several graphs match; name repo and ref (one of %s)", strings.Join(names, ", "))
+}
+
+func withScope(g Graph, sc db.Scope) Graph {
+	g.scope = sc
+	return g
 }
 
 // resolveNode finds a node by exact key, else by exact name.

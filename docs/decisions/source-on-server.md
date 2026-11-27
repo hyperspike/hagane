@@ -235,7 +235,19 @@ checkout.
      sync stored 2.6 MB including TOAST and took no measurable time more
      than one without source (7.0 s against 8.3 s; the difference is
      run-to-run noise in the ingest).
-4. `graph_source` and a server-side `doc_section`.
+4. ~~`graph_source` and a server-side `doc_section`.~~ Done:
+   - `graph_source` returns a declaration's or file's lines from the
+     stored copy of its file (the graph head's, redacted), with optional
+     context lines, at most 8,000 characters by default (50,000 at most);
+     a cut result names the lines that remain. Packages span files and
+     are refused.
+   - `doc_section` on the server returns a Markdown section (by key,
+     title or whole file, after front matter) the same way.
+   - Both need the graph's scope in `full` mode and a role on that scope
+     itself; RLS hides blobs from inherited readers, and the tools say
+     which condition failed (`source_unavailable`).
+   - The client's MCP server keeps its local `doc_section`, which reads
+     the working tree, and does not forward the server's.
 5. Body embeddings for `graph_search` (`full` and `index`), with chunking
    for long symbols and a model chosen by measurement.
 6. Snippets in `graph_query`, then hunk-level pull request impact.

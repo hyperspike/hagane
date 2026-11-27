@@ -33,6 +33,25 @@ func (q *Queries) DeleteBlobsBelowFull(ctx context.Context, arg DeleteBlobsBelow
 	return result.RowsAffected(), nil
 }
 
+const fileBlobOf = `-- name: FileBlobOf :one
+SELECT coalesce(attrs->>'blob', '')::text AS blob FROM code_nodes
+WHERE graph_id = $1 AND kind = 'file' AND file_path = $2
+ORDER BY key LIMIT 1
+`
+
+type FileBlobOfParams struct {
+	GraphID  uuid.UUID
+	FilePath string
+}
+
+// The stored content a graph's file node names (attrs.blob), if any.
+func (q *Queries) FileBlobOf(ctx context.Context, arg FileBlobOfParams) (string, error) {
+	row := q.db.QueryRow(ctx, fileBlobOf, arg.GraphID, arg.FilePath)
+	var blob string
+	err := row.Scan(&blob)
+	return blob, err
+}
+
 const gCCodeBlobs = `-- name: GCCodeBlobs :one
 SELECT cb_gc_code_blobs(make_interval(secs => $1::float8), $2::integer)::bigint AS deleted
 `
@@ -137,6 +156,37 @@ func (q *Queries) PurgeScopeBlobs(ctx context.Context, arg PurgeScopeBlobsParams
 	var purged int64
 	err := row.Scan(&purged)
 	return purged, err
+}
+
+const sectionsByTitle = `-- name: SectionsByTitle :many
+SELECT key FROM code_nodes WHERE graph_id = $1 AND kind = 'section' AND lower(name) = lower($2::text)
+ORDER BY key LIMIT 11
+`
+
+type SectionsByTitleParams struct {
+	GraphID uuid.UUID
+	Title   string
+}
+
+// Section nodes of a graph with a given title, for doc_section by title.
+func (q *Queries) SectionsByTitle(ctx context.Context, arg SectionsByTitleParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, sectionsByTitle, arg.GraphID, arg.Title)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sourceModeSQL = `-- name: SourceModeSQL :one

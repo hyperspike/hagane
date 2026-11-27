@@ -171,6 +171,7 @@ func New(opts Options) *Server {
 	mcpOpts.Signals = signalSvc
 	sourcePolicy := sourcepolicy.New(opts.Pool, opts.Source)
 	mcpOpts.Source = sourcePolicy
+	graphs.Policy = sourcePolicy
 	s.hub = signals.NewHub(opts.Pool, opts.Logger)
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room

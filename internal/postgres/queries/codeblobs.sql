@@ -26,3 +26,14 @@ SELECT cb_source_mode(@target::uuid, @dep_default::text, @dep_max::text)::text A
 
 -- name: GCCodeBlobs :one
 SELECT cb_gc_code_blobs(make_interval(secs => @grace_seconds::float8), @max_rows::integer)::bigint AS deleted;
+
+-- The stored content a graph's file node names (attrs.blob), if any.
+-- name: FileBlobOf :one
+SELECT coalesce(attrs->>'blob', '')::text AS blob FROM code_nodes
+WHERE graph_id = @graph_id AND kind = 'file' AND file_path = @file_path
+ORDER BY key LIMIT 1;
+
+-- Section nodes of a graph with a given title, for doc_section by title.
+-- name: SectionsByTitle :many
+SELECT key FROM code_nodes WHERE graph_id = @graph_id AND kind = 'section' AND lower(name) = lower(@title::text)
+ORDER BY key LIMIT 11;

@@ -3,12 +3,15 @@ package integration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 
+	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/client"
+	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 )
 
@@ -25,13 +28,14 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	g.write("cart/cart.go", cart)
 	g.write("api/api.go", "package api\n\nfunc Serve() {}\n")
 	g.write("docs/private.md", "# Private\n\nInternal notes.\n")
+	g.write("README.md", "# Shop\n\n## Setup\n\nRun it.\n\n## Usage\n\nCall New.\n")
 	g.write(".codeboard/source-ignore", "docs/\n")
 	g.commit("first")
 	s := e.syncer(t, g, t.TempDir())
 	s.Source = client.LoadSourceOptions(g.dir)
 
-	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 2 {
-		t.Fatalf("first sync uploaded %d files, want 2", out.SourceUploaded)
+	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 3 {
+		t.Fatalf("first sync uploaded %d files, want 3", out.SourceUploaded)
 	}
 	blobs := func() []string {
 		t.Helper()
@@ -49,7 +53,7 @@ func TestClientSyncUploadsSource(t *testing.T) {
 		return out
 	}
 	stored := blobs()
-	if len(stored) != 2 {
+	if len(stored) != 3 {
 		t.Fatalf("stored %d blobs", len(stored))
 	}
 	for _, c := range stored {
@@ -63,7 +67,7 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	// File nodes point at stored content; the ignored document has none.
 	var linked int
 	if err := e.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_nodes n JOIN code_blobs b ON n.attrs->>'blob' = encode(b.sha256, 'hex')
-		WHERE n.kind = 'file'`).Scan(&linked); err != nil || linked != 2 {
+		WHERE n.kind = 'file'`).Scan(&linked); err != nil || linked != 3 {
 		t.Fatalf("file nodes linked to blobs: %d, %v", linked, err)
 	}
 	var docBlob *string
@@ -71,17 +75,92 @@ func TestClientSyncUploadsSource(t *testing.T) {
 		t.Fatalf("ignored document: %v, %v", docBlob, err)
 	}
 
+	// Reading stored source through MCP (step 4).
+	env := &mcpEnv{url: e.url + "/mcp", tr: e.tree}
+	cs, err := env.connect(t, e.reader, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := func(out map[string]any, field string) string {
+		m, _ := out[field].(map[string]any)
+		s, _ := m["text"].(string)
+		return s
+	}
+	ok := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		args["scope"], args["repo"] = "acme/platform/payments", "shop"
+		out, isErr := call(t, cs, name, args)
+		if isErr {
+			t.Fatalf("%s %v: %v", name, args, out)
+		}
+		return out
+	}
+	if got := text(ok("graph_source", map[string]any{"node": "cart::New"}), "source"); got != "func New() int { return 1 }\n" {
+		t.Errorf("graph_source of New: %q", got)
+	}
+	if got := text(ok("graph_source", map[string]any{"node": "cart::New", "context": 2}), "source"); !strings.HasPrefix(got, "const dbPassword") {
+		t.Errorf("with context: %q", got)
+	}
+	if got := text(ok("graph_source", map[string]any{"node": "cart/cart.go"}), "source"); strings.Contains(got, secret) ||
+		!strings.Contains(got, `dbPassword = "[redacted]`) {
+		t.Errorf("whole file: %q", got)
+	}
+	if got := text(ok("doc_section", map[string]any{"section": "README.md::setup"}), "section"); got != "## Setup\n\nRun it.\n" {
+		t.Errorf("doc_section by key: %q", got)
+	}
+	if got := text(ok("doc_section", map[string]any{"section": "usage"}), "section"); got != "## Usage\n\nCall New.\n" {
+		t.Errorf("doc_section by title: %q", got)
+	}
+	// Inherited reading reaches the graph, not the source.
+	if _, err := e.admin.CreateScope(ctx, e.owner.ID, "acme/platform/payments", "team", "sub", "Sub"); err != nil {
+		t.Fatal(err)
+	}
+	below := e.member(t, "Sub reader", "acme/platform/payments/sub", memory.RoleReader, false)
+	tok, err := auth.NewPATs(e.db.Admin).Issue(ctx, below.ID, "test", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csBelow, err := env.connect(t, tok.Secret, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "node": "cart::New"}
+	if out, isErr := call(t, csBelow, "graph_node", map[string]any{"scope": "acme/platform/payments", "repo": "shop", "node": "cart::New"}); isErr {
+		t.Fatalf("inherited reader cannot read the graph: %v", out)
+	}
+	if out, isErr := call(t, csBelow, "graph_source", args); !isErr || errCode(out) != "source_unavailable" {
+		t.Fatalf("inherited reader read source: %v", out)
+	}
+	// In index mode nothing is served.
+	pol := sourcepolicy.New(e.db.Operator, sourcepolicy.Deployment{})
+	if _, err := pol.SetModeOperator(ctx, "acme/platform/payments", "index"); err != nil {
+		t.Fatal(err)
+	}
+	if out, isErr := call(t, cs, "graph_source", args); !isErr || errCode(out) != "source_unavailable" ||
+		!strings.Contains(fmt.Sprint(out), "source mode index") {
+		t.Fatalf("index mode: %v", out)
+	}
+	if _, err := pol.SetModeOperator(ctx, "acme/platform/payments", "inherit"); err != nil {
+		t.Fatal(err)
+	}
+	// index purged the files: the next commit uploads them again.
+
 	// An incremental commit uploads only what changed.
 	g.write("api/api.go", "package api\n\nfunc Serve() int { return 2 }\n")
 	g.commit("change api")
+	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 3 {
+		t.Fatalf("sync after the purge uploaded %d files, want 3 (all, again)", out.SourceUploaded)
+	}
+	g.write("api/api.go", "package api\n\nfunc Serve() int { return 3 }\n")
+	g.commit("change api again")
 	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 1 {
 		t.Fatalf("incremental sync uploaded %d files, want 1", out.SourceUploaded)
 	}
 
 	// The graph worker's clean-up removes the replaced api.go, and keeps the
-	// two files the graph references.
+	// three files the graph references.
 	var gone int64
-	if err := e.db.Graph.QueryRow(ctx, `SELECT cb_gc_code_blobs(interval '0', 100)`).Scan(&gone); err != nil || gone != 1 || len(blobs()) != 2 {
+	if err := e.db.Graph.QueryRow(ctx, `SELECT cb_gc_code_blobs(interval '0', 100)`).Scan(&gone); err != nil || gone != 1 || len(blobs()) != 3 {
 		t.Fatalf("clean-up deleted %d (%v), %d left", gone, err, len(blobs()))
 	}
 
@@ -98,7 +177,6 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	}
 
 	// Lowering the mode purges at once, and later syncs send nothing.
-	pol := sourcepolicy.New(e.db.Operator, sourcepolicy.Deployment{})
 	if _, err := pol.SetModeOperator(ctx, "acme/platform", "off"); err != nil {
 		t.Fatal(err)
 	}

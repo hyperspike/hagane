@@ -10,6 +10,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 )
 
 // Service reads and writes code graphs as the app role, under RLS.
@@ -18,6 +19,9 @@ type Service struct {
 	mem  *memory.Service
 	// Semantic enables SearchNodes; the zero value disables it.
 	Semantic Semantic
+	// Policy, when set, enables Source (stored source,
+	// docs/decisions/source-on-server.md).
+	Policy *sourcepolicy.Service
 }
 
 // NewService returns a code graph service on the app pool. mem records

@@ -369,7 +369,10 @@ func classify(err error) toolError {
 	var se *memory.SecretError
 	var ae *codegraph.AmbiguousError
 	var agentErr *agents.Error
+	var srcErr *codegraph.ErrSourceUnavailable
 	switch {
+	case errors.As(err, &srcErr):
+		return toolError{Code: "source_unavailable", Message: srcErr.Msg}
 	case errors.As(err, &agentErr):
 		return toolError{Code: "no_agent", Message: "this call has no verified agent (" + agentErr.Reason +
 			"); signal inboxes need the Codeboard client, which acts as this worktree's agent"}
