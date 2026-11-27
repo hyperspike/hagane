@@ -158,6 +158,21 @@ most:
 | The better of that and each ~1,200-character body chunk | 0.333 | 0.485 | 0.411 | 11 min |
 | The best body chunk alone | 0.273 | 0.394 | 0.342 | 8 min |
 
+A code-trained model, CodeRankEmbed (MIT, 137M parameters, a community
+ONNX export, CLS pooling, 512 tokens), on the same set (13,183 nodes):
+
+| Text embedded (CodeRankEmbed) | recall@1 | recall@5 | MRR | Embed time (CPU) |
+| --- | --- | --- | --- | --- |
+| Name, signature, doc comment, path | 0.303 | 0.485 | 0.397 | 9 min |
+| The better of that and each body chunk | 0.303 | **0.576** | 0.420 | 33 min |
+| The best body chunk alone | 0.242 | 0.545 | 0.349 | 23 min |
+
+With a code model, bodies help (recall@5 0.485 to 0.576, the best of any
+run), but its header-only results trail bge-small's, and MRR (0.420)
+stays below bge-small on headers (0.447). It costs 13 times the
+embedding time on CPU (3 texts a second at 512 tokens), so it waits on
+GPU support and a larger query set before anything is built.
+
 Bodies made a general English model worse: code tokens dilute the words
 that say what a function does, and chunks of unrelated functions land
 closer to queries than the answer's header. Body embeddings are therefore
