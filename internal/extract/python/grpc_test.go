@@ -35,3 +35,14 @@ func TestGRPC(t *testing.T) {
 	})
 	g.NoEdges(t, "shop/server.py::Pets.helper -implements-> "+rpc+"helper")
 }
+
+// TestGRPCCopies: a servicer of a service copied into four protos, none
+// nearest, links to every copy, ambiguous.
+func TestGRPCCopies(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/grpc-copies", Extractor{}, protobuf.Extractor{})
+	want := map[string]string{}
+	for _, dir := range []string{"", "a/", "b/", "c/"} {
+		want["app/server.py::Greeter.SayHello -implements-> "+dir+"protos/helloworld.proto::Greeter.SayHello"] = codegraph.ProvenanceAmbiguous
+	}
+	g.WantEdges(t, want)
+}

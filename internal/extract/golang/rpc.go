@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 )
 
@@ -35,7 +36,10 @@ import (
 // satisfy. The interface's methods are the rpcs: they reference them, so
 // calls through the interface lead to the rpc; corpus types satisfying it
 // implement them, except the generated clients (petServiceProtobufClient,
-// petServiceJSONClient), which reference them.
+// petServiceJSONClient), which reference them. Each rpc is also served
+// over HTTP as POST <prefix><Method> (POST /twirp/shop.v1.PetService/GetPet):
+// a route node in the generated package that implements the rpc, so
+// front-end requests to it reach the rpc and its implementations.
 
 // procedure matches a generated procedure value: "/package.Service/Method".
 var procedure = regexp.MustCompile(`^/((?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Za-z_][A-Za-z0-9_]*))/([A-Za-z_][A-Za-z0-9_]*)$`)
@@ -208,9 +212,24 @@ func (e *emitter) twirpService(tp *types.Package, c *types.Const) *rpcService {
 	for i := range it.NumMethods() {
 		s.methods[it.Method(i).Name()] = full + "." + it.Method(i).Name()
 	}
-	if key, ok := e.keyOf(c); ok {
-		for _, rpc := range s.methods {
-			e.rpcRef(key, "references", rpc, c)
+	key, ok := e.keyOf(c)
+	if !ok {
+		return s
+	}
+	rel, id := e.keyFile[key], e.ids[tp.Path()]
+	line := e.line(c.Pos())
+	prefix := constant.StringVal(c.Val())
+	for i := range it.NumMethods() {
+		method := it.Method(i).Name()
+		rpc := s.methods[method]
+		e.rpcRef(key, "references", rpc, c)
+		qual := "POST " + prefix + method
+		route := id + "::route:" + qual
+		if _, seen := e.keyFile[route]; !seen && e.node(rel, codegraph.Node{Key: route, Kind: "route", Name: qual,
+			QualifiedName: qual, StartLine: line, EndLine: line}) {
+			e.extracted(rel, route, "contains", line)
+			e.extracted(key, route, "references", line)
+			e.rpcRef(route, "implements", rpc, c)
 		}
 	}
 	return s

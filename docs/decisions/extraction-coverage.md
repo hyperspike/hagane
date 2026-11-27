@@ -2781,11 +2781,20 @@ Implemented in `internal/extract/protobuf/http.go`.
 - **Twirp (Go):** the `PetServicePathPrefix` constant names the service.
   The service interface's methods reference the rpcs; corpus types
   satisfying it implement them, and the generated protobuf and JSON
-  clients reference them. Extracted.
+  clients reference them. Each rpc is also a route,
+  `POST /twirp/shop.v1.PetService/GetPet`, in the generated package,
+  implementing the rpc; front-end requests to it link through it.
+  Extracted, apart from the request match, which is `inferred`.
+- **proto-loader clients** link when the package object comes from
+  `grpc.loadPackageDefinition` in the same file, or when the constructor
+  is given channel credentials (`new pets.PetService(addr,
+  grpc.credentials.createInsecure())`), wherever the package was loaded.
 - **Copies of one proto.** Example and monorepo trees copy a proto into
   many directories. A naming link goes to the nearest copy when that is
-  unique, and otherwise to every copy (up to three) as `ambiguous`: the
-  nearest subtree can miss the copy a build compiles. tonic links are
+  unique, and otherwise to every candidate as `ambiguous`: the nearest
+  subtree can miss the copy a build compiles. Up to three candidates are
+  linked, or up to eight when all are copies of one rpc (the same
+  qualified name). tonic links are
   qualified by the file's single `include_proto!` package when it has one.
   Exact links from generated code reach every identical copy.
 - **Measurement** (rpc edges from code, by provenance, on each project's
@@ -2793,23 +2802,23 @@ Implemented in `internal/extract/protobuf/http.go`.
 
   | Corpus | Linked rpcs | Inferred | Ambiguous | Extracted |
   | --- | --- | --- | --- | --- |
-  | grpc/grpc (Python, C++) | 19 of 21 | 56 | 0 | 80 |
+  | grpc/grpc (Python, C++) | 19 of 21 | 56 | 312 | 80 |
   | grpc-node | 8 of 13 | 32 | 0 | 5 |
   | grpc-java | 27 of 33 | 93 | 0 | 0 |
   | grpc-dotnet | 49 of 49 | 89 | 0 | 0 |
   | tonic | 12 of 42 | 68 | 21 | 0 |
   | grpc-swift 2 | 9 of 10 | 26 | 0 | 0 |
-  | twirp | 1 of 1 | 0 | 0 | 5 |
+  | twirp | 1 of 1 | 0 | 0 | 6 |
 
   tonic's 30 unlinked rpcs are vendored googleapis Pub/Sub protos its
   examples do not use. Before the nearest-copy rule, Java had 24 and C# 34
-  ambiguous edges, and both now have none.
-- **Still open:**
-  - proto-loader clients only when the package object comes from
-    `grpc.loadPackageDefinition` in the same file;
-  - Python servicer subclasses of a service copied into more than three
-    protos get no edge;
-  - Twirp's `/twirp/pkg.Svc/Method` as HTTP routes for front-end requests.
+  ambiguous edges, and both now have none. grpc/grpc copies
+  `helloworld.Greeter` into four protos, none nearer to most examples than
+  the others, so its Python and C++ greeters link to all four, ambiguous;
+  before the eight-copy limit they had no edge.
+- **Possible next step:** pick the copy a Python servicer's generated
+  module (`helloworld_pb2_grpc`) was compiled from, by the proto path in
+  its serialized descriptor, to turn those ambiguous edges into one.
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2933,7 +2942,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `codeboard/39` with gRPC links in Python, TypeScript, Java, C#, C++ and
   Rust, `codeboard/40` with links from comments to documents and from
   READMEs to packages, `codeboard/41` with Swift and Twirp and nearest-copy
-  rpc links.
+  rpc links, `codeboard/42` with Twirp routes, credential-given
+  proto-loader clients and links to up to eight copies of an rpc.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

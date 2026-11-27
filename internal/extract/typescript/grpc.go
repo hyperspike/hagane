@@ -21,7 +21,9 @@ import (
 //   - Clients: a variable or field holding new PetServiceClient(...)
 //     (grpc-js, grpc-web, also PetServicePromiseClient) or nice-grpc's
 //     createClient(PetServiceDefinition, channel) calls the rpc of each
-//     method called on it.
+//     method called on it. So does proto-loader's new hello.Greeter(addr,
+//     creds), when the package object comes from loadPackageDefinition in
+//     the same file or the constructor is given channel credentials.
 //
 // Naming links find the rpc by its qualified name's suffix
 // (PetService.GetPet, from getPet) among rpcs, inferred.
@@ -43,6 +45,19 @@ func grpcService(name string) string {
 		}
 	}
 	return ""
+}
+
+// channelCredentials reports a new expression given gRPC channel
+// credentials, new pets.PetService(addr, grpc.credentials.createInsecure()),
+// as grpc-js clients are, however their package object was loaded.
+func channelCredentials(n ts.Node) bool {
+	for _, a := range n.ChildByField("arguments").NamedChildren() {
+		if t := a.Text(); strings.Contains(t, "credentials.create") || strings.Contains(t, "credentials.combine") ||
+			strings.HasSuffix(t, "Credentials") || strings.HasSuffix(t, "Creds") || strings.HasSuffix(t, "creds") {
+			return true
+		}
+	}
+	return false
 }
 
 // addServiceArg is the service an addService argument names: grpc-js
@@ -104,8 +119,13 @@ func (f *file) grpc(root ts.Node) {
 			switch value.Kind() {
 			case "new_expression":
 				ctor := value.ChildByField("constructor").Text()
-				if head, _, ok := strings.Cut(ctor, "."); ok && loaded[head] {
-					clients[name] = ctor[strings.LastIndexByte(ctor, '.')+1:] // new hello_proto.Greeter(...)
+				head, _, dotted := strings.Cut(ctor, ".")
+				if dotted && (loaded[head] || channelCredentials(value)) {
+					if svc := grpcService(ctor); svc != "" {
+						clients[name] = svc // new services.GreeterClient(addr, creds)
+					} else {
+						clients[name] = ctor[strings.LastIndexByte(ctor, '.')+1:] // new hello_proto.Greeter(...)
+					}
 				} else if svc := grpcService(ctor); svc != "" && !strings.HasSuffix(ctor, "Server") {
 					clients[name] = svc
 				}

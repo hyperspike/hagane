@@ -98,6 +98,10 @@ const (
 	// maxSpanCandidates is the most symbols a code span may match and still
 	// give (ambiguous) edges.
 	maxSpanCandidates = 3
+	// maxCopies is the most copies of one declaration (the same qualified
+	// name and kind, as copies of a proto in example trees declare) a code
+	// span of that kind may match and still give (ambiguous) edges.
+	maxCopies = 8
 )
 
 var (
@@ -181,8 +185,9 @@ type linker struct {
 	suffixes map[string][]string
 	// named maps (kind, name) to node keys; built on the first NodeKind ref.
 	named map[[2]string][]string
-	// kinds maps node keys to kinds, built with suffixes.
-	kinds map[string]string
+	// kinds and quals map node keys to kinds and qualified names, built
+	// with suffixes.
+	kinds, quals map[string]string
 	// qualified maps qualified names to nodes; built on the first
 	// Qualified ref.
 	qualified map[string][]codegraph.Node
@@ -440,10 +445,14 @@ func (l *linker) span(r Ref) {
 			cands = near
 		}
 	}
+	limit := maxSpanCandidates
+	if r.NodeKind != "" && len(cands) > limit && !slices.ContainsFunc(cands, func(k string) bool { return l.quals[k] != l.quals[cands[0]] }) {
+		limit = maxCopies // copies of one declaration
+	}
 	switch {
 	case len(cands) == 1:
 		l.edge(r, cands[0], codegraph.ProvenanceInferred, linkUnique)
-	case len(cands) > 1 && len(cands) <= maxSpanCandidates:
+	case len(cands) > 1 && len(cands) <= limit:
 		for _, c := range cands {
 			l.edge(r, c, codegraph.ProvenanceAmbiguous, linkAmbiguous)
 		}
@@ -453,9 +462,10 @@ func (l *linker) span(r Ref) {
 func (l *linker) buildSuffixes() {
 	l.suffixes = map[string][]string{}
 	l.kinds = map[string]string{}
+	l.quals = map[string]string{}
 	for i := range l.files {
 		for _, n := range l.files[i].Nodes {
-			l.kinds[n.Key] = n.Kind
+			l.kinds[n.Key], l.quals[n.Key] = n.Kind, n.QualifiedName
 			q := n.QualifiedName
 			if n.Kind == "file" || !identPath.MatchString(q) {
 				continue

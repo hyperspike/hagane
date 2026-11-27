@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package helloworld;
+
+message HelloRequest {}
+
+service Greeter {
+  rpc SayHello(HelloRequest) returns (HelloRequest);
+}

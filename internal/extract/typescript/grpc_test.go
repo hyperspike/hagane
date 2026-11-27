@@ -37,7 +37,11 @@ func TestGRPCNearest(t *testing.T) {
 	g.WantEdges(t, map[string]string{
 		"a/client.js::main -calls-> a/protos/pets.proto::PetService.GetPet":        inf,
 		"b/server.js::main -implements-> b/protos/pets.proto::PetService.ListPets": inf,
+		// A client given channel credentials, its package loaded elsewhere.
+		"a/remote.js::remote -calls-> a/protos/pets.proto::PetService.ListPets":     inf,
+		"a/remote.js::staticClient -calls-> a/protos/pets.proto::PetService.GetPet": inf,
 	})
+	g.NoEdges(t, "a/remote.js::notGrpc -calls-> a/protos/pets.proto::PetService.GetPet")
 	g.NoEdges(t,
 		"a/client.js::main -calls-> b/protos/pets.proto::PetService.GetPet",
 		"b/server.js::main -implements-> a/protos/pets.proto::PetService.ListPets")
