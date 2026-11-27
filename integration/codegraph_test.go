@@ -14,6 +14,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 const (
@@ -385,6 +386,9 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	ctx := context.Background()
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
 	m := codegraph.NewMaintainer(f.db.Graph)
+	if st, err := db.New(f.db.Graph).CodeGraphsDueStats(ctx); err != nil || st.Due != 1 || st.OldestSeconds < 0 {
+		t.Fatalf("due stats before the pass: %+v, %v", st, err)
+	}
 
 	res, err := m.RunOnce(ctx)
 	if err != nil {
@@ -392,6 +396,10 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	}
 	if res.Graphs != 1 || !res.Maintained || res.NodesUpdate == 0 {
 		t.Fatalf("first pass: %+v", res)
+	}
+	// The graph role reads its backlog for metrics: nothing is due now.
+	if st, err := db.New(f.db.Graph).CodeGraphsDueStats(ctx); err != nil || st.Due != 0 {
+		t.Fatalf("due stats as the graph role: %+v, %v", st, err)
 	}
 	var due bool
 	degrees := map[string]int{}

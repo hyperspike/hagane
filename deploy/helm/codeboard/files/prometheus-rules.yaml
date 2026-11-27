@@ -90,6 +90,30 @@ groups:
           summary: "Queue metrics on {{ $labels.pod }} cannot be read"
           description: "The worker cannot query its job queue (database or permissions)."
 
+  - name: codeboard.graph
+    rules:
+      - alert: CodeboardGraphWorkerAbsent
+        expr: absent(codeboard_build_info{component="graph"})
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "No code graph worker is running"
+          description: "Without it, degrees, communities and similarity edges are never computed and traversals after large ingests stay slow. Deploy it (Helm graph.enabled) or remove this alert if you run without code graphs."
+      - alert: CodeboardGraphWorkerStalled
+        expr: codeboard_graph_last_pass_timestamp_seconds > 0 and time() - codeboard_graph_last_pass_timestamp_seconds > 600
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "The graph worker {{ $labels.pod }} has not completed a pass for 10 minutes"
+          description: "Its liveness probe should restart it; if this persists, check its logs (a pass failing on one graph) and the database."
+      - alert: CodeboardGraphAnalyticsBacklog
+        expr: codeboard_graph_oldest_due_age_seconds > 900
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "A code graph has waited {{ $value | humanizeDuration }} for analytics"
+          description: "{{ $labels.pod }} is running but not keeping up, or a pass keeps failing on one graph. Check the graph worker's logs and resources."
+
   - name: codeboard.mirror
     rules:
       - alert: CodeboardMirrorSecretDetected

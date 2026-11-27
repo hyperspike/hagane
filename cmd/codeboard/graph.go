@@ -17,6 +17,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/languages"
 	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -70,6 +71,10 @@ func graphWorker(ctx context.Context) error {
 		metrics.RegisterPool(pool, "graph")
 		m := codegraph.NewMaintainer(pool)
 		m.Logger = logger
+		metrics.RegisterGraph(m.LastPass, func(ctx context.Context) (float64, float64, error) {
+			st, err := db.New(pool).CodeGraphsDueStats(ctx)
+			return float64(st.Due), st.OldestSeconds, err
+		})
 		// Similarity edges compare the vectors graph_search uses; the
 		// worker reads them and needs no provider of its own.
 		if es.kind != "" && es.codeSimilar > 0 {

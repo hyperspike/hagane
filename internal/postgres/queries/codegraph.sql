@@ -506,3 +506,10 @@ SELECT * FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[])
 -- name: CodeDependentIDs :many
 SELECT DISTINCT e.src FROM code_edges e
 WHERE e.graph_id = @graph_id AND e.dst = ANY(@ids::uuid[]) AND e.kind = ANY(@kinds::text[]);
+
+-- Graph worker metrics: graphs waiting for analytics, and how long the
+-- oldest has waited (codeboard_graph role).
+-- name: CodeGraphsDueStats :one
+SELECT count(*)::bigint AS due,
+       coalesce(extract(epoch FROM now() - min(updated_at)), 0)::float8 AS oldest_seconds
+FROM code_graphs WHERE analytics_due;

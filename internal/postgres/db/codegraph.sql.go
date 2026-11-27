@@ -943,6 +943,26 @@ func (q *Queries) CodeGraphCommitsAfter(ctx context.Context, arg CodeGraphCommit
 	return items, nil
 }
 
+const codeGraphsDueStats = `-- name: CodeGraphsDueStats :one
+SELECT count(*)::bigint AS due,
+       coalesce(extract(epoch FROM now() - min(updated_at)), 0)::float8 AS oldest_seconds
+FROM code_graphs WHERE analytics_due
+`
+
+type CodeGraphsDueStatsRow struct {
+	Due           int64
+	OldestSeconds float64
+}
+
+// Graph worker metrics: graphs waiting for analytics, and how long the
+// oldest has waited (codeboard_graph role).
+func (q *Queries) CodeGraphsDueStats(ctx context.Context) (CodeGraphsDueStatsRow, error) {
+	row := q.db.QueryRow(ctx, codeGraphsDueStats)
+	var i CodeGraphsDueStatsRow
+	err := row.Scan(&i.Due, &i.OldestSeconds)
+	return i, err
+}
+
 const codeHubs = `-- name: CodeHubs :many
 SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
 WHERE graph_id = $1 AND NOT (kind = ANY($2::text[]))

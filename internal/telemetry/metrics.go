@@ -361,3 +361,54 @@ func (g *queryGauge) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(g.desc, prometheus.GaugeValue, v, k)
 	}
 }
+
+// GraphStats reports graphs waiting for analytics and how long the oldest
+// has waited, queried at scrape time.
+type GraphStats func(ctx context.Context) (due, oldestSeconds float64, err error)
+
+// RegisterGraph exports the graph worker's last completed pass and its
+// backlog (codeboard graph worker).
+func (m *Metrics) RegisterGraph(lastPass func() time.Time, stats GraphStats) {
+	m.Registry.MustRegister(&graphCollector{lastPass: lastPass, stats: stats})
+}
+
+var (
+	graphLastPass = prometheus.NewDesc(ns+"_graph_last_pass_timestamp_seconds",
+		"Unix time of the graph worker's last completed pass (0 before the first).", nil, nil)
+	graphDue = prometheus.NewDesc(ns+"_graph_analytics_due",
+		"Code graphs whose ingests the graph worker has not processed yet.", nil, nil)
+	graphOldest = prometheus.NewDesc(ns+"_graph_oldest_due_age_seconds",
+		"How long the longest-waiting graph has waited for analytics.", nil, nil)
+	graphScrapeError = prometheus.NewDesc(ns+"_graph_scrape_error",
+		"1 when the graph backlog could not be read.", nil, nil)
+)
+
+type graphCollector struct {
+	lastPass func() time.Time
+	stats    GraphStats
+}
+
+func (c *graphCollector) Describe(ch chan<- *prometheus.Desc) {
+	for _, d := range []*prometheus.Desc{graphLastPass, graphDue, graphOldest, graphScrapeError} {
+		ch <- d
+	}
+}
+
+func (c *graphCollector) Collect(ch chan<- prometheus.Metric) {
+	last := 0.0
+	if t := c.lastPass(); !t.IsZero() {
+		last = float64(t.UnixNano()) / 1e9
+	}
+	ch <- prometheus.MustNewConstMetric(graphLastPass, prometheus.GaugeValue, last)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	due, oldest, err := c.stats(ctx)
+	failed := 0.0
+	if err != nil {
+		failed = 1
+	} else {
+		ch <- prometheus.MustNewConstMetric(graphDue, prometheus.GaugeValue, due)
+		ch <- prometheus.MustNewConstMetric(graphOldest, prometheus.GaugeValue, oldest)
+	}
+	ch <- prometheus.MustNewConstMetric(graphScrapeError, prometheus.GaugeValue, failed)
+}
