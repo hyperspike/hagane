@@ -234,6 +234,23 @@ pass:
   in its directory (Go, Java, CUE, Rego; a package declared in every file
   counts once), `inferred`. Directories with more than three packages
   are skipped. 41 links on this repository.
+- **Remote calls join caller and handler** (`internal/extract/remote.go`,
+  after linking). A client calls an rpc, operation or route, or a
+  generated stub that refers to one, and a handler implements it. Both
+  edges point at the contract, so impact on a handler never reached its
+  callers. Each caller now `calls` each handler, `inferred`, at the lower
+  confidence of the two edges. Handlers include a route's handler, the
+  handlers of routes serving an operation, and, for a route without one
+  (Twirp), the rpc's. Handlers outside generated code and tests win; more
+  than eight is ambiguous and links none. Of several, a caller keeps those
+  sharing the most leading directories with it (a repository of examples
+  each serving the same rpc), `ambiguous` when still more than one.
+  Covers Go (gRPC, Connect, Twirp), Java, C#, Python, TypeScript, Rust,
+  Swift and C++ clients, and HTTP clients of OpenAPI operations and server
+  routes. Measured: tonic 7 links, each example's client to its own server;
+  grpc-dotnet 7; grpc-java 21 plus 2 ambiguous; grpc-node 11 plus 10;
+  grpc 4 plus 10 (a C++ client reaching the only server, in Python). No
+  wrong `inferred` link in those samples.
 
 ### Edge kinds
 
