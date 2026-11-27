@@ -1059,6 +1059,15 @@ func TestCodeGraphImpact(t *testing.T) {
 	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}, Depth: 1}); err != nil ||
 		im.Dependents != 1 || im.DependentFiles[0].Path != "lib.go" {
 		t.Fatalf("depth 1: %+v, %v", im, err)
+	} else if len(im.Tests) != 1 || im.Tests[0].ID != "TestRun" || im.Tests[0].Depth == nil || *im.Tests[0].Depth != 2 ||
+		!slices.Equal(im.TestFiles, []string{"lib_test.go"}) {
+		// Tests are looked for beyond the depth listed: the test two hops
+		// out is still the one to run.
+		t.Fatalf("depth 1 tests %+v, files %v", im.Tests, im.TestFiles)
+	}
+	if _, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "util.go::Clean", 1, 100); err != nil ||
+		len(aff.Dependents) != 1 || len(aff.Tests) != 1 || *aff.Tests[0].Depth != 2 {
+		t.Fatalf("affected at depth 1: dependents %v, tests %+v, %v", keys(aff.Dependents), aff.Tests, err)
 	}
 
 	// By graph: the feature branch changes Clean's signature only.

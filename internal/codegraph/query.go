@@ -242,8 +242,9 @@ func resolveNode(ctx context.Context, q *db.Queries, graph uuid.UUID, sel string
 // FindNodes searches node names, qualified names and keys: exact, then
 // prefix, then substring matches. When none match and the query is long
 // enough, it falls back to approximate (trigram) matches, which carry a
-// Similarity.
-func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, error) {
+// Similarity. pathPrefix, when set, keeps nodes in files under it: a
+// common name ("run") found where the caller is working.
+func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, pathPrefix string, limit int) (Graph, []NodeView, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" {
 		return Graph{}, nil, invalidf("query is required")
@@ -252,7 +253,7 @@ func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRe
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: query, Prefix: likePrefix(query),
-			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), MaxRows: int32(limit)})
+			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), FileLike: fileLike(pathPrefix), MaxRows: int32(limit)})
 		if err != nil || len(rows) > 0 {
 			for _, r := range rows {
 				out = append(out, nodeView(r.CodeNode, true))
@@ -262,10 +263,20 @@ func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRe
 		if !fuzzyQueryOK(query) {
 			return nil
 		}
-		out, err = fuzzyFind(ctx, q, g.ID, query, kinds, limit)
+		out, err = fuzzyFind(ctx, q, g.ID, query, kinds, pathPrefix, limit)
 		return err
 	})
 	return g, out, err
+}
+
+// fileLike is the LIKE pattern for files under a path prefix, or "" for
+// any file. "./internal/" and "/internal/" mean "internal/".
+func fileLike(prefix string) string {
+	prefix = strings.TrimLeft(strings.TrimPrefix(strings.TrimSpace(prefix), "./"), "/")
+	if prefix == "" || prefix == "." {
+		return ""
+	}
+	return likePrefix(prefix)
 }
 
 // NodeDetail is a node with its direct neighbours.
@@ -553,11 +564,13 @@ type Impact struct {
 	Node       NodeView     `json:"node"`
 	Dependents []NodeView   `json:"dependents"`
 	Files      []FileImpact `json:"files"`
-	// Tests are the affected test cases (at most 200), and TestRuns the
-	// commands that run them.
-	Tests    []TestCase `json:"tests"`
-	TestRuns []TestRun  `json:"test_runs"`
-	Capped   bool       `json:"capped,omitempty"`
+	// Tests are the affected test cases (at most 200, nearest first),
+	// looked for beyond depth (testDepth), and TestRuns the commands that
+	// run them. TestsCapped means the search for them stopped early.
+	Tests       []TestCase `json:"tests"`
+	TestRuns    []TestRun  `json:"test_runs"`
+	Capped      bool       `json:"capped,omitempty"`
+	TestsCapped bool       `json:"tests_capped,omitempty"`
 }
 
 // FileImpact counts affected nodes per file.
@@ -591,7 +604,12 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		for f, c := range files {
 			im.Files = append(im.Files, FileImpact{Path: f, Nodes: c})
 		}
-		im.Tests, im.TestRuns = affectedTests(im.Dependents)
+		deep, capped, err := reachTests(ctx, q, g.ID, []uuid.UUID{n.ID})
+		if err != nil {
+			return err
+		}
+		im.TestsCapped = capped
+		im.Tests, im.TestRuns = affectedTests(withTests(im.Dependents, deep))
 		slices.SortFunc(im.Files, func(a, b FileImpact) int {
 			if a.Nodes != b.Nodes {
 				return b.Nodes - a.Nodes

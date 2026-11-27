@@ -60,7 +60,10 @@ type emitter struct {
 	policy []extract.Ref
 	// metrics are the Prometheus metrics the code defines (metrics.go).
 	metrics []extract.Ref
-	vite    []vite.Project // read on the first unmatched go:embed
+	// fixtures are the testdata files and directories tests name
+	// (fixtures.go).
+	fixtures []extract.Ref
+	vite     []vite.Project // read on the first unmatched go:embed
 	// mounts maps a function's key to the prefix its router is mounted at
 	// (routes.go).
 	mounts map[string]string
@@ -331,6 +334,10 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 			}
 			if d.Body != nil {
 				e.refs(info, d.Body, key)
+				e.conversions(info, d, key)
+				if strings.HasSuffix(rel, "_test.go") {
+					e.fixtureRefs(info, d.Body, key, path.Dir(rel))
+				}
 				e.emitRoutes(u, rel, d.Body, key, attrs)
 			}
 			spans = append(spans, declSpan{docStart(d.Doc, d.Pos()), d.End(), key})
@@ -489,6 +496,7 @@ func (e *emitter) emitValue(u *unit, rel string, d *ast.GenDecl, sp *ast.ValueSp
 		for _, v := range sp.Values {
 			e.refs(u.info, v, first)
 		}
+		e.conversions(u.info, sp, first)
 	}
 	return first
 }
@@ -661,9 +669,29 @@ func (e *emitter) emitImplements(importPaths []string) {
 		// The pointer method set includes value-receiver methods.
 		mset := types.NewMethodSet(types.NewPointer(c.t))
 		for _, i := range ifaces {
-			if satisfies(mset, i.t.Underlying().(*types.Interface)) {
-				e.edge(c.key, i.key, "implements", 0, codegraph.ProvenanceInferred, implementsOK)
+			it := i.t.Underlying().(*types.Interface)
+			if !satisfies(mset, it) {
+				continue
 			}
+			e.edge(c.key, i.key, "implements", 0, codegraph.ProvenanceInferred, implementsOK)
+			e.emitDispatch(mset, it)
+		}
+	}
+}
+
+// emitDispatch links each of it's methods to the method of mset that a
+// call through it may run: an indirect_call, inferred. A caller of the
+// interface method then depends on every implementation, so graph_affected
+// on a method reaches what calls it through an interface (a test handing an
+// extractor to extracttest.Run), and callers of the interface method see
+// where the call can go. it is satisfied by mset (satisfies).
+func (e *emitter) emitDispatch(mset *types.MethodSet, it *types.Interface) {
+	for m := range it.Methods() {
+		impl := mset.Lookup(m.Pkg(), m.Name()).Obj()
+		from, ok1 := e.keyOf(m)
+		to, ok2 := e.keyOf(impl)
+		if ok1 && ok2 && from != to {
+			e.edge(from, to, "indirect_call", 0, codegraph.ProvenanceInferred, implementsOK)
 		}
 	}
 }

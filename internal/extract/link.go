@@ -2,6 +2,7 @@ package extract
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"path"
 	"regexp"
@@ -128,6 +129,12 @@ type Ref struct {
 	// migration re-creates) and keeps only the one in the lexically last
 	// file, as the SQL extractor resolves its own names.
 	Latest bool
+	// Fixture, instead of a path, is a test fixture a test names: a file
+	// or directory under a testdata directory, which extraction otherwise
+	// skips. A file links to a bare file node for it, extracted; a
+	// directory to each of its files, inferred, unless it holds more than
+	// maxFixtureFiles. So graph_affected on a fixture finds its tests.
+	Fixture string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -300,6 +307,10 @@ func (l *linker) resolve(r Ref) {
 	}
 	if r.APIType != "" {
 		l.apiType(r)
+		return
+	}
+	if r.Fixture != "" {
+		l.fixture(r)
 		return
 	}
 	if r.CSymbol != "" {
@@ -520,20 +531,85 @@ func (l *linker) innermost(p string, line int) string {
 	return best
 }
 
+// maxFixtureFiles bounds the files a fixture directory links to: a test
+// that names a larger tree (a whole repository copy) gets no edges, rather
+// than thousands of bare nodes.
+const maxFixtureFiles = 200
+
+// fixture links a test to the fixture file, or the files of the fixture
+// directory, it names (Ref.Fixture).
+func (l *linker) fixture(r Ref) {
+	p := r.Fixture
+	if !slices.Contains(strings.Split(p, "/"), "testdata") {
+		return
+	}
+	st, err := fs.Stat(l.fsys, p)
+	switch {
+	case err != nil:
+		return
+	case st.Mode().IsRegular():
+		if l.bareFileIn(p, true) {
+			l.edge(r, p, codegraph.ProvenanceExtracted, linkCertain)
+		}
+		return
+	case !st.IsDir():
+		return
+	}
+	var files []string
+	tooMany := errors.New("too many fixture files")
+	err = fs.WalkDir(l.fsys, p, func(f string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir():
+			if f != p && d.Name() != "testdata" && SkipDir(f) {
+				return fs.SkipDir
+			}
+		case d.Type().IsRegular():
+			if len(files) == maxFixtureFiles {
+				return tooMany
+			}
+			files = append(files, f)
+		}
+		return nil
+	})
+	if err != nil {
+		return
+	}
+	for _, f := range files {
+		if l.bareFileIn(f, true) {
+			l.edge(r, f, codegraph.ProvenanceInferred, linkUnique)
+		}
+	}
+}
+
 // bareFile adds a file node for a corpus file no extractor produced.
-func (l *linker) bareFile(p string) bool {
+func (l *linker) bareFile(p string) bool { return l.bareFileIn(p, false) }
+
+// bareFileIn is bareFile, admitting files under testdata directories when
+// fixtures is set.
+func (l *linker) bareFileIn(p string, fixtures bool) bool {
+	if _, ok := l.keyFile[p]; ok {
+		return true
+	}
 	if l.bare == nil {
 		l.bare = map[string]bool{}
 	}
-	if ok, tried := l.bare[p]; tried {
+	// Refusals are remembered per mode: a path refused as a plain link
+	// target may still be a fixture.
+	tried := p
+	if fixtures {
+		tried = "fixture:" + p
+	}
+	if ok, done := l.bare[tried]; done {
 		return ok
 	}
-	l.bare[p] = false
+	l.bare[tried] = false
 	if p == "." || p == "" || strings.HasPrefix(p, "../") || path.IsAbs(p) {
 		return false
 	}
 	for d := path.Dir(p); d != "."; d = path.Dir(d) {
-		if SkipDir(d) {
+		if SkipDir(d) && (!fixtures || path.Base(d) != "testdata") {
 			return false
 		}
 	}
@@ -546,7 +622,7 @@ func (l *linker) bareFile(p string) bool {
 	}
 	l.files = append(l.files, codegraph.File{Path: p, Nodes: []codegraph.Node{{Key: p, Kind: "file", Name: path.Base(p)}}})
 	l.keyFile[p] = len(l.files) - 1
-	l.bare[p] = true
+	l.bare[tried] = true
 	return true
 }
 

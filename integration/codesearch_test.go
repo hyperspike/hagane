@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -49,7 +50,7 @@ func TestFuzzyFindNodes(t *testing.T) {
 		{"LoadGraphCache.Evict", "internal/graph/cache.go::Evict", nil},             // qualified name
 		{"mirror/export", "internal/mirror/export.go", []string{"file"}},            // path fragment
 	} {
-		_, got, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, c.query, c.kinds, 5)
+		_, got, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, c.query, c.kinds, "", 5)
 		if err != nil {
 			t.Fatalf("%q: %v", c.query, err)
 		}
@@ -67,18 +68,18 @@ func TestFuzzyFindNodes(t *testing.T) {
 		}
 	}
 
-	if _, got, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, "zzqxwv", nil, 5); err != nil || len(got) != 0 {
+	if _, got, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, "zzqxwv", nil, "", 5); err != nil || len(got) != 0 {
 		t.Errorf("unrelated query: got %v, %v; want no matches", matchKeys(got), err)
 	}
 	var ve *memory.ValidationError
-	if _, _, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, " ab ", nil, 5); !errors.As(err, &ve) {
+	if _, _, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, " ab ", nil, "", 5); !errors.As(err, &ve) {
 		t.Errorf("two-character query: err = %v, want a validation error", err)
 	}
 
 	// A principal who cannot read the scope gets no results, not someone
 	// else's nodes.
 	outsider := f.member(t, "Billing reader", "acme/platform/billing", memory.RoleReader, false)
-	if _, got, err := f.graphs.FuzzyFindNodes(ctx, outsider, ref, "parseConfigFile", nil, 5); err == nil || len(got) != 0 {
+	if _, got, err := f.graphs.FuzzyFindNodes(ctx, outsider, ref, "parseConfigFile", nil, "", 5); err == nil || len(got) != 0 {
 		t.Errorf("outsider: got %v, err %v; want an error and no nodes", matchKeys(got), err)
 	}
 }
@@ -101,7 +102,7 @@ func TestFindNodesFallsBackToFuzzy(t *testing.T) {
 	ctx := context.Background()
 	find := func(query string, kinds ...string) []codegraph.NodeView {
 		t.Helper()
-		_, got, err := f.graphs.FindNodes(ctx, f.writer, ref, query, kinds, 5)
+		_, got, err := f.graphs.FindNodes(ctx, f.writer, ref, query, kinds, "", 5)
 		if err != nil {
 			t.Fatalf("FindNodes %q: %v", query, err)
 		}
@@ -126,5 +127,44 @@ func TestFindNodesFallsBackToFuzzy(t *testing.T) {
 	// Too short for trigrams: no fallback, and no error.
 	if got := find("zq"); len(got) != 0 {
 		t.Errorf("short unmatched query: %v, want nothing", matchKeys(got))
+	}
+}
+
+// TestFindNodesWithinAPath: path_prefix keeps a common name to the files
+// under one path, for exact, substring and approximate matches alike, and
+// takes LIKE wildcards in the prefix literally.
+func TestFindNodesWithinAPath(t *testing.T) {
+	f := newGraphFixture(t)
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: searchRepo()})
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ctx := context.Background()
+	find := func(query, prefix string) []string {
+		t.Helper()
+		_, got, err := f.graphs.FindNodes(ctx, f.writer, ref, query, nil, prefix, 20)
+		if err != nil {
+			t.Fatalf("FindNodes %q in %q: %v", query, prefix, err)
+		}
+		return matchKeys(got)
+	}
+	// "e" is in every file's names; the prefix keeps graph's.
+	all, graph := find("e", ""), find("e", "./internal/graph")
+	if len(all) <= len(graph) || len(graph) == 0 {
+		t.Fatalf("prefix did not narrow: all %v, internal/graph %v", all, graph)
+	}
+	for _, k := range graph {
+		if !strings.HasPrefix(k, "internal/graph/") {
+			t.Errorf("%s is outside internal/graph/", k)
+		}
+	}
+	// The approximate fallback is narrowed the same way.
+	if got := find("parsConfg", "internal/config/"); len(got) == 0 || got[0] != "internal/config/parse.go::parseConfigFile" {
+		t.Errorf("typo within internal/config/: %v", got)
+	}
+	if got := find("parsConfg", "internal/mirror/"); len(got) != 0 {
+		t.Errorf("typo within internal/mirror/: %v, want nothing", got)
+	}
+	// _ is not a wildcard.
+	if got := find("e", "internal/gr_ph/"); len(got) != 0 {
+		t.Errorf("internal/gr_ph/ matched %v", got)
 	}
 }

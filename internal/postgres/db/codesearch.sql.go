@@ -21,8 +21,9 @@ CROSS JOIN LATERAL (
 WHERE code_nodes.graph_id = $2
   AND (cardinality($3::text[]) = 0 OR code_nodes.kind = ANY($3::text[]))
   AND m.similarity >= $4::real
+  AND ($5::text = '' OR code_nodes.file_path LIKE $5::text)
 ORDER BY m.similarity DESC, similarity($1::text, code_nodes.name) DESC, code_nodes.degree DESC, code_nodes.key
-LIMIT $5
+LIMIT $6
 `
 
 type FuzzyFindCodeNodesParams struct {
@@ -30,6 +31,7 @@ type FuzzyFindCodeNodesParams struct {
 	GraphID       uuid.UUID
 	Kinds         []string
 	MinSimilarity float32
+	FileLike      string
 	MaxRows       int32
 }
 
@@ -48,12 +50,14 @@ type FuzzyFindCodeNodesRow struct {
 // best-fragment score (common: "parsConfg" scores the same against
 // parseConfigFile and internal/config/parse.go) go to the name that
 // resembles the query as a whole, then to the better-connected node.
+// @file_like, unless empty, is a LIKE pattern the node's file must match.
 func (q *Queries) FuzzyFindCodeNodes(ctx context.Context, arg FuzzyFindCodeNodesParams) ([]FuzzyFindCodeNodesRow, error) {
 	rows, err := q.db.Query(ctx, fuzzyFindCodeNodes,
 		arg.Query,
 		arg.GraphID,
 		arg.Kinds,
 		arg.MinSimilarity,
+		arg.FileLike,
 		arg.MaxRows,
 	)
 	if err != nil {

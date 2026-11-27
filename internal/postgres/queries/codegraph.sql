@@ -178,7 +178,8 @@ SELECT * FROM code_nodes WHERE graph_id = @graph_id AND key = @key;
 
 -- Name search within one graph: exact name, then prefix, then substring
 -- (of name, qualified name or key), most-connected first. @pattern is a
--- lower-case LIKE pattern with wildcards escaped by the caller.
+-- lower-case LIKE pattern with wildcards escaped by the caller; @file_like,
+-- unless empty, a LIKE pattern the node's file must match (a path prefix).
 -- name: FindCodeNodes :many
 SELECT sqlc.embed(code_nodes), (CASE WHEN lower(name) = @exact::text THEN 0
                 WHEN lower(name) LIKE @prefix::text THEN 1
@@ -187,6 +188,7 @@ FROM code_nodes
 WHERE graph_id = @graph_id
   AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[]))
   AND (lower(name) LIKE @pattern::text OR lower(coalesce(qualified_name, '')) LIKE @pattern::text OR lower(key) LIKE @pattern::text)
+  AND (@file_like::text = '' OR file_path LIKE @file_like::text)
 ORDER BY match_rank, degree DESC, key
 LIMIT @max_rows;
 

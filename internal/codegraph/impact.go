@@ -62,12 +62,14 @@ type ChangeImpact struct {
 	DependentFiles []FileImpact `json:"dependent_files"`
 	// TestFiles hold tests that depend on the change: the ones to run.
 	TestFiles []string `json:"test_files"`
-	// Tests are the dependent test cases (at most 200), and TestRuns the
-	// commands that run them.
+	// Tests are the dependent test cases (at most 200, nearest first),
+	// looked for beyond Depth (testDepth), and TestRuns the commands that
+	// run them. TestsCapped means the search for them stopped early.
 	Tests       []TestCase        `json:"tests"`
 	TestRuns    []TestRun         `json:"test_runs"`
 	Communities []CommunityImpact `json:"communities"`
 	Capped      bool              `json:"capped,omitempty"`
+	TestsCapped bool              `json:"tests_capped,omitempty"`
 	Summary     string            `json:"summary"`
 }
 
@@ -284,18 +286,37 @@ func dependents(ctx context.Context, q *db.Queries, base Graph, seeds []db.CodeN
 	})
 	nfiles := len(out.DependentFiles)
 	out.DependentFiles = out.DependentFiles[:min(impactListed, nfiles)]
+	// Tests further out than depth, which the test files and cases
+	// include: they are still the ones to run.
+	seedIDs := make([]uuid.UUID, 0, len(seeds))
+	for _, n := range seeds {
+		seedIDs = append(seedIDs, n.ID)
+	}
+	deep, capped, err := reachTests(ctx, q, base.ID, seedIDs)
+	if err != nil {
+		return err
+	}
+	out.TestsCapped = capped
+	for _, v := range deep {
+		if !changedFiles[v.File] {
+			tests[v.File] = true
+		}
+	}
 	for f := range tests {
 		out.TestFiles = append(out.TestFiles, f)
 	}
-	// The dependents' tests, and changed tests themselves.
+	// The dependents' tests, and changed tests themselves (depth 0).
 	views := make([]NodeView, 0, len(rows)+len(decls))
 	for _, n := range rows {
 		views = append(views, nodeView(n, true))
 	}
 	for _, n := range decls {
-		views = append(views, nodeView(n, true))
+		v := nodeView(n, true)
+		zero := 0
+		v.Depth = &zero
+		views = append(views, v)
 	}
-	out.Tests, out.TestRuns = affectedTests(views)
+	out.Tests, out.TestRuns = affectedTests(withTests(views, deep))
 	slices.Sort(out.TestFiles)
 	ids := make([]int32, 0, len(comm))
 	for id := range comm {

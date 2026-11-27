@@ -28,7 +28,7 @@ func fuzzyQueryOK(query string) bool { return utf8.RuneCountInString(query) >= M
 // File nodes are named by their path, so path fragments find files.
 // Results are ordered by similarity, then degree, and carry a Similarity.
 // FindNodes uses the same search as its fallback.
-func (s *Service) FuzzyFindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, error) {
+func (s *Service) FuzzyFindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, pathPrefix string, limit int) (Graph, []NodeView, error) {
 	query = strings.TrimSpace(query)
 	if !fuzzyQueryOK(query) {
 		return Graph{}, nil, invalidf("query must be at least %d characters", MinFuzzyQueryLen)
@@ -36,15 +36,15 @@ func (s *Service) FuzzyFindNodes(ctx context.Context, p memory.Principal, ref Gr
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		var err error
-		out, err = fuzzyFind(ctx, q, g.ID, query, kinds, clamp(limit, DefaultLimit, MaxLimit))
+		out, err = fuzzyFind(ctx, q, g.ID, query, kinds, pathPrefix, clamp(limit, DefaultLimit, MaxLimit))
 		return err
 	})
 	return g, out, err
 }
 
-func fuzzyFind(ctx context.Context, q *db.Queries, graph uuid.UUID, query string, kinds []string, limit int) ([]NodeView, error) {
+func fuzzyFind(ctx context.Context, q *db.Queries, graph uuid.UUID, query string, kinds []string, pathPrefix string, limit int) ([]NodeView, error) {
 	rows, err := q.FuzzyFindCodeNodes(ctx, db.FuzzyFindCodeNodesParams{GraphID: graph, Query: query,
-		Kinds: nonNil(kinds), MinSimilarity: DefaultMinSimilarity, MaxRows: int32(limit)})
+		Kinds: nonNil(kinds), MinSimilarity: DefaultMinSimilarity, FileLike: fileLike(pathPrefix), MaxRows: int32(limit)})
 	out := make([]NodeView, 0, len(rows))
 	for _, r := range rows {
 		v := nodeView(r.CodeNode, true)

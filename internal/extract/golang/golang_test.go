@@ -124,6 +124,8 @@ func TestExtractShopEdges(t *testing.T) {
 		"api::NewServer -calls-> cart::New",
 		"api::Default -calls-> api::NewServer",
 		"cart::memStore -implements-> cart::Store",
+		// A call through Store.Get can run memStore.Get.
+		"cart::Store.Get -indirect_call-> cart::memStore.Get",
 	} {
 		if _, ok := g.edges[want]; !ok {
 			t.Errorf("edge %s missing", want)
@@ -134,6 +136,10 @@ func TestExtractShopEdges(t *testing.T) {
 		"api::Server -implements-> cart::Store",
 		// An interface does not implement itself.
 		"cart::Store -implements-> cart::Store",
+		// Nor does a call through it dispatch to itself, or to a method
+		// of the same name on a type that does not implement it.
+		"cart::Store.Get -indirect_call-> cart::Store.Get",
+		"cart::Store.Get -indirect_call-> api::Server.Get",
 	} {
 		if _, ok := g.edges[unwanted]; ok {
 			t.Errorf("edge %s should not exist", unwanted)
@@ -144,6 +150,9 @@ func TestExtractShopEdges(t *testing.T) {
 	}
 	if e := g.edges["cart::memStore -implements-> cart::Store"]; e.Provenance != codegraph.ProvenanceInferred {
 		t.Errorf("implements edge = %+v", e)
+	}
+	if e := g.edges["cart::Store.Get -indirect_call-> cart::memStore.Get"]; e.Provenance != codegraph.ProvenanceInferred || e.Confidence != 90 {
+		t.Errorf("indirect_call edge = %+v", e)
 	}
 
 	// The NOTE comment becomes a rationale node for the method it sits in.

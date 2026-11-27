@@ -15,6 +15,8 @@ Linting and SAST findings are a separate proposal,
 | --- | --- |
 | Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
 | Claude Code memory files: `@path` imports in `CLAUDE.md` and `CLAUDE.local.md` | done (`internal/extract/markdown`) |
+| Calls through interfaces (Go): `indirect_call` from interface methods to implementations, and from conversions to the converted type's methods | done (`internal/extract/golang/dispatch.go`, `emit.go`) |
+| Test fixtures (Go): tests linked to the `testdata` files and directories they name | done (`internal/extract/golang/fixtures.go`, `internal/extract/link.go`) |
 | Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
 | Configuration keys: viper reads and writes in Go, YAML config files, mentions in Markdown | done (`internal/extract/config.go`) |
 | Program commands: cobra commands in Go, the command lines that run them | done (`internal/extract/golang/cobra.go`) |
@@ -3328,6 +3330,48 @@ indirectly.
   → `RouteGuideClient.getFeature` and `TEST(IsPrimeTest, Positive)` →
   `IsPrime`. swift-argument-parser's tests are named for scenarios
   (`parsing_Optional`), and tonic's examples have no tests.
+
+#### Calls through interfaces and test fixtures (done, Go)
+
+Found by dogfooding: `graph_affected` on `yaml.isComposeName` listed no
+tests, though three exercise it. They construct `yaml.Extractor{}` and hand
+it to `extracttest.RunAll`, which calls `Extract` through the
+`extract.Extractor` interface, and the dependency walk stopped at the
+method.
+
+- **An interface method dispatches to each implementation:** for every
+  corpus type that satisfies a corpus interface (the `implements` check),
+  `Iface.M -indirect_call-> T.M`, inferred (90). Callers of the interface
+  method then depend on every implementation. That is correct, but broad:
+  every caller of `extract.Extract` reaches every extractor.
+- **A conversion names the one type handed over:** a function that turns a
+  concrete value into an interface (a call argument, variadic ones
+  included; an assignment or declaration; a return) gets
+  `F -indirect_call-> T.M` for each method of the interface, inferred.
+  Passing a `[]Iface` on, or receiving one, converts nothing. A test that
+  passes `yaml.Extractor{}` thereby depends on `yaml.Extractor.Extract`,
+  four hops from `isComposeName`, and no other extractor's test does.
+- **Tests are looked for beyond the depth listed.** Tests sit at the end of
+  call chains, often five or six hops out, past `graph_affected`'s default
+  depth of 3 and `graph_impact`'s of 2. Both now search for tests up to 8
+  hops (5,000 nodes; `tests_capped` when it stops early) and list them
+  nearest first, each with its `depth`, so the 200-test cap keeps the
+  tests most likely to exercise the change.
+- **Fixtures:** extraction skips `testdata`, so a fixture had no node and
+  `graph_affected` on it was `not_found`. A Go test function's string
+  literals `"testdata"` and `"testdata/..."`, and `filepath.Join` or
+  `path.Join` of literals starting with `"testdata"`, resolved from the
+  package directory as `go test` runs, now reference the fixture: a file
+  through a bare file node, extracted; a directory through each of its
+  files, inferred, unless it holds more than 200 (a whole repository
+  copy), which links none. A `Join` with a computed argument links its
+  literal prefix. Hidden and skipped directories inside are left out, and
+  production code's `testdata` strings are not fixtures.
+
+Not done: calls through interfaces in other languages, fixtures named by
+other test frameworks (pytest's `Path(__file__).parent / "data"`), and
+conversions through composite literal fields (`Options{Logger: x}`), generics
+and channel sends.
 
 #### Affected tests in queries (done)
 

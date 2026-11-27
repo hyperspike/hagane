@@ -264,5 +264,8 @@ now nodes that own their calls.
   many inferred method calls into extracted ones.
 - **Per-file parse caching** by content hash, so incremental extractions
   re-parse only changed files.
-- **Calls through interfaces** (`indirect_call` to implementations), if
-  agents need them beyond following `implements`.
+- **Calls through interfaces** are done for Go (2026-11-27; see
+  `docs/decisions/extraction-coverage.md`, "Calls through interfaces").
+  They were needed beyond `implements`: `graph_affected` on most of the
+  extraction code listed no tests, because every extractor test reaches it
+  through `extract.Extractor`. Other languages are not done.

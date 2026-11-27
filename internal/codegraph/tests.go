@@ -2,11 +2,16 @@ package codegraph
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/google/uuid"
+
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // Tests in query results. Extractors mark test declarations with
@@ -28,6 +33,9 @@ type TestCase struct {
 	Name string `json:"name"`
 	File string `json:"file"`
 	TestInfo
+	// Depth is how many dependency hops the test is from the change, when
+	// known; nearer tests are listed first.
+	Depth *int `json:"depth,omitempty"`
 }
 
 // TestRun is a command that runs a group of affected tests.
@@ -43,6 +51,87 @@ const (
 	maxTestsListed = 200
 	maxTestsPerRun = 500
 )
+
+// Tests sit at the far end of dependency chains: in layered code a test is
+// five or six hops from the function it exercises (a helper, the method an
+// interface dispatches to, the test that hands the implementation over),
+// beyond the few hops worth listing as dependents. So the affected queries
+// look for tests further than they list dependents, up to testDepth hops
+// and maxTestReach nodes.
+const (
+	testDepth    = 8
+	maxTestReach = 5000
+)
+
+// reachTests walks dependency edges backwards from seeds, up to testDepth
+// hops, and returns the tests it reaches (test declarations and test
+// files) with their distance. capped means the walk stopped at
+// maxTestReach nodes, so tests further out may be missing.
+func reachTests(ctx context.Context, q *db.Queries, graph uuid.UUID, seeds []uuid.UUID) (tests []NodeView, capped bool, err error) {
+	seen := make(map[uuid.UUID]bool, len(seeds))
+	frontier := make([]uuid.UUID, 0, len(seeds))
+	for _, id := range seeds {
+		if !seen[id] {
+			seen[id] = true
+			frontier = append(frontier, id)
+		}
+	}
+	depth := map[uuid.UUID]int{}
+	var reached []uuid.UUID
+	for level := 1; level <= testDepth && len(frontier) > 0 && !capped; level++ {
+		ids, err := q.CodeDependentIDs(ctx, db.CodeDependentIDsParams{GraphID: graph, Ids: frontier, Kinds: DependencyKinds})
+		if err != nil {
+			return nil, false, err
+		}
+		frontier = frontier[:0]
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			if len(seen) >= maxTestReach {
+				capped = true
+				break
+			}
+			seen[id] = true
+			depth[id] = level
+			frontier = append(frontier, id)
+			reached = append(reached, id)
+		}
+	}
+	rows, err := q.CodeNodesByID(ctx, reached)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, n := range rows {
+		if testInfo(n.Attrs) == nil && !isTest(n.Attrs) {
+			continue
+		}
+		v := nodeView(n, true)
+		d := depth[n.ID]
+		v.Depth = &d
+		tests = append(tests, v)
+	}
+	return tests, capped, nil
+}
+
+// withTests is nodes and the tests reached beyond them, each node once at
+// its nearest depth.
+func withTests(nodes, tests []NodeView) []NodeView {
+	at := make(map[string]int, len(nodes)+len(tests))
+	out := make([]NodeView, 0, len(nodes)+len(tests))
+	for _, v := range slices.Concat(nodes, tests) {
+		i, dup := at[v.Key]
+		if !dup {
+			at[v.Key] = len(out)
+			out = append(out, v)
+			continue
+		}
+		if v.Depth != nil && (out[i].Depth == nil || *v.Depth < *out[i].Depth) {
+			out[i].Depth = v.Depth
+		}
+	}
+	return out
+}
 
 // testInfo decodes a node's test attributes, or nil.
 func testInfo(attrs []byte) *TestInfo {
@@ -76,11 +165,19 @@ func affectedTests(nodes []NodeView) ([]TestCase, []TestRun) {
 	var cases []TestCase
 	for _, n := range nodes {
 		if n.Test != nil && runnable(n.Test) {
-			cases = append(cases, TestCase{Key: n.Key, Name: n.Name, File: n.File, TestInfo: *n.Test})
+			cases = append(cases, TestCase{Key: n.Key, Name: n.Name, File: n.File, TestInfo: *n.Test, Depth: n.Depth})
 		}
 	}
+	// Nearest first, so the listing's cap keeps the tests most likely to
+	// exercise the change; unknown depths last.
+	depthOf := func(c TestCase) int {
+		if c.Depth == nil {
+			return testDepth + 1
+		}
+		return *c.Depth
+	}
 	slices.SortFunc(cases, func(a, b TestCase) int {
-		return cmp.Or(strings.Compare(a.File, b.File), strings.Compare(a.Key, b.Key))
+		return cmp.Or(cmp.Compare(depthOf(a), depthOf(b)), strings.Compare(a.File, b.File), strings.Compare(a.Key, b.Key))
 	})
 	runs := testRuns(cases)
 	if cases == nil {

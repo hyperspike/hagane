@@ -1941,17 +1941,19 @@ FROM code_nodes
 WHERE graph_id = $3
   AND (cardinality($4::text[]) = 0 OR kind = ANY($4::text[]))
   AND (lower(name) LIKE $5::text OR lower(coalesce(qualified_name, '')) LIKE $5::text OR lower(key) LIKE $5::text)
+  AND ($6::text = '' OR file_path LIKE $6::text)
 ORDER BY match_rank, degree DESC, key
-LIMIT $6
+LIMIT $7
 `
 
 type FindCodeNodesParams struct {
-	Exact   string
-	Prefix  string
-	GraphID uuid.UUID
-	Kinds   []string
-	Pattern string
-	MaxRows int32
+	Exact    string
+	Prefix   string
+	GraphID  uuid.UUID
+	Kinds    []string
+	Pattern  string
+	FileLike string
+	MaxRows  int32
 }
 
 type FindCodeNodesRow struct {
@@ -1961,7 +1963,8 @@ type FindCodeNodesRow struct {
 
 // Name search within one graph: exact name, then prefix, then substring
 // (of name, qualified name or key), most-connected first. @pattern is a
-// lower-case LIKE pattern with wildcards escaped by the caller.
+// lower-case LIKE pattern with wildcards escaped by the caller; @file_like,
+// unless empty, a LIKE pattern the node's file must match (a path prefix).
 func (q *Queries) FindCodeNodes(ctx context.Context, arg FindCodeNodesParams) ([]FindCodeNodesRow, error) {
 	rows, err := q.db.Query(ctx, findCodeNodes,
 		arg.Exact,
@@ -1969,6 +1972,7 @@ func (q *Queries) FindCodeNodes(ctx context.Context, arg FindCodeNodesParams) ([
 		arg.GraphID,
 		arg.Kinds,
 		arg.Pattern,
+		arg.FileLike,
 		arg.MaxRows,
 	)
 	if err != nil {

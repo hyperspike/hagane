@@ -9,6 +9,7 @@
 -- best-fragment score (common: "parsConfg" scores the same against
 -- parseConfigFile and internal/config/parse.go) go to the name that
 -- resembles the query as a whole, then to the better-connected node.
+-- @file_like, unless empty, is a LIKE pattern the node's file must match.
 SELECT sqlc.embed(code_nodes), m.similarity::real AS similarity
 FROM code_nodes
 CROSS JOIN LATERAL (
@@ -18,5 +19,6 @@ CROSS JOIN LATERAL (
 WHERE code_nodes.graph_id = @graph_id
   AND (cardinality(@kinds::text[]) = 0 OR code_nodes.kind = ANY(@kinds::text[]))
   AND m.similarity >= @min_similarity::real
+  AND (@file_like::text = '' OR code_nodes.file_path LIKE @file_like::text)
 ORDER BY m.similarity DESC, similarity(@query::text, code_nodes.name) DESC, code_nodes.degree DESC, code_nodes.key
 LIMIT @max_rows;

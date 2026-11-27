@@ -62,9 +62,10 @@ type graphQueryIn struct {
 
 type graphFindIn struct {
 	graphSel
-	Query string   `json:"query" jsonschema:"name, qualified name or key fragment, case-insensitive"`
-	Kinds []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, class, file"`
-	Limit int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
+	Query      string   `json:"query" jsonschema:"name, qualified name or key fragment, case-insensitive"`
+	Kinds      []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, class, file"`
+	PathPrefix string   `json:"path_prefix,omitempty" jsonschema:"only nodes in files under this path, e.g. internal/extract/yaml/: a common name found where you are working"`
+	Limit      int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
 }
 
 type graphSearchIn struct {
@@ -195,6 +196,7 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_find", "Find code graph nodes (files, functions, methods, types...) by name, qualified name or key. "+
 		"Exact name matches come first, then prefix and substring matches, most-connected first. "+
 		"If nothing matches, it returns approximate matches for typos and fragments instead, each with a 0-1 similarity; check them before relying on them. "+
+		"path_prefix keeps matches to files under a path, for a common name (run, find) where you are working. "+
 		"Use the returned keys with the other graph tools."), g.find)
 	mcp.AddTool(s, add("graph_search", "Find code graph symbols by meaning rather than name: describe what the code does "+
 		"(\"where are request rate limits enforced\", \"parse the BERT vocabulary\") and get the closest functions, methods and types, "+
@@ -208,8 +210,9 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_path", "Find the shortest chain of edges connecting two nodes, e.g. how a handler reaches a database call. "+
 		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse)."), g.path)
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
-		"tests named after it), grouped by file: what a change to it can break. tests lists the affected test cases (framework and id) and "+
-		"test_runs the commands that run just those, per framework."), g.affected)
+		"calls through interfaces, tests named after it), grouped by file: what a change to it can break. tests lists the affected test "+
+		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
+		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it."), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through. "+
 		"Test and generated code is left out unless include_plumbing."), g.hubs)
 	mcp.AddTool(s, add("graph_community", "Show the graph's communities: clusters of code that is densely connected internally, found with Leiden "+
@@ -228,7 +231,7 @@ func (g *graphTools) register(s *mcp.Server) {
 		"With since instead of base, it compares one branch at an earlier synced commit with its head, from the ingest history: "+
 		"what changed structurally since then."), g.diff)
 	mcp.AddTool(s, add("graph_impact", "Assess a change, such as a pull request: the declarations it changes in the base branch, what depends "+
-		"on them within depth hops (by file), the test files among those dependents, and the communities touched. With head, a synced "+
+		"on them within depth hops (by file), the test files that depend on them (looked for beyond depth), and the communities touched. With head, a synced "+
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
 		"counts. tests lists the affected test cases, changed ones included, and test_runs the commands that run just those "+
 		"(go test -run, pytest node ids, vitest -t, mvn -Dtest, dotnet test --filter, cargo test --exact). "+
@@ -299,7 +302,7 @@ func (g *graphTools) query(ctx context.Context, req *mcp.CallToolRequest, in gra
 
 func (g *graphTools) find(ctx context.Context, req *mcp.CallToolRequest, in graphFindIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
-		gr, nodes, err := g.graph.FindNodes(ctx, p, ref, in.Query, in.Kinds, in.Limit)
+		gr, nodes, err := g.graph.FindNodes(ctx, p, ref, in.Query, in.Kinds, in.PathPrefix, in.Limit)
 		return map[string]any{"graph": gr, "nodes": nodes}, err
 	})
 }
