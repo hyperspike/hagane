@@ -2482,6 +2482,63 @@ Implemented in `internal/extract/java/http.go`.
     builders);
   - prefixes from an implementing class, applied to an interface's
     mappings.
+
+#### C# (done)
+
+Implemented in `internal/extract/csharp/http.go`.
+
+- **ASP.NET Core attribute routing:**
+  - Actions with `[HttpGet("…")]` and the other verbs, `[Route]` and
+    `[AcceptVerbs]`, under the controller's `[Route]` templates.
+  - `[controller]` is the class name without `Controller`, and `[action]`
+    the method name without `Async`, as ASP.NET Core trims it.
+  - A template starting with `/` or `~/` ignores the controller's.
+  - Constraints are dropped (`{id:int}` and `{id?}` are `{id}`), and a
+    catch-all (`{**slug}`) is a subtree.
+  - A route is a member of its controller and references its action.
+- **Minimal APIs:** `MapGet`, `MapPost`, `MapPut`, `MapDelete`,
+  `MapPatch` and `MapMethods`, on the app or on `MapGroup` variables and
+  chains, nested.
+  - The route references what its lambda or method-group handler uses.
+  - `.WithName("x")`, which .NET's OpenAPI generators take as the
+    operationId, implements that operation, `extracted`.
+- **Requests:**
+  - Refit interfaces (`[Get("/x")]` and the other verbs);
+  - `HttpClient`'s `GetAsync`, `GetFromJsonAsync`, `PostAsJsonAsync` and
+    the rest;
+  - `new HttpRequestMessage(HttpMethod.X, url)`.
+
+  URLs may be literal, interpolated or concatenated, and are followed:
+  - through a variable they were built into (`var uri = $"…"`, then
+    `GetFromJsonAsync(uri)`);
+  - through names the file binds to a string literal (a
+    `remoteServiceBaseUrl = "api/catalog/"` field contributes
+    `api/catalog/`).
+
+  A relative URI is relative to the client's `BaseAddress`, so it is
+  taken from the root.
+- **OpenAPI:**
+  - **Operations:** `[SwaggerOperation(OperationId = …)]` implements its
+    operation, `extracted`. A route `Name` on an action does too,
+    `inferred`, since NSwag writes operationIds there.
+  - **Schemas:** classes NSwag or NJsonSchema generated (`[GeneratedCode]`)
+    reference the schema of their name, and `[DataContract(Name = …)]` that
+    schema, `inferred`.
+- **Matching, found on the way:**
+  - Route segments now match case-insensitively, as ASP.NET Core routes
+    (`/api/Pets` for `/api/pets`).
+  - `extract.IsBaseURL` recognises camelCase names by suffix
+    (`remoteServiceBaseUrl`, `apiBaseAddress`).
+  - In C#, a base URL followed by a path without a slash
+    (`{baseUrl}items`) holds path segments itself, so it becomes `**`.
+- **Measured:** dotnet/eShop in 0.44 s, with no warnings.
+  - 38 routes from its minimal APIs, under versioned `MapGroup`s.
+  - 61 requests link: its functional tests' `HttpClient` calls, and 7
+    from the web front end's catalog and ordering services.
+- **Not handled:**
+  - conventional routing (`{controller}/{action}/{id?}` in `MapControllerRoute`);
+  - URLs built by helper methods;
+  - NSwag- and Kiota-generated client classes.
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2599,7 +2656,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata,
   `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with
   Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
-  `codeboard/34` with Java HTTP routes and requests.
+  `codeboard/34` with Java HTTP routes and requests, `codeboard/35` with C# HTTP
+  routes and requests.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

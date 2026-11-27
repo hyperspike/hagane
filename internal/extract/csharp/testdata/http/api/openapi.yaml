@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info:
+  title: Shop
+  version: "1"
+paths:
+  /pets/{id}:
+    get:
+      operationId: getPet
+      responses:
+        "200":
+          description: ok
+    delete:
+      operationId: deletePet
+      responses:
+        "204":
+          description: deleted
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      responses:
+        "200":
+          description: ok
+components:
+  schemas:
+    Pet:
+      type: object

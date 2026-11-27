@@ -35,7 +35,15 @@ type Extractor struct{}
 func (Extractor) Name() string { return "csharp" }
 
 // Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := x.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker: client requests link to routes
+// and OpenAPI operations, and annotated actions and DTOs to operations and
+// schemas (http.go).
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".cs") },
@@ -43,29 +51,36 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 			paths = append(paths, rel)
 			return nil
 		}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.CSharp },
-		func(rel string, tree *ts.Tree) *resolve.Module { return parseFile(rel, tree) })
+		func(rel string, tree *ts.Tree) *file { return parseFile(rel, tree) })
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var mods []*resolve.Module
-	for i, m := range raws {
+	var refs []extract.Ref
+	for i, f := range raws {
 		if ok[i] {
-			mods = append(mods, m)
+			mods = append(mods, f.m)
+			refs = append(refs, f.refs...)
 		}
 	}
 	out, w := resolve.Resolve(mods)
-	return out, append(warnings, w...), nil
+	return out, refs, append(warnings, w...), nil
 }
 
 type file struct {
 	rel string
 	m   *resolve.Module
+	// refs are requests and OpenAPI links for extract.Link, and ctrl the
+	// types' routing attributes (http.go).
+	refs []extract.Ref
+	ctrl map[*resolve.Def]*controller
+	vars map[string][]ts.Node // initializers by declared name (http.go)
 }
 
 func isTest(rel string) bool {
@@ -79,13 +94,14 @@ func isTest(rel string) bool {
 	return strings.HasSuffix(b, "Tests") || strings.HasSuffix(b, "Test")
 }
 
-func parseFile(rel string, tree *ts.Tree) *resolve.Module {
+func parseFile(rel string, tree *ts.Tree) *file {
 	src := tree.Source()
 	m := &resolve.Module{Path: rel, Language: "csharp", Lines: lineCount(src), ImplicitSelf: true, Test: isTest(rel),
 		Generated: extract.IsGenerated(src) || strings.HasSuffix(rel, ".g.cs") || strings.HasSuffix(rel, ".Designer.cs")}
-	f := &file{rel: rel, m: m}
+	f := &file{rel: rel, m: m, ctrl: map[*resolve.Def]*controller{}}
 	root := tree.Root()
 	f.members(root, nil)
+	f.minimal(root)
 	// Using directives anywhere at the top (also inside namespaces).
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
@@ -110,7 +126,7 @@ func parseFile(rel string, tree *ts.Tree) *resolve.Module {
 		}
 	}
 	m.Compact()
-	return m
+	return f
 }
 
 // qualified is a name's segments: Shop.Orders, global::X.
@@ -235,6 +251,9 @@ func (f *file) member(n ts.Node, parent *resolve.Def) {
 		if d := f.memberDef(n, parent, "method", name, n.ChildByField("body")); d != nil {
 			d.Type = typeRef(n.ChildByField("returns"))
 			f.function(n, d)
+			if n.Kind() == "method_declaration" {
+				f.actionRoutes(n, d, f.ctrl[parent])
+			}
 		}
 	case "constructor_declaration", "destructor_declaration":
 		name := ".ctor"
@@ -314,6 +333,7 @@ func (f *file) typeDecl(n ts.Node, parent *resolve.Def, kind string) {
 	if d == nil {
 		return
 	}
+	f.ctrl[d] = f.typeLinks(n, d, kind)
 	if hasModifier(n, "partial") && (parent == nil || parent.Kind == "namespace") {
 		d.Partial = true
 		d.ImplOf = &resolve.Ref{Path: []string{d.Name}, Line: n.StartLine()}

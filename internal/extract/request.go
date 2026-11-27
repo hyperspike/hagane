@@ -1,20 +1,41 @@
 package extract
 
-import (
-	"regexp"
-	"strings"
-)
+import "strings"
 
 // Client requests, shared by the language extractors: each builds a URL
 // as written, with "*" for every computed part, and RequestPath turns it
 // into the path a Ref.Route carries.
 
-var baseURLName = regexp.MustCompile(`(?i)(?:^|[.\s])(?:app[_]?sub[_]?url|base[_]?(?:url|path|uri)?|api[_]?(?:url|base|root|prefix)?|origin|host|root[_]?url|url[_]?prefix|prefix)$`)
+// baseNames and baseSuffixes are the names, lower case without
+// underscores, that hold a base URL rather than path segments.
+var (
+	baseNames    = map[string]bool{"base": true, "api": true, "origin": true, "host": true, "prefix": true, "root": true}
+	baseSuffixes = []string{"baseurl", "baseuri", "baseaddress", "basepath", "apiurl", "apiuri", "apibase", "apiroot",
+		"apiprefix", "appsuburl", "rooturl", "urlprefix", "serviceurl", "serverurl", "hosturl", "endpoint"}
+)
 
 // IsBaseURL reports whether an expression's text names a base URL
-// (appSubUrl, baseURL, API_BASE, settings.API_URL, origin, prefix) rather
-// than path segments. A leading one is dropped from a request URL.
-func IsBaseURL(expr string) bool { return baseURLName.MatchString(strings.TrimSpace(expr)) }
+// (appSubUrl, baseURL, API_BASE, settings.API_URL, remoteServiceBaseUrl,
+// origin, prefix) rather than path segments, by its last name.
+func IsBaseURL(expr string) bool {
+	expr = strings.TrimSpace(expr)
+	if i := strings.LastIndexAny(expr, ".>"); i >= 0 {
+		expr = expr[i+1:]
+	}
+	name := strings.ToLower(strings.ReplaceAll(expr, "_", ""))
+	if name == "" || strings.ContainsAny(name, "()[] ") {
+		return false
+	}
+	if baseNames[name] {
+		return true
+	}
+	for _, s := range baseSuffixes {
+		if strings.HasSuffix(name, s) {
+			return true
+		}
+	}
+	return false
+}
 
 // RequestPath normalises a request URL written with "*" for computed
 // parts, or returns "" when it is not a usable path.

@@ -26,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/34"
+const Version = "codeboard/35"
 
 // Options configures an extraction.
 type Options struct {

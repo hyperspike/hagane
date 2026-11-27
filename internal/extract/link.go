@@ -551,7 +551,7 @@ func samePattern(a, b []string) bool {
 	}
 	for i := range a {
 		pa, pb := isParam(a[i]), isParam(b[i])
-		if pa != pb || !pa && a[i] != b[i] {
+		if pa != pb || !pa && !strings.EqualFold(a[i], b[i]) {
 			return false
 		}
 	}
@@ -672,7 +672,9 @@ func matchSegments(rn routeNode, want []string) (int, bool) {
 	for i, s := range rn.segs {
 		param := isParam(s)
 		switch {
-		case !param && s == want[i]:
+		case !param && strings.EqualFold(s, want[i]):
+			// Case-insensitive: ASP.NET Core and others route that way, and
+			// [controller] gives /api/Pets for clients calling /api/pets.
 			score += 4
 			literal = true
 		case param:
