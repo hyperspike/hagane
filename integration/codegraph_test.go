@@ -20,6 +20,7 @@ const (
 	c1 = "1111111111111111111111111111111111111111"
 	c2 = "2222222222222222222222222222222222222222"
 	c3 = "3333333333333333333333333333333333333333"
+	c4 = "4444444444444444444444444444444444444444"
 )
 
 // A three-file Go repository: main.go calls lib.Run and lib.Helper;
@@ -797,6 +798,106 @@ func TestCodeGraphDiff(t *testing.T) {
 	}
 	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
 	if _, err := f.graphs.Diff(ctx, outsider, scope, "", "main", "feature", 0); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}
+
+// TestCodeGraphHistoryDiff: each ingest logs its changes, and History nets
+// them between two commits of one branch. The first step replays
+// TestCodeGraphDiff's feature branch as an incremental ingest, so it must
+// give the same counts.
+func TestCodeGraphHistoryDiff(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	lib := goFile("lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "lib.go::Helper"})
+	lib.Nodes[2].Signature = "func Helper(n int)"
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Removed: []string{"util.go"}, Files: []codegraph.File{
+		lib, goFile("new.go", []string{"Fresh"}, map[string]string{"Fresh": "lib.go::Run"}),
+	}})
+
+	d, err := f.graphs.History(ctx, f.writer, ref, c1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Base.HeadCommit != c1 || d.Head.HeadCommit != c2 || d.Ingests != 1 || d.Warning != "" || d.Incomplete {
+		t.Fatalf("range: %+v", d)
+	}
+	if d.Nodes != (codegraph.DiffCounts{Added: 2, Removed: 2, Changed: 1}) {
+		t.Fatalf("node counts: %+v", d.Nodes)
+	}
+	if d.Edges != (codegraph.EdgeCounts{Added: 2, Removed: 1, RewiredAdded: 1}) {
+		t.Fatalf("edge counts: %+v", d.Edges)
+	}
+	if e := d.EdgeChanges[0]; e.Change != "added" || !e.Rewired || e.Src != "lib.go::Run" || e.Dst != "lib.go::Helper" || e.File != "lib.go" {
+		t.Fatalf("first edge change should be the rewired call: %+v", d.EdgeChanges)
+	}
+	for _, n := range d.NodeChanges {
+		if n.Key == "lib.go::Helper" && (n.Change != "changed" || !slices.Equal(n.Fields, []string{"signature"}) ||
+			n.NewSignature != "func Helper(n int)") {
+			t.Errorf("Helper: %+v", n)
+		}
+	}
+	// The ingest's counts are logged with it; the first ingest has none.
+	var logged []*int32
+	err = postgres.WithActorReadTx(ctx, f.pool, f.writer.Actor(), func(tx postgres.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT nodes_added FROM code_graph_commits WHERE graph_id = $1 ORDER BY state_version`, d.Head.ID)
+		if err != nil {
+			return err
+		}
+		logged, err = pgx.CollectRows(rows, pgx.RowTo[*int32])
+		return err
+	})
+	if err != nil || len(logged) != 2 || logged[0] != nil || logged[1] == nil || *logged[1] != 2 {
+		t.Fatalf("logged counts: %v, %v", logged, err)
+	}
+
+	// c3 drops new.go again and restores util.go: new.go nets out over
+	// c1..c3, and util.go's nodes were removed and added back.
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Removed: []string{"new.go"},
+		Files: []codegraph.File{goFile("util.go", []string{"Clean"}, nil)}})
+	d, err = f.graphs.History(ctx, f.writer, ref, c1[:7], 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes := map[string]string{}
+	for _, n := range d.NodeChanges {
+		changes[n.Key] = n.Change + " " + strings.Join(n.Fields, ",")
+	}
+	if !maps.Equal(changes, map[string]string{"lib.go::Helper": "changed signature", "util.go": "changed recreated",
+		"util.go::Clean": "changed recreated"}) || d.Ingests != 2 {
+		t.Fatalf("c1..c3 node changes: %v (%d ingests)", changes, d.Ingests)
+	}
+	// Run no longer calls Clean, which exists at both ends: rewired.
+	if d.Edges != (codegraph.EdgeCounts{Added: 1, Removed: 1, RewiredAdded: 1, RewiredRemoved: 1}) {
+		t.Fatalf("c1..c3 edge counts: %+v", d.Edges)
+	}
+	if d, err = f.graphs.History(ctx, f.writer, ref, c2, 0); err != nil ||
+		d.Nodes != (codegraph.DiffCounts{Added: 2, Removed: 2}) || d.Edges != (codegraph.EdgeCounts{Removed: 1}) {
+		t.Fatalf("c2..c3: %+v, %v", d, err)
+	}
+
+	// A full re-ingest of the same files changes nothing.
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c4, BaseCommit: c3, Full: true, Files: []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "lib.go::Run"}), lib, goFile("util.go", []string{"Clean"}, nil),
+	}})
+	if d, err = f.graphs.History(ctx, f.writer, ref, c3, 0); err != nil || d.Ingests != 1 ||
+		d.Nodes != (codegraph.DiffCounts{}) || d.Edges != (codegraph.EdgeCounts{}) {
+		t.Fatalf("identical full re-ingest: %+v, %v", d, err)
+	}
+	if d, err = f.graphs.History(ctx, f.writer, ref, c4, 0); err != nil || d.Ingests != 0 || len(d.NodeChanges) != 0 {
+		t.Fatalf("since the head: %+v, %v", d, err)
+	}
+
+	var invalid *memory.ValidationError
+	for _, since := range []string{"abcdef0", "1234", "not a sha", ""} {
+		if _, err := f.graphs.History(ctx, f.writer, ref, since, 0); !errors.As(err, &invalid) {
+			t.Errorf("since %q: %v", since, err)
+		}
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, err := f.graphs.History(ctx, outsider, ref, c1, 0); !errors.Is(err, memory.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }

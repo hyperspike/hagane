@@ -33,6 +33,12 @@ type GraphDiff struct {
 	// Capped means some node or edge changes were left out of the lists
 	// (the counts are complete).
 	Capped bool `json:"capped,omitempty"`
+	// Ingests is how many ingests a diff from ingest history (History)
+	// spans.
+	Ingests int `json:"ingests,omitempty"`
+	// Incomplete means an ingest in the range changed more than its log
+	// keeps, so counts and lists miss some changes.
+	Incomplete bool `json:"incomplete,omitempty"`
 }
 
 // DiffCounts counts node changes.
@@ -68,6 +74,10 @@ type NodeChange struct {
 	File         string `json:"file"`
 	OldSignature string `json:"old_signature,omitempty"`
 	NewSignature string `json:"new_signature,omitempty"`
+	// Fields says what changed on a changed node in a diff from ingest
+	// history: kind, signature, file, or recreated (removed and added
+	// again in the range). Old signatures are not kept.
+	Fields []string `json:"fields,omitempty"`
 }
 
 // EdgeChange is one added or removed edge.

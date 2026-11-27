@@ -61,14 +61,15 @@ DELETE FROM code_nodes WHERE graph_id = @graph_id AND NOT (key = ANY(@keep::text
 -- name: CodeNodeIDsByKey :many
 SELECT id, key FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);
 
--- name: InsertCodeEdges :execrows
+-- name: InsertCodeEdges :many
 INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line)
 SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
        NULLIF(u.line, 0)
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@dsts::uuid[]) AS dst, unnest(@kinds::text[]) AS kind,
              unnest(@provenances::text[]) AS provenance, unnest(@confidences::smallint[]) AS confidence,
              unnest(@origin_paths::text[]) AS origin_path, unnest(@lines::integer[]) AS line) u
-ON CONFLICT (graph_id, src, dst, kind) DO NOTHING;
+ON CONFLICT (graph_id, src, dst, kind) DO NOTHING
+RETURNING src, dst, kind, provenance, origin_path, coalesce(line, 0)::integer AS line;
 
 -- name: AdvanceCodeGraph :one
 UPDATE code_graphs
@@ -77,11 +78,41 @@ SET head_commit = @head_commit, extractor = @extractor, state_version = state_ve
 WHERE id = @id
 RETURNING state_version;
 
--- name: InsertCodeGraphCommit :exec
+-- The change counts are NULL when the ingest has no change log (a graph's
+-- first ingest).
+-- name: InsertCodeGraphCommit :one
 INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, base_commit, full_extract, files_changed,
-                                files_removed, nodes_written, edges_written, extractor, attribution, ingested_by)
+                                files_removed, nodes_written, edges_written, extractor, attribution, ingested_by,
+                                state_version, nodes_added, nodes_removed, nodes_changed, edges_added, edges_removed,
+                                changes_truncated)
 VALUES (@org_id, @scope_id, @graph_id, @commit_sha, @base_commit, @full_extract, @files_changed, @files_removed,
-        @nodes_written, @edges_written, @extractor, @attribution, @ingested_by);
+        @nodes_written, @edges_written, @extractor, @attribution, @ingested_by,
+        @state_version, sqlc.narg('nodes_added'), sqlc.narg('nodes_removed'), sqlc.narg('nodes_changed'),
+        sqlc.narg('edges_added'), sqlc.narg('edges_removed'), @changes_truncated)
+RETURNING id;
+
+-- Change log input (migration 00019): the nodes an ingest of @paths can
+-- touch, before it writes: those in the changed files, and those whose keys
+-- it extracts again (which may move from another file).
+-- name: CodeNodesForChangeLog :many
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = @graph_id::uuid AND file_path = ANY(@paths::text[])
+UNION
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = @graph_id::uuid AND key = ANY(@keys::text[]);
+
+-- name: CodeAllNodesForChangeLog :many
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = @graph_id;
+
+-- Parallel arrays as for UpsertCodeNodes. @fields are comma-separated.
+-- name: InsertCodeGraphChanges :exec
+INSERT INTO code_graph_changes (commit_id, seq, org_id, scope_id, graph_id, change, item, kind, key, dst_key,
+                                file_path, provenance, line, fields)
+SELECT @commit_id, u.seq, @org_id, @scope_id, @graph_id, u.change, u.item, u.kind, u.key, NULLIF(u.dst_key, ''),
+       u.file_path, NULLIF(u.provenance, ''), NULLIF(u.line, 0),
+       CASE WHEN u.change = 'changed' THEN string_to_array(u.fields, ',') END
+FROM (SELECT unnest(@seqs::integer[]) AS seq, unnest(@changes::text[]) AS change, unnest(@items::text[]) AS item,
+             unnest(@kinds::text[]) AS kind, unnest(@keys::text[]) AS key, unnest(@dst_keys::text[]) AS dst_key,
+             unnest(@file_paths::text[]) AS file_path, unnest(@provenances::text[]) AS provenance,
+             unnest(@lines::integer[]) AS line, unnest(@fields::text[]) AS fields) u;
 
 -- Graph maintenance (codeboard_graph role). Graphs changed by an ingest are
 -- claimed with SKIP LOCKED, so an ingest in progress (which holds the row)
@@ -380,3 +411,29 @@ WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.p
                AND EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @head::uuid AND n.key = b.dst))
        FROM b WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.src = b.src AND h.kind = b.kind AND h.dst = b.dst))
 SELECT change, rewired, count(*)::bigint AS edges FROM changes GROUP BY 1, 2;
+
+-- Ingest history for graph_diff with since (migration 00019): the latest
+-- ingest of a commit (full SHA or a prefix).
+-- name: FindCodeGraphCommit :many
+SELECT id, commit_sha, state_version, extractor, ingested_at FROM code_graph_commits
+WHERE graph_id = @graph_id AND commit_sha LIKE @prefix::text
+ORDER BY state_version DESC NULLS LAST, ingested_at DESC
+LIMIT 10;
+
+-- The ingests after @after, oldest first.
+-- name: CodeGraphCommitsAfter :many
+SELECT id, commit_sha, state_version, extractor, full_extract, nodes_added, nodes_removed, nodes_changed,
+       edges_added, edges_removed, changes_truncated
+FROM code_graph_commits
+WHERE graph_id = @graph_id AND state_version > @after::bigint
+ORDER BY state_version;
+
+-- name: CodeGraphChangesOf :many
+SELECT c.state_version, ch.seq, ch.change, ch.item, ch.kind, ch.key, ch.dst_key, ch.file_path, ch.provenance,
+       ch.line, ch.fields
+FROM code_graph_changes ch JOIN code_graph_commits c ON c.id = ch.commit_id
+WHERE ch.graph_id = @graph_id AND ch.commit_id = ANY(@commits::uuid[])
+ORDER BY c.state_version, ch.seq;
+
+-- name: CodeNodesByKeys :many
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);

@@ -42,8 +42,8 @@ Roughly in order of size.
    of meaning, not a bug.
 3. **Analytics.** Surprising connections and suggested questions are in
    `graph_report`. Import cycles are `graph_cycles`. Graph diffs are
-   `graph_diff`, between two branches rather than two ingests, since
-   Codeboard keeps branch heads, not snapshots
+   `graph_diff`: between two branches, or between two commits of one
+   branch from the change log each ingest records
    (`code-graph-cycles-and-diff.md`).
 4. **Outputs.** `graph_report` is an MCP response, not a file in the
    repository. There is no graph visualization in the portal and no export

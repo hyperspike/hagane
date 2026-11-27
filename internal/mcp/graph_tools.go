@@ -136,8 +136,9 @@ type graphCyclesIn struct {
 type graphDiffIn struct {
 	scopeRef
 	Repo  string `json:"repo,omitempty" jsonschema:"repository name; optional when the scope has one repository"`
-	Head  string `json:"head" jsonschema:"the branch to compare, e.g. a feature branch"`
+	Head  string `json:"head,omitempty" jsonschema:"the branch to compare, e.g. a feature branch; required unless since is given"`
 	Base  string `json:"base,omitempty" jsonschema:"the branch to compare against (default main or master)"`
+	Since string `json:"since,omitempty" jsonschema:"instead of base: a commit (SHA or 7+ digit prefix) the head branch was synced at; compares the branch then and now"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum node and edge changes listed, each (default 50, max 200)"`
 }
 
@@ -185,7 +186,9 @@ func (g *graphTools) register(s *mcp.Server) {
 		"(whose crates Cargo already keeps acyclic) are left out."), g.cycles)
 	mcp.AddTool(s, add("graph_diff", "Compare two branches' code graphs of one repository: nodes added, removed or changed (signature or kind), "+
 		"and edges added or removed, with counts per file. Rewired edges, which connect code present on both branches, come first: "+
-		"they are the new or dropped dependencies. Use it to review what a branch changes structurally before merging it."), g.diff)
+		"they are the new or dropped dependencies. Use it to review what a branch changes structurally before merging it. "+
+		"With since instead of base, it compares one branch at an earlier synced commit with its head, from the ingest history: "+
+		"what changed structurally since then."), g.diff)
 	mcp.AddTool(s, add("graph_stats", "Count a code graph's files, nodes by kind and edges by kind and provenance."), g.stats)
 }
 
@@ -333,6 +336,12 @@ func (g *graphTools) cycles(ctx context.Context, req *mcp.CallToolRequest, in gr
 
 func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in graphDiffIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, graphSel{scopeRef: in.scopeRef, Repo: in.Repo}, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		if in.Since != "" {
+			if in.Base != "" {
+				return nil, &memory.ValidationError{Msg: "give base or since, not both"}
+			}
+			return g.graph.History(ctx, p, codegraph.GraphRef{Scope: ref.Scope, Repo: ref.Repo, Ref: in.Head}, in.Since, in.Limit)
+		}
 		return g.graph.Diff(ctx, p, ref.Scope, ref.Repo, in.Base, in.Head, in.Limit)
 	})
 }

@@ -313,6 +313,83 @@ VALUES ($1, $2, $3, $4, true, 1, 0, 2, 1, 'codeboard/1', $5)`, billing.OrgID, bi
 	}
 }
 
+// TestCodeGraphChangeLogBoundaries: an ingest's change log (migration
+// 00019) is written only in the ingest's own transaction, by the writer
+// who logged the ingest, is read like the rest of the graph, and is
+// append-only for everyone.
+func TestCodeGraphChangeLogBoundaries(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	main := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b")
+	billing := w.scopes["acme/platform/billing"]
+	payments := w.scopes["acme/platform/payments"]
+	billingReader := w.member("Billing reader", "acme/platform/billing", memory.RoleReader, false)
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	const logChange = `
+INSERT INTO code_graph_changes (commit_id, seq, org_id, scope_id, graph_id, change, item, kind, key, file_path)
+VALUES ($1, $2, $3, $4, $5, 'removed', 'node', 'function', 'main.go::gone', 'main.go')`
+
+	// The writer logs an ingest and its changes in one transaction.
+	var commit uuid.UUID
+	if err := w.asAppCommit(w.billingWriter, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
+    nodes_written, edges_written, extractor, ingested_by, state_version, nodes_added, nodes_removed, nodes_changed,
+    edges_added, edges_removed)
+VALUES ($1, $2, $3, $4, false, 1, 0, 2, 1, 'codeboard/1', cb_principal(), 2, 0, 1, 0, 0, 0) RETURNING id`,
+			billing.OrgID, billing.ID, main.graph, sha).Scan(&commit); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, logChange, commit, 0, billing.OrgID, billing.ID, main.graph)
+		return err
+	}); err != nil {
+		t.Fatalf("log an ingest with its changes: %v", err)
+	}
+
+	refused := func(name string, p memory.Principal, fn func(tx pgx.Tx) error) {
+		t.Helper()
+		if err := w.asApp(p, fn); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	refused("a change appended to an earlier ingest", w.billingWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, logChange, commit, 1, billing.OrgID, billing.ID, main.graph)
+		return err
+	})
+	refused("a change logged by a writer of another scope", w.paymentsWriter, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, logChange, commit, 1, payments.OrgID, payments.ID, main.graph)
+		return err
+	})
+	refused("a change logged by a reader", billingReader, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, logChange, commit, 1, billing.OrgID, billing.ID, main.graph)
+		return err
+	})
+	count := func(p memory.Principal) int {
+		var n int
+		if err := w.asApp(p, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FROM code_graph_changes WHERE graph_id = $1`, main.graph).Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(billingReader); n != 1 {
+		t.Errorf("billing reader sees %d changes, want 1", n)
+	}
+	if n := count(w.paymentsWriter); n != 0 {
+		t.Errorf("payments writer sees %d billing changes", n)
+	}
+	for _, stmt := range []string{
+		`UPDATE code_graph_changes SET key = 'x'`,
+		`DELETE FROM code_graph_changes`,
+		`TRUNCATE code_graph_changes`,
+	} {
+		if _, err := w.db.Operator.Exec(ctx, stmt); err == nil {
+			t.Errorf("operator: %s accepted on the append-only change log", stmt)
+		}
+	}
+}
+
 // TestGraphRoleIsNarrow: the graph maintenance role (a pgGraph
 // administrator) writes analytics columns and runs maintenance, and nothing
 // else. In particular it cannot plant objects in schema graph, where a

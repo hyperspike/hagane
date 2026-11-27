@@ -461,6 +461,12 @@ func TestGraphMCPTools(t *testing.T) {
 	if out, isErr := call(t, cs, "graph_diff", map[string]any{"head": "nope"}); !isErr || errCode(out) != "not_found" {
 		t.Fatalf("graph_diff to an unknown branch: %v", out)
 	}
+	if d := ok("graph_diff", map[string]any{"since": c1[:8]}); d["ingests"] != nil || d["base"].(map[string]any)["head_commit"] != c1 {
+		t.Fatalf("graph_diff since the head: %v", d)
+	}
+	if out, isErr := call(t, cs, "graph_diff", map[string]any{"since": c1, "base": "main"}); !isErr || errCode(out) != "invalid_argument" {
+		t.Fatalf("graph_diff with base and since: %v", out)
+	}
 	stats := ok("graph_stats", nil)["stats"].(map[string]any)
 	if stats["files"] != float64(4) {
 		t.Fatalf("graph_stats: %v", stats)
@@ -481,17 +487,18 @@ func TestGraphMCPTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, args := range map[string]map[string]any{
-		"graph_list":      {"scope": "acme/platform/payments"},
-		"graph_find":      {"scope": "acme/platform/payments", "query": "run"},
-		"graph_traverse":  {"scope": "acme/platform/payments", "node": "main.go::main"},
-		"graph_path":      {"scope": "acme/platform/payments", "from": "main.go::main", "to": "util.go::Clean"},
-		"graph_community": {"scope": "acme/platform/payments"},
-		"graph_report":    {"scope": "acme/platform/payments"},
-		"graph_query":     {"scope": "acme/platform/payments", "query": "run"},
-		"graph_cycles":    {"scope": "acme/platform/payments"},
-		"graph_diff":      {"scope": "acme/platform/payments", "head": "main", "base": "main"},
+		"graph_list":       {"scope": "acme/platform/payments"},
+		"graph_find":       {"scope": "acme/platform/payments", "query": "run"},
+		"graph_traverse":   {"scope": "acme/platform/payments", "node": "main.go::main"},
+		"graph_path":       {"scope": "acme/platform/payments", "from": "main.go::main", "to": "util.go::Clean"},
+		"graph_community":  {"scope": "acme/platform/payments"},
+		"graph_report":     {"scope": "acme/platform/payments"},
+		"graph_query":      {"scope": "acme/platform/payments", "query": "run"},
+		"graph_cycles":     {"scope": "acme/platform/payments"},
+		"graph_diff":       {"scope": "acme/platform/payments", "head": "main", "base": "main"},
+		"graph_diff since": {"scope": "acme/platform/payments", "since": c1},
 	} {
-		out, isErr := call(t, other, name, args)
+		out, isErr := call(t, other, strings.Fields(name)[0], args)
 		if !isErr || errCode(out) != "not_found" {
 			t.Fatalf("%s by a billing writer: %v", name, out)
 		}

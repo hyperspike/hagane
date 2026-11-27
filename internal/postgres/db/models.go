@@ -99,22 +99,46 @@ type CodeGraph struct {
 	UpdatedAt    time.Time
 }
 
+type CodeGraphChange struct {
+	CommitID   uuid.UUID
+	Seq        int32
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	GraphID    uuid.UUID
+	Change     string
+	Item       string
+	Kind       string
+	Key        string
+	DstKey     *string
+	FilePath   string
+	Provenance *string
+	Line       *int32
+	Fields     []string
+}
+
 type CodeGraphCommit struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	ScopeID      uuid.UUID
-	GraphID      uuid.UUID
-	CommitSha    string
-	BaseCommit   *string
-	FullExtract  bool
-	FilesChanged int32
-	FilesRemoved int32
-	NodesWritten int32
-	EdgesWritten int32
-	Extractor    string
-	Attribution  []byte
-	IngestedBy   uuid.UUID
-	IngestedAt   time.Time
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	ScopeID          uuid.UUID
+	GraphID          uuid.UUID
+	CommitSha        string
+	BaseCommit       *string
+	FullExtract      bool
+	FilesChanged     int32
+	FilesRemoved     int32
+	NodesWritten     int32
+	EdgesWritten     int32
+	Extractor        string
+	Attribution      []byte
+	IngestedBy       uuid.UUID
+	IngestedAt       time.Time
+	StateVersion     *int64
+	NodesAdded       *int32
+	NodesRemoved     *int32
+	NodesChanged     *int32
+	EdgesAdded       *int32
+	EdgesRemoved     *int32
+	ChangesTruncated bool
 }
 
 type CodeIngestPart struct {

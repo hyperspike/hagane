@@ -1,7 +1,10 @@
-# Decision: import cycles and branch diffs
+# Decision: import cycles, branch diffs and ingest history
 
-Status: accepted, 2026-11-26. Code: `internal/codegraph/cycles.go`,
-`internal/codegraph/diff.go`. MCP tools: `graph_cycles`, `graph_diff`.
+Status: accepted, 2026-11-26; ingest history added 2026-11-27. Code:
+`internal/codegraph/cycles.go`, `internal/codegraph/diff.go`,
+`internal/codegraph/changelog.go`, `internal/codegraph/history.go`.
+Migration: `00019_code_graph_changes.sql`. MCP tools: `graph_cycles`,
+`graph_diff`.
 
 graphify has `find_import_cycles` and `graph_diff` (between two
 `graph.json` snapshots). These were the analytics gaps left after
@@ -32,15 +35,10 @@ communities and the report (`graphify-parity.md`).
 
 ## Branch diffs
 
-- **Between branches, not commits.** Codeboard stores one graph per branch
-  head (`code-graph-schema.md`), not a snapshot per ingest, so a diff
-  between two ingests of one branch cannot be rebuilt.
-  - `graph_diff` compares two branches of one repository instead: `head`
-    against `base` (default `main` or `master`). That answers what a
-    branch changes structurally before it merges, graphify's before and
-    after.
-  - Recording per-ingest change sets would need a table and changes to
-    ingest; that can come later if agents need history.
+- **Between branches.** `graph_diff` compares two branches of one
+  repository: `head` against `base` (default `main` or `master`). That
+  answers what a branch changes structurally before it merges. Commits of
+  one branch are compared from ingest history (below).
 - **Matched by key.**
   - **Nodes** are added, removed, or changed. Changed means the kind or
     signature differs; moved lines alone do not count.
@@ -60,9 +58,73 @@ communities and the report (`graphify-parity.md`).
 - Both graphs are resolved in one read transaction as the caller, so RLS
   applies to each.
 
+## Ingest history
+
+graphify's `graph_diff` compares two snapshots of one corpus. Codeboard
+stores one graph per branch head (`code-graph-schema.md`), not a snapshot
+per ingest, so the state at an older commit cannot be rebuilt from the
+graph. Each ingest therefore logs what it changed.
+
+- **The log.** `code_graph_changes` holds one row per node added, removed
+  or changed, and per edge added or removed, by key, under the ingest's
+  `code_graph_commits` row.
+  - The commit row also gains `state_version`, which orders ingests (two
+    ingests racing for a graph can start in either order), and exact
+    change counts.
+  - A graph's first ingest has nothing to compare with and logs nothing;
+    its counts are `NULL`, as are those of ingests from before migration
+    00019.
+- **What counts as a change** matches the branch diff: a node changed when
+  its kind, signature or file changed; edges match by (source key, kind,
+  target key); `contains` and `method` edges are not logged.
+- **How ingest finds the changes,** in its transaction, after taking the
+  graph's lock:
+  - Before writing, it reads the nodes the ingest can touch: those in the
+    changed files and those whose keys it extracts again.
+  - Removed nodes are those the ingest deletes.
+  - It streams the edges it can remove: those it replaces by origin, and
+    those into or out of nodes of the changed files. An edge is removed
+    if an end is removed, or if it is replaced and not extracted again.
+  - Each upserted node is new or compared with what was read. Each edge
+    the insert returns is new unless it was replaced and is only
+    re-extracted.
+  - Edges are compared by a 64-bit hash of their key, so a full re-ingest
+    holds two hash sets, not every edge, in memory.
+- **Keys, kinds and paths only.** The log never holds signatures or
+  summaries. It is append-only like the ingest log, so source text in it
+  (including any a secret scan missed) could never be removed. A changed
+  node says which fields changed and shows its current signature.
+- **Bounded.** One ingest logs at most 10,000 changes; its counts stay
+  exact and `changes_truncated` is set. `graph_diff` then says the result
+  is incomplete.
+- **Written only by its own ingest.** The insert policy requires the
+  commit row to be the caller's and to have been written in the same
+  transaction (`ingested_at = now()`), so nobody can append to an older
+  commit's history.
+- **`graph_diff` with `since`.** It takes a commit the branch was synced at
+  (a full SHA or a prefix of at least 7 digits), instead of `base`.
+  - It reads the changes of every later ingest and nets them per key: a
+    node added and then removed is not listed. A node removed and added
+    again counts as changed, with field `recreated`.
+  - The result has the branch diff's shape. `base` is the same graph at
+    `since`, and rewired edges are those whose ends were neither added
+    nor removed over the range.
+  - It refuses a range of more than 200,000 logged changes, a commit
+    never ingested on the branch, and ranges that include ingests from
+    before the log existed.
+
 ## Measured
 
-On this repository (about 6,000 nodes and 30,000 edges per graph):
+Ingest history, on this repository (11,107 nodes and 48,795 edges):
+
+- **Identical full re-ingest:** 5.0 s, against 4.4-4.5 s without the log.
+  It reads every node and edge first.
+- **Incremental ingest of one file** (23 nodes, 209 edges): 36 ms.
+- **`graph_diff` with `since`,** over two ingests that removed 601 nodes
+  and 3,961 edges: 14 ms.
+
+Cycles and branch diffs, on this repository (about 6,000 nodes and 30,000
+edges per graph):
 
 - **Cycles:** 33 ms, none found. That is expected for Go once tests are
   left out.
@@ -82,6 +144,11 @@ On this repository (about 6,000 nodes and 30,000 edges per graph):
   91-module cycle is `heapq.py`'s `import doctest` under `__main__`.
   Marking such edges at extraction (an attribute, or a lower confidence)
   would let cycles skip them.
+- **The log grows with every ingest.** At most 10,000 rows each, but
+  nothing prunes it, as nothing prunes the ingest log. Retention can be
+  added if a deployment needs it.
+- **A full re-ingest costs about 12% more,** for the reads before it
+  writes. Incremental ingests read only their files' nodes and edges.
 - **A key change looks like a remove plus an add,** for example a function
   moved between Python modules, whose keys are file-based. Go keys
   follow packages, so moves within a package are not changes.

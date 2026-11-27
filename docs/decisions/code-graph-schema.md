@@ -9,7 +9,8 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 | --- | --- | --- |
 | `code_repos` | A repository in a scope: name only, no remote URL | writers of the scope |
 | `code_graphs` | One graph per (repository, ref): head commit, extractor, `state_version`, `analytics_due` | writers (head, version); worker (`analytics_due`) |
-| `code_graph_commits` | Append-only log of ingests: commit, base commit, counts, client attribution | writers |
+| `code_graph_commits` | Append-only log of ingests: commit, base commit, `state_version`, counts, client attribution | writers |
+| `code_graph_changes` | Append-only change log of each ingest: nodes and edges added, removed or changed, by key (`00019`; `code-graph-cycles-and-diff.md`) | the ingest that logged it |
 | `code_nodes` | Files, symbols, rationale and document nodes: extractor `key`, kind, name, path, lines, signature, summary, `attrs`, plus analytics columns (`community`, `degree`, `hub_score`) | writers; worker (analytics columns only) |
 | `code_edges` | Directed edges: `kind` (graphify relation), `provenance` (`extracted`, `inferred`, `ambiguous`), `confidence` 0-100, `origin_path`, `line` | writers |
 
@@ -29,7 +30,9 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
     Temporal validity columns would not model branches. pgGraph cannot
     traverse a row-filtered subgraph (`PG018`) either.
   - Querying the graph as of an older commit is therefore out of scope.
-    `code_graph_commits` records which commits each graph went through.
+    `code_graph_commits` records which commits each graph went through,
+    and `code_graph_changes` what each changed, which is enough to diff
+    two commits (`graph_diff` with `since`).
 - **Concurrent ingests are serialized optimistically.** An ingest names the
   `state_version` it built on. Two clients pushing the same branch are
   serialized: the loser re-extracts against the new head.

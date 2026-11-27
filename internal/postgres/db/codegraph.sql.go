@@ -113,6 +113,42 @@ func (q *Queries) ClearCodeNodeCommunities(ctx context.Context, arg ClearCodeNod
 	return result.RowsAffected(), nil
 }
 
+const codeAllNodesForChangeLog = `-- name: CodeAllNodesForChangeLog :many
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1
+`
+
+type CodeAllNodesForChangeLogRow struct {
+	Key       string
+	Kind      string
+	FilePath  string
+	Signature *string
+}
+
+func (q *Queries) CodeAllNodesForChangeLog(ctx context.Context, graphID uuid.UUID) ([]CodeAllNodesForChangeLogRow, error) {
+	rows, err := q.db.Query(ctx, codeAllNodesForChangeLog, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeAllNodesForChangeLogRow
+	for rows.Next() {
+		var i CodeAllNodesForChangeLogRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.FilePath,
+			&i.Signature,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeCommunities = `-- name: CodeCommunities :many
 SELECT community::integer AS community, count(*)::bigint AS size, count(DISTINCT file_path)::bigint AS files,
        (mode() WITHIN GROUP (ORDER BY CASE WHEN strpos(file_path, '/') > 0
@@ -754,6 +790,125 @@ func (q *Queries) CodeFileCount(ctx context.Context, graphID uuid.UUID) (int64, 
 	return column_1, err
 }
 
+const codeGraphChangesOf = `-- name: CodeGraphChangesOf :many
+SELECT c.state_version, ch.seq, ch.change, ch.item, ch.kind, ch.key, ch.dst_key, ch.file_path, ch.provenance,
+       ch.line, ch.fields
+FROM code_graph_changes ch JOIN code_graph_commits c ON c.id = ch.commit_id
+WHERE ch.graph_id = $1 AND ch.commit_id = ANY($2::uuid[])
+ORDER BY c.state_version, ch.seq
+`
+
+type CodeGraphChangesOfParams struct {
+	GraphID uuid.UUID
+	Commits []uuid.UUID
+}
+
+type CodeGraphChangesOfRow struct {
+	StateVersion *int64
+	Seq          int32
+	Change       string
+	Item         string
+	Kind         string
+	Key          string
+	DstKey       *string
+	FilePath     string
+	Provenance   *string
+	Line         *int32
+	Fields       []string
+}
+
+func (q *Queries) CodeGraphChangesOf(ctx context.Context, arg CodeGraphChangesOfParams) ([]CodeGraphChangesOfRow, error) {
+	rows, err := q.db.Query(ctx, codeGraphChangesOf, arg.GraphID, arg.Commits)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeGraphChangesOfRow
+	for rows.Next() {
+		var i CodeGraphChangesOfRow
+		if err := rows.Scan(
+			&i.StateVersion,
+			&i.Seq,
+			&i.Change,
+			&i.Item,
+			&i.Kind,
+			&i.Key,
+			&i.DstKey,
+			&i.FilePath,
+			&i.Provenance,
+			&i.Line,
+			&i.Fields,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeGraphCommitsAfter = `-- name: CodeGraphCommitsAfter :many
+SELECT id, commit_sha, state_version, extractor, full_extract, nodes_added, nodes_removed, nodes_changed,
+       edges_added, edges_removed, changes_truncated
+FROM code_graph_commits
+WHERE graph_id = $1 AND state_version > $2::bigint
+ORDER BY state_version
+`
+
+type CodeGraphCommitsAfterParams struct {
+	GraphID uuid.UUID
+	After   int64
+}
+
+type CodeGraphCommitsAfterRow struct {
+	ID               uuid.UUID
+	CommitSha        string
+	StateVersion     *int64
+	Extractor        string
+	FullExtract      bool
+	NodesAdded       *int32
+	NodesRemoved     *int32
+	NodesChanged     *int32
+	EdgesAdded       *int32
+	EdgesRemoved     *int32
+	ChangesTruncated bool
+}
+
+// The ingests after @after, oldest first.
+func (q *Queries) CodeGraphCommitsAfter(ctx context.Context, arg CodeGraphCommitsAfterParams) ([]CodeGraphCommitsAfterRow, error) {
+	rows, err := q.db.Query(ctx, codeGraphCommitsAfter, arg.GraphID, arg.After)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeGraphCommitsAfterRow
+	for rows.Next() {
+		var i CodeGraphCommitsAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CommitSha,
+			&i.StateVersion,
+			&i.Extractor,
+			&i.FullExtract,
+			&i.NodesAdded,
+			&i.NodesRemoved,
+			&i.NodesChanged,
+			&i.EdgesAdded,
+			&i.EdgesRemoved,
+			&i.ChangesTruncated,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeHubs = `-- name: CodeHubs :many
 SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
 WHERE graph_id = $1 AND NOT (kind = ANY($2::text[]))
@@ -1131,6 +1286,94 @@ func (q *Queries) CodeNodesByID(ctx context.Context, ids []uuid.UUID) ([]CodeNod
 	return items, nil
 }
 
+const codeNodesByKeys = `-- name: CodeNodesByKeys :many
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[])
+`
+
+type CodeNodesByKeysParams struct {
+	GraphID uuid.UUID
+	Keys    []string
+}
+
+type CodeNodesByKeysRow struct {
+	Key       string
+	Kind      string
+	FilePath  string
+	Signature *string
+}
+
+func (q *Queries) CodeNodesByKeys(ctx context.Context, arg CodeNodesByKeysParams) ([]CodeNodesByKeysRow, error) {
+	rows, err := q.db.Query(ctx, codeNodesByKeys, arg.GraphID, arg.Keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodesByKeysRow
+	for rows.Next() {
+		var i CodeNodesByKeysRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.FilePath,
+			&i.Signature,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodesForChangeLog = `-- name: CodeNodesForChangeLog :many
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid AND file_path = ANY($2::text[])
+UNION
+SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid AND key = ANY($3::text[])
+`
+
+type CodeNodesForChangeLogParams struct {
+	GraphID uuid.UUID
+	Paths   []string
+	Keys    []string
+}
+
+type CodeNodesForChangeLogRow struct {
+	Key       string
+	Kind      string
+	FilePath  string
+	Signature *string
+}
+
+// Change log input (migration 00019): the nodes an ingest of @paths can
+// touch, before it writes: those in the changed files, and those whose keys
+// it extracts again (which may move from another file).
+func (q *Queries) CodeNodesForChangeLog(ctx context.Context, arg CodeNodesForChangeLogParams) ([]CodeNodesForChangeLogRow, error) {
+	rows, err := q.db.Query(ctx, codeNodesForChangeLog, arg.GraphID, arg.Paths, arg.Keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodesForChangeLogRow
+	for rows.Next() {
+		var i CodeNodesForChangeLogRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.FilePath,
+			&i.Signature,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeNodesForCommunities = `-- name: CodeNodesForCommunities :many
 SELECT id, community FROM code_nodes WHERE graph_id = $1::uuid ORDER BY key
 `
@@ -1390,6 +1633,54 @@ func (q *Queries) EnsureCodeRepo(ctx context.Context, arg EnsureCodeRepoParams) 
 	return err
 }
 
+const findCodeGraphCommit = `-- name: FindCodeGraphCommit :many
+SELECT id, commit_sha, state_version, extractor, ingested_at FROM code_graph_commits
+WHERE graph_id = $1 AND commit_sha LIKE $2::text
+ORDER BY state_version DESC NULLS LAST, ingested_at DESC
+LIMIT 10
+`
+
+type FindCodeGraphCommitParams struct {
+	GraphID uuid.UUID
+	Prefix  string
+}
+
+type FindCodeGraphCommitRow struct {
+	ID           uuid.UUID
+	CommitSha    string
+	StateVersion *int64
+	Extractor    string
+	IngestedAt   time.Time
+}
+
+// Ingest history for graph_diff with since (migration 00019): the latest
+// ingest of a commit (full SHA or a prefix).
+func (q *Queries) FindCodeGraphCommit(ctx context.Context, arg FindCodeGraphCommitParams) ([]FindCodeGraphCommitRow, error) {
+	rows, err := q.db.Query(ctx, findCodeGraphCommit, arg.GraphID, arg.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindCodeGraphCommitRow
+	for rows.Next() {
+		var i FindCodeGraphCommitRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CommitSha,
+			&i.StateVersion,
+			&i.Extractor,
+			&i.IngestedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findCodeNodes = `-- name: FindCodeNodes :many
 SELECT code_nodes.id, code_nodes.org_id, code_nodes.scope_id, code_nodes.graph_id, code_nodes.key, code_nodes.kind, code_nodes.name, code_nodes.qualified_name, code_nodes.file_path, code_nodes.language, code_nodes.start_line, code_nodes.end_line, code_nodes.signature, code_nodes.summary, code_nodes.attrs, code_nodes.community, code_nodes.degree, code_nodes.hub_score, code_nodes.updated_at, (CASE WHEN lower(name) = $1::text THEN 0
                 WHEN lower(name) LIKE $2::text THEN 1
@@ -1542,7 +1833,7 @@ func (q *Queries) GetIngestPart(ctx context.Context, arg GetIngestPartParams) ([
 	return payload, err
 }
 
-const insertCodeEdges = `-- name: InsertCodeEdges :execrows
+const insertCodeEdges = `-- name: InsertCodeEdges :many
 INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line)
 SELECT $1, $2, $3, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
        NULLIF(u.line, 0)
@@ -1550,6 +1841,7 @@ FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::uuid[]) AS dst, unnest($6::te
              unnest($7::text[]) AS provenance, unnest($8::smallint[]) AS confidence,
              unnest($9::text[]) AS origin_path, unnest($10::integer[]) AS line) u
 ON CONFLICT (graph_id, src, dst, kind) DO NOTHING
+RETURNING src, dst, kind, provenance, origin_path, coalesce(line, 0)::integer AS line
 `
 
 type InsertCodeEdgesParams struct {
@@ -1565,8 +1857,17 @@ type InsertCodeEdgesParams struct {
 	Lines       []int32
 }
 
-func (q *Queries) InsertCodeEdges(ctx context.Context, arg InsertCodeEdgesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertCodeEdges,
+type InsertCodeEdgesRow struct {
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Kind       string
+	Provenance string
+	OriginPath string
+	Line       int32
+}
+
+func (q *Queries) InsertCodeEdges(ctx context.Context, arg InsertCodeEdgesParams) ([]InsertCodeEdgesRow, error) {
+	rows, err := q.db.Query(ctx, insertCodeEdges,
 		arg.OrgID,
 		arg.ScopeID,
 		arg.GraphID,
@@ -1579,36 +1880,119 @@ func (q *Queries) InsertCodeEdges(ctx context.Context, arg InsertCodeEdgesParams
 		arg.Lines,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []InsertCodeEdgesRow
+	for rows.Next() {
+		var i InsertCodeEdgesRow
+		if err := rows.Scan(
+			&i.Src,
+			&i.Dst,
+			&i.Kind,
+			&i.Provenance,
+			&i.OriginPath,
+			&i.Line,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const insertCodeGraphCommit = `-- name: InsertCodeGraphCommit :exec
+const insertCodeGraphChanges = `-- name: InsertCodeGraphChanges :exec
+INSERT INTO code_graph_changes (commit_id, seq, org_id, scope_id, graph_id, change, item, kind, key, dst_key,
+                                file_path, provenance, line, fields)
+SELECT $1, u.seq, $2, $3, $4, u.change, u.item, u.kind, u.key, NULLIF(u.dst_key, ''),
+       u.file_path, NULLIF(u.provenance, ''), NULLIF(u.line, 0),
+       CASE WHEN u.change = 'changed' THEN string_to_array(u.fields, ',') END
+FROM (SELECT unnest($5::integer[]) AS seq, unnest($6::text[]) AS change, unnest($7::text[]) AS item,
+             unnest($8::text[]) AS kind, unnest($9::text[]) AS key, unnest($10::text[]) AS dst_key,
+             unnest($11::text[]) AS file_path, unnest($12::text[]) AS provenance,
+             unnest($13::integer[]) AS line, unnest($14::text[]) AS fields) u
+`
+
+type InsertCodeGraphChangesParams struct {
+	CommitID    uuid.UUID
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	GraphID     uuid.UUID
+	Seqs        []int32
+	Changes     []string
+	Items       []string
+	Kinds       []string
+	Keys        []string
+	DstKeys     []string
+	FilePaths   []string
+	Provenances []string
+	Lines       []int32
+	Fields      []string
+}
+
+// Parallel arrays as for UpsertCodeNodes. @fields are comma-separated.
+func (q *Queries) InsertCodeGraphChanges(ctx context.Context, arg InsertCodeGraphChangesParams) error {
+	_, err := q.db.Exec(ctx, insertCodeGraphChanges,
+		arg.CommitID,
+		arg.OrgID,
+		arg.ScopeID,
+		arg.GraphID,
+		arg.Seqs,
+		arg.Changes,
+		arg.Items,
+		arg.Kinds,
+		arg.Keys,
+		arg.DstKeys,
+		arg.FilePaths,
+		arg.Provenances,
+		arg.Lines,
+		arg.Fields,
+	)
+	return err
+}
+
+const insertCodeGraphCommit = `-- name: InsertCodeGraphCommit :one
 INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, base_commit, full_extract, files_changed,
-                                files_removed, nodes_written, edges_written, extractor, attribution, ingested_by)
+                                files_removed, nodes_written, edges_written, extractor, attribution, ingested_by,
+                                state_version, nodes_added, nodes_removed, nodes_changed, edges_added, edges_removed,
+                                changes_truncated)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, $13)
+        $9, $10, $11, $12, $13,
+        $14, $15, $16, $17,
+        $18, $19, $20)
+RETURNING id
 `
 
 type InsertCodeGraphCommitParams struct {
-	OrgID        uuid.UUID
-	ScopeID      uuid.UUID
-	GraphID      uuid.UUID
-	CommitSha    string
-	BaseCommit   *string
-	FullExtract  bool
-	FilesChanged int32
-	FilesRemoved int32
-	NodesWritten int32
-	EdgesWritten int32
-	Extractor    string
-	Attribution  []byte
-	IngestedBy   uuid.UUID
+	OrgID            uuid.UUID
+	ScopeID          uuid.UUID
+	GraphID          uuid.UUID
+	CommitSha        string
+	BaseCommit       *string
+	FullExtract      bool
+	FilesChanged     int32
+	FilesRemoved     int32
+	NodesWritten     int32
+	EdgesWritten     int32
+	Extractor        string
+	Attribution      []byte
+	IngestedBy       uuid.UUID
+	StateVersion     *int64
+	NodesAdded       *int32
+	NodesRemoved     *int32
+	NodesChanged     *int32
+	EdgesAdded       *int32
+	EdgesRemoved     *int32
+	ChangesTruncated bool
 }
 
-func (q *Queries) InsertCodeGraphCommit(ctx context.Context, arg InsertCodeGraphCommitParams) error {
-	_, err := q.db.Exec(ctx, insertCodeGraphCommit,
+// The change counts are NULL when the ingest has no change log (a graph's
+// first ingest).
+func (q *Queries) InsertCodeGraphCommit(ctx context.Context, arg InsertCodeGraphCommitParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertCodeGraphCommit,
 		arg.OrgID,
 		arg.ScopeID,
 		arg.GraphID,
@@ -1622,8 +2006,17 @@ func (q *Queries) InsertCodeGraphCommit(ctx context.Context, arg InsertCodeGraph
 		arg.Extractor,
 		arg.Attribution,
 		arg.IngestedBy,
+		arg.StateVersion,
+		arg.NodesAdded,
+		arg.NodesRemoved,
+		arg.NodesChanged,
+		arg.EdgesAdded,
+		arg.EdgesRemoved,
+		arg.ChangesTruncated,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertIngestPart = `-- name: InsertIngestPart :exec

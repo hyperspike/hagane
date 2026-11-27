@@ -42,7 +42,9 @@ func NewService(pool *pgxpool.Pool, mem *memory.Service) *Service {
 //  7. advances the head, marks analytics due, enqueues symbol embedding
 //     for each enabled model, and logs and audits the ingest.
 //
-// With in.Full, steps 3 and 5 apply to the whole graph.
+// With in.Full, steps 3 and 5 apply to the whole graph. Every ingest after
+// the first also records which nodes and edges it added, removed or
+// changed (changelog.go), for graph_diff between two commits.
 func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput) (IngestResult, error) {
 	v, err := validate(in)
 	if err != nil {
@@ -194,6 +196,14 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 	// the deletes.
 	paths, keep := sum.paths, sum.keep
 
+	// A graph's first ingest has nothing to compare with.
+	var cl *changeLog
+	if head != "" {
+		if cl, err = newChangeLog(ctx, tx, g.ID, v.Full, sum, src); err != nil {
+			return IngestResult{}, err
+		}
+	}
+
 	if v.Full {
 		_, err = q.DeleteCodeEdgesOfGraph(ctx, g.ID)
 	} else {
@@ -210,7 +220,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		if err != nil {
 			return IngestResult{}, err
 		}
-		if err := upsertNodes(ctx, q, sc.OrgID, sc.ID, g.ID, part); err != nil {
+		if err := upsertNodes(ctx, q, sc.OrgID, sc.ID, g.ID, part, cl); err != nil {
 			return IngestResult{}, err
 		}
 	}
@@ -230,7 +240,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		if err != nil {
 			return IngestResult{}, err
 		}
-		written, unresolved, err := insertEdges(ctx, q, sc.OrgID, sc.ID, g.ID, part)
+		written, unresolved, err := insertEdges(ctx, q, sc.OrgID, sc.ID, g.ID, part, cl)
 		if err != nil {
 			return IngestResult{}, err
 		}
@@ -254,13 +264,27 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		b := v.BaseCommit
 		base = &b
 	}
-	if err := q.InsertCodeGraphCommit(ctx, db.InsertCodeGraphCommitParams{
+	cp := db.InsertCodeGraphCommitParams{
 		OrgID: sc.OrgID, ScopeID: sc.ID, GraphID: g.ID, CommitSha: v.Commit, BaseCommit: base, FullExtract: v.Full,
 		FilesChanged: int32(res.FilesChanged), FilesRemoved: int32(res.FilesRemoved),
 		NodesWritten: int32(res.NodesWritten), EdgesWritten: int32(res.EdgesWritten),
 		Extractor: v.Extractor, Attribution: memory.AttributionJSON(ctx), IngestedBy: p.ID,
-	}); err != nil {
+		StateVersion: &res.StateVersion,
+	}
+	if cl != nil {
+		n := cl.counts
+		cp.NodesAdded, cp.NodesRemoved, cp.NodesChanged = &n.nodesAdded, &n.nodesRemoved, &n.nodesChanged
+		cp.EdgesAdded, cp.EdgesRemoved = &n.edgesAdded, &n.edgesRemoved
+		cp.ChangesTruncated = cl.truncated
+	}
+	commitID, err := q.InsertCodeGraphCommit(ctx, cp)
+	if err != nil {
 		return IngestResult{}, memory.MapDBError(err)
+	}
+	if cl != nil {
+		if err := cl.write(ctx, q, commitID, sc.OrgID, sc.ID, g.ID); err != nil {
+			return IngestResult{}, err
+		}
 	}
 	scopeID := sc.ID
 	return res, memory.AuditTx(ctx, tx, sc.OrgID, p.ID, "code_graph.ingest", "code_graph", g.ID.String(), &scopeID,
@@ -272,7 +296,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		})
 }
 
-func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated) error {
+func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated, cl *changeLog) error {
 	var b db.UpsertCodeNodesParams
 	reset := func() {
 		b = db.UpsertCodeNodesParams{OrgID: org, ScopeID: scope, GraphID: graph}
@@ -290,6 +314,9 @@ func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 	reset()
 	for _, f := range v.Files {
 		for _, n := range f.Nodes {
+			if cl != nil {
+				cl.node(f.Path, n)
+			}
 			b.Keys = append(b.Keys, n.Key)
 			b.Kinds = append(b.Kinds, n.Kind)
 			b.Names = append(b.Names, n.Name)
@@ -311,10 +338,11 @@ func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 	return flush()
 }
 
-// insertEdges resolves edge endpoints to node ids and writes the edges. It
-// returns the rows written and the number of edges dropped because their
-// target key does not exist in the graph.
-func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated) (written int64, unresolved int, err error) {
+// insertEdges resolves edge endpoints to node ids and writes the edges,
+// telling cl (when set) each edge inserted. It returns the rows written and
+// the number of edges dropped because their target key does not exist in
+// the graph.
+func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated, cl *changeLog) (written int64, unresolved int, err error) {
 	if v.edges == 0 {
 		return 0, 0, nil
 	}
@@ -351,6 +379,13 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 	if err := lookup(); err != nil {
 		return 0, 0, err
 	}
+	var keyOf map[uuid.UUID]string
+	if cl != nil {
+		keyOf = make(map[uuid.UUID]string, len(ids))
+		for k, id := range ids {
+			keyOf[id] = k
+		}
+	}
 
 	var b db.InsertCodeEdgesParams
 	reset := func() { b = db.InsertCodeEdgesParams{OrgID: org, ScopeID: scope, GraphID: graph} }
@@ -358,11 +393,16 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 		if len(b.Srcs) == 0 {
 			return nil
 		}
-		n, err := q.InsertCodeEdges(ctx, b)
+		rows, err := q.InsertCodeEdges(ctx, b)
 		if err != nil {
 			return memory.MapDBError(err)
 		}
-		written += n
+		written += int64(len(rows))
+		if cl != nil {
+			for _, r := range rows {
+				cl.edge(keyOf[r.Src], r.Kind, keyOf[r.Dst], r.OriginPath, r.Provenance, r.Line)
+			}
+		}
 		reset()
 		return nil
 	}
