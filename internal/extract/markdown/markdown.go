@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -27,6 +28,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/diagram"
 )
 
 const (
@@ -142,6 +144,9 @@ func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, 
 		owner   = rel // key that references attach to
 		fileSum bool
 		secSum  = -1 // node awaiting its summary
+		// Diagram fences (mermaid, dot, graphviz), numbered per section.
+		diagrams = diagram.NewEmitter(rel)
+		fences   = map[string]int{}
 	)
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		if h, ok := n.(*ast.Heading); ok {
@@ -173,6 +178,24 @@ func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, 
 			d.inlines(h, body, owner)
 			continue
 		}
+		if fc, ok := n.(*ast.FencedCodeBlock); ok && fc.Lines().Len() > 0 {
+			lang := strings.ToLower(strings.TrimSpace(string(fc.Language(body))))
+			var ds []*diagram.Diagram
+			switch lang {
+			case "mermaid":
+				ds = diagram.ParseMermaid(string(fc.Lines().Value(body)))
+			case "dot", "graphviz":
+				ds = diagram.ParseDOT(string(fc.Lines().Value(body)))
+			}
+			for _, dg := range ds {
+				fences[owner]++
+				key := owner + "/diagram" + strconv.Itoa(fences[owner])
+				if owner == rel {
+					key = rel + "::diagram" + strconv.Itoa(fences[owner])
+				}
+				diagrams.Emit(dg, key, owner, d.line(fc.Lines().At(0).Start)-1)
+			}
+		}
 		if p, ok := n.(*ast.Paragraph); ok && (!fileSum || secSum >= 0) {
 			if sum := clip(flatten(plain(p, body)), maxSummary); sum != "" {
 				if !fileSum {
@@ -188,6 +211,9 @@ func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, 
 	for i := len(stack) - 1; i >= 0; i-- {
 		d.close(stack[i], len(d.lines))
 	}
+	d.file.Nodes = append(d.file.Nodes, diagrams.Nodes...)
+	d.file.Edges = append(d.file.Edges, diagrams.Edges...)
+	d.refs = append(d.refs, diagrams.Refs...)
 	slices.SortFunc(d.file.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
 	slices.SortFunc(d.file.Edges, func(a, b codegraph.Edge) int {
 		if x := strings.Compare(a.Src, b.Src); x != 0 {

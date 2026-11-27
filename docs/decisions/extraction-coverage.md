@@ -42,7 +42,7 @@ Linting and SAST findings are a separate proposal,
 | Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Raster images, PDF | planned |
-| Graphviz, Mermaid | planned |
+| Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
 | CUE, Rego, Cedar, GraphQL, NASM | planned |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
@@ -2108,6 +2108,35 @@ The plan as accepted:
 
 ### Graphviz and Mermaid
 
+Implemented in `internal/extract/diagram` (a DOT parser and a Mermaid
+parser feeding one emitter), as planned, with these details:
+
+- **Keys:** a file's diagrams are `file::<graph name>` (DOT) or
+  `file::diagram1`, `diagram2`, ...; a Markdown fence's diagram is keyed by
+  its section and position, `docs/arch.md::overview/diagram1` (sections
+  are `file::slug`, so the plan's `::#overview` became `::overview`), or
+  `docs/arch.md::diagram1` before the first heading. Shapes and sections
+  are the diagram key plus `/<id>`. Only top-level fences are read; GitHub
+  does not render `mermaid-example` fences (a VitePress convention).
+- **DOT:** strings with `+` concatenation, HTML labels (tags dropped), and
+  `\n`-style escapes; `strict`, ports, `graph`/`node`/`edge` attribute
+  statements, `ID = ID` graph attributes; a subgraph used as an edge
+  operand stands for every node it mentions. Cluster labels name their
+  sections; the graph's label is the diagram's summary.
+- **Mermaid:** front matter `title:` is the summary. Flowchart node
+  shapes (`[...]`, `(...)`, `{...}`, `[[...]]`, `@{ label: ... }` and the
+  rest), quoted labels, labelled links (`-->|x|`, `-- x -->`), `&`
+  groups and chains. An arrow to a subgraph or a composite state lands
+  on its section. Class members are the class's signature; ER attributes
+  the entity's. Class diagram classes match corpus types
+  (`class|struct|interface|record|protocol|trait|enum`) and ER entities SQL
+  tables (by name and lower-cased), through `extract.Ref.Unique`: one match `inferred`, two or three
+  `ambiguous`.
+- **Measured** on Mermaid's own documentation: 54 diagrams of 16 types in
+  57 files, 237 shapes and 226 connections, in 0.24 s, no warnings.
+
+The plan as accepted:
+
 These are diagrams as code. They follow draw.io's model: `diagram` and
 `shape` nodes, `connects` edges for arrows, and links and whole-label
 matches into code.
@@ -2409,7 +2438,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
   HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io,
   `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata,
-  `codeboard/31` with OpenAPI links to Go and TypeScript code.
+  `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with Graphviz and Mermaid.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2448,7 +2477,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 10. **Kubernetes next steps:** Helm templates and values first, then CRDs,
     kustomize and the extra manifest links. These extend an extractor
     that already exists.
-11. ~~draw.io~~ (done with XML), **Graphviz and Mermaid,** which share its diagram rules.
+11. ~~draw.io, Graphviz and Mermaid.~~ Done.
 12. **Perl,** the weakest grammar.
 13. **Lua, Zig and PowerShell.** ~~Vue~~ is done, ahead of order, with
     its scripts, templates and styles. If the embedded UI (`web-ui.md`) is

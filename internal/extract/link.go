@@ -37,8 +37,13 @@ type Ref struct {
 	Env string
 	// NodeKind and Name, instead of the above, name every node of that
 	// kind with that name, in any file: a Kconfig symbol (kind "config")
-	// defined once per architecture. Each is an extracted edge.
+	// defined once per architecture. Each is an extracted edge (inferred
+	// with Inferred). NodeKind may list kinds separated by "|".
 	NodeKind, Name string
+	// Unique, with NodeKind and Name, links by name alone: the only match
+	// is inferred, two or three are ambiguous, more are no edge (a class
+	// diagram's class, an ER entity).
+	Unique bool
 	// Context, with Path a Dockerfile and no Kind, declares a directory the
 	// Dockerfile is built with (a Make, Just or Bash `docker build`, a
 	// Compose `build.context`). It adds no edge.
@@ -221,7 +226,24 @@ func (l *linker) resolve(r Ref) {
 				}
 			}
 		}
-		for _, k := range l.named[[2]string{r.NodeKind, r.Name}] {
+		var keys []string
+		for _, kind := range strings.Split(r.NodeKind, "|") {
+			keys = append(keys, l.named[[2]string{kind, r.Name}]...)
+		}
+		if r.Unique {
+			// By name alone (a class diagram's class, an ER entity): the
+			// only match inferred, two or three ambiguous.
+			switch {
+			case len(keys) == 1:
+				l.edge(r, keys[0], codegraph.ProvenanceInferred, linkUnique)
+			case len(keys) > 1 && len(keys) <= maxSpanCandidates:
+				for _, k := range keys {
+					l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+				}
+			}
+			return
+		}
+		for _, k := range keys {
 			if r.Inferred {
 				l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
 			} else {
