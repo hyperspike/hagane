@@ -5,6 +5,9 @@ Status: accepted in part, 2026-11-26. It extends
 `docs/decisions/tree-sitter-runtime.md` (how grammars run). The six types
 from Java down were added from `graphify-parity.md`. Go assembly,
 Dockerfile, Make, Just, Kconfig, draw.io and CUE were added on 2026-11-27.
+Cedar, Rego, CMake, GraphQL, NASM, Graphviz, Mermaid and the Kubernetes
+follow-ups (CRDs, Helm templates and values, more kustomize) were added
+later the same day.
 Linting and SAST findings are a separate proposal,
 `code-graph-findings.md`.
 
@@ -22,6 +25,8 @@ Linting and SAST findings are a separate proposal,
 | C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
 | Lua, Vue, Zig, PowerShell | planned |
 | Go assembly, Dockerfile, Make, Just, Kconfig, draw.io (and draw.io SVG and PNG), CUE | planned |
+| Cedar, Rego, CMake, GraphQL, NASM, Graphviz, Mermaid | planned |
+| Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
 ## Problem
 
@@ -88,6 +93,14 @@ This repository shows the gap. It has 100 Markdown files, and
 | Kconfig | `Kconfig`, `Kconfig.*`; `*_defconfig` and `prj.conf` fragments | hand-written line scanner | `kconfig` |
 | draw.io | `.drawio`, `.dio`, `.drawio.svg`, `.drawio.png` | `encoding/xml`, `compress/flate`, PNG chunk reader | `drawio` |
 | CUE | `.cue` | `cuelang.org/go/cue/parser` and `cue/ast` (pure Go, Apache-2.0), with no evaluation | `cue` |
+| Cedar | `.cedar`, `.cedarschema`, `.cedarschema.json` | `cedar-policy/cedar-go` (pure Go, Apache-2.0) | `cedar` |
+| Rego | `.rego`; Rego embedded in Gatekeeper `ConstraintTemplate`s | OPA's `v1/ast` parser (pure Go, Apache-2.0) | `rego` |
+| CMake | `CMakeLists.txt`, `*.cmake` | hand-written scanner of command invocations | `cmake` |
+| GraphQL | `.graphql`, `.graphqls`, `.gql` | `vektah/gqlparser/v2` (pure Go, MIT) | `graphql` |
+| NASM | `.asm`, `.nasm`; `.inc` beside them | hand-written line scanner | `nasm` |
+| Graphviz | `.dot`, `.gv`; `dot` and `graphviz` fences in Markdown | hand-written recursive-descent parser | `dot` |
+| Mermaid | `.mmd`, `.mermaid`; `mermaid` fences in Markdown | hand-written parser for a subset of diagram types | `mermaid` |
+| Helm templates and values | a chart's `templates/*`, `values.yaml` | `text/template/parse` with `SkipFuncCheck`; `go.yaml.in/yaml/v3` | `helm` |
 
 - **`.h` is C**, unless the same directory holds C++ sources and no C
   sources. Then it is C++. That is a path-only rule, so it stays
@@ -104,8 +117,15 @@ This repository shows the gap. It has 100 Markdown files, and
   with GNU make's context-sensitive parts (conditionals, `define`, the
   recipe prefix), and the Just and Kconfig grammars are small community
   ones. A scanner adds no WebAssembly to the binary.
-- **Why the reference parsers for Dockerfile and CUE:** both are pure Go,
-  maintained by the language's owners, and exact. They handle parser
+- **Why scanners for CMake and NASM:** CMake is a sequence of command
+  invocations with a one-page grammar. NASM is line-oriented, and its
+  tree-sitter grammar is a small community one.
+- **Why hand-written parsers for Graphviz and Mermaid:** DOT's grammar is
+  small. Mermaid has no Go parser, and only a few of its diagram types say
+  anything about structure (see Graphviz and Mermaid).
+- **Why the reference parsers for Dockerfile and CUE (and for Cedar, Rego
+  and GraphQL):** each is pure Go, maintained by the language's owners or
+  its main Go implementation, and exact. They handle parser
   directives, escape characters, heredocs and CUE's grammar, which
   community tree-sitter grammars do only roughly.
 - **Why protocompile for `.proto`:** Buf's compiler front end (Apache-2.0),
@@ -177,7 +197,7 @@ Existing kinds, plus one new one (`defines`), with these meanings:
   variable. Reads are `references`. See Environment variables. Kconfig's
   `select` and `imply`, and defconfig lines, also use it (see Kconfig).
 - **`connects`** (new kind): an arrow between two shapes in a diagram (see
-  draw.io). It records what a document draws, not what code does, so
+  draw.io, Graphviz and Mermaid). It records what a document draws, not what code does, so
   degrees, communities and surprising connections should skip it.
 
 ### C and C++
@@ -1123,6 +1143,239 @@ fits together.
     `cue.mod/gen/<import path>` carry the Go type's name, and link to the
     corpus Go type with that import path and name, `extracted`.
 
+### Cedar
+
+- **Policies** (`.cedar`):
+  - A `policy` node per policy, keyed by its `@id("...")` annotation, else
+    by position (`authz/policies.cedar::policy0`).
+  - The signature is the effect and the scope's entity types and actions:
+    `permit (User, Action::"view", Document)`.
+  - Entity ids in scopes and conditions (`User::"alice"`) are data, not
+    names, and are dropped. They may name people.
+  - **Summaries:** an `@description` annotation, else the comment above
+    the policy.
+- **Schemas** (`.cedarschema`, or the JSON form):
+  - `namespace`, `entity` and `action` nodes, common `type`s, and entity
+    attributes as `field` nodes, keyed by file and qualified name
+    (`authz/app.cedarschema::App::Document.owner`).
+- **Edges:**
+  - **`references`:** from a policy to the entity types and actions in its
+    scope and conditions. Attribute accesses (`resource.owner`) resolve
+    through the scope's entity type to the schema field.
+  - **Schema `in`** (membership): `entity User in [Group]` and action
+    groups are `references`.
+  - **Schema `appliesTo`:** references to the principal and resource
+    types.
+  - Resolution is by qualified name across the corpus's schemas,
+    `extracted` when unique.
+- **Links from code:** string literals that equal an action's full UID
+  (`Action::"view"`) are `references` to that action, `inferred`.
+
+### Rego
+
+- **Packages and keys:**
+  - A package can span files and directories, so the package path is
+    resolved globally.
+  - Nodes are keyed by file (`policy/authz.rego::allow`), with a
+    `package` node per file (`data.authz`).
+- **Nodes:**
+  - A `rule` per rule name in the file. Incremental and `else`
+    definitions of one rule are one node, at its first line.
+  - A `function` per function.
+  - Test rules (`test_*`) and `*_test.rego` files are marked
+    `{"test": true}`.
+- **Summaries:** a `# METADATA` annotation's `title` or `description`,
+  else the comment above the rule.
+- **Edges:**
+  - **`imports`:** `import data.x.y` imports that package's files.
+  - **References within the package:** rule and function references are
+    `references` and `calls`, `extracted`.
+  - **References to other packages:** `data.pkg.rule` (directly or
+    through an import alias) is a `references` edge to every file that
+    defines the rule.
+  - `input.*` paths are not edges.
+- **Embedded Rego:** a Gatekeeper `ConstraintTemplate`'s
+  `spec.targets[].rego` goes to this front end with its line offset in the
+  YAML file. Constraints, which are objects of the kind the template
+  declares, `reference` the template.
+- **Links from code:** a string literal that is a full rule path
+  (`"data.authz.allow"`, or the `/v1/data/authz/allow` form) is a
+  `references` edge to the rule, `inferred`.
+
+### CMake
+
+- **Scanning:** commands are `name(args)`, with quoted and bracket
+  arguments, and line or bracket comments. Variable references expand
+  only through `set()` with literal values in the same directory scope,
+  as in Make.
+- **Nodes:**
+  - A `target` per `add_executable`, `add_library` and
+    `add_custom_target`, keyed by file (`src/CMakeLists.txt::cart`).
+    Target names are global in a CMake project, so references resolve by
+    name across the corpus, `extracted` when unique.
+  - A `function` per `function()` and `macro()`.
+  - An `option` per `option()` or `CACHE` variable, summarised by its
+    help string.
+- **Edges:**
+  - **`imports`:** `add_subdirectory(dir)` imports `dir/CMakeLists.txt`.
+    `include(x)` imports `x.cmake` or a module under a literal
+    `CMAKE_MODULE_PATH`. `target_link_libraries` imports the linked
+    target, and external libraries are no edge.
+  - **`references`:** from a target to its sources (`add_*` arguments and
+    `target_sources`). This is the link from build to C and C++ files.
+  - **`references`:** `configure_file` inputs. Options used in `if()` and
+    in `target_compile_definitions`.
+  - **`calls`:** invocations of corpus functions and macros.
+  - **Environment:** `$ENV{NAME}` is a read and `set(ENV{NAME} ...)` is a
+    `configures` edge.
+
+### GraphQL
+
+- **Schemas** (SDL):
+  - Nodes are `type`, `interface`, `input`, `enum` (members as
+    `enum_member`), `union`, `scalar`, directive definitions, and fields
+    as `field` with their arguments in the signature.
+  - Keys are by file and name (`schema/cart.graphqls::Cart.items`), as
+    for protobuf. `extend type` attaches its fields to the base type
+    wherever it is declared.
+  - **Summaries:** descriptions (`"""..."""`).
+- **Operations and fragments:** named `query`, `mutation` and
+  `subscription` operations are `operation` nodes, and fragments are
+  `fragment` nodes.
+- **Edges:**
+  - **Schema:** a field's type, union members, argument types and
+    directive uses are `references`. `implements` is `inherits`.
+  - **Operations:** selection sets are walked against the schema from the
+    root type, so each selected field is a `references` edge to its
+    schema field, `extracted` when the schema is in the corpus. Fragment
+    spreads reference the fragment, and `on Type` references the type.
+- **Embedded operations:** template literals tagged `gql` or `graphql`
+  in TypeScript go to this front end with their line offsets.
+- **Links to resolvers:** with a `gqlgen.yml`, `Query.cart` links to the
+  `queryResolver.Cart` method gqlgen generates, and model types link to
+  their Go types, `extracted` by gqlgen's naming rule. This is the same
+  shape as sqlc's link. Other server libraries are an open question.
+
+### NASM
+
+- **Detection:** `.asm` and `.nasm` files. An `.inc` file counts only
+  when its directory holds them, because `.inc` is also PHP and Pascal.
+- **Nodes:**
+  - A `function` per non-local label that is `global` or the target of a
+    `call`, and a `label` per other non-local label. Local labels
+    (`.loop`) belong to the preceding label and are not nodes.
+  - A `macro` per `%macro`.
+  - Keys are by file (`boot/start.asm::_start`).
+  - **Summaries:** the `;` comment block above a label.
+- **Edges:**
+  - **`calls`:** `call` to a label or `extern`, and `jmp` to a different
+    non-local label (a tail call).
+  - **`calls`:** macro invocations, to the macro.
+  - **`references`:** operands naming data labels (`[table]`).
+  - **`imports`:** `%include`.
+  - **Externs:** `extern sym` resolves to a `global sym` in another
+    assembly file, or, once C lands, to a C function of that name (with
+    one leading underscore stripped, for platforms that add it),
+    `extracted` when unique.
+- GAS (`.S`, and `.s` outside Go packages) would use the same model with
+  `.globl` and `.type sym,@function`. See Open questions.
+
+### Graphviz and Mermaid
+
+These are diagrams as code. They follow draw.io's model: `diagram` and
+`shape` nodes, `connects` edges for arrows, and links and whole-label
+matches into code.
+
+- **In Markdown:** fenced blocks tagged `mermaid`, `dot` or `graphviz`,
+  which GitHub renders, are passed from the Markdown extractor to these
+  front ends with their line offsets. Each becomes a `diagram` node
+  contained by its section, keyed by section and position
+  (`docs/arch.md::#overview/diagram1`).
+- **Graphviz** (`.dot`, `.gv`):
+  - Each `graph` or `digraph` is a `diagram` node, each DOT node is a
+    `shape` (named by its `label`, else its id), and clusters are
+    `section`s that contain their shapes.
+  - Edge chains (`a -> b -> c`) are `connects` edges.
+  - `URL` and `href` attributes with relative paths are `references`.
+- **Mermaid:**
+  - **Flowcharts** (`graph`, `flowchart`): nodes, `subgraph`s and arrows.
+    `click X href "path"` is a reference.
+  - **Class diagrams:** classes as shapes, with members in the signature.
+    Relations are `connects`. A class whose name matches a corpus type is
+    a `references` edge to it, `inferred`.
+  - **ER diagrams:** entities as shapes. An entity whose name matches an
+    SQL table is a `references` edge to it, `inferred`.
+  - **Sequence and state diagrams:** participants and states as shapes,
+    and messages and transitions as `connects`.
+  - Other diagram types (gantt, pie, journey, mindmap, timeline) give a
+    `diagram` node only.
+
+### Kubernetes, Helm and kustomize: next steps
+
+These extend `internal/extract/yaml`. Plain manifests, kustomize
+`resources` and patches, and Helm `Chart.yaml` are done (see YAML).
+
+- **CustomResourceDefinitions:**
+  - A CRD keeps its `k8s_resource` node. It gains `field` nodes for its
+    `openAPIV3Schema` properties, per served version, keyed by path
+    (`path::CustomResourceDefinition/carts.shop.io/v1.spec.items`) and
+    summarised by their descriptions.
+  - A custom resource whose `apiVersion` group and `kind` match a CRD in
+    the corpus `references` that CRD, `extracted`.
+  - **Go:** controller-gen and kubebuilder generate CRDs from Go types. A
+    CRD links to the Go type with its `kind` name in the package whose
+    `+groupName` marker (or `GroupVersion` variable) names its group,
+    `extracted`. The CRD's field descriptions come from those types' doc
+    comments.
+- **Helm templates:**
+  - Template files are parsed with `text/template/parse` in
+    `SkipFuncCheck` mode, so the Sprig and Helm functions need no stubs.
+  - **Nodes:** `{{define "name"}}` blocks (mostly in `_helpers.tpl`) are
+    `template` nodes keyed by name within the chart
+    (`chart/templates/_helpers.tpl::app.fullname`). A template file whose
+    literal text has a top-level `kind:` gets that kind in `attrs.kind`.
+  - **Edges:** `include` and `template` are `calls`, resolved within the
+    chart, then its subcharts and library charts (from `Chart.yaml`
+    dependencies). `.Values.a.b` is a `references` edge to the values
+    key. `.Files.Get` and `.Files.Glob` with literal paths reference
+    chart files. Literal `name:` entries under a container's `env:` are
+    `configures` edges, `inferred`.
+- **Helm values:**
+  - `values.yaml` keys are `value` nodes keyed by path
+    (`chart/values.yaml::image.repository`), never with their values.
+  - **Summaries:** the comment above a key, including helm-docs'
+    `# --` form.
+  - Keys link to `values.schema.json` properties.
+  - Keys that no template references and references to missing keys
+    become visible through `graph_find`.
+- **kustomize:**
+  - `configMapGenerator` and `secretGenerator` `files` and `envs` are
+    path `references`, never contents.
+  - A generator also emits the `k8s_resource` it generates
+    (`ConfigMap/<name>`), so workloads' references to it resolve,
+    `inferred` (kustomize adds a hash suffix).
+  - `patches[].target` and a patch file's objects reference the targeted
+    base objects by kind and name, `extracted` through the imported base.
+    `replacements` sources and targets are references too.
+  - `helmCharts` with a local chart imports the chart. `namePrefix` and
+    `nameSuffix` are ignored, so references resolve on base names.
+- **More manifest links:**
+  - **Gateway API:** `parentRefs` and `backendRefs` on `HTTPRoute`,
+    `GRPCRoute` and `TCPRoute`.
+  - **Selectors:** NetworkPolicy `podSelector` and PodDisruptionBudget
+    selectors link to workloads, `inferred`, as Service selectors do.
+  - **Services named by other objects:** admission webhook configurations
+    and `APIService`.
+  - **Images:** a container `image:` whose repository part (registry and
+    tag stripped) matches an image built in the corpus references its
+    Dockerfile, `inferred`. Built images are found from Compose
+    `image:` with `build:`, `docker build -t` in Make or Just recipes, and
+    `docker/build-push-action` tags.
+  - **GitOps:** Argo CD `Application` and Flux `Kustomization` and
+    `HelmRelease` objects with a `path` that exists in the corpus import
+    that directory's kustomization or chart, `inferred`, because the
+    repository URL cannot be checked against this repository.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -1146,8 +1399,16 @@ code, through the same linking pass:
   other. Go assembly defines the Go declarations it implements.
 - **Kconfig ↔ C and Kbuild.** `CONFIG_*` mentions reference symbol
   definitions (see Kconfig).
-- **Diagrams ↔ code.** draw.io links and whole-label matches reference
-  paths and symbols.
+- **Diagrams ↔ code.** draw.io, Graphviz and Mermaid links and
+  whole-label matches reference paths and symbols. Mermaid class and ER
+  diagrams link to types and tables.
+- **Policies ↔ code.** Rego rule paths and Cedar action UIDs in code
+  reference the rules and actions.
+- **GraphQL ↔ resolvers** through gqlgen's naming rule, and **CRDs ↔ Go
+  types** through controller-gen's.
+- **Images ↔ Dockerfiles.** Kubernetes `image:` references the Dockerfile
+  that builds the image.
+- **CMake ↔ C and C++.** Targets reference their sources.
 - **Terraform ↔ Helm and Kubernetes.** A `helm_release` with a local
   `chart` path references the chart's `Chart.yaml`.
 - Resolution strength is as in Cross-language linking: exact paths and
@@ -1246,6 +1507,13 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
     build contexts their recipes name.
 12. **draw.io and CUE.**
 13. **Kconfig,** after C, because most of its value is the link from C.
+14. **Kubernetes next steps:** Helm templates and values first, then CRDs,
+    kustomize and the extra manifest links. These extend an extractor
+    that already exists.
+15. **GraphQL and CMake.** CMake's source links pay off once C lands.
+16. **Rego and Cedar.**
+17. **Graphviz and Mermaid,** after draw.io, whose rules they share.
+18. **NASM,** after C, for the `extern` links.
 
 ## Rejected alternatives
 
@@ -1305,17 +1573,31 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 - **CUE module size.** `cue/parser` pulls in `cue/ast`, `scanner`,
   `token`, `literal` and `errors`, but not the evaluator. Confirm the
   binary size before adopting it.
-- **Assembly beyond Go.** GAS and NASM have community tree-sitter
-  grammars (`tree-sitter-asm`, `tree-sitter-nasm`). Labels as symbols,
-  `call` and `jmp` as edges, and `.globl` names linked to C `extern`
-  declarations are only worth it after C. Check the licences and coverage
-  then.
+- **GAS.** NASM is planned. GAS (`.S`, and `.s` outside Go packages)
+  fits the same model, but its syntax varies by architecture (`call`,
+  `bl`, `jal`) and `.S` files go through the C preprocessor. Decide after
+  NASM and C.
+- **OPA as a dependency.** The `v1/ast` package pulls in a large part of
+  OPA's module graph. Measure it. tree-sitter-rego is the fallback.
+- **cedar-go's schema parser.** Confirm that the current release parses
+  both the human-readable and the JSON schema formats with positions.
+- **Mermaid's grammar** differs per diagram type and changes between
+  releases. Only the listed types are parsed, and a block that fails to
+  parse keeps its `diagram` node with a warning.
+- **Diagram keys in Markdown.** Keys by section and position change when
+  a diagram is inserted above another one in the same section.
+- **Helm template output.** Resolving what a template renders (object
+  names, ConfigMap references) would need rendering with default values.
+  That is possible in pure Go with Helm's engine, but brings a large
+  dependency.
+- **GraphQL server libraries** other than gqlgen (graphql-go, Apollo,
+  Strawberry) each need their own naming rule.
 - **Diagram arrows in analysis.** `connects` edges are excluded from
   degrees and communities. It is undecided whether `graph_path` and
   `graph_affected` should follow them.
 - **Other line-oriented build and configuration formats** that would fit
-  the same scanners: Devicetree (`.dts`, `.dtsi`), CMake, Bazel and
-  Starlark `BUILD` files, and Nix.
+  the same scanners: Devicetree (`.dts`, `.dtsi`), Bazel and Starlark
+  `BUILD` files, and Nix.
 - **Zig is not 1.0.** Syntax still changes between releases; pin the
   grammar to the release the target repositories build with, and expect
   to re-pin.
