@@ -185,6 +185,7 @@ func (f *file) module() *resolve.Module {
 	f.mod.Summary = docstring(root)
 	f.block(root, nil, true)
 	f.http(root, src)
+	f.grpc(root)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":

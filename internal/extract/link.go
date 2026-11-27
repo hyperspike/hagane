@@ -29,7 +29,9 @@ type Ref struct {
 	// "docs/a.md::usage".
 	Path, Fragment string
 	// Span, instead of Path, is code text that may name a symbol
-	// ("extract.Extractor", "net::Conn") or a repository path.
+	// ("extract.Extractor", "net::Conn") or a repository path. With
+	// NodeKind, only nodes of that kind match (an rpc named by convention:
+	// "PetService.GetPet").
 	Span string
 	// Env, instead of Path or Span, is a mention of an environment
 	// variable. It resolves only to a variable some extractor linked (see
@@ -179,6 +181,8 @@ type linker struct {
 	suffixes map[string][]string
 	// named maps (kind, name) to node keys; built on the first NodeKind ref.
 	named map[[2]string][]string
+	// kinds maps node keys to kinds, built with suffixes.
+	kinds map[string]string
 	// qualified maps qualified names to nodes; built on the first
 	// Qualified ref.
 	qualified map[string][]codegraph.Node
@@ -424,6 +428,11 @@ func (l *linker) span(r Ref) {
 		l.buildSuffixes()
 	}
 	cands := l.suffixes[strings.ReplaceAll(s, "::", ".")]
+	if r.NodeKind != "" {
+		// Only nodes of that kind: an rpc named by convention
+		// (PetService.GetPet) is not a class of the same name.
+		cands = slices.DeleteFunc(slices.Clone(cands), func(k string) bool { return l.kinds[k] != r.NodeKind })
+	}
 	switch {
 	case len(cands) == 1:
 		l.edge(r, cands[0], codegraph.ProvenanceInferred, linkUnique)
@@ -436,8 +445,10 @@ func (l *linker) span(r Ref) {
 
 func (l *linker) buildSuffixes() {
 	l.suffixes = map[string][]string{}
+	l.kinds = map[string]string{}
 	for i := range l.files {
 		for _, n := range l.files[i].Nodes {
+			l.kinds[n.Key] = n.Kind
 			q := n.QualifiedName
 			if n.Kind == "file" || !identPath.MatchString(q) {
 				continue

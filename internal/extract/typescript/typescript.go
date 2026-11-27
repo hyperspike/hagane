@@ -683,6 +683,7 @@ func (f *file) module() *resolve.Module {
 	f.requests(root)
 	f.helpers(root)
 	f.schemas()
+	f.grpc(root)
 	f.routerNavs(root)
 	if f.comp != nil {
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)
