@@ -4,6 +4,10 @@
 # Makefile) because it needs values to render.
 compact: true
 quiet: true
+# Extractor test fixtures (workflows, Dockerfiles, manifests) are inputs to
+# parse, not configuration that runs; some are minimal on purpose.
+skip-path:
+  - /testdata/
 skip-check:
   # Kubernetes probes and compose health checks cover this; the distroless
   # image runs `codeboard healthcheck` from those instead.
