@@ -2,6 +2,8 @@
 
 Status: accepted (stage 05, 2026-10-22). Implements `prompts/05-portal.md` under `review-decisions.md`.
 
+A proposed embedded Vue and Vite UI (`web-ui.md`) would supersede the "no JavaScript" rule for that UI only. This portal, with its sign-in, session and CSRF rules, stays as described here.
+
 ## Decision
 
 Server-rendered HTML with Go `html/template`, embedded in the server binary (`internal/portal`, `go:embed`). **No JavaScript at all.** One stylesheet. No Node build, no extra deployable. The portal is an adapter over `internal/memory` and `internal/search`, like the MCP adapter. It never reads tenant tables itself: every request runs the same service methods, in the signed-in principal's transaction, under row-level security. The only SQL in `internal/portal` is its own session tables.

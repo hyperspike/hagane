@@ -25,6 +25,7 @@ Linting and SAST findings are a separate proposal,
 | C, C++ | done (`internal/extract/cfamily`) |
 | Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
 | Lua, Vue, Zig, PowerShell | planned |
+| Vite front ends: TypeScript imports of components, styles and assets; the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Go assembly, Dockerfile, Just, draw.io (and draw.io SVG and PNG), CUE | planned |
 | Cedar, Rego, CMake, GraphQL, NASM, Graphviz, Mermaid | planned |
@@ -973,8 +974,107 @@ expanded, and merge keys are followed to a bounded depth.
     `references` the imported component it names, `extracted` when the
     script imports it, `inferred` for global registrations found by name.
   - Template class names reference CSS selectors as HTML's do.
-- **Template expressions are not parsed.** Calls from `@click="add()"`
-  would need a JavaScript expression parser per attribute.
+- **Template expressions:** at first they are not parsed. Calls from
+  `@click="add()"` would need a JavaScript expression parser per
+  attribute. Vite front ends below plan this through the TypeScript
+  grammar.
+
+### Vite front ends and the Go server
+
+These gaps came up when planning an embedded Vue and Vite UI
+(`web-ui.md`). They apply to any Vite or Vue front end that a Go server
+embeds and serves.
+
+**Already covered:**
+- TypeScript and JavaScript, with static and dynamic `import()`.
+- tsconfig `paths` and `baseUrl`, so `@/` aliases work when they are
+  mirrored in tsconfig, as create-vue does.
+- Workspace packages by `package.json` name.
+- `import.meta.env` reads.
+- `index.html`, CSS, and HTML class names to CSS selectors.
+- `vite.config.ts`, as ordinary TypeScript.
+
+**Planned:**
+
+- **Imports of files that are not scripts.** The TypeScript resolver
+  knows only script files, so imports like `./App.vue`, `./style.css`,
+  `./logo.svg` and `?url` / `?raw` imports are dropped today.
+  - They resolve to the corpus file: the Vue component's file node, the
+    CSS file or the image. The import is `imports` for `.vue` and CSS,
+    `references` for assets.
+  - Vite query suffixes (`?url`, `?raw`, `?inline`, `?worker`) are
+    stripped before lookup.
+  - Bare imports of CSS from packages (`import 'pkg/dist/x.css'`) stay
+    external.
+- **The Vite root.**
+  - A directory holding `vite.config.{ts,js,mjs,mts}` is a Vite project.
+    Its root is the config's literal `root` option, else that directory.
+  - In the project's `index.html`, and in `src`/`href` attributes Vite
+    rewrites, a path starting with `/` resolves from the Vite root, not
+    the repository root (`internal/extract/url.go`).
+  - `publicDir` (default `public/`) is also tried for `/` paths, since
+    Vite serves it at the root.
+- **Vite aliases.** Literal `resolve.alias` entries in the config, in
+  object or array form with string `find` values, join the resolver's
+  path rules for files under that project. They use the same mechanism
+  as tsconfig `paths`. Computed aliases (`fileURLToPath(new URL(...))`)
+  are recognised in the two forms create-vue and the Vite documentation
+  generate. Others are skipped with no warning.
+- **Vue template expressions.**
+  - Event handlers (`@click`, `v-on:`), bindings (`:prop`, `v-bind:`),
+    `v-if`/`v-show`/`v-for` and `{{ }}` interpolations are parsed as
+    TypeScript expressions, by wrapping each in parentheses for the
+    existing grammar.
+  - Identifiers that resolve to `<script setup>` bindings or
+    options-API members are `calls` or `references` from the component,
+    `extracted`.
+  - The expression text itself never leaves the client.
+- **`//go:embed` → embedded files.**
+  - The Go extractor records each `//go:embed` pattern on the variable it
+    embeds. A pattern that matches corpus files is a `references` edge
+    from the variable to each matched file (or to the directory's
+    package or project node), `extracted`.
+  - A pattern into a Vite `build.outDir` (gitignored build output, not in
+    the corpus) resolves through the project whose literal `outDir`
+    names that directory. It is a `references` edge to the project's
+    `index.html` and `vite.config`, `inferred`.
+- **rpcs to their clients and handlers.** These are naming rules, like
+  sqlc's.
+  - **connect-go:** a service's generated `<Service>Handler` interface
+    method is implemented by the type passed to `New<Service>Handler`.
+    The proto rpc links to that method, `extracted` through the generated
+    code's package and names. This also answers the open question
+    "Schemas to implementations" for connect-go. grpc-go
+    (`Register<Service>Server`) uses the same rule shape.
+  - **Connect-ES and protobuf-es:** the generated `*_pb.ts` and
+    `*_connect.ts` (or the service descriptors in `*_pb.ts` in v2)
+    declare the service by full proto name. A `createClient(Service,
+    transport)` call's method uses link to the proto rpc, `extracted`
+    when the generated code is in the corpus.
+  - The result is that a UI action traces through the graph: Vue
+    component → TypeScript client call → proto rpc → Go handler method.
+- **vue-router routes.** A literal `routes` array (in a
+  `createRouter({ routes })` call, or exported and passed to it) gives a
+  `route` node per entry, keyed by path within the router file
+  (`web/src/router.ts::/memories/:id`). Each route is linked to its
+  `component` (static or `() => import('./X.vue')`) and its children.
+  `router.push('/memories')` and `<RouterLink to="/memories">` with
+  literal paths reference the route, `inferred`.
+- **REST routes,** for front ends that call the server with `fetch` or
+  axios.
+  - Go `http.ServeMux` patterns (`mux.Handle("GET /api/x/{id}", h)`,
+    Go 1.22 syntax) and chi's, echo's and gin's literal routes become
+    `route` nodes, linked to their handlers.
+  - A literal URL in `fetch`, `axios` or `ky` calls (template literals
+    with placeholders become wildcards) is a `references` edge to the
+    matching route, `inferred`, or `ambiguous` when several match. The
+    method is taken from the call's options where literal.
+  - OpenAPI operations join the same matching when a document is in the
+    corpus.
+- **SCSS and Less.** `.scss` and `.less` files, and `<style lang="scss">`
+  blocks, are not extracted. A later step can handle `@use` / `@import`
+  as imports, and selectors through a small scanner. tree-sitter-scss is
+  a community grammar.
 
 ### Zig
 
@@ -1673,7 +1773,17 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 8. ~~C++~~ is done, with C; **Perl,** the weakest grammar.
 9. **PDF,** after the library question is settled.
 10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
-    CSS front ends, so it comes after them.
+    CSS front ends, so it comes after them. If the embedded UI
+    (`web-ui.md`) is accepted, Vue and the Vite front-end work move ahead
+    of everything else still open, in this order:
+    1. Vue single-file components, with imports of `.vue`, CSS and asset
+       files from TypeScript.
+    2. The Vite root and aliases.
+    3. The rpc naming rules for connect-go and Connect-ES.
+    4. Vue template expressions.
+    5. `go:embed`.
+    6. vue-router.
+    7. REST routes and SCSS, as needed.
 11. **Go assembly, ~~Make~~ (done), Just and Dockerfile.** These are small scanners
     that link into nodes that already exist, so any of them can go ahead
     of order. Dockerfile goes after Make and Just, so it can use the
@@ -1717,8 +1827,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   errors on CPAN code.
 - **Schemas to implementations.** Linking protobuf rpcs and OpenAPI
   operations to the code that serves them needs per-generator naming rules
-  (connect-go, grpc-go, oapi-codegen). Worth doing once agents ask "what
-  serves this endpoint?".
+  (connect-go, grpc-go, oapi-codegen). connect-go, grpc-go and Connect-ES
+  are now planned under Vite front ends and the Go server. oapi-codegen
+  and others remain open.
 - **ASN.1 corpus.** Choose test modules: the PKIX RFC modules (RFC 5912)
   and 3GPP specifications are both large and use parameterised types and
   information object classes.
