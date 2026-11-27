@@ -1,6 +1,7 @@
 package yaml
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -153,6 +154,7 @@ func (d *doc) pathItem(ptr, route string, item, root *goyaml.Node) {
 			sig += " -> " + strings.Join(codes, ", ")
 		}
 		n := codegraphNode(key, "operation", name, qual, sig, sum, p.k.Line, endLine(op))
+		d.connexion(op, item, ptr+"/"+m)
 		if tags := names(get(op, "tags")); len(tags) > 0 {
 			ts := make([]string, 0, len(tags))
 			for _, t := range tags {
@@ -352,5 +354,47 @@ func (c *corpus) resolveOpenAPI() {
 			d.ref(r.src, "references", target, frag, r.line)
 		}
 		d.apiRefs = nil
+	}
+}
+
+// connexion links an operation to the Python function that serves it, as
+// connexion resolves it: operationId is a dotted path (app.api.pets.get),
+// or a function of the module that x-openapi-router-controller names, on
+// the operation or its path item. The module is looked up from the
+// repository root, the document's directory and src/, and at every split
+// of the path into module and member (a class's method), as refs from
+// each candidate function key; only keys that exist resolve, extracted.
+func (d *doc) connexion(op, item *goyaml.Node, frag string) {
+	id := strings.TrimSpace(strOf(op, "operationId"))
+	if id == "" {
+		return
+	}
+	ctl := strings.TrimSpace(strOf(op, "x-openapi-router-controller"))
+	if ctl == "" {
+		ctl = strings.TrimSpace(strOf(item, "x-openapi-router-controller"))
+	}
+	dotted := id
+	if ctl != "" {
+		dotted = ctl + "." + id
+	}
+	parts := strings.Split(dotted, ".")
+	if len(parts) < 2 {
+		return
+	}
+	for _, s := range parts {
+		if s == "" || strings.ContainsAny(s, " /-") {
+			return
+		}
+	}
+	bases := []string{"", path.Dir(d.rel), "src"}
+	for k := 1; k < len(parts); k++ {
+		mod, member := strings.Join(parts[:k], "/"), strings.Join(parts[k:], ".")
+		for _, b := range bases {
+			for _, f := range []string{mod + ".py", mod + "/__init__.py"} {
+				file := path.Join(b, f)
+				d.refs = append(d.refs, extract.Ref{Src: file + "::" + member, Kind: "implements",
+					Path: d.rel, Fragment: frag, Exact: true})
+			}
+		}
 	}
 }

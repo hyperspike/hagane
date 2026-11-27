@@ -26,10 +26,6 @@ import (
 // <RouterLink to> with a literal path or { name } reference the route
 // they open: by name, extracted; by path, inferred.
 
-// baseURL matches the expressions that usually hold a base URL rather
-// than path segments: appSubUrl, baseURL, API_BASE, origin.
-var baseURL = regexp.MustCompile(`(?i)(?:^|[.\s])(?:app[_]?sub[_]?url|base[_]?(?:url|path|uri)?|api[_]?(?:url|base|root|prefix)?|origin|host|root[_]?url|url[_]?prefix|prefix)$`)
-
 // httpVerbs are the methods of HTTP clients, in lower case (axios, ky)
 // and upper case (openapi-fetch's client.GET("/pets/{id}")).
 var httpVerbs = map[string]string{"get": "GET", "post": "POST", "put": "PUT", "patch": "PATCH", "delete": "DELETE", "head": "HEAD",
@@ -73,14 +69,41 @@ func (f *file) requests(root ts.Node) {
 			}
 		case fn.Kind() == "member_expression" && httpVerbs[fn.ChildByField("property").Text()] != "":
 			method, url = httpVerbs[fn.ChildByField("property").Text()], requestURL(args[0])
+			if url == "" {
+				// client.post({ url: '/x', ... }), as @hey-api/openapi-ts
+				// generates.
+				url = objectURL(args)
+			}
 		default:
-			return true
+			// __request(OpenAPI, { method: 'GET', url: '/x' }), as
+			// openapi-typescript-codegen generates.
+			for _, a := range args {
+				if a.Kind() == "object" && !propValue(a, "url").IsNull() && stringProp(a, "method") != "" {
+					method, url = strings.ToUpper(stringProp(a, "method")), requestURL(propValue(a, "url"))
+					break
+				}
+			}
+			if url == "" {
+				return true
+			}
 		}
 		if url != "" {
 			f.refs = append(f.refs, extract.Ref{Src: f.innermost(n.StartLine()), Kind: "calls", Line: n.StartLine(), Route: method + " " + url})
 		}
 		return true
 	})
+}
+
+// objectURL is the url property of a call's object argument.
+func objectURL(args []ts.Node) string {
+	for _, a := range args {
+		if a.Kind() == "object" {
+			if v := propValue(a, "url"); !v.IsNull() {
+				return requestURL(v)
+			}
+		}
+	}
+	return ""
 }
 
 // requestURL is a literal request path, with * for computed segments, or
@@ -100,7 +123,7 @@ func requestURL(n ts.Node) string {
 			case "template_substitution":
 				// A leading base URL (`${appSubUrl}/x`, `${API}/x`) is
 				// dropped; any other computed start may be path segments.
-				if i == 0 && baseURL.MatchString(strings.Trim(c.Text(), "${} ")) {
+				if i == 0 && extract.IsBaseURL(strings.Trim(c.Text(), "${} ")) {
 					continue
 				}
 				b.WriteString("*")
@@ -110,47 +133,10 @@ func requestURL(n ts.Node) string {
 	default:
 		return ""
 	}
-	if i := strings.Index(s, "://"); i >= 0 {
-		rest := s[i+3:]
-		j := strings.IndexByte(rest, '/')
-		if j < 0 {
-			return ""
-		}
-		s = rest[j:]
-	}
-	if i := strings.IndexAny(s, "?#"); i >= 0 {
-		s = s[:i]
-	}
-	// A computed start (`${base}/x`, `${repoLink}/issues`) may be a base
-	// URL or leading path segments: "**" matches any number of them.
-	if strings.HasPrefix(s, "*") {
-		rest := strings.TrimLeft(s, "*")
-		if !strings.HasPrefix(rest, "/") || rest == "/" {
-			return ""
-		}
-		s = "**" + rest
-	}
-	if !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "**/") || s == "/" && n.Kind() != "string" {
+	if s == "/" && n.Kind() != "string" {
 		return ""
 	}
-	// A segment partly computed ("v*.json") is computed. A request with no
-	// literal segment at all could be anything.
-	segs := strings.Split(s, "/")
-	literal := false
-	for i, seg := range segs {
-		switch {
-		case i == 0 && seg == "**", seg == "":
-		case strings.Contains(seg, "*"), strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}"):
-			// Computed, or an OpenAPI path parameter (openapi-fetch).
-			segs[i] = "*"
-		default:
-			literal = true
-		}
-	}
-	if !literal && s != "/" {
-		return ""
-	}
-	return strings.Join(segs, "/")
+	return extract.RequestPath(s)
 }
 
 // stringProp is an object's string property, or "".

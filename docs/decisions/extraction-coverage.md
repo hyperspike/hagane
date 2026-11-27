@@ -2323,6 +2323,108 @@ its schemas are linked to the code on both sides. Implemented in
   Schemas resolve by name across the corpus, so a repository with several
   documents that each define `Pet` links a model to every one.
 
+### HTTP routes and OpenAPI in Python, Java, C# and Rust
+
+Planned 2026-11-27. The linking is already language-neutral, and each
+language plugs into three hooks:
+
+- a server route is any node keyed `<scope>::route:METHOD /path`, with
+  that qualified name;
+- a client request is an `extract.Ref` with `Route`;
+- `extract.Link` matches requests to routes and to OpenAPI operations,
+  and routes to operations.
+
+So each language needs three recognizers, plus the generator anchors for
+the operations and schemas it links:
+
+| | Server routes | Client requests | OpenAPI anchors (exact) | Schemas ↔ types |
+| --- | --- | --- | --- | --- |
+| Python | FastAPI `@app.get("/x/{id}")`, `APIRouter(prefix=)` and `include_router(prefix=)`; Flask `@app.route("/x/<int:id>", methods=)`, blueprints and `register_blueprint(url_prefix=)`; Django `path()` and `include()` | `requests`, `httpx`, sessions and clients (`TestClient` too) | connexion's dotted `operationId` (`app.api.pets.get_pet`) | pydantic models by name; datamodel-codegen output |
+| Java | Spring `@GetMapping`, `@RequestMapping` with a class prefix; JAX-RS `@Path` and `@GET`; Micronaut `@Get` | RestTemplate, WebClient `.uri()`, Feign `@FeignClient` mappings | openapi-generator Spring interfaces: `@Operation(operationId =)` with `@RequestMapping(value =)` | `@Schema(name =)`, generated models |
+| C# | ASP.NET Core `[Route("api/[controller]")]` and `[HttpGet("{id}")]`, with the `[controller]` and `[action]` tokens; minimal APIs `MapGet`, `MapGroup` | `HttpClient` `GetAsync`, `GetFromJsonAsync`, `PostAsJsonAsync`; Refit `[Get("/x")]` | NSwag and openapi-generator controllers | NSwag and NJsonSchema DTOs |
+| Rust | axum `.route("/x", get(h).post(h2))` and `.nest`; actix-web `#[get("/x")]`, `web::scope` and `web::resource`; Rocket `#[get("/x/<id>")]` | `reqwest` (`client.get(url)`, `reqwest::get`) | utoipa `#[utoipa::path(get, path = "/x")]`, poem-openapi `#[oai(path, method)]` | utoipa `#[derive(ToSchema)]`, progenitor output |
+
+- **Shared pieces:**
+  - Request URLs normalise in one place (`extract.RequestPath`):
+    computed parts become `*`, a leading base URL is dropped, and any
+    other computed start becomes `**`.
+  - Each extractor converts its framework's parameter syntax to `{name}`:
+    `<int:id>` (Flask, Django), `<id>` (Rocket), `{id:int}` (ASP.NET),
+    `:id`.
+- **Order:** Python, Java, C#, then Rust.
+  - FastAPI is OpenAPI-native and commonly paired with TypeScript front
+    ends.
+  - Spring's annotations are explicit, and openapi-generator's Spring
+    output is the most used generator target.
+  - ASP.NET Core needs only token substitution.
+  - axum's builder chains need a little data flow, but utoipa gives
+    exact anchors.
+- **Measure each** on a real project: a FastAPI full-stack template, a
+  Spring petstore, an ASP.NET Core sample, and an axum or utoipa example.
+
+#### Python (done)
+
+Implemented in `internal/extract/python/http.go`, with connexion in
+`internal/extract/yaml/openapi.go`.
+
+- **FastAPI:** `@app.get` and the other verbs, and `@app.api_route(path,
+  methods=)`, on a `FastAPI()` app or an `APIRouter(prefix=)`.
+  `include_router(router, prefix=)` and `app.mount` nest routers across
+  modules. Routers are found through imports (`from app.routers import
+  pets`, then `pets.router`).
+- **Flask:** `@app.route(path, methods=)` (GET by default) and Flask 2's
+  verbs, on a `Flask()` app or a `Blueprint(url_prefix=)`.
+  `register_blueprint(url_prefix=)` replaces the blueprint's own prefix,
+  as Flask does.
+- **Django:** `path()`, simple `re_path()` (anchors, literals and named
+  groups) and `url()` entries of `urlpatterns`, nested across modules by
+  `include("blog.urls")`. Django routes take any method. A view is a
+  function or `View.as_view()`.
+- **Computed prefixes:** a prefix that is a name rather than a string
+  (`prefix=settings.API_V1_STR`) reads the string constant of that name,
+  module-level or a class attribute (`API_V1_STR: str = "/api/v1"` on a
+  pydantic `Settings`), when the corpus defines one value.
+- **Path syntax:** paths are written with `{name}` parameters, a leading
+  slash and no trailing one. `<int:id>` becomes `{id}`, and FastAPI's
+  `{p:path}` becomes `{p...}`, which matches a subtree.
+- **Handlers:** a route references its handler.
+- **Requests:** HTTP verb calls (`requests`, `httpx`, sessions, clients,
+  `TestClient`) and `.request(method, url)` are requests.
+  - The URL may be a string, an f-string or a `+` concatenation.
+  - A leading base URL (`{BASE_URL}`, `settings.API_URL`) is dropped,
+    through `extract.IsBaseURL` and `extract.RequestPath`, which the
+    TypeScript extractor now shares.
+  - Decorators are not requests.
+- **connexion:** an operation whose `operationId` is a dotted path
+  (`app.handlers.list_pets`), or a function of the module
+  `x-openapi-router-controller` names, is implemented by that function,
+  `extracted`. The module is tried from the repository root, the
+  document's directory and `src/`.
+- **Models:** pydantic models (`BaseModel`, `RootModel`, `SQLModel`), and
+  every class of a datamodel-codegen file, reference the schema of their
+  name, `inferred`.
+- **TypeScript, found on the way:** a call whose object argument carries
+  a literal `url` is a request.
+  - `client.post({ url })`, as @hey-api/openapi-ts generates, takes its
+    method from the verb.
+  - `__request(OpenAPI, { method, url })`, as openapi-typescript-codegen
+    generates, takes it from `method`.
+- **Scoring, found on the way:** a request segment computed at run time
+  (`*`) now fits a parameter better than a fixed segment. `/pets/*` is
+  `/pets/{id}`, not `/pets/files`. At least one literal segment must still
+  agree.
+- **Measured:** the FastAPI full-stack template (FastAPI back end, React
+  front end with a hey-api client) in 0.34 s, with no warnings.
+  - All 23 routes have their `/api/v1` prefix, read from `Settings`, and
+    each references its handler.
+  - All 23 requests of the generated front-end client link, each to
+    exactly one route.
+  - 52 requests in the back end's tests link: 49 `inferred`, 3
+    `ambiguous`.
+- **Not handled:**
+  - DRF routers (`router.register`) and class-based method dispatch;
+  - prefixes computed other than from a single constant.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2438,7 +2540,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
   HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io,
   `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata,
-  `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with Graphviz and Mermaid.
+  `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with
+  Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

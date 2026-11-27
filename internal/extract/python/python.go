@@ -12,7 +12,9 @@ import (
 	"context"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -27,31 +29,59 @@ type Extractor struct{}
 // Name implements extract.Extractor.
 func (Extractor) Name() string { return "python" }
 
-// Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+// Extract implements extract.Extractor. It drops the refs to other
+// extractors' nodes (requests, schemas); extract.Extract calls ExtractRefs.
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := x.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker: client requests link to routes
+// and OpenAPI operations, and models to schemas (http.go).
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".py") },
 		func(rel string) error { paths = append(paths, rel); return nil }); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	ix := newIndex(paths)
+	var (
+		mu   sync.Mutex
+		refs []extract.Ref
+		webs = map[string]web{}
+	)
 	mods, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Python },
-		func(rel string, tree *ts.Tree) *resolve.Module { return (&file{ix: ix, rel: rel, tree: tree}).module() })
+		func(rel string, tree *ts.Tree) *resolve.Module {
+			f := &file{ix: ix, rel: rel, tree: tree}
+			m := f.module()
+			mu.Lock()
+			refs = append(refs, f.refs...)
+			webs[rel] = f.web
+			mu.Unlock()
+			return m
+		})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var parsed []*resolve.Module
+	byPath := map[string]*resolve.Module{}
 	for i, m := range mods {
 		if ok[i] {
 			parsed = append(parsed, m)
+			byPath[m.Path] = m
 		}
 	}
+	resolveRoutes(webs, byPath, ix)
 	files, w := resolve.Resolve(parsed)
-	return files, append(warnings, w...), nil
+	slices.SortFunc(refs, func(a, b extract.Ref) int {
+		return strings.Compare(a.Src+"\x00"+a.Kind+"\x00"+a.Route+"\x00"+a.Name+"\x00"+strconv.Itoa(a.Line),
+			b.Src+"\x00"+b.Kind+"\x00"+b.Route+"\x00"+b.Name+"\x00"+strconv.Itoa(b.Line))
+	})
+	return files, refs, append(warnings, w...), nil
 }
 
 // index maps dotted module names to files.
@@ -141,6 +171,10 @@ type file struct {
 	// deferred counts enclosing blocks that do not run when the module is
 	// imported (if TYPE_CHECKING:, if __name__ == "__main__":).
 	deferred int
+	// web are the file's routes and refs its requests and models
+	// (http.go).
+	web  web
+	refs []extract.Ref
 }
 
 func (f *file) module() *resolve.Module {
@@ -150,6 +184,7 @@ func (f *file) module() *resolve.Module {
 	root := f.tree.Root()
 	f.mod.Summary = docstring(root)
 	f.block(root, nil, true)
+	f.http(root, src)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":

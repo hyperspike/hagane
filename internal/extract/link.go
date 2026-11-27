@@ -578,7 +578,7 @@ func (l *linker) route(r Ref) {
 		s, ok := matchRoute(rn, want)
 		k := rn.operation
 		switch {
-		case !ok || s == 0 && len(want) > 0 || len(best[k]) > 0 && s < score[k]:
+		case !ok || len(best[k]) > 0 && s < score[k]:
 		case len(best[k]) == 0 || s > score[k]:
 			best[k], score[k] = []string{rn.key}, s
 		default:
@@ -651,16 +651,24 @@ func matchSegments(rn routeNode, want []string) (int, bool) {
 	if len(want) < len(rn.segs) || len(want) > len(rn.segs) && !rn.prefix {
 		return 0, false
 	}
-	score := 0
+	// A literal agreement weighs most. A computed request segment ("*")
+	// fits a parameter better than a fixed segment: /pets/* is more likely
+	// /pets/{id} than /pets/files. At least one literal must agree; a
+	// route of parameters alone (/{owner}/{repo}) would match anything.
+	score, literal := 0, len(rn.segs) == 0
 	for i, s := range rn.segs {
-		param := strings.HasPrefix(s, "{") || strings.HasPrefix(s, ":")
+		param := isParam(s)
 		switch {
-		case param || want[i] == "*":
-		case s == want[i]:
+		case !param && s == want[i]:
+			score += 4
+			literal = true
+		case param:
+			score += 2
+		case want[i] == "*":
 			score++
 		default:
 			return 0, false
 		}
 	}
-	return score, true
+	return score, literal
 }
