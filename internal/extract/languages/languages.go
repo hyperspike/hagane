@@ -6,6 +6,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract/asn1"
 	"vouchersecurity.com/codeboard/internal/extract/bash"
 	"vouchersecurity.com/codeboard/internal/extract/cfamily"
+	"vouchersecurity.com/codeboard/internal/extract/cmake"
 	"vouchersecurity.com/codeboard/internal/extract/dockerfile"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
 	"vouchersecurity.com/codeboard/internal/extract/just"
@@ -25,5 +26,5 @@ import (
 
 // All is every language extractor, in a fixed order.
 func All() []extract.Extractor {
-	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, markdown.Extractor{}, web.Extractor{}, sql.Extractor{}, terraform.Extractor{}, protobuf.Extractor{}, asn1.Extractor{}, yaml.Extractor{}, makefile.Extractor{}, kconfig.Extractor{}, bash.Extractor{}, just.Extractor{}, dockerfile.Extractor{}}
+	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, markdown.Extractor{}, web.Extractor{}, sql.Extractor{}, terraform.Extractor{}, protobuf.Extractor{}, asn1.Extractor{}, yaml.Extractor{}, makefile.Extractor{}, kconfig.Extractor{}, bash.Extractor{}, just.Extractor{}, dockerfile.Extractor{}, cmake.Extractor{}}
 }

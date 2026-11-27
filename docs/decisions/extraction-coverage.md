@@ -30,7 +30,8 @@ Linting and SAST findings are a separate proposal,
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
-| CMake, Go assembly | planned |
+| CMake | done (`internal/extract/cmake`) |
+| Go assembly | planned |
 | Java, C#, Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
@@ -1635,6 +1636,36 @@ fits together.
 
 ### CMake
 
+Implemented in `internal/extract/cmake`, a scanner of command
+invocations, as planned, with these details:
+
+- **Evaluation order:** each top-level `CMakeLists.txt` runs first, and
+  `add_subdirectory` runs the child with a copy of its parent's
+  variables, as CMake does; `include()` runs in the includer's scope. So
+  `set(SRCS a.c b.c)` then `add_library(x ${SRCS})` resolves, as do
+  `${CMAKE_CURRENT_SOURCE_DIR}`, `${CMAKE_SOURCE_DIR}`,
+  `${PROJECT_SOURCE_DIR}` and `list(APPEND CMAKE_MODULE_PATH ...)`.
+  Generator expressions (`$<...>`) and values only known at configure
+  time are skipped.
+- **Names resolve across the corpus** after every file is read:
+  `target_link_libraries` (through `ALIAS` targets such as `Shop::core`),
+  calls of functions and macros, and options used in `if()`,
+  `target_compile_definitions` and `target_compile_options`. One
+  declaration of the name is `extracted`, two or three `ambiguous` 25.
+- **Inside a function or macro** only its calls are read: its arguments
+  are not known until it is called.
+- **`add_custom_target(... COMMAND ...)`** references the scripts its
+  commands run.
+- **Limits:** targets created inside wrapper functions (googletest's
+  `cxx_library()`) are not nodes, and source lists read at configure time
+  (curl's `Makefile.inc`) are not followed.
+- **Measured** (CMake extractor only): LevelDB, all 116 source
+  references resolve to their C++ files; {fmt}, all 37; curl, 34 targets
+  and 122 options in 48 files in 13 ms. All valid for ingest, no
+  warnings.
+
+The plan as accepted:
+
 - **Scanning:** commands are `name(args)`, with quoted and bracket
   arguments, and line or bracket comments. Variable references expand
   only through `set()` with literal values in the same directory scope,
@@ -1941,7 +1972,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
   `codeboard/16` with Vue components (scripts, templates and styles) and
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
-  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules.
+  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -1971,7 +2002,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
    recipes, Actions `run:` blocks and Dockerfile `RUN` lines can go
    through it. Dockerfile last, so it can use the build contexts that Make
    and Just recipes name.
-6. **CMake,** whose targets link to the C and C++ sources they build.
+6. ~~CMake,~~ whose targets link to the C and C++ sources they build. Done.
 7. **Java and C#.** The resolver already has what Swift and C++ needed:
    implicit `this`, stated types and package scope.
 8. **Go assembly,** for `TEXT ·f(SB)` links to the Go declarations it
