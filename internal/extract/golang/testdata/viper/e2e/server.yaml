@@ -1,0 +1,7 @@
+vault:
+  addr: https://vault:8200
+  crl_refresh: 1m
+log:
+  level: debug
+unread:
+  key: x

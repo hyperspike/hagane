@@ -67,6 +67,8 @@ type emitter struct {
 	// groups caches each unit's Kubernetes API group and version
 	// ("shop.io/v1", or "" for none; kube.go).
 	groups map[string]string
+	// vip collects viper configuration reads and settings (viper.go).
+	vip *viperState
 }
 
 func newEmitter(s *state) *emitter {
@@ -541,6 +543,7 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		return true
 	})
 	e.envRefs(info, n, src)
+	e.viperRefs(info, n, src)
 	e.metricDefs(info, n, src)
 	e.sqlRefs(info, n, src)
 	ast.Inspect(n, func(x ast.Node) bool {
@@ -692,7 +695,7 @@ func (e *emitter) files() []codegraph.File {
 		if !ok {
 			continue
 		}
-		if _, ok := e.keyFile[ed.Dst]; !ok && !strings.HasPrefix(ed.Dst, extract.EnvKey("")) {
+		if _, ok := e.keyFile[ed.Dst]; !ok && !strings.HasPrefix(ed.Dst, extract.EnvKey("")) && !strings.HasPrefix(ed.Dst, extract.ConfigKey("")) {
 			continue
 		}
 		r := e.recs[srcFile]

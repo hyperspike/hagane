@@ -37,6 +37,10 @@ type Ref struct {
 	// variable. It resolves only to a variable some extractor linked (see
 	// EnvKey).
 	Env string
+	// ConfigKey, instead of Path or Span, is a configuration key ("a.b")
+	// a configuration file sets or a document mentions. It resolves only
+	// to a key some extractor linked (see ConfigKey), inferred.
+	ConfigKey string
 	// NodeKind and Name, instead of the above, name every node of that
 	// kind with that name, in any file: a Kconfig symbol (kind "config")
 	// defined once per architecture. Each is an extracted edge (inferred
@@ -155,11 +159,14 @@ var (
 // edges added, each under the file of its source. A ref to a corpus file
 // that no extractor handled adds a bare file node for it, so the edge is
 // kept. Unresolvable refs are dropped. Environment variables that edges
-// target get their nodes in EnvPath. Output is sorted.
+// target get their nodes in EnvPath, configuration keys in ConfigPath.
+// Output is sorted.
 func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
-	if ef, ok := envFile(files); ok {
-		files = append(files, ef)
-		slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	for _, synth := range []func([]codegraph.File) (codegraph.File, bool){envFile, configFile} {
+		if sf, ok := synth(files); ok {
+			files = append(files, sf)
+			slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+		}
 	}
 	if len(refs) == 0 && !hasServerRoutes(files) {
 		return files
@@ -400,6 +407,14 @@ func (l *linker) resolve(r Ref) {
 				l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
 			} else {
 				l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+			}
+		}
+		return
+	}
+	if r.ConfigKey != "" {
+		if k := ConfigKey(r.ConfigKey); ConfigName(r.ConfigKey) {
+			if _, ok := l.keyFile[k]; ok {
+				l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
 			}
 		}
 		return

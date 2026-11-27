@@ -233,6 +233,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	e.emitImplements(importPaths)
 	e.emitRPCs(importPaths)
 	e.emitAPI(importPaths)
+	e.emitViperEnv()
 	gorm, models := e.gormRefs()
 	files := e.files()
 	extract.MarkModels(files, models)

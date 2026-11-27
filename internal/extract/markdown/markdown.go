@@ -263,6 +263,9 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 						d.refs = append(d.refs, r) // also a Kconfig symbol
 					}
 					r.Span, r.Env = "", name
+				} else if key, ok := extract.ConfigMention(s); ok {
+					// Also a configuration key, when code reads one.
+					d.refs = append(d.refs, extract.Ref{Src: owner, Kind: "references", Line: r.Line, ConfigKey: key})
 				}
 				d.refs = append(d.refs, r)
 			}

@@ -256,6 +256,8 @@ func (c *corpus) classify(d *doc, docs []*goyaml.Node) {
 		case helmValuesName.MatchString(base) && d.c.firstFile(path.Dir(d.rel), "Chart.yaml") != "":
 			d.helmValues(root)
 			d.valueNodes(root)
+		case strOf(root, "apiVersion") == "" && strOf(root, "kind") == "":
+			d.configKeys(root)
 		default:
 			c.k8sDoc(d, root, 0)
 		}

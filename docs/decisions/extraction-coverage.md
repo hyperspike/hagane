@@ -16,6 +16,7 @@ Linting and SAST findings are a separate proposal,
 | Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
 | Claude Code memory files: `@path` imports in `CLAUDE.md` and `CLAUDE.local.md` | done (`internal/extract/markdown`) |
 | Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
+| Configuration keys: viper reads and writes in Go, YAML config files, mentions in Markdown | done (`internal/extract/config.go`) |
 | HTML, CSS | done (`internal/extract/web`) |
 | SQL | done (`internal/extract/sql`) |
 | Terraform | done (`internal/extract/terraform`) |
@@ -3549,6 +3550,52 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Playwright configuration and specs. Markdown: 163 mentions. Every
   `CODEBOARD_*` string in Go code is linked except name prefixes and an
   `onnx`-tagged test, which the fixed build context excludes.
+
+### Configuration keys
+
+Implemented in `internal/extract/config.go`, `golang/viper.go` and
+`yaml/configkeys.go`, on the pattern of environment variables.
+
+- **Nodes:** one `config_key` node per dotted key, keyed
+  `cfg:vault.crl_refresh`, in the synthetic file `.codeboard/config`
+  (`extract.ConfigPath`). Keys are case-insensitive, as in viper, and
+  stored lower case. Only names enter the graph.
+- **Go (spf13/viper):** the getters (`GetString`, `GetDuration` and the
+  rest), `IsSet`, `InConfig`, `Sub` and `UnmarshalKey` read a key
+  (`references`); `Set` and `SetDefault` configure it. All `extracted`,
+  with a constant key. Calls count on the viper package or a
+  `*viper.Viper`: a variable, field or parameter of that type, one defined
+  by `viper.New()`, `GetViper()`, a `Sub` or a function returning one first
+  (`v, err := initViper(cmd)`). viper is outside the corpus, so receivers
+  are found by syntax, by declaring position (a package is type-checked
+  more than once). `v.Sub("log").GetString("level")`, directly or through
+  a local, reads `log.level`. A corpus function passing its parameter
+  straight to a getter is a wrapper, as for `os.Getenv`. `pflag`'s
+  `GetString` and other same-named methods do not count.
+- **Environment variables:** with `AutomaticEnv` anywhere in the corpus,
+  each read (not `Sub` or `UnmarshalKey`, which viper answers without the
+  environment) also references the variable viper consults, `inferred`
+  60: `SetEnvPrefix`'s prefix, an underscore, the key upper-cased, through
+  `SetEnvKeyReplacer`'s `strings.NewReplacer` pairs when they are
+  constants. `BindEnv("db.url", "DATABASE_URL")` names a key's variables
+  (`extracted` at the call, `inferred` at each read); with no name it binds
+  the automatic one. Settings are corpus-wide: one program per repository
+  is the common case.
+- **Configuration files:** a YAML document that is not a Kubernetes object
+  or another recognised format configures each mapping key's dotted path
+  (`vault` and `vault.crl_refresh`), as a `Ref.ConfigKey` from the file. It
+  resolves, `inferred`, only to keys code linked, so a file no program
+  reads adds nothing. Up to 4,000 keys, 8 levels deep, per file.
+- **Documents:** a Markdown code span that is a dotted lower-case name
+  (`vault.crl_refresh`) is also a `Ref.ConfigKey`, resolved the same way;
+  `config.yaml` resolves only if code reads such a key.
+- **Measured** on filebrowser (viper with `SetEnvPrefix("FB")` and
+  `AutomaticEnv`): all 24 keys its code reads, 37 edges, no extra, each
+  linked to its `FB_*` variable (its replacer is computed, so only the
+  prefix applies).
+- **Not yet:** `Unmarshal` into structs by `mapstructure` tags, TOML and
+  JSON config files, `BindPFlag` to the flag, and other libraries (koanf,
+  Python's dynaconf).
 
 ### Versioning and limits
 
