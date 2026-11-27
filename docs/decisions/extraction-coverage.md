@@ -3471,6 +3471,21 @@ it, and nothing linked them to the code. Implemented in
     files that import it.
   - **JavaScript and TypeScript:** prom-client's `new Counter({ name })`
     and the other kinds, in files that import it.
+  - **OpenTelemetry instruments** (`internal/extract/otelmetrics.go`,
+    `golang/otel.go`): Go's `meter.Int64Counter("name",
+    metric.WithUnit("s"))` and the other instrument methods, recognised by
+    method name in files importing an OpenTelemetry package; Python's
+    `meter.create_counter(...)` and JavaScript's `meter.createCounter(...)`
+    in files importing the API. The name is the one the Prometheus
+    exporter gives by default: invalid characters become `_`, the unit
+    adds `_seconds`, `_bytes`, `_milliseconds`, `_bytes_per_second`,
+    `_ratio` (not on counters; `{annotations}` add nothing), counters end
+    in `_total`, and a constant `prometheus.WithNamespace` of Go's
+    exporter prefixes every name. `meter.Float64Histogram("rpc.duration",
+    metric.WithUnit("s"))` is `rpc_duration_seconds`, whose `_bucket`
+    series dashboards query. An exporter configured with
+    `WithoutUnits`, `WithoutCounterSuffixes` or UTF-8 names publishes
+    other names, which do not link.
   - **Recording rules** define the metric they record.
 - **Uses** (`references`, `extracted`): the metric names PromQL selects,
   read by a small scanner that skips functions, aggregations (`sum by
@@ -3487,8 +3502,9 @@ it, and nothing linked them to the code. Implemented in
     `schemaVersion`, alone or under `dashboard`): a `panel` node per panel
     with queries, keyed `file::panels.<id>`, referencing what its
     Prometheus `expr` targets select.
-- **Not yet:** OpenTelemetry instruments (their Prometheus names depend
-  on the exporter's unit and suffix rules), Micrometer, dashboards
+- **Not yet:** OpenTelemetry in Java, .NET and Rust, instrument names
+  from constants of packages outside the corpus (semantic conventions),
+  Micrometer, dashboards
   embedded in ConfigMaps or written in Jsonnet, and Loki or Mimir rules
   in other query languages.
 - **Measured:** this repository: 42 metrics, 13 used by 27 alerts.

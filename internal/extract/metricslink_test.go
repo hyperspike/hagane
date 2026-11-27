@@ -52,7 +52,20 @@ func TestMetricLinks(t *testing.T) {
 		"deploy/dashboards/shop.json::panels.1 -references-> metric:shop_http_requests_total":                         ex,
 		"deploy/dashboards/shop.json::panels.3 -references-> metric:shop_queue_depth":                                 ex,
 		"deploy/dashboards/shop.json::panels.4 -references-> metric:web_renders_total":                                ex,
+		// OpenTelemetry instruments, under the Prometheus exporter's names.
+		"server::conns -defines-> metric:shop_conns_total":                                   ex,
+		"server::rpcDuration -defines-> metric:shop_rpc_duration_seconds":                    ex,
+		"worker/otel_jobs.py::RETRIES -defines-> metric:shop_job_retries_total":              ex,
+		"worker/otel_jobs.py::LAG -defines-> metric:shop_job_lag_milliseconds":               ex,
+		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_conns_total":          ex,
+		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_rpc_duration_seconds": ex,
+		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_job_retries_total":    ex,
+		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_job_lag_milliseconds": ex,
+		"deploy/rules.yaml::alert:OTelSeries -references-> metric:web_clicks_total":          ex,
 	})
+	if _, ok := g.Nodes["metric:shop_not_otel"]; ok {
+		t.Error("a same-named method outside OpenTelemetry defined a metric")
+	}
 	var tsDef bool
 	for _, e := range g.Edges {
 		if e.Dst == "metric:web_renders_total" && e.Kind == "defines" {

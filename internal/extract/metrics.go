@@ -205,11 +205,20 @@ var (
 	jsMetricRe      = regexp.MustCompile("new\\s+(?:[A-Za-z_$][\\w$]*\\.)?(?:Counter|Gauge|Histogram|Summary)\\s*(?:<[^>()]*>)?\\(\\s*\\{[^}]*?\\bname\\s*:\\s*[\"'`]([a-zA-Z_:][a-zA-Z0-9_:]*)[\"'`]")
 	pyClientImport  = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+prometheus_client\b`)
 	jsClientImport  = regexp.MustCompile(`["']prom-client["']`)
+	// OpenTelemetry meters (OTelMetricName): meter.create_counter("a.b",
+	// unit="s") in Python, meter.createCounter('a.b', { unit: 's' }) in
+	// JavaScript, in files importing the API.
+	pyOTelImport = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+opentelemetry\b`)
+	jsOTelImport = regexp.MustCompile(`["']@opentelemetry/api["']`)
+	pyOTelRe     = regexp.MustCompile(`\.create_(counter|up_down_counter|histogram|gauge|observable_counter|observable_up_down_counter|observable_gauge)\(\s*(?:name\s*=\s*)?["']([^"'\s]+)["']`)
+	jsOTelRe     = regexp.MustCompile("\\.create(Counter|UpDownCounter|Histogram|Gauge|ObservableCounter|ObservableUpDownCounter|ObservableGauge)\\(\\s*[\"'`]([^\"'`\\s]+)[\"'`]")
+	pyUnitRe     = regexp.MustCompile(`\bunit\s*=\s*["']([^"']*)["']`)
+	jsUnitRe     = regexp.MustCompile("\\bunit\\s*:\\s*[\"'`]([^\"'`]*)[\"'`]")
 	maxMetricSource = 2 << 20
 )
 
-// metricPass finds the metrics Python (prometheus_client) and JavaScript
-// or TypeScript (prom-client) code defines. Go's are found by the Go
+// metricPass finds the metrics Python (prometheus_client, OpenTelemetry)
+// and JavaScript or TypeScript (prom-client, OpenTelemetry) code defines. Go's are found by the Go
 // extractor, which sees import paths.
 func metricPass(opts Options, files []codegraph.File) []Ref {
 	fsys := FSOf(opts)
@@ -256,6 +265,42 @@ func metricPass(opts Options, files []codegraph.File) []Ref {
 				refs = append(refs, Ref{Src: innermostAt(f, line), Kind: "defines", Line: line, Metric: src[m[2]:m[3]]})
 			}
 		}
+		otel, unit := pyOTelRe, pyUnitRe
+		if js {
+			otel, unit = jsOTelRe, jsUnitRe
+		}
+		if (py && pyOTelImport.MatchString(src)) || (js && jsOTelImport.MatchString(src)) {
+			for _, m := range otel.FindAllStringSubmatchIndex(src, -1) {
+				kind := strings.ToLower(src[m[2]:m[3]])
+				counter := strings.HasSuffix(kind, "counter") && !strings.Contains(kind, "down")
+				u := ""
+				if x := unit.FindStringSubmatch(callArgs(src, m[1])); x != nil {
+					u = x[1]
+				}
+				if name := OTelMetricName("", src[m[4]:m[5]], u, counter); name != "" {
+					line := lineAt(m[0])
+					refs = append(refs, Ref{Src: innermostAt(f, line), Kind: "defines", Line: line, Metric: name})
+				}
+			}
+		}
 	}
 	return refs
+}
+
+// callArgs is the rest of the call whose arguments start before off: up to
+// its closing parenthesis, at most 600 bytes.
+func callArgs(src string, off int) string {
+	depth := 1
+	end := min(len(src), off+600)
+	for i := off; i < end; i++ {
+		switch src[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return src[off:i]
+			}
+		}
+	}
+	return src[off:end]
 }

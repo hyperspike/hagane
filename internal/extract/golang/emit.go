@@ -69,6 +69,8 @@ type emitter struct {
 	groups map[string]string
 	// vip collects viper configuration reads and settings (viper.go).
 	vip *viperState
+	// otel collects OpenTelemetry instruments (otel.go).
+	otel *otelState
 }
 
 func newEmitter(s *state) *emitter {

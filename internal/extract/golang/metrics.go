@@ -67,6 +67,9 @@ func (e *emitter) metricDefs(info *types.Info, n ast.Node, src string) {
 				e.define(src, extract.MetricFQName(ns, sub, nm), e.line(x.Pos()))
 			}
 		case *ast.CallExpr:
+			if e.otelInstrument(info, x, src) {
+				return true
+			}
 			name, ok := fromProm(x.Fun)
 			if !ok || len(x.Args) == 0 {
 				return true
