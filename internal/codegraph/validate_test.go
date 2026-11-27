@@ -129,3 +129,28 @@ func TestValidateTruncatesLongTextOnRuneBoundary(t *testing.T) {
 		t.Fatalf("truncated to %d bytes, valid ending %v", len(s), strings.HasSuffix(s, "é"))
 	}
 }
+
+// A generated or test file's mark reaches its declarations, not packages.
+func TestValidateInheritsFileMarks(t *testing.T) {
+	in := validInput()
+	f := &in.Files[0]
+	f.Nodes[0].Attrs = map[string]any{"generated": true, "test": true}
+	f.Nodes = append(f.Nodes, Node{Key: "cmd", Kind: "package", Name: "main"},
+		Node{Key: "cmd/main.go::T", Kind: "type", Name: "T", StartLine: 1, EndLine: 2, Attrs: map[string]any{"test": false}})
+	v, err := validate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := v.attrs["cmd/main.go::main"]; got != `{"generated":true,"test":true}` {
+		t.Errorf("main attrs = %s", got)
+	}
+	if got := v.attrs["cmd/main.go::T"]; got != `{"generated":true,"test":false}` {
+		t.Errorf("T attrs = %s, want its own test mark kept", got)
+	}
+	if got := v.attrs["cmd"]; got != "{}" {
+		t.Errorf("package attrs = %s", got)
+	}
+	if in.Files[0].Nodes[1].Attrs != nil {
+		t.Errorf("caller's input modified: %v", in.Files[0].Nodes[1].Attrs)
+	}
+}

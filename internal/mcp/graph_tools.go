@@ -117,6 +117,8 @@ type graphHubsIn struct {
 	graphSel
 	Limit        int  `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
 	IncludeFiles bool `json:"include_files,omitempty" jsonschema:"also rank file nodes"`
+	// Test and generated code is real but rarely what a caller is after.
+	IncludePlumbing bool `json:"include_plumbing,omitempty" jsonschema:"also rank test and generated code (left out by default)"`
 }
 
 type graphCommunityIn struct {
@@ -208,7 +210,8 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
 		"tests named after it), grouped by file: what a change to it can break. tests lists the affected test cases (framework and id) and "+
 		"test_runs the commands that run just those, per framework."), g.affected)
-	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through."), g.hubs)
+	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through. "+
+		"Test and generated code is left out unless include_plumbing."), g.hubs)
 	mcp.AddTool(s, add("graph_community", "Show the graph's communities: clusters of code that is densely connected internally, found with Leiden "+
 		"over all edges (heuristic ones count less). Without arguments, lists the largest communities with a label, size and most-connected members. "+
 		"With a community number or a node, lists that community's members (most-connected first) and the communities it is most linked to. "+
@@ -346,7 +349,7 @@ func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in 
 
 func (g *graphTools) hubs(ctx context.Context, req *mcp.CallToolRequest, in graphHubsIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
-		gr, nodes, err := g.graph.Hubs(ctx, p, ref, in.Limit, in.IncludeFiles)
+		gr, nodes, err := g.graph.Hubs(ctx, p, ref, in.Limit, in.IncludeFiles, in.IncludePlumbing)
 		return map[string]any{"graph": gr, "hubs": nodes}, err
 	})
 }

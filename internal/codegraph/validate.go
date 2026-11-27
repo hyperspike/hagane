@@ -133,8 +133,51 @@ func validate(in IngestInput) (*validated, error) {
 				return nil, err
 			}
 		}
+		v.inheritMarks(f)
 	}
 	return v, nil
+}
+
+// inheritMarks copies a test or generated file's mark to the declarations
+// in it. Extractors mark the file node; hubs, surprising connections and
+// cycles leave out test and generated code by each node's own attrs.
+// Packages and namespaces span files, so they are left alone.
+func (v *validated) inheritMarks(f *File) {
+	var marks map[string]any
+	for _, n := range f.Nodes {
+		if n.Kind == "file" && n.Key == f.Path {
+			for _, m := range []string{"test", "generated"} {
+				if t, _ := n.Attrs[m].(bool); t {
+					if marks == nil {
+						marks = map[string]any{}
+					}
+					marks[m] = true
+				}
+			}
+		}
+	}
+	if marks == nil {
+		return
+	}
+	for _, n := range f.Nodes {
+		switch n.Kind {
+		case "file", "package", "namespace", "module":
+			continue
+		}
+		a := map[string]any{}
+		if json.Unmarshal([]byte(v.attrs[n.Key]), &a) != nil {
+			continue
+		}
+		changed := false
+		for m := range marks {
+			if _, ok := a[m]; !ok {
+				a[m], changed = true, true
+			}
+		}
+		if b, err := json.Marshal(a); changed && err == nil && len(b) <= maxAttrsLen {
+			v.attrs[n.Key] = string(b)
+		}
+	}
 }
 
 func validRef(ref string) error {

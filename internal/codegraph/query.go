@@ -604,17 +604,26 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 }
 
 // Hubs lists the most-connected nodes (graphify's "god nodes"). File nodes
-// are excluded unless includeFiles.
-func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles bool) (Graph, []NodeView, error) {
+// are excluded unless includeFiles, test and generated code unless
+// includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
+// the top ranks.
+func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing bool) (Graph, []NodeView, error) {
 	exclude := []string{"file"}
 	if includeFiles {
 		exclude = []string{}
 	}
+	limit = clamp(limit, DefaultLimit, MaxLimit)
+	rows := limit
+	if !includePlumbing {
+		rows = limit * 10
+	}
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		rows, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, MaxRows: int32(clamp(limit, DefaultLimit, MaxLimit))})
-		for _, n := range rows {
-			out = append(out, nodeView(n, true))
+		ns, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, MaxRows: int32(rows)})
+		for _, n := range ns {
+			if len(out) < limit && (includePlumbing || !plumbing(n.Attrs)) {
+				out = append(out, nodeView(n, true))
+			}
 		}
 		return err
 	})

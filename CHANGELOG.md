@@ -12,6 +12,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- `graph_hubs` leaves test and generated code out unless `include_plumbing` is set. Ingest now copies a test or generated file's mark to the declarations in it, so the report's hubs and surprising connections, and query ranking, leave out generated stubs as intended (they only caught nodes marked one by one before). Takes effect as graphs are re-ingested.
 - Remote calls in the code graph: each client of an rpc, OpenAPI operation or route now `calls` its handlers directly (`inferred`), through generated stubs too. `graph_impact` and `graph_affected` on a handler reach its callers in any language, and on a client reach the server code. Extractor version `codeboard/58`.
 - `graph_affected` and `graph_impact` list the affected test cases (`tests`) and give a command per framework that runs just those (`test_runs`): `go test -run`, pytest node ids, `vitest -t`, `mvn -Dtest`, `dotnet test --filter`, `cargo test --exact`, `swift test --filter` and `--gtest_filter`. Every node in graph results carries its test kind, framework and id as `test`.
 - Test fixtures and setup in the code graph:

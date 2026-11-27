@@ -582,10 +582,12 @@ func TestCodeGraphReport(t *testing.T) {
 	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
 	files := communityRepo()
 	// ledger/book.go is generated: its functions are as connected as any,
-	// but they are not hubs a newcomer should start from.
-	for i := range files[3].Nodes {
-		files[3].Nodes[i].Attrs = map[string]any{"generated": true}
+	// but they are not hubs a newcomer should start from. Extractors mark
+	// only the file node; ingest marks what it declares.
+	if files[3].Path != "ledger/book.go" || files[3].Nodes[0].Key != files[3].Path {
+		t.Fatalf("fixture: %s", files[3].Path)
 	}
+	files[3].Nodes[0].Attrs = map[string]any{"generated": true}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: files})
 
 	// Before analytics: stats only.
@@ -607,6 +609,16 @@ func TestCodeGraphReport(t *testing.T) {
 		if h.File == "ledger/book.go" {
 			t.Errorf("generated code among the hubs: %s", h.Key)
 		}
+	}
+	// graph_hubs leaves it out too, unless asked.
+	inBook := func(hs []codegraph.NodeView) bool {
+		return slices.ContainsFunc(hs, func(h codegraph.NodeView) bool { return h.File == "ledger/book.go" })
+	}
+	if _, hs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, false, false); err != nil || len(hs) == 0 || inBook(hs) {
+		t.Fatalf("hubs without plumbing: %v, %v", hs, err)
+	}
+	if _, hs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, false, true); err != nil || !inBook(hs) {
+		t.Fatalf("hubs with plumbing: %v, %v", hs, err)
 	}
 	// The one call between the clusters is the surprise.
 	if len(r.Surprises) != 1 {

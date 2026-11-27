@@ -21,7 +21,13 @@ call before it reads files.
     - Fields, enum members, test code and generated code (`attrs.generated`,
       such as a sqlc `Queries` struct) are left out. They are plumbing,
       not where a newcomer should start.
-    - `graph_hubs` still ranks everything.
+    - Extractors mark only a test or generated file's node; ingest copies
+      the mark to every declaration in the file (not packages, modules or
+      namespaces, which span files). Before that, only nodes marked by
+      their extractor were left out, so generated Go and protobuf stubs
+      still filled the ranks.
+    - `graph_hubs` leaves test and generated code out the same way unless
+      `include_plumbing` is set. Fields stay in it.
   - **Communities:** the ten largest, with labels. A label names the
     directory most of the community's ten most-connected members are in,
     not the directory with the most nodes. Generated code such as sqlc
