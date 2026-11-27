@@ -3,13 +3,19 @@
 #
 #   ./setup.sh HOSTNAME [ORG] [OWNER]
 #
-# HOSTNAME is the name (or LAN IP) clients use, e.g. codeboard.lan. The first
-# run generates passwords and settings into .local/env (git-ignored, mode
-# 600), builds the images, initializes the database (org ORG, default "lan";
-# OWNER, default "Owner") and saves the owner's bootstrap token to
-# .local/bootstrap.txt. Later runs keep .local/env, rebuild, apply
-# migrations and restart. Caddy's root certificate goes to
-# .local/caddy-root.crt; trust it on each client.
+# HOSTNAME is the name (or LAN IPv4 address) clients use, e.g. codeboard.lan.
+# The first run generates passwords and settings into .local/env (git-ignored,
+# mode 600), builds the images, initializes the database (org ORG, default
+# "lan"; OWNER, default "Owner") and saves the owner's bootstrap token to
+# .local/bootstrap.txt. Later runs keep .local/env, rebuild, apply migrations
+# and restart.
+#
+# HTTPS: setup.sh is a small CA. .local/codeboard-ca.crt is the certificate
+# clients trust; its key (.local/ca.key) never leaves this host, and the CA
+# can only sign for HOSTNAME (a name constraint), so it vouches for nothing
+# else even if the key leaks. The server certificate (.local/tls) lasts 825
+# days; every run reissues it within 30 days of expiry, so run setup.sh
+# again before then (or from cron).
 #
 # CODEBOARD_HTTPS_PORT, CODEBOARD_HTTP_PORT, CODEBOARD_BIND and
 # CODEBOARD_METRICS_PORT (first run only) change the published ports.
@@ -40,6 +46,7 @@ CODEBOARD_BIND=${CODEBOARD_BIND:-0.0.0.0}
 CODEBOARD_HTTP_PORT=${CODEBOARD_HTTP_PORT:-80}
 CODEBOARD_HTTPS_PORT=$https
 CODEBOARD_METRICS_PORT=${CODEBOARD_METRICS_PORT:-9090}
+CODEBOARD_TLS_DIR=$(cd "$state" && pwd)/tls
 POSTGRES_PASSWORD=$(gen)
 CB_APP_PASSWORD=$(gen)
 CB_WORKER_PASSWORD=$(gen)
@@ -54,6 +61,56 @@ source "$state/env"
 set +a
 
 dc() { docker compose --env-file "$state/env" "$@"; }
+
+# certificates issues the CA (once per hostname) and the server certificate
+# (when missing, for another name, or within 30 days of expiry). It sets
+# renewed when the server certificate changed.
+renewed=
+fingerprint() { openssl x509 -in "$1" -noout -fingerprint -sha256 2>/dev/null || true; }
+certificates() {
+  local host=$CODEBOARD_HOST tls=$state/tls san constraint check
+  if [[ $host =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+    san=IP:$host constraint="IP:$host/255.255.255.255" check=(-checkip "$host")
+  else
+    san=DNS:$host constraint=DNS:$host check=(-checkhost "$host")
+  fi
+  mkdir -p "$tls"
+  chmod 700 "$tls"
+  local before
+  before=$(fingerprint "$tls/server.crt")
+  (
+    umask 077
+    if [[ ! -f $state/ca.key || $(cat "$state/ca.host" 2>/dev/null) != "$host" ]]; then
+      [[ -f $state/ca.key ]] && echo "hostname changed: issuing a new CA; trust the new $state/codeboard-ca.crt on every client" >&2
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+        -keyout "$state/ca.key" -out "$state/codeboard-ca.crt" -subj "/CN=Codeboard LAN CA ($host)" \
+        -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
+        -addext "nameConstraints=critical,permitted;$constraint" 2>/dev/null
+      chmod 644 "$state/codeboard-ca.crt"
+      echo "$host" > "$state/ca.host"
+      rm -f "$tls/server.crt"
+    fi
+    if [[ -f $tls/server.crt ]] &&
+      openssl x509 -in "$tls/server.crt" -noout -checkend $((30 * 86400)) > /dev/null &&
+      openssl x509 -in "$tls/server.crt" -noout "${check[@]}" | grep -q "does match"; then
+      return
+    fi
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+      -keyout "$tls/server.key" -out "$tls/server.csr" -subj "/CN=$host" 2>/dev/null
+    openssl x509 -req -in "$tls/server.csr" -CA "$state/codeboard-ca.crt" -CAkey "$state/ca.key" \
+      -set_serial "0x$(openssl rand -hex 16)" -days 825 -out "$tls/server.crt" \
+      -extfile <(printf '%s\n' "subjectAltName=$san" "basicConstraints=critical,CA:FALSE" \
+        "keyUsage=critical,digitalSignature" "extendedKeyUsage=serverAuth") 2>/dev/null
+    rm -f "$tls/server.csr"
+    # nginx's master reads the key as root; keep it private to this user.
+    chmod 600 "$tls/server.key"
+    chmod 644 "$tls/server.crt"
+  )
+  [[ $(fingerprint "$tls/server.crt") == "$before" ]] || renewed=1
+  echo "server certificate valid until $(openssl x509 -in "$tls/server.crt" -noout -enddate | cut -d= -f2)"
+}
+certificates
 
 dc build
 dc up -d --wait postgres
@@ -77,20 +134,15 @@ else
 fi
 dc up -d --wait
 
-for _ in $(seq 30); do
-  if dc exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$state/caddy-root.tmp" 2>/dev/null; then
-    mv "$state/caddy-root.tmp" "$state/caddy-root.crt"
-    break
-  fi
-  sleep 1
-done
-rm -f "$state/caddy-root.tmp"
-[[ -s $state/caddy-root.crt ]] || { echo "Caddy's root certificate is not ready; rerun ./setup.sh" >&2; exit 1; }
+# A renewed certificate on a running proxy: reload it.
+if [[ -n $renewed ]]; then
+  dc exec -T proxy nginx -s reload > /dev/null
+fi
 
 cat <<MSG
 
 Codeboard is up at $CODEBOARD_PUBLIC_URL (portal: $CODEBOARD_PUBLIC_URL/portal/).
-- Trust $state/caddy-root.crt on each client (README.md, "Trust the certificate").
+- Trust $state/codeboard-ca.crt on each client (README.md, "Trust the certificate").
 - The owner's token is in $state/bootstrap.txt.
 - Manage the stack with ./compose.sh (docker compose with $state/env).
 MSG

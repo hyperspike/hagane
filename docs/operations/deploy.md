@@ -2,7 +2,7 @@
 
 Codeboard ships as one container image and one Helm chart (`deploy/helm/codeboard`, chart README there). Authentication setup, including the order in which Secrets are created, is in [authentication.md](authentication.md); this page covers the rest.
 
-For a single host on a local network, `deploy/lan/` runs the same components with Docker Compose behind Caddy, with HTTPS from Caddy's local CA and in-process ONNX embeddings ([README](../../deploy/lan/README.md)).
+For a single host on a local network, `deploy/lan/` runs the same components with Docker Compose behind nginx, with HTTPS from a local CA that its `setup.sh` creates and in-process ONNX embeddings ([README](../../deploy/lan/README.md)).
 
 ## Topology
 

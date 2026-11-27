@@ -1,10 +1,11 @@
 # Codeboard on a local network: PostgreSQL, serve, the embedding worker and
-# the code graph worker, behind Caddy with HTTPS from Caddy's own local CA.
+# the code graph worker, behind nginx with HTTPS from a local CA that
+# setup.sh creates.
 # Embeddings run in process (ONNX, bge-small-en-v1.5; Dockerfile.onnx).
 #
-# Run ./setup.sh first: it writes .env (generated passwords, the hostname),
-# initializes the database once and exports Caddy's root certificate.
-# Only Caddy is published; PostgreSQL and the app stay on the compose network.
+# Run ./setup.sh first: it writes .local/env (generated passwords, the
+# hostname), issues the certificates and initializes the database once.
+# Only nginx is published; PostgreSQL and the app stay on the compose network.
 # See README.md.
 name: codeboard-lan
 
@@ -71,23 +72,27 @@ services:
     environment:
       CODEBOARD_GRAPH_DATABASE_URL: postgres://cb_graph:${CB_GRAPH_PASSWORD:?}@postgres:5432/codeboard?sslmode=disable
 
-  caddy:
-    # caddy:2.11.9-alpine
-    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+  proxy:
+    # nginx:1.30.8-alpine
+    image: nginx@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     restart: unless-stopped
     environment:
       CODEBOARD_HOST: ${CODEBOARD_HOST:?}
+      CODEBOARD_PUBLIC_URL: ${CODEBOARD_PUBLIC_URL:?}
     ports:
       - "${CODEBOARD_BIND:-0.0.0.0}:${CODEBOARD_HTTP_PORT:-80}:80"
       - "${CODEBOARD_BIND:-0.0.0.0}:${CODEBOARD_HTTPS_PORT:-443}:443"
-      - "${CODEBOARD_BIND:-0.0.0.0}:${CODEBOARD_HTTPS_PORT:-443}:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
+      - ./nginx/codeboard.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${CODEBOARD_TLS_DIR:-./.local/tls}:/etc/nginx/tls:ro
     networks:
       codeboard:
         ipv4_address: 172.30.77.10
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     depends_on:
       app:
         condition: service_healthy
@@ -100,5 +105,3 @@ networks:
 
 volumes:
   pgdata:
-  caddy-data:
-  caddy-config:
