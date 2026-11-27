@@ -87,6 +87,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			d.drawio(src)
 		case strings.HasSuffix(low, ".svg"):
 			d.svg(src)
+		case isSAMLMetadata(src):
+			d.saml(src)
 		case isDiagram(src):
 			// A draw.io diagram saved as .xml.
 			d.drawio(src)

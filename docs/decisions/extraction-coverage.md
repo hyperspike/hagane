@@ -39,7 +39,7 @@ Linting and SAST findings are a separate proposal,
 | Java | done (`internal/extract/java`) |
 | C# | done (`internal/extract/csharp`) |
 | Perl, Lua, Zig, PowerShell | planned |
-| JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`) | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
+| JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Raster images, PDF | planned |
 | Graphviz, Mermaid | planned |
 | CUE, Rego, Cedar, GraphQL, NASM | planned |
@@ -1816,6 +1816,33 @@ services.
   side comes with the C extractor. Before that, Kconfig and Kbuild link to
   each other only.
 
+### SAML metadata
+
+Added 2026-11-27 and implemented in `internal/extract/xmldoc` (`saml.go`).
+Repositories that implement or integrate single sign-on carry SAML 2.0
+metadata: an `EntityDescriptor` per identity or service provider.
+
+- **Detection:** any XML whose root is `EntityDescriptor` or
+  `EntitiesDescriptor` in the metadata namespace, whatever the file name.
+  Language `saml`.
+- **Nodes:** a `saml_entity` per `EntityDescriptor`, keyed by file and
+  `entityID` (also its qualified name), with its roles (IdP, SP,
+  AttributeAuthority, ...) as signature and `mdui:DisplayName`, else
+  `OrganizationDisplayName`, as summary. An `endpoint` per service URL
+  (`AssertionConsumerService`, `SingleSignOnService`,
+  `SingleLogoutService`, `ArtifactResolutionService` and the rest), keyed
+  by its element and `index` or position, with its binding and URL as
+  signature, contained by its entity.
+- **Edges:** an endpoint references the HTTP route serving its path
+  (`extract.Ref.Route`, `inferred`), with the method its binding receives:
+  HTTP-Redirect and HTTP-Artifact are `GET`, HTTP-POST, SOAP and PAOS
+  `POST`. The host is ignored.
+- **Not read:** certificates (`KeyDescriptor`), which are public but noise
+  and look like secrets to the server's scanner, and SAML protocol
+  messages (`AuthnRequest`, `Response`), which can hold user data and get
+  a file node only. Keycloak realm exports (SAML clients in JSON) are not
+  read yet.
+
 ### draw.io
 
 Implemented in `internal/extract/xmldoc` (`drawio.go`), as planned:
@@ -2313,7 +2340,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   expressions, `codeboard/24` with C#, `codeboard/25` with options-API
   members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
   HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io,
-  `codeboard/29` with route prefixes and request helpers.
+  `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

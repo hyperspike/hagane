@@ -102,3 +102,46 @@ func TestDrawio(t *testing.T) {
 		t.Log("compressed pages have no lines; inline ones do")
 	}
 }
+
+func TestSAML(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/repo", golang.Extractor{}, Extractor{})
+	const sp = "sso/sp-metadata.xml::https://shop.example.com/saml/metadata"
+	g.WantNodes(t, map[string]string{
+		sp:                                      "saml_entity",
+		sp + "/AssertionConsumerService/1":      "endpoint",
+		sp + "/SingleLogoutService/0":           "endpoint",
+		"sso/idps.xml::https://idp.example.com": "saml_entity",
+		"sso/idps.xml::https://idp.example.com/SingleSignOnService/1": "endpoint",
+	})
+	if n := g.Nodes[sp]; n.Signature != "SP" || n.Summary != "Shop" || n.QualifiedName != "https://shop.example.com/saml/metadata" {
+		t.Errorf("SP: %+v", n)
+	}
+	if n := g.Nodes["sso/idps.xml::https://idp.example.com"]; n.Signature != "IdP" || n.Summary != "Example IdP" {
+		t.Errorf("IdP: %+v", n)
+	}
+	if n := g.Nodes[sp+"/AssertionConsumerService/1"]; n.Signature != "HTTP-POST https://shop.example.com/saml/acs" {
+		t.Errorf("ACS signature %q", n.Signature)
+	}
+	for _, f := range g.Files {
+		for _, n := range f.Nodes {
+			if strings.Contains(n.Summary+n.Signature+n.Name, "SECRETLOOKING") || strings.Contains(n.Summary, "alice") {
+				t.Errorf("%s keeps certificate or assertion text", n.Key)
+			}
+		}
+		if f.Path == "sso/sp-metadata.xml" && f.Language != "saml" {
+			t.Errorf("language %q", f.Language)
+		}
+	}
+	if len(g.Files) > 0 {
+		if _, ok := g.Nodes["sso/response.xml"]; !ok {
+			t.Error("a protocol message keeps its file node")
+		}
+	}
+	g.WantEdges(t, map[string]string{
+		sp + " -contains-> " + sp + "/AssertionConsumerService/1": ex,
+		// Endpoints reach the routes that serve them: HTTP-POST is POST,
+		// HTTP-Redirect GET.
+		sp + "/AssertionConsumerService/1 -references-> cmd/shop::route:POST /saml/acs": inf,
+		sp + "/SingleLogoutService/0 -references-> cmd/shop::route:GET /saml/slo":       inf,
+	})
+}
