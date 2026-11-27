@@ -149,3 +149,20 @@ func TestFields(t *testing.T) {
 		g.Dump(t)
 	}
 }
+
+// TestDispatch: new runs the constructor; an interface method can run each
+// implementation's, and a base method each override.
+func TestDispatch(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/dispatch")
+	const s = "src/store.ts::"
+	g.WantEdges(t, map[string]string{
+		s + "open -calls-> " + s + "MemoryStore":                    ex,
+		s + "open -calls-> " + s + "MemoryStore.constructor":        ex,
+		s + "Store.get -indirect_call-> " + s + "MemoryStore.get":   inf,
+		s + "Base.describe -indirect_call-> " + s + "Loud.describe": inf,
+	})
+	g.NoEdges(t,
+		// Constructing a Base does not run Loud's constructor.
+		s+"Base.constructor -indirect_call-> "+s+"Loud.constructor",
+	)
+}

@@ -3,6 +3,7 @@ package golang
 import (
 	"go/ast"
 	"go/types"
+	"strings"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 )
@@ -118,6 +119,124 @@ func (e *emitter) convert(info *types.Info, to types.Type, x ast.Expr, src strin
 		}
 		if dst, ok := e.keyOf(sel.Obj()); ok {
 			e.edge(src, dst, "indirect_call", e.line(x.Pos()), codegraph.ProvenanceInferred, implementsOK)
+		}
+	}
+}
+
+// anonCall is a call from src through method name of an interface type
+// with no name, as in x.(interface{ flowEntries() int }).flowEntries().
+// The method has no node, so the call links straight to each corpus
+// type's method that can run: every type whose methods include all of the
+// interface's (emitAnonymous).
+type anonCall struct {
+	src, name string
+	line      int
+	methods   []methodSig
+	targets   []string
+}
+
+// methodSig names a method by name, package (for unexported names) and
+// signature, so that types from separate type-checking passes compare.
+type methodSig struct{ name, pkg, sig string }
+
+func sigOf(f *types.Func) methodSig {
+	ms := methodSig{name: f.Name(), sig: typesOf(f.Signature().Params(), f.Signature().Variadic()) + typesOf(f.Signature().Results(), false)}
+	if !f.Exported() && f.Pkg() != nil {
+		ms.pkg = strings.TrimSuffix(f.Pkg().Path(), "_test")
+	}
+	return ms
+}
+
+// typesOf spells a tuple's types without their names: (n int) and (int)
+// are the same signature.
+func typesOf(t *types.Tuple, variadic bool) string {
+	q := func(p *types.Package) string { return p.Path() }
+	var b strings.Builder
+	b.WriteByte('(')
+	for i := range t.Len() {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		if variadic && i == t.Len()-1 {
+			b.WriteString("...")
+		}
+		b.WriteString(types.TypeString(t.At(i).Type(), q))
+	}
+	b.WriteByte(')')
+	return b.String()
+}
+
+// anonymousCall records a call through obj when it is a method of an
+// interface with no name.
+func (e *emitter) anonymousCall(obj types.Object, src string, line int) {
+	f, ok := obj.(*types.Func)
+	if !ok {
+		return
+	}
+	recv := f.Signature().Recv()
+	if recv == nil {
+		return
+	}
+	if _, named := recv.Type().(*types.Named); named {
+		return
+	}
+	it, ok := recv.Type().Underlying().(*types.Interface)
+	if !ok || it.NumMethods() == 0 {
+		return
+	}
+	c := anonCall{src: src, name: f.Name(), line: line}
+	for m := range it.Methods() {
+		c.methods = append(c.methods, sigOf(m))
+	}
+	e.anon = append(e.anon, c)
+}
+
+// anonFanOut: an interface with no name that more corpus types satisfy
+// is a general protocol (interface{ String() string }), and a call
+// through it says nothing about which of them runs.
+const anonFanOut = 8
+
+// matchAnonymous records, for each anonymous-interface call, the method of
+// mset it can run, when mset has every method of that interface.
+// emitAnonymousCalls then links the calls with few enough targets.
+func (e *emitter) matchAnonymous(mset *types.MethodSet) {
+	if len(e.anon) == 0 {
+		return
+	}
+	have := map[methodSig]*types.Func{}
+	for sel := range mset.Methods() {
+		if f, ok := sel.Obj().(*types.Func); ok {
+			have[sigOf(f)] = f
+		}
+	}
+	for i, c := range e.anon {
+		var target *types.Func
+		for _, m := range c.methods {
+			f := have[m]
+			if f == nil {
+				target = nil
+				break
+			}
+			if m.name == c.name {
+				target = f
+			}
+		}
+		if target == nil {
+			continue
+		}
+		if dst, ok := e.keyOf(target); ok {
+			e.anon[i].targets = append(e.anon[i].targets, dst)
+		}
+	}
+}
+
+func (e *emitter) emitAnonymousCalls() {
+	for _, c := range e.anon {
+		if len(c.targets) > anonFanOut {
+			continue
+		}
+		for _, dst := range c.targets {
+			e.edge(c.src, dst, "indirect_call", c.line, codegraph.ProvenanceInferred, implementsOK)
 		}
 	}
 }

@@ -109,9 +109,9 @@ func TestShop(t *testing.T) {
 		"Sources/ShopApp/main.swift -calls-> Sources/Kit/Item.swift::Item":                            ex,
 		"Sources/ShopApp/main.swift -references-> Sources/Kit/Cart.swift::Cart.shared":                ex,
 		"Tests/ShopKitTests/CartTests.swift::CartTests.testAdd -calls-> Sources/Kit/Cart.swift::Cart": ex,
-		// A method on a local of unknown type, matched by its unique name.
-		"Tests/ShopKitTests/CartTests.swift::CartTests.testAdd -calls-> Sources/Kit/Cart.swift::Cart.add": inf,
-		"App/AppTests/ModelTests.swift::ModelTests.testTap -calls-> App/App/Model.swift::Model.tap":       inf,
+		// A method on a local initialised by calling its type.
+		"Tests/ShopKitTests/CartTests.swift::CartTests.testAdd -calls-> Sources/Kit/Cart.swift::Cart.add": ex,
+		"App/AppTests/ModelTests.swift::ModelTests.testTap -calls-> App/App/Model.swift::Model.tap":       ex,
 		// Rationale and the environment.
 		"Sources/Kit/Cart.swift#L18 -rationale_for-> Sources/Kit/Cart.swift::Cart.add": ex,
 		"Sources/ShopApp/main.swift::url -references-> env:SHOP_URL":                   ex,
@@ -127,5 +127,32 @@ func TestShop(t *testing.T) {
 		"Sources/Kit/Cart.swift::Cart.add -calls-> Sources/Util/Format.swift::Log.append",
 		// Package.swift is not part of any module.
 		"Sources/Kit -contains-> Package.swift",
+	)
+}
+
+// TestKeys: calls on locals of a stated type, constructors, and protocol
+// methods dispatching to their implementations.
+func TestKeys(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/keys")
+	const k = "Sources/Keys/Keys.swift::"
+	const u = "Sources/Keys/Use.swift::"
+	g.WantEdges(t, map[string]string{
+		// A parameter's stated protocol type, after its label.
+		u + "prove -calls-> " + k + "Signer.sign": ex,
+		// Calling a type runs its init; the local then has that type.
+		u + "make -calls-> " + k + "SoftKey":      ex,
+		u + "make -calls-> " + k + "SoftKey.init": ex,
+		u + "make -calls-> " + k + "SoftKey.sign": ex,
+		// A protocol method can run each conformer's.
+		k + "Signer.sign -indirect_call-> " + k + "SoftKey.sign": inf,
+		k + "Signer.sign -indirect_call-> " + k + "HardKey.sign": inf,
+		// A local of unknown type: its method matched by unique name.
+		u + "fallback -calls-> " + k + "Shadow.flicker": inf,
+	})
+	g.NoEdges(t,
+		// Odd has a sign but does not conform.
+		k+"Signer.sign -indirect_call-> "+k+"Odd.sign",
+		// key is rebound by if let, so its type is unknown there.
+		u+"both -calls-> "+k+"Signer.sign",
 	)
 }

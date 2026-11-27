@@ -85,11 +85,17 @@ func templateExpressions(src []byte, start, end int, out []byte) {
 	body := sfc.BlankComments(src[start:end])
 	put := func(open, close int, expr [2]int) {
 		// open and close are the delimiters' first and last byte; the
-		// byte before open and the one after close become separators.
-		if open < 1 || close+1 >= len(out) || out[open-1] == '\n' || out[close+1] == '\n' {
+		// byte before open and the one after close become separators. A
+		// value that ends its line (one attribute per line, as Prettier
+		// writes them) keeps the newline: every expression starts with
+		// ";(", so the next cannot continue it.
+		if open < 1 || close+1 >= len(out) || out[open-1] == '\n' {
 			return
 		}
-		out[open-1], out[open], out[close], out[close+1] = ';', '(', ')', ';'
+		out[open-1], out[open], out[close] = ';', '(', ')'
+		if out[close+1] != '\n' {
+			out[close+1] = ';'
+		}
 		copy(out[expr[0]:expr[1]], src[expr[0]:expr[1]])
 	}
 	for _, m := range directive.FindAllSubmatchIndex(body, -1) {

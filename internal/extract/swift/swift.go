@@ -403,6 +403,15 @@ type file struct {
 	rel  string
 	r    *raw
 	refs []extract.Ref
+	// typed are the stated types of the locals of the declaration being
+	// read (typedLocals), set with its locals by scope.
+	typed map[string][]string
+}
+
+// scope reads n's locals, and their stated types into f.typed.
+func (f *file) scope(n ts.Node) map[string]bool {
+	f.typed = typedLocals(n)
+	return locals(n)
 }
 
 // member is where a declaration sits: in a type (parent), in an extension
@@ -518,9 +527,9 @@ func (f *file) decl(n ts.Node, in member, top bool) {
 	case "comment", "multiline_comment", "directive", "diagnostic":
 	default:
 		if top {
-			f.uses(n, nil, locals(n))
+			f.uses(n, nil, f.scope(n))
 		} else if in.parent != nil {
-			f.uses(n, in.parent, locals(n))
+			f.uses(n, in.parent, f.scope(n))
 		}
 	}
 }
@@ -626,7 +635,7 @@ func (f *file) property(n ts.Node, in member, top bool) {
 	if body.IsNull() {
 		body = n.ChildOfKind("protocol_property_requirements")
 	}
-	loc := locals(n)
+	loc := f.scope(n)
 	for _, p := range n.ChildrenByField("name") {
 		var name ts.Node
 		p.Walk(func(x ts.Node) bool {
@@ -654,7 +663,7 @@ func (f *file) property(n ts.Node, in member, top bool) {
 // function records a function's parameter and result types, generics and
 // body.
 func (f *file) function(n ts.Node, d *resolve.Def) {
-	loc := locals(n)
+	loc := f.scope(n)
 	for _, c := range n.Children() {
 		switch {
 		case c.Kind() == "modifiers", c.Kind() == "simple_identifier" && c.Field() == "name", !c.Named():
@@ -890,6 +899,14 @@ func (f *file) navigation(n ts.Node, call bool, add func(resolve.Use), d *resolv
 		if len(segs) > 1 {
 			method()
 		}
+	case loc[head] && f.typed[head] != nil:
+		// A local of a stated type: key: EndpointKey makes key.sign()
+		// EndpointKey.sign.
+		p := append(slices.Clone(f.typed[head]), segs...)
+		if call && commonMethods[segs[len(segs)-1]] {
+			p, call = p[:len(p)-1], false
+		}
+		add(resolve.Use{Path: p, Line: n.StartLine(), Call: call})
 	case loc[head]:
 		method()
 	default:
@@ -947,6 +964,100 @@ func locals(n ts.Node) map[string]bool {
 	})
 	return loc
 }
+
+// typedLocals are the locals of n whose type is stated, by name: a
+// parameter's annotation (key: EndpointKey, or EndpointKey?), a let or var
+// with a type annotation, or one initialised by calling a type
+// (let k = SoftwareKey()). Swift scoping is not modelled, so a name bound
+// anywhere in n another way, or with another type, has none.
+func typedLocals(n ts.Node) map[string][]string {
+	typed := map[string][]string{}
+	untyped := map[string]bool{}
+	bind := func(name string, p []string) {
+		switch q, ok := typed[name]; {
+		case p == nil:
+			untyped[name] = true
+		case ok && !slices.Equal(p, q):
+			untyped[name] = true
+		default:
+			typed[name] = p
+		}
+	}
+	stated := func(t ts.Node) []string {
+		if t.Kind() == "optional_type" {
+			t = t.ChildOfKind("user_type")
+		}
+		if t.IsNull() || t.Kind() != "user_type" {
+			return nil
+		}
+		if p := typePath(t); len(p) > 0 && p[0] != resolve.Self {
+			return p
+		}
+		return nil
+	}
+	var visit func(x ts.Node) bool
+	visit = func(x ts.Node) bool {
+		switch x.Kind() {
+		case "parameter", "lambda_parameter":
+			var name string
+			var p []string
+			for _, c := range x.NamedChildren() {
+				switch c.Kind() {
+				case "simple_identifier":
+					name = c.Text() // the last is the name, after any label
+				case "user_type", "optional_type":
+					p = stated(c)
+				}
+			}
+			if name != "" {
+				bind(name, p)
+			}
+			return true
+		case "property_declaration":
+			var p []string
+			if a := x.ChildOfKind("type_annotation"); !a.IsNull() {
+				for _, c := range a.NamedChildren() {
+					p = stated(c)
+				}
+			} else if v := x.ChildByField("value"); v.Kind() == "call_expression" {
+				if callee := v.NamedChildren(); len(callee) > 0 && callee[0].Kind() == "simple_identifier" && isUpper(callee[0].Text()[0]) {
+					p = []string{callee[0].Text()}
+				}
+			}
+			names := x.ChildrenByField("name")
+			for _, pat := range names {
+				pat.Walk(func(y ts.Node) bool {
+					if y.Field() == "bound_identifier" {
+						if len(names) == 1 {
+							bind(y.Text(), p)
+						} else {
+							bind(y.Text(), nil)
+						}
+					}
+					return true
+				})
+			}
+			// The value may bind names of its own (a closure's parameters).
+			for _, c := range x.NamedChildren() {
+				if c.Field() != "name" {
+					c.Walk(visit)
+				}
+			}
+			return false
+		}
+		if x.Field() == "bound_identifier" {
+			bind(x.Text(), nil) // if let, case let, for-in: no stated type
+		}
+		return true
+	}
+	n.Walk(visit)
+	for name := range untyped {
+		delete(typed, name)
+	}
+	return typed
+}
+
+func isUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
 
 // typePath is the path a type names (Shop.Item), without generics or
 // optionality.

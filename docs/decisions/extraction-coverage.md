@@ -15,7 +15,9 @@ Linting and SAST findings are a separate proposal,
 | --- | --- |
 | Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
 | Claude Code memory files: `@path` imports in `CLAUDE.md` and `CLAUDE.local.md` | done (`internal/extract/markdown`) |
-| Calls through interfaces (Go): `indirect_call` from interface methods to implementations, and from conversions to the converted type's methods | done (`internal/extract/golang/dispatch.go`, `emit.go`) |
+| Calls through interfaces (Go): `indirect_call` from interface methods to implementations, from conversions to the converted type's methods, and from calls through an unnamed interface (`x.(interface{ m() })`) to the methods of each type satisfying it, when at most 8 do | done (`internal/extract/golang/dispatch.go`, `emit.go`) |
+| Dispatch and constructors (Python, TypeScript, Java, C#, Rust, Swift, C++): `indirect_call` from an interface, protocol, trait or base method to each subtype's own method of that name (constructors aside); calling a type also calls its constructor | done (`internal/extract/resolve`) |
+| Typed locals (Swift): calls on a parameter or `let` of a stated type, or one initialised by calling a type, resolve through that type | done (`internal/extract/swift`) |
 | Test fixtures (Go): tests linked to the `testdata` files and directories they name | done (`internal/extract/golang/fixtures.go`, `internal/extract/link.go`) |
 | Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
 | Configuration keys: viper reads and writes in Go, YAML config files, mentions in Markdown | done (`internal/extract/config.go`) |

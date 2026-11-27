@@ -343,6 +343,9 @@ func Resolve(modules []*Module) ([]codegraph.File, []string) {
 		c.defines(m)
 	}
 	for _, m := range c.order {
+		c.dispatch(m)
+	}
+	for _, m := range c.order {
 		c.resolveUses(m)
 		c.rationale(m)
 		c.env(m)
@@ -788,6 +791,62 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 		kind = "calls"
 	}
 	c.edge(src, t.Key, kind, u.Line, prov, conf)
+	// Calling a type (Cart(), new Cart()) runs its constructor.
+	if u.Call && typeKinds[t.Kind] {
+		if ctor := constructorOf(t); ctor != nil {
+			c.edge(src, ctor.Key, "calls", u.Line, prov, conf)
+		}
+	}
+}
+
+// constructorNames are the member names front ends give constructors:
+// Swift, TypeScript, Java (the JVM's), C# (the CLR's) and Python.
+var constructorNames = []string{"init", "constructor", "<init>", ".ctor", "__init__"}
+
+func constructorOf(t *Def) *Def {
+	for _, n := range constructorNames {
+		if m := t.members[n]; m != nil && methodKinds[m.Kind] {
+			return m
+		}
+	}
+	return nil
+}
+
+// dispatch links each method of a type's supertypes to the type's own
+// method of the same name, which a call through the supertype may run: an
+// interface, protocol or trait method to its implementations, a base
+// method to its overrides. An indirect_call, inferred, as for Go's
+// interfaces: graph_affected on an implementation then reaches what calls
+// it through the interface. Constructors are left out: constructing the
+// base does not run a subtype's.
+func (c *Corpus) dispatch(m *Module) {
+	for _, d := range m.Defs {
+		if c.keys[d.Key] != d || !typeKinds[d.Kind] || len(d.members) == 0 {
+			continue
+		}
+		seen := map[*Def]bool{d: true}
+		var up func(t *Def, depth int)
+		up = func(t *Def, depth int) {
+			if depth > maxDepth {
+				return
+			}
+			for _, b := range t.bases {
+				if seen[b] {
+					continue
+				}
+				seen[b] = true
+				for name, bm := range b.members {
+					impl := d.members[name]
+					if impl == nil || impl == bm || !methodKinds[bm.Kind] || !methodKinds[impl.Kind] || slices.Contains(constructorNames, name) {
+						continue
+					}
+					c.edge(bm.Key, impl.Key, "indirect_call", 0, codegraph.ProvenanceInferred, inheritedConf)
+				}
+				up(b, depth+1)
+			}
+		}
+		up(d, 0)
+	}
 }
 
 // implicitSelf handles a bare name that names a member of the type the use

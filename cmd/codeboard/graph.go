@@ -112,7 +112,18 @@ func graphExtract(ctx context.Context, args []string) error {
 		root = fs.Arg(0)
 	}
 	start := time.Now()
-	res, err := extract.Extract(ctx, extract.Options{Root: root}, languages.All()...)
+	opts := extract.Options{Root: root}
+	// In a git checkout, files git ignores (build output, generated
+	// headers) are left out, as a commit's tree leaves them out of a sync.
+	repo, repoErr := client.OpenRepo(root)
+	if repoErr == nil {
+		ignored, err := repo.Ignored(root)
+		if err != nil {
+			return err
+		}
+		opts.Include = func(rel string) bool { return !ignored(rel) }
+	}
+	res, err := extract.Extract(ctx, opts, languages.All()...)
 	if err != nil {
 		return err
 	}
@@ -121,14 +132,14 @@ func graphExtract(ctx context.Context, args []string) error {
 	}
 	// Files that change together, from the history of a git checkout's
 	// HEAD (the working tree's edits are not history).
-	if repo, err := client.OpenRepo(root); err == nil {
+	if repoErr == nil {
 		if head, err := repo.Head(); err == nil {
 			commits, err := repo.History(ctx, head.Commit, extract.CoChangeWindow, nil)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "warning: history:", err)
 			} else {
 				var why string
-				if res.Files, why = extract.CoChange(extract.Options{Root: root}, res.Files, commits); why != "" {
+				if res.Files, why = extract.CoChange(opts, res.Files, commits); why != "" {
 					fmt.Fprintln(os.Stderr, "no change pairs:", why)
 				}
 			}

@@ -42,3 +42,19 @@ func Swap() Runner {
 
 // Spread passes a slice on: no new conversion.
 func Spread(rs []Runner) int { return All(rs...) }
+
+// D can also stop (its Run names its result).
+type D struct{}
+
+func (D) Run() (n int) { return 4 }
+func (D) stop()        {}
+
+// Stop asks, through an interface with no name, whether r can stop too.
+func Stop(r Runner) {
+	if s, ok := r.(interface {
+		Run() int
+		stop()
+	}); ok {
+		s.stop()
+	}
+}

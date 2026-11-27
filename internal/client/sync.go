@@ -230,7 +230,7 @@ func (s *Syncer) extractAt(ctx context.Context, head Head) ([]codegraph.File, fs
 }
 
 // withHistory adds the files that change together (co-change.md), from
-// the ref's first-parent history up to head. Without them the graph only
+// the history of head's ancestors. Without them the graph only
 // misses hints, so a failure is logged, not returned.
 func (s *Syncer) withHistory(ctx context.Context, head Head, fsys fs.FS, files []codegraph.File) []codegraph.File {
 	start := time.Now()

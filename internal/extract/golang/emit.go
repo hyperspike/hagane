@@ -78,6 +78,9 @@ type emitter struct {
 	cob *cobraState
 	// cmds are the program command lines code runs (cobra.go).
 	cmds []extract.Ref
+	// anon are calls through methods of interfaces with no name, which have
+	// no node of their own (dispatch.go).
+	anon []anonCall
 }
 
 func newEmitter(s *state) *emitter {
@@ -547,6 +550,9 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		obj := info.Uses[id]
 		dst, ok := e.keyOf(obj)
 		if !ok {
+			if callees[id] {
+				e.anonymousCall(obj, src, e.line(id.Pos()))
+			}
 			return true
 		}
 		kind := "references"
@@ -676,7 +682,9 @@ func (e *emitter) emitImplements(importPaths []string) {
 			e.edge(c.key, i.key, "implements", 0, codegraph.ProvenanceInferred, implementsOK)
 			e.emitDispatch(mset, it)
 		}
+		e.matchAnonymous(mset)
 	}
+	e.emitAnonymousCalls()
 }
 
 // emitDispatch links each of it's methods to the method of mset that a

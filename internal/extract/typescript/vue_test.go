@@ -26,8 +26,8 @@ func TestVue(t *testing.T) {
 		"web/src/components/CartItem.vue::.item-row": "selector",
 		"web/src/views/Lazy.vue::.secret":            "selector",
 	})
-	if len(g.Nodes) != 62 {
-		t.Errorf("%d nodes, want 62", len(g.Nodes))
+	if len(g.Nodes) != 64 {
+		t.Errorf("%d nodes, want 64", len(g.Nodes))
 	}
 	for _, f := range g.Files {
 		if f.Path == "web/src/App.vue" && f.Language != "vue" {
@@ -98,7 +98,7 @@ func TestVue(t *testing.T) {
 	})
 	// Template expressions: event handlers (with arguments, bare, with
 	// modifiers, as arrows), v-if, :bindings, {{ }} and a v-for source,
-	// at their template lines.
+	// at their template lines, also one attribute per line.
 	const counter = "web/src/components/Counter.vue::"
 	g.WantEdges(t, map[string]string{
 		counter + "Counter -calls-> " + counter + "add":           ex,
@@ -106,9 +106,12 @@ func TestVue(t *testing.T) {
 		counter + "Counter -references-> " + counter + "count":    ex,
 		counter + "Counter -calls-> web/src/lib/money.ts::format": ex,
 		counter + "Counter -references-> " + counter + "items":    ex,
+		// One attribute per line: values that end their line.
+		counter + "Counter -calls-> " + counter + "label":      ex,
+		counter + "Counter -references-> " + counter + "clear": ex,
 	})
-	if e := g.Edges[counter+"Counter -calls-> "+counter+"add"]; e.Line != 17 {
-		t.Errorf("add called at line %d, want 17", e.Line)
+	if e := g.Edges[counter+"Counter -calls-> "+counter+"add"]; e.Line != 23 {
+		t.Errorf("add called at line %d, want 23", e.Line)
 	}
 	// The options API: props, data() keys, computed, methods and hooks are
 	// members of the component; this.x in them and names in the template

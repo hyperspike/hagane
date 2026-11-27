@@ -19,6 +19,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
 	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
@@ -31,6 +32,68 @@ type Repo struct {
 	// Root is the working tree; GitDir the directory holding HEAD (for a
 	// linked worktree, its private git directory).
 	Root, GitDir string
+}
+
+// Ignored reports whether git ignores a path relative to dir, a directory
+// in the working tree, by the .gitignore files and .git/info/exclude. A
+// working tree holds build output a commit's tree never does (Cargo's
+// target/), so reading it as the sync would read the commit leaves that out.
+func (r *Repo) Ignored(dir string) (func(rel string) bool, error) {
+	wt, err := r.git.Worktree()
+	if err != nil {
+		return nil, err
+	}
+	// go-git's working tree refuses paths under .git, so info/exclude is
+	// read from the git directory: a linked worktree's is in the common one.
+	ps := excludePatterns(r.GitDir)
+	more, err := gitignore.ReadPatterns(wt.Filesystem, nil)
+	if err != nil {
+		return nil, fmt.Errorf("read ignore patterns: %w", err)
+	}
+	m := gitignore.NewMatcher(append(ps, more...))
+	root, err := filepath.EvalSymlinks(r.Root)
+	if err != nil {
+		return nil, err
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if abs, err = filepath.EvalSymlinks(abs); err != nil {
+		return nil, err
+	}
+	prefix, err := filepath.Rel(root, abs)
+	if err != nil || prefix == ".." || strings.HasPrefix(prefix, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("%s is outside the working tree %s", dir, r.Root)
+	}
+	prefix = filepath.ToSlash(prefix)
+	return func(rel string) bool {
+		return m.Match(strings.Split(path.Join(prefix, rel), "/"), false)
+	}, nil
+}
+
+// excludePatterns reads info/exclude from gitDir, or from the common
+// directory a linked worktree's gitDir names.
+func excludePatterns(gitDir string) []gitignore.Pattern {
+	dir := gitDir
+	if b, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil { //nolint:gosec // G304: the user's own git directory
+		dir = strings.TrimSpace(string(b))
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(gitDir, dir)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "info", "exclude")) //nolint:gosec // G304: as above
+	if err != nil {
+		return nil
+	}
+	var ps []gitignore.Pattern
+	for line := range strings.Lines(string(b)) {
+		line = strings.TrimRight(line, "\r\n")
+		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "#") {
+			ps = append(ps, gitignore.ParsePattern(line, nil))
+		}
+	}
+	return ps
 }
 
 // OpenRepo opens the repository containing dir.

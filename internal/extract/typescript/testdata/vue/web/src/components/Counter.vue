@@ -10,6 +10,12 @@ function reset() {
   count.value = 0
 }
 const items = [1, 2]
+function label(n: number) {
+  return format(n)
+}
+function clear() {
+  reset()
+}
 </script>
 
 <template>
@@ -21,5 +27,14 @@ const items = [1, 2]
     </ul>
     <input v-model="count" @keyup.enter="() => add(2)" />
     <slot name="x" #default="{ text }">{{ text }}</slot>
+    <button
+      type="button"
+      :title="label(count)"
+      @click="clear"
+    >
+      {{
+        count
+      }}
+    </button>
   </div>
 </template>

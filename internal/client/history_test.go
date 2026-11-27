@@ -16,7 +16,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 )
 
-// TestHistory: first-parent diffs, newest first, with paths named as at
+// TestHistory: each commit's diff with its parent, newest first, with paths named as at
 // the commit read (renames followed), and cached per commit.
 func TestHistory(t *testing.T) {
 	dir := t.TempDir()

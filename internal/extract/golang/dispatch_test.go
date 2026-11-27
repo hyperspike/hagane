@@ -9,7 +9,8 @@ import (
 
 // Calls through an interface: the interface method dispatches to every
 // implementation, and a function that converts a concrete value to the
-// interface depends on that value's methods only.
+// interface depends on that value's methods only. A call through an
+// interface with no name links to the methods of every type satisfying it.
 func TestCallsThroughInterfaces(t *testing.T) {
 	g := extracttest.Run(t, Extractor{}, "testdata/dispatch")
 	inf := codegraph.ProvenanceInferred
@@ -26,6 +27,8 @@ func TestCallsThroughInterfaces(t *testing.T) {
 		"plug::NewA -indirect_call-> plug::A.Run":     inf,
 		"plug::Default -indirect_call-> plug::B.Run":  inf,
 		"plug::Swap -indirect_call-> plug::B.Run":     inf,
+		// Through an interface with no name: only D has both methods.
+		"plug::Stop -indirect_call-> plug::D.stop": inf,
 	})
 	g.NoEdges(t,
 		// TestA hands over an A, never a B.
@@ -38,5 +41,10 @@ func TestCallsThroughInterfaces(t *testing.T) {
 		"plug::Spread -indirect_call-> plug::B.Run",
 		// Exec receives a Runner; it does not convert one.
 		"plug::Exec -indirect_call-> plug::A.Run",
+		// Stop calls stop, not Run, and A has no stop.
+		"plug::Stop -indirect_call-> plug::D.Run",
+		"plug::Stop -indirect_call-> plug::A.Run",
+		// Nine types satisfy LabelOf's interface: too many to say which.
+		"plug::LabelOf -indirect_call-> plug::L0.Label",
 	)
 }
