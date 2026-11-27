@@ -23,12 +23,13 @@ Linting and SAST findings are a separate proposal,
 | YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
 | Swift | done (`internal/extract/swift`) |
 | C, C++ | done (`internal/extract/cfamily`) |
-| Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
-| Lua, Vue, Zig, PowerShell | planned |
 | Vite front ends: TypeScript imports of components, styles and assets; the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
-| Go assembly, Dockerfile, Just, draw.io (and draw.io SVG and PNG), CUE | planned |
-| Cedar, Rego, CMake, GraphQL, NASM, Graphviz, Mermaid | planned |
+| Bash, Just, Dockerfile, CMake, Go assembly | planned |
+| Java, C#, Perl, Lua, Vue, Zig, PowerShell | planned |
+| JSON, XML, images, PDF | planned |
+| draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
+| CUE, Rego, Cedar, GraphQL, NASM | planned |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
 ## Problem
@@ -1770,17 +1771,30 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 
 ## Order
 
+Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
+
 1. ~~Cross-language linking pass and Markdown.~~ Done.
 2. ~~HTML and CSS.~~ Done.
 3. ~~YAML with the environment-variable links, SQL with the sqlc link,
-   Terraform, Protocol Buffers and ASN.1.~~ Done.
-4. ~~C~~ is done; **Bash.**
-5. **OpenAPI,** which reuses the JSON Pointer and linker rules.
-6. **Recognised JSON and XML, and images,** which are small.
-7. **Java and C#.** ~~Swift~~ is done, ahead of order.
-8. ~~C++~~ is done, with C; **Perl,** the weakest grammar.
-9. **PDF,** after the library question is settled.
-10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
+   Terraform, Protocol Buffers and ASN.1.~~ Done. ~~OpenAPI~~ came with
+   YAML.
+4. ~~Swift, C, C++, Make (with Kbuild) and Kconfig.~~ Done.
+5. **Bash, then Just and Dockerfile.** Bash first, so Make and Just
+   recipes, Actions `run:` blocks and Dockerfile `RUN` lines can go
+   through it. Dockerfile last, so it can use the build contexts that Make
+   and Just recipes name.
+6. **CMake,** whose targets link to the C and C++ sources they build.
+7. **Java and C#.** The resolver already has what Swift and C++ needed:
+   implicit `this`, stated types and package scope.
+8. **Go assembly,** for `TEXT ·f(SB)` links to the Go declarations it
+   implements.
+9. **Recognised JSON and XML, and images,** which are small.
+10. **Kubernetes next steps:** Helm templates and values first, then CRDs,
+    kustomize and the extra manifest links. These extend an extractor
+    that already exists.
+11. **draw.io, Graphviz and Mermaid,** which share their diagram rules.
+12. **Perl,** the weakest grammar.
+13. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
     CSS front ends, so it comes after them. If the embedded UI
     (`web-ui.md`) is accepted, Vue and the Vite front-end work move ahead
     of everything else still open, in this order:
@@ -1792,19 +1806,10 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
     5. `go:embed`.
     6. vue-router.
     7. REST routes and SCSS, as needed.
-11. **Go assembly, ~~Make~~ (done), Just and Dockerfile.** These are small scanners
-    that link into nodes that already exist, so any of them can go ahead
-    of order. Dockerfile goes after Make and Just, so it can use the
-    build contexts their recipes name.
-12. **draw.io and CUE.**
-13. ~~Kconfig,~~ after C, because most of its value is the link from C. Done.
-14. **Kubernetes next steps:** Helm templates and values first, then CRDs,
-    kustomize and the extra manifest links. These extend an extractor
-    that already exists.
-15. **GraphQL and CMake.** CMake's source links pay off once C lands.
-16. **Rego and Cedar.**
-17. **Graphviz and Mermaid,** after draw.io, whose rules they share.
-18. **NASM,** after C, for the `extern` links.
+14. **GraphQL.**
+15. **CUE, Rego and Cedar,** the policy and configuration languages.
+16. **NASM,** for the `extern` links into C.
+17. **PDF,** after the library question is settled.
 
 ## Rejected alternatives
 
