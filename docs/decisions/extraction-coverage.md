@@ -3,7 +3,10 @@
 Status: accepted in part, 2026-11-26. It extends
 `docs/decisions/code-extraction.md` (the extractor model) and
 `docs/decisions/tree-sitter-runtime.md` (how grammars run). The six types
-from Java down were added from `graphify-parity.md`.
+from Java down were added from `graphify-parity.md`. Go assembly,
+Dockerfile, Make, Just, Kconfig, draw.io and CUE were added on 2026-11-27.
+Linting and SAST findings are a separate proposal,
+`code-graph-findings.md`.
 
 | Type | Status |
 | --- | --- |
@@ -18,6 +21,7 @@ from Java down were added from `graphify-parity.md`.
 | Swift | done (`internal/extract/swift`) |
 | C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
 | Lua, Vue, Zig, PowerShell | planned |
+| Go assembly, Dockerfile, Make, Just, Kconfig, draw.io (and draw.io SVG and PNG), CUE | planned |
 
 ## Problem
 
@@ -77,6 +81,13 @@ This repository shows the gap. It has 100 Markdown files, and
 | Vue | `.vue` | tree-sitter-vue (`tree-sitter-grammars`, MIT) for the blocks; the TypeScript and CSS front ends for their contents | `vue` |
 | Zig | `.zig`, `.zon` | tree-sitter-zig (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
+| Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
+| Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `Containerfile` | BuildKit's `frontend/dockerfile/parser` (pure Go, Apache-2.0), or a hand-written scanner (see Open questions) | `dockerfile` |
+| Make | `Makefile`, `makefile`, `GNUmakefile`, `*.mk`, `Kbuild` | hand-written line scanner | `make` |
+| Just | `justfile`, `Justfile`, `.justfile`, `*.just` | hand-written line scanner | `just` |
+| Kconfig | `Kconfig`, `Kconfig.*`; `*_defconfig` and `prj.conf` fragments | hand-written line scanner | `kconfig` |
+| draw.io | `.drawio`, `.dio`, `.drawio.svg`, `.drawio.png` | `encoding/xml`, `compress/flate`, PNG chunk reader | `drawio` |
+| CUE | `.cue` | `cuelang.org/go/cue/parser` and `cue/ast` (pure Go, Apache-2.0), with no evaluation | `cue` |
 
 - **`.h` is C**, unless the same directory holds C++ sources and no C
   sources. Then it is C++. That is a path-only rule, so it stays
@@ -87,6 +98,16 @@ This repository shows the gap. It has 100 Markdown files, and
 - **Why goldmark and not tree-sitter-markdown:** the tree-sitter grammar is
   split into block and inline grammars that must be stitched together, and
   is not CommonMark-exact. goldmark is, and needs no module.
+- **Why scanners for Go assembly, Make, Just and Kconfig:** all four are
+  line-oriented, and only names, dependencies and commands are needed. Go
+  assembly has no tree-sitter grammar. Make's community grammar struggles
+  with GNU make's context-sensitive parts (conditionals, `define`, the
+  recipe prefix), and the Just and Kconfig grammars are small community
+  ones. A scanner adds no WebAssembly to the binary.
+- **Why the reference parsers for Dockerfile and CUE:** both are pure Go,
+  maintained by the language's owners, and exact. They handle parser
+  directives, escape characters, heredocs and CUE's grammar, which
+  community tree-sitter grammars do only roughly.
 - **Why protocompile for `.proto`:** Buf's compiler front end (Apache-2.0),
   the same parser as the `buf` the Makefile runs. It is a new dependency:
   `buf` runs with `go run`, outside `go.mod`. It gives an AST with positions
@@ -153,7 +174,11 @@ Existing kinds, plus one new one (`defines`), with these meanings:
 - **`defines`** (new kind): a C/C++ definition → its declaration. See C and
   C++.
 - **`configures`** (new kind): code or configuration sets an environment
-  variable. Reads are `references`. See Environment variables.
+  variable. Reads are `references`. See Environment variables. Kconfig's
+  `select` and `imply`, and defconfig lines, also use it (see Kconfig).
+- **`connects`** (new kind): an arrow between two shapes in a diagram (see
+  draw.io). It records what a document draws, not what code does, so
+  degrees, communities and surprising connections should skip it.
 
 ### C and C++
 
@@ -544,6 +569,10 @@ Implemented in the YAML extractor (`internal/extract/yaml`).
 
 - **Nodes:** a file node with `attrs` `{format, width, height}`. An SVG's
   `<title>` is its summary.
+- **SVG links:** `<a href>` (or `xlink:href`) with a relative path is a
+  `references` edge, as in HTML. An SVG whose root element carries a
+  draw.io `content` attribute, and a PNG with an `mxfile` text chunk, are
+  handled as draw.io diagrams (below).
 - **Only headers are read:** `image.DecodeConfig` and the SVG root element.
   Images over 32 MiB get a file node with no attributes.
 - **No OCR and no vision model.** Images matter mainly as targets: Markdown
@@ -871,6 +900,229 @@ expanded, and merge keys are followed to a bounded depth.
 - **Environment variables:** `$env:NAME` reads and writes join the
   environment-variable links below.
 
+### Go assembly
+
+Go's assembler files (`sum_amd64.s`) implement functions that Go declares
+without a body (`func Sum(xs []int) int`). Today the declaration is a dead
+end in the graph.
+
+- **Detection:** a `.s` file in a directory that holds Go files. `.S` files
+  and assembly outside Go packages (GAS, NASM) are not this extractor; see
+  Open questions.
+- **Nodes:**
+  - The file node, with `attrs.goarch` taken from the `_GOARCH` file name
+    suffix or the `//go:build` line.
+  - A `function` per `TEXT` symbol, keyed by file
+    (`internal/simd/sum_amd64.s::Sum`). The symbol syntax is
+    `·Sum(SB)`, `pkg·Sum(SB)`, or a full path with `∕` (U+2215) for `/`.
+    The frame and argument sizes (`$0-32`) and flags (`NOSPLIT`) go in
+    the signature. File-local symbols (`·helper<>(SB)`) are marked
+    `{"static": true}`.
+  - A `var` per `GLOBL` symbol. `DATA` lines are not read, so table
+    contents never leave the client.
+- **Edges:**
+  - **`defines`:** from the `TEXT` function to the bodyless Go declaration
+    of the same name in the package, `extracted`. This is the same kind as
+    a C definition to its declaration. Each architecture's file gets its
+    own edge. The Go extractor uses a fixed build context, so a declaration
+    in a Go file for another architecture may not be in the graph, and then
+    the edge is dropped.
+  - **`calls`:** `CALL` and `JMP` (tail calls) to `·name(SB)` resolve to
+    the package's Go functions or its other assembly symbols, `extracted`.
+    Symbols in other packages (`runtime·memmove`) resolve by full path
+    when the package is in the corpus, and are otherwise external.
+  - **`references`:** operands naming `·name(SB)` data symbols.
+  - **`imports`:** `#include` of a header in the package directory.
+    `textflag.h`, `funcdata.h` and the generated `go_asm.h` are external.
+- **Summaries:** the `//` comment block above a `TEXT` line.
+
+### Dockerfile
+
+- **Nodes:**
+  - The file node.
+  - A `stage` per `FROM`, keyed by its `AS` name (`Dockerfile::builder`),
+    or by its index (`::stage0`) when unnamed. The base image reference
+    (`golang:1.25`, with any digest) is the signature, and the stage's
+    preceding comment block is its summary.
+- **Edges:**
+  - **Between stages:** `FROM <stage>`, `COPY --from=<stage>` and
+    `RUN --mount=from=<stage>` are `imports` of that stage. External
+    images are not edges.
+  - **Sources:** `COPY` and `ADD` sources are `references` to corpus files,
+    or to the Go package (or other module) node of a directory. Sources
+    are relative to the build context, not the Dockerfile:
+    - When Compose (`build.context`), a Make or Just recipe
+      (`docker build -f`), or an Actions step names the context, the
+      linker resolves against it, `extracted`.
+    - Otherwise the Dockerfile's directory and then the repository root
+      are tried, `inferred`.
+    - Globs and URLs are not edges.
+  - **Commands:** `RUN`, `ENTRYPOINT` and `CMD` that run a repository
+    script (`./scripts/x.sh`, `sh scripts/x.sh`) or build a Go package
+    (`go build ./cmd/codeboard`) are `references` to it, as Bash's are.
+    The same command recogniser serves Make and Just recipes.
+  - **Environment:** `ENV` is `configures` and `ARG` is not an edge. Only
+    names are kept, never values.
+  - **Compose:** a Compose service's `build.target` gains a `references`
+    edge to the stage it names.
+
+### Make
+
+- **Nodes:** the file node and a `target` per explicit target, keyed by
+  file (`Makefile::test`).
+  - Targets that use variables are expanded only through simple
+    (`:=` or `=`) variables with literal values in the same file.
+    Otherwise they are skipped, as are pattern rules (`%.o: %.c`).
+  - `.PHONY` targets are marked `{"phony": true}`.
+  - **Summaries:** a `## text` comment on the target line (the
+    self-documenting `make help` convention), else the comment block
+    directly above the rule.
+- **Edges:**
+  - **`calls`:** a prerequisite that is a target, since making a target
+    makes its prerequisites first. Recipe lines that run `$(MAKE) x` or
+    `make x` are also `calls`, and `$(MAKE) -C dir x` calls `x` in
+    `dir/Makefile`.
+  - **`references`:** a prerequisite that is a corpus file, and recipe
+    commands that run scripts or Go packages (see Dockerfile).
+    `docker build -f path ctx` references the Dockerfile and gives the
+    linker its build context.
+  - **`imports`:** `include`, `-include` and `sinclude`.
+  - **Environment:** `export NAME` (with or without an assignment) is
+    `configures`, and `$$NAME` or `$${NAME}` in a recipe is a read.
+  - **Kbuild:** `obj-$(CONFIG_FOO) += foo.o` is a `references` edge to the
+    Kconfig symbol, and another to `foo.c` (or to the `foo/` directory's
+    Makefile).
+- **Recipes are shell.** Only the command recogniser runs on them, not the
+  Bash extractor. Once Bash lands, recipe lines could go through it with
+  their line offsets.
+
+### Just
+
+- **Nodes:** the file node and a `recipe` per recipe, keyed by file
+  (`justfile::test`).
+  - Parameters go in the signature.
+  - `[private]` recipes and names starting with `_` are marked
+    `{"private": true}`.
+  - **Summaries:** a `[doc("...")]` attribute, else the `#` comment line
+    above the recipe, which is what `just --list` shows.
+- **Edges:**
+  - **`calls`:** dependencies (`build: lint (test "unit")`) and
+    subsequent dependencies (`&& cleanup`). Recipe lines that run
+    `just x` are also `calls`.
+  - **`imports`:** `import 'path'` and `import? 'path'`. `mod name` imports
+    `name.just`, `name/mod.just` or `name/justfile`, and `mod name 'path'`
+    imports the named path.
+  - **`references`:** recipe commands, as for Make.
+  - **Environment:** `export NAME := ...`, and every assignment under
+    `set export`, are `configures`. `env("NAME")` and `env_var("NAME")`
+    are reads. Values are never kept.
+
+### Kconfig
+
+Kconfig is the configuration language of Linux, Zephyr, U-Boot, Buildroot
+and others. Its symbols gate C code, much as environment variables gate
+services.
+
+- **Nodes:** a `config` node per `config` or `menuconfig` entry, keyed by
+  file and symbol (`drivers/net/Kconfig::NET_FOO`).
+  - A symbol may be defined in several files (per architecture, for
+    example). Each definition is its own node.
+  - The type (`bool`, `tristate`, `string`, `int`, `hex`) goes in the
+    signature.
+  - **Summaries:** the prompt string, else the first sentence of the
+    `help` text.
+  - `menu` and `choice` blocks are `section` nodes that contain their
+    entries.
+- **Edges:**
+  - **`references`:** `depends on`, `visible if`, enclosing `if` blocks,
+    and symbols in `default` and `range` conditions.
+  - **`configures`:** `select` and `imply`, because they set another
+    symbol. Lines such as `CONFIG_FOO=y` in a defconfig (`*_defconfig`) or
+    Zephyr `prj.conf` are also `configures`.
+  - **`imports`:** `source`, `rsource`, `osource` and `orsource`. `source`
+    paths are relative to the repository root and `rsource` paths to the
+    file. A path containing a variable (`$(SRCARCH)`) is dropped.
+- **Links from code:** `CONFIG_FOO` in C (`#ifdef`, `#if defined(...)`,
+  `IS_ENABLED()`, `IS_BUILTIN()`, `IS_MODULE()`) and in Kbuild Makefiles
+  is a `references` edge to every definition of `FOO`, `extracted`. The C
+  side comes with the C extractor. Before that, Kconfig and Kbuild link to
+  each other only.
+
+### draw.io
+
+Architecture diagrams are often draw.io files, saved as plain `.drawio`
+files or as an editable `.drawio.svg` or `.drawio.png` that renders in
+Markdown. A diagram's boxes and arrows say how its authors think the system
+fits together.
+
+- **Reading:**
+  - A `.drawio` file is `<mxfile>` XML with one `<diagram>` per page.
+  - A page holds an `<mxGraphModel>`, or the same XML compressed: URI
+    encoded, raw DEFLATE, then base64.
+  - In a `.drawio.svg` the `mxfile` is in the root element's `content`
+    attribute. In a `.drawio.png` it is in a text chunk with the keyword
+    `mxfile`.
+- **Hostile input:**
+  - Inflation stops at 32 MiB and at a 100:1 ratio.
+  - `encoding/xml` resolves no external entities.
+  - A page that fails to decode costs that page, with a warning.
+- **Nodes:**
+  - The file node, and a `diagram` node per page keyed by page name
+    (`docs/arch.drawio::Overview`). The page id is used instead when two
+    names clash.
+  - A `shape` per vertex with a non-empty label, keyed by page and cell id
+    (`docs/arch.drawio::Overview/7`). Cell ids are stable across edits.
+  - The label is the shape's name, with HTML stripped, whitespace
+    collapsed and truncated to summary length after credential
+    redaction. Tooltips are summaries.
+  - Containers and groups (a vertex whose cells name it as `parent`)
+    `contain` their shapes, and pages contain their top-level shapes.
+- **Edges:**
+  - **`connects`:** an `edge="1"` cell whose source and target are both
+    labelled shapes is one `connects` edge, in the arrow's direction.
+    Arrow labels are dropped.
+  - **`references`:** a shape's `link` attribute with a relative path is
+    `extracted`. A `data:page/id,` link references that page. External
+    URLs are not edges, as elsewhere.
+  - **Label matches:** a label that is, as a whole, a corpus path or
+    symbol name (`internal/codegraph`, `codegraph.Ingest`) is a
+    `references` edge, `inferred` or `ambiguous` as for Markdown code
+    spans. Partial words never match.
+
+### CUE
+
+- **Parsing only:** files are parsed with `cue/parser`, and nothing is
+  evaluated. Evaluation can be expensive, depends on dependencies outside
+  the corpus, and would surface values.
+- **Packages:**
+  - A package is the `.cue` files in a directory with the same `package`
+    clause, plus those in ancestor directories up to the module root, per
+    CUE's instance rule.
+  - The module root is the directory holding `cue.mod/`, and its module
+    path comes from `cue.mod/module.cue`.
+- **Nodes:**
+  - The file node and a `package` node per package.
+  - A `definition` per `#Name` and a `field` per regular top-level field,
+    nested for nested structs. Hidden fields (`_x`) are skipped.
+  - Keys are by file (`deploy/cue/svc.cue::#Service.port`). CUE unifies
+    a definition declared in several files, so each declaration is its
+    own node.
+  - **Summaries:** the comment block above a definition or field.
+  - **Values never leave the client:** no default values, no constraints
+    and no string or number literals. A field's signature is only its
+    kind (struct, list or scalar).
+- **Edges:**
+  - **`imports`:** `import` resolves through the module path to a
+    directory under the module root, or under `cue.mod/gen`, `pkg` or
+    `usr` for dependencies.
+  - **`references`:** identifiers that name a definition in the package
+    (every file that declares it) and `pkg.#Def` selectors through an
+    import are `extracted`. Embedding a definition (`#A & {...}`) is
+    `inherits`.
+  - **Go:** definitions generated by `cue get go` under
+    `cue.mod/gen/<import path>` carry the Go type's name, and link to the
+    corpus Go type with that import path and name, `extracted`.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -889,6 +1141,13 @@ code, through the same linking pass:
 - **Infrastructure ↔ code.** Compose and Kubernetes objects reference the
   Dockerfiles and images they build or run; Actions steps that run a
   repository script (`run: ./scripts/x.sh`) reference it, as Bash does.
+- **Build files ↔ code.** Dockerfile, Make and Just commands reference the
+  scripts and Go packages they run. Make and Just targets call each
+  other. Go assembly defines the Go declarations it implements.
+- **Kconfig ↔ C and Kbuild.** `CONFIG_*` mentions reference symbol
+  definitions (see Kconfig).
+- **Diagrams ↔ code.** draw.io links and whole-label matches reference
+  paths and symbols.
 - **Terraform ↔ Helm and Kubernetes.** A `helm_release` with a local
   `chart` path references the chart's `Chart.yaml`.
 - Resolution strength is as in Cross-language linking: exact paths and
@@ -981,6 +1240,12 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 9. **PDF,** after the library question is settled.
 10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
     CSS front ends, so it comes after them.
+11. **Go assembly, Make, Just and Dockerfile.** These are small scanners
+    that link into nodes that already exist, so any of them can go ahead
+    of order. Dockerfile goes after Make and Just, so it can use the
+    build contexts their recipes name.
+12. **draw.io and CUE.**
+13. **Kconfig,** after C, because most of its value is the link from C.
 
 ## Rejected alternatives
 
@@ -1032,6 +1297,25 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 - **Vue grammar and Vue 2.** tree-sitter-vue splits blocks reliably, but
   options-API components (Vue 2) register children in `components: {}`
   rather than imports; check how many real repositories need that.
+- **BuildKit's Dockerfile parser as a dependency.** The parser package is
+  small, but the `moby/buildkit` module brings a large `go.sum`. Measure
+  the binary size and the module graph. If either is too large, a
+  hand-written scanner covers instructions, continuations, the `escape`
+  directive and heredocs.
+- **CUE module size.** `cue/parser` pulls in `cue/ast`, `scanner`,
+  `token`, `literal` and `errors`, but not the evaluator. Confirm the
+  binary size before adopting it.
+- **Assembly beyond Go.** GAS and NASM have community tree-sitter
+  grammars (`tree-sitter-asm`, `tree-sitter-nasm`). Labels as symbols,
+  `call` and `jmp` as edges, and `.globl` names linked to C `extern`
+  declarations are only worth it after C. Check the licences and coverage
+  then.
+- **Diagram arrows in analysis.** `connects` edges are excluded from
+  degrees and communities. It is undecided whether `graph_path` and
+  `graph_affected` should follow them.
+- **Other line-oriented build and configuration formats** that would fit
+  the same scanners: Devicetree (`.dts`, `.dtsi`), CMake, Bazel and
+  Starlark `BUILD` files, and Nix.
 - **Zig is not 1.0.** Syntax still changes between releases; pin the
   grammar to the release the target repositories build with, and expect
   to re-pin.
