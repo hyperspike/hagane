@@ -2,6 +2,7 @@ package markdown_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -137,5 +138,32 @@ func TestDocumentsMentionEnvironment(t *testing.T) {
 		if _, ok := g.Nodes[k]; ok {
 			t.Errorf("unexpected node %s", k)
 		}
+	}
+}
+
+// Claude Code memory files import the files their @path mentions name, as
+// Claude Code expands them; code, e-mail addresses, home and absolute paths
+// and other documents' mentions are not imports.
+func TestClaudeMemoryImports(t *testing.T) {
+	g := extracttest.Run(t, markdown.Extractor{}, "testdata/claude")
+	g.WantEdges(t, map[string]string{
+		"CLAUDE.md -imports-> AGENTS.md":            ex,
+		"CLAUDE.md -imports-> docs/design_notes.md": ex, // underscores split goldmark text
+		"CLAUDE.md -imports-> sub/CLAUDE.md":        ex, // trailing full stop dropped
+		"CLAUDE.md -imports-> docs/style.md":        ex, // in a list
+		"sub/CLAUDE.md -imports-> AGENTS.md":        ex, // relative to the file
+	})
+	g.NoEdges(t,
+		"CLAUDE.md -imports-> docs/hidden.md",
+		"CLAUDE.md -imports-> docs/fenced.md",
+		"AGENTS.md -imports-> docs/style.md",
+	)
+	for k := range g.Edges {
+		if strings.Contains(k, "-imports->") && (strings.Contains(k, "example.com") || strings.Contains(k, "nope.md") || strings.Contains(k, "me.md") || strings.Contains(k, "etc/")) {
+			t.Errorf("unexpected import %s", k)
+		}
+	}
+	if e := g.Edges["CLAUDE.md -imports-> docs/design_notes.md"]; e.Line != 5 {
+		t.Errorf("import on line %d, want 5", e.Line)
 	}
 }

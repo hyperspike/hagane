@@ -12,6 +12,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- Claude Code memory files (`CLAUDE.md`, `CLAUDE.local.md`) import the files their `@path` mentions name, as Claude Code expands them: relative to the file, not in code spans or code blocks, and not e-mail addresses. Home and absolute paths add no edge. So `CLAUDE.md -imports-> AGENTS.md`. Extractor version `codeboard/54`.
 - More Compose in the code graph:
   - top-level networks, volumes, secrets and configs as nodes that services reference;
   - `${VAR}` interpolation as reads of the host's variables;

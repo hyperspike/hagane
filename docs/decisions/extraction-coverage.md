@@ -14,6 +14,7 @@ Linting and SAST findings are a separate proposal,
 | Type | Status |
 | --- | --- |
 | Cross-language linking, Markdown | done (`internal/extract/link.go`, `internal/extract/markdown`) |
+| Claude Code memory files: `@path` imports in `CLAUDE.md` and `CLAUDE.local.md` | done (`internal/extract/markdown`) |
 | Environment variables: nodes, reads and writes in Go, Python, TypeScript/JavaScript and Rust, mentions in Markdown | done (`internal/extract/env.go`) |
 | HTML, CSS | done (`internal/extract/web`) |
 | SQL | done (`internal/extract/sql`) |

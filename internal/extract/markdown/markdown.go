@@ -1,7 +1,9 @@
 // Package markdown extracts Markdown documents into the code graph: a file
 // node, a section node per heading, and references from links, images and
 // code spans to other files and symbols. Only headings and first paragraphs
-// leave the client, never section bodies.
+// leave the client, never section bodies. Claude Code memory files
+// (CLAUDE.md, CLAUDE.local.md) also import the files their `@path` mentions
+// name.
 //
 // Sections are keyed by their GitHub anchor (`docs/a.md::usage`), so links
 // with fragments resolve. Links and code spans are extract.Refs, resolved
@@ -110,6 +112,16 @@ type doc struct {
 	lines []int // byte offset of each line start
 	file  codegraph.File
 	refs  []extract.Ref
+	// claude is set for a Claude Code memory file, whose @path mentions
+	// are imports.
+	claude bool
+}
+
+// isClaudeMemory reports whether rel is a Claude Code memory file, which
+// expands `@path` imports.
+func isClaudeMemory(rel string) bool {
+	b := path.Base(rel)
+	return b == "CLAUDE.md" || b == "CLAUDE.local.md"
 }
 
 func (d *doc) line(off int) int {
@@ -125,7 +137,7 @@ type section struct {
 }
 
 func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, []extract.Ref) {
-	d := &doc{rel: rel, src: src, lines: []int{0}}
+	d := &doc{rel: rel, src: src, lines: []int{0}, claude: isClaudeMemory(rel)}
 	for i, c := range src {
 		if c == '\n' && i+1 < len(src) {
 			d.lines = append(d.lines, i+1)
@@ -176,6 +188,7 @@ func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, 
 			stack = append(stack, s)
 			owner, secSum = s.key, s.node
 			d.inlines(h, body, owner)
+			d.imports(h, body)
 			continue
 		}
 		if fc, ok := n.(*ast.FencedCodeBlock); ok && fc.Lines().Len() > 0 {
@@ -207,6 +220,7 @@ func extractFile(md goldmark.Markdown, rel string, src []byte) (codegraph.File, 
 			}
 		}
 		d.inlines(n, body, owner)
+		d.imports(n, body)
 	}
 	for i := len(stack) - 1; i >= 0; i-- {
 		d.close(stack[i], len(d.lines))
@@ -258,6 +272,60 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+// imports records, in a Claude Code memory file, each `@path` under n as an
+// import of that path by the file. As in Claude Code, a mention starts a
+// line or follows whitespace (so e-mail addresses are not imports), is
+// relative to the file, and is ignored in code spans and code blocks.
+// Trailing sentence punctuation is dropped. Home (`~/`) and absolute paths
+// are outside the repository and add no edge.
+func (d *doc) imports(n ast.Node, src []byte) {
+	if !d.claude {
+		return
+	}
+	// Text runs contiguous in the source: goldmark splits text at
+	// delimiter characters such as _ and *, which paths contain.
+	type run struct{ start, end int }
+	var runs []run
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch v := c.(type) {
+		case *ast.Text:
+			seg := v.Segment
+			if k := len(runs) - 1; k >= 0 && runs[k].end == seg.Start {
+				runs[k].end = seg.Stop
+			} else {
+				runs = append(runs, run{seg.Start, seg.Stop})
+			}
+		case *ast.CodeSpan, *ast.FencedCodeBlock, *ast.CodeBlock, *ast.HTMLBlock, *ast.RawHTML, *ast.Link, *ast.Image, *ast.AutoLink:
+			runs = append(runs, run{-1, -1}) // breaks contiguity
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, r := range runs {
+		for i := r.start; i >= 0 && i < r.end; i++ {
+			if src[i] != '@' || i > 0 && !unicode.IsSpace(rune(src[i-1])) {
+				continue
+			}
+			j := i + 1
+			for j < r.end && !unicode.IsSpace(rune(src[j])) {
+				j++
+			}
+			at := i
+			dest := strings.TrimRight(string(src[i+1:j]), ".,;:!?)]}'\"")
+			i = j
+			if dest == "" || strings.HasPrefix(dest, "/") || strings.HasPrefix(dest, "~") {
+				continue
+			}
+			if target, _, ok := extract.LocalLink(d.rel, dest); ok && target != d.rel {
+				d.refs = append(d.refs, extract.Ref{Src: d.rel, Kind: "imports", Line: d.line(at), Path: target})
+			}
+		}
+	}
 }
 
 // link records a local link destination (see extract.LocalLink).
