@@ -37,7 +37,7 @@ type ProxyOptions struct {
 	// RepoRoot, when set, adds doc_section, which reads Markdown sections
 	// from this working tree (section.go).
 	RepoRoot string
-	Logger    *slog.Logger
+	Logger   *slog.Logger
 	// Transport overrides stdio (tests).
 	Transport mcp.Transport
 }

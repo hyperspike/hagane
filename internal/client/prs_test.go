@@ -17,7 +17,7 @@ func ghJSON(n int, base string, mutate func(map[string]any)) map[string]any {
 	p := map[string]any{"number": n, "title": fmt.Sprintf("PR %d", n), "headRefName": fmt.Sprintf("b%d", n),
 		"baseRefName": base, "author": map[string]any{"login": "dev"}, "isDraft": false, "reviewDecision": "",
 		"statusCheckRollup": []any{map[string]any{"status": "COMPLETED", "conclusion": "SUCCESS"}},
-		"updatedAt": prNow.Add(-24 * time.Hour).Format(time.RFC3339)}
+		"updatedAt":         prNow.Add(-24 * time.Hour).Format(time.RFC3339)}
 	if mutate != nil {
 		mutate(p)
 	}
@@ -56,7 +56,9 @@ func (f fakeSource) PR(_ context.Context, _ string, n int) (GitHubPR, error) {
 	return GitHubPR{}, errors.New("no such pull request")
 }
 
-func (f fakeSource) PRFiles(_ context.Context, _ string, n int) ([]string, error) { return f.files[n], nil }
+func (f fakeSource) PRFiles(_ context.Context, _ string, n int) ([]string, error) {
+	return f.files[n], nil
+}
 
 func TestPRStatus(t *testing.T) {
 	for want, mutate := range map[string]func(map[string]any){

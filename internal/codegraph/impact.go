@@ -208,7 +208,9 @@ func dependents(ctx context.Context, q *db.Queries, base Graph, seeds []db.CodeN
 		}
 	}
 	out.Changed = len(decls)
-	slices.SortFunc(decls, func(a, b db.CodeNode) int { return cmp.Or(cmp.Compare(b.Degree, a.Degree), strings.Compare(a.Key, b.Key)) })
+	slices.SortFunc(decls, func(a, b db.CodeNode) int {
+		return cmp.Or(cmp.Compare(b.Degree, a.Degree), strings.Compare(a.Key, b.Key))
+	})
 	for _, n := range decls[:min(impactListed, len(decls))] {
 		out.ChangedTop = append(out.ChangedTop, nodeView(n, true))
 	}
