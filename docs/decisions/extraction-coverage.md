@@ -27,6 +27,7 @@ Linting and SAST findings are a separate proposal,
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
 | Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
 | protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
+| OpenAPI operations to Go routes and generated servers, and schemas to generated Go and TypeScript types; openapi-fetch requests | done (`internal/extract/golang/openapi.go`, `internal/extract/typescript/schemas.go`, `extract.Link`) |
 | Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
 | `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
 | SCSS: `.scss` files and `<style lang="scss">` blocks | done (`internal/extract/web/scss.go`) |
@@ -732,7 +733,7 @@ Implemented in the YAML extractor (`internal/extract/yaml`).
   go through `extract.LocalLink` and the linker, `extracted`. A pointer
   into an extracted document is cut back to its nearest node. A
   relative-file target that is not OpenAPI resolves to its file node.
-- **Links to handlers are an open question,** as for protobuf services.
+- **Links to code** (done; see OpenAPI to code below).
 
 ### PDF
 
@@ -2226,6 +2227,73 @@ These extend `internal/extract/yaml`. Plain manifests, kustomize
     that directory's kustomization or chart, `inferred`, because the
     repository URL cannot be checked against this repository.
 
+### OpenAPI to code
+
+For a front end, an OpenAPI document and a Go server, the operation and
+its schemas are linked to the code on both sides. Implemented in
+`internal/extract/golang/openapi.go`, `internal/extract/golang/routes.go`,
+`internal/extract/typescript/schemas.go` and `extract.Link`.
+
+- **Generated Go servers.**
+  - oapi-codegen documents each method of `ServerInterface` and
+    `StrictServerInterface` with its operation: `// (GET /pets/{petId})`.
+  - The method `implements` that operation, and so does the method of
+    every corpus type that satisfies the interface, by method set. The
+    link is `extracted`, resolved by the operation's qualified name (the
+    method and path as written in the document).
+  - The generated wrapper's methods take different parameters, so they do
+    not count.
+- **Go routes ↔ operations.** `extract.Link` matches each Go route with a
+  method to the operation with the same method and path pattern.
+  - Parameters match parameters whatever their names.
+  - A route may carry a base path the document leaves to its `servers`
+    (`/api/v1/pets` for `/pets`); exact matches win.
+  - One best match is `inferred`, two or three `ambiguous`.
+  - Generated registrations are read too:
+    - `r.Get(options.BaseURL+"/pets", …)`;
+    - stdhttp's `http.MethodGet+" "+options.BaseURL+"/pets"`;
+    - gorilla's `HandleFunc(…).Methods(http.MethodGet)`.
+- **Generated models.** A Go type whose doc names its schema references
+  that schema node, `extracted`:
+  - `Pet defines model for Pet.` (oapi-codegen);
+  - `Ref: #/components/schemas/Pet` (ogen);
+  - `swagger:model Pet` (go-swagger).
+- **TypeScript.**
+  - **openapi-fetch:** `client.GET('/pets/{petId}', …)` is a request.
+    Verbs in upper case are recognised, and `{param}` segments are
+    wildcards.
+  - **openapi-typescript:** `components['schemas']['Pet']` references the
+    schema, `extracted`.
+  - **Generated model files:** files whose header names orval,
+    openapi-generator, swagger-typescript-api, openapi-typescript-codegen
+    or @hey-api give each exported interface, type alias, class or enum a
+    reference to the schema of its name, `inferred`.
+  - orval's request functions (`axios.get('/pets')`) are requests
+    already.
+- **Requests reach both layers.** A request links to its best Go route
+  and its best operation separately, since they are one endpoint at two
+  layers, not alternatives.
+  - Client-side routes (vue-router, kind `route` without a method) are no
+    longer request targets; only Go routes (`::route:` keys) and
+    operations are.
+- **The chain is in the graph:** Vue component → request → OpenAPI
+  operation → Go route → handler, and the operation → the method that
+  implements it.
+- **Measured:** oapi-codegen's `examples/petstore-expanded`, one document
+  served by ten router variants (chi, echo, echo-v5, fiber, fiberv3, gin,
+  gorilla, iris, stdhttp, strict):
+  - all four operations are implemented in all ten, and their generated
+    routes link to them in all ten;
+  - all three schemas link from the generated models;
+  - the whole `examples` tree takes 1.1 s, with no warnings.
+- **Not linked:**
+  - openapi-generator's class-based TypeScript clients, which would need
+    an operationId rule;
+  - schema fields to struct fields.
+
+  Schemas resolve by name across the corpus, so a repository with several
+  documents that each define `Pet` links a model to every one.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2340,7 +2408,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   expressions, `codeboard/24` with C#, `codeboard/25` with options-API
   members, `codeboard/26` with `go:embed` and SCSS, `codeboard/27` with
   HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io,
-  `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata.
+  `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata,
+  `codeboard/31` with OpenAPI links to Go and TypeScript code.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2427,10 +2496,11 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 - **tree-sitter-perl** is a community grammar. Check before adopting it
   that a pinned release builds with the current runtime, and how often it
   errors on CPAN code.
-- **Schemas to implementations.** connect-go, grpc-go, Connect-ES and
-  protobuf-es are done (Vite front ends and the Go server). OpenAPI
-  operations need per-generator rules (oapi-codegen, openapi-typescript)
-  and remain open.
+- **Schemas to implementations.** connect-go, grpc-go, Connect-ES,
+  protobuf-es, oapi-codegen, ogen, go-swagger, openapi-typescript,
+  openapi-fetch and orval-style model files are done. Still open:
+  - class-based clients from openapi-generator (by operationId);
+  - schema fields to struct fields (by `json` tag).
 - **ASN.1 corpus.** Choose test modules: the PKIX RFC modules (RFC 5912)
   and 3GPP specifications are both large and use parameterised types and
   information object classes.

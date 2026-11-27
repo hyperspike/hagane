@@ -63,11 +63,12 @@ type routeWalk struct {
 	litPfx map[types.Object]string       // the prefix where each closure is defined
 	called map[types.Object]bool
 	active map[*ast.FuncLit]bool
+	done   map[*ast.CallExpr]bool // registrations a chain already handled
 }
 
 func (e *emitter) emitRoutes(u *unit, rel string, body *ast.BlockStmt, owner string, attrs map[string]any) {
 	w := &routeWalk{e: e, u: u, rel: rel, owner: owner, attrs: attrs, vars: map[types.Object]string{},
-		lits: map[types.Object]*ast.FuncLit{}, litPfx: map[types.Object]string{}, called: map[types.Object]bool{}, active: map[*ast.FuncLit]bool{}}
+		lits: map[types.Object]*ast.FuncLit{}, litPfx: map[types.Object]string{}, called: map[types.Object]bool{}, active: map[*ast.FuncLit]bool{}, done: map[*ast.CallExpr]bool{}}
 	w.walk(body, e.mounts[owner])
 	// Closures never called here register where they are defined.
 	for obj, lit := range w.lits {
@@ -174,6 +175,9 @@ func hasFuncLit(args []ast.Expr) bool {
 }
 
 func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
+	if w.done[c] {
+		return true
+	}
 	// A call of a local route closure registers its routes here.
 	if id, ok := c.Fun.(*ast.Ident); ok {
 		if obj := w.object(id); obj != nil {
@@ -218,6 +222,22 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 		}
 		return false
 	}
+	// gorilla/mux: r.HandleFunc("/x", h).Methods(http.MethodGet, "POST").
+	if inner, ok := sel.X.(*ast.CallExpr); ok && name == "Methods" {
+		if isel, ok := inner.Fun.(*ast.SelectorExpr); ok && (isel.Sel.Name == "HandleFunc" || isel.Sel.Name == "Handle") && len(inner.Args) >= 2 {
+			var methods []string
+			for _, a := range c.Args {
+				if m := methodLit(a); m != "" {
+					methods = append(methods, m)
+				}
+			}
+			if _, p, ok := patternLit(inner.Args[0]); ok && len(methods) > 0 {
+				w.done[inner] = true
+				w.register(inner, methods, joinPattern(w.prefixOf(isel.X, prefix), p), inner.Args[1:])
+			}
+			return true
+		}
+	}
 	// A Combo("/x") chain: each verb call registers the pattern.
 	if verb, ok := routeVerbs[name]; ok && verb != "" {
 		if p, ok := comboPattern(sel.X); ok {
@@ -234,7 +254,7 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 			return true
 		}
 		m, ok1 := stringLit(c.Args[0])
-		p, ok2 := stringLit(c.Args[1])
+		_, p, ok2 := patternLit(c.Args[1])
 		if !ok1 || !ok2 {
 			return true
 		}
@@ -247,11 +267,14 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 		if !known || len(c.Args) < 2 {
 			return true
 		}
-		p, ok := stringLit(c.Args[0])
+		m, p, ok := patternLit(c.Args[0])
 		if !ok {
 			return true
 		}
 		methods, pattern, handler = []string{verb}, p, c.Args[1:]
+		if m != "" && verb == "" {
+			methods = []string{m}
+		}
 		if name == "Handle" || name == "HandleFunc" {
 			// A Go 1.22 pattern: "[METHOD ][HOST]/[PATH]".
 			if m, rest, ok := strings.Cut(pattern, " "); ok && httpMethods[m] {
@@ -348,6 +371,58 @@ func joinPattern(prefix, p string) string {
 		return strings.TrimSuffix(prefix, "/") + p
 	}
 	return strings.TrimSuffix(prefix, "/") + "/" + p
+}
+
+// patternLit reads a route pattern: a string literal, or a
+// concatenation, as oapi-codegen writes them. options.BaseURL+"/pets"
+// is "/pets", and http.MethodGet+" "+options.BaseURL+"/pets" is method
+// GET and "/pets". The literal path is the route as the document writes
+// it; the base is left to the servers' URL.
+func patternLit(x ast.Expr) (method, pattern string, ok bool) {
+	parts := flattenAdd(x)
+	if len(parts) == 1 {
+		p, ok := stringLit(x)
+		return "", p, ok
+	}
+	last, ok := stringLit(parts[len(parts)-1])
+	if !ok {
+		return "", "", false
+	}
+	if m := strings.TrimSpace(methodLit(parts[0])); httpMethods[m] {
+		method = m
+	}
+	if i := strings.IndexByte(last, '/'); i >= 0 {
+		last = last[i:]
+	}
+	if !strings.HasPrefix(last, "/") {
+		return "", "", false
+	}
+	return method, last, true
+}
+
+// flattenAdd lists the operands of a chain of + in order.
+func flattenAdd(x ast.Expr) []ast.Expr {
+	if b, ok := x.(*ast.BinaryExpr); ok && b.Op == token.ADD {
+		return append(flattenAdd(b.X), flattenAdd(b.Y)...)
+	}
+	return []ast.Expr{x}
+}
+
+// methodLit is an HTTP method written as a literal ("GET", "GET ") or as
+// net/http's constant (http.MethodGet), else "".
+func methodLit(x ast.Expr) string {
+	if s, ok := stringLit(x); ok {
+		if m := strings.ToUpper(strings.TrimSpace(s)); httpMethods[m] {
+			return m
+		}
+		return ""
+	}
+	if sel, ok := x.(*ast.SelectorExpr); ok && strings.HasPrefix(sel.Sel.Name, "Method") {
+		if m := strings.ToUpper(strings.TrimPrefix(sel.Sel.Name, "Method")); httpMethods[m] {
+			return m
+		}
+	}
+	return ""
 }
 
 func stringLit(x ast.Expr) (string, bool) {

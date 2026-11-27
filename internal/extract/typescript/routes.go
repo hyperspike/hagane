@@ -30,7 +30,10 @@ import (
 // than path segments: appSubUrl, baseURL, API_BASE, origin.
 var baseURL = regexp.MustCompile(`(?i)(?:^|[.\s])(?:app[_]?sub[_]?url|base[_]?(?:url|path|uri)?|api[_]?(?:url|base|root|prefix)?|origin|host|root[_]?url|url[_]?prefix|prefix)$`)
 
-var httpVerbs = map[string]string{"get": "GET", "post": "POST", "put": "PUT", "patch": "PATCH", "delete": "DELETE", "head": "HEAD"}
+// httpVerbs are the methods of HTTP clients, in lower case (axios, ky)
+// and upper case (openapi-fetch's client.GET("/pets/{id}")).
+var httpVerbs = map[string]string{"get": "GET", "post": "POST", "put": "PUT", "patch": "PATCH", "delete": "DELETE", "head": "HEAD",
+	"GET": "GET", "POST": "POST", "PUT": "PUT", "PATCH": "PATCH", "DELETE": "DELETE", "HEAD": "HEAD"}
 
 var fetchers = map[string]bool{"fetch": true, "window.fetch": true, "globalThis.fetch": true, "$fetch": true, "ofetch": true}
 
@@ -137,7 +140,8 @@ func requestURL(n ts.Node) string {
 	for i, seg := range segs {
 		switch {
 		case i == 0 && seg == "**", seg == "":
-		case strings.Contains(seg, "*"):
+		case strings.Contains(seg, "*"), strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}"):
+			// Computed, or an OpenAPI path parameter (openapi-fetch).
 			segs[i] = "*"
 		default:
 			literal = true

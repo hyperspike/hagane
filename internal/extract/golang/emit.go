@@ -47,7 +47,10 @@ type emitter struct {
 	// embeds are refs from //go:embed variables to their files
 	// (embed.go).
 	rpcs, embeds []extract.Ref
-	vite         []vite.Project // read on the first unmatched go:embed
+	// api are refs from OpenAPI-generated code to operations and schemas
+	// (openapi.go).
+	api  []extract.Ref
+	vite []vite.Project // read on the first unmatched go:embed
 	// mounts maps a function's key to the prefix its router is mounted at
 	// (routes.go).
 	mounts map[string]string
@@ -351,6 +354,7 @@ func (e *emitter) emitType(u *unit, rel string, d *ast.GenDecl, sp *ast.TypeSpec
 		StartLine: e.line(sp.Pos()), EndLine: e.line(sp.End()), Signature: sig, Summary: doc(firstDoc(sp.Doc, d)), Attrs: attrs}) {
 		return ""
 	}
+	e.schemaRef(key, firstDoc(sp.Doc, d), e.line(sp.Pos()))
 	e.extracted(rel, key, "contains", e.line(sp.Pos()))
 	if sp.TypeParams != nil {
 		e.refs(u.info, sp.TypeParams, key)

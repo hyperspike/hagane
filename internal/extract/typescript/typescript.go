@@ -165,7 +165,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 }
 
 func refOrder(r extract.Ref) string {
-	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, r.Route, strconv.Itoa(r.Line)}, "\x00")
+	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, r.Name, r.Route, strconv.Itoa(r.Line)}, "\x00")
 }
 
 // component is a .vue file as read before parsing.
@@ -682,6 +682,7 @@ func (f *file) module() *resolve.Module {
 	f.routes(root)
 	f.requests(root)
 	f.helpers(root)
+	f.schemas()
 	f.routerNavs(root)
 	if f.comp != nil {
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)

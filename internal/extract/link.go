@@ -51,7 +51,8 @@ type Ref struct {
 	// context, extracted, else against the Dockerfile's directory and then
 	// the repository root, inferred.
 	Dockerfile string
-	// Inferred, with Path, makes the edge inferred rather than extracted:
+	// Inferred, with Path or NodeKind and Name, makes the edge inferred
+	// rather than extracted:
 	// the path was reached by a convention, not stated (a go:embed of a
 	// Vite project's build output, which links to the project).
 	Inferred bool
@@ -100,7 +101,7 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 		files = append(files, ef)
 		slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	}
-	if len(refs) == 0 {
+	if len(refs) == 0 && !hasServerRoutes(files) {
 		return files
 	}
 	l := &linker{opts: opts, fsys: FSOf(opts), files: files, keyFile: map[string]int{},
@@ -127,6 +128,7 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 	for _, r := range refs {
 		l.resolve(r)
 	}
+	l.routeOperations()
 	out := l.files
 	for _, i := range l.touched {
 		e := out[i].Edges
@@ -220,7 +222,11 @@ func (l *linker) resolve(r Ref) {
 			}
 		}
 		for _, k := range l.named[[2]string{r.NodeKind, r.Name}] {
-			l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+			if r.Inferred {
+				l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
+			} else {
+				l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+			}
 		}
 		return
 	}
@@ -422,29 +428,125 @@ type routeNode struct {
 	key, method string
 	segs        []string
 	prefix      bool // a Go pattern ending in "/" or "{x...}" matches a subtree
+	operation   bool // an OpenAPI operation, not a server route
+	line        int
 }
 
-// route resolves a Route ref (see Ref.Route).
-func (l *linker) route(r Ref) {
+// isServerRoute reports whether a node is a server route or an API
+// operation: a Go route registration (`pkg::route:GET /x`) or an OpenAPI
+// operation. Client-side routes (vue-router) are kind "route" too but
+// are not endpoints.
+func isServerRoute(n codegraph.Node) bool {
+	return n.Kind == "operation" || n.Kind == "route" && strings.Contains(n.Key, "::route:")
+}
+
+func hasServerRoutes(files []codegraph.File) bool {
+	routes, ops := false, false
+	for _, f := range files {
+		for _, n := range f.Nodes {
+			if isServerRoute(n) {
+				routes = routes || n.Kind == "route"
+				ops = ops || n.Kind == "operation"
+			}
+		}
+	}
+	return routes && ops
+}
+
+// serverRoutes is every server route and operation, parsed; built once.
+func (l *linker) serverRoutes() []routeNode {
 	if l.routes == nil {
 		l.routes = []routeNode{}
 		for i := range l.files {
 			for _, n := range l.files[i].Nodes {
-				if n.Kind != "route" && n.Kind != "operation" {
+				if !isServerRoute(n) {
 					continue
 				}
 				if rn, ok := parseRoute(n.QualifiedName); ok {
-					rn.key = n.Key
+					rn.key, rn.operation, rn.line = n.Key, n.Kind == "operation", n.StartLine
 					l.routes = append(l.routes, rn)
 				}
 			}
 		}
 	}
+	return l.routes
+}
+
+// routeOperations links each Go route to the OpenAPI operation it serves:
+// the same method and path, with parameters matching parameters whatever
+// their names. A route may also carry a base path the spec leaves to its
+// servers (/api/v1/pets for /pets). Exact matches win over base-path ones;
+// one best match is inferred, two or three ambiguous.
+func (l *linker) routeOperations() {
+	routes := l.serverRoutes()
+	var ops []routeNode
+	for _, r := range routes {
+		if r.operation {
+			ops = append(ops, r)
+		}
+	}
+	if len(ops) == 0 {
+		return
+	}
+	for _, r := range routes {
+		if r.operation || r.method == "" {
+			continue
+		}
+		var best []string
+		bestSkip := -1
+		for _, op := range ops {
+			if op.method != r.method || len(op.segs) > len(r.segs) {
+				continue
+			}
+			skip := len(r.segs) - len(op.segs)
+			if !samePattern(r.segs[skip:], op.segs) {
+				continue
+			}
+			switch {
+			case bestSkip < 0 || skip < bestSkip:
+				best, bestSkip = []string{op.key}, skip
+			case skip == bestSkip:
+				best = append(best, op.key)
+			}
+		}
+		ref := Ref{Src: r.key, Kind: "implements", Line: r.line}
+		switch {
+		case len(best) == 1:
+			l.edge(ref, best[0], codegraph.ProvenanceInferred, linkUnique)
+		case len(best) > 1 && len(best) <= maxSpanCandidates:
+			for _, k := range best {
+				l.edge(ref, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+			}
+		}
+	}
+}
+
+// samePattern compares two route patterns segment by segment; a
+// parameter ({id}, :id) matches any parameter.
+func samePattern(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		pa, pb := isParam(a[i]), isParam(b[i])
+		if pa != pb || !pa && a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func isParam(s string) bool { return strings.HasPrefix(s, "{") || strings.HasPrefix(s, ":") }
+
+// route resolves a Route ref (see Ref.Route).
+func (l *linker) route(r Ref) {
 	method, p, _ := strings.Cut(r.Route, " ")
 	want := splitPath(p)
-	var best []string
-	score := 0
-	for _, rn := range l.routes {
+	// The best Go route and the best operation are found apart: they are
+	// one endpoint at two layers, not alternatives.
+	best := map[bool][]string{}
+	score := map[bool]int{}
+	for _, rn := range l.serverRoutes() {
 		// A GET route also serves HEAD.
 		if rn.method != "" && rn.method != method && (rn.method != "GET" || method != "HEAD") {
 			continue
@@ -452,20 +554,23 @@ func (l *linker) route(r Ref) {
 		// A route that agrees on no literal segment (/{owner}/{repo} for
 		// /api/nowhere) is too weak a match.
 		s, ok := matchRoute(rn, want)
+		k := rn.operation
 		switch {
-		case !ok || s == 0 && len(want) > 0 || len(best) > 0 && s < score:
-		case len(best) == 0 || s > score:
-			best, score = []string{rn.key}, s
+		case !ok || s == 0 && len(want) > 0 || len(best[k]) > 0 && s < score[k]:
+		case len(best[k]) == 0 || s > score[k]:
+			best[k], score[k] = []string{rn.key}, s
 		default:
-			best = append(best, rn.key)
+			best[k] = append(best[k], rn.key)
 		}
 	}
-	switch {
-	case len(best) == 1:
-		l.edge(r, best[0], codegraph.ProvenanceInferred, linkUnique)
-	case len(best) > 1 && len(best) <= maxSpanCandidates:
-		for _, k := range best {
-			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+	for _, k := range []bool{false, true} {
+		switch b := best[k]; {
+		case len(b) == 1:
+			l.edge(r, b[0], codegraph.ProvenanceInferred, linkUnique)
+		case len(b) > 1 && len(b) <= maxSpanCandidates:
+			for _, key := range b {
+				l.edge(r, key, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+			}
 		}
 	}
 }
