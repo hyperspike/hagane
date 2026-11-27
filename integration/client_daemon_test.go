@@ -234,6 +234,12 @@ func TestClientDaemonServesSessions(t *testing.T) {
 		}
 	}
 	eventually(t, "the sessions to end", func() bool { st := d.status(); return len(st.Sessions) == 0 && len(st.Watchers) == 0 })
+	// A host disconnecting is a normal end, not an error.
+	for line := range strings.Lines(d.logs.String()) {
+		if strings.Contains(line, "level=ERROR") {
+			t.Errorf("sessions that ended normally logged an error: %s", line)
+		}
+	}
 
 	// The watch list syncs with no session open, and survives in the
 	// config file, which holds the token, so 0600.

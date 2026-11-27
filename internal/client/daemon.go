@@ -276,10 +276,19 @@ func (d *Daemon) serve(ctx context.Context, c *net.UnixConn) {
 	}
 }
 
+// connReader and connWriter give the MCP transport one connection as its
+// reader and writer. The transport closes both when the session ends, so
+// only the reader closes the connection: a second close would fail with
+// "use of closed network connection" and turn a host's normal disconnect
+// into a session error.
 type connReader struct {
 	io.Reader
 	io.Closer
 }
+
+type connWriter struct{ io.Writer }
+
+func (connWriter) Close() error { return nil }
 
 func (d *Daemon) session(ctx context.Context, c *net.UnixConn, br *bufio.Reader, p shim.Preamble, reply shim.Reply) {
 	logger := d.logger()
@@ -340,7 +349,7 @@ func (d *Daemon) session(ctx context.Context, c *net.UnixConn, br *bufio.Reader,
 		return
 	}
 	cfg.Logger = slogger
-	cfg.Transport = &mcp.IOTransport{Reader: connReader{br, c}, Writer: c}
+	cfg.Transport = &mcp.IOTransport{Reader: connReader{br, c}, Writer: connWriter{c}}
 	cfg.Started = func(id *Identity) {
 		d.mu.Lock()
 		info.Agent = id.Handle()
