@@ -26,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/39"
+const Version = "codeboard/40"
 
 // Options configures an extraction.
 type Options struct {
@@ -144,6 +144,7 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 		sortFile(&res.Files[i])
 	}
 	slices.SortFunc(res.Files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
+	refs = append(refs, commentPass(opts, res.Files)...)
 	res.Files = Link(opts, res.Files, refs)
 	return res, nil
 }

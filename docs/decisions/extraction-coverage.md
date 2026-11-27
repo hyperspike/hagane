@@ -204,6 +204,32 @@ pass:
   which would press on `codegraph.MaxFiles`.
 - External URLs (`http:`, `https:`, `mailto:`) are not edges. Neither are
   paths that leave the repository.
+- **Comments name documents** (`// See docs/decisions/rls.md`, `# design
+  in docs/arch.drawio`). After every extractor has run, `Extract` scans the
+  comments of every code and configuration file, choosing the comment
+  syntax by file name (`//` and `/* */`, `#`, `--`; Python docstrings
+  count), skipping string literals. Implemented in
+  `internal/extract/comments.go`:
+  - **Mentions:** a relative path with a slash, an explicit `./` or `../`
+    path, or a bare document or diagram file name (`README.md`,
+    `arch.drawio`), with an optional `#fragment`. URLs are not matched.
+  - **Resolution:** `./` and `../` against the file's directory; other
+    paths against the repository root, then the directory; bare names the
+    other way round. Only paths that exist count, so `and/or` and
+    `TCP/IP` vanish; a directory resolves when it is a package's key (Go).
+    Fragments resolve as for Markdown links (`#storage`, `#L40`).
+  - **Source:** the declaration the comment documents (starting on the
+    next line), else the innermost one spanning it, else the file. Each
+    edge is `references`, `extracted`.
+  - **Measured** on this repository: 369 links from code and
+    configuration into documents, scripts, schemas and package
+    directories, in Go, SQL, YAML, TypeScript, shell and Make, no false
+    positives in a sample of 30.
+- **A directory's README describes its package:** `README.md` (or
+  `.markdown`, `.rst`, bare `README`) references each package declared
+  in its directory (Go, Java, CUE, Rego; a package declared in every file
+  counts once), `inferred`. Directories with more than three packages
+  are skipped. 41 links on this repository.
 
 ### Edge kinds
 
@@ -2869,7 +2895,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
   `codeboard/34` with Java HTTP routes and requests, `codeboard/35` with C# HTTP
   routes and requests, `codeboard/36` with Rust HTTP routes and requests, `codeboard/37` with
-  CUE, Rego and Cedar, `codeboard/38` with `google.api.http` routes.
+  CUE, Rego and Cedar, `codeboard/38` with `google.api.http` routes, `codeboard/40` with links from
+  comments to documents and from READMEs to packages.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
