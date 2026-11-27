@@ -233,7 +233,7 @@ func TestSignalSendingRules(t *testing.T) {
 	// Credentials are refused like in memories.
 	var se *memory.SecretError
 	if _, err := svc.Send(ctx, asWriter, signals.SendInput{Scope: scope, To: "desktop", Subject: "key",
-		Body: "AKIA" + "IOSFODNN7EXAMPLE"}); !errors.As(err, &se) {
+		Body: "AKIA" + "Q3EGRZ7J4K2XMPLT"}); !errors.As(err, &se) {
 		t.Errorf("credential in body: %v", err)
 	}
 }

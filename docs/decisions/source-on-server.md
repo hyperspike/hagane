@@ -125,15 +125,45 @@ checkout.
 
 - **Redaction runs on the client before upload,** so a credential never
   reaches the server, its logs or its backups even briefly.
-- `internal/secrets` currently flags whole fields. Bodies need a span mode
-  that returns the location of each match, so a match can be replaced by a
-  same-length placeholder (`⟦redacted⟧` padded) and line numbers stay
-  right.
+- **Span mode (built).** `secrets.Locate` returns the byte span of each
+  credential, and `secrets.Redact` replaces it with `[redacted]` padded
+  with `*` to the same byte length, newlines kept, so line numbers and
+  offsets do not move. Rules that capture a value (an assignment, a URL's
+  password) mark only the value; a private key runs from its `BEGIN` line
+  through its `END` line. `Scan` and `Locate` share one matcher, and
+  redacted text scans clean, so the server's second scan agrees with the
+  client.
 - The server scans each upload again with the same rules and refuses one
   with findings (an old client, or a modified one). Same-version clients
   never trip it.
-- The scanner's false-positive rate now costs readable code, so its rules
-  are measured on real repositories before this ships.
+- **Measured on real code** (step 1). The rules were tuned for memories,
+  where they flagged code that handles credentials. On 629 MB of the Go
+  module cache, `password_assignment` matched 1,589 times, nearly all
+  assignments such as `password = fallback_getpass(stream)`,
+  `ClientSecret: opts.ClientSecret` or `existingSecret: codeboard-db`.
+  The rules now:
+  - skip unquoted assignment values that are code: a call, an index, a
+    variable (`$X`, `%(x)`), or an identifier or dotted name without
+    digits; and quoted environment-variable names (`'AWS_SECRET_KEY'`);
+  - require "secret" to start a word, so names of secrets
+    (`existingSecret`, `secretName`) are not taken for secrets;
+  - apply the placeholder check to every rule and recognise `sample`,
+    `dummy`, `fake` and a literal `password`, which drops AWS's documented
+    example key and doc URLs such as `https://username:password@host`;
+  - run each regexp only on lines holding one of its literals, since a
+    leading `\b` defeats Go's literal-prefix search.
+
+  | Corpus | Files | Files with spans, before → after | `password_assignment` | Throughput, before → after |
+  | --- | --- | --- | --- | --- |
+  | This repository | 745 (4.6 MB) | 17 → 10 | 7 → 1 | 3 → 55 MB/s |
+  | Python 3.15 with site-packages | 13,931 (352 MB) | 246 → 58 | 369 → 58 | 3 → 15 MB/s |
+  | argo-cd | 2,288 (18.6 MB) | 60 → 25 | 102 → 19 | 3 → 29 MB/s |
+  | Go module cache, first 629 MB | 61,921 | 1,051 → 422 | 1,589 → 383 | 3 → 9 MB/s |
+
+  What remains is mostly test fixtures with real-looking keys, JWTs and
+  quoted secrets, which should be redacted, and public API keys embedded
+  on purpose (yt-dlp's). On every file, `Scan` flagged exactly the files
+  `Locate` found spans in, and redacted text scanned clean.
 
 ### Storage and lifetime
 
@@ -152,7 +182,8 @@ checkout.
 
 ### Build order
 
-1. The secret scanner's span mode, measured on real repositories.
+1. ~~The secret scanner's span mode, measured on real repositories.~~
+   Done.
 2. Settings: modes, ceilings, the deployment default and ceiling, and the
    migration that sets existing organizations to `off`.
 3. Upload during sync, with the missing-hash exchange, and `code_blobs`
@@ -207,6 +238,5 @@ and `index` scopes.
 - Per-organization encryption keys (pgcrypto or envelope encryption) for
   `code_blobs`.
 - Retention for branches nobody has synced in months.
-- The secret scanner's span mode and its false-positive rate on real code.
 - In `index` mode, whether body chunks may feed `graph_query`'s ranking
   (not its text) without leaking content through what ranks where.
