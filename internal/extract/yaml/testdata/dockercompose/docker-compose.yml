@@ -1,0 +1,8 @@
+services:
+  web:
+    build: ./web
+    depends_on: [db]
+    environment:
+      LOG_LEVEL: debug
+  db:
+    image: postgres:18

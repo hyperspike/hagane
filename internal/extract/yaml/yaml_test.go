@@ -172,6 +172,35 @@ func TestCompose(t *testing.T) {
 	g.WantEdges(t, map[string]string{"compose.yaml::services.worker -references-> env:REGISTRY": ex})
 }
 
+// The older and still most common names, docker-compose.yml and its
+// override, and the .yml extension, are Compose files too; a near miss of
+// the name is not.
+func TestComposeDockerNames(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/dockercompose", yaml.Extractor{}, dockerfile.Extractor{})
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	g.WantNodes(t, map[string]string{
+		"docker-compose.yml::services.web":            "service",
+		"docker-compose.yml::services.db":             "service",
+		"docker-compose.override.yml::services.extra": "service",
+		"ops/compose.yml::services.cache":             "service",
+	})
+	g.WantEdges(t, map[string]string{
+		"docker-compose.yml::services.web -references-> docker-compose.yml::services.db": ex,
+		"docker-compose.yml::services.web -references-> web/Dockerfile":                  ex,
+		"docker-compose.yml::services.web -configures-> env:LOG_LEVEL":                   ex,
+		// docker compose merges the override over docker-compose.yml.
+		"docker-compose.override.yml::services.extra -references-> docker-compose.yml::services.db": inf,
+	})
+	if s := g.Nodes["docker-compose.yml::services.db"].Signature; s != "image postgres:18" {
+		t.Errorf("db signature %q", s)
+	}
+	if _, ok := g.Nodes["ops/docker-composer.yml::services.ghost"]; ok {
+		t.Error("docker-composer.yml was read as a Compose file")
+	}
+}
+
 func TestKubernetes(t *testing.T) {
 	g := run(t)
 	const app = "k8s/app.yaml::"
