@@ -186,6 +186,7 @@ func (f *file) module() *resolve.Module {
 	f.block(root, nil, true)
 	f.http(root, src)
 	f.grpc(root)
+	f.sqlRefs(root)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":

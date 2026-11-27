@@ -684,6 +684,7 @@ func (f *file) module() *resolve.Module {
 	f.helpers(root)
 	f.schemas()
 	f.grpc(root)
+	f.sqlRefs(root)
 	f.routerNavs(root)
 	if f.comp != nil {
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)

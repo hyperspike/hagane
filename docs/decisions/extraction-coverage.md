@@ -1039,8 +1039,34 @@ nodes.
   linked to its generated method; `/usr/share/postgresql-18` (368
   extension and PostGIS scripts, 28 MB) takes 1.0 s for 28,491 nodes and
   60,898 edges, with four files over 4 MiB skipped.
+- **SQL in code** (`internal/extract/sql/embedded.go`): string constants in
+  Go (literals and concatenations the type checker folds), Python (with
+  implicit concatenation) and TypeScript/JavaScript (quoted and template
+  literals, tagged `sql\`...\`` or not) that read as a statement
+  `references` the tables and views it names in table positions, from the
+  enclosing declaration, `inferred`. A literal reads as SQL when it starts
+  with SELECT, INSERT, UPDATE, DELETE, WITH or MERGE, has a clause such a
+  statement needs (FROM, INTO, SET, WHERE, VALUES, JOIN, RETURNING, USING)
+  and none of the words that give a sentence away ("delete the file from
+  disk"). The SQL scanner's own table positions apply, so CTE names and
+  aliases are not tables. Interpolations (`${t}`, f-string fields) are left
+  out rather than guessed. A schema-qualified name needs that schema; an
+  unqualified one matches by name, two or three schemas `ambiguous`, and a
+  table or view re-created by a later migration is the lexically last
+  file's (`Ref.Latest`), as in SQL. sqlc's generated constants
+  (`-- name: ...`) are skipped: their query nodes already link the tables
+  and the generated method.
+- **Measured:** this repository gets 247 code-to-table edges (the
+  integration tests, the portal's sessions, memory browsing, vector search,
+  the load test), with none wrong in a review of all of them;
+  issue-tracker (hand-written Go SQL over goose migrations) 128, its two
+  re-created views resolved to the later migration. Extraction time is
+  unchanged within noise (0.93 s here).
 - **Not covered:** dynamic SQL (`EXECUTE format(...)`), operators,
-  aggregates, rules and casts, and SQL in other languages' string literals.
+  aggregates, rules and casts; SQL in other languages' strings (Java, C#,
+  Rust, Ruby) and query builders and ORMs (Django, SQLAlchemy, GORM, Prisma,
+  Kysely), whose table names come from model declarations rather than SQL
+  text.
 
 ### Terraform
 
@@ -2904,8 +2930,9 @@ code, through the same linking pass:
 
 - **SQL ↔ code.** sqlc query nodes link to the Go functions sqlc generates
   for them (`GetPrincipal` → `internal/postgres/db::Queries.GetPrincipal`),
-  `extracted` by sqlc's naming rule. Table names inside SQL string
-  literals in other languages are `references` to the table, `inferred`.
+  `extracted` by sqlc's naming rule. Done: tables and views named by SQL
+  in Go, Python and TypeScript/JavaScript string literals are `references`
+  to them, `inferred` (see SQL).
 - **Generated code ↔ schema.** The same rule shape covers protobuf services
   to connect-go handlers (see Open questions) and
   OpenAPI operations to handlers.
@@ -3073,7 +3100,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   proto-loader clients and links to up to eight copies of an rpc, `codeboard/43` with policy names in code
   spans, string literals and one-word diagram labels, `codeboard/44` with
   container images linked to the Dockerfiles that build them, `codeboard/45`
-  with GraphQL, `codeboard/46` with Prometheus metrics.
+  with GraphQL, `codeboard/46` with Prometheus metrics, `codeboard/47` with SQL in
+  code.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

@@ -95,6 +95,11 @@ type Ref struct {
 	// directory are extracted; two or three directories ambiguous; more
 	// are no edge.
 	Nearest bool
+	// Latest, with Qualified or NodeKind and Name, takes matches that share
+	// a qualified name for one object defined again (a view a later
+	// migration re-creates) and keeps only the one in the lexically last
+	// file, as the SQL extractor resolves its own names.
+	Latest bool
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -283,14 +288,20 @@ func (l *linker) resolve(r Ref) {
 			}
 			return
 		}
+		var keys []string
 		for _, n := range l.qualified[r.Qualified] {
-			if r.NodeKind != "" && !slices.Contains(strings.Split(r.NodeKind, "|"), n.Kind) {
-				continue
+			if r.NodeKind == "" || slices.Contains(strings.Split(r.NodeKind, "|"), n.Kind) {
+				keys = append(keys, n.Key)
 			}
+		}
+		if r.Latest {
+			keys = l.latest(keys)
+		}
+		for _, k := range keys {
 			if r.Inferred {
-				l.edge(r, n.Key, codegraph.ProvenanceInferred, linkUnique)
+				l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
 			} else {
-				l.edge(r, n.Key, codegraph.ProvenanceExtracted, linkCertain)
+				l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
 			}
 		}
 		return
@@ -308,6 +319,9 @@ func (l *linker) resolve(r Ref) {
 		var keys []string
 		for _, kind := range strings.Split(r.NodeKind, "|") {
 			keys = append(keys, l.named[[2]string{kind, r.Name}]...)
+		}
+		if r.Latest {
+			keys = l.latest(keys)
 		}
 		if r.Unique {
 			// By name alone (a class diagram's class, an ER entity): the
@@ -904,3 +918,43 @@ func ImageRepo(img string) string {
 }
 
 var imageRepoRe = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$`)
+
+// latest keeps, of keys whose nodes share a qualified name, the one in the
+// lexically last file (Ref.Latest); keys without one are kept.
+func (l *linker) latest(keys []string) []string {
+	if len(keys) < 2 {
+		return keys
+	}
+	best := map[string]string{} // qualified name -> key
+	var out []string
+	for _, k := range keys {
+		q := l.qualifiedOf(k)
+		if q == "" {
+			out = append(out, k)
+			continue
+		}
+		if b, ok := best[q]; !ok || l.files[l.keyFile[k]].Path > l.files[l.keyFile[b]].Path {
+			best[q] = k
+		}
+	}
+	for _, k := range keys {
+		if q := l.qualifiedOf(k); q != "" && best[q] == k {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (l *linker) qualifiedOf(key string) string {
+	i, ok := l.keyFile[key]
+	if !ok {
+		return ""
+	}
+	for _, n := range l.files[i].Nodes {
+		if n.Key == key {
+			return n.QualifiedName
+		}
+	}
+	return ""
+}

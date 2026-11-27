@@ -50,6 +50,9 @@ type emitter struct {
 	// api are refs from OpenAPI-generated code to operations and schemas
 	// (openapi.go).
 	api []extract.Ref
+	// sql are references from declarations to the tables their SQL string
+	// constants name (sqlrefs.go).
+	sql []extract.Ref
 	// policy are refs from string literals to Rego rules and Cedar
 	// actions (extract.PolicyRefs).
 	policy []extract.Ref
@@ -526,6 +529,7 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 	})
 	e.envRefs(info, n, src)
 	e.metricDefs(info, n, src)
+	e.sqlRefs(info, n, src)
 	ast.Inspect(n, func(x ast.Node) bool {
 		if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.STRING && len(lit.Value) < 300 {
 			if v, err := strconv.Unquote(lit.Value); err == nil {
