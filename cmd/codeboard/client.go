@@ -16,6 +16,7 @@ import (
 
 const clientUsage = `usage: codeboard client run|sync|watch|mcp [flags] [DIR]
        codeboard client agents list|retire|enroll|rotate [flags]
+       codeboard client hook|hook-guard|install-hooks
 
 Runs beside a coding session in the git repository containing DIR (default .).
 
@@ -28,6 +29,12 @@ Runs beside a coding session in the git repository containing DIR (default .).
   agents list, retire, enrol (CI) or rotate agents; see "client agents"
   hook   add pending signals to the agent's context (for a Claude Code
          UserPromptSubmit or PostToolUse hook; reads the hook JSON on stdin)
+  hook-guard
+         suggest the code graph before the agent reads or searches files
+         (a Claude Code PreToolUse hook; --strict denies the first such
+         read once per session)
+  install-hooks
+         add hook-guard (and with --signals, hook) to .claude/settings
 
 flags:
   --server URL   Codeboard server (CODEBOARD_SERVER)
@@ -56,6 +63,11 @@ func clientCmd(ctx context.Context, args []string) error {
 	case "hook":
 		clientHookCmd(os.Stdin, os.Stdout)
 		return nil
+	case "hook-guard":
+		clientHookGuardCmd(args[1:], os.Stdin, os.Stdout)
+		return nil
+	case "install-hooks":
+		return clientInstallHooksCmd(args[1:], os.Stdout)
 	case "run", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
@@ -95,6 +107,11 @@ func clientCmd(ctx context.Context, args []string) error {
 	identity := &client.Identity{}
 	api := &client.API{Base: *server, Token: token, UserAgent: ua, Identity: identity}
 	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger, API: api}
+	guard, err := client.DefaultGuard(repo.GitDir)
+	if err != nil {
+		return err
+	}
+	syncer.Guard = &guard
 	if mode != "sync" {
 		agent, err := newAgent(api, *server, repo, *repoName, *scope, logger)
 		if err != nil {
@@ -138,7 +155,7 @@ func clientCmd(ctx context.Context, args []string) error {
 	}
 
 	opts := client.ProxyOptions{Server: *server, Token: token, UserAgent: ua, Version: mcp.Version, Logger: logger,
-		Identity: identity,
+		Identity: identity, Guard: &guard, SessionID: os.Getenv("CLAUDE_CODE_SESSION_ID"),
 		Defaults: func() map[string]string {
 			d := map[string]string{"scope": *scope, "repo": *repoName}
 			if h, err := repo.Head(); err == nil && h.Ref != "HEAD" {

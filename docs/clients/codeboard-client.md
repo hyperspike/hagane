@@ -130,6 +130,33 @@ scope.
   - Only agents present in the scope receive.
   - A signal stays in an inbox for 7 days, unless acknowledged first.
 
+## Graph hints before reads and searches
+
+`codeboard client hook-guard` is a Claude Code hook that steers the agent to
+the code graph before it reads or searches files one by one, as graphify's
+hooks do. Install it for yourself with:
+
+```sh
+codeboard client install-hooks            # .claude/settings.local.json
+codeboard client install-hooks --shared   # .claude/settings.json, for the team
+```
+
+- **When it speaks:** before a Read, Glob, Grep, or a Bash `grep`, `rg`,
+  `find`, `cat`, `head`, `sed -n` and similar, on files in the synced graph.
+  It suggests the call that answers the same need, e.g.
+  `graph_node {"node":"internal/x.go"}` before reading that file, or
+  `graph_find {"query":"Ingest"}` before grepping for `Ingest`.
+- **When it stays quiet:** at most five times a session; never within 30
+  minutes of the session using a graph tool (the local MCP server records
+  that); never without a synced graph or outside the repository. After a
+  context compaction it reminds the agent once and starts the count again.
+- **`--strict`** denies the session's first Read or Grep of a file in the
+  graph, once, while the graph matches HEAD. Bash and Glob are never
+  denied.
+- **It only reads local files** (what `codeboard client run` last synced)
+  and fails open: any problem means it adds nothing. `--signals` also adds
+  the signals hook above.
+
 ## What gets sent
 
 - **Only committed code.** That's the checked-out commit's tree: never

@@ -27,7 +27,11 @@ type ProxyOptions struct {
 	Defaults func() map[string]string
 	// Syncer, when set, backs the codeboard_sync_status tool.
 	Syncer *Syncer
-	Logger *slog.Logger
+	// Guard, when set, records each graph tool call for SessionID, which
+	// pauses the agent hooks' nudges (guard.go).
+	Guard     *Guard
+	SessionID string
+	Logger    *slog.Logger
 	// Transport overrides stdio (tests).
 	Transport mcp.Transport
 }
@@ -77,7 +81,7 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 			return fmt.Errorf("list the server's tools: %w", err)
 		}
 		t := *tool
-		local.AddTool(&t, forward(remote, t, o.Defaults))
+		local.AddTool(&t, forward(remote, t, o))
 		n++
 	}
 	nres := proxyResources(ctx, remote, local, o, logger)
@@ -182,8 +186,10 @@ func forwardResource(remote *mcp.ClientSession) mcp.ResourceHandler {
 }
 
 // forward relays one tool, filling defaulted arguments the schema declares.
-func forward(remote *mcp.ClientSession, tool mcp.Tool, defaults func() map[string]string) mcp.ToolHandler {
+func forward(remote *mcp.ClientSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandler {
 	props := schemaProperties(tool.InputSchema)
+	defaults := o.Defaults
+	graphTool := strings.HasPrefix(tool.Name, "graph_")
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args := map[string]any{}
 		if raw := req.Params.Arguments; len(raw) > 0 && string(raw) != "null" {
@@ -201,6 +207,9 @@ func forward(remote *mcp.ClientSession, tool mcp.Tool, defaults func() map[strin
 		res, err := remote.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: args})
 		if err != nil {
 			return toolError("unavailable", "the Codeboard server could not be reached: "+err.Error()), nil
+		}
+		if graphTool && o.Guard != nil && !res.IsError {
+			_ = o.Guard.MarkQueried(o.SessionID) // only pauses hints
 		}
 		return res, nil
 	}

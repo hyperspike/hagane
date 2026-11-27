@@ -27,6 +27,9 @@ type Syncer struct {
 	// Extractors defaults to the Go extractor.
 	Extractors []extract.Extractor
 	Logger     *slog.Logger
+	// Guard, when set, records each successful sync for the agent hooks
+	// (guard.go).
+	Guard *Guard
 
 	mu   sync.Mutex
 	last Outcome
@@ -104,6 +107,7 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 	}
 	if st.Head == head.Commit && st.Extractor == extract.Version {
 		out.Action = "up_to_date"
+		s.recordStatus(head, st.Files)
 		return out, nil
 	}
 
@@ -134,8 +138,12 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 	}
 
 	save := func(commit string) error {
-		return s.Store.Save(State{Server: s.API.Base, Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref,
-			Head: commit, Extractor: extract.Version, Files: hashes})
+		if err := s.Store.Save(State{Server: s.API.Base, Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref,
+			Head: commit, Extractor: extract.Version, Files: hashes}); err != nil {
+			return err
+		}
+		s.recordStatus(head, hashes)
+		return nil
 	}
 	for range 3 {
 		res, err := s.API.Ingest(ctx, in)
@@ -171,6 +179,22 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 		in.Full, in.Files, in.Removed, in.BaseCommit = true, files, nil, cur
 	}
 	return out, errors.New("the server's graph kept moving; will retry on the next commit")
+}
+
+// recordStatus tells the agent hooks which commit and files the graph
+// holds. A failure only costs hints, so it is logged, not returned.
+func (s *Syncer) recordStatus(head Head, files map[string]string) {
+	if s.Guard == nil {
+		return
+	}
+	paths := make([]string, 0, len(files))
+	for p := range files {
+		paths = append(paths, p)
+	}
+	slices.Sort(paths)
+	if err := s.Guard.SaveStatus(GraphStatus{Ref: head.Ref, Commit: head.Commit, SyncedAt: time.Now(), Files: paths}); err != nil {
+		s.logger().Warn("record graph status for agent hooks", "err", err)
+	}
 }
 
 func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File, error) {

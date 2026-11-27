@@ -1,0 +1,70 @@
+# Decision: agent hooks that point at the code graph
+
+Status: accepted, 2026-11-27. Code: `internal/client/guard.go`,
+`internal/client/install.go`, `cmd/codeboard/client_hook.go`.
+
+Agents reach for Read and Grep by habit, even when one graph call would
+answer the question in fewer tokens. graphify installs Claude Code
+PreToolUse hooks that nudge them toward its graph, and optionally deny
+the first read. Codeboard does the same through its client.
+
+## Decisions
+
+- **`codeboard client hook-guard`** handles PreToolUse (matcher
+  `Read|Glob|Grep|Bash`) and SessionStart (matcher `compact`).
+  - **Reads:** Read; a Glob naming one file; and Bash `cat`, `head`,
+    `tail`, `less`, `more`, `bat`, `nl` and `sed -n` (without `-i`) of a
+    repository file.
+  - **Searches:** Grep; a wildcard Glob; and Bash `grep` (and its
+    variants), `git grep`, `rg`, `ag`, `ack`, `find` and `fd`.
+  - Shell commands are split on operators, with quotes and
+    here-document bodies honoured, and wrappers (`sudo`, `env`,
+    `timeout`, `xargs`, ...) skipped. It is a heuristic for a hint, not a
+    shell parser.
+- **What it says:** the graph tool call that answers the same need, ready
+  to copy. Before reading a file, `graph_node` with its path (what it
+  declares, with lines, and what uses it) and `graph_query`. Before a
+  search, `graph_find` with the pattern, `graph_search` and
+  `graph_query`. It notes when the graph is for another branch or HEAD
+  has moved since the sync.
+  - It names tools instead of listing matching nodes, as graphify does,
+    so the hook needs no server call and stays within milliseconds.
+- **When it is quiet:**
+  - Without a synced graph, without a session id, outside the
+    repository, in `.git`, or for a file the graph does not hold.
+  - After five nudges in a session (graphify's default cap).
+  - Within 30 minutes of the session's last graph tool call. The local
+    MCP proxy records each successful `graph_*` call for its Claude Code
+    session (`CLAUDE_CODE_SESSION_ID`).
+  - Subagents get their own budget (session id plus agent id) but share
+    the session's query stamp, since they share its MCP server.
+- **After compaction** (SessionStart with source `compact`) it reminds the
+  agent once and resets the budget: the summary may have dropped the
+  earlier nudges.
+- **`--strict`** (or `CODEBOARD_HOOK_STRICT=1`) denies the session's first
+  Read or Grep of a file in the graph, once, and only while the graph
+  matches HEAD: a stale graph should not block reading current code.
+  The denial says the same call will go through next time. Bash and Glob
+  are never denied.
+- **Local state only.** The syncer writes what it last synced (branch,
+  commit, file list) beside the worktree's signal inbox
+  (`~/.cache/codeboard/sessions/<worktree>/guard/`); the hook reads that
+  and per-session marker files, removed after a day. Any error means no
+  output: the hook never fails the agent host.
+- **`codeboard client install-hooks`** merges the entries into
+  `.claude/settings.local.json` by default, since that file is personal
+  and not committed; `--shared` writes `.claude/settings.json` for the
+  team. It replaces earlier Codeboard entries, keeps everything else,
+  saves a `.bak`, and runs the binary by absolute path unless `--command`
+  says otherwise. `--signals` adds the signals hook too.
+
+## Consequences
+
+- **Claude Code only.** graphify also writes instructions or hooks for
+  Gemini CLI, Codex, OpenCode, Cursor, Copilot and others. Most of those
+  only take an instructions file; `AGENTS.md` already serves them.
+- **The file list grows with the repository** (one path per extracted
+  file in the status file); 20,000 paths is about 1 MB, read once per
+  hook call.
+- **Rewriting settings reformats them.** Keys come out sorted, with
+  two-space indentation; the previous file is kept as `.bak`.

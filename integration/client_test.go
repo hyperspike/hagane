@@ -210,7 +210,24 @@ func TestClientMCPProxyDefaultsArguments(t *testing.T) {
 	g.write("cart/cart.go", "package cart\n\n// Checkout totals the cart.\nfunc Checkout() int { return 1 }\n")
 	g.commit("first")
 	s := e.syncer(t, g, t.TempDir())
+	guard := client.Guard{Dir: t.TempDir()}
+	s.Guard = &guard
 	mustSync(t, s, "ingested")
+
+	// The sync told the agent hooks what the graph holds, so a read of a
+	// synced file is nudged toward the graph...
+	head, err := s.Repo.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(session string) string {
+		in := client.GuardInput{SessionID: session, HookEventName: "PreToolUse", Cwd: g.dir, ToolName: "Read",
+			ToolInput: json.RawMessage(`{"file_path": "` + filepath.Join(g.dir, "cart", "cart.go") + `"}`)}
+		return guard.Decide(in, client.GuardOptions{Root: s.Repo.Root, Head: head})
+	}
+	if out := read("sess"); !strings.Contains(out, `graph_node {\"node\":\"cart/cart.go\"}`) {
+		t.Fatalf("hook before any graph query: %s", out)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -218,6 +235,7 @@ func TestClientMCPProxyDefaultsArguments(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- client.ServeMCP(ctx, client.ProxyOptions{Server: e.url, Token: e.reader, Version: "test", Syncer: s,
+			Guard: &guard, SessionID: "sess",
 			Transport: serverT, Defaults: func() map[string]string {
 				return map[string]string{"scope": "acme/platform/payments", "repo": "shop", "ref": "master"}
 			}})
@@ -248,6 +266,14 @@ func TestClientMCPProxyDefaultsArguments(t *testing.T) {
 	text := res.Content[0].(*mcp.TextContent).Text
 	if !strings.Contains(text, "cart::Checkout") || !strings.HasPrefix(strings.TrimSpace(text), "{\n  \"notice\": \"UNTRUSTED DATA") {
 		t.Fatalf("graph_find result: %s", text)
+	}
+	// ...and once the session uses a graph tool, the hook stays quiet for
+	// it, but not for other sessions.
+	if out := read("sess"); out != "" {
+		t.Fatalf("hook after a graph query: %s", out)
+	}
+	if out := read("other"); out == "" {
+		t.Fatal("another session's hook went quiet")
 	}
 	// Server-side authorization still applies: the reader cannot write.
 	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "memory_create", Arguments: map[string]any{

@@ -56,10 +56,12 @@ Roughly in order of size.
    chains depth-first like graphify's DFS mode.
 6. **Pull requests.** graphify has `list_prs`, `get_pr_impact` and
    `triage_prs` (CI and review state plus graph impact). Codeboard has none.
-7. **Agent integration.** graphify ships Claude Code PreToolUse hooks that
-   nudge an agent to query the graph before Read, Glob or Grep (optionally
-   denying repeats), and installers for more than 20 assistants. Codeboard
-   has its MCP proxy and `AGENTS.md`.
+7. **Agent integration.** Done for Claude Code: `codeboard client
+   hook-guard` nudges an agent toward the graph before Read, Glob, Grep
+   and shell searches, with graphify's budget and an optional strict mode,
+   and `codeboard client install-hooks` writes it (`agent-hooks.md`).
+   graphify also installs instructions or hooks for more than 20 other
+   assistants; Codeboard does not yet.
 8. **Smaller items.**
    - `get_section` returns a Markdown section's text. Codeboard does not
      send section bodies (above).
