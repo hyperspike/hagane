@@ -180,6 +180,7 @@ Set them for both `serve` and the worker. Settings, threads and measurements: [l
 | `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
 | `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
 | `CODEBOARD_CODE_MIN_SIMILARITY` | from the model's defaults (`graph_search` floor) | serve |
+| `CODEBOARD_CLIENT_SOURCE` | unset; `off` stops this machine's client uploading source files, whatever the scope's mode | client |
 | `CODEBOARD_SOURCE_DEFAULT`, `CODEBOARD_SOURCE_MAX` | `full`, `full` (source storage mode of organizations without a setting, and the cap for all; `off`, `index` or `full`) | serve |
 | `CODEBOARD_CODE_SIMILAR_THRESHOLD` | from the model's defaults (`semantically_similar_to` edges; `0` disables) | graph worker |
 | `CODEBOARD_QUERY_EMBED_TIMEOUT` | `2s` | serve |

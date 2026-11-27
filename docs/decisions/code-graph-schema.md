@@ -10,6 +10,7 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
 | `code_repos` | A repository in a scope: name only, no remote URL | writers of the scope |
 | `code_graphs` | One graph per (repository, ref): head commit, extractor, `state_version`, `analytics_due` | writers (head, version); worker (`analytics_due`) |
 | `code_graph_commits` | Append-only log of ingests: commit, base commit, `state_version`, counts, client attribution | writers |
+| `code_blobs` | Redacted source files of scopes in `full` source mode, by scope and SHA-256; file nodes name theirs in `attrs.blob` (`00023`; `source-on-server.md`) | writers; purged on mode changes and by the graph worker |
 | `code_graph_changes` | Append-only change log of each ingest: nodes and edges added, removed or changed, by key (`00019`; `code-graph-cycles-and-diff.md`); rows past `code_change_log_settings.retention_days` are pruned (`00021`) | the ingest that logged it; the graph worker prunes |
 | `code_nodes` | Files, symbols, rationale and document nodes: extractor `key`, kind, name, path, lines, signature, summary, `attrs`, plus analytics columns (`community`, `degree`, `hub_score`) | writers; worker (analytics columns only) |
 | `code_edges` | Directed edges: `kind` (graphify relation), `provenance` (`extracted`, `inferred`, `ambiguous`), `confidence` 0-100, `origin_path`, `line` | writers |

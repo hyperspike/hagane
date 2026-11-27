@@ -515,7 +515,20 @@ func scopeCmd(ctx context.Context, args []string) error {
 			scope := fs.String("scope", "", "scope path or id (required)")
 			mode := fs.String("mode", "", "set the scope's mode: off, index, full, or inherit")
 			ceiling := fs.String("ceiling", "", "set the organization's ceiling (an organization root only): off, index, or inherit (none)")
+			purge := fs.Bool("purge", false, "delete stored source of every scope below full, after lowering CODEBOARD_SOURCE_MAX or _DEFAULT")
 			_ = fs.Parse(args[1:])
+			if *purge {
+				dep, err := sourcepolicy.ParseDeployment(os.Getenv("CODEBOARD_SOURCE_DEFAULT"), os.Getenv("CODEBOARD_SOURCE_MAX"))
+				if err != nil {
+					return err
+				}
+				n, err := sourcepolicy.New(pool, dep).PurgeOperator(ctx)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("purged %d stored source files\n", n)
+				return nil
+			}
 			if *scope == "" {
 				return errors.New("--scope is required")
 			}

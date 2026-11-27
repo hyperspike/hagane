@@ -76,7 +76,13 @@ type PassResult struct {
 	Similarity SimilarityResult
 	// ChangesPruned counts change log rows past retention removed.
 	ChangesPruned int64
+	// BlobsDeleted counts stored source files no graph referenced.
+	BlobsDeleted int64
 }
+
+// BlobGrace is how long an unreferenced source file is kept: a client
+// uploads blobs before the ingest that references them.
+var BlobGrace = 24 * time.Hour
 
 // RunOnce performs one pass.
 func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
@@ -99,6 +105,9 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	}
 	if time.Since(m.lastPrune) >= pruneEvery {
 		if res.ChangesPruned, err = m.prune(ctx); err != nil {
+			return res, err
+		}
+		if res.BlobsDeleted, err = m.gcBlobs(ctx); err != nil {
 			return res, err
 		}
 		m.lastPrune = time.Now()
@@ -178,6 +187,24 @@ func (m *Maintainer) prune(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
+// gcBlobs deletes stored source files no graph of their scope references
+// after BlobGrace, a batch at a time (migration 00023).
+func (m *Maintainer) gcBlobs(ctx context.Context) (int64, error) {
+	q := db.New(m.pool)
+	var total int64
+	for range pruneBatches {
+		n, err := q.GCCodeBlobs(ctx, db.GCCodeBlobsParams{GraceSeconds: BlobGrace.Seconds(), MaxRows: pruneBatch})
+		if err != nil {
+			return total, fmt.Errorf("clean up source files: %w", err)
+		}
+		total += n
+		if n < pruneBatch {
+			break
+		}
+	}
+	return total, nil
+}
+
 // Run performs a pass every interval until ctx ends. Pass errors are
 // logged and retried; they never stop the loop.
 func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
@@ -195,11 +222,12 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		switch {
 		case err != nil:
 			logger.Error("graph maintenance pass", "err", err)
-		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0:
+		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0 ||
+			res.BlobsDeleted > 0:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
 				"community_updates", res.CommunityUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
-				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned)
+				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted)
 		}
 		select {
 		case <-ctx.Done():

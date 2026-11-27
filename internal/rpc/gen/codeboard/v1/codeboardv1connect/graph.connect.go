@@ -28,6 +28,12 @@ const (
 	GraphServiceIngestProcedure = "/codeboard.v1.GraphService/Ingest"
 	// GraphServiceStageIngestProcedure is the procedure name of the GraphService's StageIngest RPC.
 	GraphServiceStageIngestProcedure = "/codeboard.v1.GraphService/StageIngest"
+	// GraphServiceSourcePolicyProcedure is the procedure name of the GraphService's SourcePolicy RPC.
+	GraphServiceSourcePolicyProcedure = "/codeboard.v1.GraphService/SourcePolicy"
+	// GraphServiceMissingBlobsProcedure is the procedure name of the GraphService's MissingBlobs RPC.
+	GraphServiceMissingBlobsProcedure = "/codeboard.v1.GraphService/MissingBlobs"
+	// GraphServicePutBlobsProcedure is the procedure name of the GraphService's PutBlobs RPC.
+	GraphServicePutBlobsProcedure = "/codeboard.v1.GraphService/PutBlobs"
 )
 
 var (
@@ -43,6 +49,27 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("StageIngest"),
 			Procedure:  GraphServiceStageIngestProcedure,
+		}
+	})
+	graphServiceSourcePolicySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("SourcePolicy"),
+			Procedure:  GraphServiceSourcePolicyProcedure,
+		}
+	})
+	graphServiceMissingBlobsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("MissingBlobs"),
+			Procedure:  GraphServiceMissingBlobsProcedure,
+		}
+	})
+	graphServicePutBlobsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("PutBlobs"),
+			Procedure:  GraphServicePutBlobsProcedure,
 		}
 	})
 )
@@ -65,6 +92,20 @@ type GraphServiceClient interface {
 	// whole upload: the per-ingest node, edge and file limits, 1 GiB and
 	// 1000 parts.
 	StageIngest(context.Context, *v1.StageIngestRequest) (*v1.StageIngestResponse, error)
+	// SourcePolicy reports whether a scope stores its repositories' source
+	// files (docs/decisions/source-on-server.md): off, index or full. Clients
+	// upload files only in full. Any reader may ask.
+	SourcePolicy(context.Context, *v1.SourcePolicyRequest) (*v1.SourcePolicyResponse, error)
+	// MissingBlobs returns which of the given SHA-256 hashes the scope does
+	// not store, so a sync uploads only those. Needs writer on the scope and
+	// a source mode of full (FAILED_PRECONDITION otherwise); at most 10,000
+	// hashes.
+	MissingBlobs(context.Context, *v1.MissingBlobsRequest) (*v1.MissingBlobsResponse, error)
+	// PutBlobs stores redacted source files, each UTF-8 text of at most
+	// 1 MiB, at most 16 MiB per request, and returns their SHA-256 hashes in
+	// order. A file in which the server's secret scan still finds a
+	// credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
+	PutBlobs(context.Context, *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -91,6 +132,20 @@ type GraphServiceHandler interface {
 	// whole upload: the per-ingest node, edge and file limits, 1 GiB and
 	// 1000 parts.
 	StageIngest(context.Context, *v1.StageIngestRequest) (*v1.StageIngestResponse, error)
+	// SourcePolicy reports whether a scope stores its repositories' source
+	// files (docs/decisions/source-on-server.md): off, index or full. Clients
+	// upload files only in full. Any reader may ask.
+	SourcePolicy(context.Context, *v1.SourcePolicyRequest) (*v1.SourcePolicyResponse, error)
+	// MissingBlobs returns which of the given SHA-256 hashes the scope does
+	// not store, so a sync uploads only those. Needs writer on the scope and
+	// a source mode of full (FAILED_PRECONDITION otherwise); at most 10,000
+	// hashes.
+	MissingBlobs(context.Context, *v1.MissingBlobsRequest) (*v1.MissingBlobsResponse, error)
+	// PutBlobs stores redacted source files, each UTF-8 text of at most
+	// 1 MiB, at most 16 MiB per request, and returns their SHA-256 hashes in
+	// order. A file in which the server's secret scan still finds a
+	// credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
+	PutBlobs(context.Context, *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -100,6 +155,9 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 	server.Register(
 		connect.Method{Spec: graphServiceIngestSpec(), Handler: adapter.ingest},
 		connect.Method{Spec: graphServiceStageIngestSpec(), Handler: adapter.stageIngest},
+		connect.Method{Spec: graphServiceSourcePolicySpec(), Handler: adapter.sourcePolicy},
+		connect.Method{Spec: graphServiceMissingBlobsSpec(), Handler: adapter.missingBlobs},
+		connect.Method{Spec: graphServicePutBlobsSpec(), Handler: adapter.putBlobs},
 	)
 }
 
@@ -112,6 +170,18 @@ func (UnimplementedGraphServiceHandler) Ingest(context.Context, *v1.IngestReques
 
 func (UnimplementedGraphServiceHandler) StageIngest(context.Context, *v1.StageIngestRequest) (*v1.StageIngestResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.StageIngest is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) SourcePolicy(context.Context, *v1.SourcePolicyRequest) (*v1.SourcePolicyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.SourcePolicy is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) MissingBlobs(context.Context, *v1.MissingBlobsRequest) (*v1.MissingBlobsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.MissingBlobs is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) PutBlobs(context.Context, *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.PutBlobs is not implemented")
 }
 
 type graphServiceClient struct {
@@ -129,6 +199,30 @@ func (c *graphServiceClient) Ingest(ctx context.Context, req *v1.IngestRequest) 
 func (c *graphServiceClient) StageIngest(ctx context.Context, req *v1.StageIngestRequest) (*v1.StageIngestResponse, error) {
 	var res v1.StageIngestResponse
 	if err := c.client.CallUnary(ctx, graphServiceStageIngestSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) SourcePolicy(ctx context.Context, req *v1.SourcePolicyRequest) (*v1.SourcePolicyResponse, error) {
+	var res v1.SourcePolicyResponse
+	if err := c.client.CallUnary(ctx, graphServiceSourcePolicySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) MissingBlobs(ctx context.Context, req *v1.MissingBlobsRequest) (*v1.MissingBlobsResponse, error) {
+	var res v1.MissingBlobsResponse
+	if err := c.client.CallUnary(ctx, graphServiceMissingBlobsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) PutBlobs(ctx context.Context, req *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error) {
+	var res v1.PutBlobsResponse
+	if err := c.client.CallUnary(ctx, graphServicePutBlobsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -154,6 +248,42 @@ func (h graphServiceHandler) stageIngest(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.StageIngest(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) sourcePolicy(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SourcePolicyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SourcePolicy(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) missingBlobs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.MissingBlobsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.MissingBlobs(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) putBlobs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PutBlobsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PutBlobs(ctx, &req)
 	if err != nil {
 		return err
 	}

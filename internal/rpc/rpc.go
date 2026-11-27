@@ -33,6 +33,8 @@ import (
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1/codeboardv1connect"
 	"vouchersecurity.com/codeboard/internal/signals"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
+	"vouchersecurity.com/codeboard/internal/sourcestore"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -71,7 +73,11 @@ type Options struct {
 
 // Services are the domain services behind the RPCs.
 type Services struct {
-	Graphs  *codegraph.Service
+	Graphs *codegraph.Service
+	// Source and Blobs, when set, serve SourcePolicy, MissingBlobs and
+	// PutBlobs (docs/decisions/source-on-server.md).
+	Source  *sourcepolicy.Service
+	Blobs   *sourcestore.Store
 	Agents  *agents.Service
 	Signals *signals.Service
 	// Hub wakes signal streams; nil makes Subscribe unavailable.
@@ -88,7 +94,8 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 		opts.MaxIngestBytes = DefaultMaxIngestBytes
 	}
 	server := connect.NewServer()
-	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, logger: opts.Logger})
+	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, source: svc.Source, blobs: svc.Blobs,
+		logger: opts.Logger})
 	codeboardv1connect.RegisterAgentServiceHandler(server, &agentService{agents: svc.Agents})
 	if opts.StreamHeartbeat <= 0 {
 		opts.StreamHeartbeat = DefaultStreamHeartbeat
@@ -111,6 +118,16 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 			},
 			codeboardv1connect.GraphServiceStageIngestProcedure: {
 				tool: "graph_stage_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.StageLimiter, agent: agentOptional,
+			},
+			codeboardv1connect.GraphServiceSourcePolicyProcedure: {
+				tool: "source_policy", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,
+			},
+			// 10,000 hashes of 32 bytes, with framing.
+			codeboardv1connect.GraphServiceMissingBlobsProcedure: {
+				tool: "source_missing", maxBytes: 1 << 20, limiter: opts.StageLimiter, agent: agentOptional,
+			},
+			codeboardv1connect.GraphServicePutBlobsProcedure: {
+				tool: "source_put", maxBytes: sourcestore.MaxPutBytes + (1 << 20), limiter: opts.StageLimiter, agent: agentOptional,
 			},
 			// Register reads the agent credential itself: a stale one is
 			// the service's answer to give, not the middleware's.

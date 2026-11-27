@@ -33,6 +33,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/search"
 	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
+	"vouchersecurity.com/codeboard/internal/sourcestore"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -168,12 +169,14 @@ func New(opts Options) *Server {
 	mcpOpts.Agents = agentSvc
 	signalSvc := signals.New(opts.Pool)
 	mcpOpts.Signals = signalSvc
-	mcpOpts.Source = sourcepolicy.New(opts.Pool, opts.Source)
+	sourcePolicy := sourcepolicy.New(opts.Pool, opts.Source)
+	mcpOpts.Source = sourcePolicy
 	s.hub = signals.NewHub(opts.Pool, opts.Logger)
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room
 	// for a burst of catch-up commits.
-	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub}, chain, rpc.Options{
+	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
+		Source: sourcePolicy, Blobs: sourcestore.New(opts.Pool, sourcePolicy)}, chain, rpc.Options{
 		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
 		// A staged commit sends one part per 32 MiB or so: a burst covers a
 		// large first sync.

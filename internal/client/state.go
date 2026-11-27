@@ -25,6 +25,9 @@ type State struct {
 	Head      string            `json:"head"`
 	Extractor string            `json:"extractor"`
 	Files     map[string]string `json:"files"`
+	// Blobs caches redacted source hashes by redaction version and git
+	// blob id (source.go).
+	Blobs map[string]blobRef `json:"blobs,omitempty"`
 }
 
 // StateStore keeps State files under a directory, by default the user's

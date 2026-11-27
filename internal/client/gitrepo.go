@@ -260,3 +260,13 @@ func (r *Repo) RemoteURL(name string) (string, error) {
 	}
 	return "", fmt.Errorf("remote %s has no URL", name)
 }
+
+// BlobID is the git blob id of a file in the tree, which changes exactly
+// when its content does.
+func (t *treeFS) BlobID(name string) (string, bool) {
+	f, ok := t.files[name]
+	if !ok {
+		return "", false
+	}
+	return f.Hash.String(), true
+}

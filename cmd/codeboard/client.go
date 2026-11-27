@@ -106,7 +106,8 @@ func clientCmd(ctx context.Context, args []string) error {
 	}
 	identity := &client.Identity{}
 	api := &client.API{Base: *server, Token: token, UserAgent: ua, Identity: identity}
-	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger, API: api}
+	syncer := &client.Syncer{Repo: repo, Store: store, Scope: *scope, RepoName: *repoName, Logger: logger, API: api,
+		Source: client.LoadSourceOptions(repo.Root)}
 	guard, err := client.DefaultGuard(repo.GitDir)
 	if err != nil {
 		return err

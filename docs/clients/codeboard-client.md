@@ -196,6 +196,17 @@ codeboard client install-hooks --shared   # .claude/settings.json, for the team
   push already updated the branch's graph, the client leaves it alone until
   you have fetched past it. `codeboard_sync_status` (an MCP tool) and
   `codeboard client sync` report why.
+- **Source files, only where the scope stores source.** In a scope whose
+  source mode is `full` (MCP `source_policy` says which), each sync also
+  uploads the extracted text files the server does not have yet, after
+  replacing anything that looks like a credential with `[redacted]`
+  (lines and offsets stay put). Files over 1 MiB, binary files and paths
+  you exclude are never sent. To exclude:
+  - everything, from this machine: `CODEBOARD_CLIENT_SOURCE=off`, or
+    `source = off` in the repository's `.codeboard/config`;
+  - some paths: list them in `.codeboard/source-ignore` (gitignore syntax).
+
+  A scope cannot make a client send what these exclude.
 
 ## Troubleshooting
 

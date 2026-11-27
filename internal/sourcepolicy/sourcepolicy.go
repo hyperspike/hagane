@@ -182,6 +182,12 @@ func (s *Service) effective(ctx context.Context, q *db.Queries, sc db.Scope) (Po
 	return p, nil
 }
 
+// ModeTx is the effective mode of sc inside the caller's transaction.
+func (s *Service) ModeTx(ctx context.Context, q *db.Queries, sc db.Scope) (string, error) {
+	p, err := s.effective(ctx, q, sc)
+	return p.Mode, err
+}
+
 // ErrNotRoot means a ceiling was set on a scope that is not an
 // organization root.
 var ErrNotRoot = &memory.ValidationError{Msg: "a source ceiling can be set only on an organization root"}
@@ -247,8 +253,33 @@ func (s *Service) setCeiling(ctx context.Context, p *memory.Principal, org, ceil
 	}, "source.ceiling", map[string]any{"ceiling": ceiling})
 }
 
-// change applies fn as p (nil: the operator) and audits it. Storage that
-// a lowered mode must purge arrives with step 3 of source-on-server.md.
+// purgeBelowFull deletes the stored source of sc and every scope below it
+// whose effective mode is no longer full, as a maintainer of sc (through
+// cb_purge_scope_blobs, which sees scopes below that the caller may not)
+// or as the operator.
+func (s *Service) purgeBelowFull(ctx context.Context, q *db.Queries, sc db.Scope, asPrincipal bool) (int64, error) {
+	if asPrincipal {
+		return q.PurgeScopeBlobs(ctx, db.PurgeScopeBlobsParams{Changed: sc.ID, DepDefault: s.dep.Default, DepMax: s.dep.Max})
+	}
+	id := sc.ID
+	return q.DeleteBlobsBelowFull(ctx, db.DeleteBlobsBelowFullParams{Changed: &id, DepDefault: s.dep.Default, DepMax: s.dep.Max})
+}
+
+// PurgeOperator deletes the stored source of every scope whose effective
+// mode is not full, for the operator after lowering CODEBOARD_SOURCE_MAX
+// or CODEBOARD_SOURCE_DEFAULT (settings changes purge by themselves).
+func (s *Service) PurgeOperator(ctx context.Context) (int64, error) {
+	var n int64
+	err := postgres.WithTx(ctx, s.pool, uuid.Nil, func(tx postgres.Tx) error {
+		var err error
+		n, err = tx.Q.DeleteBlobsBelowFull(ctx, db.DeleteBlobsBelowFullParams{DepDefault: s.dep.Default, DepMax: s.dep.Max})
+		return err
+	})
+	return n, err
+}
+
+// change applies fn as p (nil: the operator), purges stored source the
+// change put below full, and audits it.
 func (s *Service) change(ctx context.Context, p *memory.Principal, scope string,
 	fn func(q *db.Queries, sc db.Scope, by *uuid.UUID) error, action string, details map[string]any) (Policy, error) {
 	var out Policy
@@ -285,6 +316,11 @@ func (s *Service) change(ctx context.Context, p *memory.Principal, scope string,
 		if out, err = s.effective(ctx, tx.Q, sc); err != nil {
 			return err
 		}
+		purged, err := s.purgeBelowFull(ctx, tx.Q, sc, p != nil)
+		if err != nil {
+			return err
+		}
+		details["blobs_purged"] = purged
 		actorID := uuid.Nil
 		if p != nil {
 			actorID = p.ID

@@ -25,6 +25,52 @@ service GraphService {
   // whole upload: the per-ingest node, edge and file limits, 1 GiB and
   // 1000 parts.
   rpc StageIngest(StageIngestRequest) returns (StageIngestResponse);
+  // SourcePolicy reports whether a scope stores its repositories' source
+  // files (docs/decisions/source-on-server.md): off, index or full. Clients
+  // upload files only in full. Any reader may ask.
+  rpc SourcePolicy(SourcePolicyRequest) returns (SourcePolicyResponse);
+  // MissingBlobs returns which of the given SHA-256 hashes the scope does
+  // not store, so a sync uploads only those. Needs writer on the scope and
+  // a source mode of full (FAILED_PRECONDITION otherwise); at most 10,000
+  // hashes.
+  rpc MissingBlobs(MissingBlobsRequest) returns (MissingBlobsResponse);
+  // PutBlobs stores redacted source files, each UTF-8 text of at most
+  // 1 MiB, at most 16 MiB per request, and returns their SHA-256 hashes in
+  // order. A file in which the server's secret scan still finds a
+  // credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
+  rpc PutBlobs(PutBlobsRequest) returns (PutBlobsResponse);
+}
+
+message SourcePolicyRequest {
+  string scope = 1;
+}
+
+message SourcePolicyResponse {
+  // off, index or full.
+  string mode = 1;
+  // Why, e.g. "full from the setting on acme/platform".
+  string reason = 2;
+}
+
+message MissingBlobsRequest {
+  string scope = 1;
+  repeated bytes sha256 = 2;
+}
+
+message MissingBlobsResponse {
+  repeated bytes sha256 = 1;
+}
+
+message PutBlobsRequest {
+  string scope = 1;
+  repeated bytes files = 2;
+}
+
+message PutBlobsResponse {
+  // SHA-256 of each file, in request order.
+  repeated bytes sha256 = 1;
+  // How many were new to the scope.
+  int32 stored = 2;
 }
 
 message StageIngestRequest {

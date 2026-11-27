@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"sync"
@@ -30,6 +31,8 @@ type Syncer struct {
 	// Guard, when set, records each successful sync for the agent hooks
 	// (guard.go).
 	Guard *Guard
+	// Source is the developer's limits on uploading source (source.go).
+	Source SourceOptions
 
 	mu   sync.Mutex
 	last Outcome
@@ -44,6 +47,8 @@ type Outcome struct {
 	Full   bool                    `json:"full,omitempty"`
 	Reason string                  `json:"reason,omitempty"`
 	Result *codegraph.IngestResult `json:"result,omitempty"`
+	// SourceUploaded counts source files uploaded (scopes in full mode).
+	SourceUploaded int `json:"source_uploaded,omitempty"`
 }
 
 // Last is the most recent outcome.
@@ -112,10 +117,12 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 	}
 
 	start := time.Now()
-	files, err := s.extractAt(ctx, head.Commit)
+	files, fsys, err := s.extractAt(ctx, head.Commit)
 	if err != nil {
 		return out, err
 	}
+	// Before hashing: attrs.blob is part of each file's extraction.
+	plan := s.planSource(ctx, fsys, files, &st)
 	hashes := FileHashes(files)
 	s.logger().Info("extracted", "commit", head.Commit, "files", len(files), "duration", time.Since(start).String())
 
@@ -139,12 +146,15 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 
 	save := func(commit string) error {
 		if err := s.Store.Save(State{Server: s.API.Base, Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref,
-			Head: commit, Extractor: extract.Version, Files: hashes}); err != nil {
+			Head: commit, Extractor: extract.Version, Files: hashes, Blobs: st.Blobs}); err != nil {
 			return err
 		}
 		s.recordStatus(head, hashes)
 		return nil
 	}
+	// Blobs first, so the graph never points at content the server has not
+	// had the chance to store.
+	out.SourceUploaded = s.uploadSource(ctx, plan)
 	for range 3 {
 		res, err := s.API.Ingest(ctx, in)
 		var conflict *IngestConflict
@@ -197,10 +207,10 @@ func (s *Syncer) recordStatus(head Head, files map[string]string) {
 	}
 }
 
-func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File, error) {
+func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File, fs.FS, error) {
 	fsys, err := s.Repo.TreeFS(commit)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	xs := s.Extractors
 	if len(xs) == 0 {
@@ -208,12 +218,12 @@ func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File
 	}
 	res, err := extract.Extract(ctx, extract.Options{Root: s.Repo.Root, FS: fsys}, xs...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, w := range res.Warnings {
 		s.logger().Warn("extraction", "warning", w)
 	}
-	return res.Files, nil
+	return res.Files, fsys, nil
 }
 
 func short(commit string) string {

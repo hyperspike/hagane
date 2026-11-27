@@ -16,13 +16,84 @@ import (
 	"vouchersecurity.com/codeboard/internal/memory"
 	codeboardv1 "vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1"
 	"vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1/codeboardv1connect"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
+	"vouchersecurity.com/codeboard/internal/sourcestore"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
 type graphService struct {
 	codeboardv1connect.UnimplementedGraphServiceHandler
 	graphs *codegraph.Service
+	source *sourcepolicy.Service
+	blobs  *sourcestore.Store
 	logger *slog.Logger
+}
+
+// SourcePolicy reports a scope's effective source mode.
+func (g *graphService) SourcePolicy(ctx context.Context, req *codeboardv1.SourcePolicyRequest) (*codeboardv1.SourcePolicyResponse, error) {
+	if g.source == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, "source storage is not configured")
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pol, err := g.source.Effective(ctx, p, req.GetScope())
+	if err != nil {
+		return nil, g.sourceError(err)
+	}
+	return &codeboardv1.SourcePolicyResponse{Mode: pol.Mode, Reason: pol.Reason}, nil
+}
+
+// MissingBlobs returns the hashes a scope does not store.
+func (g *graphService) MissingBlobs(ctx context.Context, req *codeboardv1.MissingBlobsRequest) (*codeboardv1.MissingBlobsResponse, error) {
+	if g.blobs == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, "source storage is not configured")
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	missing, err := g.blobs.Missing(ctx, p, req.GetScope(), req.GetSha256())
+	if err != nil {
+		return nil, g.sourceError(err)
+	}
+	return &codeboardv1.MissingBlobsResponse{Sha256: missing}, nil
+}
+
+// PutBlobs stores redacted source files.
+func (g *graphService) PutBlobs(ctx context.Context, req *codeboardv1.PutBlobsRequest) (*codeboardv1.PutBlobsResponse, error) {
+	ctx, span := telemetry.Tracer.Start(ctx, "graph.put_blobs")
+	defer span.End()
+	if g.blobs == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, "source storage is not configured")
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	span.SetAttributes(attribute.Int("source.files", len(req.GetFiles())))
+	hashes, stored, err := g.blobs.Put(ctx, p, req.GetScope(), req.GetFiles())
+	if err != nil {
+		return nil, g.sourceError(err)
+	}
+	return &codeboardv1.PutBlobsResponse{Sha256: hashes, Stored: int32(stored)}, nil
+}
+
+func (g *graphService) sourceError(err error) *connect.Error {
+	var ve *memory.ValidationError
+	switch {
+	case errors.Is(err, sourcestore.ErrNotFull):
+		return connect.NewError(connect.CodeFailedPrecondition, err.Error())
+	case errors.As(err, &ve):
+		return connect.NewError(connect.CodeInvalidArgument, ve.Msg)
+	case errors.Is(err, memory.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, "scope not found or not visible to you")
+	case errors.Is(err, memory.ErrForbidden), errors.Is(err, memory.ErrInherited):
+		return connect.NewError(connect.CodePermissionDenied, "uploading source needs writer on the scope")
+	}
+	g.logger.Error("source storage", "err", err)
+	return connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
 }
 
 // StageIngest stores one part of a staged ingest.

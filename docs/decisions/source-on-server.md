@@ -204,8 +204,37 @@ checkout.
      applies 00022: the organization reads `off`, and one created after
      follows the deployment default.
    - Purging on a lowered mode comes with storage, in step 3.
-3. Upload during sync, with the missing-hash exchange, and `code_blobs`
-   with its non-inheriting read policy and purges.
+3. ~~Upload during sync, with the missing-hash exchange, and
+   `code_blobs` with its non-inheriting read policy and purges.~~ Done:
+   - **Storage** (migration 00023): `code_blobs` per scope and SHA-256,
+     with `CHECK (sha256 = sha256(content))`, so the database itself keeps
+     content addressing honest. Read with a role on the scope (rank 1-3),
+     never inherited; written by writers in their own name; never updated;
+     deleted only by the two functions below and the operator.
+   - **RPC:** `SourcePolicy`, `MissingBlobs` (at most 10,000 hashes) and
+     `PutBlobs` (UTF-8, at most 1 MiB a file and 16 MiB a request). The
+     server scans every file again and refuses one that still holds a
+     credential; it needs writer and an effective mode of `full`.
+   - **Sync:** in `full`, the client reads each extracted file from the
+     commit, redacts it, sets `attrs.blob` (hex SHA-256) on the file node
+     before hashing extractions, asks which hashes the server lacks,
+     uploads those, then ingests. Redacted hashes are cached per
+     redaction version and git blob id. Upload failures are logged and the
+     ingest goes on; the next sync asks for every hash again.
+   - **Purges:** a setting change deletes the stored files of the changed
+     scope and every scope below whose effective mode is no longer `full`,
+     through `cb_purge_scope_blobs`, which computes modes in SQL
+     (`cb_source_mode`) so a maintainer who cannot see the scopes below
+     still purges them. After lowering `CODEBOARD_SOURCE_MAX` or
+     `_DEFAULT`, the operator runs `codeboard scope source --purge`. The
+     graph worker deletes files no graph references, hourly, after a day.
+   - **Not yet:** `index` mode uploads nothing until body embeddings exist
+     (step 5); a scope switched to `full` is uploaded from its next
+     commit.
+   - **Measured** on this repository (580 text files, 4.5 MB): a first
+     sync stored 2.6 MB including TOAST and took no measurable time more
+     than one without source (7.0 s against 8.3 s; the difference is
+     run-to-run noise in the ingest).
 4. `graph_source` and a server-side `doc_section`.
 5. Body embeddings for `graph_search` (`full` and `index`), with chunking
    for long symbols and a model chosen by measurement.

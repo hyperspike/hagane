@@ -241,6 +241,33 @@ func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.I
 	return rpc.IngestResult(res)
 }
 
+// SourcePolicy is a scope's effective source mode (off, index or full).
+func (a *API) SourcePolicy(ctx context.Context, scope string) (string, string, error) {
+	res, err := a.graphClient().SourcePolicy(ctx, &codeboardv1.SourcePolicyRequest{Scope: scope})
+	if err != nil {
+		return "", "", apiError(err)
+	}
+	return res.GetMode(), res.GetReason(), nil
+}
+
+// MissingBlobs returns which hashes the scope does not store.
+func (a *API) MissingBlobs(ctx context.Context, scope string, hashes [][]byte) ([][]byte, error) {
+	res, err := a.graphClient().MissingBlobs(ctx, &codeboardv1.MissingBlobsRequest{Scope: scope, Sha256: hashes})
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res.GetSha256(), nil
+}
+
+// PutBlobs uploads redacted files and returns their hashes, in order.
+func (a *API) PutBlobs(ctx context.Context, scope string, files [][]byte) ([][]byte, error) {
+	res, err := a.graphClient().PutBlobs(ctx, &codeboardv1.PutBlobsRequest{Scope: scope, Files: files})
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res.GetSha256(), nil
+}
+
 // apiError turns a failed RPC into *IngestConflict, *AgentRefused or
 // *APIError. Transport failures (no connection, a cancelled context) are
 // returned unchanged.

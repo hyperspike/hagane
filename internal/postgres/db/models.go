@@ -70,6 +70,15 @@ type AuditEvent struct {
 	RequestID  *string
 }
 
+type CodeBlob struct {
+	ScopeID   uuid.UUID
+	OrgID     uuid.UUID
+	Sha256    []byte
+	Content   []byte
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+}
+
 type CodeChangeLogSetting struct {
 	ID            bool
 	RetentionDays int32

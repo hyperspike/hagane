@@ -7,6 +7,10 @@ import (
 	"strings"
 )
 
+// RedactionVersion changes whenever the rules, and so Redact's output,
+// change; clients key their cache of redacted hashes by it.
+const RedactionVersion = 1
+
 // Span is the byte range of a detected credential in a text. Like Finding,
 // it never carries the matched text.
 type Span struct {
