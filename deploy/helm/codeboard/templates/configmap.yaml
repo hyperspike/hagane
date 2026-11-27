@@ -15,6 +15,8 @@ data:
   CODEBOARD_SHUTDOWN_TIMEOUT: {{ .Values.api.shutdownTimeout | quote }}
   CODEBOARD_TRUSTED_PROXIES: {{ join "," .Values.trustedProxies | quote }}
   CODEBOARD_QUERY_EMBED_TIMEOUT: {{ .Values.embeddings.queryEmbedTimeout | quote }}
+  CODEBOARD_SOURCE_DEFAULT: {{ .Values.source.default | quote }}
+  CODEBOARD_SOURCE_MAX: {{ .Values.source.max | quote }}
   CODEBOARD_PORTAL: {{ ternary "on" "off" .Values.portal.enabled | quote }}
   CODEBOARD_PORTAL_BASE_PATH: {{ .Values.portal.basePath | quote }}
   CODEBOARD_PORTAL_TOKEN_SIGNIN: {{ .Values.portal.tokenSignIn | quote }}

@@ -26,6 +26,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
 	"vouchersecurity.com/codeboard/internal/signals"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -81,6 +82,8 @@ type Options struct {
 	// Signals, when set, registers signal_send, signal_inbox and
 	// signal_ack.
 	Signals *signals.Service
+	// Source, when set, registers source_policy.
+	Source *sourcepolicy.Service
 }
 
 // agentRefusalKey holds, in TokenInfo.Extra, why a call's agent credential
@@ -266,6 +269,9 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	}
 	if opts.Signals != nil {
 		(&signalTools{t: t, signals: opts.Signals}).register(s)
+	}
+	if opts.Source != nil {
+		registerSourceTools(s, t, opts.Source)
 	}
 	s.AddReceivingMiddleware(observeTools(opts.Observer))
 	registerResources(s, svc)

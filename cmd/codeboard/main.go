@@ -36,6 +36,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
 	"vouchersecurity.com/codeboard/internal/server"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -279,8 +280,12 @@ func serve(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		source, err := sourcepolicy.ParseDeployment(os.Getenv("CODEBOARD_SOURCE_DEFAULT"), os.Getenv("CODEBOARD_SOURCE_MAX"))
+		if err != nil {
+			return err
+		}
 		handler := server.New(server.Options{
-			Pool: pool, Search: srch, CodeSearch: codeSearch, Logger: logger, DefaultScope: *defaultScope,
+			Pool: pool, Search: srch, CodeSearch: codeSearch, Logger: logger, DefaultScope: *defaultScope, Source: source,
 			SSOConfigPath: os.Getenv("CODEBOARD_SSO_CONFIG"), PublicURL: os.Getenv("CODEBOARD_PUBLIC_URL"),
 			RatePerSecond: rate, RateBurst: burst,
 			Portal: pcfg, DisablePortal: pdisabled, Metrics: metrics, TrustedProxies: trusted,
@@ -449,7 +454,7 @@ func initCmd(ctx context.Context, args []string) error {
 
 func scopeCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: codeboard scope create|list|config")
+		return errors.New("usage: codeboard scope create|list|config|source")
 	}
 	return withPool(ctx, func(pool *pgxpool.Pool) error {
 		svc := memory.NewService(pool)
@@ -502,6 +507,34 @@ func scopeCmd(ctx context.Context, args []string) error {
 				return err
 			}
 			fmt.Printf("levels: %s\nmax depth: %d\n", strings.Join(st.AllowedLevels, ","), st.MaxDepth)
+		case "source":
+			// Source storage (docs/decisions/source-on-server.md): show a
+			// scope's effective mode, or change its mode or its
+			// organization's ceiling. Audited.
+			fs := flag.NewFlagSet("scope source", flag.ExitOnError)
+			scope := fs.String("scope", "", "scope path or id (required)")
+			mode := fs.String("mode", "", "set the scope's mode: off, index, full, or inherit")
+			ceiling := fs.String("ceiling", "", "set the organization's ceiling (an organization root only): off, index, or inherit (none)")
+			_ = fs.Parse(args[1:])
+			if *scope == "" {
+				return errors.New("--scope is required")
+			}
+			dep, err := sourcepolicy.ParseDeployment(os.Getenv("CODEBOARD_SOURCE_DEFAULT"), os.Getenv("CODEBOARD_SOURCE_MAX"))
+			if err != nil {
+				return err
+			}
+			src := sourcepolicy.New(pool, dep)
+			pol, err := src.EffectiveOperator(ctx, *scope)
+			if *mode != "" && err == nil {
+				pol, err = src.SetModeOperator(ctx, *scope, *mode)
+			}
+			if *ceiling != "" && err == nil {
+				pol, err = src.SetCeilingOperator(ctx, *scope, *ceiling)
+			}
+			if err != nil {
+				return err
+			}
+			fmt.Printf("scope: %s\nmode: %s\nwhy: %s\n", pol.Scope, pol.Mode, pol.Reason)
 		default:
 			return fmt.Errorf("unknown scope command %q", args[0])
 		}

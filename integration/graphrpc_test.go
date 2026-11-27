@@ -455,6 +455,11 @@ func TestGraphMCPTools(t *testing.T) {
 	if res := ok("graph_query", map[string]any{"query": "what does Run call", "budget": 500})["result"].(map[string]any); !strings.Contains(res["text"].(string), "lib.go::Run [function]") {
 		t.Fatalf("graph_query: %v", res)
 	}
+	// The organization has no setting: the deployment default applies.
+	if sp, isErr := call(t, cs, "source_policy", map[string]any{"scope": "acme/platform/payments"}); isErr ||
+		!strings.Contains(fmt.Sprint(sp), "full") || !strings.Contains(fmt.Sprint(sp), "deployment default") {
+		t.Fatalf("source_policy: %v", sp)
+	}
 	if c := ok("graph_cycles", nil); c["total"] != float64(0) {
 		t.Fatalf("graph_cycles: %v", c)
 	}

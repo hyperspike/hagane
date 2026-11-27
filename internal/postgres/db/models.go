@@ -542,6 +542,15 @@ type ScopeMember struct {
 	IdpIssuer   *string
 }
 
+type ScopeSourceSetting struct {
+	ScopeID   uuid.UUID
+	OrgID     uuid.UUID
+	Mode      *string
+	Ceiling   *string
+	UpdatedBy *uuid.UUID
+	UpdatedAt time.Time
+}
+
 type Signal struct {
 	ID              uuid.UUID
 	Seq             int64

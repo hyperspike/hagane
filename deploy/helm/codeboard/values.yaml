@@ -102,6 +102,17 @@ worker:
   podAnnotations: {}
   extraEnv: []
 
+source:
+  # Whether clients upload the files they extract
+  # (docs/decisions/source-on-server.md): off, index (embedded for search,
+  # no readable copy) or full. `default` is the mode of an organization
+  # with no setting of its own; `max` caps every organization. Existing
+  # organizations were set to off when this was introduced. Change a
+  # scope's mode or an organization's ceiling with
+  # `codeboard scope source` (scripts/cb-admin.sh).
+  default: full
+  max: full
+
 graph:
   # The code graph worker: degrees, communities and similarity edges after
   # ingests, and pgGraph maintenance, without which traversals after a

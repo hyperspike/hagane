@@ -180,6 +180,7 @@ Set them for both `serve` and the worker. Settings, threads and measurements: [l
 | `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
 | `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
 | `CODEBOARD_CODE_MIN_SIMILARITY` | from the model's defaults (`graph_search` floor) | serve |
+| `CODEBOARD_SOURCE_DEFAULT`, `CODEBOARD_SOURCE_MAX` | `full`, `full` (source storage mode of organizations without a setting, and the cap for all; `off`, `index` or `full`) | serve |
 | `CODEBOARD_CODE_SIMILAR_THRESHOLD` | from the model's defaults (`semantically_similar_to` edges; `0` disables) | graph worker |
 | `CODEBOARD_QUERY_EMBED_TIMEOUT` | `2s` | serve |
 | `CODEBOARD_HNSW_ITERATIVE_SCAN`, `CODEBOARD_HNSW_EF_SEARCH` | `relaxed_order`, `100` | serve |
@@ -247,6 +248,7 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `memory_create`, `memory_update` | writer |
 | `memory_supersede`, `memory_approve` | maintainer |
 | `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_diff`, `graph_impact`, `graph_stats` | reader (read-only) |
+| `source_policy` | reader (read-only): a scope's source storage mode and why |
 
 `memory_search` takes `query`, `scope` (alias `project`), `types`, `limit`, `include_superseded` and `include_overridden`. Each result carries `origin_scope`, `inherited`, `precedence` (scope depth), `trust`, `approved_by`/`approved_at`, `revision`, `source_uri`, `updated_at`, a 0–1 rank-based `score` (not a calibrated probability), and the `retrievers` that matched it. `meta` reports whether semantic matching ran and lists the retrievers that did ([retrieval scoring](docs/decisions/retrieval-scoring.md)).
 

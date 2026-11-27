@@ -32,6 +32,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/rpc"
 	"vouchersecurity.com/codeboard/internal/search"
 	"vouchersecurity.com/codeboard/internal/signals"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -43,7 +44,10 @@ type Options struct {
 	Search *search.Service
 	// CodeSearch configures semantic search over code graph symbols
 	// (graph_search); the zero value disables it.
-	CodeSearch   codegraph.Semantic
+	CodeSearch codegraph.Semantic
+	// Source is the deployment's source storage default and ceiling
+	// (CODEBOARD_SOURCE_DEFAULT, CODEBOARD_SOURCE_MAX).
+	Source       sourcepolicy.Deployment
 	Logger       *slog.Logger
 	DefaultScope string
 	// SSOConfigPath enables SSO when set (CODEBOARD_SSO_CONFIG). PublicURL
@@ -164,6 +168,7 @@ func New(opts Options) *Server {
 	mcpOpts.Agents = agentSvc
 	signalSvc := signals.New(opts.Pool)
 	mcpOpts.Signals = signalSvc
+	mcpOpts.Source = sourcepolicy.New(opts.Pool, opts.Source)
 	s.hub = signals.NewHub(opts.Pool, opts.Logger)
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room

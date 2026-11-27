@@ -184,8 +184,26 @@ checkout.
 
 1. ~~The secret scanner's span mode, measured on real repositories.~~
    Done.
-2. Settings: modes, ceilings, the deployment default and ceiling, and the
-   migration that sets existing organizations to `off`.
+2. ~~Settings: modes, ceilings, the deployment default and ceiling, and
+   the migration that sets existing organizations to `off`.~~ Done:
+   - `scope_source_settings` (migration 00022) holds a scope's mode and,
+     on organization roots, a ceiling. Readers see their scope's and
+     ancestors' rows; only a maintainer with a role on the scope itself
+     (rank 3, never inherited) writes one, in their own name. A trigger
+     keeps ceilings on roots.
+   - `internal/sourcepolicy` computes the effective mode with its
+     reasons; changes are audited (`source.mode`, `source.ceiling`) with
+     the mode before and after.
+   - `CODEBOARD_SOURCE_DEFAULT` and `CODEBOARD_SOURCE_MAX` (Helm
+     `source.default` and `source.max`); an unset value is `full`, an
+     unknown one in code `off`.
+   - The read-only MCP tool `source_policy`, for clients and agents.
+     Changing settings is for people: `codeboard scope source` for the
+     operator now, a maintainer page in the UI later.
+   - A test migrates a database to 00021, creates an organization, then
+     applies 00022: the organization reads `off`, and one created after
+     follows the deployment default.
+   - Purging on a lowered mode comes with storage, in step 3.
 3. Upload during sync, with the missing-hash exchange, and `code_blobs`
    with its non-inheriting read policy and purges.
 4. `graph_source` and a server-side `doc_section`.
