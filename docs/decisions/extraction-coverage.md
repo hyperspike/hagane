@@ -43,7 +43,8 @@ Linting and SAST findings are a separate proposal,
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Raster images, PDF | planned |
 | Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
-| CUE, Rego, Cedar, GraphQL, NASM | planned |
+| CUE, Rego (and Gatekeeper ConstraintTemplates), Cedar | done (`internal/extract/cue`, `internal/extract/rego`, `internal/extract/cedar`) |
+| GraphQL, NASM | planned |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
 ## Problem
@@ -113,8 +114,8 @@ This repository shows the gap. It has 100 Markdown files, and
 | Kconfig | `Kconfig`, `Kconfig.*`; `*_defconfig` and `prj.conf` fragments | hand-written line scanner | `kconfig` |
 | draw.io | `.drawio`, `.dio`, `.drawio.svg`, `.drawio.png` | `encoding/xml`, `compress/flate`, PNG chunk reader | `drawio` |
 | CUE | `.cue` | `cuelang.org/go/cue/parser` and `cue/ast` (pure Go, Apache-2.0), with no evaluation | `cue` |
-| Cedar | `.cedar`, `.cedarschema`, `.cedarschema.json` | `cedar-policy/cedar-go` (pure Go, Apache-2.0) | `cedar` |
-| Rego | `.rego`; Rego embedded in Gatekeeper `ConstraintTemplate`s | OPA's `v1/ast` parser (pure Go, Apache-2.0) | `rego` |
+| Cedar | `.cedar`, `.cedarschema`, `.cedarschema.json` | hand-written scanner (cedar-go's schema AST is experimental and has no positions); `encoding/json` for the JSON schema form | `cedar` |
+| Rego | `.rego`; Rego embedded in Gatekeeper `ConstraintTemplate`s | hand-written scanner (OPA's `v1/ast` adds 5.9 MB to the binary) | `rego` |
 | CMake | `CMakeLists.txt`, `*.cmake` | hand-written scanner of command invocations | `cmake` |
 | GraphQL | `.graphql`, `.graphqls`, `.gql` | `vektah/gqlparser/v2` (pure Go, MIT) | `graphql` |
 | NASM | `.asm`, `.nasm`; `.inc` beside them | hand-written line scanner | `nasm` |
@@ -1907,6 +1908,36 @@ fits together.
 
 ### CUE
 
+Implemented in `internal/extract/cue` with `cuelang.org/go` v0.17.0's
+parser (no evaluation), as planned, with these details:
+
+- **The dependency:** v0.17.0 forces no upgrades of other modules (v0.18.0
+  upgrades eleven); the parser adds about 0.5 MB to the binary.
+- **Package keys** are `<dir>:<name>` (CUE's own `path:name` form), so a
+  CUE package never collides with a Go package node in the same
+  directory; the qualified name is the import path. Package nodes live in
+  the package's first file and contain its files.
+- **Fields** nest through `#A & {...}` as well as plain structs. A field
+  declared twice in a file (`a: b: 1` and `a: c: 2`) is one node. Hidden
+  fields, lets, aliases and pattern constraints are not nodes; at most
+  4,000 nodes per file, 12 levels deep.
+- **References:** identifiers resolve lexically (enclosing structs, then
+  the package scope across its files and ancestor directories);
+  comprehension variables and lets shadow. `#A & {...}` and an embedded
+  `{#A}` are `inherits`; a plain `x: #A` is `references`. Standard
+  library imports are not edges.
+- **Go:** `cue get go` output under `cue.mod/gen/<import path>` links each
+  definition to the Go type of the same name in the corpus package with
+  that import path, through the corpus's `go.mod` files.
+- **Newer syntax:** a file using an `@experiment` this parser does not know
+  is parsed again with the attribute blanked, so it keeps what parses.
+- **Measured:** cue-by-example, 144 files: 929 definitions, 2,121 fields,
+  1,141 references and 82 inherits in 75 ms, no warnings. CUE's own
+  repository (51 files outside test data): 29 warnings, all syntax newer
+  than v0.17.0, each file keeping its declarations.
+
+The plan as accepted:
+
 - **Parsing only:** files are parsed with `cue/parser`, and nothing is
   evaluated. Evaluation can be expensive, depends on dependencies outside
   the corpus, and would surface values.
@@ -1941,6 +1972,29 @@ fits together.
 
 ### Cedar
 
+Implemented in `internal/extract/cedar` with a hand-written scanner
+instead of cedar-go: its schema AST is under `x/exp`, keeps no positions
+and drops comments. Details:
+
+- **Policies:** keys and signatures as planned; an unconstrained scope
+  variable is written by name (`permit (in App::Group, action,
+  resource)`). Template slots are kept (`?principal`).
+- **Attributes** resolve through a type fixed by `==` or `is` in the scope:
+  `.attr`, `has attr` and `["attr"]` on `principal` or `resource`.
+- **Schemas:** nested record attributes are fields too
+  (`App::User.address.city`), eight levels deep; an action's `context`
+  type gives references but no fields. Entity lists (`entity A, B in
+  [C]`) declare each; attributes belong to the first.
+- **Resolution** is nearest first, as the Rego and draw.io copies taught:
+  the referring file, then its directory, then the nearest ancestor. One
+  directory's matches are extracted, two or three directories ambiguous,
+  more no edge. The JSON extractor leaves `.cedarschema.json` to Cedar.
+- **Measured** on cedar-examples (39 files): 138 policies, 86 entities,
+  156 actions and 124 fields; 806 references extracted and 30 ambiguous,
+  no warnings.
+
+The plan as accepted:
+
 - **Policies** (`.cedar`):
   - A `policy` node per policy, keyed by its `@id("...")` annotation, else
     by position (`authz/policies.cedar::policy0`).
@@ -1968,6 +2022,37 @@ fits together.
   (`Action::"view"`) are `references` to that action, `inferred`.
 
 ### Rego
+
+Implemented in `internal/extract/rego` with a hand-written scanner
+(OPA's `v1/ast` would add 5.9 MB to the binary and 28 lines to
+`go.sum`). Details:
+
+- **Statements** split at top-level line starts, unless the line before
+  ends in an operator or the line is an `else`. Rule names are the static
+  part of the head (`a.b` for a v1 ref head; `a["key with spaces"]` stops
+  at `a`). The signature is the head without its value (`deny contains
+  msg`, `is_admin(user)`).
+- **Locals:** `:=`, `some`, `every` and function parameters shadow rule
+  names; other variables do not, as in Rego.
+- **Across packages,** `data.` paths (directly or through an import
+  alias) are refs by qualified name (`extract.Ref.Qualified` with
+  `Nearest`): Gatekeeper's library copies the same `lib` packages into
+  some 130 bundles, so the copy nearest the caller wins. Within a package,
+  the same file, then the same directory, comes first.
+- **Gatekeeper:** the YAML extractor passes `spec.targets[].rego` and
+  `libs` to `rego.Embedded`, keyed under the template
+  (`template.yaml::ConstraintTemplate/k8srequiredlabels/rego/violation`),
+  with lines in the YAML file. Objects of the kind the template declares
+  reference it (ambiguous when several templates declare the kind).
+- **Links from code** are implemented for Go: string literals in function
+  bodies that are a rule's full path or its `/v1/data/...` URL, and Cedar
+  action UIDs, are inferred references (`extract.PolicyRefs`, reusable by
+  other languages).
+- **Measured:** Gatekeeper's library, 142 `.rego` files and 207 templates
+  in 0.5 s; Regal, 390 files: 1,717 rules, 362 functions, 1,883 calls and
+  2,231 references in 0.46 s. No warnings.
+
+The plan as accepted:
 
 - **Packages and keys:**
   - A package can span files and directories, so the package path is
@@ -2710,7 +2795,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with
   Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
   `codeboard/34` with Java HTTP routes and requests, `codeboard/35` with C# HTTP
-  routes and requests, `codeboard/36` with Rust HTTP routes and requests.
+  routes and requests, `codeboard/36` with Rust HTTP routes and requests, `codeboard/37` with
+  CUE, Rego and Cedar.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2766,7 +2852,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     7. ~~REST routes~~ and ~~SCSS~~. Done: the Vite front-end plan is
        complete.
 14. **GraphQL.**
-15. **CUE, Rego and Cedar,** the policy and configuration languages.
+15. ~~CUE, Rego and Cedar.~~ Done.
 16. **NASM,** for the `extern` links into C.
 17. **PDF,** after the library question is settled.
 
@@ -2826,17 +2912,16 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
   the binary size and the module graph. If either is too large, a
   hand-written scanner covers instructions, continuations, the `escape`
   directive and heredocs.
-- **CUE module size.** `cue/parser` pulls in `cue/ast`, `scanner`,
-  `token`, `literal` and `errors`, but not the evaluator. Confirm the
-  binary size before adopting it.
+- ~~**CUE module size.**~~ About 0.5 MB with v0.17.0, which forces no
+  upgrades. Adopted.
 - **GAS.** NASM is planned. GAS (`.S`, and `.s` outside Go packages)
   fits the same model, but its syntax varies by architecture (`call`,
   `bl`, `jal`) and `.S` files go through the C preprocessor. Decide after
   NASM and C.
-- **OPA as a dependency.** The `v1/ast` package pulls in a large part of
-  OPA's module graph. Measure it. tree-sitter-rego is the fallback.
-- **cedar-go's schema parser.** Confirm that the current release parses
-  both the human-readable and the JSON schema formats with positions.
+- ~~**OPA as a dependency.**~~ 5.9 MB and 28 more `go.sum` lines; a
+  hand-written scanner was simpler than tree-sitter-rego.
+- ~~**cedar-go's schema parser.**~~ It keeps no positions (and lives under
+  `x/exp`), so Cedar has a hand-written scanner.
 - **Mermaid's grammar** differs per diagram type and changes between
   releases. Only the listed types are parsed, and a block that fails to
   parse keeps its `diagram` node with a warning.

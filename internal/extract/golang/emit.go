@@ -49,8 +49,11 @@ type emitter struct {
 	rpcs, embeds []extract.Ref
 	// api are refs from OpenAPI-generated code to operations and schemas
 	// (openapi.go).
-	api  []extract.Ref
-	vite []vite.Project // read on the first unmatched go:embed
+	api []extract.Ref
+	// policy are refs from string literals to Rego rules and Cedar
+	// actions (extract.PolicyRefs).
+	policy []extract.Ref
+	vite   []vite.Project // read on the first unmatched go:embed
 	// mounts maps a function's key to the prefix its router is mounted at
 	// (routes.go).
 	mounts map[string]string
@@ -520,6 +523,14 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		return true
 	})
 	e.envRefs(info, n, src)
+	ast.Inspect(n, func(x ast.Node) bool {
+		if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.STRING && len(lit.Value) < 300 {
+			if v, err := strconv.Unquote(lit.Value); err == nil {
+				e.policy = append(e.policy, extract.PolicyRefs(src, v, e.line(lit.Pos()))...)
+			}
+		}
+		return true
+	})
 }
 
 func calleeIdent(x ast.Expr) *ast.Ident {

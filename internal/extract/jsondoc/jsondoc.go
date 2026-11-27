@@ -46,7 +46,10 @@ const maxParse = 4 << 20
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
-	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.EqualFold(path.Ext(name), ".json") },
+	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
+		// Cedar's JSON schemas belong to the Cedar extractor.
+		return strings.EqualFold(path.Ext(name), ".json") && !strings.HasSuffix(name, ".cedarschema.json")
+	},
 		func(rel string) error {
 			paths = append(paths, rel)
 			return nil

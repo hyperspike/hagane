@@ -13,6 +13,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
 	"vouchersecurity.com/codeboard/internal/extract/markdown"
+	"vouchersecurity.com/codeboard/internal/extract/rego"
 	"vouchersecurity.com/codeboard/internal/extract/yaml"
 )
 
@@ -293,4 +294,33 @@ func TestLimits(t *testing.T) {
 		}
 	}
 	g.WantNodes(t, map[string]string{"laughs.yaml::ConfigMap/x": "k8s_resource", "deep.yaml": "file"})
+}
+
+func TestGatekeeper(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/gatekeeper", yaml.Extractor{}, rego.Extractor{})
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	const tmpl = "template.yaml::ConstraintTemplate/k8srequiredlabels"
+	const r = tmpl + "/rego/"
+	g.WantNodes(t, map[string]string{
+		r + "data.k8srequiredlabels": "package",
+		r + "missing":                "rule",
+		r + "violation":              "rule",
+		tmpl + "/lib.0/ok":           "rule",
+		"template.yaml::K8sRequiredLabels/must-have-owner": "k8s_resource",
+	})
+	if n := g.Nodes[r+"missing"]; n.StartLine != 18 || n.Summary != "Labels the object lacks." {
+		t.Errorf("missing: lines %d, summary %q", n.StartLine, n.Summary)
+	}
+	if n := g.Nodes[r+"data.k8srequiredlabels"]; n.StartLine != 13 {
+		t.Errorf("package line %d, want 13", n.StartLine)
+	}
+	g.WantEdges(t, map[string]string{
+		tmpl + " -contains-> " + r + "violation":                                 ex,
+		r + "violation -references-> " + r + "missing":                           ex,
+		r + "violation -calls-> lib/helpers.rego::message":                       ex,
+		"template.yaml -imports-> lib/helpers.rego::data.lib.helpers":            ex,
+		"template.yaml::K8sRequiredLabels/must-have-owner -references-> " + tmpl: ex,
+	})
 }

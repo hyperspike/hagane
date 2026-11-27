@@ -1,0 +1,20 @@
+{
+  "Legacy": {
+    "entityTypes": {
+      "Account": {
+        "memberOfTypes": ["Org"],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner": { "type": "Entity", "name": "App::User" },
+            "nickname": { "type": "String", "required": false }
+          }
+        }
+      },
+      "Org": {}
+    },
+    "actions": {
+      "close": { "appliesTo": { "principalTypes": ["Org"], "resourceTypes": ["Account"] } }
+    }
+  }
+}

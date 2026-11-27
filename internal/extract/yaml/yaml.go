@@ -95,7 +95,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			charts = append(charts, path.Dir(p))
 		}
 	}
-	c := &corpus{fsys: fsys, byPath: map[string]*doc{}, k8sIndex: map[string][]*k8sObj{}}
+	c := &corpus{fsys: fsys, byPath: map[string]*doc{}, k8sIndex: map[string][]*k8sObj{},
+		templates: map[string][]*k8sObj{}}
 	var warnings []string
 	for _, rel := range paths {
 		if err := ctx.Err(); err != nil {
@@ -207,6 +208,9 @@ type corpus struct {
 	byPath   map[string]*doc
 	k8s      []*k8sObj
 	k8sIndex map[string][]*k8sObj // "Kind/name"
+	// templates are Gatekeeper ConstraintTemplates by the constraint
+	// kind they declare.
+	templates map[string][]*k8sObj
 }
 
 // classify extracts each recognised document of d.

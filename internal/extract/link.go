@@ -71,8 +71,15 @@ type Ref struct {
 	// Qualified, instead of a path, span or name, names every node with
 	// that qualified name (and of NodeKind, when set): a protobuf rpc by
 	// its full name, "codeboard.v1.GraphService.Ingest", from the code
-	// generated for it. Each is an extracted edge.
+	// generated for it. Each is an extracted edge (inferred with
+	// Inferred). NodeKind may list kinds separated by "|".
 	Qualified string
+	// Nearest, with Qualified, keeps only the matches nearest Src: in its
+	// file, else its directory, else the nearest ancestor's subtree (a
+	// Rego package copied into every policy bundle). Matches in one
+	// directory are extracted; two or three directories ambiguous; more
+	// are no edge.
+	Nearest bool
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -209,8 +216,38 @@ func (l *linker) resolve(r Ref) {
 				}
 			}
 		}
+		if r.Nearest {
+			var keys []string
+			for _, n := range l.qualified[r.Qualified] {
+				if r.NodeKind == "" || slices.Contains(strings.Split(r.NodeKind, "|"), n.Kind) {
+					keys = append(keys, n.Key)
+				}
+			}
+			keys, sameDir := l.nearest(r.Src, keys)
+			switch {
+			case len(keys) == 0:
+			case (sameDir || len(keys) == 1) && r.Inferred:
+				for _, k := range keys {
+					l.edge(r, k, codegraph.ProvenanceInferred, linkUnique)
+				}
+			case sameDir || len(keys) == 1:
+				for _, k := range keys {
+					l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+				}
+			case len(keys) <= maxSpanCandidates:
+				for _, k := range keys {
+					l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+				}
+			}
+			return
+		}
 		for _, n := range l.qualified[r.Qualified] {
-			if r.NodeKind == "" || n.Kind == r.NodeKind {
+			if r.NodeKind != "" && !slices.Contains(strings.Split(r.NodeKind, "|"), n.Kind) {
+				continue
+			}
+			if r.Inferred {
+				l.edge(r, n.Key, codegraph.ProvenanceInferred, linkUnique)
+			} else {
 				l.edge(r, n.Key, codegraph.ProvenanceExtracted, linkCertain)
 			}
 		}
@@ -686,4 +723,47 @@ func matchSegments(rn routeNode, want []string) (int, bool) {
 		}
 	}
 	return score, literal
+}
+
+// nearest keeps the keys nearest src's file: in the same file, else the
+// same directory, else under the deepest ancestor directory holding any.
+// sameDir reports that those kept share one directory.
+func (l *linker) nearest(src string, keys []string) (kept []string, sameDir bool) {
+	if len(keys) <= 1 {
+		return keys, true
+	}
+	i, ok := l.keyFile[src]
+	if !ok {
+		return keys, false
+	}
+	from := l.files[i].Path
+	fileOf := func(k string) string { return l.files[l.keyFile[k]].Path }
+	var same []string
+	for _, k := range keys {
+		if fileOf(k) == from {
+			same = append(same, k)
+		}
+	}
+	if len(same) > 0 {
+		return same, true
+	}
+	for dir := path.Dir(from); ; dir = path.Dir(dir) {
+		var in []string
+		for _, k := range keys {
+			if d := path.Dir(fileOf(k)); dir == "." || d == dir || strings.HasPrefix(d, dir+"/") {
+				in = append(in, k)
+			}
+		}
+		if len(in) > 0 {
+			d0 := path.Dir(fileOf(in[0]))
+			one := true
+			for _, k := range in[1:] {
+				one = one && path.Dir(fileOf(k)) == d0
+			}
+			return in, one
+		}
+		if dir == "." || dir == "/" {
+			return nil, false
+		}
+	}
 }

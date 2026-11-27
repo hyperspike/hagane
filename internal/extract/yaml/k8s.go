@@ -4,11 +4,13 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	goyaml "go.yaml.in/yaml/v3"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract/rego"
 )
 
 // Kubernetes manifests, kustomizations and Helm charts.
@@ -69,6 +71,9 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	}
 	c.k8s = append(c.k8s, o)
 	c.k8sIndex[kind+"/"+name] = append(c.k8sIndex[kind+"/"+name], o)
+	if kind == "ConstraintTemplate" {
+		c.constraintTemplate(o, root)
+	}
 
 	tmpl := getPath(root, "spec", "template")
 	if kind == "CronJob" {
@@ -104,6 +109,42 @@ func (c *corpus) k8sDoc(d *doc, root *goyaml.Node, depth int) {
 	for _, p := range pairs(root) {
 		if p.k.Value != "metadata" {
 			o.walkRefs(p.v)
+		}
+	}
+}
+
+// constraintTemplate extracts a Gatekeeper ConstraintTemplate's Rego
+// (spec.targets[].rego and libs) and records the constraint kind it
+// declares: objects of that kind reference the template.
+func (c *corpus) constraintTemplate(o *k8sObj, root *goyaml.Node) {
+	if k := strOf(getPath(root, "spec", "crd", "spec", "names"), "kind"); k8sKind.MatchString(k) {
+		c.templates[k] = append(c.templates[k], o)
+	}
+	embed := func(n *goyaml.Node, prefix string) {
+		if n = deref(n); n == nil || n.Kind != goyaml.ScalarNode || n.Value == "" {
+			return
+		}
+		base := n.Line - 1 // the Rego's first line is the scalar's
+		if n.Style&(goyaml.LiteralStyle|goyaml.FoldedStyle) != 0 {
+			base = n.Line // after the | line
+		}
+		nodes, edges, refs := rego.Embedded(o.d.rel, o.key, o.key+"/"+prefix+"/", n.Value, base)
+		for _, x := range nodes {
+			o.d.node(x)
+		}
+		for _, e := range edges {
+			o.d.edge(e.Src, e.Dst, e.Kind, e.Provenance, e.Confidence, e.Line)
+		}
+		o.d.refs = append(o.d.refs, refs...)
+	}
+	for i, t := range items(getPath(root, "spec", "targets")) {
+		sfx := ""
+		if i > 0 {
+			sfx = strconv.Itoa(i)
+		}
+		embed(get(t, "rego"), "rego"+sfx)
+		for j, l := range items(get(t, "libs")) {
+			embed(l, "lib"+sfx+"."+strconv.Itoa(j))
 		}
 	}
 }
@@ -175,6 +216,16 @@ func strMap(m *goyaml.Node) map[string]string {
 // to the workloads whose pod labels it matches, inferred.
 func (c *corpus) resolveK8s() {
 	for _, o := range c.k8s {
+		// A Gatekeeper constraint references its template.
+		if ts := c.templates[o.kind]; o.kind != "ConstraintTemplate" && len(ts) > 0 {
+			prov, conf := codegraph.ProvenanceExtracted, confCertain
+			if len(ts) > 1 {
+				prov, conf = codegraph.ProvenanceAmbiguous, confAmbig
+			}
+			for _, t := range ts[:min(len(ts), maxAmbiguous)] {
+				o.d.edge(o.key, t.key, "references", prov, conf, 0)
+			}
+		}
 		for _, r := range o.refs {
 			if strings.ContainsAny(r.name, "{}$") {
 				continue

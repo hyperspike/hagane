@@ -1,0 +1,38 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequiredlabels
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequiredLabels
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8srequiredlabels
+
+        import data.lib.helpers
+
+        # Labels the object lacks.
+        missing contains label if {
+          some label in input.parameters.labels
+          not input.review.object.metadata.labels[label]
+        }
+
+        violation contains {"msg": msg} if {
+          count(missing) > 0
+          msg := helpers.message(missing)
+        }
+      libs:
+        - |
+          package lib.local
+          ok := true
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequiredLabels
+metadata:
+  name: must-have-owner
+spec:
+  parameters:
+    labels: ["owner"]
