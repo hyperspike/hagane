@@ -337,6 +337,9 @@ func parseFile(rel string, tree *ts.Tree, cpp bool) *raw {
 		return true
 	})
 	r.refs = configRefs(r.mod, configs)
+	if cpp {
+		f.grpc(root, src)
+	}
 	r.mod.Compact()
 	return r
 }
