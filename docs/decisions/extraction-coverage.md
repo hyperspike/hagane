@@ -44,7 +44,8 @@ Linting and SAST findings are a separate proposal,
 | Raster images, PDF | planned |
 | Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
 | CUE, Rego (and Gatekeeper ConstraintTemplates), Cedar | done (`internal/extract/cue`, `internal/extract/rego`, `internal/extract/cedar`) |
-| GraphQL, NASM | planned |
+| GraphQL (schemas, operations, `gql` templates, gqlgen resolvers and models) | done (`internal/extract/graphql`) |
+| NASM | planned |
 | Kubernetes CRDs, Helm templates and values, kustomize generators and patch targets, more manifest links | planned (extends `internal/extract/yaml`) |
 
 ## Problem
@@ -2176,6 +2177,46 @@ The plan as accepted:
 
 ### GraphQL
 
+Implemented in `internal/extract/graphql` with `vektah/gqlparser/v2`'s
+parser package (two small modules; the validator is not used), as
+planned, with these details:
+
+- **Files:** `.graphql`, `.graphqls` and `.gql` parse as a schema, else as
+  operations. Parsing is bounded to 500,000 tokens.
+- **Keys:** schema declarations as planned; directives are
+  `file::@auth`. Operations are `file::query GetCart` and fragments
+  `file::fragment ItemFields`, so an embedded operation never collides
+  with a declaration of the same name in its script. Anonymous operations
+  are not nodes.
+- **Extensions** are nodes in their own file (`extend type Cart`) that
+  `inherit` the base type; their fields count as the type's fields when
+  operations are walked.
+- **Resolution** is nearest first (the operation's file, its directory,
+  then the nearest ancestor), so a client resolves against its own
+  schema copy and a repository with several services' schemas stays
+  apart; one directory's matches are `extracted`, two or three
+  directories `ambiguous`. `schema { query: ... }` renames the roots.
+- **Embedded operations:** `gql` and `graphql` tags, and `gql(...)` calls
+  with a template, in TypeScript, JavaScript and Vue files; `${...}`
+  interpolations are blanked, so spreads of the fragments they insert
+  still resolve by name. The nodes merge into the script's file.
+- **gqlgen:** each `gqlgen.yml`'s schema globs select the schema files it
+  covers. Fields link to `<type>Resolver.<Field>` in the resolver
+  directory (`resolver.dir` or `resolver.filename`), `extracted`, or,
+  without a resolver section (hand-written resolvers), to a method of
+  that name anywhere, `inferred`. Types link to the type of their Go name
+  in the model package (`model.filename`, default beside the
+  configuration) and `autobind` packages, or to the `models:` binding.
+  Go names follow gqlgen's rule (words capitalised, initialisms such as
+  ID and URL in capitals). Root types have no model.
+- **Measured:** gqlgen's own examples (187 schema files, 72
+  configurations): 1,229 fields, 757 links to Go, no warnings, in 2.2 s;
+  spotify-showcase (Apollo client, 66 scripts with `gql`): 60
+  operations and 50 fragments, 1,300 extracted references; EcommerceAPI
+  (hand-written resolvers): 12 resolver links.
+
+The plan as accepted:
+
 - **Schemas** (SDL):
   - Nodes are `type`, `interface`, `input`, `enum` (members as
     `enum_member`), `union`, `scalar`, directive definitions, and fields
@@ -2981,7 +3022,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   rpc links, `codeboard/42` with Twirp routes, credential-given
   proto-loader clients and links to up to eight copies of an rpc, `codeboard/43` with policy names in code
   spans, string literals and one-word diagram labels, `codeboard/44` with
-  container images linked to the Dockerfiles that build them.
+  container images linked to the Dockerfiles that build them, `codeboard/45`
+  with GraphQL.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -3036,7 +3078,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     6. ~~vue-router.~~ Done.
     7. ~~REST routes~~ and ~~SCSS~~. Done: the Vite front-end plan is
        complete.
-14. **GraphQL.**
+14. ~~GraphQL.~~ Done.
 15. ~~CUE, Rego and Cedar.~~ Done.
 16. **NASM,** for the `extern` links into C.
 17. **PDF,** after the library question is settled.
