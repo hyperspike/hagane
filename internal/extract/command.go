@@ -14,9 +14,12 @@ const (
 )
 
 // CommandTarget is a repository path a shell command runs or builds, as
-// written: relative to the directory the command runs in.
+// written: relative to the directory the command runs in. For a
+// Dockerfile, Context is the build context directory, when the command
+// names a literal one.
 type CommandTarget struct {
 	Kind, Path string
+	Context    string
 }
 
 var (
@@ -27,6 +30,50 @@ var (
 	envAssign    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	scriptExt    = regexp.MustCompile(`\.(sh|bash|py|js|mjs|ts|rb|pl)$`)
 )
+
+// dockerValueFlags are docker build options that take a value.
+var dockerValueFlags = map[string]bool{"-f": true, "--file": true, "-t": true, "--tag": true, "--build-arg": true,
+	"--target": true, "--platform": true, "--label": true, "--secret": true, "--ssh": true, "--cache-from": true,
+	"--cache-to": true, "-o": true, "--output": true, "--progress": true, "--network": true, "--add-host": true,
+	"--iidfile": true, "--metadata-file": true, "--builder": true, "--build-context": true, "--annotation": true,
+	"--attest": true, "--allow": true, "--shm-size": true, "--ulimit": true, "--cgroup-parent": true, "-m": true,
+	"--memory": true}
+
+// dockerBuild reads `[buildx|image] build [options] CONTEXT`: the -f file
+// and the context, as written.
+func dockerBuild(args []string) (file, ctx string) {
+	if len(args) > 0 && (args[0] == "buildx" || args[0] == "image") {
+		args = args[1:]
+	}
+	if len(args) == 0 || args[0] != "build" {
+		return "", ""
+	}
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-f" || a == "--file":
+			if i+1 < len(args) {
+				file = args[i+1]
+			}
+			i++
+		case strings.HasPrefix(a, "--file="):
+			file = strings.TrimPrefix(a, "--file=")
+		case strings.HasPrefix(a, "-f") && len(a) > 2 && !strings.HasPrefix(a, "--"):
+			file = a[2:]
+		case dockerValueFlags[a]:
+			i++
+		case strings.HasPrefix(a, "-"):
+		case ctx == "":
+			ctx = strings.Trim(a, `"'`)
+		}
+	}
+	return file, ctx
+}
+
+// literal reports a word without variables, globs or URLs.
+func literal(w string) bool {
+	return w != "" && w != "-" && !strings.ContainsAny(w, "$*?[`{") && !strings.Contains(w, "://")
+}
 
 // CommandTargets recognises what a shell command line runs in the
 // repository: scripts, run directly or through an interpreter, Go packages
@@ -48,7 +95,7 @@ func CommandTargets(line string) []CommandTarget {
 			if p == "" || strings.ContainsAny(p, "$*?[`{") || path.IsAbs(p) {
 				return
 			}
-			out = append(out, CommandTarget{kind, path.Clean(p)})
+			out = append(out, CommandTarget{Kind: kind, Path: path.Clean(p)})
 		}
 		switch {
 		case interpreters[f[0]]:
@@ -69,14 +116,20 @@ func CommandTargets(line string) []CommandTarget {
 					add(CommandPackage, strings.TrimSuffix(a, "/..."))
 				}
 			}
-		case f[0] == "docker" && len(f) > 1 && (f[1] == "build" || f[1] == "buildx"):
-			for i, a := range f {
-				switch {
-				case (a == "-f" || a == "--file") && i+1 < len(f):
-					add(CommandDockerfile, f[i+1])
-				case strings.HasPrefix(a, "--file="):
-					add(CommandDockerfile, strings.TrimPrefix(a, "--file="))
+		case (f[0] == "docker" || f[0] == "podman") && len(f) > 1 && (f[1] == "build" || f[1] == "buildx" || f[1] == "image"):
+			file, ctx := dockerBuild(f[1:])
+			if ctx != "" && !literal(ctx) {
+				ctx = ""
+			}
+			if file == "" && ctx != "" {
+				file = path.Join(ctx, "Dockerfile")
+			}
+			if file != "" && literal(file) && !path.IsAbs(file) {
+				t := CommandTarget{Kind: CommandDockerfile, Path: path.Clean(strings.Trim(file, `"'`))}
+				if ctx != "" {
+					t.Context = path.Clean(ctx)
 				}
+				out = append(out, t)
 			}
 		case strings.HasPrefix(f[0], "./") || strings.HasPrefix(f[0], "../") ||
 			strings.Contains(f[0], "/") && scriptExt.MatchString(f[0]):

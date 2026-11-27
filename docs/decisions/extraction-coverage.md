@@ -28,7 +28,8 @@ Linting and SAST findings are a separate proposal,
 | Vite front ends: the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
-| Just, Dockerfile, CMake, Go assembly | planned |
+| Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
+| CMake, Go assembly | planned |
 | Java, C#, Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
@@ -94,7 +95,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | Zig | `.zig`, `.zon` | tree-sitter-zig (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
 | Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
-| Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `Containerfile` | BuildKit's `frontend/dockerfile/parser` (pure Go, Apache-2.0), or a hand-written scanner (see Open questions) | `dockerfile` |
+| Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `Containerfile` | BuildKit's `frontend/dockerfile/parser` v0.33.0 (pure Go, Apache-2.0) | `dockerfile` |
 | Make | `Makefile`, `makefile`, `GNUmakefile`, `*.mk`, `Kbuild` | hand-written line scanner | `make` |
 | Just | `justfile`, `Justfile`, `.justfile`, `*.just` | hand-written line scanner | `just` |
 | Kconfig | `Kconfig`, `Kconfig.*`; `*_defconfig` and `prj.conf` fragments | hand-written line scanner | `kconfig` |
@@ -1254,6 +1255,33 @@ end in the graph.
 
 ### Dockerfile
 
+Implemented in `internal/extract/dockerfile` with BuildKit's parser, as
+planned:
+
+- **The dependency** (the open question below): `moby/buildkit` v0.33.0
+  adds 86 KB to the binary and three small indirect modules
+  (`containerd/typeurl`, `pkg/errors`, `vtprotobuf`). v0.35 would have
+  forced upgrades of grpc, `x/sys` and `x/time`; v0.33.0 only bumps
+  `go-crypto` (which go-git uses) and `levenshtein`.
+- **Build contexts:** `extract.Ref` gained `Context` (with no kind: "this
+  Dockerfile is built with this directory", no edge) and `Dockerfile` (a
+  path relative to that Dockerfile's contexts). Compose `build.context`,
+  and `docker build` in Make recipes, Just recipes and shell scripts,
+  declare contexts; `extract.CommandTargets` now reads the context, and
+  `docker build ctx` without `-f` builds `ctx/Dockerfile`. COPY and ADD
+  sources and what RUN, CMD and ENTRYPOINT run resolve against every
+  declared context, `extracted`, else the Dockerfile's directory and then
+  the repository root, `inferred`.
+- **Summaries** drop linter and parser directives (`checkov:skip=`,
+  `hadolint ignore=`, `syntax=`).
+- **Not yet:** contexts named in Actions steps (`docker/build-push-action`
+  `context:` and `file:`), and RUN lines parsed as Bash.
+- **On this repository:** the root Dockerfile resolves against the context
+  `compose.local.yaml` declares: `go.mod`, `go.sum`, `migrations` and the
+  `cmd/codeboard` package, `extracted`.
+
+The plan as accepted:
+
 - **Nodes:**
   - The file node.
   - A `stage` per `FROM`, keyed by its `AS` name (`Dockerfile::builder`),
@@ -1342,6 +1370,16 @@ The plan as accepted:
   their line offsets.
 
 ### Just
+
+Implemented in `internal/extract/just`, a line scanner, as planned. Recipe
+lines go through `extract.CommandTargets` (scripts, Go packages,
+Dockerfiles with their build contexts) and `$NAME` in a recipe reads an
+upper-case environment variable unless the justfile exports it.
+`{{var}}` interpolations of literal variables are expanded, and
+`{{just_executable()}} x` calls `x`. Shebang recipes are read the same
+way.
+
+The plan as accepted:
 
 - **Nodes:** the file node and a `recipe` per recipe, keyed by file
   (`justfile::test`).
@@ -1860,7 +1898,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   every tree-sitter extractor, `codeboard/14` with Python's
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
   `codeboard/16` with Vue components (scripts, templates and styles) and
-  TypeScript imports of stylesheets and assets.
+  TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
+  Dockerfile.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -1886,7 +1925,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
    Terraform, Protocol Buffers and ASN.1.~~ Done. ~~OpenAPI~~ came with
    YAML.
 4. ~~Swift, C, C++, Make (with Kbuild) and Kconfig.~~ Done.
-5. ~~Bash~~ (done), **then Just and Dockerfile.** Bash first, so Make and Just
+5. ~~Bash, Just and Dockerfile.~~ Done. Bash first, so Make and Just
    recipes, Actions `run:` blocks and Dockerfile `RUN` lines can go
    through it. Dockerfile last, so it can use the build contexts that Make
    and Just recipes name.

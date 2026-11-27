@@ -488,6 +488,16 @@ func (f *file) command(n ts.Node, d *resolve.Def) {
 			f.refSeen[k] = true
 			f.r.refs = append(f.r.refs, extract.Ref{Src: src, Kind: "references", Line: line, Path: p})
 		}
+		if t.Context != "" {
+			c := t.Context
+			if !rooted[c] {
+				var ok bool
+				if c, ok = f.relative(c); !ok {
+					continue
+				}
+			}
+			f.r.refs = append(f.r.refs, extract.Ref{Src: src, Path: p, Context: c})
+		}
 	}
 }
 

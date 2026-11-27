@@ -9,6 +9,7 @@ import (
 	goyaml "go.yaml.in/yaml/v3"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 )
 
 // Docker Compose files.
@@ -130,6 +131,12 @@ func (d *doc) build(key string, b *goyaml.Node) {
 	}
 	if t, ok := joinPath(dir, file); ok {
 		d.ref(key, "references", t, "", b.Line)
+		// The Dockerfile's COPY sources are relative to this context.
+		d.refs = append(d.refs, extract.Ref{Src: key, Path: t, Context: dir})
+		// build.target names a stage.
+		if tg := strOf(b, "target"); tg != "" && b.Kind == goyaml.MappingNode {
+			d.ref(key, "references", t, tg, get(b, "target").Line)
+		}
 	}
 }
 

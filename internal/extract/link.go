@@ -39,6 +39,15 @@ type Ref struct {
 	// kind with that name, in any file: a Kconfig symbol (kind "config")
 	// defined once per architecture. Each is an extracted edge.
 	NodeKind, Name string
+	// Context, with Path a Dockerfile and no Kind, declares a directory the
+	// Dockerfile is built with (a Make, Just or Bash `docker build`, a
+	// Compose `build.context`). It adds no edge.
+	Context string
+	// Dockerfile, with Path, makes Path relative to that Dockerfile's
+	// build context (a COPY source): resolved against each declared
+	// context, extracted, else against the Dockerfile's directory and then
+	// the repository root, inferred.
+	Dockerfile string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -88,6 +97,14 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 			l.edges[[3]string{e.Src, e.Dst, e.Kind}] = -1 - j // already present
 		}
 	}
+	l.contexts = map[string][]string{}
+	for _, r := range refs {
+		if r.Context != "" && r.Kind == "" {
+			if c := path.Clean(r.Context); !slices.Contains(l.contexts[r.Path], c) {
+				l.contexts[r.Path] = append(l.contexts[r.Path], c)
+			}
+		}
+	}
 	for _, r := range refs {
 		l.resolve(r)
 	}
@@ -129,10 +146,16 @@ type linker struct {
 	suffixes map[string][]string
 	// named maps (kind, name) to node keys; built on the first NodeKind ref.
 	named map[[2]string][]string
+	// contexts maps a Dockerfile to the build contexts declared for it.
+	contexts map[string][]string
 }
 
 func (l *linker) resolve(r Ref) {
-	if _, ok := l.keyFile[r.Src]; !ok {
+	if _, ok := l.keyFile[r.Src]; !ok || r.Kind == "" {
+		return
+	}
+	if r.Dockerfile != "" {
+		l.contextPath(r)
 		return
 	}
 	if r.Span != "" {
@@ -165,6 +188,35 @@ func (l *linker) resolve(r Ref) {
 	dst := l.target(r.Path, r.Fragment)
 	if dst != "" {
 		l.edge(r, dst, codegraph.ProvenanceExtracted, linkCertain)
+	}
+}
+
+// contextPath resolves a path relative to a Dockerfile's build context.
+func (l *linker) contextPath(r Ref) {
+	join := func(dir string) string {
+		p := path.Join(dir, r.Path)
+		if p == ".." || strings.HasPrefix(p, "../") || path.IsAbs(p) {
+			return ""
+		}
+		return p
+	}
+	if ctxs := l.contexts[r.Dockerfile]; len(ctxs) > 0 {
+		for _, c := range ctxs {
+			if p := join(c); p != "" {
+				if dst := l.target(p, r.Fragment); dst != "" {
+					l.edge(r, dst, codegraph.ProvenanceExtracted, linkCertain)
+				}
+			}
+		}
+		return
+	}
+	for _, dir := range []string{path.Dir(r.Dockerfile), "."} {
+		if p := join(dir); p != "" {
+			if dst := l.target(p, r.Fragment); dst != "" {
+				l.edge(r, dst, codegraph.ProvenanceInferred, linkUnique)
+				return
+			}
+		}
 	}
 }
 
