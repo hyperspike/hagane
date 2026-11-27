@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"strings"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
@@ -25,8 +26,8 @@ func TestVue(t *testing.T) {
 		"web/src/components/CartItem.vue::.item-row": "selector",
 		"web/src/views/Lazy.vue::.secret":            "selector",
 	})
-	if len(g.Nodes) != 36 {
-		t.Errorf("%d nodes, want 36", len(g.Nodes))
+	if len(g.Nodes) != 44 {
+		t.Errorf("%d nodes, want 44", len(g.Nodes))
 	}
 	for _, f := range g.Files {
 		if f.Path == "web/src/App.vue" && f.Language != "vue" {
@@ -95,7 +96,23 @@ func TestVue(t *testing.T) {
 		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.vue::.pill":                      ex,
 		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.vue::.dark":                      ex,
 	})
+	// Template expressions: event handlers (with arguments, bare, with
+	// modifiers, as arrows), v-if, :bindings, {{ }} and a v-for source,
+	// at their template lines.
+	const counter = "web/src/components/Counter.vue::"
+	g.WantEdges(t, map[string]string{
+		counter + "Counter -calls-> " + counter + "add":           ex,
+		counter + "Counter -references-> " + counter + "reset":    ex,
+		counter + "Counter -references-> " + counter + "count":    ex,
+		counter + "Counter -calls-> web/src/lib/money.ts::format": ex,
+		counter + "Counter -references-> " + counter + "items":    ex,
+	})
+	if e := g.Edges[counter+"Counter -calls-> "+counter+"add"]; e.Line != 17 {
+		t.Errorf("add called at line %d, want 17", e.Line)
+	}
 	g.NoEdges(t,
+		// A name the script does not bind is not matched by name.
+		counter+"Counter -calls-> web/src/lib/decoy.ts::missing",
 		// Module classes are local to their component, like scoped ones.
 		"web/src/App.vue -references-> web/src/widgets/Badge.vue::.pill",
 		// A scoped selector applies only to its own component.
@@ -123,5 +140,27 @@ func TestComponentName(t *testing.T) {
 		if got := componentName(in); got != want {
 			t.Errorf("componentName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestTemplateExpressions(t *testing.T) {
+	src := []byte(`<template>
+  <a @click="add(1)" :title='t' v-for="(x, i) of xs" #default="{ s }">{{ n }}</a>
+  <!-- <b :c="hidden"/> -->
+</template>`)
+	c := parseSFC(src)
+	out := c.scriptOnly(src)
+	if len(out) != len(src) {
+		t.Fatalf("length %d, want %d", len(out), len(src))
+	}
+	for i := range src {
+		if (src[i] == '\n') != (out[i] == '\n') {
+			t.Fatalf("newline moved at %d", i)
+		}
+	}
+	// The v-for alias and the slot pattern are dropped; the comment's
+	// binding is never copied.
+	if got := strings.Join(strings.Fields(string(out)), " "); got != ";(add(1)); ;(t); ;( xs); ;( n );" {
+		t.Errorf("rewritten template: %q", got)
 	}
 }

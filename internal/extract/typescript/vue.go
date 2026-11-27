@@ -56,7 +56,71 @@ func (c sfcFile) scriptOnly(src []byte) []byte {
 	for i, s := range c.scripts {
 		keep[i] = [2]int{s.Start, s.End}
 	}
-	return sfc.Blank(src, keep)
+	out := sfc.Blank(src, keep)
+	if c.template != nil {
+		templateExpressions(src, c.template.Start, c.template.End, out)
+	}
+	return out
+}
+
+// directive matches a template attribute whose value is a script
+// expression: v-bind (:x), v-on (@x), v-if, v-else-if, v-show, v-model,
+// v-for, v-html, v-text and v-memo, with arguments and modifiers. Slot
+// props (#x, v-slot) are patterns, not expressions, and are left out.
+var directive = regexp.MustCompile(`[\s"']((?:@|:|v-on:|v-bind:)[\w.:\[\]-]*|v-(?:bind|on|if|else-if|show|model|for|html|text|memo)(?:[.:][\w.:-]*)?)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+
+// interpolation matches {{ expression }} in template text.
+var interpolation = regexp.MustCompile(`(?s)\{\{(.*?)\}\}`)
+
+// forAlias is the alias part of a v-for value: "(item, i) in ".
+var forAlias = regexp.MustCompile(`^\s*(?:\([^)]*\)|[^\s]+)\s+(?:in|of)\s`)
+
+// templateExpressions copies a template's expressions into out (the
+// blanked file) at their own offsets, as statements the script grammar
+// parses: an attribute's ="add(1)" becomes ;(add(1)); and {{ total }}
+// becomes ;( total );. Only quote and brace characters, and the = or
+// space before a value, are overwritten, so lines and offsets stay the
+// file's. A v-for keeps only its source ("items" of "item in items").
+func templateExpressions(src []byte, start, end int, out []byte) {
+	body := sfc.BlankComments(src[start:end])
+	put := func(open, close int, expr [2]int) {
+		// open and close are the delimiters' first and last byte; the
+		// byte before open and the one after close become separators.
+		if open < 1 || close+1 >= len(out) || out[open-1] == '\n' || out[close+1] == '\n' {
+			return
+		}
+		out[open-1], out[open], out[close], out[close+1] = ';', '(', ')', ';'
+		copy(out[expr[0]:expr[1]], src[expr[0]:expr[1]])
+	}
+	for _, m := range directive.FindAllSubmatchIndex(body, -1) {
+		g := 4
+		if m[g] < 0 {
+			g = 6
+		}
+		vs, ve := start+m[g], start+m[g+1] // the value, inside its quotes
+		name := string(body[m[2]:m[3]])
+		if strings.HasPrefix(name, "v-for") {
+			if a := forAlias.FindIndex(src[vs:ve]); a != nil {
+				vs += a[1]
+			} else {
+				continue
+			}
+		}
+		put(start+m[g]-1, start+m[g+1], [2]int{vs, ve})
+	}
+	for _, m := range interpolation.FindAllSubmatchIndex(body, -1) {
+		// "{{" and "}}": the second brace of each is the delimiter.
+		put(start+m[0]+1, start+m[1]-2, [2]int{start + m[2], start + m[3]})
+	}
+}
+
+// templateLines is the template's first and last line (0, -1 if none).
+func (c sfcFile) templateLines(src []byte) (int, int) {
+	if c.template == nil {
+		return 0, -1
+	}
+	from := 1 + bytes.Count(src[:c.template.Start], []byte("\n"))
+	return from, from + bytes.Count(src[c.template.Start:c.template.End], []byte("\n"))
 }
 
 // componentName is the name a component file registers under by

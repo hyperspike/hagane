@@ -27,7 +27,8 @@ Linting and SAST findings are a separate proposal,
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
 | Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
 | protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
-| Vite front ends: Vue template expressions; `go:embed`; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
+| Vue template expressions (event handlers, bindings, directives, `{{ }}`) | done (`internal/extract/typescript/vue.go`) |
+| Vite front ends: `go:embed`; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
@@ -1134,8 +1135,27 @@ Implemented by two extractors over one block scanner
     './x.module.css'`) references the class.
   - **Not followed:** camelCased names for kebab-case classes (Vite's
     `css.modules.localsConvention`), and names computed at run time.
-- **Not yet:** template expressions (`@click="add()"`), which come with
-  Vite front ends below. Classes from global stylesheets a component's
+- **Template expressions** (TypeScript extractor):
+  - The values of `:x`/`v-bind`, `@x`/`v-on` (with arguments and
+    modifiers), `v-if`, `v-else-if`, `v-show`, `v-model`, `v-html`,
+    `v-text` and `v-memo`, the source of a `v-for` (`items` in `(item, i)
+    in items`) and `{{ }}` interpolations are copied into the parsed view
+    at their own offsets.
+  - Each becomes a statement the script grammar parses: `="add(1)"` turns
+    into `;(add(1));`, and only the delimiters and the `=` before a value
+    are overwritten. So no expression parser is needed, and positions are
+    the template's.
+  - Their calls and references are the component's, resolved through the
+    script's bindings, `extracted`. Names the script does not bind
+    (`v-for` aliases, slot props, `$event`, options-API members) are
+    strict, so they never fall back to a name match elsewhere.
+  - Slot props (`#x="{ a }"`, `v-slot`) are patterns and are skipped, as
+    are expressions in HTML comments.
+  - **Measured:** on Gitea 1.25.4, 34 new edges, all `extracted`, and none
+    lost; 0.27 s, unchanged.
+  - **Not followed:** options-API members (`methods:`, `computed:`,
+    `data()`), which are object properties rather than declarations.
+- **Not yet:** classes from global stylesheets a component's
   script imports are not followed: the import is the TypeScript
   extractor's edge, not a sheet the web extractor sees.
 - **Measured:** Gitea 1.25.4's `web_src`: 292 files, 16 components, 3,840
@@ -1213,7 +1233,7 @@ embeds and serves.
   as tsconfig `paths`. Computed aliases (`fileURLToPath(new URL(...))`)
   are recognised in the two forms create-vue and the Vite documentation
   generate. Others are skipped with no warning.
-- **Vue template expressions.**
+- ~~**Vue template expressions.**~~ Done; see Vue. The plan was:
   - Event handlers (`@click`, `v-on:`), bindings (`:prop`, `v-bind:`),
     `v-if`/`v-show`/`v-for` and `{{ }}` interpolations are parsed as
     TypeScript expressions, by wrapping each in parentheses for the
@@ -2064,7 +2084,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `codeboard/16` with Vue components (scripts, templates and styles) and
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
   Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules, `codeboard/19` with CMake, `codeboard/20` with Go assembly, `codeboard/21` with Java, `codeboard/22` with rpc links from
-  connect-go, grpc-go, Connect-ES and protobuf-es code.
+  connect-go, grpc-go, Connect-ES and protobuf-es code, `codeboard/23` with Vue template
+  expressions.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -2114,7 +2135,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     2. ~~The Vite root and aliases.~~ Done, with CSS modules.
     3. ~~The rpc naming rules for connect-go and Connect-ES.~~ Done,
        with grpc-go.
-    4. Vue template expressions.
+    4. ~~Vue template expressions.~~ Done.
     5. `go:embed`.
     6. vue-router.
     7. REST routes and SCSS, as needed.

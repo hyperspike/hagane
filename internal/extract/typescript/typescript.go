@@ -623,7 +623,14 @@ func (f *file) module() *resolve.Module {
 	}
 	f.statements(root, nil)
 	if comp != nil {
+		// Template expressions name only script bindings or template
+		// locals (v-for aliases, slot props, $event): a name the script
+		// does not bind is never matched elsewhere by name.
+		tFrom, tTo := f.comp.sfc.templateLines(f.comp.src)
 		for _, u := range f.mod.Uses {
+			if u.Line >= tFrom && u.Line <= tTo {
+				u.Strict = true
+			}
 			comp.AddUse(u)
 		}
 		f.mod.Uses = nil
