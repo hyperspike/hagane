@@ -942,3 +942,83 @@ func TestCodeGraphHistoryDiff(t *testing.T) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
+
+// TestCodeGraphImpact: a change's declarations, their dependents (with the
+// tests among them) and communities, from a synced head branch or from a
+// pull request's file list.
+func TestCodeGraphImpact(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	test := goFile("lib_test.go", []string{"TestRun"}, map[string]string{"TestRun": "lib.go::Run"})
+	for i := range test.Nodes {
+		test.Nodes[i].Attrs = map[string]any{"test": true}
+	}
+	util := goFile("util.go", []string{"Clean", "Unused"}, nil)
+	base := []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "lib.go::Run"}),
+		goFile("lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "util.go::Clean"}),
+		util, test,
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: base})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	keys := func(ns []codegraph.NodeView) []string {
+		var out []string
+		for _, n := range ns {
+			out = append(out, n.Key)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	// By file: both declarations of util.go count; Run depends on Clean,
+	// and main and the test depend on Run.
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"./util.go", "new.go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if im.Mode != "files" || im.Changed != 2 || im.Unmatched != 1 || !slices.Equal(im.Files, []string{"util.go"}) ||
+		im.Dependents != 3 || !slices.Equal(im.TestFiles, []string{"lib_test.go"}) {
+		t.Fatalf("by file: %+v", im)
+	}
+	if len(im.Communities) == 0 || !strings.Contains(im.Summary, "3 dependents") {
+		t.Fatalf("communities %+v, summary %q", im.Communities, im.Summary)
+	}
+	// One hop: only Run.
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}, Depth: 1}); err != nil ||
+		im.Dependents != 1 || im.DependentFiles[0].Path != "lib.go" {
+		t.Fatalf("depth 1: %+v, %v", im, err)
+	}
+
+	// By graph: the feature branch changes Clean's signature only.
+	feature := slices.Clone(base)
+	changed := goFile("util.go", []string{"Clean", "Unused"}, nil)
+	changed.Nodes[1].Signature = "func Clean(force bool)"
+	feature[2] = changed
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
+	im, err = f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Head: "feature", Files: []string{"util.go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if im.Mode != "graph" || im.Head == nil || im.Changed != 1 || !slices.Equal(keys(im.ChangedTop), []string{"util.go::Clean"}) ||
+		im.Dependents != 3 {
+		t.Fatalf("by graph: %+v", im)
+	}
+	// An unknown head branch falls back to the files.
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Head: "nope", Files: []string{"util.go"}}); err != nil ||
+		im.Mode != "files" {
+		t.Fatalf("unknown head: %+v, %v", im, err)
+	}
+	var invalid *memory.ValidationError
+	for _, in := range []codegraph.ImpactInput{{Scope: scope}, {Scope: scope, Head: "nope"}} {
+		if _, err := f.graphs.Impact(ctx, f.writer, in); !errors.As(err, &invalid) {
+			t.Errorf("%+v: %v", in, err)
+		}
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, err := f.graphs.Impact(ctx, outsider, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}}); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}

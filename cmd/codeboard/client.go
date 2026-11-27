@@ -163,6 +163,11 @@ func clientCmd(ctx context.Context, args []string) error {
 			}
 			return d
 		}}
+	// Pull request tools, when a GitHub token is set and origin is on
+	// GitHub.
+	if gh := client.GitHubFromEnv(repo); gh != nil {
+		opts.PRs = gh
+	}
 	if mode == "mcp" {
 		return client.ServeMCP(ctx, opts)
 	}

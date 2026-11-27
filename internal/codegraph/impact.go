@@ -1,0 +1,312 @@
+package codegraph
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+)
+
+// Change impact limits.
+const (
+	DefaultImpactDepth = 2
+	MaxImpactDepth     = 4
+	MaxImpactFiles     = 3000
+	maxImpactSeeds     = 5000
+	maxImpactNodes     = 5000
+	impactListed       = 20
+)
+
+// ImpactInput describes a change: a head branch whose graph is compared
+// with base, or the paths it touches.
+type ImpactInput struct {
+	Scope, Repo string
+	// Base is the branch the change merges into (default main or master).
+	Base string
+	// Head is the change's branch. When its graph exists, the changed
+	// declarations come from comparing it with base; otherwise Files are
+	// used.
+	Head string
+	// Files are the changed paths, as a pull request lists them.
+	Files []string
+	Depth int
+}
+
+// ChangeImpact is what a change touches in base and what depends on it.
+type ChangeImpact struct {
+	Base Graph  `json:"base"`
+	Head *Graph `json:"head,omitempty"`
+	// Mode is "graph" when the head branch's graph was compared with
+	// base, so only changed declarations count, or "files" when every
+	// declaration in a changed file counts.
+	Mode string `json:"mode"`
+	// Files are the changed files base has nodes for; Unmatched counts
+	// paths it has none for (new, deleted or not extracted).
+	Files     []string `json:"files"`
+	Unmatched int      `json:"unmatched_files,omitempty"`
+	Changed   int      `json:"changed"`
+	// ChangedTop lists the most-connected changed declarations.
+	ChangedTop []NodeView `json:"changed_top"`
+	// Dependents are declarations outside the changed files that depend on
+	// a changed one, within Depth hops.
+	Dependents     int          `json:"dependents"`
+	DependentFiles []FileImpact `json:"dependent_files"`
+	// TestFiles hold tests that depend on the change: the ones to run.
+	TestFiles   []string          `json:"test_files"`
+	Communities []CommunityImpact `json:"communities"`
+	Capped      bool              `json:"capped,omitempty"`
+	Summary     string            `json:"summary"`
+}
+
+// CommunityImpact counts a community's changed and dependent nodes.
+type CommunityImpact struct {
+	ID         int    `json:"id"`
+	Label      string `json:"label"`
+	Changed    int    `json:"changed"`
+	Dependents int    `json:"dependents"`
+}
+
+// Impact reports what a change touches in base and what depends on it,
+// along DependencyKinds backwards, as graphify's get_pr_impact does (which
+// counts nodes and communities of the changed files only).
+func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput) (ChangeImpact, error) {
+	var out ChangeImpact
+	if len(in.Files) > MaxImpactFiles {
+		return out, invalidf("at most %d files", MaxImpactFiles)
+	}
+	if strings.TrimSpace(in.Head) == "" && len(in.Files) == 0 {
+		return out, invalidf("give the change's head branch, its files, or both")
+	}
+	depth := clamp(in.Depth, DefaultImpactDepth, MaxImpactDepth)
+	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		q := tx.Q
+		var err error
+		if out.Base, err = resolveGraph(ctx, q, GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: strings.TrimSpace(in.Base)}); err != nil {
+			return err
+		}
+		var seeds []db.CodeNode
+		if head := strings.TrimSpace(in.Head); head != "" && head != out.Base.Ref {
+			h, err := resolveGraph(ctx, q, GraphRef{Scope: in.Scope, Repo: out.Base.Repo, Ref: head})
+			switch {
+			case err == nil:
+				out.Head, out.Mode = &h, "graph"
+				if seeds, err = changedInBase(ctx, q, out.Base, h, &out); err != nil {
+					return err
+				}
+			case !errors.Is(err, memory.ErrNotFound):
+				return err
+			}
+		}
+		if out.Mode == "" {
+			if len(in.Files) == 0 {
+				return invalidf("no graph for %s; give the change's files", in.Head)
+			}
+			out.Mode = "files"
+			if seeds, err = q.CodeNodesInFiles(ctx, db.CodeNodesInFilesParams{GraphID: out.Base.ID, Paths: cleanPaths(in.Files)}); err != nil {
+				return err
+			}
+			matched := map[string]bool{}
+			for _, n := range seeds {
+				matched[n.FilePath] = true
+			}
+			for _, f := range cleanPaths(in.Files) {
+				if matched[f] {
+					out.Files = append(out.Files, f)
+				} else {
+					out.Unmatched++
+				}
+			}
+		}
+		if len(seeds) > maxImpactSeeds {
+			seeds, out.Capped = seeds[:maxImpactSeeds], true
+		}
+		return dependents(ctx, q, out.Base, seeds, depth, &out)
+	})
+	out.Files = nonNilSlice(out.Files)
+	out.ChangedTop = nonNilSlice(out.ChangedTop)
+	out.DependentFiles = nonNilSlice(out.DependentFiles)
+	out.TestFiles = nonNilSlice(out.TestFiles)
+	out.Communities = nonNilSlice(out.Communities)
+	return out, err
+}
+
+func cleanPaths(files []string) []string {
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		f = strings.TrimPrefix(path.Clean(strings.TrimSpace(f)), "./")
+		if f != "" && f != "." && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// changedInBase returns the base declarations a head branch changes:
+// nodes it changes or removes, and the sources of edges it rewires. Added
+// nodes have no dependents in base.
+func changedInBase(ctx context.Context, q *db.Queries, base, head Graph, out *ChangeImpact) ([]db.CodeNode, error) {
+	nodes, err := q.CodeNodeDiff(ctx, db.CodeNodeDiffParams{Base: base.ID, Head: head.ID, MaxRows: maxImpactSeeds})
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]bool{}
+	files := map[string]bool{}
+	for _, n := range nodes {
+		files[n.FilePath] = true
+		if n.Change != "added" {
+			keys[n.Key] = true
+		}
+	}
+	edges, err := q.CodeEdgeDiff(ctx, db.CodeEdgeDiffParams{Base: base.ID, Head: head.ID, MaxRows: maxImpactSeeds})
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range edges {
+		if e.Rewired != nil && *e.Rewired {
+			keys[e.Src] = true
+			files[e.OriginPath] = true
+		}
+	}
+	out.Capped = len(nodes) == maxImpactSeeds || len(edges) == maxImpactSeeds
+	for f := range files {
+		out.Files = append(out.Files, f)
+	}
+	slices.Sort(out.Files)
+	list := make([]string, 0, len(keys))
+	for k := range keys {
+		list = append(list, k)
+	}
+	return q.CodeNodesByKeysFull(ctx, db.CodeNodesByKeysFullParams{GraphID: base.ID, Keys: list})
+}
+
+// dependents walks dependency edges backwards from seeds, level by level,
+// and fills out's counts. Nodes in the changed files are part of the
+// change, not its dependents.
+func dependents(ctx context.Context, q *db.Queries, base Graph, seeds []db.CodeNode, depth int, out *ChangeImpact) error {
+	changedFiles := map[string]bool{}
+	for _, f := range out.Files {
+		changedFiles[f] = true
+	}
+	seen := map[uuid.UUID]bool{}
+	frontier := make([]uuid.UUID, 0, len(seeds))
+	var decls []db.CodeNode
+	for _, n := range seeds {
+		seen[n.ID] = true
+		frontier = append(frontier, n.ID)
+		changedFiles[n.FilePath] = true
+		if n.Kind != "file" && n.Kind != "package" {
+			decls = append(decls, n)
+		}
+	}
+	out.Changed = len(decls)
+	slices.SortFunc(decls, func(a, b db.CodeNode) int { return cmp.Or(cmp.Compare(b.Degree, a.Degree), strings.Compare(a.Key, b.Key)) })
+	for _, n := range decls[:min(impactListed, len(decls))] {
+		out.ChangedTop = append(out.ChangedTop, nodeView(n, true))
+	}
+	var reached []uuid.UUID
+	for level := 0; level < depth && len(frontier) > 0; level++ {
+		ids, err := q.CodeDependentIDs(ctx, db.CodeDependentIDsParams{GraphID: base.ID, Ids: frontier, Kinds: DependencyKinds})
+		if err != nil {
+			return err
+		}
+		frontier = frontier[:0]
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			if len(seen) >= maxImpactSeeds+maxImpactNodes {
+				out.Capped = true
+				break
+			}
+			seen[id] = true
+			frontier = append(frontier, id)
+			reached = append(reached, id)
+		}
+	}
+	rows, err := q.CodeNodesByID(ctx, reached)
+	if err != nil {
+		return err
+	}
+	byFile := map[string]int{}
+	tests := map[string]bool{}
+	comm := map[int32]*CommunityImpact{}
+	touch := func(n db.CodeNode, changed bool) {
+		if n.Community == nil {
+			return
+		}
+		c := comm[*n.Community]
+		if c == nil {
+			c = &CommunityImpact{ID: int(*n.Community)}
+			comm[*n.Community] = c
+		}
+		if changed {
+			c.Changed++
+		} else {
+			c.Dependents++
+		}
+	}
+	for _, n := range decls {
+		touch(n, true)
+	}
+	for _, n := range rows {
+		if changedFiles[n.FilePath] || n.Kind == "file" || n.Kind == "package" {
+			continue
+		}
+		out.Dependents++
+		byFile[n.FilePath]++
+		if isTest(n.Attrs) {
+			tests[n.FilePath] = true
+		}
+		touch(n, false)
+	}
+	for f, c := range byFile {
+		out.DependentFiles = append(out.DependentFiles, FileImpact{Path: f, Nodes: c})
+	}
+	slices.SortFunc(out.DependentFiles, func(a, b FileImpact) int {
+		return cmp.Or(cmp.Compare(b.Nodes, a.Nodes), strings.Compare(a.Path, b.Path))
+	})
+	nfiles := len(out.DependentFiles)
+	out.DependentFiles = out.DependentFiles[:min(impactListed, nfiles)]
+	for f := range tests {
+		out.TestFiles = append(out.TestFiles, f)
+	}
+	slices.Sort(out.TestFiles)
+	ids := make([]int32, 0, len(comm))
+	for id := range comm {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	if len(ids) > 0 {
+		sums, err := communitySummaries(ctx, q, base.ID, ids, len(ids))
+		if err != nil {
+			return err
+		}
+		label := map[int]string{}
+		for _, c := range sums {
+			label[c.ID] = c.Label
+		}
+		for _, id := range ids {
+			c := comm[id]
+			c.Label = label[c.ID]
+			out.Communities = append(out.Communities, *c)
+		}
+		slices.SortFunc(out.Communities, func(a, b CommunityImpact) int {
+			return cmp.Or(cmp.Compare(b.Changed+b.Dependents, a.Changed+a.Dependents), cmp.Compare(a.ID, b.ID))
+		})
+	}
+	out.Summary = fmt.Sprintf("%d changed declarations in %d files; %d dependents in %d other files within %d hops, %d of them in tests; %d communities touched",
+		out.Changed, len(out.Files), out.Dependents, nfiles, depth, len(out.TestFiles), len(out.Communities))
+	if out.Mode == "files" {
+		out.Summary += " (by file: every declaration in a changed file counts; sync the branch for an exact diff)"
+	}
+	return nil
+}

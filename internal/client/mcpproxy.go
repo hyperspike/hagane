@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -31,6 +32,8 @@ type ProxyOptions struct {
 	// pauses the agent hooks' nudges (guard.go).
 	Guard     *Guard
 	SessionID string
+	// PRs, when set, adds pr_list, pr_impact and pr_triage (prs.go).
+	PRs PRSource
 	Logger    *slog.Logger
 	// Transport overrides stdio (tests).
 	Transport mcp.Transport
@@ -85,6 +88,9 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 		n++
 	}
 	nres := proxyResources(ctx, remote, local, o, logger)
+	if o.PRs != nil {
+		registerPRTools(local, remote, o)
+	}
 	if o.Syncer != nil {
 		local.AddTool(&mcp.Tool{Name: "codeboard_sync_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
 			Description: "Report which commit of this repository the shared code graph reflects, and the last sync outcome.",
@@ -254,3 +260,90 @@ func toolError(code, msg string) *mcp.CallToolResult {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+type prListIn struct {
+	Base  string `json:"base,omitempty" jsonschema:"base branch (default: the repository's default branch)"`
+	Repo  string `json:"github_repo,omitempty" jsonschema:"owner/name on GitHub (default: this checkout's)"`
+	Limit int    `json:"limit,omitempty" jsonschema:"most pull requests (default 50, max 200)"`
+}
+
+type prImpactIn struct {
+	Number int    `json:"number" jsonschema:"pull request number"`
+	Repo   string `json:"github_repo,omitempty" jsonschema:"owner/name on GitHub (default: this checkout's)"`
+}
+
+// registerPRTools adds the pull request tools, which run gh locally and
+// ask the server's graph_impact what each change touches.
+func registerPRTools(local *mcp.Server, remote *mcp.ClientSession, o ProxyOptions) {
+	impact := mcp.Tool{Name: "graph_impact", InputSchema: json.RawMessage(
+		`{"type":"object","properties":{"scope":{},"repo":{},"base":{},"head":{},"files":{}}}`)}
+	call := forward(remote, impact, o)
+	t := &PRTools{Source: o.PRs, Impact: func(ctx context.Context, base, head string, files []string) (json.RawMessage, error) {
+		args, _ := json.Marshal(map[string]any{"base": base, "head": head, "files": files})
+		res, err := call(ctx, &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "graph_impact", Arguments: args}})
+		if err != nil {
+			return nil, err
+		}
+		text := ""
+		if len(res.Content) > 0 {
+			if tc, ok := res.Content[0].(*mcp.TextContent); ok {
+				text = tc.Text
+			}
+		}
+		if res.IsError {
+			return nil, errors.New(text)
+		}
+		return json.RawMessage(text), nil
+	}}
+	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)}
+	mcp.AddTool(local, &mcp.Tool{Name: "pr_list", Annotations: ro, Description: "List the repository's open pull requests " +
+		"on GitHub against a base branch, worst status first (CI-FAIL, CHANGES-REQ, DRAFT, STALE, PENDING, " +
+		"APPROVED, READY), with CI and review state and age."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in prListIn) (*mcp.CallToolResult, any, error) {
+			prs, other, err := t.List(ctx, in.Repo, in.Base, in.Limit)
+			if err != nil {
+				return toolError("unavailable", err.Error()), nil, nil
+			}
+			return noticeResult(PRNotice, map[string]any{"pull_requests": nonNilPRs(prs), "other_base": other}), nil, nil
+		})
+	mcp.AddTool(local, &mcp.Tool{Name: "pr_impact", Annotations: ro, Description: "Assess one pull request: its CI and review " +
+		"state, and from the code graph the declarations it changes, what depends on them, the test files to run and the " +
+		"communities it touches (graph_impact with its branch and changed files)."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in prImpactIn) (*mcp.CallToolResult, any, error) {
+			if in.Number <= 0 {
+				return toolError("invalid_argument", "number is required"), nil, nil
+			}
+			p, err := t.One(ctx, in.Repo, in.Number)
+			if err != nil {
+				return toolError("unavailable", err.Error()), nil, nil
+			}
+			return noticeResult(PRNotice, map[string]any{"pull_request": p}), nil, nil
+		})
+	mcp.AddTool(local, &mcp.Tool{Name: "pr_triage", Annotations: ro, Description: "Rank the open pull requests against a " +
+		"base branch for review: stale ones and those against other bases are left out; the rest come in status order, then " +
+		"by how many declarations depend on the change (blast radius), then oldest first, each with its graph impact."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in prListIn) (*mcp.CallToolResult, any, error) {
+			prs, err := t.Triage(ctx, in.Repo, in.Base, in.Limit)
+			if err != nil {
+				return toolError("unavailable", err.Error()), nil, nil
+			}
+			return noticeResult(PRNotice, map[string]any{"pull_requests": nonNilPRs(prs)}), nil, nil
+		})
+}
+
+func nonNilPRs(p []PR) []PR {
+	if p == nil {
+		return []PR{}
+	}
+	return p
+}
+
+// noticeResult marks a result as untrusted data with notice first.
+func noticeResult(notice string, v any) *mcp.CallToolResult {
+	b, err := json.MarshalIndent(map[string]any{"notice": notice, "result": v}, "", "  ")
+	if err != nil {
+		return toolError("internal", err.Error())
+	}
+	return &mcp.CallToolResult{Meta: mcp.Meta{"codeboard/untrusted-content": true},
+		Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}, StructuredContent: json.RawMessage(b)}
+}

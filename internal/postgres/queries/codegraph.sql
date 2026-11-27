@@ -489,3 +489,20 @@ ON CONFLICT (graph_id, src, dst, kind) DO NOTHING;
 
 -- name: SetCodeGraphSimilarityAt :exec
 UPDATE code_graphs SET similarity_at = @similarity_at WHERE id = @id;
+
+-- Change impact (graph_impact). Nodes of the given files, and the package
+-- nodes that contain any of those files (Go importers import packages).
+-- name: CodeNodesInFiles :many
+SELECT * FROM code_nodes WHERE graph_id = @graph_id::uuid AND file_path = ANY(@paths::text[])
+UNION
+SELECT p.* FROM code_nodes p JOIN code_edges e ON e.src = p.id JOIN code_nodes f ON f.id = e.dst
+WHERE p.graph_id = @graph_id::uuid AND p.kind = 'package' AND e.kind = 'contains' AND f.kind = 'file'
+  AND f.file_path = ANY(@paths::text[]);
+
+-- name: CodeNodesByKeysFull :many
+SELECT * FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);
+
+-- One level of a backwards walk: the sources of dependency edges into @ids.
+-- name: CodeDependentIDs :many
+SELECT DISTINCT e.src FROM code_edges e
+WHERE e.graph_id = @graph_id AND e.dst = ANY(@ids::uuid[]) AND e.kind = ANY(@kinds::text[]);

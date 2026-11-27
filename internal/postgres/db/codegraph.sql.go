@@ -442,6 +442,38 @@ func (q *Queries) CodeDegreePercentile(ctx context.Context, arg CodeDegreePercen
 	return column_1, err
 }
 
+const codeDependentIDs = `-- name: CodeDependentIDs :many
+SELECT DISTINCT e.src FROM code_edges e
+WHERE e.graph_id = $1 AND e.dst = ANY($2::uuid[]) AND e.kind = ANY($3::text[])
+`
+
+type CodeDependentIDsParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Kinds   []string
+}
+
+// One level of a backwards walk: the sources of dependency edges into @ids.
+func (q *Queries) CodeDependentIDs(ctx context.Context, arg CodeDependentIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, codeDependentIDs, arg.GraphID, arg.Ids, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var src uuid.UUID
+		if err := rows.Scan(&src); err != nil {
+			return nil, err
+		}
+		items = append(items, src)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeEdgeDiff = `-- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
@@ -1329,6 +1361,55 @@ func (q *Queries) CodeNodesByKeys(ctx context.Context, arg CodeNodesByKeysParams
 	return items, nil
 }
 
+const codeNodesByKeysFull = `-- name: CodeNodesByKeysFull :many
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[])
+`
+
+type CodeNodesByKeysFullParams struct {
+	GraphID uuid.UUID
+	Keys    []string
+}
+
+func (q *Queries) CodeNodesByKeysFull(ctx context.Context, arg CodeNodesByKeysFullParams) ([]CodeNode, error) {
+	rows, err := q.db.Query(ctx, codeNodesByKeysFull, arg.GraphID, arg.Keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNode
+	for rows.Next() {
+		var i CodeNode
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.GraphID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.QualifiedName,
+			&i.FilePath,
+			&i.Language,
+			&i.StartLine,
+			&i.EndLine,
+			&i.Signature,
+			&i.Summary,
+			&i.Attrs,
+			&i.Community,
+			&i.Degree,
+			&i.HubScore,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeNodesForChangeLog = `-- name: CodeNodesForChangeLog :many
 SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid AND file_path = ANY($2::text[])
 UNION
@@ -1398,6 +1479,61 @@ func (q *Queries) CodeNodesForCommunities(ctx context.Context, graphID uuid.UUID
 	for rows.Next() {
 		var i CodeNodesForCommunitiesRow
 		if err := rows.Scan(&i.ID, &i.Community); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeNodesInFiles = `-- name: CodeNodesInFiles :many
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE graph_id = $1::uuid AND file_path = ANY($2::text[])
+UNION
+SELECT p.id, p.org_id, p.scope_id, p.graph_id, p.key, p.kind, p.name, p.qualified_name, p.file_path, p.language, p.start_line, p.end_line, p.signature, p.summary, p.attrs, p.community, p.degree, p.hub_score, p.updated_at FROM code_nodes p JOIN code_edges e ON e.src = p.id JOIN code_nodes f ON f.id = e.dst
+WHERE p.graph_id = $1::uuid AND p.kind = 'package' AND e.kind = 'contains' AND f.kind = 'file'
+  AND f.file_path = ANY($2::text[])
+`
+
+type CodeNodesInFilesParams struct {
+	GraphID uuid.UUID
+	Paths   []string
+}
+
+// Change impact (graph_impact). Nodes of the given files, and the package
+// nodes that contain any of those files (Go importers import packages).
+func (q *Queries) CodeNodesInFiles(ctx context.Context, arg CodeNodesInFilesParams) ([]CodeNode, error) {
+	rows, err := q.db.Query(ctx, codeNodesInFiles, arg.GraphID, arg.Paths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNode
+	for rows.Next() {
+		var i CodeNode
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.GraphID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.QualifiedName,
+			&i.FilePath,
+			&i.Language,
+			&i.StartLine,
+			&i.EndLine,
+			&i.Signature,
+			&i.Summary,
+			&i.Attrs,
+			&i.Community,
+			&i.Degree,
+			&i.HubScore,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

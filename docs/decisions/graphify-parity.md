@@ -54,8 +54,11 @@ Roughly in order of size.
    with a hub percentile and document demotion, as graphify's
    `query_graph` does (`code-graph-query.md`), and `mode: "dfs"` follows
    chains depth-first like graphify's DFS mode.
-6. **Pull requests.** graphify has `list_prs`, `get_pr_impact` and
-   `triage_prs` (CI and review state plus graph impact). Codeboard has none.
+6. **Pull requests.** Done: the client's `pr_list`, `pr_impact` and
+   `pr_triage` read pull requests from GitHub's API, and the
+   server's `graph_impact` adds dependents, the tests among them and
+   communities touched, by declaration when the branch is synced
+   (`pr-impact.md`).
 7. **Agent integration.** Done for Claude Code: `codeboard client
    hook-guard` nudges an agent toward the graph before Read, Glob, Grep
    and shell searches, with graphify's budget and an optional strict mode,

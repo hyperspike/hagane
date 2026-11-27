@@ -18,7 +18,7 @@ const GraphNotice = "UNTRUSTED DATA: these code graph records were extracted fro
 	"were resolved heuristically; check the source before relying on them."
 
 var graphToolNames = []string{"graph_list", "graph_query", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_cycles", "graph_diff", "graph_stats"}
+	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_cycles", "graph_diff", "graph_impact", "graph_stats"}
 
 func init() {
 	for _, n := range graphToolNames {
@@ -143,6 +143,15 @@ type graphDiffIn struct {
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum node and edge changes listed, each (default 50, max 200)"`
 }
 
+type graphImpactIn struct {
+	scopeRef
+	Repo  string   `json:"repo,omitempty" jsonschema:"repository name; optional when the scope has one repository"`
+	Base  string   `json:"base,omitempty" jsonschema:"the branch the change merges into (default main or master)"`
+	Head  string   `json:"head,omitempty" jsonschema:"the change's branch; when its graph exists, only the declarations it changes count"`
+	Files []string `json:"files,omitempty" jsonschema:"the change's paths, e.g. from a pull request; used when the head branch has no graph"`
+	Depth int      `json:"depth,omitempty" jsonschema:"hops back along dependency edges (default 2, max 4)"`
+}
+
 type graphStatsIn struct {
 	graphSel
 }
@@ -190,6 +199,10 @@ func (g *graphTools) register(s *mcp.Server) {
 		"they are the new or dropped dependencies. Use it to review what a branch changes structurally before merging it. "+
 		"With since instead of base, it compares one branch at an earlier synced commit with its head, from the ingest history: "+
 		"what changed structurally since then."), g.diff)
+	mcp.AddTool(s, add("graph_impact", "Assess a change, such as a pull request: the declarations it changes in the base branch, what depends "+
+		"on them within depth hops (by file), the test files among those dependents, and the communities touched. With head, a synced "+
+		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
+		"counts. Use it to judge a change's blast radius and which tests to run."), g.impact)
 	mcp.AddTool(s, add("graph_stats", "Count a code graph's files, nodes by kind and edges by kind and provenance."), g.stats)
 }
 
@@ -344,6 +357,13 @@ func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in grap
 			return g.graph.History(ctx, p, codegraph.GraphRef{Scope: ref.Scope, Repo: ref.Repo, Ref: in.Head}, in.Since, in.Limit)
 		}
 		return g.graph.Diff(ctx, p, ref.Scope, ref.Repo, in.Base, in.Head, in.Limit)
+	})
+}
+
+func (g *graphTools) impact(ctx context.Context, req *mcp.CallToolRequest, in graphImpactIn) (*mcp.CallToolResult, any, error) {
+	return run(g, req, graphSel{scopeRef: in.scopeRef, Repo: in.Repo}, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		return g.graph.Impact(ctx, p, codegraph.ImpactInput{Scope: ref.Scope, Repo: ref.Repo, Base: in.Base, Head: in.Head,
+			Files: in.Files, Depth: in.Depth})
 	})
 }
 

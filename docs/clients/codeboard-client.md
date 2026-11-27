@@ -130,6 +130,26 @@ scope.
   - Only agents present in the scope receive.
   - A signal stays in an inbox for 7 days, unless acknowledged first.
 
+## Pull requests
+
+With a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN` (for example
+`export GH_TOKEN=$(gh auth token)`) and an `origin` on GitHub, the local
+MCP server adds three tools; without them they are not offered.
+`GITHUB_API_URL` points at GitHub Enterprise.
+
+- **`pr_list`:** open pull requests against a base branch (default: the
+  repository's default branch), worst status first: `CI-FAIL`,
+  `CHANGES-REQ`, `DRAFT`, `STALE`, `PENDING`, `APPROVED`, `READY`.
+- **`pr_impact`:** one pull request's CI and review state, and from the
+  code graph what it changes, what depends on that, which test files to
+  run and the communities touched. It is exact when someone has synced
+  the pull request's branch, and by file otherwise.
+- **`pr_triage`:** the pull requests worth reviewing, each with its
+  impact, ranked by status, then blast radius, then age.
+
+The client calls GitHub itself; the Codeboard server only receives the
+branch names and paths, never the token.
+
 ## Graph hints before reads and searches
 
 `codeboard client hook-guard` is a Claude Code hook that steers the agent to

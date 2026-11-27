@@ -324,3 +324,86 @@ func TestClientWatchSyncsOnCommit(t *testing.T) {
 		t.Fatal("watched commit not in the graph")
 	}
 }
+
+// prSource is a client.PRSource with one pull request, #7.
+type prSource struct {
+	head, base string
+	updated    time.Time
+	files      []string
+}
+
+func (p prSource) DefaultBranch(context.Context, string) (string, error) { return p.base, nil }
+func (p prSource) OpenPRs(ctx context.Context, repo string, _ int) ([]client.GitHubPR, error) {
+	one, err := p.PR(ctx, repo, 7)
+	return []client.GitHubPR{one}, err
+}
+func (p prSource) PR(_ context.Context, _ string, n int) (client.GitHubPR, error) {
+	if n != 7 {
+		return client.GitHubPR{}, errors.New("not found")
+	}
+	return client.GitHubPR{Number: 7, Title: "Speed up the cart", HeadRefName: p.head, BaseRefName: p.base, UpdatedAt: p.updated}, nil
+}
+func (p prSource) PRFiles(context.Context, string, int) ([]string, error) { return p.files, nil }
+
+// TestClientPRImpactThroughProxy: pr_impact asks GitHub (faked here) for the
+// pull request and its files, and the server's graph_impact for what they
+// touch, through the proxy's defaults.
+func TestClientPRImpactThroughProxy(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	g := newGitRepo(t)
+	g.write("cart/cart.go", "package cart\n\nfunc New() int { return helper() }\n\nfunc helper() int { return 1 }\n")
+	g.write("api/api.go", "package api\n\nimport \"example.com/shop/cart\"\n\nfunc Serve() int { return cart.New() }\n")
+	g.commit("first")
+	mustSync(t, e.syncer(t, g, t.TempDir()), "ingested")
+
+	updated, _ := time.Parse(time.RFC3339, "2026-11-26T00:00:00Z")
+	pr := prSource{head: "faster-cart", base: "master", updated: updated, files: []string{"cart/cart.go", "README.md"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	serverT, clientT := mcp.NewInMemoryTransports()
+	done := make(chan error, 1)
+	go func() {
+		done <- client.ServeMCP(ctx, client.ProxyOptions{Server: e.url, Token: e.reader, Version: "test", Transport: serverT, PRs: pr,
+			Defaults: func() map[string]string { return map[string]string{"scope": "acme/platform/payments", "repo": "shop"} }})
+	}()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "0"}, nil).Connect(ctx, clientT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "pr_impact", Arguments: map[string]any{"number": 7}})
+	if err != nil || res.IsError {
+		t.Fatalf("pr_impact: %v %v", err, res)
+	}
+	var out struct {
+		Notice string `json:"notice"`
+		Result struct {
+			PR struct {
+				Status      string `json:"status"`
+				ImpactError string `json:"impact_error"`
+				Impact      struct {
+					Mode       string   `json:"mode"`
+					Files      []string `json:"files"`
+					Unmatched  int      `json:"unmatched_files"`
+					Changed    int      `json:"changed"`
+					Dependents int      `json:"dependents"`
+				} `json:"impact"`
+			} `json:"pull_request"`
+		} `json:"result"`
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatalf("%v: %s", err, text)
+	}
+	im := out.Result.PR.Impact
+	// The branch was never synced, so by file: New and helper changed, and
+	// api.Serve depends on New.
+	if !strings.HasPrefix(out.Notice, "UNTRUSTED DATA") || out.Result.PR.Status != "READY" && out.Result.PR.Status != "STALE" || out.Result.PR.ImpactError != "" ||
+		im.Mode != "files" || im.Changed != 2 || im.Dependents != 1 || im.Unmatched != 1 {
+		t.Fatalf("pr_impact result: %s", text)
+	}
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("proxy: %v", err)
+	}
+}

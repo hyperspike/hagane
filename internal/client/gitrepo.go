@@ -248,3 +248,15 @@ func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 	d.off += n
 	return slices.Clone(rest[:n]), nil
 }
+
+// RemoteURL is the first URL of a configured remote.
+func (r *Repo) RemoteURL(name string) (string, error) {
+	rem, err := r.git.Remote(name)
+	if err != nil {
+		return "", err
+	}
+	if urls := rem.Config().URLs; len(urls) > 0 {
+		return urls[0], nil
+	}
+	return "", fmt.Errorf("remote %s has no URL", name)
+}
