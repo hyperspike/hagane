@@ -168,6 +168,7 @@ func clientCmd(ctx context.Context, args []string) error {
 	if gh := client.GitHubFromEnv(repo); gh != nil {
 		opts.PRs = gh
 	}
+	opts.RepoRoot = repo.Root
 	if mode == "mcp" {
 		return client.ServeMCP(ctx, opts)
 	}

@@ -66,8 +66,9 @@ Roughly in order of size.
    graphify also installs instructions or hooks for more than 20 other
    assistants; Codeboard does not yet.
 8. **Smaller items.**
-   - `get_section` returns a Markdown section's text. Codeboard does not
-     send section bodies (above).
+   - Done: `get_section` is the client's `doc_section`, which reads the
+     section from the working tree, since the server holds no section
+     text (`doc-section.md`).
    - Hyperedges (relations among three or more nodes).
    - Done: `semantically_similar_to` edges, from nearest neighbours over
      symbol embeddings rather than an LLM (`code-graph-similarity.md`).

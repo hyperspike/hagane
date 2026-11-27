@@ -100,6 +100,13 @@ func TestGuardNudgesWithinBudget(t *testing.T) {
 	if !strings.Contains(ctx, `graph_node {"node":"a/b.go"}`) || strings.Contains(ctx, "moved") {
 		t.Fatalf("read nudge: %q", ctx)
 	}
+	// Markdown reads point at doc_section.
+	if err := g.SaveStatus(GraphStatus{Ref: "main", Commit: strings.Repeat("a", 40), Files: []string{"a/b.go", "docs/x.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	if ctx, _ := hookOut(t, g.Decide(toolCall("Read", map[string]any{"file_path": "/repo/docs/x.md"}), o)); !strings.Contains(ctx, "doc_section") {
+		t.Fatalf("markdown nudge: %q", ctx)
+	}
 	// Files the graph does not hold, and other sessions' budgets.
 	if out := g.Decide(toolCall("Read", map[string]any{"file_path": "/repo/README"}), o); out != "" {
 		t.Errorf("file outside the graph: %s", out)
@@ -108,7 +115,7 @@ func TestGuardNudgesWithinBudget(t *testing.T) {
 	if ctx, _ := hookOut(t, g.Decide(grep, o)); !strings.Contains(ctx, `graph_find {"query":"Ingest"}`) {
 		t.Fatalf("search nudge: %q", ctx)
 	}
-	n := 2
+	n := 3
 	for range 10 {
 		if g.Decide(grep, o) != "" {
 			n++

@@ -353,6 +353,7 @@ func TestClientPRImpactThroughProxy(t *testing.T) {
 	g := newGitRepo(t)
 	g.write("cart/cart.go", "package cart\n\nfunc New() int { return helper() }\n\nfunc helper() int { return 1 }\n")
 	g.write("api/api.go", "package api\n\nimport \"example.com/shop/cart\"\n\nfunc Serve() int { return cart.New() }\n")
+	g.write("docs/cart.md", "# Cart\n\n## Totals\n\nTotals include tax.\n\n## Refunds\n\nAsk support.\n")
 	g.commit("first")
 	mustSync(t, e.syncer(t, g, t.TempDir()), "ingested")
 
@@ -363,7 +364,7 @@ func TestClientPRImpactThroughProxy(t *testing.T) {
 	serverT, clientT := mcp.NewInMemoryTransports()
 	done := make(chan error, 1)
 	go func() {
-		done <- client.ServeMCP(ctx, client.ProxyOptions{Server: e.url, Token: e.reader, Version: "test", Transport: serverT, PRs: pr,
+		done <- client.ServeMCP(ctx, client.ProxyOptions{Server: e.url, Token: e.reader, Version: "test", Transport: serverT, PRs: pr, RepoRoot: g.dir,
 			Defaults: func() map[string]string { return map[string]string{"scope": "acme/platform/payments", "repo": "shop"} }})
 	}()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "0"}, nil).Connect(ctx, clientT, nil)
@@ -396,6 +397,17 @@ func TestClientPRImpactThroughProxy(t *testing.T) {
 		t.Fatalf("%v: %s", err, text)
 	}
 	im := out.Result.PR.Impact
+	// doc_section reads a section from the working tree by its graph key.
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "doc_section", Arguments: map[string]any{"section": "docs/cart.md::totals"}})
+	if err != nil || res.IsError {
+		t.Fatalf("doc_section: %v %v", err, res)
+	}
+	if sec := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(sec, "Totals include tax.") || strings.Contains(sec, "Ask support") {
+		t.Fatalf("doc_section text: %s", sec)
+	}
+	if res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "doc_section", Arguments: map[string]any{"section": "../../etc/passwd.md"}}); err != nil || !res.IsError {
+		t.Fatalf("doc_section outside the repository: %v %v", err, res)
+	}
 	// The branch was never synced, so by file: New and helper changed, and
 	// api.Serve depends on New.
 	if !strings.HasPrefix(out.Notice, "UNTRUSTED DATA") || out.Result.PR.Status != "READY" && out.Result.PR.Status != "STALE" || out.Result.PR.ImpactError != "" ||

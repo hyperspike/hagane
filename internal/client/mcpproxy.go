@@ -34,6 +34,9 @@ type ProxyOptions struct {
 	SessionID string
 	// PRs, when set, adds pr_list, pr_impact and pr_triage (prs.go).
 	PRs PRSource
+	// RepoRoot, when set, adds doc_section, which reads Markdown sections
+	// from this working tree (section.go).
+	RepoRoot string
 	Logger    *slog.Logger
 	// Transport overrides stdio (tests).
 	Transport mcp.Transport
@@ -90,6 +93,9 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 	nres := proxyResources(ctx, remote, local, o, logger)
 	if o.PRs != nil {
 		registerPRTools(local, remote, o)
+	}
+	if o.RepoRoot != "" {
+		registerSectionTool(local, o)
 	}
 	if o.Syncer != nil {
 		local.AddTool(&mcp.Tool{Name: "codeboard_sync_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
@@ -346,4 +352,34 @@ func noticeResult(notice string, v any) *mcp.CallToolResult {
 	}
 	return &mcp.CallToolResult{Meta: mcp.Meta{"codeboard/untrusted-content": true},
 		Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}, StructuredContent: json.RawMessage(b)}
+}
+
+type docSectionIn struct {
+	Section  string `json:"section" jsonschema:"a section key from the graph (docs/guide.md::setup), a Markdown file (docs/guide.md), or a heading title"`
+	MaxChars int    `json:"max_chars,omitempty" jsonschema:"most characters returned (default 8000, max 50000)"`
+}
+
+// registerSectionTool adds doc_section, graphify's get_section: section
+// text is never on the server, so it is read here, from the working tree.
+func registerSectionTool(local *mcp.Server, o ProxyOptions) {
+	mcp.AddTool(local, &mcp.Tool{Name: "doc_section", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
+		Description: "Return the text of one Markdown section, subsections included, from this checkout: by its graph key " +
+			"(docs/guide.md::setup, as graph_find and graph_node list them), by heading title, or a whole document. " +
+			"Use it instead of reading a long document to find one section."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in docSectionIn) (*mcp.CallToolResult, any, error) {
+			s, err := ReadSection(ctx, o.RepoRoot, in.Section, in.MaxChars)
+			var amb *AmbiguousSectionError
+			switch {
+			case errors.As(err, &amb):
+				return toolError("ambiguous", err.Error()), nil, nil
+			case errors.Is(err, ErrSectionNotFound):
+				return toolError("not_found", err.Error()), nil, nil
+			case err != nil:
+				return toolError("invalid_argument", err.Error()), nil, nil
+			}
+			if o.Guard != nil {
+				_ = o.Guard.MarkQueried(o.SessionID)
+			}
+			return noticeResult(SectionNotice, s), nil, nil
+		})
 }

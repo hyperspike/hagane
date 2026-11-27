@@ -499,6 +499,13 @@ func graphIntro(st GraphStatus, head Head) string {
 func nudge(a action, st GraphStatus, head Head) string {
 	var b strings.Builder
 	b.WriteString(graphIntro(st, head))
+	if a.read && isMarkdownPath(a.target) {
+		sec, _ := json.Marshal(map[string]string{"section": a.target + "::<heading-anchor>"})
+		node, _ := json.Marshal(map[string]string{"node": a.target})
+		fmt.Fprintf(&b, " Before reading all of %s, graph_node %s lists its sections, and doc_section %s returns just the one "+
+			"you need; graph_query {\"query\": \"<your question>\"} finds the documents and code that answer a question.", a.target, node, sec)
+		return b.String()
+	}
 	if a.read {
 		node, _ := json.Marshal(map[string]string{"node": a.target})
 		fmt.Fprintf(&b, " Before reading %s, graph_node %s lists what it declares, with line ranges, and what uses it; "+

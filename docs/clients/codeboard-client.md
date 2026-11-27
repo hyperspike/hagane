@@ -130,6 +130,14 @@ scope.
   - Only agents present in the scope receive.
   - A signal stays in an inbox for 7 days, unless acknowledged first.
 
+## Document sections
+
+`doc_section` returns one Markdown section's text, subsections included,
+read from this checkout: by its graph key (`docs/guide.md::setup`, as
+`graph_find` and `graph_node` list sections), by heading title, or a
+whole document. The server never holds document text, so the local MCP
+server reads it.
+
 ## Pull requests
 
 With a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN` (for example
