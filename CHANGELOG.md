@@ -12,6 +12,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- Test fixtures and setup in the code graph:
+  - **pytest fixtures** resolve by pytest's rules: the test's class, then its module, then each `conftest.py` from its directory up to the root. Overrides and autouse fixtures are covered.
+  - **Setup hooks** (`beforeEach`, `setUp`, `@BeforeEach`, `[SetUp]`, `TestMain` and the like) link to the tests they wrap.
+  - **Runner configs:** Jest, Vitest and Playwright configs reference the setup files they name.
+
+  All of these links are references from the test, so `graph_affected` on a fixture or hook lists its tests. Extractor version `codeboard/57`.
 - Test cases in more languages, with `tests` edges by their naming conventions:
   - **Java:** JUnit 4 and 5, and TestNG.
   - **C#:** xUnit, NUnit and MSTest.

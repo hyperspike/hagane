@@ -179,8 +179,10 @@ type file struct {
 	// (http.go).
 	web  web
 	refs []extract.Ref
-	// decorators are each definition's decorators, without the @ (tests.go).
+	// decorators are each definition's decorators, without the @, and
+	// params its parameter names (tests.go).
 	decorators map[*resolve.Def][]string
+	params     map[*resolve.Def][]string
 	// models are the file's candidate ORM models (orm.go).
 	models []pyModel
 }
@@ -303,6 +305,9 @@ func (f *file) definition(n ts.Node, class *resolve.Def, outer ts.Node) *resolve
 	}
 	f.uses(n.ChildByField("parameters"), d, false)
 	f.uses(n.ChildByField("return_type"), d, false)
+	if f.mod.Test || pytestFile(f.rel) {
+		f.recordParams(d, n.ChildByField("parameters"))
+	}
 	f.uses(body, d, false)
 	if kind == "method" {
 		f.instanceAttrs(n, body, class)

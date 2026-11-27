@@ -1,9 +1,11 @@
 package typescript
 
 import (
+	"path"
 	"regexp"
 	"strings"
 
+	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 )
@@ -227,4 +229,51 @@ func (f *file) testFramework() string {
 		f.framework = &fw
 	}
 	return *f.framework
+}
+
+// Test runner configuration: jest.config.*, vitest.config.*,
+// vitest.workspace.*, vite.config.* (its test block) and playwright.config.*
+// reference the files they name as setup: setupFiles,
+// setupFilesAfterEach, setupFilesAfterEnv, globalSetup, globalTeardown and
+// snapshotSerializers. Paths are relative to the config, with <rootDir>
+// the config's directory; module names that resolve (an installed
+// package) are left out.
+
+var (
+	testConfigName = regexp.MustCompile(`^(?:jest|vitest|vite|playwright)\.(?:config|workspace)\.[cm]?[jt]s$`)
+	testConfigKeys = map[string]bool{"setupFiles": true, "setupFilesAfterEach": true, "setupFilesAfterEnv": true,
+		"globalSetup": true, "globalTeardown": true, "snapshotSerializers": true}
+)
+
+func (f *file) testConfig(root ts.Node) {
+	if !testConfigName.MatchString(path.Base(f.rel)) {
+		return
+	}
+	root.Walk(func(n ts.Node) bool {
+		if n.Kind() != "pair" || !testConfigKeys[memberName(n.ChildByField("key"))] {
+			return true
+		}
+		v := n.ChildByField("value")
+		vals := []ts.Node{v}
+		if v.Kind() == "array" {
+			vals = v.NamedChildren()
+		}
+		for _, s := range vals {
+			spec, ok := testTitle(s)
+			if !ok {
+				continue
+			}
+			spec = strings.TrimPrefix(spec, "<rootDir>/")
+			if !strings.HasPrefix(spec, ".") && !strings.Contains(spec, "/") {
+				continue // a package name
+			}
+			if !strings.HasPrefix(spec, ".") {
+				spec = "./" + spec
+			}
+			if target := f.r.resolve(f.rel, spec); target != "" {
+				f.refs = append(f.refs, extract.Ref{Src: f.rel, Kind: "references", Line: s.StartLine(), Path: target})
+			}
+		}
+		return false
+	})
 }

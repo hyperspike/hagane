@@ -3306,16 +3306,56 @@ indirectly.
   `IsPrime`. swift-argument-parser's tests are named for scenarios
   (`parsing_Optional`), and tonic's examples have no tests.
 
+#### Fixtures, setup and configuration (done)
+
+Fixture and setup links are `references` from the test, `extracted`,
+because the rules are the frameworks' own. So `graph_affected` on a
+fixture or hook lists the tests that run with it.
+
+- **pytest fixtures.**
+  - A test, fixture or setup function requests fixtures by parameter
+    name (`self` and `cls` aside) and with `@pytest.mark.usefixtures`.
+    The names are kept as `test_fixtures`.
+  - A name resolves to the fixture in the requester's class, then its
+    module, then each `conftest.py` from its directory up to the root.
+    The nearest wins.
+  - A fixture requesting its own name gets the next one out, as an
+    overriding fixture does.
+  - Autouse fixtures (`autouse=True`) apply to every test in their scope:
+    their class, their module, or their `conftest.py`'s directory tree.
+  - Built-in and plugin fixtures (`tmp_path`, `monkeypatch`) have no node
+    and no edge.
+- **Setup hooks** reach the tests of their container:
+  - JavaScript `beforeEach`, `afterAll` and the like: their suite and its
+    nested suites, or the whole file at the top level.
+  - Python: `setup_method` and unittest's `setUp` cover their class, and
+    `setup_module` its module.
+  - Java `@BeforeEach` covers `@Nested` classes too. C# `[SetUp]` and
+    Swift `setUp` cover their class.
+  - Go's `TestMain` covers every test, benchmark, fuzz target and example
+    in its package.
+- **Runner configs.** `jest.config.*`, `vitest.config.*`,
+  `vitest.workspace.*`, `vite.config.*` and `playwright.config.*`
+  reference the files they name:
+  - `setupFiles`, `setupFilesAfterEach` and `setupFilesAfterEnv`;
+  - `globalSetup` and `globalTeardown`;
+  - `snapshotSerializers`.
+
+  Paths resolve relative to the config, with `<rootDir>` its directory.
+  Package names are skipped.
+- **Not linked: pytest's configuration** (`pytest.ini`, `tox.ini`,
+  `setup.cfg`, `[tool.pytest.ini_options]`). It names directories and
+  file patterns (`testpaths`, `python_files`), which are not graph nodes.
+- **Measured:**
+  - **pallets/flask:** 1,296 fixture links from 654 requests. Most come
+    from its autouse `_standard_os_environ`, which reaches every test.
+  - **pmndrs/zustand:** 257 setup links from `beforeEach` and `afterEach`.
+  - **grpc-java examples:** 65 links from `@Before` and `@After`.
+
 #### Next
 
 - Catch2 test cases' calls, which need the C++ extractor to attribute
   calls by range.
-- Fixtures and setup:
-  - pytest fixtures linked to the tests that request them by parameter
-    name, scoped by `conftest.py`;
-  - setup hooks linked to the tests they wrap.
-- Test configuration: `pytest.ini`, `pyproject.toml` `[tool.pytest]`,
-  and Jest, Vitest and Playwright configs.
 - `graph_affected` listing affected test cases with a command that runs
   just those.
 
@@ -3507,7 +3547,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   files, `codeboard/54` with `CLAUDE.md` `@path` imports, `codeboard/55`
   with test cases in Go, Python and TypeScript, `tests` edges and
   `__tests__` directories, `codeboard/56` with test cases in Java, C#,
-  Rust, Swift and C++.
+  Rust, Swift and C++, `codeboard/57` with pytest fixtures, setup hooks
+  and runner configs.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

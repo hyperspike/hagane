@@ -2,9 +2,12 @@ package python
 
 import (
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
+	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 )
 
 // Test cases, as pytest and unittest collect them. A test's node gains
@@ -22,8 +25,10 @@ import (
 //   - @pytest.mark.parametrize adds test_parametrized.
 
 var (
-	pytestSetup   = map[string]bool{"setup_method": true, "teardown_method": true, "setup_class": true, "teardown_class": true, "setup_function": true, "teardown_function": true, "setup_module": true, "teardown_module": true}
-	unittestSetup = map[string]bool{"setUp": true, "tearDown": true, "setUpClass": true, "tearDownClass": true, "asyncSetUp": true, "asyncTearDown": true}
+	fixtureAutouse = regexp.MustCompile(`\bautouse\s*=\s*True\b`)
+	quoted         = regexp.MustCompile(`["']([A-Za-z_][A-Za-z0-9_]*)["']`)
+	pytestSetup    = map[string]bool{"setup_method": true, "teardown_method": true, "setup_class": true, "teardown_class": true, "setup_function": true, "teardown_function": true, "setup_module": true, "teardown_module": true}
+	unittestSetup  = map[string]bool{"setUp": true, "tearDown": true, "setUpClass": true, "tearDownClass": true, "asyncSetUp": true, "asyncTearDown": true}
 )
 
 // pytestFile reports a file pytest collects by default.
@@ -42,10 +47,30 @@ func (f *file) tests() {
 			d.Attrs = map[string]any{}
 		}
 		d.Attrs["test_kind"], d.Attrs["test_framework"], d.Attrs["test_id"] = kind, framework, nodeID(f.rel, d)
+		var requested []string
 		for _, dec := range f.decorators[d] {
 			if strings.Contains(dec, "mark.parametrize") {
 				d.Attrs["test_parametrized"] = true
 			}
+			if kind == "fixture" && fixtureAutouse.MatchString(dec) {
+				d.Attrs["test_autouse"] = true
+			}
+			// @pytest.mark.usefixtures("db", "cart")
+			if strings.Contains(dec, "mark.usefixtures(") {
+				for _, m := range quoted.FindAllStringSubmatch(dec, -1) {
+					requested = append(requested, m[1])
+				}
+			}
+		}
+		if framework == "pytest" && (kind == "test" || kind == "fixture" || kind == "setup") {
+			for _, p := range f.params[d] {
+				if p != "self" && p != "cls" && !slices.Contains(requested, p) {
+					requested = append(requested, p)
+				}
+			}
+		}
+		if len(requested) > 0 {
+			d.Attrs["test_fixtures"] = requested
 		}
 	}
 	for _, d := range f.mod.Defs {
@@ -133,4 +158,33 @@ func nodeID(rel string, d *resolve.Def) string {
 		parts = append([]string{c.Name}, parts...)
 	}
 	return rel + "::" + strings.Join(parts, "::")
+}
+
+// recordParams keeps d's plain parameter names: what a pytest test or
+// fixture requests as fixtures. *args, **kwargs and positional-only
+// markers are not fixtures.
+func (f *file) recordParams(d *resolve.Def, params ts.Node) {
+	var names []string
+	for _, p := range params.NamedChildren() {
+		var id ts.Node
+		switch p.Kind() {
+		case "identifier":
+			id = p
+		case "typed_parameter":
+			id = p.NamedChildren()[0]
+		case "default_parameter", "typed_default_parameter":
+			id = p.ChildByField("name")
+		default:
+			continue
+		}
+		if id.Kind() == "identifier" {
+			names = append(names, id.Text())
+		}
+	}
+	if len(names) > 0 {
+		if f.params == nil {
+			f.params = map[*resolve.Def][]string{}
+		}
+		f.params[d] = names
+	}
 }

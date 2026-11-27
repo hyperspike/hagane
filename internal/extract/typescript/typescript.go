@@ -694,6 +694,7 @@ func (f *file) module() *resolve.Module {
 	f.helpers(root)
 	f.schemas()
 	f.grpc(root)
+	f.testConfig(root)
 	f.sqlRefs(root)
 	f.ormModels(root)
 	f.routerNavs(root)

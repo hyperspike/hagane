@@ -56,3 +56,16 @@ func TestTestBlocks(t *testing.T) {
 		"src/legacy.test.js::legacy.mocks -calls-> src/cart.ts::total": ex,
 	})
 }
+
+// TestTestConfig: runner configs reference the setup files they name.
+func TestTestConfig(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/testconfig", Extractor{})
+	ex := codegraph.ProvenanceExtracted
+	g.WantEdges(t, map[string]string{
+		"vitest.config.ts -references-> test/setup.ts":           ex,
+		"vitest.config.ts -references-> test/global.ts":          ex,
+		"jest.config.js -references-> test/jest.setup.js":        ex,
+		"jest.config.js -references-> test/serializer.js":        ex,
+		"playwright.config.ts -references-> e2e/global-setup.ts": ex,
+	})
+}

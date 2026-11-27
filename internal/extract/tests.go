@@ -83,6 +83,8 @@ func LinkTests(files []codegraph.File) []codegraph.File {
 	for _, i := range t.testFiles {
 		t.link(i)
 	}
+	t.fixtures()
+	t.setups()
 	for i := range t.touched {
 		sortFile(&files[i])
 	}
@@ -507,4 +509,198 @@ func lowerFirstRune(s string) string {
 		return string(unicode.ToLower(r)) + s[i+len(string(r)):]
 	}
 	return s
+}
+
+// Fixtures and setup, as the frameworks apply them. Both are references
+// from the test, extracted: the rules are the frameworks' own, so a
+// changed fixture or hook reaches the tests that run with it.
+//
+//   - pytest: a test, fixture or setup function requests fixtures by
+//     parameter name (and @pytest.mark.usefixtures). A name resolves to
+//     the fixture in the requester's class, then its module, then each
+//     conftest.py from its directory up to the root, the nearest winning.
+//     A fixture requesting its own name gets the next one out. Autouse
+//     fixtures apply to every test in their scope: their class, module,
+//     or conftest.py's directory tree.
+//   - Setup hooks apply to the tests of their container: a suite, class
+//     or file (beforeEach, setUp, setup_method, @BeforeEach, [SetUp] and
+//     the like, nested suites and classes included), or for Go's TestMain
+//     its package.
+
+// strings attribute values, in memory or decoded from JSON.
+func attrStrings(v any) []string {
+	switch x := v.(type) {
+	case []string:
+		return x
+	case []any:
+		var out []string
+		for _, e := range x {
+			if s, ok := e.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func (t *testLinker) fixtures() {
+	type fixture struct {
+		key, file, scope string // scope: class key, or "" for the module
+		autouse          bool
+	}
+	byName := map[string][]fixture{}
+	var autouse []fixture
+	for _, f := range t.files {
+		if f.Language != "python" {
+			continue
+		}
+		for _, n := range f.Nodes {
+			if testKind(n) != "fixture" {
+				continue
+			}
+			fx := fixture{key: n.Key, file: f.Path}
+			if p, ok := t.nodes[parentKey(n.Key)]; ok && p.Kind == "class" {
+				fx.scope = p.Key
+			}
+			fx.autouse, _ = n.Attrs["test_autouse"].(bool)
+			byName[n.Name] = append(byName[n.Name], fx)
+			if fx.autouse {
+				autouse = append(autouse, fx)
+			}
+		}
+	}
+	if len(byName) == 0 {
+		return
+	}
+	// resolve is the fixture name requested from (file, class) resolves to,
+	// skipping self (a fixture overriding the one it requests).
+	resolve := func(name, file, class, self string) string {
+		cands := byName[name]
+		pick := func(ok func(fixture) bool) string {
+			for _, c := range cands {
+				if c.key != self && ok(c) {
+					return c.key
+				}
+			}
+			return ""
+		}
+		if class != "" {
+			if k := pick(func(c fixture) bool { return c.scope == class }); k != "" {
+				return k
+			}
+		}
+		if k := pick(func(c fixture) bool { return c.file == file && c.scope == "" }); k != "" {
+			return k
+		}
+		for dir := path.Dir(file); ; dir = path.Dir(dir) {
+			conf := path.Join(dir, "conftest.py")
+			if k := pick(func(c fixture) bool { return c.file == conf && c.scope == "" }); k != "" {
+				return k
+			}
+			if dir == "." || dir == "/" {
+				return ""
+			}
+		}
+	}
+	for fi, f := range t.files {
+		if f.Language != "python" {
+			continue
+		}
+		for _, n := range f.Nodes {
+			kind := testKind(n)
+			if kind == "" {
+				continue
+			}
+			class := ""
+			if p, ok := t.nodes[parentKey(n.Key)]; ok && p.Kind == "class" {
+				class = p.Key
+			}
+			for _, name := range attrStrings(n.Attrs["test_fixtures"]) {
+				if k := resolve(name, f.Path, class, n.Key); k != "" {
+					t.ref(fi, n.Key, k, n.StartLine)
+				}
+			}
+			if kind != "test" {
+				continue
+			}
+			for _, a := range autouse {
+				in := false
+				switch {
+				case a.scope != "":
+					in = class == a.scope
+				case path.Base(a.file) == "conftest.py":
+					d := path.Dir(a.file)
+					in = d == "." || strings.HasPrefix(f.Path, d+"/")
+				default:
+					in = a.file == f.Path
+				}
+				if in {
+					t.ref(fi, n.Key, a.key, n.StartLine)
+				}
+			}
+		}
+	}
+}
+
+// ref adds an extracted reference from a test to a fixture or hook.
+func (t *testLinker) ref(fi int, src, dst string, line int) {
+	if src == dst {
+		return
+	}
+	f := &t.files[fi]
+	for _, e := range f.Edges {
+		if e.Src == src && e.Dst == dst && e.Kind == "references" {
+			return
+		}
+	}
+	f.Edges = append(f.Edges, codegraph.Edge{Src: src, Dst: dst, Kind: "references",
+		Provenance: codegraph.ProvenanceExtracted, Confidence: linkCertain, Line: line})
+	t.touched[fi] = true
+}
+
+// setups links each setup hook's tests to it.
+func (t *testLinker) setups() {
+	for fi, f := range t.files {
+		for _, s := range f.Nodes {
+			if testKind(s) != "setup" {
+				continue
+			}
+			// Go's TestMain: every test of its package (the key's prefix).
+			if f.Language == "go" {
+				pkg, _, _ := strings.Cut(s.Key, "::")
+				for gi, g := range t.files {
+					if g.Language != "go" {
+						continue
+					}
+					for _, n := range g.Nodes {
+						if p, _, _ := strings.Cut(n.Key, "::"); p == pkg && isCase(n) {
+							t.ref(gi, n.Key, s.Key, n.StartLine)
+						}
+					}
+				}
+				continue
+			}
+			container := parentKey(s.Key)
+			whole := container == "" || t.topLevel(s.Key)
+			for _, n := range f.Nodes {
+				if !isCase(n) || n.Key == s.Key {
+					continue
+				}
+				if whole || strings.HasPrefix(n.Key, container+".") {
+					t.ref(fi, n.Key, s.Key, n.StartLine)
+				}
+			}
+		}
+	}
+}
+
+// isCase reports a test that runs: a test, benchmark, fuzz target or
+// example, not a suite, fixture or hook.
+func isCase(n codegraph.Node) bool {
+	switch testKind(n) {
+	case "test", "benchmark", "fuzz", "example":
+		return true
+	}
+	return false
 }
