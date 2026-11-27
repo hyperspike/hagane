@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -61,6 +62,18 @@ func (s *Service) History(ctx context.Context, p memory.Principal, ref GraphRef,
 			return err
 		}
 		d.Ingests = len(commits)
+		if len(commits) > 0 {
+			// Changes older than the retention period may have been pruned
+			// (migration 00021); a partial diff would mislead.
+			days, err := q.CodeChangeLogRetentionDays(ctx)
+			if err != nil {
+				return err
+			}
+			if cut := time.Now().AddDate(0, 0, -int(days)); commits[0].IngestedAt.Before(cut) {
+				return invalidf("changes from before %s are past the %d-day change log retention; diff from a later commit, "+
+					"or compare branches with base", cut.UTC().Format(time.DateOnly), days)
+			}
+		}
 		ids := make([]uuid.UUID, 0, len(commits))
 		total := int64(0)
 		extractors := map[string]bool{base.Extractor: true}

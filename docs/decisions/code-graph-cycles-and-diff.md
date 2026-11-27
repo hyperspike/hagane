@@ -110,8 +110,9 @@ graph. Each ingest therefore logs what it changed.
     `since`, and rewired edges are those whose ends were neither added
     nor removed over the range.
   - It refuses a range of more than 200,000 logged changes, a commit
-    never ingested on the branch, and ranges that include ingests from
-    before the log existed.
+    never ingested on the branch, ranges that include ingests from
+    before the log existed, and ranges reaching past the retention
+    period (below).
 
 ## Measured
 
@@ -149,9 +150,15 @@ edges per graph):
   `TYPE_CHECKING` block runs, so it stays `imports`); imports inside
   functions are not import edges at all. `graph_affected` and
   `graph_impact` still follow `imports_deferred`.
-- **The log grows with every ingest.** At most 10,000 rows each, but
-  nothing prunes it, as nothing prunes the ingest log. Retention can be
-  added if a deployment needs it.
+- **Change rows expire** (migration 00021). They are kept for
+  `code_change_log_settings.retention_days` (default 180) after their
+  ingest, then the graph worker deletes them hourly, in batches, through
+  `cb_prune_code_graph_changes`. The table stays append-only otherwise: a
+  replacement trigger rejects every update and truncation, and every
+  delete of a row still within retention, the operator's included.
+  `graph_diff` with `since` refuses a range that reaches past retention
+  rather than return a partial diff. Ingest rows and their counts are
+  kept.
 - **A full re-ingest costs about 12% more,** for the reads before it
   writes. Incremental ingests read only their files' nodes and edges.
 - **A key change looks like a remove plus an add,** for example a function

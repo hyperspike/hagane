@@ -70,6 +70,11 @@ type AuditEvent struct {
 	RequestID  *string
 }
 
+type CodeChangeLogSetting struct {
+	ID            bool
+	RetentionDays int32
+}
+
 type CodeEdge struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID

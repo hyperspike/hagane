@@ -24,6 +24,8 @@ var nonTenantTables = []string{
 	"goose_db_version", "principals", "principal_identities", "personal_access_tokens", "embedding_models",
 	"oauth_clients", "oauth_auth_requests", "oauth_codes", "oauth_refresh_tokens", "oauth_pending_logins",
 	"portal_sessions", "portal_login_states", "mirror_settings", "released_handles",
+	// One deployment-wide row (00021), like mirror_settings.
+	"code_change_log_settings",
 }
 
 // TestEveryTenantTableHasForcedRLS enumerates every table in the schema.

@@ -388,6 +388,42 @@ VALUES ($1, $2, $3, $4, false, 1, 0, 2, 1, 'codeboard/1', cb_principal(), 2, 0, 
 			t.Errorf("operator: %s accepted on the append-only change log", stmt)
 		}
 	}
+
+	// Retention (migration 00021): rows of an ingest past retention, and
+	// only those, may be deleted; the graph worker prunes them.
+	var old uuid.UUID
+	if err := w.db.Operator.QueryRow(ctx, `
+INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
+    nodes_written, edges_written, extractor, ingested_by, ingested_at, state_version)
+VALUES ($1, $2, $3, $4, false, 1, 0, 1, 0, 'codeboard/1', $5, now() - interval '200 days', 3) RETURNING id`,
+		billing.OrgID, billing.ID, main.graph, "fedcba9876543210fedcba9876543210fedcba98", w.owner.ID).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	for seq := range 2 {
+		if _, err := w.db.Operator.Exec(ctx, `
+INSERT INTO code_graph_changes (commit_id, seq, org_id, scope_id, graph_id, change, item, kind, key, file_path)
+VALUES ($1, $2, $3, $4, $5, 'added', 'node', 'function', 'old.go::f', 'old.go')`, old, seq, billing.OrgID, billing.ID, main.graph); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.db.Operator.Exec(ctx, `UPDATE code_graph_changes SET key = 'x' WHERE commit_id = $1`, old); err == nil {
+		t.Error("operator updated an expired change row")
+	}
+	if err := w.asApp(billingReader, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT cb_prune_code_graph_changes(10)`)
+		return err
+	}); err == nil {
+		t.Error("app role pruned the change log")
+	}
+	for i, want := range []int64{1, 1, 0} {
+		var n int64
+		if err := w.db.Graph.QueryRow(ctx, `SELECT cb_prune_code_graph_changes(1)`).Scan(&n); err != nil || n != want {
+			t.Fatalf("prune %d: %d rows, %v; want %d", i, n, err, want)
+		}
+	}
+	if n := count(billingReader); n != 1 {
+		t.Errorf("the recent change row is gone: %d left", n)
+	}
 }
 
 // TestGraphRoleIsNarrow: the graph maintenance role (a pgGraph

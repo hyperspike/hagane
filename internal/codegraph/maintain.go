@@ -36,9 +36,17 @@ type Maintainer struct {
 	// with the graphs' symbol embeddings (similar.go).
 	Similarity *Similarity
 
-	pending  bool
-	lastPass atomic.Int64 // unix nanoseconds of the last completed pass
+	pending   bool
+	lastPass  atomic.Int64 // unix nanoseconds of the last completed pass
+	lastPrune time.Time
 }
+
+// Change log pruning (migration 00021): hourly, in batches.
+const (
+	pruneEvery   = time.Hour
+	pruneBatch   = 10000
+	pruneBatches = 10
+)
 
 // NewMaintainer returns a maintainer on a codeboard_graph pool.
 func NewMaintainer(pool *pgxpool.Pool) *Maintainer {
@@ -66,6 +74,8 @@ type PassResult struct {
 	Deferred bool
 	// Similarity reports the similarity pass, when configured.
 	Similarity SimilarityResult
+	// ChangesPruned counts change log rows past retention removed.
+	ChangesPruned int64
 }
 
 // RunOnce performs one pass.
@@ -86,6 +96,12 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 		if res.Similarity.Added+res.Similarity.Removed > 0 {
 			m.pending = true
 		}
+	}
+	if time.Since(m.lastPrune) >= pruneEvery {
+		if res.ChangesPruned, err = m.prune(ctx); err != nil {
+			return res, err
+		}
+		m.lastPrune = time.Now()
 	}
 	if m.pending {
 		// graph.maintenance() must run outside a transaction holding locks
@@ -145,6 +161,23 @@ func (m *Maintainer) refresh(ctx context.Context) (ids []uuid.UUID, updated, mov
 	return ids, updated, moved, nil
 }
 
+// prune removes change log rows past retention, a batch at a time.
+func (m *Maintainer) prune(ctx context.Context) (int64, error) {
+	q := db.New(m.pool)
+	var total int64
+	for range pruneBatches {
+		n, err := q.PruneCodeGraphChanges(ctx, pruneBatch)
+		if err != nil {
+			return total, fmt.Errorf("prune change log: %w", err)
+		}
+		total += n
+		if n < pruneBatch {
+			break
+		}
+	}
+	return total, nil
+}
+
 // Run performs a pass every interval until ctx ends. Pass errors are
 // logged and retried; they never stop the loop.
 func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
@@ -162,11 +195,11 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		switch {
 		case err != nil:
 			logger.Error("graph maintenance pass", "err", err)
-		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0:
+		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
 				"community_updates", res.CommunityUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
-				"similarity_removed", res.Similarity.Removed)
+				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned)
 		}
 		select {
 		case <-ctx.Done():

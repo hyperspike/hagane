@@ -150,6 +150,18 @@ func (q *Queries) CodeAllNodesForChangeLog(ctx context.Context, graphID uuid.UUI
 	return items, nil
 }
 
+const codeChangeLogRetentionDays = `-- name: CodeChangeLogRetentionDays :one
+SELECT retention_days FROM code_change_log_settings
+`
+
+// Change log retention (migration 00021).
+func (q *Queries) CodeChangeLogRetentionDays(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, codeChangeLogRetentionDays)
+	var retention_days int32
+	err := row.Scan(&retention_days)
+	return retention_days, err
+}
+
 const codeCommunities = `-- name: CodeCommunities :many
 SELECT community::integer AS community, count(*)::bigint AS size, count(DISTINCT file_path)::bigint AS files,
        (mode() WITHIN GROUP (ORDER BY CASE WHEN strpos(file_path, '/') > 0
@@ -885,7 +897,7 @@ func (q *Queries) CodeGraphChangesOf(ctx context.Context, arg CodeGraphChangesOf
 
 const codeGraphCommitsAfter = `-- name: CodeGraphCommitsAfter :many
 SELECT id, commit_sha, state_version, extractor, full_extract, nodes_added, nodes_removed, nodes_changed,
-       edges_added, edges_removed, changes_truncated
+       edges_added, edges_removed, changes_truncated, ingested_at
 FROM code_graph_commits
 WHERE graph_id = $1 AND state_version > $2::bigint
 ORDER BY state_version
@@ -908,6 +920,7 @@ type CodeGraphCommitsAfterRow struct {
 	EdgesAdded       *int32
 	EdgesRemoved     *int32
 	ChangesTruncated bool
+	IngestedAt       time.Time
 }
 
 // The ingests after @after, oldest first.
@@ -932,6 +945,7 @@ func (q *Queries) CodeGraphCommitsAfter(ctx context.Context, arg CodeGraphCommit
 			&i.EdgesAdded,
 			&i.EdgesRemoved,
 			&i.ChangesTruncated,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2515,6 +2529,17 @@ func (q *Queries) PresentCodeEdgeKinds(ctx context.Context, arg PresentCodeEdgeK
 		return nil, err
 	}
 	return items, nil
+}
+
+const pruneCodeGraphChanges = `-- name: PruneCodeGraphChanges :one
+SELECT cb_prune_code_graph_changes($1::integer)::bigint AS pruned
+`
+
+func (q *Queries) PruneCodeGraphChanges(ctx context.Context, maxRows int32) (int64, error) {
+	row := q.db.QueryRow(ctx, pruneCodeGraphChanges, maxRows)
+	var pruned int64
+	err := row.Scan(&pruned)
+	return pruned, err
 }
 
 const purgeIngestUploads = `-- name: PurgeIngestUploads :one

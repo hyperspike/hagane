@@ -429,7 +429,7 @@ LIMIT 10;
 -- The ingests after @after, oldest first.
 -- name: CodeGraphCommitsAfter :many
 SELECT id, commit_sha, state_version, extractor, full_extract, nodes_added, nodes_removed, nodes_changed,
-       edges_added, edges_removed, changes_truncated
+       edges_added, edges_removed, changes_truncated, ingested_at
 FROM code_graph_commits
 WHERE graph_id = @graph_id AND state_version > @after::bigint
 ORDER BY state_version;
@@ -513,3 +513,10 @@ WHERE e.graph_id = @graph_id AND e.dst = ANY(@ids::uuid[]) AND e.kind = ANY(@kin
 SELECT count(*)::bigint AS due,
        coalesce(extract(epoch FROM now() - min(updated_at)), 0)::float8 AS oldest_seconds
 FROM code_graphs WHERE analytics_due;
+
+-- Change log retention (migration 00021).
+-- name: CodeChangeLogRetentionDays :one
+SELECT retention_days FROM code_change_log_settings;
+
+-- name: PruneCodeGraphChanges :one
+SELECT cb_prune_code_graph_changes(@max_rows::integer)::bigint AS pruned;

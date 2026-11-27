@@ -950,6 +950,23 @@ func TestCodeGraphHistoryDiff(t *testing.T) {
 		t.Fatalf("since the head: %+v, %v", d, err)
 	}
 
+	// A range reaching past the change log's retention is refused, since its
+	// changes may have been pruned. (Rows written directly: an ingest is
+	// always stamped now.)
+	for i, sha := range []string{"5555555555555555555555555555555555555555", "6666666666666666666666666666666666666666"} {
+		if _, err := f.db.Admin.Exec(ctx, `
+INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
+    nodes_written, edges_written, extractor, ingested_by, ingested_at, state_version,
+    nodes_added, nodes_removed, nodes_changed, edges_added, edges_removed)
+SELECT org_id, scope_id, id, $2, false, 0, 0, 0, 0, 'codeboard/1', $3, now() - interval '400 days', $4, 0, 0, 0, 0, 0
+FROM code_graphs WHERE id = $1`, d.Head.ID, sha, f.writer.ID, 100+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.graphs.History(ctx, f.writer, ref, "5555555", 0); err == nil || !strings.Contains(err.Error(), "retention") {
+		t.Fatalf("past retention: %v", err)
+	}
+
 	var invalid *memory.ValidationError
 	for _, since := range []string{"abcdef0", "1234", "not a sha", ""} {
 		if _, err := f.graphs.History(ctx, f.writer, ref, since, 0); !errors.As(err, &invalid) {
