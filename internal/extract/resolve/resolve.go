@@ -269,6 +269,10 @@ type Import struct {
 	Names []string
 	// Star makes every name of the target module visible.
 	Star bool
+	// Deferred marks an import that does not run when the module is
+	// imported (Python's if TYPE_CHECKING: and __main__ blocks): its edge
+	// is imports_deferred, which import cycles do not follow.
+	Deferred bool
 	// Package, when set instead of File, is an imported package (see
 	// Module.Package): Star makes its top-level names visible, and Local
 	// binds a name to it.
@@ -429,7 +433,11 @@ func (c *Corpus) declare(m *Module) {
 	for _, imp := range m.Imports {
 		if imp.File != "" && imp.File != m.Path {
 			if _, ok := c.mods[imp.File]; ok {
-				c.extracted(m.Path, imp.File, "imports", imp.Line)
+				kind := "imports"
+				if imp.Deferred {
+					kind = "imports_deferred"
+				}
+				c.extracted(m.Path, imp.File, kind, imp.Line)
 			}
 		}
 		if imp.Star {

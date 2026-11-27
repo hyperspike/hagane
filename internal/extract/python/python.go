@@ -138,6 +138,9 @@ type file struct {
 	attrs  map[*resolve.Def]map[string]bool
 	mod    *resolve.Module
 	dotted string
+	// deferred counts enclosing blocks that do not run when the module is
+	// imported (if TYPE_CHECKING:, if __name__ == "__main__":).
+	deferred int
 }
 
 func (f *file) module() *resolve.Module {
@@ -190,10 +193,17 @@ func (f *file) statement(st ts.Node, class *resolve.Def, moduleLevel bool) {
 		f.block(st, class, moduleLevel)
 	case "if_statement", "try_statement", "with_statement", "for_statement", "while_statement", "match_statement",
 		"elif_clause", "else_clause", "except_clause", "except_group_clause", "finally_clause", "case_clause":
+		deferred := st.Kind() == "if_statement" && deferredCondition(st.ChildByField("condition"))
 		for _, c := range st.NamedChildren() {
 			switch c.Kind() {
 			case "block", "elif_clause", "else_clause", "except_clause", "except_group_clause", "finally_clause",
 				"case_clause":
+				if deferred && c.Field() == "consequence" {
+					f.deferred++
+					f.statement(c, class, moduleLevel)
+					f.deferred--
+					continue
+				}
 				f.statement(c, class, moduleLevel)
 			default:
 				// Conditions, iterables and context managers.
@@ -355,8 +365,26 @@ func (f *file) assignment(st ts.Node, class *resolve.Def, moduleLevel bool) {
 	f.uses(st, class, false)
 }
 
+// deferredCondition recognises the conditions of blocks that do not run
+// when a module is imported: typing's TYPE_CHECKING, and the script guard
+// __name__ == "__main__".
+func deferredCondition(c ts.Node) bool {
+	if c.IsNull() {
+		return false
+	}
+	t := strings.Join(strings.Fields(c.Text()), "")
+	t = strings.ReplaceAll(t, "'", `"`)
+	return t == "TYPE_CHECKING" || strings.HasSuffix(t, ".TYPE_CHECKING") ||
+		t == `__name__=="__main__"` || t == `"__main__"==__name__`
+}
+
 func (f *file) imports(st ts.Node) {
 	line := st.StartLine()
+	defer func(n int) {
+		for _, imp := range f.mod.Imports[n:] {
+			imp.Deferred = f.deferred > 0
+		}
+	}(len(f.mod.Imports))
 	pkgDir := path.Dir(f.rel)
 	switch st.Kind() {
 	case "future_import_statement":

@@ -161,3 +161,19 @@ func TestFields(t *testing.T) {
 		g.Dump(t)
 	}
 }
+
+// Imports under if TYPE_CHECKING: and if __name__ == "__main__": do not
+// run when the module is imported, so they are imports_deferred edges (and
+// a.py and b.py do not form an import cycle); the else of a TYPE_CHECKING
+// block does run. The names still bind: a.py's use of b resolves.
+func TestDeferredImports(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/deferred")
+	g.WantEdges(t, map[string]string{
+		"pkg/a.py -imports-> pkg/c.py":          ex,
+		"pkg/a.py -imports_deferred-> pkg/b.py": ex,
+		"pkg/b.py -imports-> pkg/a.py":          ex,
+		"pkg/b.py -imports-> pkg/c.py":          ex,
+		"pkg/b.py::B.go -calls-> pkg/a.py::run": ex,
+	})
+	g.NoEdges(t, "pkg/a.py -imports-> pkg/b.py", "pkg/b.py -imports_deferred-> pkg/c.py")
+}

@@ -130,20 +130,25 @@ edges per graph):
   left out.
 - **Diff** between the current tree and an older commit: 0.28 s. It
   found 1,805 added nodes and 5,249 added edges, 18 of them rewired.
-- **The Python 3.15 standard library** (662 files, site-packages left
-  out): 65 ms, 5 cycles. They include `os` → `ntpath` → `genericpath` →
-  `os`, `codecs` ↔ `encodings`, and a 91-module component.
+- **The Python 3.15 standard library** (660 files, site-packages and
+  tests left out): 58 ms, 7 cycles, each of two to four modules: `os`,
+  `ntpath`, `posixpath` and `genericpath`; `codecs` and `encodings`;
+  `threading` and `_threading_local`; and four pairs in `asyncio`,
+  `ctypes`, `idlelib` and `multiprocessing`. Before deferred imports were
+  told apart (70 of them), it found 5, one a 91-module component held
+  together by hops such as `heapq.py`'s `import doctest` under
+  `__main__`.
 
 ## Consequences
 
 - **The diff aggregates both graphs' edges,** which is linear in their
   size. On graphs of a million edges, expect seconds.
-- **Lazy imports count as imports.** The Python extractor does not mark
-  imports inside functions or `if __name__ == "__main__":` blocks, which
-  do not run at import time. One hop of the standard library's
-  91-module cycle is `heapq.py`'s `import doctest` under `__main__`.
-  Marking such edges at extraction (an attribute, or a lower confidence)
-  would let cycles skip them.
+- **Imports that do not run at import time are not hops.** The Python
+  extractor emits `imports_deferred`, not `imports`, for imports under
+  `if TYPE_CHECKING:` and `if __name__ == "__main__":` (the `else` of a
+  `TYPE_CHECKING` block runs, so it stays `imports`); imports inside
+  functions are not import edges at all. `graph_affected` and
+  `graph_impact` still follow `imports_deferred`.
 - **The log grows with every ingest.** At most 10,000 rows each, but
   nothing prunes it, as nothing prunes the ingest log. Retention can be
   added if a deployment needs it.

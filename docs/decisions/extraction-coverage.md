@@ -1751,7 +1751,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   and C++ (`codeboard/9` came with similarity edges,
   `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig, `codeboard/12` with C++ stated
   types and ERROR recovery, `codeboard/13` with generated files marked in
-  every tree-sitter extractor.
+  every tree-sitter extractor, `codeboard/14` with Python's
+  `imports_deferred` (`code-graph-cycles-and-diff.md`).
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
