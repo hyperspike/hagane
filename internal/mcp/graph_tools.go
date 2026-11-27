@@ -205,8 +205,9 @@ func (g *graphTools) register(s *mcp.Server) {
 		"Query this instead of reading many files to see how a component is wired."), g.traverse)
 	mcp.AddTool(s, add("graph_path", "Find the shortest chain of edges connecting two nodes, e.g. how a handler reaches a database call. "+
 		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse)."), g.path)
-	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references), grouped by file: "+
-		"what a change to it can break."), g.affected)
+	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
+		"tests named after it), grouped by file: what a change to it can break. tests lists the affected test cases (framework and id) and "+
+		"test_runs the commands that run just those, per framework."), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through."), g.hubs)
 	mcp.AddTool(s, add("graph_community", "Show the graph's communities: clusters of code that is densely connected internally, found with Leiden "+
 		"over all edges (heuristic ones count less). Without arguments, lists the largest communities with a label, size and most-connected members. "+
@@ -226,7 +227,9 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_impact", "Assess a change, such as a pull request: the declarations it changes in the base branch, what depends "+
 		"on them within depth hops (by file), the test files among those dependents, and the communities touched. With head, a synced "+
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
-		"counts. Use it to judge a change's blast radius and which tests to run."), g.impact)
+		"counts. tests lists the affected test cases, changed ones included, and test_runs the commands that run just those "+
+		"(go test -run, pytest node ids, vitest -t, mvn -Dtest, dotnet test --filter, cargo test --exact). "+
+		"Use it to judge a change's blast radius and which tests to run."), g.impact)
 	mcp.AddTool(s, add("graph_source", "Return the text of a declaration or file from the repository's stored source, as of the graph's "+
 		"head commit, with credentials redacted: a function, type, method or whole file by key or name, with optional context lines. "+
 		"Use it after graph_query or graph_node has pointed at the code you need, instead of reading the whole file. Available "+

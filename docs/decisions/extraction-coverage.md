@@ -3306,6 +3306,37 @@ indirectly.
   `IsPrime`. swift-argument-parser's tests are named for scenarios
   (`parsing_Optional`), and tonic's examples have no tests.
 
+#### Affected tests in queries (done)
+
+- **Every node view carries its test attributes,** as `test`: `kind`,
+  `framework` and `id`. Any graph tool's result shows which nodes are
+  tests.
+- **`graph_affected` and `graph_impact` list the affected test cases** as
+  `tests`: tests, benchmarks, fuzz targets and examples, not suites,
+  fixtures or hooks, at most 200. `graph_impact` counts changed tests too.
+  They also give `test_runs`, one command per framework (and per Go
+  package or JavaScript file) that runs exactly those tests:
+
+  | Framework | Command |
+  | --- | --- |
+  | Go | `go test -run '^(?:TestA\|TestB)$' ./pkg`, with benchmarks under `-run '^$' -bench …` |
+  | testify | `go test ./pkg -testify.m '^(?:TestA)$'` |
+  | pytest, unittest | `pytest` with node ids |
+  | Vitest, Jest | `npx vitest run file -t '…'`, `npx jest file -t '…'` |
+  | Mocha, Playwright | `npx mocha file -g '…'`, `npx playwright test file -g '…'` |
+  | node:test | `node --test --test-name-pattern='…' file` |
+  | JUnit, TestNG | `mvn test -Dtest='com.x.CartTest#add,…'` |
+  | xUnit, NUnit, MSTest | `dotnet test --filter 'FullyQualifiedName=…\|…'` |
+  | Rust | `cargo test -- --exact tests::a tests::b` |
+  | XCTest, Swift Testing | `swift test --filter '^(?:CartTests/testAdd)$'` |
+  | GoogleTest, Catch2 | `<test binary> --gtest_filter=Suite.A:Suite.B`, `<test binary> 'name'` |
+
+  Patterns are anchored and escaped, and arguments are quoted for a POSIX
+  shell. A command lists at most 500 tests. Tests without an id or
+  framework (JavaScript with neither import nor `jest.` call) are listed
+  without a command. Maven is assumed for JVM projects; Gradle users run
+  `--tests` with the same ids, `.` for `#`.
+
 #### Fixtures, setup and configuration (done)
 
 Fixture and setup links are `references` from the test, `extracted`,
@@ -3356,8 +3387,6 @@ fixture or hook lists the tests that run with it.
 
 - Catch2 test cases' calls, which need the C++ extractor to attribute
   calls by range.
-- `graph_affected` listing affected test cases with a command that runs
-  just those.
 
 ### Links from configuration and schemas into code
 

@@ -12,6 +12,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- `graph_affected` and `graph_impact` list the affected test cases (`tests`) and give a command per framework that runs just those (`test_runs`): `go test -run`, pytest node ids, `vitest -t`, `mvn -Dtest`, `dotnet test --filter`, `cargo test --exact`, `swift test --filter` and `--gtest_filter`. Every node in graph results carries its test kind, framework and id as `test`.
 - Test fixtures and setup in the code graph:
   - **pytest fixtures** resolve by pytest's rules: the test's class, then its module, then each `conftest.py` from its directory up to the root. Overrides and autouse fixtures are covered.
   - **Setup hooks** (`beforeEach`, `setUp`, `@BeforeEach`, `[SetUp]`, `TestMain` and the like) link to the tests they wrap.

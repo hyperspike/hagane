@@ -77,6 +77,8 @@ type NodeView struct {
 	// node's name or qualified name; for semantic matches (SearchNodes) the
 	// cosine similarity of the query and node embeddings.
 	Similarity *float32 `json:"similarity,omitempty"`
+	// Test is set on test declarations (tests.go).
+	Test *TestInfo `json:"test,omitempty"`
 }
 
 // EdgeView is an edge between two nodes, by key.
@@ -551,7 +553,11 @@ type Impact struct {
 	Node       NodeView     `json:"node"`
 	Dependents []NodeView   `json:"dependents"`
 	Files      []FileImpact `json:"files"`
-	Capped     bool         `json:"capped,omitempty"`
+	// Tests are the affected test cases (at most 200), and TestRuns the
+	// commands that run them.
+	Tests    []TestCase `json:"tests"`
+	TestRuns []TestRun  `json:"test_runs"`
+	Capped   bool       `json:"capped,omitempty"`
 }
 
 // FileImpact counts affected nodes per file.
@@ -585,6 +591,7 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		for f, c := range files {
 			im.Files = append(im.Files, FileImpact{Path: f, Nodes: c})
 		}
+		im.Tests, im.TestRuns = affectedTests(im.Dependents)
 		slices.SortFunc(im.Files, func(a, b FileImpact) int {
 			if a.Nodes != b.Nodes {
 				return b.Nodes - a.Nodes
@@ -673,7 +680,7 @@ func presentKinds(ctx context.Context, q *db.Queries, graph uuid.UUID, kinds []s
 func nodeView(n db.CodeNode, short bool) NodeView {
 	v := NodeView{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: deref(n.QualifiedName), File: n.FilePath,
 		Language: deref(n.Language), StartLine: intOf(n.StartLine), EndLine: intOf(n.EndLine),
-		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree)}
+		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree), Test: testInfo(n.Attrs)}
 	if n.Community != nil {
 		c := int(*n.Community)
 		v.Community = &c

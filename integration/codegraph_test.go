@@ -994,6 +994,9 @@ func TestCodeGraphImpact(t *testing.T) {
 	test := goFile("lib_test.go", []string{"TestRun"}, map[string]string{"TestRun": "lib.go::Run"})
 	for i := range test.Nodes {
 		test.Nodes[i].Attrs = map[string]any{"test": true}
+		if test.Nodes[i].Kind != "file" {
+			test.Nodes[i].Attrs["test_kind"], test.Nodes[i].Attrs["test_framework"], test.Nodes[i].Attrs["test_id"] = "test", "go", "TestRun"
+		}
 	}
 	util := goFile("util.go", []string{"Clean", "Unused"}, nil)
 	base := []codegraph.File{
@@ -1026,6 +1029,19 @@ func TestCodeGraphImpact(t *testing.T) {
 	}
 	if len(im.Communities) == 0 || !strings.Contains(im.Summary, "3 dependents") {
 		t.Fatalf("communities %+v, summary %q", im.Communities, im.Summary)
+	}
+	// The test case among them, and the command that runs just it.
+	if len(im.Tests) != 1 || im.Tests[0].ID != "TestRun" || len(im.TestRuns) != 1 ||
+		im.TestRuns[0].Command != "go test -run '^(?:TestRun)$' ." {
+		t.Fatalf("tests %+v, runs %+v", im.Tests, im.TestRuns)
+	}
+	// graph_affected lists it too, and nodes carry their test attributes.
+	_, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "util.go::Clean", 3, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(aff.Tests) != 1 || aff.Tests[0].Framework != "go" || len(aff.TestRuns) != 1 {
+		t.Fatalf("affected tests %+v, runs %+v", aff.Tests, aff.TestRuns)
 	}
 	// One hop: only Run.
 	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}, Depth: 1}); err != nil ||

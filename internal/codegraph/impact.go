@@ -61,7 +61,11 @@ type ChangeImpact struct {
 	Dependents     int          `json:"dependents"`
 	DependentFiles []FileImpact `json:"dependent_files"`
 	// TestFiles hold tests that depend on the change: the ones to run.
-	TestFiles   []string          `json:"test_files"`
+	TestFiles []string `json:"test_files"`
+	// Tests are the dependent test cases (at most 200), and TestRuns the
+	// commands that run them.
+	Tests       []TestCase        `json:"tests"`
+	TestRuns    []TestRun         `json:"test_runs"`
 	Communities []CommunityImpact `json:"communities"`
 	Capped      bool              `json:"capped,omitempty"`
 	Summary     string            `json:"summary"`
@@ -135,6 +139,8 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 	out.ChangedTop = nonNilSlice(out.ChangedTop)
 	out.DependentFiles = nonNilSlice(out.DependentFiles)
 	out.TestFiles = nonNilSlice(out.TestFiles)
+	out.Tests = nonNilSlice(out.Tests)
+	out.TestRuns = nonNilSlice(out.TestRuns)
 	out.Communities = nonNilSlice(out.Communities)
 	return out, err
 }
@@ -281,6 +287,15 @@ func dependents(ctx context.Context, q *db.Queries, base Graph, seeds []db.CodeN
 	for f := range tests {
 		out.TestFiles = append(out.TestFiles, f)
 	}
+	// The dependents' tests, and changed tests themselves.
+	views := make([]NodeView, 0, len(rows)+len(decls))
+	for _, n := range rows {
+		views = append(views, nodeView(n, true))
+	}
+	for _, n := range decls {
+		views = append(views, nodeView(n, true))
+	}
+	out.Tests, out.TestRuns = affectedTests(views)
 	slices.Sort(out.TestFiles)
 	ids := make([]int32, 0, len(comm))
 	for id := range comm {
