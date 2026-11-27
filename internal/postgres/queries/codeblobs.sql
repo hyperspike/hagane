@@ -37,3 +37,8 @@ ORDER BY key LIMIT 1;
 -- name: SectionsByTitle :many
 SELECT key FROM code_nodes WHERE graph_id = @graph_id AND kind = 'section' AND lower(name) = lower(@title::text)
 ORDER BY key LIMIT 11;
+
+-- graph_grep (migration 00024): the graph's stored files whose text matches.
+-- name: GrepGraphSource :many
+SELECT file_path::text, content::text FROM cb_grep_graph_source(@graph_id::uuid, @pattern::text, @is_regex::boolean,
+    @case_sensitive::boolean, @path_prefix::text, @max_files::integer);

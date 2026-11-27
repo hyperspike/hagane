@@ -84,6 +84,53 @@ func (q *Queries) GetCodeBlob(ctx context.Context, arg GetCodeBlobParams) ([]byt
 	return content, err
 }
 
+const grepGraphSource = `-- name: GrepGraphSource :many
+SELECT file_path::text, content::text FROM cb_grep_graph_source($1::uuid, $2::text, $3::boolean,
+    $4::boolean, $5::text, $6::integer)
+`
+
+type GrepGraphSourceParams struct {
+	GraphID       uuid.UUID
+	Pattern       string
+	IsRegex       bool
+	CaseSensitive bool
+	PathPrefix    string
+	MaxFiles      int32
+}
+
+type GrepGraphSourceRow struct {
+	FilePath string
+	Content  string
+}
+
+// graph_grep (migration 00024): the graph's stored files whose text matches.
+func (q *Queries) GrepGraphSource(ctx context.Context, arg GrepGraphSourceParams) ([]GrepGraphSourceRow, error) {
+	rows, err := q.db.Query(ctx, grepGraphSource,
+		arg.GraphID,
+		arg.Pattern,
+		arg.IsRegex,
+		arg.CaseSensitive,
+		arg.PathPrefix,
+		arg.MaxFiles,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GrepGraphSourceRow
+	for rows.Next() {
+		var i GrepGraphSourceRow
+		if err := rows.Scan(&i.FilePath, &i.Content); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertCodeBlob = `-- name: InsertCodeBlob :execrows
 INSERT INTO code_blobs (scope_id, org_id, sha256, content, created_by)
 VALUES ($1, $2, sha256($3::bytea), $3::bytea, $4)

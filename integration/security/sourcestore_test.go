@@ -110,6 +110,26 @@ func TestStoredSourceBoundaries(t *testing.T) {
 		t.Fatalf("files left after the team turned source off: %d, %v", left, err)
 	}
 
+	// graph_grep's function checks access itself (it bypasses RLS to use
+	// its index): a role on the graph's own scope, never inherited.
+	g := w.newCodeGraph(w.paymentsWriter, "acme/platform/payments", "pay-svc", "main", "a")
+	grep := func(p memory.Principal) error {
+		return w.asApp(p, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT * FROM cb_grep_graph_source($1, 'file', false, false, '', 10)`, g.graph)
+			if err == nil {
+				rows.Close()
+				err = rows.Err()
+			}
+			return err
+		})
+	}
+	if err := grep(w.paymentsReader); err != nil {
+		t.Errorf("payments reader searching its graph: %v", err)
+	}
+	if err := grep(w.teamReader); err == nil {
+		t.Error("a reader of the team searched a project's source")
+	}
+
 	// The graph worker removes unreferenced files, and only those.
 	if _, err := pol.SetMode(ctx, w.teamMaintainer, "acme/platform", "inherit"); err != nil {
 		t.Fatal(err)

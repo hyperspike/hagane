@@ -253,7 +253,16 @@ checkout.
    and not built as planned:** with bge-small, adding bodies lowered
    recall@5 from 0.545 to 0.424 (0.485 with chunks) at five times the
    embedding cost (`code-embeddings.md`, "Bodies measured"). Instead:
-   - lexical search over stored bodies, which needs no model;
+   - ~~lexical search over stored bodies, which needs no model~~ Done:
+     `graph_grep` finds lines matching a literal or an RE2 regular
+     expression in the graph's stored files (as of its head), case-
+     insensitive by default, optionally under a path, and names the
+     smallest declaration each line falls in. Access is `graph_source`'s,
+     checked by a `SECURITY DEFINER` function (`cb_grep_graph_source`,
+     migration 00024) rather than RLS; PostgreSQL's regex runs under a
+     5-second statement timeout, and lines are matched again with Go's
+     linear-time engine. On argo-cd (1,742 files, 18.7 MB) a search
+     takes 36-234 ms; a trigram index changed nothing and was dropped;
    - then a code-trained embedding model, measured the same way, before
      any body vectors are stored.
 

@@ -131,6 +131,45 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	if out, isErr := call(t, csBelow, "graph_source", args); !isErr || errCode(out) != "source_unavailable" {
 		t.Fatalf("inherited reader read source: %v", out)
 	}
+	grepArgs := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "pattern": "return 1"}
+	if out, isErr := call(t, csBelow, "graph_grep", grepArgs); !isErr || errCode(out) != "source_unavailable" {
+		t.Fatalf("inherited reader searched source: %v", out)
+	}
+
+	// graph_grep: lines with the declaration they fall in.
+	matches := func(args map[string]any) []map[string]any {
+		t.Helper()
+		out := ok("graph_grep", args)
+		res, _ := out["result"].(map[string]any)
+		var ms []map[string]any
+		for _, m := range res["matches"].([]any) {
+			ms = append(ms, m.(map[string]any))
+		}
+		return ms
+	}
+	if ms := matches(map[string]any{"pattern": "return 1"}); len(ms) != 1 || ms[0]["file"] != "cart/cart.go" ||
+		ms[0]["line"] != float64(5) || ms[0]["node"] != "cart::New" {
+		t.Errorf("literal: %v", ms)
+	}
+	if ms := matches(map[string]any{"pattern": `func \w+\(\)`, "regex": true}); len(ms) != 2 {
+		t.Errorf("regex: %v", ms)
+	}
+	if ms := matches(map[string]any{"pattern": "DBPASSWORD"}); len(ms) != 1 {
+		t.Errorf("case-insensitive: %v", ms)
+	}
+	if ms := matches(map[string]any{"pattern": "DBPASSWORD", "case_sensitive": true}); len(ms) != 0 {
+		t.Errorf("case-sensitive: %v", ms)
+	}
+	if ms := matches(map[string]any{"pattern": "func", "path_prefix": "api/"}); len(ms) != 1 || ms[0]["file"] != "api/api.go" {
+		t.Errorf("path prefix: %v", ms)
+	}
+	if ms := matches(map[string]any{"pattern": secret[:12]}); len(ms) != 0 {
+		t.Errorf("found the redacted credential: %v", ms)
+	}
+	if out, isErr := call(t, cs, "graph_grep", map[string]any{"scope": "acme/platform/payments", "repo": "shop",
+		"pattern": "(unclosed", "regex": true}); !isErr || errCode(out) != "invalid_argument" {
+		t.Errorf("bad regex: %v", out)
+	}
 	// In index mode nothing is served.
 	pol := sourcepolicy.New(e.db.Operator, sourcepolicy.Deployment{})
 	if _, err := pol.SetModeOperator(ctx, "acme/platform/payments", "index"); err != nil {

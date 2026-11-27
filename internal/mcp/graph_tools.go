@@ -19,7 +19,7 @@ const GraphNotice = "UNTRUSTED DATA: these code graph records were extracted fro
 	"were resolved heuristically; check the source before relying on them."
 
 var graphToolNames = []string{"graph_list", "graph_query", "graph_find", "graph_search", "graph_node", "graph_neighbors", "graph_traverse",
-	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_cycles", "graph_diff", "graph_impact", "graph_source", "doc_section", "graph_stats"}
+	"graph_path", "graph_affected", "graph_hubs", "graph_community", "graph_report", "graph_cycles", "graph_diff", "graph_impact", "graph_source", "graph_grep", "doc_section", "graph_stats"}
 
 func init() {
 	for _, n := range graphToolNames {
@@ -161,6 +161,15 @@ type graphSourceIn struct {
 	MaxChars int    `json:"max_chars,omitempty" jsonschema:"most characters returned (default 8000, max 50000)"`
 }
 
+type graphGrepIn struct {
+	graphSel
+	Pattern       string `json:"pattern" jsonschema:"text to find (a literal unless regex is set)"`
+	Regex         bool   `json:"regex,omitempty" jsonschema:"treat pattern as a regular expression (RE2 syntax)"`
+	CaseSensitive bool   `json:"case_sensitive,omitempty" jsonschema:"match case (default: ignore it)"`
+	PathPrefix    string `json:"path_prefix,omitempty" jsonschema:"only files under this path, e.g. internal/auth/"`
+	Limit         int    `json:"limit,omitempty" jsonschema:"most matching lines (default 50, max 500)"`
+}
+
 type docSectionIn struct {
 	graphSel
 	Section  string `json:"section" jsonschema:"a section key (docs/guide.md::setup, as graph_find lists sections), a Markdown file, or a heading title"`
@@ -222,6 +231,9 @@ func (g *graphTools) register(s *mcp.Server) {
 		"head commit, with credentials redacted: a function, type, method or whole file by key or name, with optional context lines. "+
 		"Use it after graph_query or graph_node has pointed at the code you need, instead of reading the whole file. Available "+
 		"where the scope stores source (source_policy) and you have a role on that scope itself."), g.source)
+	mcp.AddTool(s, add("graph_grep", "Search the text of the repository's stored source, like grep, as of the graph's head: "+
+		"lines matching a literal or a regular expression, each with the declaration (function, method, type) it falls in. "+
+		"Use it for identifiers, strings and messages; use graph_search for what code does. Available where graph_source is."), g.grep)
 	mcp.AddTool(s, add("doc_section", "Return one Markdown section's text, subsections included, from the repository's stored "+
 		"source: by key (docs/guide.md::setup), heading title, or a whole document. Available where graph_source is."), g.docSection)
 	mcp.AddTool(s, add("graph_stats", "Count a code graph's files, nodes by kind and edges by kind and provenance."), g.stats)
@@ -393,6 +405,14 @@ func (g *graphTools) source(ctx context.Context, req *mcp.CallToolRequest, in gr
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, src, err := g.graph.Source(ctx, p, ref, codegraph.SourceInput{Node: in.Node, Context: in.Context, MaxChars: in.MaxChars})
 		return map[string]any{"graph": gr, "source": src}, err
+	})
+}
+
+func (g *graphTools) grep(ctx context.Context, req *mcp.CallToolRequest, in graphGrepIn) (*mcp.CallToolResult, any, error) {
+	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		gr, res, err := g.graph.Grep(ctx, p, ref, codegraph.GrepInput{Pattern: in.Pattern, Regex: in.Regex,
+			CaseSensitive: in.CaseSensitive, PathPrefix: in.PathPrefix, Limit: in.Limit})
+		return map[string]any{"graph": gr, "result": res}, err
 	})
 }
 
