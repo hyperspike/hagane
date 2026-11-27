@@ -2351,7 +2351,7 @@ the operations and schemas it links:
   - Each extractor converts its framework's parameter syntax to `{name}`:
     `<int:id>` (Flask, Django), `<id>` (Rocket), `{id:int}` (ASP.NET),
     `:id`.
-- **Order:** Python, Java, C#, then Rust.
+- **Order:** Python, Java, C#, then Rust. All four are done (below).
   - FastAPI is OpenAPI-native and commonly paired with TypeScript front
     ends.
   - Spring's annotations are explicit, and openapi-generator's Spring
@@ -2539,6 +2539,59 @@ Implemented in `internal/extract/csharp/http.go`.
   - conventional routing (`{controller}/{action}/{id?}` in `MapControllerRoute`);
   - URLs built by helper methods;
   - NSwag- and Kiota-generated client classes.
+
+#### Rust (done)
+
+Implemented in `internal/extract/rust/http.go`.
+
+- **axum:** `.route("/x", get(h).post(h2))` (also `routing::get`, and
+  `any`). Prefixes come from the `.nest("/p", …)` calls around a route:
+  - nesting a router expression;
+  - nesting a variable that holds one (`let v1 = Router::new()…;` then
+    `.nest("/v1", v1)`);
+  - nesting a function that returns one (`.nest("/api", api::routes())`,
+    in any file and to any depth, with functions matched by name).
+
+  axum 0.7's `:id` and `*rest` become `{id}` and a subtree.
+- **actix-web:**
+  - `#[get("/x")]` and the other verb macros, and `#[route("/x", method =
+    "GET", …)]`, mounted by `.service(handler)` under `web::scope("/p")`,
+    nested;
+  - `web::resource("/x").route(web::get().to(h))` and `.route("/x",
+    web::get().to(h))`.
+- **Rocket:** `#[get("/pets/<id>")]` and the other verbs; `<id>` is `{id}`
+  and `<path..>` a subtree.
+- **poem-openapi:** `#[oai(path = "/x", method = "get", operation_id = …)]`.
+- **Handlers:** a route references its handler.
+- **Rust extractor fix:** route nodes keep their `METHOD /path` qualified
+  name when the extractor prefixes declarations with their crate path.
+- **Requests:**
+  - reqwest's `client.get(url)` and the other verbs, `reqwest::get`, and
+    `client.request(Method::X, url)`;
+  - test requests built with `.uri("/x")`: http's `Request::builder()`
+    with `.method(…)`, and actix's `TestRequest::post()`.
+
+  URLs may be literals or `format!` strings, positional or named, whose
+  leading base URL is dropped.
+- **OpenAPI:**
+  - **Operations:** utoipa's `#[utoipa::path(…, operation_id = "x")]`
+    implements operation `x`, `extracted`. utoipa's default operationId is
+    the function's name, linked `inferred`. poem-openapi's `operation_id`
+    links the same way.
+  - **Schemas:** structs and enums deriving utoipa's `ToSchema` or
+    poem-openapi's `Object`, and those of files progenitor or
+    openapi-generator wrote, reference the schema of their name,
+    `inferred`.
+- **Measured:**
+  - realworld-axum-sqlx: all 19 RealWorld routes, with their `/api`
+    prefixes composed across its router modules, each referencing its
+    handler, in 0.12 s.
+  - utoipa's examples (axum, actix-web, Rocket and others): 29 routes in
+    0.16 s, with no warnings.
+- **Not handled:**
+  - utoipa-axum's `routes!(…)` macro, which `OpenApiRouter` takes;
+  - actix's `.configure(f)`, whose `ServiceConfig` scope is the caller's;
+  - routers passed into functions as parameters.
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2657,7 +2710,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with
   Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
   `codeboard/34` with Java HTTP routes and requests, `codeboard/35` with C# HTTP
-  routes and requests.
+  routes and requests, `codeboard/36` with Rust HTTP routes and requests.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

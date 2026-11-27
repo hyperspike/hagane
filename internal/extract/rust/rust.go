@@ -33,7 +33,15 @@ type Extractor struct{}
 func (Extractor) Name() string { return "rust" }
 
 // Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := x.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker: client requests link to routes
+// and OpenAPI operations, and annotated handlers and models to operations
+// and schemas (http.go).
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths, manifests []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
@@ -46,7 +54,7 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		}
 		return nil
 	}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// Cargo's build output (generated sources included) sits in target/
 	// beside a manifest.
@@ -58,12 +66,12 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		return slices.ContainsFunc(targets, func(t string) bool { return strings.HasPrefix(p, strings.TrimPrefix(t, "./")) })
 	})
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Rust },
 		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree) })
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	files := map[string]*raw{}
 	var order []*raw
@@ -73,18 +81,25 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 			order = append(order, r)
 		}
 	}
+	resolveRoutes(order)
 	t := buildTree(fsys, manifests, files)
 	mods := make([]*resolve.Module, 0, len(order))
+	var refs []extract.Ref
 	for _, r := range order {
 		mods = append(mods, t.finish(r))
+		refs = append(refs, r.refs...)
 	}
 	out, w := resolve.Resolve(mods)
-	return out, append(warnings, w...), nil
+	return out, refs, append(warnings, w...), nil
 }
 
 // raw is a parsed file before module paths are known.
 type raw struct {
-	mod     *resolve.Module
+	mod *resolve.Module
+	// web are its routes and mounts, and refs its requests and OpenAPI
+	// links (http.go).
+	web     webInfo
+	refs    []extract.Ref
 	uses    []rawUse
 	modDecl []modDecl // `mod x;` declarations
 	names   map[string]bool
@@ -295,7 +310,8 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		prefix += "::" + s
 	}
 	for _, d := range m.Defs {
-		if prefix != "" {
+		// A route's qualified name is its method and path.
+		if prefix != "" && d.Kind != "route" {
 			d.Qualified = prefix + "::" + d.Qualified
 		}
 	}
@@ -437,17 +453,21 @@ type file struct {
 	rel  string
 	r    *raw
 	tree *ts.Tree
+	web  *webInfo
+	// generatedModels: progenitor or openapi-generator wrote the file.
+	generatedModels bool
 }
 
 func parseFile(rel string, tree *ts.Tree) *raw {
 	src := tree.Source()
 	r := &raw{mod: &resolve.Module{Path: rel, Language: "rust", Lines: lineCount(src), Generated: extract.IsGenerated(src)}, names: map[string]bool{},
 		inline: map[*resolve.Def][]string{}}
-	f := &file{rel: rel, r: r, tree: tree}
+	f := &file{rel: rel, r: r, tree: tree, web: &r.web, generatedModels: genModels.Match(src[:min(len(src), 512)])}
 	root := tree.Root()
 	r.mod.Summary = innerDoc(root)
 	r.mod.Test = slices.Contains(strings.Split(path.Dir(rel), "/"), "tests")
 	f.items(root, nil, nil)
+	f.calls(root)
 	root.Walk(func(n ts.Node) bool {
 		if k := n.Kind(); k == "line_comment" || k == "block_comment" {
 			if !isDoc(n.Text()) {
@@ -501,15 +521,18 @@ func (f *file) item(it ts.Node, scope *resolve.Def, inline []string, attrs []ts.
 		d := f.def(it, scope, "function", it.ChildByField("name").Text(), ts.Node{})
 		if d != nil {
 			f.function(it, d)
+			f.attrRoutes(d, attrs)
 		}
 	case "struct_item", "union_item":
 		if d := f.def(it, scope, "struct", it.ChildByField("name").Text(), it.ChildByField("body")); d != nil {
+			f.attrRoutes(d, attrs)
 			f.uses(it.ChildByField("type_parameters"), d)
 			f.uses(it.ChildByField("body"), d)
 			f.fields(it.ChildByField("body"), d)
 		}
 	case "enum_item":
 		if d := f.def(it, scope, "enum", it.ChildByField("name").Text(), it.ChildByField("body")); d != nil {
+			f.attrRoutes(d, attrs)
 			f.uses(it.ChildByField("type_parameters"), d)
 			f.uses(it.ChildByField("body"), d)
 			for _, v := range it.ChildByField("body").NamedChildren() {
