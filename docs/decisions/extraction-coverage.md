@@ -1063,11 +1063,14 @@ nodes.
   issue-tracker (hand-written Go SQL over goose migrations) 128, its two
   re-created views resolved to the later migration. Extraction time is
   unchanged within noise (0.93 s here).
+- **ORMs:** models of Entity Framework, Django, SQLAlchemy, SQLModel,
+  Flask-SQLAlchemy, Drizzle, TypeORM, Prisma and GORM reference the tables
+  they map, and stand in for tables no SQL defines; see
+  `orm-table-links.md`.
 - **Not covered:** dynamic SQL (`EXECUTE format(...)`), operators,
   aggregates, rules and casts; SQL in other languages' strings (Java, C#,
-  Rust, Ruby) and query builders and ORMs (Django, SQLAlchemy, GORM, Prisma,
-  Kysely), whose table names come from model declarations rather than SQL
-  text.
+  Rust, Ruby); query builders without models (Kysely, Knex), and JPA and
+  Hibernate.
 
 ### Terraform
 
@@ -3264,7 +3267,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   with GraphQL, `codeboard/46` with Prometheus metrics, `codeboard/47` with SQL in
   code, `codeboard/48` with CRDs and Helm templates and values, `codeboard/49`
   with kustomize generators, patches and replacements and Gateway API,
-  selector, webhook and GitOps links, `codeboard/50` with NASM and MASM.
+  selector, webhook and GitOps links, `codeboard/50` with NASM and MASM,
+  `codeboard/51` with ORM models linked to tables and Prisma schemas.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
