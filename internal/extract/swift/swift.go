@@ -902,11 +902,12 @@ func (f *file) navigation(n ts.Node, call bool, add func(resolve.Use), d *resolv
 	case loc[head] && f.typed[head] != nil:
 		// A local of a stated type: key: EndpointKey makes key.sign()
 		// EndpointKey.sign.
+		// Method keeps the name match should the type not have it.
 		p := append(slices.Clone(f.typed[head]), segs...)
 		if call && commonMethods[segs[len(segs)-1]] {
 			p, call = p[:len(p)-1], false
 		}
-		add(resolve.Use{Path: p, Line: n.StartLine(), Call: call})
+		add(resolve.Use{Path: p, Line: n.StartLine(), Call: call, Method: call})
 	case loc[head]:
 		method()
 	default:

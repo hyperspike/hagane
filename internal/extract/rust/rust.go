@@ -369,10 +369,24 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		f, rest = t.descend(f, rest)
 		*from, *p = f, rest
 	}
+	// fixUse is fix for a use. A method call on a typed local whose type
+	// is outside the corpus (key: &dyn rcgen::SigningKey), or named in a
+	// way the module tree cannot follow, is a call on an unknown receiver
+	// again, matched by the method's name.
+	fixUse := func(u *resolve.Use, inline []string) {
+		last := ""
+		if u.Method && len(u.Path) > 0 {
+			last = u.Path[len(u.Path)-1]
+		}
+		fix(&u.From, &u.Path, inline)
+		if last != "" && u.From == resolve.Extern {
+			u.From, u.Path = "", []string{"", last}
+		}
+	}
 	for _, d := range m.Defs {
 		inline := r.inline[d]
 		for i := range d.Uses {
-			fix(&d.Uses[i].From, &d.Uses[i].Path, inline)
+			fixUse(&d.Uses[i], inline)
 		}
 		for i := range d.Bases {
 			fix(&d.Bases[i].From, &d.Bases[i].Path, inline)
@@ -385,7 +399,7 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		}
 	}
 	for i := range m.Uses {
-		fix(&m.Uses[i].From, &m.Uses[i].Path, nil)
+		fixUse(&m.Uses[i], nil)
 	}
 	return m
 }
@@ -456,6 +470,9 @@ type file struct {
 	web  *webInfo
 	// generatedModels: progenitor or openapi-generator wrote the file.
 	generatedModels bool
+	// typed are the stated types of the locals of the function being read
+	// (typedLocals).
+	typed map[string][]string
 }
 
 func parseFile(rel string, tree *ts.Tree) *raw {
@@ -646,13 +663,21 @@ func (f *file) fields(body ts.Node, d *resolve.Def) {
 			continue
 		}
 		if x := f.def(fd, d, resolve.FieldKind, fd.ChildByField("name").Text(), ts.Node{}); x != nil {
-			f.uses(fd.ChildByField("type"), x)
+			t := fd.ChildByField("type")
+			f.uses(t, x)
+			// The type paths through the field continue in: d.flags.resolve().
+			if p := typePath(derefType(t)); p != nil && p[0] != resolve.Self {
+				x.Type = &resolve.Ref{Path: p, Line: t.StartLine()}
+			}
 		}
 	}
 }
 
 func (f *file) function(n ts.Node, d *resolve.Def) {
 	d.Signature = signature(n, n.ChildByField("body"))
+	outer := f.typed
+	f.typed = typedLocals(n)
+	defer func() { f.typed = outer }()
 	for _, field := range []string{"type_parameters", "parameters", "return_type", "body"} {
 		f.uses(n.ChildByField(field), d)
 	}
@@ -665,7 +690,9 @@ func (f *file) function(n ts.Node, d *resolve.Def) {
 
 // impl records an impl block's methods against their type and trait.
 func (f *file) impl(it ts.Node, scope *resolve.Def) {
-	typ := typePath(it.ChildByField("type"))
+	// impl Trait for Arc<App>: the methods are App's, as calls through
+	// an Arc reach them.
+	typ := typePath(derefType(it.ChildByField("type")))
 	if typ == nil {
 		return
 	}
@@ -947,10 +974,163 @@ func (f *file) method(fn ts.Node, add func(resolve.Use), d *resolve.Def) {
 		return
 	}
 	f.uses(recv, d)
-	if !commonMethods[name] {
-		add(resolve.Use{Path: []string{"", name}, Line: fn.StartLine(), Call: true})
+	if commonMethods[name] {
+		return
+	}
+	// A receiver rooted at a local of a stated type, through fields:
+	// backend.status() with backend: &dyn Backend, cli.flags.resolve().
+	// Method keeps the name match should the type not have it.
+	var fields []string
+	for recv.Kind() == "field_expression" && recv.ChildByField("field").Kind() == "field_identifier" {
+		fields = append([]string{recv.ChildByField("field").Text()}, fields...)
+		recv = recv.ChildByField("value")
+	}
+	if recv.Kind() == "identifier" {
+		if t := f.typed[recv.Text()]; t != nil {
+			p := append(append(slices.Clone(t), fields...), name)
+			add(resolve.Use{Path: p, Line: fn.StartLine(), Call: true, Method: true})
+			return
+		}
+	}
+	add(resolve.Use{Path: []string{"", name}, Line: fn.StartLine(), Call: true})
+}
+
+// derefs are the smart pointers whose methods are their contents': a call
+// on an Arc<App> reaches App's methods.
+var derefs = map[string]bool{"Arc": true, "Rc": true, "Box": true}
+
+// derefType strips references and smart pointers from a type.
+func derefType(t ts.Node) ts.Node {
+	for {
+		switch t.Kind() {
+		case "reference_type", "pointer_type":
+			t = t.ChildByField("type")
+			continue
+		case "generic_type":
+			if p := typePath(t.ChildByField("type")); len(p) > 0 && derefs[p[len(p)-1]] {
+				if args := t.ChildByField("type_arguments").NamedChildren(); len(args) == 1 {
+					t = args[0]
+					continue
+				}
+			}
+		}
+		return t
 	}
 }
+
+// typedLocals are the locals of function n whose type is stated, by name:
+// a parameter's type (through references and smart pointers; dyn Trait
+// and impl Trait as the trait; a type parameter as its first bound), a
+// let's type annotation, or a let initialised by T::f(...) or T { ... }
+// (through ?, .await, .unwrap() and .expect()). Scoping is not modelled:
+// a name bound elsewhere in n without that type has none.
+func typedLocals(n ts.Node) map[string][]string {
+	bounds := map[string][]string{}
+	for _, tp := range n.ChildByField("type_parameters").NamedChildren() {
+		if tp.Kind() != "type_parameter" {
+			continue
+		}
+		name := tp.ChildByField("name").Text()
+		if bs := tp.ChildByField("bounds").NamedChildren(); len(bs) > 0 {
+			if p := typePath(bs[0]); p != nil {
+				bounds[name] = p
+			}
+		}
+	}
+	stated := func(t ts.Node) []string {
+		t = derefType(t)
+		if k := t.Kind(); k == "dynamic_type" || k == "abstract_type" {
+			t = t.ChildByField("trait")
+		}
+		p := typePath(t)
+		if len(p) == 1 && bounds[p[0]] != nil {
+			return bounds[p[0]]
+		}
+		if len(p) == 0 || p[0] == resolve.Self {
+			return nil
+		}
+		return p
+	}
+	initial := func(v ts.Node) []string {
+		for {
+			switch v.Kind() {
+			case "try_expression", "await_expression", "parenthesized_expression":
+				if kids := v.NamedChildren(); len(kids) > 0 {
+					v = kids[0]
+					continue
+				}
+			case "call_expression":
+				fn := v.ChildByField("function")
+				if fn.Kind() == "field_expression" {
+					if m := fn.ChildByField("field").Text(); m == "unwrap" || m == "expect" {
+						v = fn.ChildByField("value")
+						continue
+					}
+					return nil
+				}
+				if fn.Kind() == "scoped_identifier" {
+					if p := pathSegs(fn); len(p) >= 2 && isTypeName(p[len(p)-2]) {
+						return p[:len(p)-1]
+					}
+				}
+			case "struct_expression":
+				if p := typePath(v.ChildByField("name")); len(p) > 0 && p[0] != resolve.Self {
+					return p
+				}
+			}
+			return nil
+		}
+	}
+	typed := map[string][]string{}
+	untyped := map[string]bool{}
+	bind := func(name string, p []string) {
+		if q, ok := typed[name]; p == nil || ok && !slices.Equal(p, q) {
+			untyped[name] = true
+			return
+		}
+		typed[name] = p
+	}
+	// names binds every identifier a pattern binds, without a type.
+	names := func(x ts.Node) {
+		x.Walk(func(y ts.Node) bool {
+			if y.Kind() == "identifier" && y.Field() != "type" && y.Field() != "path" {
+				bind(y.Text(), nil)
+			}
+			return y.Kind() != "scoped_identifier"
+		})
+	}
+	n.Walk(func(x ts.Node) bool {
+		switch x.Kind() {
+		case "parameter", "let_declaration":
+			pat := x.ChildByField("pattern")
+			if pat.Kind() != "identifier" {
+				names(pat)
+				return true
+			}
+			var p []string
+			if t := x.ChildByField("type"); !t.IsNull() {
+				p = stated(t)
+			} else if x.Kind() == "let_declaration" {
+				p = initial(x.ChildByField("value"))
+			}
+			bind(pat.Text(), p)
+		case "let_condition", "match_arm", "for_expression", "closure_parameters":
+			if pat := x.ChildByField("pattern"); !pat.IsNull() {
+				names(pat)
+			} else if x.Kind() == "closure_parameters" {
+				names(x)
+			}
+		}
+		return true
+	})
+	for name := range untyped {
+		delete(typed, name)
+	}
+	return typed
+}
+
+// isTypeName: Rust types are UpperCamelCase.
+func isTypeName(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
 
 // tokenCalls recovers calls inside a macro's token tree: `name(` and
 // `a::b::name(`.

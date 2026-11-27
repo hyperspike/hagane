@@ -231,9 +231,13 @@ type Def struct {
 	seen    map[useKey]bool
 	module  *Module
 	members map[string]*Def
-	fields  map[string]*Def
-	bases   []*Def
-	owner   *Def // type whose members Self names
+	// traitMembers are the members of each trait's impl for this type
+	// (Rust impl Trait for T), which a call through the trait runs even
+	// where an inherent method of the same name is the member.
+	traitMembers map[*Def]map[string]*Def
+	fields       map[string]*Def
+	bases        []*Def
+	owner        *Def // type whose members Self names
 	// definition marks the out-of-line definition of a declared member:
 	// name fallbacks match the declaration instead.
 	definition bool
@@ -584,6 +588,13 @@ func (c *Corpus) attachImpls(m *Module) {
 			if tr, _ := c.lookupRef(m, nil, *d.ImplTrait); tr != nil {
 				c.extracted(t.Key, tr.Key, "implements", d.ImplTrait.Line)
 				t.bases = appendUnique(t.bases, tr)
+				if t.traitMembers == nil {
+					t.traitMembers = map[*Def]map[string]*Def{}
+				}
+				if t.traitMembers[tr] == nil {
+					t.traitMembers[tr] = map[string]*Def{}
+				}
+				t.traitMembers[tr][d.Name] = d
 			}
 		}
 	}
@@ -836,7 +847,10 @@ func (c *Corpus) dispatch(m *Module) {
 				}
 				seen[b] = true
 				for name, bm := range b.members {
-					impl := d.members[name]
+					impl := d.traitMembers[b][name]
+					if impl == nil {
+						impl = d.members[name]
+					}
 					if impl == nil || impl == bm || !methodKinds[bm.Kind] || !methodKinds[impl.Kind] || slices.Contains(constructorNames, name) {
 						continue
 					}
@@ -1144,7 +1158,9 @@ func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
 		if mem == nil {
 			mem = c.inherited(d, n, depth, map[*Def]bool{})
 		}
-		if mem == nil && i == len(names)-1 {
+		if mem == nil && (i == len(names)-1 || typeKinds[d.Kind]) {
+			// A field: the path's end, or a value whose type the rest of
+			// the path continues in (cli.flags.resolve()).
 			mem, _ = c.fieldOf(d, n)
 		}
 		d = mem

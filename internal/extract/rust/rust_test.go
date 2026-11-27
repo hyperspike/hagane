@@ -81,7 +81,7 @@ func TestShop(t *testing.T) {
 		// A test module using `use super::*`.
 		"cart/src/lib.rs::tests.adds -calls-> cart/src/lib.rs::Cart.new":   ex,
 		"cart/src/lib.rs::tests.adds -calls-> cart/src/item.rs::Item.new":  ex,
-		"cart/src/lib.rs::tests.adds -calls-> cart/src/lib.rs::Cart.add":   inf,
+		"cart/src/lib.rs::tests.adds -calls-> cart/src/lib.rs::Cart.add":   ex, // c = Cart::new()
 		"cart/src/lib.rs::tests.adds -calls-> cart/src/lib.rs::Cart.total": inf,
 		// Another workspace crate by name; a macro and a call inside it.
 		"app/src/main.rs::main -calls-> cart/src/lib.rs::Cart.new":       ex,
@@ -90,7 +90,7 @@ func TestShop(t *testing.T) {
 		"app/src/main.rs::main -calls-> app/src/main.rs::log":            ex,
 		"app/src/main.rs::main -calls-> app/src/main.rs::checkout":       ex,
 		"app/src/main.rs::checkout -references-> cart/src/lib.rs::Cart":  ex,
-		"app/src/main.rs::checkout -calls-> cart/src/lib.rs::Cart.total": inf,
+		"app/src/main.rs::checkout -calls-> cart/src/lib.rs::Cart.total": ex, // c: &Cart
 		"cart/src/lib.rs#L28 -rationale_for-> cart/src/lib.rs::Cart.add": ex,
 	})
 	g.NoEdges(t,
@@ -150,4 +150,39 @@ func TestFields(t *testing.T) {
 	if t.Failed() {
 		g.Dump(t)
 	}
+}
+
+// TestTypedLocals: method calls on locals of a stated type resolve through
+// it, trait methods dispatch to their implementations, and an impl for
+// Arc<T> belongs to T.
+func TestTypedLocals(t *testing.T) {
+	g := extracttest.Run(t, Extractor{}, "testdata/typed")
+	const l = "src/lib.rs::"
+	g.WantEdges(t, map[string]string{
+		// dyn Trait, impl Trait and a bound type parameter: the trait.
+		l + "through_dyn -calls-> " + l + "Backend.status":   ex,
+		l + "through_impl -calls-> " + l + "Backend.status":  ex,
+		l + "through_bound -calls-> " + l + "Backend.status": ex,
+		// T::new()?, a struct literal, and fields of a typed local.
+		l + "built -calls-> " + l + "Daemon.run":      ex,
+		l + "literal -calls-> " + l + "Flags.resolve": ex,
+		l + "fields -calls-> " + l + "Flags.resolve":  ex,
+		// The trait's method can run each implementation, the Arc<App> one
+		// included.
+		l + "Backend.status -indirect_call-> " + l + "<Fake as Backend>.status":   inf,
+		l + "Backend.status -indirect_call-> " + l + "<App as Backend>.status":    inf,
+		l + "App -implements-> " + l + "Backend":                                  ex,
+		l + "Backend.status -indirect_call-> " + l + "<Daemon as Backend>.status": inf,
+		l + "through_arc -calls-> " + l + "App.inherent":                          ex,
+		l + "rebound -calls-> " + l + "Daemon.run":                                inf, // by name
+		// A type outside the corpus: matched by name, as before.
+		l + "external -calls-> " + l + "Signer.sign_once": inf,
+	})
+	g.NoEdges(t,
+		// The trait's dispatch goes to the trait impl, not to Daemon's
+		// inherent status.
+		l+"Backend.status -indirect_call-> "+l+"Daemon.status",
+		// d is bound twice, once by a match arm: its type is unknown.
+		l+"rebound -calls-> "+l+"Daemon.status",
+	)
 }
