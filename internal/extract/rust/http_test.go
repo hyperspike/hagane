@@ -40,6 +40,14 @@ func TestHTTP(t *testing.T) {
 		"src/rocket_app.rs::route:GET /files/{path...}": "route",
 		"src/rocket_app.rs::route:POST /users/{id}":     "route",
 	})
+	// A route in a builder chain is at its own .route( line, not where the
+	// chain starts (Router::new()).
+	for key, line := range map[string]int{"src/main.rs::route:GET /health": 11, api + "GET /api/v1/pets/{id}": 10,
+		api + "POST /api/v1/pets": 11, api + "GET /api/legacy/{id}": 12} {
+		if n := g.Nodes[key]; n.StartLine != line {
+			t.Errorf("%s at line %d, want %d", key, n.StartLine, line)
+		}
+	}
 	g.WantEdges(t, map[string]string{
 		api + "GET /api/v1/pets/{id} -references-> src/handlers.rs::get_pet":       ex,
 		api + "DELETE /api/v1/pets/{id} -references-> src/handlers.rs::delete_pet": ex,

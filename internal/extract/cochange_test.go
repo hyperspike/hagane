@@ -34,6 +34,15 @@ func TestCoChange(t *testing.T) {
 		fileOf("go.mod", "gomod"),
 		fileOf("go.sum", "gosum"),
 		fileOf("hub/core.go", "go"),
+		// A design record changed only with busy code: always with it, but
+		// the code mostly changes without it.
+		fileOf("docs/decisions/0042-chat.md", "markdown"),
+		fileOf("server/chat.rs", "rust"),
+		// A document's link explains nothing: a translation and its
+		// original still have to change together.
+		{Path: "README.md", Language: "markdown", Nodes: []codegraph.Node{{Key: "README.md", Kind: "file"}},
+			Edges: []codegraph.Edge{{Src: "README.md", Dst: "README.zh-CN.md", Kind: "references"}}},
+		fileOf("README.zh-CN.md", "markdown"),
 	}
 	files[3].Edges = []codegraph.Edge{{Src: "svc::C", Dst: "lib::D", Kind: "calls"}}
 	for i := range 11 {
@@ -57,6 +66,9 @@ func TestCoChange(t *testing.T) {
 	add(5, "e2e/a.test.js", "e2e/b.test.js", "e2e/c.test.js")
 	add(5, "go.mod", "go.sum") // a lock file pairs with nothing
 	add(5, "apps/apps.txt", "desktop/inspect/apps.txt")
+	add(5, "README.md", "README.zh-CN.md")
+	add(5, "docs/decisions/0042-chat.md", "server/chat.rs")
+	add(15, "server/chat.rs")
 	add(5, "testdata/fixture.txt", "desktop/inspect/testdata/copy.txt")
 	for i := range 11 {
 		add(5, "hub/core.go", fmt.Sprintf("spoke%d/x.go", i))
@@ -82,7 +94,12 @@ func TestCoChange(t *testing.T) {
 		if f.Path == extract.HistoryPath {
 			for _, n := range f.Nodes {
 				pairs = append(pairs, strings.TrimPrefix(n.Key, "cochange:"))
-				if n.Kind != extract.ChangePairKind || n.Attrs["confidence"] != 90 {
+				// scan.go changed in 8 counted commits, 5 of them with scan.rs.
+				conf := map[string]int{"cochange:desktop/inspect/src/scan.rs|inspect/scan.go": 60}[n.Key]
+				if conf == 0 {
+					conf = 90
+				}
+				if n.Kind != extract.ChangePairKind || n.Attrs["confidence"] != conf {
 					t.Errorf("%s: kind %s, confidence %v", n.Key, n.Kind, n.Attrs["confidence"])
 				}
 			}
@@ -100,6 +117,7 @@ func TestCoChange(t *testing.T) {
 	}
 	want := []string{
 		"Dockerfile|Dockerfile.rootless",              // a copy beside its original
+		"README.md|README.zh-CN.md",                   // a translation
 		"apps/apps.txt|desktop/inspect/apps.txt",      // copies no extractor reads
 		"desktop/inspect/src/scan.rs|inspect/scan.go", // the port
 	}

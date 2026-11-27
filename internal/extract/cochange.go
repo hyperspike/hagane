@@ -26,7 +26,7 @@ const (
 
 // Pair rule thresholds, measured in co-change.md.
 const (
-	// CoChangeWindow is how many first-parent commits the history covers.
+	// CoChangeWindow is how many commits (merges aside) the history covers.
 	CoChangeWindow = 1000
 	// coChangeMinHistory is the fewest counted commits that give pairs.
 	coChangeMinHistory = 100
@@ -35,7 +35,9 @@ const (
 	// coChangeMinCommits is the fewest shared commits for a pair.
 	coChangeMinCommits = 4
 	// coChangeMinRatio (percent): shared commits over the commits of the
-	// file that changed less.
+	// file that changed more, so each file usually changes when the other
+	// does. A port, a copy or a translation changes with its original both
+	// ways; a design record written beside busy code does not.
 	coChangeMinRatio = 50
 	// coChangeMinLift: how much more often the files change together than
 	// chance would put them in one commit.
@@ -49,8 +51,8 @@ const (
 	coChangeMaxConf   = 90
 )
 
-// Commit is one commit's first-parent diff: the paths it changed, as they
-// are named at the commit being extracted (renames followed).
+// Commit is one commit's diff with its parent: the paths it changed, as
+// they are named at the commit being extracted (renames followed).
 type Commit struct {
 	Hash  string
 	Paths []string
@@ -135,14 +137,14 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 		if co < coChangeMinCommits {
 			continue
 		}
-		less := min(count[a], count[b])
-		if co*100 < coChangeMinRatio*less || co*counted < coChangeMinLift*count[a]*count[b] {
+		more := max(count[a], count[b])
+		if co*100 < coChangeMinRatio*more || co*counted < coChangeMinLift*count[a]*count[b] {
 			continue
 		}
 		if explained(a, b) || explained(b, a) {
 			continue
 		}
-		cands = append(cands, pair{a, b, co, min(co*100/less, coChangeMaxConf)})
+		cands = append(cands, pair{a, b, co, min(co*100/more, coChangeMaxConf)})
 		partners[a]++
 		partners[b]++
 	}
@@ -214,8 +216,15 @@ func CoChangeKey(a, b string) string {
 	return cochangePrefix + a + "|" + b
 }
 
+// documentLanguages are files whose links to each other say nothing about
+// keeping them in step: a translation links to its original (README.md to
+// README.zh-CN.md), and they still have to change together. A document's
+// link to code does explain a pair: the document describes that code.
+var documentLanguages = map[string]bool{"markdown": true, "html": true}
+
 // dependencyReach reports whether file a reaches file b in at most hops
 // dependency edges (codegraph.DependencyKinds), counted between files.
+// Links from one document to another don't count (documentLanguages).
 func dependencyReach(files []codegraph.File, hops int) func(a, b string) bool {
 	dep := map[string]bool{}
 	for _, k := range codegraph.DependencyKinds {
@@ -227,11 +236,15 @@ func dependencyReach(files []codegraph.File, hops int) func(a, b string) bool {
 			fileOf[n.Key] = f.Path
 		}
 	}
+	doc := map[string]bool{}
+	for _, f := range files {
+		doc[f.Path] = documentLanguages[f.Language]
+	}
 	next := map[string]map[string]bool{}
 	for _, f := range files {
 		for _, e := range f.Edges {
 			s, d := fileOf[e.Src], fileOf[e.Dst]
-			if !dep[e.Kind] || s == "" || d == "" || s == d {
+			if !dep[e.Kind] || s == "" || d == "" || s == d || doc[s] && doc[d] {
 				continue
 			}
 			if next[s] == nil {

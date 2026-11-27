@@ -1,6 +1,7 @@
 # Decision: files that change together
 
-Status: accepted, 2026-11-27 (codeboard/65). Builds on [the client](client.md),
+Status: accepted, 2026-11-27 (codeboard/65; walk, ratio and document links
+revised in codeboard/66 after measuring utopia). Builds on [the client](client.md),
 [extraction coverage](extraction-coverage.md) ("Generated files") and
 [PR impact](pr-impact.md). Requires go-git ([git library](git-library.md)).
 
@@ -30,11 +31,15 @@ touch.
 ### From history
 
 - **Window:**
-  - The last 1,000 commits on the ref's first-parent chain, ending at the
-    commit being extracted. History up to a commit is fixed, so
-    extraction stays deterministic.
-  - Each commit is compared with its first parent.
-  - Merges count once, as their first-parent diff.
+  - The newest 1,000 of the extracted commit's ancestors (itself
+    included), by committer time and then hash. History up to a commit
+    is fixed, so extraction stays deterministic.
+  - Each commit is compared with its parent.
+  - Merge commits are skipped: what they bring in is counted in the
+    commits they merge. Utopia merges its `dev` branch into `main` in
+    27 release merges, each over 50 files. Its `main` first-parent chain
+    has 158 commits, so a first-parent walk counted 140 of its 1,052
+    commits and never saw the rest.
 - **Skipped commits:**
   - Commits touching more than 50 files: bulk renames, formatting,
     vendoring and dependency bumps would otherwise pair everything.
@@ -49,7 +54,11 @@ touch.
 - **Pair rule:** files A and B pair when all of these hold:
   - They changed together in at least 4 commits.
   - Those shared commits are at least half of the commits of the file
-    that changed less often: co(A,B) / min(n(A), n(B)) ≥ 0.5.
+    that changed more often: co(A,B) / max(n(A), n(B)) ≥ 0.5. Each file
+    then usually changes when the other does. A port, a copy or a
+    translation changes with its original both ways. A design record or
+    a test written beside busy code changes only with it, but the code
+    mostly changes without it.
   - Their lift is at least 3: co(A,B) · N / (n(A) · n(B)) ≥ 3, with N
     the commits counted. This drops files that change in most commits
     (`CHANGELOG.md`, a README updated by convention), which the ratio
@@ -60,6 +69,10 @@ touch.
     calls, imports, references, tests, `generated_from` and the rest).
     A direct import alone is not enough: code that depends on other
     code at second or third hand also changes with it.
+  - A link from one document (Markdown, HTML) to another does not
+    connect them for this rule. `README.md` links to `README.zh-CN.md`,
+    and the translation still has to change with it. A document's link
+    to code does count: the document describes that code.
   - Two files in one directory, unless each is the other's only partner
     there. A copy beside its original (`Dockerfile` and
     `Dockerfile.rootless`) pairs. Siblings with several partners are
@@ -67,8 +80,9 @@ touch.
 - **Hubs:** a file with more than 10 partners after these filters gets
   none. Dropping a hub's pairs, rather than keeping its top 10, keeps
   out documents that mention everything.
-- **Confidence:** the ratio above, in percent, at most 90, rounded down to
-  a step of 10. Provenance is `inferred`.
+- **Confidence:** the ratio above (over the more often changed file), in
+  percent, at most 90, rounded down to a step of 10. Provenance is
+  `inferred`.
 - **Too little history:** with fewer than 100 commits counted, there are
   no pairs, and the client logs why.
 - **Renames:** go-git's rename detection is followed, so a pair survives
@@ -160,9 +174,46 @@ paired with). Same-directory pairs were at first left out entirely, which
 lost `Dockerfile.rootless`. With no same-directory rule at all, falco's
 `app_actions` and forgejo's e2e tests formed cliques.
 
+**Utopia** (Rust server, TypeScript web app, bilingual docs) showed
+three problems with that rule, fixed in codeboard/66:
+
+- **Merged branches went unseen.** `main`'s first-parent chain is
+  mostly release merges of `dev`, each over 50 files, so only 140 of
+  1,052 commits counted. The walk now covers every ancestor and skips
+  merges.
+- **Translations were filtered out.** The project's most obvious
+  obligations are `README.md` with `README.zh-CN.md` (17 of 18 commits
+  together) and `CONTRIBUTING.md` with its translation. They were left
+  out as "already connected", because each English file links to its
+  translation. Links between documents no longer count.
+- **Lopsided pairs.** With every ancestor counted, a feature's design
+  record, tests and UI pages paired with the code they were built
+  beside: 91 pairs, most of them not obligations. A design record edited
+  5 times, always with `chat.rs`, scored 1.0 against the less changed
+  file. Dividing by the more changed file brought utopia to 20 pairs.
+
+Pairs with the walk, document rule and symmetric ratio of codeboard/66:
+
+| Repository | Pairs | Examples found |
+|---|---|---|
+| utopia | 20 | `README.md` with `README.zh-CN.md`; `CONTRIBUTING.md` with its translation; `.env.example` with `config.rs`; `auth.rs` with `docs/design/access-and-audit.md` |
+| codeboard | 6 | `cmd/codeboard/client.go` with `docs/clients/codeboard-client.md`; the tree-sitter `build.sh`, `treesitter.go` and wasm `LICENSES.txt` |
+| forgejo | 5 | `Dockerfile` with `Dockerfile.rootless`; two locale files; the arch package with its integration test |
+| falco | 5 | the Debian and RPM `falco.service`; the install and remove scripts |
+
+On falco, forgejo and codeboard nearly every remaining pair is an
+obligation. On utopia about a third are, and the rest are design records
+and tests that track one module closely, which is still worth a look.
+The symmetric ratio loses pairs where one side changes far more often:
+`go-licenses.json` with `go.mod`, falco's two CMake files, `languages.go`
+with the grammar licences. A `codeboard:mirrors` mark covers any of
+those that matter.
+
 **Cost:** the first sync's history walk took about 2.5 seconds on
 codeboard and 18 on forgejo (1,000 commits with rename detection), the
-whole extraction included. After that the client caches each commit's
+whole extraction included. Walking every ancestor costs more, since
+merged branches' commits are smaller and more numerous: 7 seconds on
+codeboard, 15 on utopia, 54 on forgejo. After that the client caches each commit's
 changed paths beside its sync state (`<state>.history.json`), so a new
 commit costs one tree diff.
 
@@ -174,7 +225,7 @@ commit costs one tree diff.
   assumes deterministic extraction. A client with fewer than 100 commits
   counted emits no pairs and logs why, rather than emitting weak ones.
 - **Voucher is unmeasured.** The `scan.go` and `scan.rs` port is the case
-  this was built for. Once a voucher checkout syncs with codeboard/65, check
+  this was built for. Once a voucher checkout syncs with codeboard/66, check
   `graph_impact` on `inspect/scan.go`. If the port doesn't pair, add a
   `codeboard:mirrors` mark and revisit the thresholds.
 - **Server side:** a new node kind and edge kind, and the `changes_with`

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"container/heap"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +15,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 )
 
-// change is one path a commit changed, compared with its first parent:
+// change is one path a commit changed, compared with its parent:
 // From is set when the path was renamed from From.
 type change struct {
 	Path string `json:"p"`
@@ -23,7 +24,7 @@ type change struct {
 
 // HistoryCache keeps each commit's changed paths, keyed by commit hash, so
 // after the first sync a new commit costs one tree diff. A commit's diff
-// against its first parent never changes, so entries never go stale.
+// against its parent never changes, so entries never go stale.
 type HistoryCache struct {
 	file    string
 	entries map[string][]change
@@ -70,11 +71,14 @@ func (c *HistoryCache) save(keep map[string]bool) error {
 	return os.Rename(tmp, c.file)
 }
 
-// History lists up to n commits on commit's first-parent chain, newest
-// first, each with the paths it changed compared with its first parent
-// (a merge counts once, as its first-parent diff). Paths are named as they
-// are at commit: renames, as go-git detects them, are followed. The walk
-// stops early at a shallow clone's boundary.
+// History lists up to n of commit's ancestors (commit included), newest
+// first by committer time (then hash, so the order is fixed), each with
+// the paths it changed compared with its parent. Merges are skipped: what
+// they bring in is counted in the commits they merge, and a release merge
+// of a long-lived branch would otherwise be one huge diff hiding every
+// commit on it. Paths are named as they are at commit: renames, as go-git
+// detects them, are followed. Parents missing from a shallow clone end
+// the walk along that line.
 func (r *Repo) History(ctx context.Context, commit string, n int, cache *HistoryCache) ([]extract.Commit, error) {
 	c, err := r.git.CommitObject(plumbing.NewHash(commit))
 	if err != nil {
@@ -89,24 +93,40 @@ func (r *Repo) History(ctx context.Context, commit string, n int, cache *History
 	}
 	var out []extract.Commit
 	keep := map[string]bool{}
-	for c != nil && len(out) < n {
+	queue := &commitQueue{}
+	seen := map[plumbing.Hash]bool{c.Hash: true}
+	heap.Push(queue, c)
+	for queue.Len() > 0 && len(out) < n {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var parent *object.Commit
-		if c.NumParents() > 0 {
-			parent, err = c.Parent(0)
+		c := heap.Pop(queue).(*object.Commit)
+		var parents []*object.Commit
+		for _, h := range c.ParentHashes {
+			p, err := r.git.CommitObject(h)
 			if errors.Is(err, plumbing.ErrObjectNotFound) {
-				break // shallow: the parent is not here, so neither is its diff
+				continue // shallow: the parent is not here
 			}
 			if err != nil {
 				return nil, err
 			}
+			parents = append(parents, p)
+			if !seen[h] {
+				seen[h] = true
+				heap.Push(queue, p)
+			}
+		}
+		if len(c.ParentHashes) > 1 || len(parents) < len(c.ParentHashes) {
+			continue // a merge, or a commit whose parent a shallow clone lacks
+		}
+		var parent *object.Commit
+		if len(parents) == 1 {
+			parent = parents[0]
 		}
 		h := c.Hash.String()
 		chs, ok := cache.get(h)
 		if !ok {
-			if chs, err = diffFirstParent(ctx, c, parent); err != nil {
+			if chs, err = diffParent(ctx, c, parent); err != nil {
 				return nil, fmt.Errorf("diff %s: %w", h, err)
 			}
 			cache.put(h, chs)
@@ -123,9 +143,27 @@ func (r *Repo) History(ctx context.Context, commit string, n int, cache *History
 			}
 		}
 		out = append(out, ec)
-		c = parent
 	}
 	return out, cache.save(keep)
+}
+
+// commitQueue orders commits newest first by committer time, then by hash.
+type commitQueue []*object.Commit
+
+func (q commitQueue) Len() int { return len(q) }
+func (q commitQueue) Less(i, j int) bool {
+	if ti, tj := q[i].Committer.When, q[j].Committer.When; !ti.Equal(tj) {
+		return ti.After(tj)
+	}
+	return q[i].Hash.String() < q[j].Hash.String()
+}
+func (q commitQueue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
+func (q *commitQueue) Push(x any)   { *q = append(*q, x.(*object.Commit)) }
+func (q *commitQueue) Pop() any {
+	old := *q
+	c := old[len(old)-1]
+	*q = old[:len(old)-1]
+	return c
 }
 
 func (c *HistoryCache) get(h string) ([]change, bool) {
@@ -146,7 +184,7 @@ func (c *HistoryCache) put(h string, chs []change) {
 	c.entries[h], c.dirty = chs, true
 }
 
-func diffFirstParent(ctx context.Context, c, parent *object.Commit) ([]change, error) {
+func diffParent(ctx context.Context, c, parent *object.Commit) ([]change, error) {
 	tree, err := c.Tree()
 	if err != nil {
 		return nil, err

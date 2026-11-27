@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"vouchersecurity.com/codeboard/internal/extract"
@@ -107,6 +108,36 @@ func TestHistory(t *testing.T) {
 	got, err = repo.History(context.Background(), c4, 10, again)
 	if err != nil || got[0].Paths[0] != "cached.txt" {
 		t.Fatalf("cached history: %v, %v", got, err)
+	}
+
+	// A side branch merged back: its commit counts, the merge does not.
+	if err := wt.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("side"), Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	write("desktop/scan.rs", "pub fn scan() {} // side\n")
+	side := commit("Change the port on a branch")
+	if err := wt.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("master")}); err != nil {
+		t.Fatal(err)
+	}
+	write("docs.md", "# Docs\n")
+	main := commit("Add docs")
+	write("desktop/scan.rs", "pub fn scan() {} // side\n")
+	if err := wt.AddWithOptions(&git.AddOptions{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	when = when.Add(time.Minute)
+	merge, err := wt.Commit("Merge side", &git.CommitOptions{Parents: []plumbing.Hash{plumbing.NewHash(main), plumbing.NewHash(side)},
+		Author: &object.Signature{Name: "Dev", Email: "dev@example.com", When: when}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = repo.History(context.Background(), merge.String(), 3, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Hash != main || got[1].Hash != side || got[2].Hash != c4 ||
+		!slices.Equal(got[1].Paths, []string{"desktop/scan.rs"}) {
+		t.Fatalf("history through a merge: %v", got)
 	}
 }
 

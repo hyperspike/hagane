@@ -365,6 +365,9 @@ func (f *file) axumRoute(c ts.Node, fn string, vars map[string]string) {
 		return
 	}
 	prefix := f.enclosingPrefix(c, vars)
+	// The path's line, not c's: a .route( call in a builder chain starts
+	// where the chain does (Router::new()).
+	line := as[0].StartLine()
 	// get(h).post(h2): each verb in the chain with its handler.
 	for x := as[1]; x.Kind() == "call_expression"; {
 		fnx := x.ChildByField("function")
@@ -403,7 +406,7 @@ func (f *file) axumRoute(c ts.Node, fn string, vars map[string]string) {
 			continue
 		}
 		f.web.routes = append(f.web.routes, pendingRoute{file: f.rel, methods: []string{m}, path: p, handler: handler,
-			line: c.StartLine(), fn: fn, prefix: prefix})
+			line: line, fn: fn, prefix: prefix})
 		if x.IsNull() {
 			break
 		}
@@ -460,7 +463,7 @@ func (f *file) request(c ts.Node) {
 		return
 	}
 	if p := extract.RequestPath(s); p != "" {
-		line := c.StartLine()
+		line := url.StartLine() // not c's: a chained call starts with its receiver
 		f.r.refs = append(f.r.refs, extract.Ref{Src: f.innermost(line), Kind: "calls", Line: line, Route: verb + " " + p})
 	}
 }
