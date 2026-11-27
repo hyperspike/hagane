@@ -523,6 +523,7 @@ func (f *file) item(it ts.Node, scope *resolve.Def, inline []string, attrs []ts.
 		if d != nil {
 			f.function(it, d)
 			f.attrRoutes(d, attrs)
+			testFn(d, attrs)
 		}
 	case "struct_item", "union_item":
 		if d := f.def(it, scope, "struct", it.ChildByField("name").Text(), it.ChildByField("body")); d != nil {

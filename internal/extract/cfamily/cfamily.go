@@ -339,6 +339,7 @@ func parseFile(rel string, tree *ts.Tree, cpp bool) *raw {
 	r.refs = configRefs(r.mod, configs)
 	if cpp {
 		f.grpc(root, src)
+		f.catchTests(src)
 	}
 	r.mod.Compact()
 	return r
@@ -659,9 +660,10 @@ func (f *file) function(n, doc ts.Node, sc scope) {
 	qual, name := nameOf(nameNode)
 	// TEST(Suite, Name) { ... }: a macro-defined function (gtest and
 	// similar), named by its arguments.
-	fixture := ""
+	fixture, macro, macroParams := "", "", ""
 	if n.ChildByField("type").IsNull() && len(qual) == 0 && isMacroName(name) && !fn.IsNull() {
 		params := fn.ChildByField("parameters")
+		macro, macroParams = name, params.Text()
 		switch name {
 		case "TEST_F", "TEST_P", "TYPED_TEST", "TYPED_TEST_P":
 			// The body is a method of a subclass of the fixture.
@@ -689,6 +691,9 @@ func (f *file) function(n, doc ts.Node, sc scope) {
 	}
 	if fixture != "" && d.ImplOf == nil {
 		d.ImplOf = &resolve.Ref{Path: []string{fixture}, Line: n.StartLine()}
+	}
+	if macro != "" {
+		gtestAttrs(d, macro, macroParams)
 	}
 	d.Signature = signature(n, n.ChildByField("body"))
 	f.setType(d, n.ChildByField("type"), n.StartLine())

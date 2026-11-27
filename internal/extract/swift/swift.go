@@ -437,6 +437,7 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 		r.targets = targets(root)
 	}
 	f.grpc(src)
+	f.xctests()
 	r.refs = f.refs
 	r.mod.Compact()
 	return r
@@ -681,6 +682,7 @@ func (f *file) attributes(n ts.Node, d *resolve.Def) {
 	}
 	for _, a := range attrs {
 		f.uses(a, d, nil)
+		testAttribute(a, d)
 	}
 }
 

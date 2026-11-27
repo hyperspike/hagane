@@ -12,6 +12,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- Test cases in more languages, with `tests` edges by their naming conventions:
+  - **Java:** JUnit 4 and 5, and TestNG.
+  - **C#:** xUnit, NUnit and MSTest.
+  - **Rust:** `#[test]`, plus the test attributes of tokio, rstest and others, and `#[bench]`.
+  - **Swift:** XCTest and Swift Testing.
+  - **C++:** GoogleTest and Catch2.
+
+  Declarations in test files no longer count as a test's subject. Extractor version `codeboard/56`.
 - Test frameworks in the code graph:
   - **Go:** test cases carry `test_kind`, `test_framework` and `test_id`, covering `go test` tests, benchmarks, fuzz targets, examples, `TestMain` and testify suites.
   - **Python:** pytest and unittest tests, setup and fixtures, with pytest node ids.

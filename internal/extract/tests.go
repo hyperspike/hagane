@@ -259,6 +259,18 @@ func (t *testLinker) scope(fi, subject int) []int {
 	return out
 }
 
+// testOnly reports a file whose path marks it a test file (a Rust source
+// with a tests module is not).
+func (t *testLinker) testOnly(i int) bool {
+	f := t.files[i]
+	for _, n := range f.Nodes {
+		if n.Key == f.Path {
+			return isTestNode(n)
+		}
+	}
+	return false
+}
+
 // imports are the files file fi imports.
 func (t *testLinker) imports(fi int) map[int]bool {
 	out := map[int]bool{}
@@ -281,6 +293,9 @@ func (t *testLinker) match(name string, scope []int) []string {
 	last := segs[len(segs)-1]
 	var out []string
 	for _, i := range scope {
+		if t.testOnly(i) {
+			continue // fixtures and helpers, not subjects
+		}
 		for _, n := range t.files[i].Nodes {
 			if n.Name != last || !subjectKinds[n.Kind] || testKind(n) != "" {
 				continue
@@ -298,7 +313,7 @@ func (t *testLinker) match(name string, scope []int) []string {
 	slices.Sort(out)
 	out = slices.Compact(out)
 	if len(segs) == 1 {
-		if top := slices.DeleteFunc(slices.Clone(out), func(k string) bool { return parentKey(k) != "" }); len(top) > 0 {
+		if top := slices.DeleteFunc(slices.Clone(out), func(k string) bool { return !t.topLevel(k) }); len(top) > 0 {
 			return top
 		}
 		// Only members: one is a match, several are a guess.
@@ -346,6 +361,27 @@ func subjectNames(lang string, n codegraph.Node, nodes map[string]codegraph.Node
 			return append(append(out, subjects...), cls)
 		}
 		return subjects
+	case "cpp", "c":
+		// GoogleTest's test_id is Suite.Name; CartTest.Add names Cart.Add.
+		id, _ := n.Attrs["test_id"].(string)
+		suite, test, ok := strings.Cut(id, ".")
+		if !ok || n.Attrs["test_framework"] != "gtest" {
+			return nil
+		}
+		for _, suf := range []string{"Tests", "Test"} {
+			if s, ok := strings.CutSuffix(suite, suf); ok && s != "" {
+				suite = s
+				break
+			}
+		}
+		return []string{suite + "." + test, suite + "." + lowerFirstRune(test), suite}
+	case "rust":
+		// Unit tests sit beside the code: test_parse_url, parse_url_works.
+		r := strings.TrimPrefix(name, "test_")
+		for _, suf := range []string{"_works", "_test", "_ok"} {
+			r = strings.TrimSuffix(r, suf)
+		}
+		return trimmed(r, "_")
 	case "typescript", "javascript", "tsx", "jsx":
 		title := strings.TrimSuffix(n.Name, "()")
 		if !jsIdent.MatchString(n.Name) {
@@ -439,6 +475,10 @@ func classOf(n codegraph.Node, nodes map[string]codegraph.Node) string {
 func parentKey(key string) string {
 	file, member, ok := strings.Cut(key, "::")
 	if !ok {
+		// Package-qualified keys (Java: com.shop.Cart.add).
+		if i := strings.LastIndexByte(key, '.'); i > 0 {
+			return key[:i]
+		}
 		return ""
 	}
 	i := strings.LastIndexByte(member, '.')
@@ -446,6 +486,20 @@ func parentKey(key string) string {
 		return ""
 	}
 	return file + "::" + member[:i]
+}
+
+// topLevel reports a declaration not inside a type: its parent is no node,
+// or a file, package, namespace or module.
+func (t *testLinker) topLevel(key string) bool {
+	p, ok := t.nodes[parentKey(key)]
+	if !ok {
+		return true
+	}
+	switch p.Kind {
+	case "file", "package", "namespace", "module":
+		return true
+	}
+	return false
 }
 
 func lowerFirstRune(s string) string {

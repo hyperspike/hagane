@@ -267,6 +267,7 @@ func (f *file) member(n ts.Node, parent *resolve.Def) {
 			f.function(n, d)
 			if n.Kind() == "method_declaration" {
 				f.actionRoutes(n, d, f.ctrl[parent])
+				testMethod(n, d)
 			}
 		}
 	case "constructor_declaration", "destructor_declaration":

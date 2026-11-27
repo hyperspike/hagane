@@ -4,16 +4,22 @@ import (
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract/cfamily"
+	"vouchersecurity.com/codeboard/internal/extract/csharp"
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/java"
 	"vouchersecurity.com/codeboard/internal/extract/python"
+	"vouchersecurity.com/codeboard/internal/extract/rust"
+	"vouchersecurity.com/codeboard/internal/extract/swift"
 	"vouchersecurity.com/codeboard/internal/extract/typescript"
 )
 
 // TestTestLinks: test files test the files their names strip to, and tests
 // the declarations their names name.
 func TestTestLinks(t *testing.T) {
-	g := extracttest.RunAll(t, "testdata/testlinks", golang.Extractor{}, python.Extractor{}, typescript.Extractor{})
+	g := extracttest.RunAll(t, "testdata/testlinks", golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, java.Extractor{},
+		csharp.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{})
 	if len(g.Warnings) > 0 {
 		t.Errorf("warnings: %v", g.Warnings)
 	}
@@ -37,7 +43,35 @@ func TestTestLinks(t *testing.T) {
 		"src/__tests__/cart.test.ts::Cart -tests-> src/cart.ts::Cart":         inf,
 		"src/__tests__/cart.test.ts::Cart.add -tests-> src/cart.ts::Cart.add": inf,
 		"src/__tests__/cart.test.ts::total() -tests-> src/cart.ts::total":     inf,
+		// Java: mirrored source trees, and testX naming.
+		"src/test/java/com/shop/CartTest.java -tests-> src/main/java/com/shop/Cart.java": inf,
+		"com.shop.CartTest.add -tests-> com.shop.Cart.add":                               inf,
+		"com.shop.CartTest.testTotal -tests-> com.shop.Cart.total":                       inf,
 	})
+	for key, w := range map[string][3]string{
+		"com.shop.CartTest.add":                                            {"test", "junit5", "com.shop.CartTest#add"},
+		"com.shop.CartTest.setUp":                                          {"setup", "junit5", ""},
+		"com.shop.CartTest.WhenEmpty.isEmpty":                              {"test", "junit5", "com.shop.CartTest$WhenEmpty#isEmpty"},
+		"com.shop.CartTest.helper":                                         {},
+		"Shop.Tests/CartTests.cs::Shop.Tests.CartTests.Add_IncreasesCount": {"test", "xunit", "Shop.Tests.CartTests.Add_IncreasesCount"},
+		"Shop.Tests/CartTests.cs::Shop.Tests.CartTests.Helper":             {},
+		"crate/src/lib.rs::tests.fetches":                                  {"test", "rust", "tests::fetches"},
+		"crate/src/lib.rs::tests.helper":                                   {},
+		"Tests/ShopTests/CartTests.swift::CartTests.testAdd":               {"test", "xctest", "CartTests/testAdd"},
+		"Tests/ShopTests/CartTests.swift::CartTests.setUp":                 {"setup", "xctest", ""},
+		"Tests/ShopTests/CartTests.swift::TotalTests.zero":                 {"test", "swift-testing", "TotalTests/zero"},
+		"Tests/ShopTests/CartTests.swift::TotalTests":                      {"suite", "swift-testing", "TotalTests"},
+		"cpp/test/cart_test.cc::TEST(CartTest, Add)":                       {"test", "gtest", "CartTest.Add"},
+		"cpp/test/cart_test.cc::cart is empty at first":                    {"test", "catch2", "cart is empty at first"},
+	} {
+		n := g.Nodes[key]
+		kind, _ := n.Attrs["test_kind"].(string)
+		fw, _ := n.Attrs["test_framework"].(string)
+		id, _ := n.Attrs["test_id"].(string)
+		if [3]string{kind, fw, id} != w {
+			t.Errorf("%s: %q %q %q, want %q", key, kind, fw, id, w)
+		}
+	}
 	g.NoEdges(t,
 		"tests/test_cart.py -tests-> legacy/cart.py",
 		"tests/test_cart.py::test_total_empty -tests-> legacy/cart.py::total",

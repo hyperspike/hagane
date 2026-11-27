@@ -3248,11 +3248,68 @@ indirectly.
   projects are named for behaviour (`"updates state"`, `TestComposeMore`),
   so symbol links stay few by design.
 
+#### Java, C#, Rust, Swift and C++ (done)
+
+- **Java:** JUnit 4 and 5 and TestNG annotations.
+  - `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` and
+    `@TestTemplate` are tests.
+  - The `@Before…` and `@After…` families of all three frameworks are
+    setup.
+  - The framework comes from the imports (`org.junit.jupiter`,
+    `org.junit`, `org.testng`).
+  - `test_id` is `com.shop.CartTest#add`, with nested classes joined by
+    `$`.
+- **C#:** the attribute names the framework.
+  - xUnit: `[Fact]` and `[Theory]`.
+  - NUnit: `[Test]`, `[TestCase]` and `[TestCaseSource]`, with `[SetUp]`,
+    `[TearDown]`, `[OneTimeSetUp]` and `[OneTimeTearDown]` as setup.
+  - MSTest: `[TestMethod]` and `[DataTestMethod]`, with
+    `[TestInitialize]`, `[ClassInitialize]` and the like as setup.
+  - `test_id` is the fully qualified name, for
+    `dotnet test --filter FullyQualifiedName=…`.
+- **Rust:** `#[test]`, the test attributes of tokio, async-std, actix,
+  rstest, test-case, quickcheck, wasm-bindgen and sqlx, and `#[bench]` as
+  a benchmark. `test_id` is the crate-relative path (`tests::parse_works`)
+  that `cargo test` matches.
+- **Swift:**
+  - XCTest: `test*` methods of `…TestCase` subclasses, with `setUp`,
+    `tearDown` and the `WithError` forms as setup.
+  - Swift Testing: `@Test` functions and `@Suite` types.
+  - `test_id` is `Type/name`, for `swift test --filter`.
+- **C++:**
+  - GoogleTest: `TEST`, `TEST_F`, `TEST_P`, `TYPED_TEST` and
+    `TYPED_TEST_P`, with `test_id` `Suite.Name` for `--gtest_filter`.
+  - Catch2 and doctest: `TEST_CASE`, `SCENARIO` and `TEST_CASE_METHOD`
+    become `test` nodes over their braces. They do not parse as
+    declarations, so their calls stay the file's.
+- **Naming links** for these languages:
+  - `CartTest.testAdd` and `CartTest.add` → `Cart.add`;
+  - C#'s `Add_IncreasesCount` → `Cart.Add`;
+  - a Rust `parse_url_works` → `parse_url` beside it;
+  - XCTest's `CartTests.testAdd` → `Cart.add`;
+  - GoogleTest's `TEST(CartTest, Add)` → `Cart.Add`, then `Cart`.
+
+  Declarations in test files never count as subjects: they are fixtures
+  and helpers. That removed nine links from GoogleTest's samples, where a
+  test pointed at its own fixture class.
+- **Measured:**
+
+  | Corpus | Test cases | Test files linked | Symbol links |
+  | --- | --- | --- | --- |
+  | grpc-java examples | 43 JUnit 4 tests, 9 setup | 10 of 10 | 43 |
+  | grpc-dotnet examples | 12 NUnit tests, 4 setup | 1 of 13 | 2 |
+  | googletest samples | 35 GoogleTest tests | 3 of 10 | 19 |
+  | apple/swift-argument-parser | 575 Swift Testing tests, 56 suites | 5 of 65 | 0 |
+
+  Sampled links were correct, for example `RouteGuideClientTest.getFeature_error`
+  → `RouteGuideClient.getFeature` and `TEST(IsPrimeTest, Positive)` →
+  `IsPrime`. swift-argument-parser's tests are named for scenarios
+  (`parsing_Optional`), and tonic's examples have no tests.
+
 #### Next
 
-- Java (JUnit 4/5, TestNG), C# (xUnit, NUnit, MSTest), Rust (`#[test]`,
-  `#[tokio::test]`), Swift (XCTest, Swift Testing) and C++ (GoogleTest,
-  Catch2).
+- Catch2 test cases' calls, which need the C++ extractor to attribute
+  calls by range.
 - Fixtures and setup:
   - pytest fixtures linked to the tests that request them by parameter
     name, scoped by `conftest.py`;
@@ -3449,7 +3506,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   interpolation, service hosts and root build contexts, and environment
   files, `codeboard/54` with `CLAUDE.md` `@path` imports, `codeboard/55`
   with test cases in Go, Python and TypeScript, `tests` edges and
-  `__tests__` directories.
+  `__tests__` directories, `codeboard/56` with test cases in Java, C#,
+  Rust, Swift and C++.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

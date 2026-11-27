@@ -351,6 +351,7 @@ func (f *file) decl(n ts.Node, parent *resolve.Def) {
 			f.function(n, d)
 			f.methodRoutes(n, d, f.classes[parent])
 			f.generatedAPI(n, d)
+			f.testMethod(n, d)
 		}
 	case "constructor_declaration", "compact_constructor_declaration":
 		// <init>, the JVM's name: a constructor named like its class would
