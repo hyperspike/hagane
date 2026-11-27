@@ -162,6 +162,63 @@ func (q *Queries) CodeChangeLogRetentionDays(ctx context.Context) (int32, error)
 	return retention_days, err
 }
 
+const codeChangePartners = `-- name: CodeChangePartners :many
+SELECT f.file_path AS path, o.file_path AS partner, e2.provenance, e2.confidence
+FROM code_nodes f
+JOIN code_edges e1 ON e1.graph_id = f.graph_id AND e1.dst = f.id AND e1.kind = 'changes_with'
+JOIN code_nodes p ON p.id = e1.src AND p.kind = 'change_pair'
+JOIN code_edges e2 ON e2.graph_id = f.graph_id AND e2.src = p.id AND e2.kind = 'changes_with' AND e2.dst <> f.id
+JOIN code_nodes o ON o.id = e2.dst
+WHERE f.graph_id = $1::uuid AND f.kind = 'file' AND f.file_path = ANY($2::text[])
+UNION
+SELECT f.file_path, o.file_path, e.provenance, e.confidence
+FROM code_nodes f
+JOIN code_edges e ON e.graph_id = f.graph_id AND e.kind = 'changes_with' AND (e.src = f.id OR e.dst = f.id)
+JOIN code_nodes o ON o.id = CASE WHEN e.src = f.id THEN e.dst ELSE e.src END AND o.kind = 'file'
+WHERE f.graph_id = $1::uuid AND f.kind = 'file' AND f.file_path = ANY($2::text[])
+ORDER BY 1, 4 DESC, 2
+`
+
+type CodeChangePartnersParams struct {
+	GraphID uuid.UUID
+	Paths   []string
+}
+
+type CodeChangePartnersRow struct {
+	Path       string
+	Partner    string
+	Provenance string
+	Confidence int16
+}
+
+// Files that change together (co-change.md) with the given files: through
+// a change_pair node (history), or a direct changes_with edge between two
+// file nodes (a codeboard:mirrors mark, in either direction).
+func (q *Queries) CodeChangePartners(ctx context.Context, arg CodeChangePartnersParams) ([]CodeChangePartnersRow, error) {
+	rows, err := q.db.Query(ctx, codeChangePartners, arg.GraphID, arg.Paths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeChangePartnersRow
+	for rows.Next() {
+		var i CodeChangePartnersRow
+		if err := rows.Scan(
+			&i.Path,
+			&i.Partner,
+			&i.Provenance,
+			&i.Confidence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeCommunities = `-- name: CodeCommunities :many
 SELECT community::integer AS community, count(*)::bigint AS size, count(DISTINCT file_path)::bigint AS files,
        (mode() WITHIN GROUP (ORDER BY CASE WHEN strpos(file_path, '/') > 0
@@ -489,10 +546,10 @@ func (q *Queries) CodeDependentIDs(ctx context.Context, arg CodeDependentIDsPara
 const codeEdgeDiff = `-- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
+           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.src)
@@ -529,7 +586,8 @@ type CodeEdgeDiffRow struct {
 
 // Edges added and removed from @base to @head, matched by (source key,
 // kind, target key). contains and method edges follow from node changes
-// and are left out. rewired marks an edge between nodes present in both
+// and are left out, as are the worker's similarity edges and change pairs
+// (which shift with history, not code). rewired marks an edge between nodes present in both
 // graphs: a new or dropped connection in existing code. Those come first.
 func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]CodeEdgeDiffRow, error) {
 	rows, err := q.db.Query(ctx, codeEdgeDiff, arg.MaxRows, arg.Base, arg.Head)
@@ -564,10 +622,10 @@ func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]C
 const codeEdgeDiffCounts = `-- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
+           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.src)
@@ -795,7 +853,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 }
 
 const codeEdgesForCommunities = `-- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind <> 'semantically_similar_to'
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
 `
 
 type CodeEdgesForCommunitiesRow struct {
@@ -804,7 +862,7 @@ type CodeEdgesForCommunitiesRow struct {
 	Confidence int16
 }
 
-// Similarity edges are left out: communities are structural.
+// Similarity and change-pair edges are left out: communities are structural.
 func (q *Queries) CodeEdgesForCommunities(ctx context.Context, graphID uuid.UUID) ([]CodeEdgesForCommunitiesRow, error) {
 	rows, err := q.db.Query(ctx, codeEdgesForCommunities, graphID)
 	if err != nil {
@@ -2559,9 +2617,9 @@ func (q *Queries) PurgeIngestUploads(ctx context.Context) (int64, error) {
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind <> 'semantically_similar_to'
+    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind <> 'semantically_similar_to'
+    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -2574,7 +2632,7 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree
 
 // In+out edge count per node. Only changed values are written, so pgGraph's
 // sync log sees only nodes whose degree moved.
-// Similarity edges are left out: degree measures structure.
+// Similarity and change-pair edges are left out: degree measures structure.
 func (q *Queries) RefreshCodeNodeDegrees(ctx context.Context, graphID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, refreshCodeNodeDegrees, graphID)
 	if err != nil {

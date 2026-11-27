@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"vouchersecurity.com/codeboard/internal/client"
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/languages"
@@ -117,6 +118,21 @@ func graphExtract(ctx context.Context, args []string) error {
 	}
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	// Files that change together, from the history of a git checkout's
+	// HEAD (the working tree's edits are not history).
+	if repo, err := client.OpenRepo(root); err == nil {
+		if head, err := repo.Head(); err == nil {
+			commits, err := repo.History(ctx, head.Commit, extract.CoChangeWindow, nil)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "warning: history:", err)
+			} else {
+				var why string
+				if res.Files, why = extract.CoChange(extract.Options{Root: root}, res.Files, commits); why != "" {
+					fmt.Fprintln(os.Stderr, "no change pairs:", why)
+				}
+			}
+		}
 	}
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)

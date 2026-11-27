@@ -1,0 +1,127 @@
+package extract_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/extracttest"
+	"vouchersecurity.com/codeboard/internal/extract/golang"
+)
+
+func fileOf(p, lang string, extra ...codegraph.Node) codegraph.File {
+	return codegraph.File{Path: p, Language: lang, Nodes: append([]codegraph.Node{{Key: p, Kind: "file", Name: p}}, extra...)}
+}
+
+// TestCoChange: the pair rule of co-change.md, one filter per case.
+func TestCoChange(t *testing.T) {
+	files := []codegraph.File{
+		fileOf("inspect/scan.go", "go"),
+		fileOf("desktop/inspect/src/scan.rs", "rust"),
+		fileOf("CHANGELOG.md", "markdown"),
+		// c.go calls d.go: the graph already explains the pair.
+		fileOf("svc/c.go", "go", codegraph.Node{Key: "svc::C", Kind: "function", Name: "C"}),
+		{Path: "lib/d.go", Language: "go", Nodes: []codegraph.Node{{Key: "lib/d.go", Kind: "file"}, {Key: "lib::D", Kind: "function", Name: "D"}},
+			Edges: []codegraph.Edge{}},
+		fileOf("Dockerfile", "dockerfile"),
+		fileOf("Dockerfile.rootless", "dockerfile"),
+		fileOf("e2e/a.test.js", "javascript"),
+		fileOf("e2e/b.test.js", "javascript"),
+		fileOf("e2e/c.test.js", "javascript"),
+		fileOf("go.mod", "gomod"),
+		fileOf("go.sum", "gosum"),
+		fileOf("hub/core.go", "go"),
+	}
+	files[3].Edges = []codegraph.Edge{{Src: "svc::C", Dst: "lib::D", Kind: "calls"}}
+	for i := range 11 {
+		files = append(files, fileOf(fmt.Sprintf("spoke%d/x.go", i), "go"))
+	}
+	fsys := fstest.MapFS{
+		"apps/apps.txt":                     {Data: []byte("a\n")},
+		"desktop/inspect/apps.txt":          {Data: []byte("a\n")},
+		"testdata/fixture.txt":              {Data: []byte("x")},
+		"desktop/inspect/testdata/copy.txt": {Data: []byte("x")},
+	}
+	var history []extract.Commit
+	add := func(n int, paths ...string) {
+		for range n {
+			history = append(history, extract.Commit{Hash: fmt.Sprint(len(history)), Paths: append(paths, "CHANGELOG.md")})
+		}
+	}
+	add(5, "inspect/scan.go", "desktop/inspect/src/scan.rs")
+	add(5, "svc/c.go", "lib/d.go")
+	add(5, "Dockerfile", "Dockerfile.rootless")
+	add(5, "e2e/a.test.js", "e2e/b.test.js", "e2e/c.test.js")
+	add(5, "go.mod", "go.sum") // a lock file pairs with nothing
+	add(5, "apps/apps.txt", "desktop/inspect/apps.txt")
+	add(5, "testdata/fixture.txt", "desktop/inspect/testdata/copy.txt")
+	for i := range 11 {
+		add(5, "hub/core.go", fmt.Sprintf("spoke%d/x.go", i))
+	}
+	// Three commits together are too few, and a bulk commit does not count.
+	add(3, "inspect/scan.go", "hub/core.go")
+	bulk := []string{"inspect/scan.go", "Dockerfile"}
+	for i := range 60 {
+		bulk = append(bulk, fmt.Sprintf("gen/%d.go", i))
+	}
+	history = append(history, extract.Commit{Hash: "bulk", Paths: bulk})
+	for len(history) < 200 {
+		history = append(history, extract.Commit{Hash: fmt.Sprint(len(history)), Paths: []string{"elsewhere.txt"}})
+	}
+
+	out, why := extract.CoChange(extract.Options{FS: fsys}, files, history)
+	if why != "" {
+		t.Fatalf("no pairs: %s", why)
+	}
+	var pairs []string
+	bare := map[string]bool{}
+	for _, f := range out {
+		if f.Path == extract.HistoryPath {
+			for _, n := range f.Nodes {
+				pairs = append(pairs, strings.TrimPrefix(n.Key, "cochange:"))
+				if n.Kind != extract.ChangePairKind || n.Attrs["confidence"] != 90 {
+					t.Errorf("%s: kind %s, confidence %v", n.Key, n.Kind, n.Attrs["confidence"])
+				}
+			}
+			if len(f.Edges) != 2*len(f.Nodes) {
+				t.Errorf("%d edges for %d pairs", len(f.Edges), len(f.Nodes))
+			}
+			for _, e := range f.Edges {
+				if e.Kind != extract.ChangesWith || e.Provenance != "inferred" {
+					t.Errorf("edge %+v", e)
+				}
+			}
+		} else if len(f.Nodes) == 1 && f.Language == "" {
+			bare[f.Path] = true
+		}
+	}
+	want := []string{
+		"Dockerfile|Dockerfile.rootless",              // a copy beside its original
+		"apps/apps.txt|desktop/inspect/apps.txt",      // copies no extractor reads
+		"desktop/inspect/src/scan.rs|inspect/scan.go", // the port
+	}
+	if strings.Join(pairs, "\n") != strings.Join(want, "\n") {
+		t.Errorf("pairs:\n%s\nwant:\n%s", strings.Join(pairs, "\n"), strings.Join(want, "\n"))
+	}
+	if !bare["apps/apps.txt"] || !bare["desktop/inspect/apps.txt"] || len(bare) != 2 {
+		t.Errorf("bare file nodes %v, want the two apps.txt", bare)
+	}
+
+	// Too little history gives no pairs.
+	if out, why := extract.CoChange(extract.Options{FS: fsys}, files, history[:50]); why == "" || len(out) != len(files) {
+		t.Errorf("50 commits: reason %q, %d files", why, len(out))
+	}
+}
+
+// TestMirrorsMark: a codeboard:mirrors comment links its file to the one
+// it names, whatever the history.
+func TestMirrorsMark(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/mirrors", golang.Extractor{})
+	g.WantEdges(t, map[string]string{
+		"inspect/scan.go -" + extract.ChangesWith + "-> desktop/src/scan.rs": codegraph.ProvenanceExtracted,
+	})
+	g.NoEdges(t, "inspect/scan.go -"+extract.ChangesWith+"-> desktop/src/missing.rs")
+}

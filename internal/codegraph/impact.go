@@ -68,9 +68,13 @@ type ChangeImpact struct {
 	Tests       []TestCase        `json:"tests"`
 	TestRuns    []TestRun         `json:"test_runs"`
 	Communities []CommunityImpact `json:"communities"`
-	Capped      bool              `json:"capped,omitempty"`
-	TestsCapped bool              `json:"tests_capped,omitempty"`
-	Summary     string            `json:"summary"`
+	// ChangesWith are files that usually change with a changed file
+	// (co-change.md) but that the change leaves alone: "did you forget the
+	// other side?".
+	ChangesWith []ChangePartner `json:"changes_with"`
+	Capped      bool            `json:"capped,omitempty"`
+	TestsCapped bool            `json:"tests_capped,omitempty"`
+	Summary     string          `json:"summary"`
 }
 
 // CommunityImpact counts a community's changed and dependent nodes.
@@ -135,7 +139,20 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 		if len(seeds) > maxImpactSeeds {
 			seeds, out.Capped = seeds[:maxImpactSeeds], true
 		}
-		return dependents(ctx, q, out.Base, seeds, depth, &out)
+		if err := dependents(ctx, q, out.Base, seeds, depth, &out); err != nil {
+			return err
+		}
+		touched := map[string]bool{}
+		for _, f := range append(cleanPaths(in.Files), out.Files...) {
+			touched[f] = true
+		}
+		if out.ChangesWith, err = changePartners(ctx, q, out.Base.ID, out.Files, touched); err != nil {
+			return err
+		}
+		if n := len(out.ChangesWith); n > 0 {
+			out.Summary += fmt.Sprintf("; %d files that usually change with the changed ones are untouched", n)
+		}
+		return nil
 	})
 	out.Files = nonNilSlice(out.Files)
 	out.ChangedTop = nonNilSlice(out.ChangedTop)
@@ -169,6 +186,9 @@ func changedInBase(ctx context.Context, q *db.Queries, base, head Graph, out *Ch
 	keys := map[string]bool{}
 	files := map[string]bool{}
 	for _, n := range nodes {
+		if n.Kind == ChangePairKind {
+			continue // history moved, not code
+		}
 		files[n.FilePath] = true
 		if n.Change != "added" {
 			keys[n.Key] = true

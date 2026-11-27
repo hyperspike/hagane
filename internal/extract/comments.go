@@ -188,6 +188,10 @@ func comments(src string, st commentStyle) []commentText {
 // matched (a scheme's colon is not a path character).
 var mentionRe = regexp.MustCompile(`(?:^|[\s(\[<"'` + "`" + `*])((?:\.{1,2}/)+[A-Za-z0-9_][A-Za-z0-9_.@+-]*(?:/[A-Za-z0-9_.@+-]+)*/?|[A-Za-z0-9_][A-Za-z0-9_.@+-]*(?:/[A-Za-z0-9_.@+-]+)+/?|[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\.(?:md|markdown|rst|adoc|drawio|dio|mmd|mermaid|dot|gv|cedar|cedarschema|rego|cue|proto|sql|asn1?))(#[A-Za-z0-9_.-]+)?`)
 
+// mirrorMark is a comment stating that its file and another must change
+// together: codeboard:mirrors <path>.
+var mirrorMark = regexp.MustCompile(`codeboard:mirrors\s+(\S+)`)
+
 // commentPass adds refs from code comments to the files and package
 // directories they name, and README edges to the packages of their
 // directory.
@@ -220,6 +224,15 @@ func commentPass(opts Options, files []codegraph.File) []Ref {
 					refs = append(refs, PolicyRefs(innermostAt(f, c.start), c.text, c.start)...)
 				}
 				continue
+			}
+			for _, m := range mirrorMark.FindAllStringSubmatchIndex(c.text, -1) {
+				// codeboard:mirrors <path>: the two files must change
+				// together (co-change.md). The mark is the file's, not a
+				// declaration's.
+				target, ok := resolveMention(f.Path, strings.TrimRight(c.text[m[2]:m[3]], ".,:;!?"), exist)
+				if ok && target != f.Path {
+					refs = append(refs, Ref{Src: f.Path, Kind: ChangesWith, Line: c.start + strings.Count(c.text[:m[0]], "\n"), Path: target})
+				}
 			}
 			for _, m := range mentions(c.text) {
 				target, ok := resolveMention(f.Path, m.path, exist)

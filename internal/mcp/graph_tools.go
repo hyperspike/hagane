@@ -212,7 +212,9 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
 		"calls through interfaces, tests named after it), grouped by file: what a change to it can break. tests lists the affected test "+
 		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
-		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it."), g.affected)
+		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it. "+
+		"changes_with lists files that usually change with the node's file though nothing links them (a port in another language, "+
+		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted)."), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through. "+
 		"Test and generated code is left out unless include_plumbing."), g.hubs)
 	mcp.AddTool(s, add("graph_community", "Show the graph's communities: clusters of code that is densely connected internally, found with Leiden "+
@@ -235,6 +237,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
 		"counts. tests lists the affected test cases, changed ones included, and test_runs the commands that run just those "+
 		"(go test -run, pytest node ids, vitest -t, mvn -Dtest, dotnet test --filter, cargo test --exact). "+
+		"changes_with lists files that usually change with a changed file but that the change leaves alone, from git history or "+
+		"codeboard:mirrors comments: check whether the other side needs the same change. "+
 		"Use it to judge a change's blast radius and which tests to run."), g.impact)
 	mcp.AddTool(s, add("graph_source", "Return the text of a declaration or file from the repository's stored source, as of the graph's "+
 		"head commit, with credentials redacted: a function, type, method or whole file by key or name, with optional context lines. "+

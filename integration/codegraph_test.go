@@ -996,6 +996,86 @@ FROM code_graphs WHERE id = $1`, d.Head.ID, sha, f.writer.ID, 100+i); err != nil
 	}
 }
 
+// TestCodeGraphChangePartners: files that change together (co-change.md)
+// are listed by graph_affected and graph_impact, but never followed as
+// dependencies or counted as structure.
+func TestCodeGraphChangePartners(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	bare := func(p string) codegraph.File {
+		return codegraph.File{Path: p, Nodes: []codegraph.Node{{Key: p, Kind: "file", Name: p}}}
+	}
+	scan := goFile("inspect/scan.go", []string{"Scan"}, nil)
+	// A codeboard:mirrors mark, also found in history: the mark wins.
+	scan.Edges = append(scan.Edges, codegraph.Edge{Src: "inspect/scan.go", Dst: "desktop/scan.rs", Kind: codegraph.ChangesWithKind,
+		Provenance: codegraph.ProvenanceExtracted, Confidence: 100, Line: 3})
+	pair := func(a, b string, conf int) (codegraph.Node, []codegraph.Edge) {
+		key := "cochange:" + a + "|" + b
+		n := codegraph.Node{Key: key, Kind: codegraph.ChangePairKind, Name: a + " ↔ " + b,
+			Attrs: map[string]any{"files": []string{a, b}, "confidence": conf}}
+		var es []codegraph.Edge
+		for _, f := range []string{a, b} {
+			es = append(es, codegraph.Edge{Src: key, Dst: f, Kind: codegraph.ChangesWithKind, Provenance: codegraph.ProvenanceInferred, Confidence: conf})
+		}
+		return n, es
+	}
+	history := codegraph.File{Path: codegraph.HistoryPath}
+	for _, p := range [][3]any{{"desktop/scan.rs", "inspect/scan.go", 80}, {"apps/apps.txt", "desktop/apps.txt", 90}} {
+		n, es := pair(p[0].(string), p[1].(string), p[2].(int))
+		history.Nodes, history.Edges = append(history.Nodes, n), append(history.Edges, es...)
+	}
+	files := []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "inspect/scan.go::Scan"}),
+		scan, bare("desktop/scan.rs"), bare("apps/apps.txt"), bare("desktop/apps.txt"), history,
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: files})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []codegraph.ChangePartner{{File: "inspect/scan.go", Partner: "desktop/scan.rs", Provenance: codegraph.ProvenanceExtracted, Confidence: 100}}
+	if !slices.Equal(im.ChangesWith, want) || !strings.Contains(im.Summary, "1 files that usually change") {
+		t.Fatalf("impact of scan.go: %+v (%s)", im.ChangesWith, im.Summary)
+	}
+	// Partners are not dependents: only main.go depends on scan.go.
+	if im.Dependents != 1 {
+		t.Fatalf("dependents %d, want 1", im.Dependents)
+	}
+	// A change that touches both sides needs no warning.
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go", "desktop/scan.rs"}}); err != nil ||
+		len(im.ChangesWith) != 0 {
+		t.Fatalf("both sides: %+v, %v", im.ChangesWith, err)
+	}
+	// History alone: inferred, at its confidence.
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"desktop/apps.txt"}}); err != nil ||
+		!slices.Equal(im.ChangesWith, []codegraph.ChangePartner{{File: "desktop/apps.txt", Partner: "apps/apps.txt", Provenance: codegraph.ProvenanceInferred, Confidence: 90}}) {
+		t.Fatalf("apps.txt: %+v, %v", im.ChangesWith, err)
+	}
+	_, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "inspect/scan.go::Scan", 3, 100)
+	if err != nil || !slices.Equal(aff.ChangesWith, want) {
+		t.Fatalf("affected Scan: %+v, %v", aff.ChangesWith, err)
+	}
+
+	// Pair nodes are never hubs, and pair edges add no degree.
+	_, hubs, err := f.graphs.Hubs(ctx, f.writer, codegraph.GraphRef{Scope: scope}, 50, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hubs {
+		if h.Kind == codegraph.ChangePairKind {
+			t.Errorf("hub %s", h.Key)
+		}
+		if h.Key == "desktop/apps.txt" && h.Degree != 0 {
+			t.Errorf("apps.txt degree %d, want 0", h.Degree)
+		}
+	}
+}
+
 // TestCodeGraphImpact: a change's declarations, their dependents (with the
 // tests among them) and communities, from a synced head branch or from a
 // pull request's file list.

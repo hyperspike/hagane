@@ -567,10 +567,13 @@ type Impact struct {
 	// Tests are the affected test cases (at most 200, nearest first),
 	// looked for beyond depth (testDepth), and TestRuns the commands that
 	// run them. TestsCapped means the search for them stopped early.
-	Tests       []TestCase `json:"tests"`
-	TestRuns    []TestRun  `json:"test_runs"`
-	Capped      bool       `json:"capped,omitempty"`
-	TestsCapped bool       `json:"tests_capped,omitempty"`
+	Tests    []TestCase `json:"tests"`
+	TestRuns []TestRun  `json:"test_runs"`
+	// ChangesWith are the files that usually change with the node's file
+	// (co-change.md): a change to it may need them too.
+	ChangesWith []ChangePartner `json:"changes_with"`
+	Capped      bool            `json:"capped,omitempty"`
+	TestsCapped bool            `json:"tests_capped,omitempty"`
 }
 
 // FileImpact counts affected nodes per file.
@@ -610,6 +613,9 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		}
 		im.TestsCapped = capped
 		im.Tests, im.TestRuns = affectedTests(withTests(im.Dependents, deep))
+		if im.ChangesWith, err = changePartners(ctx, q, g.ID, []string{n.FilePath}, nil); err != nil {
+			return err
+		}
 		slices.SortFunc(im.Files, func(a, b FileImpact) int {
 			if a.Nodes != b.Nodes {
 				return b.Nodes - a.Nodes
@@ -626,9 +632,9 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 // includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
 // the top ranks.
 func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing bool) (Graph, []NodeView, error) {
-	exclude := []string{"file"}
+	exclude := []string{"file", ChangePairKind}
 	if includeFiles {
-		exclude = []string{}
+		exclude = []string{ChangePairKind}
 	}
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	rows := limit

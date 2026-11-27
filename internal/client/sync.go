@@ -117,7 +117,7 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 	}
 
 	start := time.Now()
-	files, fsys, err := s.extractAt(ctx, head.Commit)
+	files, fsys, err := s.extractAt(ctx, head)
 	if err != nil {
 		return out, err
 	}
@@ -210,8 +210,8 @@ func (s *Syncer) recordStatus(head Head, files map[string]string) {
 	}
 }
 
-func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File, fs.FS, error) {
-	fsys, err := s.Repo.TreeFS(commit)
+func (s *Syncer) extractAt(ctx context.Context, head Head) ([]codegraph.File, fs.FS, error) {
+	fsys, err := s.Repo.TreeFS(head.Commit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -226,7 +226,27 @@ func (s *Syncer) extractAt(ctx context.Context, commit string) ([]codegraph.File
 	for _, w := range res.Warnings {
 		s.logger().Warn("extraction", "warning", w)
 	}
-	return res.Files, fsys, nil
+	return s.withHistory(ctx, head, fsys, res.Files), fsys, nil
+}
+
+// withHistory adds the files that change together (co-change.md), from
+// the ref's first-parent history up to head. Without them the graph only
+// misses hints, so a failure is logged, not returned.
+func (s *Syncer) withHistory(ctx context.Context, head Head, fsys fs.FS, files []codegraph.File) []codegraph.File {
+	start := time.Now()
+	cache := s.Store.historyCache(s.API.Base, s.Scope, s.RepoName, head.Ref)
+	commits, err := s.Repo.History(ctx, head.Commit, extract.CoChangeWindow, cache)
+	if err != nil {
+		s.logger().Warn("read history for change pairs", "err", err)
+		return files
+	}
+	out, why := extract.CoChange(extract.Options{Root: s.Repo.Root, FS: fsys}, files, commits)
+	if why != "" {
+		s.logger().Info("no change pairs", "commits", len(commits), "reason", why)
+	} else {
+		s.logger().Info("change pairs", "commits", len(commits), "duration", time.Since(start).String())
+	}
+	return out
 }
 
 func short(commit string) string {
