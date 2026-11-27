@@ -403,7 +403,7 @@ type member struct {
 
 func parseFile(rel string, tree *ts.Tree) *raw {
 	src := tree.Source()
-	r := &raw{mod: &resolve.Module{Path: rel, Language: "swift", Lines: lineCount(src), ImplicitSelf: true}}
+	r := &raw{mod: &resolve.Module{Path: rel, Language: "swift", Lines: lineCount(src), ImplicitSelf: true, Generated: extract.IsGenerated(src)}}
 	f := &file{rel: rel, r: r}
 	root := tree.Root()
 	for _, c := range root.NamedChildren() {

@@ -441,7 +441,7 @@ type file struct {
 
 func parseFile(rel string, tree *ts.Tree) *raw {
 	src := tree.Source()
-	r := &raw{mod: &resolve.Module{Path: rel, Language: "rust", Lines: lineCount(src)}, names: map[string]bool{},
+	r := &raw{mod: &resolve.Module{Path: rel, Language: "rust", Lines: lineCount(src), Generated: extract.IsGenerated(src)}, names: map[string]bool{},
 		inline: map[*resolve.Def][]string{}}
 	f := &file{rel: rel, r: r, tree: tree}
 	root := tree.Root()

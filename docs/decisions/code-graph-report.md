@@ -18,9 +18,9 @@ call before it reads files.
 - **Contents:**
   - **Stats:** files, nodes by kind, edges by kind and provenance.
   - **Hubs:** the ten most-connected declarations.
-    - Fields, enum members and test code are left out. They are plumbing
-      (a generated `Queries.db` is read by every query), not where a
-      newcomer should start.
+    - Fields, enum members, test code and generated code (`attrs.generated`,
+      such as a sqlc `Queries` struct) are left out. They are plumbing,
+      not where a newcomer should start.
     - `graph_hubs` still ranks everything.
   - **Communities:** the ten largest, with labels. A label names the
     directory most of the community's ten most-connected members are in,
@@ -50,7 +50,8 @@ call before it reads files.
       ranks first. An `ambiguous` guess between neighbours ranks last.
   - One edge per community pair is shown, top ten overall.
   - **Excluded:**
-    - test code, which reaches across the code base by design;
+    - test code, which reaches across the code base by design, and generated
+      code;
     - `contains` and `method` edges, which say where a declaration is;
     - `imports`. Import edges join file and package nodes, which sit in
       whichever community their neighbours pull them into, and repeat what

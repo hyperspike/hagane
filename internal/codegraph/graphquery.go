@@ -430,7 +430,7 @@ func nodeFactor(x queryNode, includeDocs bool) float64 {
 	if !includeDocs && x.n.Language != nil && docLanguages[*x.n.Language] {
 		f *= 0.5
 	}
-	if isTest(x.n.Attrs) {
+	if plumbing(x.n.Attrs) { // test or generated code
 		f *= 0.5
 	}
 	if !x.seed && container(x.n) {

@@ -98,15 +98,16 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 		if r.Stats, err = graphStats(ctx, q, g); err != nil {
 			return err
 		}
-		// Fields that everything reads (a generated Queries.db) and test
-		// helpers are plumbing, not what a newcomer should look at first.
+		// Fields that everything reads, test helpers and generated code (a
+		// sqlc Queries struct) are plumbing, not what a newcomer should look
+		// at first. Generated code can fill the top ranks, hence the margin.
 		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member"},
-			MaxRows: reportHubs * 4})
+			MaxRows: reportHubs * 10})
 		if err != nil {
 			return err
 		}
 		for _, n := range hubs {
-			if len(r.Hubs) < reportHubs && !isTest(n.Attrs) {
+			if len(r.Hubs) < reportHubs && !plumbing(n.Attrs) {
 				r.Hubs = append(r.Hubs, nodeView(n, true))
 			}
 		}
@@ -197,7 +198,7 @@ func surprises(ctx context.Context, q *db.Queries, g Graph, limit int) ([]Surpri
 	ids := map[int32]bool{}
 	var out []Surprise
 	for _, e := range edges {
-		if isTest(e.CodeNode.Attrs) || isTest(e.CodeNode_2.Attrs) || e.CodeNode.Community == nil || e.CodeNode_2.Community == nil {
+		if plumbing(e.CodeNode.Attrs) || plumbing(e.CodeNode_2.Attrs) || e.CodeNode.Community == nil || e.CodeNode_2.Community == nil {
 			continue
 		}
 		ca, cb := *e.CodeNode.Community, *e.CodeNode_2.Community
@@ -283,14 +284,28 @@ func dirParts(file string) []string {
 	return strings.Split(d, "/")
 }
 
-func isTest(attrs []byte) bool {
+func isTest(attrs []byte) bool { t, _ := testOrGenerated(attrs); return t }
+
+// testOrGenerated reads the extractor's test and generated marks.
+func testOrGenerated(attrs []byte) (test, generated bool) {
 	if len(attrs) == 0 {
-		return false
+		return false, false
 	}
 	var a struct {
-		Test bool `json:"test"`
+		Test      bool `json:"test"`
+		Generated bool `json:"generated"`
 	}
-	return json.Unmarshal(attrs, &a) == nil && a.Test
+	if json.Unmarshal(attrs, &a) != nil {
+		return false, false
+	}
+	return a.Test, a.Generated
+}
+
+// plumbing is test or generated code: real, but not where a newcomer starts
+// or a surprising link lives.
+func plumbing(attrs []byte) bool {
+	t, g := testOrGenerated(attrs)
+	return t || g
 }
 
 func quoteLabel(label string, id int) string {

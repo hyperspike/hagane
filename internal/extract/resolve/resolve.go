@@ -70,6 +70,8 @@ type Module struct {
 	Language string
 	Lines    int
 	Test     bool
+	// Generated marks a file a tool wrote (extract.IsGenerated).
+	Generated bool
 	// Summary is the module's documentation (docstring, //! comments).
 	Summary string
 	// Defs are every declaration in the file, enclosing ones before the
@@ -289,7 +291,7 @@ type Corpus struct {
 	stars    map[*Module][]*Import
 	top      map[*Module]map[string]*Def
 	pkgTop   map[string]map[string]*Def
-	qual     map[string][]*Def // IncludeScope declarations by qualified name
+	qual     map[string][]*Def          // IncludeScope declarations by qualified name
 	closures map[*Module]map[string]int // include closures: file -> distance order
 	keys     map[string]*Def
 	keyFile  map[string]string
@@ -336,8 +338,14 @@ func Resolve(modules []*Module) ([]codegraph.File, []string) {
 // the first declaration.
 func (c *Corpus) declare(m *Module) {
 	var attrs map[string]any
+	if m.Test || m.Generated {
+		attrs = map[string]any{}
+	}
 	if m.Test {
-		attrs = map[string]any{"test": true}
+		attrs["test"] = true
+	}
+	if m.Generated {
+		attrs["generated"] = true
 	}
 	c.node(m.Path, codegraph.Node{Key: m.Path, Kind: "file", Name: lastSegment(m.Path), StartLine: 1, EndLine: max(m.Lines, 1),
 		Summary: m.Summary, Attrs: attrs})

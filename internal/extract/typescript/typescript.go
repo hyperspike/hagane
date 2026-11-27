@@ -325,7 +325,7 @@ type file struct {
 
 func (f *file) module() *resolve.Module {
 	src := f.tree.Source()
-	f.mod = &resolve.Module{Path: f.rel, Language: language(f.rel), Lines: lineCount(src), Test: isTest(f.rel)}
+	f.mod = &resolve.Module{Path: f.rel, Language: language(f.rel), Lines: lineCount(src), Test: isTest(f.rel), Generated: extract.IsGenerated(src)}
 	root := f.tree.Root()
 	f.statements(root, nil)
 	root.Walk(func(n ts.Node) bool {

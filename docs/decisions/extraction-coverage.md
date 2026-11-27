@@ -1750,7 +1750,14 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Buffers, ASN.1 and YAML, `codeboard/8` with Swift, `codeboard/10` with C
   and C++ (`codeboard/9` came with similarity edges,
   `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig, `codeboard/12` with C++ stated
-  types and ERROR recovery.
+  types and ERROR recovery, `codeboard/13` with generated files marked in
+  every tree-sitter extractor.
+- **Generated files are marked** (`attrs.generated` on the file node and
+  its declarations) when their leading comments say a tool wrote them:
+  `@generated`, or "generated" with "do not edit" or "do not modify"
+  (`extract.IsGenerated`; Go uses `ast.IsGenerated`). The report's hubs and
+  surprising connections, similarity edges and `graph_query`'s ranking
+  treat them like test code.
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by

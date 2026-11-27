@@ -32,7 +32,7 @@ validate edges?" with no key in hand.
     0.7, because they say where a declaration is, not what it does.
   - **Scored half:**
     - documents (Markdown, HTML, CSS), unless `include_docs`;
-    - test code;
+    - test and generated code;
     - file and package nodes that are not seeds.
   - **Listed but not expanded:**
     - non-seed nodes above the `hub_percentile` of degree (default 99);

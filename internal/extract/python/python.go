@@ -143,7 +143,7 @@ type file struct {
 func (f *file) module() *resolve.Module {
 	src := f.tree.Source()
 	f.dotted = f.ix.dotted[f.rel]
-	f.mod = &resolve.Module{Path: f.rel, Language: "python", Lines: lineCount(src), Test: isTest(f.rel)}
+	f.mod = &resolve.Module{Path: f.rel, Language: "python", Lines: lineCount(src), Test: isTest(f.rel), Generated: extract.IsGenerated(src)}
 	root := f.tree.Root()
 	f.mod.Summary = docstring(root)
 	f.block(root, nil, true)

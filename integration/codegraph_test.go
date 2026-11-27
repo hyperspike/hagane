@@ -575,7 +575,13 @@ func TestCodeGraphReport(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
-	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
+	files := communityRepo()
+	// ledger/book.go is generated: its functions are as connected as any,
+	// but they are not hubs a newcomer should start from.
+	for i := range files[3].Nodes {
+		files[3].Nodes[i].Attrs = map[string]any{"generated": true}
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: files})
 
 	// Before analytics: stats only.
 	g, r, err := f.graphs.GraphReport(ctx, f.writer, ref)
@@ -591,6 +597,11 @@ func TestCodeGraphReport(t *testing.T) {
 	}
 	if len(r.Hubs) == 0 || len(r.Communities) != 2 {
 		t.Fatalf("hubs %v, communities %v", r.Hubs, r.Communities)
+	}
+	for _, h := range r.Hubs {
+		if h.File == "ledger/book.go" {
+			t.Errorf("generated code among the hubs: %s", h.Key)
+		}
 	}
 	// The one call between the clusters is the surprise.
 	if len(r.Surprises) != 1 {

@@ -316,7 +316,7 @@ func parseFile(rel string, tree *ts.Tree, cpp bool) *raw {
 		lang = "cpp"
 	}
 	src := tree.Source()
-	r := &raw{mod: &resolve.Module{Path: rel, Language: lang, Lines: lineCount(src), IncludeScope: true, ImplicitSelf: cpp,
+	r := &raw{mod: &resolve.Module{Path: rel, Language: lang, Lines: lineCount(src), Generated: extract.IsGenerated(src), IncludeScope: true, ImplicitSelf: cpp,
 		Test: isTest(rel)}}
 	f := &file{rel: rel, cpp: cpp, r: r, byKey: map[string]*resolve.Def{}, alias: map[string][]string{}}
 	root := tree.Root()
