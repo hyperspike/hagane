@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/build"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -46,6 +47,80 @@ func buildContext(fsys fs.FS) build.Context {
 	c.IsAbsPath = func(string) bool { return false }
 	c.OpenFile = func(name string) (io.ReadCloser, error) { return fsys.Open(name) }
 	return c
+}
+
+// Platform names Go's build constraints know (go/build's syslist.go), which
+// keep buildContext's values in matchWithProjectTags.
+var (
+	knownOS = map[string]bool{"aix": true, "android": true, "darwin": true, "dragonfly": true,
+		"freebsd": true, "hurd": true, "illumos": true, "ios": true, "js": true, "linux": true,
+		"nacl": true, "netbsd": true, "openbsd": true, "plan9": true, "solaris": true,
+		"wasip1": true, "windows": true, "zos": true}
+	knownArch = map[string]bool{"386": true, "amd64": true, "amd64p32": true, "arm": true,
+		"armbe": true, "arm64": true, "arm64be": true, "loong64": true, "mips": true,
+		"mipsle": true, "mips64": true, "mips64le": true, "mips64p32": true,
+		"mips64p32le": true, "ppc": true, "ppc64": true, "ppc64le": true, "riscv": true,
+		"riscv64": true, "s390": true, "s390x": true, "sparc": true, "sparc64": true, "wasm": true}
+)
+
+// projectTag reports whether a build tag is a project's own (e2e,
+// integration, ...) rather than one set by the platform or toolchain.
+func projectTag(tag string) bool {
+	switch {
+	case knownOS[tag], knownArch[tag]:
+		return false
+	case tag == "unix", tag == "cgo", tag == "gc", tag == "gccgo", tag == "ignore":
+		return false
+	case strings.HasPrefix(tag, "go1."), strings.HasPrefix(tag, "goexperiment."):
+		return false
+	}
+	return true
+}
+
+// matchWithProjectTags reports whether a file the fixed context excludes
+// matches once every project tag in its build constraints is set. Platform
+// tags, file-name suffixes and ignore keep their meaning, so the result is
+// still the same on every client.
+func matchWithProjectTags(bctx *build.Context, dir, name string, src []byte) bool {
+	var tags []string
+	for line := range strings.Lines(string(src)) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "package ") {
+			break
+		}
+		if !constraint.IsGoBuild(line) && !constraint.IsPlusBuild(line) {
+			continue
+		}
+		expr, err := constraint.Parse(line)
+		if err != nil {
+			return false
+		}
+		tags = projectTags(expr, tags)
+	}
+	if len(tags) == 0 {
+		return false
+	}
+	c := *bctx
+	c.BuildTags = tags
+	ok, err := c.MatchFile(dir, name)
+	return err == nil && ok
+}
+
+// projectTags appends the project tags named in expr to tags.
+func projectTags(expr constraint.Expr, tags []string) []string {
+	switch x := expr.(type) {
+	case *constraint.TagExpr:
+		if projectTag(x.Tag) && !slices.Contains(tags, x.Tag) {
+			tags = append(tags, x.Tag)
+		}
+	case *constraint.NotExpr:
+		tags = projectTags(x.X, tags)
+	case *constraint.AndExpr:
+		tags = projectTags(x.Y, projectTags(x.X, tags))
+	case *constraint.OrExpr:
+		tags = projectTags(x.Y, projectTags(x.X, tags))
+	}
+	return tags
 }
 
 // unit is one type-checking unit: a package's library plus in-package test
@@ -247,11 +322,22 @@ func (s *state) loadDir(bctx *build.Context, mods []module, dir string, files []
 			s.warnf("%s: %v", rel, err)
 			continue
 		}
+		var src []byte
 		if !ok {
-			continue
-		}
-		src, err := fs.ReadFile(s.fsys, rel)
-		if err != nil {
+			// A test file behind project tags (e2e, integration, ...) is
+			// kept: those tags are the project's choice, not the machine's.
+			// Library files are not, as they usually have a !tag twin.
+			if !strings.HasSuffix(rel, "_test.go") {
+				continue
+			}
+			if src, err = fs.ReadFile(s.fsys, rel); err != nil {
+				s.warnf("%s: %v", rel, err)
+				continue
+			}
+			if !matchWithProjectTags(bctx, dir, path.Base(rel), src) {
+				continue
+			}
+		} else if src, err = fs.ReadFile(s.fsys, rel); err != nil {
 			s.warnf("%s: %v", rel, err)
 			continue
 		}
