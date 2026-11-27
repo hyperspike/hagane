@@ -30,6 +30,14 @@ const (
 // those are described in the warnings, which are in path order too.
 func ParseFiles[T any](ctx context.Context, fsys fs.FS, paths []string, lang func(path string) *Language,
 	build func(path string, tree *Tree) T) (results []T, ok []bool, warnings []string, err error) {
+	return ParseFilesPrep(ctx, fsys, paths, lang, nil, build)
+}
+
+// ParseFilesPrep is ParseFiles with prep, when set, rewriting each file's
+// source before it is parsed (keeping its length and lines, so positions
+// still match the file).
+func ParseFilesPrep[T any](ctx context.Context, fsys fs.FS, paths []string, lang func(path string) *Language,
+	prep func(path string, src []byte) []byte, build func(path string, tree *Tree) T) (results []T, ok []bool, warnings []string, err error) {
 	results, ok = make([]T, len(paths)), make([]bool, len(paths))
 	warn := make([]string, len(paths))
 	workers := min(runtime.GOMAXPROCS(0), MaxWorkers, max(len(paths), 1))
@@ -58,6 +66,9 @@ func ParseFiles[T any](ctx context.Context, fsys fs.FS, paths []string, lang fun
 				if err != nil {
 					warn[i] = fmt.Sprintf("%s: %v", paths[i], err)
 					continue
+				}
+				if prep != nil && len(src) <= MaxSource {
+					src = prep(paths[i], src)
 				}
 				p := parsers[l]
 				if p == nil {

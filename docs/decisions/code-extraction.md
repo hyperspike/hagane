@@ -4,8 +4,9 @@ Status: accepted, 2026-11-26. Code: `internal/extract`,
 `internal/extract/{golang,python,typescript,rust}`, shared resolution in
 `internal/extract/resolve`, parsing in `internal/extract/treesitter`.
 CLI: `codeboard graph extract [--json] [DIR]`. Extractor version
-`codeboard/8`. Markdown, HTML, CSS, SQL, Terraform, Protocol Buffers,
-ASN.1, YAML, Swift, environment variables and cross-language linking:
+`codeboard/10`. Markdown, HTML, CSS, SQL, Terraform, Protocol Buffers,
+ASN.1, YAML, Swift, C, C++, environment variables and cross-language
+linking:
 `docs/decisions/extraction-coverage.md`.
 
 Clients extract the code graph locally and send it to the server
@@ -23,7 +24,7 @@ extracted/inferred provenance on every edge.
     exactly. graphify needs about 1,000 lines of name-matching heuristics
     for Go and still marks calls inferred. Here they are `extracted`.
   - **No cgo:** the standard library keeps the client a static binary.
-  - **Other languages:** Python, TypeScript/JavaScript, Rust and Swift use
+  - **Other languages:** Python, TypeScript/JavaScript, Rust, Swift, C and C++ use
     tree-sitter grammars compiled to WebAssembly, so the binary still needs
     no cgo (`docs/decisions/tree-sitter-runtime.md`). They implement the
     same `extract.Extractor` interface; `internal/extract/languages` lists

@@ -89,6 +89,15 @@ type Module struct {
 	// Extensions state conformances of a type declared elsewhere (Swift
 	// `extension T: P`).
 	Extensions []Extension
+	// IncludeScope (C, C++): names resolve by qualified name ("::"
+	// separated) among the declarations of this file and of every file it
+	// includes, transitively, nearest first; Includes are the files it
+	// includes directly. Imports and stars are not used.
+	IncludeScope bool
+	Includes     []string
+	// Using are namespaces whose members are visible unqualified (C++
+	// `using namespace`), qualified with "::".
+	Using []string
 
 	seen map[useKey]bool
 }
@@ -173,8 +182,18 @@ type Def struct {
 	// unqualified to the declarations inside it.
 	Scope bool
 	// FilePrivate keeps a top-level declaration out of its package's shared
-	// scope (Swift private and fileprivate).
+	// scope (Swift private and fileprivate), or marks internal linkage (C
+	// static, C++ anonymous namespaces), which name fallbacks skip.
 	FilePrivate bool
+	// Decl marks a declaration without a definition: a C prototype, an
+	// extern variable, a C++ member declared in its class. In IncludeScope
+	// modules, a definition with the same qualified name, in a file that
+	// sees the declaration, gets a defines edge to it.
+	Decl bool
+	// Lookup are qualified prefixes searched first for names inside the
+	// declaration, innermost first (IncludeScope): the class and namespaces
+	// of a C++ member defined out of line.
+	Lookup []string
 	// SpanStart and SpanEnd are the byte range, leading documentation
 	// included, that rationale comments attach to.
 	SpanStart, SpanEnd int
@@ -195,6 +214,9 @@ type Def struct {
 	fields  map[string]*Def
 	bases   []*Def
 	owner   *Def // type whose members Self names
+	// definition marks the out-of-line definition of a declared member:
+	// name fallbacks match the declaration instead.
+	definition bool
 }
 
 // Ref is a path naming a declaration, as written.
@@ -217,6 +239,8 @@ type Use struct {
 	// Field means the path's last name is a field of the type the rest
 	// names, as in a struct literal's field names.
 	Field bool
+	// Strict: no name fallback when the path does not resolve.
+	Strict bool
 }
 
 // Import binds a local name to a module or to a declaration in one.
@@ -253,6 +277,9 @@ type Corpus struct {
 	stars    map[*Module][]*Import
 	top      map[*Module]map[string]*Def
 	pkgTop   map[string]map[string]*Def
+	qual     map[string][]*Def // IncludeScope declarations by qualified name
+	clMod    *Module           // the module closure was computed for
+	closure  map[string]int    // its include closure: file -> distance order
 	keys     map[string]*Def
 	keyFile  map[string]string
 	byName   map[string][]*Def // fallback index: methods and types by name
@@ -264,7 +291,7 @@ type Corpus struct {
 // Resolve links modules and returns their files, sorted, plus warnings.
 func Resolve(modules []*Module) ([]codegraph.File, []string) {
 	c := &Corpus{mods: map[string]*Module{}, binds: map[*Module]map[string]*Import{}, stars: map[*Module][]*Import{},
-		top: map[*Module]map[string]*Def{}, pkgTop: map[string]map[string]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
+		top: map[*Module]map[string]*Def{}, pkgTop: map[string]map[string]*Def{}, qual: map[string][]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
 		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}}
 	c.order = slices.Clone(modules)
 	slices.SortFunc(c.order, func(a, b *Module) int { return strings.Compare(a.Path, b.Path) })
@@ -283,6 +310,7 @@ func Resolve(modules []*Module) ([]codegraph.File, []string) {
 				c.resolveBases(m, d)
 			}
 		}
+		c.defines(m)
 	}
 	for _, m := range c.order {
 		c.resolveUses(m)
@@ -329,6 +357,9 @@ func (c *Corpus) declare(m *Module) {
 			continue
 		}
 		c.keys[d.Key] = d
+		if m.IncludeScope {
+			c.qual[d.Qualified] = append(c.qual[d.Qualified], d)
+		}
 		if !c.node(m.Path, codegraph.Node{Key: d.Key, Kind: d.Kind, Name: clip(d.Name, maxName), QualifiedName: d.Qualified,
 			StartLine: d.StartLine, EndLine: d.EndLine, Signature: d.Signature, Summary: d.Summary, Attrs: attrs}) {
 			continue
@@ -371,7 +402,7 @@ func (c *Corpus) declare(m *Module) {
 			}
 		}
 		switch d.Kind {
-		case "method", "class", "struct", "interface", "trait", "protocol", "enum":
+		case "method", "class", "struct", "union", "interface", "trait", "protocol", "enum":
 			c.byName[d.Name] = append(c.byName[d.Name], d)
 		}
 	}
@@ -404,8 +435,18 @@ func (c *Corpus) attachImpls(m *Module) {
 		if d.ImplOf == nil || c.keys[d.Key] != d {
 			continue
 		}
-		t, _ := c.lookupRef(m, nil, *d.ImplOf)
-		if t == nil {
+		t, _ := c.lookupRef(m, scopeOf(d), *d.ImplOf)
+		if t == nil || t.Kind == "namespace" {
+			continue
+		}
+		// A definition of a member its type declares (C++ out of line):
+		// the declaration stays the member, joined by defines.
+		if mem := t.members[d.Name]; mem != nil && mem != d && mem.Decl {
+			d.owner, d.definition = t, true
+			continue
+		}
+		if f := t.fields[d.Name]; f != nil && f != d && f.Decl {
+			d.owner, d.definition = t, true
 			continue
 		}
 		kind := "contains"
@@ -499,7 +540,7 @@ func (c *Corpus) resolveUses(m *Module) {
 }
 
 var (
-	typeKinds   = map[string]bool{"class": true, "struct": true, "interface": true, "trait": true, "protocol": true, "enum": true}
+	typeKinds   = map[string]bool{"class": true, "struct": true, "union": true, "interface": true, "trait": true, "protocol": true, "enum": true}
 	methodKinds = map[string]bool{"method": true}
 	callable    = map[string]bool{"function": true, "method": true, "class": true, "struct": true, "macro": true}
 )
@@ -583,7 +624,15 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 		fallback = !bound
 	}
 	if t == nil {
-		if !fallback || !u.Call || len(u.Path) < 2 {
+		if fallback && u.Call && len(u.Path) == 1 && m.IncludeScope {
+			// C: a function no visible declaration names, by its unique
+			// external definition.
+			if f := c.uniqueFunction(u.Path[0]); f != nil {
+				c.edge(src, f.Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
+			}
+			return
+		}
+		if !fallback || !u.Call || len(u.Path) < 2 || u.Strict {
 			return
 		}
 		cands := c.candidates(u.Path[len(u.Path)-1], methodKinds)
@@ -651,10 +700,11 @@ func ownerOf(d *Def) *Def {
 	return nil
 }
 
-// scopeOf is the innermost namespace or inline module enclosing d.
+// scopeOf is the innermost namespace or inline module enclosing d, or a
+// declaration with Lookup prefixes.
 func scopeOf(d *Def) *Def {
 	for x := d; x != nil; x = x.Parent {
-		if x.Scope {
+		if x.Scope || len(x.Lookup) > 0 {
 			return x
 		}
 	}
@@ -675,6 +725,9 @@ func (c *Corpus) lookupRef(m *Module, scope *Def, r Ref) (*Def, bool) {
 		}
 		return c.lookupIn(r.From, r.Path, 0)
 	}
+	if m.IncludeScope {
+		return c.includeRef(m, scope, r.Path)
+	}
 	for s := scope; s != nil; s = s.Parent {
 		if !s.Scope {
 			continue
@@ -684,6 +737,127 @@ func (c *Corpus) lookupRef(m *Module, scope *Def, r Ref) (*Def, bool) {
 		}
 	}
 	return c.lookupIn(m.Path, r.Path, 0)
+}
+
+// includeRef resolves a path in an IncludeScope module: under each
+// enclosing namespace (and Lookup prefix) of scope, innermost first, then
+// the file's using namespaces, then the global scope. The longest prefix
+// of the path with a visible declaration wins; the rest are members.
+func (c *Corpus) includeRef(m *Module, scope *Def, path []string) (*Def, bool) {
+	var prefixes []string
+	for s := scope; s != nil; s = s.Parent {
+		if s.Scope && s.Qualified != "" {
+			prefixes = append(prefixes, s.Qualified)
+		}
+		prefixes = append(prefixes, s.Lookup...)
+	}
+	prefixes = append(append(prefixes, m.Using...), "")
+	for _, p := range prefixes {
+		for k := len(path); k >= 1; k-- {
+			q := strings.Join(path[:k], "::")
+			if p != "" {
+				q = p + "::" + q
+			}
+			if d := c.visible(m, q); d != nil {
+				return c.walk(d, path[k:], 0), true
+			}
+		}
+	}
+	return nil, false
+}
+
+// visible is the declaration with qualified name q nearest m in m's
+// include closure.
+func (c *Corpus) visible(m *Module, q string) *Def {
+	cands := c.qual[q]
+	if len(cands) == 0 {
+		return nil
+	}
+	cl := c.closureOf(m)
+	var best *Def
+	bi := 0
+	for _, d := range cands {
+		if c.keys[d.Key] != d {
+			continue
+		}
+		if i, ok := cl[d.module.Path]; ok && (best == nil || i < bi) {
+			best, bi = d, i
+		}
+	}
+	return best
+}
+
+// closureOf is m's transitive include closure, breadth first, m itself 0.
+// One module's closure is kept: resolution works module by module.
+func (c *Corpus) closureOf(m *Module) map[string]int {
+	if c.clMod == m {
+		return c.closure
+	}
+	cl := map[string]int{m.Path: 0}
+	queue := []*Module{m}
+	for len(queue) > 0 {
+		x := queue[0]
+		queue = queue[1:]
+		for _, inc := range x.Includes {
+			if _, seen := cl[inc]; seen {
+				continue
+			}
+			if y := c.mods[inc]; y != nil {
+				cl[inc] = len(cl)
+				queue = append(queue, y)
+			}
+		}
+	}
+	c.clMod, c.closure = m, cl
+	return cl
+}
+
+// defines links each definition in an IncludeScope module to the nearest
+// declaration of the same qualified name it sees.
+func (c *Corpus) defines(m *Module) {
+	if !m.IncludeScope {
+		return
+	}
+	for _, d := range m.Defs {
+		if c.keys[d.Key] != d || d.Decl {
+			continue
+		}
+		switch d.Kind {
+		case "function", "method", "variable", FieldKind:
+		default:
+			continue
+		}
+		cl := c.closureOf(m)
+		var best *Def
+		bi := 0
+		for _, x := range c.qual[d.Qualified] {
+			if x == d || !x.Decl || c.keys[x.Key] != x {
+				continue
+			}
+			if i, ok := cl[x.module.Path]; ok && (best == nil || i < bi) {
+				best, bi = x, i
+			}
+		}
+		if best != nil {
+			c.extracted(d.Key, best.Key, "defines", d.StartLine)
+		}
+	}
+}
+
+// uniqueFunction is the only definition of a function with external
+// linkage named name, if there is exactly one.
+func (c *Corpus) uniqueFunction(name string) *Def {
+	var out *Def
+	for _, d := range c.qual[name] {
+		if d.Kind != "function" || d.Decl || d.FilePrivate || c.keys[d.Key] != d {
+			continue
+		}
+		if out != nil {
+			return nil
+		}
+		out = d
+	}
+	return out
 }
 
 // lookupIn resolves names at the top level of the module at file.
@@ -811,7 +985,7 @@ func (c *Corpus) inherited(d *Def, name string, depth int, seen map[*Def]bool) *
 func (c *Corpus) candidates(name string, kinds map[string]bool) []*Def {
 	var out []*Def
 	for _, d := range c.byName[name] {
-		if kinds[d.Kind] && c.keys[d.Key] == d {
+		if kinds[d.Kind] && c.keys[d.Key] == d && !d.definition {
 			out = append(out, d)
 		}
 	}

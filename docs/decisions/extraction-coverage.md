@@ -22,7 +22,8 @@ Linting and SAST findings are a separate proposal,
 | ASN.1 | done (`internal/extract/asn1`) |
 | YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
 | Swift | done (`internal/extract/swift`) |
-| C, C++, Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
+| C, C++ | done (`internal/extract/cfamily`) |
+| Bash, Perl, JSON, XML, PDF, images, Java, C# | planned |
 | Lua, Vue, Zig, PowerShell | planned |
 | Go assembly, Dockerfile, Make, Just, Kconfig, draw.io (and draw.io SVG and PNG), CUE | planned |
 | Cedar, Rego, CMake, GraphQL, NASM, Graphviz, Mermaid | planned |
@@ -62,8 +63,8 @@ This repository shows the gap. It has 100 Markdown files, and
 
 | Type | Files | Parser | Language |
 | --- | --- | --- | --- |
-| C | `.c`, `.h` | tree-sitter-c (WebAssembly) | `c` |
-| C++ | `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`, `.ipp` | tree-sitter-cpp | `cpp` |
+| C | `.c`, `.h` | tree-sitter-c 0.24.2 (WebAssembly) | `c` |
+| C++ | `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`, `.ipp`; `.h` (see below) | tree-sitter-cpp 0.23.4 | `cpp` |
 | Bash | `.sh`, `.bash`; extensionless files with an `sh`/`bash` shebang | tree-sitter-bash | `bash` |
 | Perl | `.pl`, `.pm`, `.t`; extensionless files with a `perl` shebang | tree-sitter-perl (community) | `perl` |
 | CSS | `.css` | tree-sitter-css | `css` |
@@ -102,9 +103,15 @@ This repository shows the gap. It has 100 Markdown files, and
 | Mermaid | `.mmd`, `.mermaid`; `mermaid` fences in Markdown | hand-written parser for a subset of diagram types | `mermaid` |
 | Helm templates and values | a chart's `templates/*`, `values.yaml` | `text/template/parse` with `SkipFuncCheck`; `go.yaml.in/yaml/v3` | `helm` |
 
-- **`.h` is C**, unless the same directory holds C++ sources and no C
-  sources. Then it is C++. That is a path-only rule, so it stays
-  deterministic.
+- **`.h` is C unless it is C++ by one of these rules,** first match wins:
+  it uses C++ syntax (`namespace x {`, `template <`, `class X {` or
+  `class X :`, an access specifier, `extern "C++"`); else C++ files
+  include it, transitively, and C files do not; else, when nothing
+  includes it, its directory holds C++ sources and no C sources, or the
+  corpus has no C sources at all. The planned path-only rule (the
+  directory rule alone) parsed header-only C++ libraries and `include/`
+  trees kept apart from `src/` as C. These rules read only paths and file
+  contents, so they stay deterministic.
 - **Shebang detection** reads at most the first 128 bytes of extensionless
   files. It never reads the file mode, which git trees and checkouts can
   disagree on.
@@ -201,6 +208,70 @@ Existing kinds, plus one new one (`defines`), with these meanings:
   degrees, communities and surprising connections should skip it.
 
 ### C and C++
+
+Implemented in `internal/extract/cfamily` (one extractor, languages `c`
+and `cpp`), with tree-sitter-c 0.24.2 and tree-sitter-cpp 0.23.4. The
+plan below holds, with these additions and changes:
+
+- **Unexpanded macros** are the main cause of misparses. Before parsing,
+  three shapes are blanked with spaces, which keeps every byte offset and
+  line: runs of ALL-CAPS macros before `type name(` (`LUA_API int
+  (lua_gettop)(...)`, `ABSL_DEPRECATED("x") static inline int f(`),
+  macros between `class` and the class name (`class LEVELDB_EXPORT DB`),
+  and lines holding only a `*BEGIN*`, `*END*`, `*NAMESPACE*` or `*DECLS*`
+  macro (`FMT_BEGIN_NAMESPACE`). On Lua, calls inferred by name fell from
+  1,002 to 21. Names that error recovery still mangles are dropped.
+- **`int (f)(void)` declares a function;** `int (*f)(void)` a pointer
+  variable.
+- **Locals of a stated type:** a parameter or local declared with a class,
+  struct or typedef type (not `auto`, not `std::`) resolves `x.m()`,
+  `x->m()` and `x.field` through that type, `extracted`. On LevelDB this
+  raised extracted calls from 1,524 to 2,432. Other receivers use the
+  50/25 tiers, except standard-library names (`push_back`, `size`).
+- **Locals never match globals or members:** parameters, declarations,
+  loop and condition variables, structured bindings and lambda parameters.
+- **C++ name lookup:** a name inside a namespace is looked up there and in
+  each enclosing namespace, then in `using namespace` namespaces, then
+  globally. A member defined out of line (`int shop::Cart::total()`) also
+  searches the namespaces around its class, and implicit `this` covers the
+  class, its bases and nested types. `using a::B;` aliases `B`.
+- **Kinds:** `typedef` covers C++ `using X = T` too. A typedef naming an
+  anonymous struct names the struct; `typedef struct x x` adds nothing.
+  Unscoped enumerators are qualified in the enclosing scope (`RED`,
+  `net::RED`), `enum class` ones in the enum's. Include guards are not
+  macros. C11 anonymous struct and union members' fields belong to the
+  enclosing struct. Anonymous-namespace and `static` functions have
+  internal linkage: the unique-name fallback skips them.
+- **gtest-style tests:** `TEST(Suite, Name) { ... }` is a function named
+  `TEST(Suite, Name)` rather than many merged `TEST` nodes. Test files
+  are those under `test`, `tests`, `testing` or `unittest(s)` directories,
+  or named `*_test.*`, `*_unittest.*`, `test_*.*`, `*Test.*` or `*Tests.*`.
+- **The unique-name fallback** (`inferred` 60) applies to unresolved free
+  calls in C++ as well as C.
+- **Environment:** `getenv`, `secure_getenv` and `std::getenv` read;
+  `setenv`, `unsetenv` and `putenv("X=...")` write.
+- **Resolver support** (`internal/extract/resolve`): `Module.IncludeScope`
+  and `Includes` (qualified-name lookup across a file's transitive include
+  closure, nearest first), `Using`, `Def.Decl` with the `defines` pass,
+  `Def.Lookup` (extra namespace prefixes), out-of-line definitions that
+  stay off their class's member list and out of method-name fallbacks, and
+  `Use.Strict`.
+- **Measured** (this extractor only, 8 workers):
+
+  | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | `defines` | Warnings |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Lua (C) | 68 | 0.18 s | 3,655 | 19,269 | 7,130 / 21 / 0 | 358 | 0 |
+  | Redis with its deps (C, some C++) | 856 | 2.02 s | 32,077 | 154,128 | 42,406 / 798 / 0 | 3,767 | 0 |
+  | LevelDB (C++) | 133 | 0.14 s | 3,132 | 14,298 | 2,432 / 208 / 633 | 323 | 0 |
+  | {fmt} (C++, header-heavy) | 75 | 0.59 s | 5,488 | 16,215 | 2,627 / 504 / 853 | 45 | 0 |
+
+  Redis's inferred calls are mostly into its vendored jemalloc and Lua,
+  whose headers are generated or reached through include paths the
+  suffix rule does not find. C++'s ambiguous calls are method calls on
+  members and call results, whose types are not tracked (`status_.ok()`
+  matches `Status::ok` and `TableBuilder::ok`).
+
+The plan as accepted:
 
 - **Nodes:**
   - **C:** `function`, `struct`, `union`, `enum`, `typedef`, `macro`
@@ -1477,15 +1548,17 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   files and edges: `codeboard/3` with Markdown, `codeboard/4` with HTML and
   CSS (`codeboard/5` came with fields, `code-extraction.md`), `codeboard/6`
   with environment variables, `codeboard/7` with SQL, Terraform, Protocol
-  Buffers, ASN.1 and YAML, `codeboard/8` with Swift.
+  Buffers, ASN.1 and YAML, `codeboard/8` with Swift, `codeboard/10` with C
+  and C++ (`codeboard/9` came with similarity edges,
+  `code-graph-similarity.md`).
 - **Measure before merging each type.** Every addition is measured on this
   repository and one large public corpus per language, like the tables in
   `code-extraction.md`: time, nodes, edges, warnings and calls by
   provenance.
 - **Binary size is reported per grammar.** The first four grammars plus
   wazero added 7.8 MB. Swift added 4.2 MB (a 4.3 MB module: its generated
-  parser turns off optimization for itself). tree-sitter-cpp's parser is
-  several times larger than the others.
+  parser turns off optimization for itself). C and C++ added 4.3 MB
+  (modules of 0.7 MB and 3.5 MB).
 
 ## Order
 
@@ -1493,11 +1566,11 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
 2. ~~HTML and CSS.~~ Done.
 3. ~~YAML with the environment-variable links, SQL with the sqlc link,
    Terraform, Protocol Buffers and ASN.1.~~ Done.
-4. **C and Bash.**
+4. ~~C~~ is done; **Bash.**
 5. **OpenAPI,** which reuses the JSON Pointer and linker rules.
 6. **Recognised JSON and XML, and images,** which are small.
 7. **Java and C#.** ~~Swift~~ is done, ahead of order.
-8. **C++ and Perl.** These are the largest grammar and the weakest grammar.
+8. ~~C++~~ is done, with C; **Perl,** the weakest grammar.
 9. **PDF,** after the library question is settled.
 10. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
     CSS front ends, so it comes after them.

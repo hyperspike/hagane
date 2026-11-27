@@ -48,6 +48,8 @@ var (
 	HTML       = &Language{name: "html"}
 	CSS        = &Language{name: "css"}
 	Swift      = &Language{name: "swift"}
+	C          = &Language{name: "c"}
+	CPP        = &Language{name: "cpp"}
 )
 
 // Name is the grammar's name.

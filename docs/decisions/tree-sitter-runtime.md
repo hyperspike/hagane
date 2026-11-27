@@ -3,8 +3,8 @@
 Status: accepted, 2026-11-26. Code: `internal/extract/treesitter`.
 Rebuild: `make grammars`.
 
-Python, TypeScript/JavaScript, Rust, Swift, HTML and CSS are parsed with
-tree-sitter grammars.
+Python, TypeScript/JavaScript, Rust, Swift, C, C++, HTML and CSS are parsed
+with tree-sitter grammars.
 The grammars are compiled to WebAssembly and run by
 [wazero](https://github.com/tetratelabs/wazero), a pure-Go runtime. The
 client stays a static `CGO_ENABLED=0` binary that cross-compiles with plain

@@ -42,6 +42,10 @@ func TestGrammars(t *testing.T) {
 			"(document (element (start_tag (tag_name) (attribute (attribute_name) (quoted_attribute_value (attribute_value))) (attribute (attribute_name) (attribute_value))) (text) (end_tag (tag_name))) (style_element (start_tag (tag_name)) (raw_text) (end_tag (tag_name))))"},
 		{CSS, ".a:hover{color:var(--x)}",
 			"(stylesheet (rule_set (selectors (pseudo_class_selector (class_selector (class_name (identifier))) (class_name (identifier)))) (block (declaration (property_name) (call_expression (function_name) (arguments (plain_value)))))))"},
+		{C, "int f(int x) { return g(x); }",
+			"(translation_unit (function_definition type: (primitive_type) declarator: (function_declarator declarator: (identifier) parameters: (parameter_list (parameter_declaration type: (primitive_type) declarator: (identifier)))) body: (compound_statement (return_statement (call_expression function: (identifier) arguments: (argument_list (identifier)))))))"},
+		{CPP, "namespace n { int A::f() { return g(); } }",
+			"(translation_unit (namespace_definition name: (namespace_identifier) body: (declaration_list (function_definition type: (primitive_type) declarator: (function_declarator declarator: (qualified_identifier scope: (namespace_identifier) name: (identifier)) parameters: (parameter_list)) body: (compound_statement (return_statement (call_expression function: (identifier) arguments: (argument_list))))))))"},
 		{Swift, "func f(x: Int) -> Int { g(x) }",
 			"(source_file (function_declaration name: (simple_identifier) (parameter name: (simple_identifier) name: (user_type (type_identifier))) name: (user_type (type_identifier)) body: (function_body (statements (call_expression (simple_identifier) (call_suffix (value_arguments (value_argument value: (simple_identifier)))))))))"},
 	} {

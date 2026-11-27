@@ -20,6 +20,8 @@ CSS=github.com/tree-sitter/tree-sitter-css@v0.25.0
 # The community Swift grammar commits generated sources only on its
 # with-generated-files branch; this is that branch at release 0.7.4.
 SWIFT=github.com/alex-pinkus/tree-sitter-swift@v0.0.0-20261004031734-82bb3a533e08
+C=github.com/tree-sitter/tree-sitter-c@v0.24.2
+CPP=github.com/tree-sitter/tree-sitter-cpp@v0.23.4
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/../wasm
@@ -34,6 +36,8 @@ rs=$(dir $RUST)
 html=$(dir $HTML)
 css=$(dir $CSS)
 swift=$(dir $SWIFT)
+c=$(dir $C)
+cpp=$(dir $CPP)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -46,11 +50,14 @@ chmod -R u+w "$work/python"
 (cd "$work/python" && patch -s -p1 <"$here/python-lazy-imports.patch" && "$TREE_SITTER" generate >/dev/null 2>&1)
 
 build() { # name language-function grammar-src-dir
+	# Not every grammar has an external scanner.
+	scanner=
+	[ -f "$3/scanner.c" ] && scanner="$3/scanner.c"
 	"$CLANG" --target=wasm32 -O2 -mbulk-memory -ffreestanding -nostdlib \
 		-DHAVE_ENDIAN_H -DTSX_LANGUAGE="$2" -w \
 		-isystem "$here/include" -I"$rt/include" -I"$rt/src" -I"$3" \
 		-Wl,--no-entry -Wl,--strip-all -Wl,--stack-first -Wl,-z,stack-size=4194304 -Wl,--max-memory=1073741824 \
-		"$here/shim.c" "$here/libc.c" "$rt/src/lib.c" "$3/parser.c" "$3/scanner.c" \
+		"$here/shim.c" "$here/libc.c" "$rt/src/lib.c" "$3/parser.c" $scanner \
 		-o "$out/$1.wasm"
 }
 build python tree_sitter_python "$work/python/src"
@@ -60,6 +67,8 @@ build rust tree_sitter_rust "$rs/src"
 build html tree_sitter_html "$html/src"
 build css tree_sitter_css "$css/src"
 build swift tree_sitter_swift "$swift/src"
+build c tree_sitter_c "$c/src"
+build cpp tree_sitter_cpp "$cpp/src"
 
 {
 	echo "Third-party code compiled into these modules."
@@ -67,7 +76,8 @@ build swift tree_sitter_swift "$swift/src"
 	for m in "tree-sitter runtime ($RUNTIME)|$rt/LICENSE" "tree-sitter-python ($PYTHON, patched: csrc/python-lazy-imports.patch)|$py/LICENSE" \
 		"tree-sitter-typescript ($TYPESCRIPT)|$ts/LICENSE" "tree-sitter-rust ($RUST)|$rs/LICENSE" \
 		"tree-sitter-html ($HTML)|$html/LICENSE" "tree-sitter-css ($CSS)|$css/LICENSE" \
-		"tree-sitter-swift ($SWIFT)|$swift/LICENSE"; do
+		"tree-sitter-swift ($SWIFT)|$swift/LICENSE" "tree-sitter-c ($C)|$c/LICENSE" \
+		"tree-sitter-cpp ($CPP)|$cpp/LICENSE"; do
 		echo "== ${m%%|*}"
 		echo
 		cat "${m#*|}"
