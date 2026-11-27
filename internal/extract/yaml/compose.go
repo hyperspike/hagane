@@ -35,6 +35,7 @@ func (d *doc) compose(root *goyaml.Node) {
 			}
 		}
 	}
+	d.composeObjectNodes(root)
 	d.services = map[string]bool{}
 	svcs := pairs(get(root, "services"))
 	for _, s := range svcs {
@@ -63,6 +64,7 @@ func (d *doc) compose(root *goyaml.Node) {
 			d.refs = append(d.refs, extract.Ref{Src: key, Kind: "references", Line: get(v, "image").Line, Image: img})
 		}
 		d.envSets(key, get(v, "environment"))
+		d.serviceObjects(key, v)
 		for _, ef := range items(get(v, "env_file")) {
 			if ef.Kind == goyaml.MappingNode {
 				ef = get(ef, "path")
@@ -105,6 +107,18 @@ func (d *doc) compose(root *goyaml.Node) {
 			}
 		}
 	}
+	d.composeInterpolation(root)
+	d.composeHosts(root)
+}
+
+// contextDir resolves a build context relative to the Compose file. Unlike
+// a file path it may be the repository root itself (context: ../.. from
+// deploy/lan), but never outside it.
+func contextDir(from, ctx string) (string, bool) {
+	if t := path.Join(path.Dir(from), strings.TrimSpace(ctx)); t == "." && !strings.ContainsAny(ctx, "$\\") && !path.IsAbs(ctx) {
+		return ".", true
+	}
+	return fsPath(from, ctx)
 }
 
 // build references the Dockerfile a service builds, and returns it.
@@ -128,10 +142,7 @@ func (d *doc) build(key string, b *goyaml.Node) string {
 	} else {
 		return ""
 	}
-	dir, ok := fsPath(d.rel, ctx)
-	if path.Clean(ctx) == "." {
-		dir, ok = path.Dir(d.rel), true
-	}
+	dir, ok := contextDir(d.rel, ctx)
 	if !ok {
 		return ""
 	}

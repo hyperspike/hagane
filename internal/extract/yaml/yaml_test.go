@@ -168,6 +168,8 @@ func TestCompose(t *testing.T) {
 	if s := g.Nodes["compose.yaml::services.worker"].Signature; s != "" {
 		t.Errorf("an interpolated image reached a signature: %q", s)
 	}
+	// The variable it interpolates is a read, by name.
+	g.WantEdges(t, map[string]string{"compose.yaml::services.worker -references-> env:REGISTRY": ex})
 }
 
 func TestKubernetes(t *testing.T) {
@@ -223,7 +225,7 @@ func TestOnlyNamesLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"hunter2", "s3cr3t-value", "very-secret-config-value", "do-not-send", "secrets.TOKEN", "service_healthy", "REGISTRY"} {
+	for _, secret := range []string{"hunter2", "s3cr3t-value", "very-secret-config-value", "do-not-send", "secrets.TOKEN", "service_healthy"} {
 		if strings.Contains(string(b), secret) {
 			t.Errorf("value %q reached the extraction", secret)
 		}
@@ -399,4 +401,59 @@ func TestKustomizeAndManifestLinks(t *testing.T) {
 	// resolve to the base object alone.
 	g.NoEdges(t, svc+" -references-> "+patch, "overlays/prod/policy.yaml::NetworkPolicy/web -references-> "+patch,
 		"overlays/prod/policy.yaml::NetworkPolicy/all -references-> "+dep)
+}
+
+// TestComposeMore: a build context at the repository root through a merge
+// key, top-level objects, interpolation and service hosts.
+func TestComposeMore(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/compose", yaml.Extractor{}, dockerfile.Extractor{})
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	const f = "deploy/compose.yaml::"
+	g.WantNodes(t, map[string]string{
+		f + "networks.backend":    "network",
+		f + "networks.edge":       "network",
+		f + "volumes.pgdata":      "volume",
+		f + "secrets.db_password": "secret",
+		f + "configs.web_conf":    "config",
+	})
+	if s := g.Nodes[f+"networks.edge"].Signature; s != "network edge (external)" {
+		t.Errorf("external network signature %q", s)
+	}
+	g.WantEdges(t, map[string]string{
+		// The anchor's build, context: .. (the repository root).
+		f + "services.web -references-> Dockerfile.app": ex,
+		f + "services.api -references-> Dockerfile.app": ex,
+		// Objects.
+		f + "services.web -references-> " + f + "networks.backend":    ex,
+		f + "services.db -references-> " + f + "networks.backend":     ex,
+		f + "services.web -references-> " + f + "volumes.uploads":     ex,
+		f + "services.db -references-> " + f + "volumes.pgdata":       ex,
+		f + "services.web -references-> " + f + "secrets.db_password": ex,
+		f + "services.db -references-> " + f + "secrets.db_password":  ex,
+		f + "services.web -references-> " + f + "configs.web_conf":    ex,
+		f + "configs.web_conf -references-> deploy/web.conf":          ex,
+		// Interpolation reads the host's variables.
+		f + "services.web -references-> env:DB_PASSWORD":      ex,
+		f + "services.web -references-> env:WEB_PORT":         ex,
+		f + "services.web -references-> env:THEME":            ex,
+		f + "services.cache -references-> env:REDIS_PASSWORD": ex,
+		// Hosts: a URL's host, user info, host:port, and a network alias.
+		f + "services.web -references-> " + f + "services.db":     inf,
+		f + "services.web -references-> " + f + "services.cache":  inf,
+		f + "services.web -references-> " + f + "services.api":    inf,
+		f + "services.migrate -references-> " + f + "services.db": inf,
+	})
+	g.NoEdges(t,
+		f+"services.cache -references-> env:NOT_A_VAR",     // $$ is a literal $
+		f+"services.web -references-> "+f+"volumes.static", // a bind mount
+		f+"services.api -references-> "+f+"services.api",
+	)
+	b, _ := json.Marshal(g.Files)
+	for _, v := range []string{"default-theme-value", "set it", "not-a-real-secret", "shop:"} {
+		if strings.Contains(string(b), v) {
+			t.Errorf("value %q reached the extraction", v)
+		}
+	}
 }

@@ -1,0 +1,53 @@
+name: shop
+x-app: &app
+  build:
+    context: ..
+    dockerfile: Dockerfile.app
+  environment:
+    DATABASE_URL: postgres://shop:${DB_PASSWORD:?set it}@db:5432/shop
+    CACHE_URL: redis://cache:6379/0
+    THEME: ${THEME:-default-theme-value}
+  networks: [backend]
+services:
+  web:
+    <<: *app
+    command: ["serve", "--upstream", "http://api:8080"]
+    ports: ["${WEB_PORT:-8080}:8080"]
+    secrets: [db_password]
+    configs:
+      - source: web_conf
+        target: /etc/web.conf
+    volumes:
+      - uploads:/data
+      - ./static:/static:ro
+  api:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "http://localhost:8080/healthz"]
+  db:
+    image: postgres:18
+    secrets:
+      - source: db_password
+    volumes: [pgdata:/var/lib/postgresql]
+    networks:
+      backend:
+        aliases: [database]
+  cache:
+    image: redis:8
+    command: redis-server --requirepass $REDIS_PASSWORD --save $$NOT_A_VAR
+  migrate:
+    image: shop-migrate:1
+    command: migrate --db postgres://database:5432/shop
+networks:
+  backend: {}
+  edge:
+    external: true
+volumes:
+  pgdata:
+  uploads:
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+configs:
+  web_conf:
+    file: ./web.conf

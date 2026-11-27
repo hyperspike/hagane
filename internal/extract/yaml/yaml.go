@@ -285,6 +285,7 @@ type doc struct {
 
 	apiRefs  []apiRef
 	services map[string]bool
+	objects  map[string]bool // Compose top-level objects: "networks.backend"
 	deps     []pending
 	helm     *helmTmpl // a chart template, until resolveHelm
 }

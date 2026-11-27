@@ -1144,6 +1144,44 @@ expanded, and merge keys are followed to a bounded depth.
     merges, the link is `inferred`.
   - The build Dockerfile, `env_file`, relative bind-mount sources,
     `extends.file` and `include` are path references.
+  - **Build contexts** may be the repository root (`context: ../..` from
+    `deploy/lan`). Unlike file paths, a context resolving to `.` is kept.
+    Merge keys (`<<: *anchor`) apply throughout, so a build shared through
+    an anchor reaches its Dockerfile.
+  - **Top-level objects:** `networks`, `volumes`, `secrets` and `configs`
+    entries are `network`, `volume`, `secret` and `config` nodes
+    (`path::networks.backend`), signed with `(external)` when they are.
+    Services reference the ones they use, `extracted`. These are network
+    names, named volumes (not bind mounts), and secrets and configs by
+    name or `source`. A secret's or config's `file` is a path reference.
+  - **Interpolation:** `${NAME}`, `${NAME:-default}`, `${NAME:?error}` and
+    `$NAME` anywhere in the file are reads (`references`) of the host's
+    variable, from the service they are in or the file. `$$` is a literal
+    dollar sign. Defaults and messages never leave the client.
+  - **Service hosts:** a service name, network alias, `hostname` or
+    `container_name` that a service's `environment`, `command`,
+    `entrypoint` or `healthcheck` uses as a host is an `inferred`
+    reference to that service. That covers a URL's host
+    (`postgres://u@db:5432/x`, `http://api:8080`) and `name:port`. Most such
+    links repeat a `depends_on`, whose `extracted` edge wins.
+  - **Not linked:** `command` and `entrypoint` to the code they run. A
+    container's paths and arguments do not map onto repository paths, and
+    a CLI's subcommands (`codeboard graph worker`) would need its dispatch
+    understood.
+  - **Measured** on docker/awesome-compose, 39 Compose files:
+    - 81 services;
+    - 44 networks, volumes and secrets, with 111 references to them;
+    - 55 Dockerfile links;
+    - 16 interpolated variables;
+    - 107 service links from `depends_on` and `extends`, and 4 more from
+      hosts only, all correct (for example Gitea's database URL naming
+      `db`).
+- **Environment files** (`internal/extract/dotenv`: `.env`, `.env.*`,
+  `*.env`): each assigned name, optionally after `export`, is a
+  `configures` edge to its variable, once per file. Only names leave the
+  client. A project's `.env`, and committed examples such as
+  `.env.example`, are what Compose interpolation and `env_file` read, so
+  the variable nodes join them to the services.
 - **Kubernetes manifests** (`apiVersion`, `kind`, `metadata.name`; `List`
   items too): a `k8s_resource` node per object
   (`path::Deployment/prod/app`, without the namespace segment when it has
@@ -3281,7 +3319,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   selector, webhook and GitOps links, `codeboard/50` with NASM and MASM,
   `codeboard/51` with ORM models linked to tables and Prisma schemas,
   `codeboard/52` with assembly macros that declare procedures and C
-  references into assembly.
+  references into assembly, `codeboard/53` with Compose objects,
+  interpolation, service hosts and root build contexts, and environment
+  files.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
