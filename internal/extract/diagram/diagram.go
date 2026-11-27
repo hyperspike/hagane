@@ -271,6 +271,8 @@ func (e *Emitter) Emit(d *Diagram, key, parent string, lineBase int) {
 			}
 		case spanRe.MatchString(label) && strings.ContainsAny(label, "/."):
 			e.Refs = append(e.Refs, extract.Ref{Src: k, Kind: "references", Line: line(s.Line), Span: label})
+		default:
+			e.Refs = append(e.Refs, extract.LabelRefs(k, label, line(s.Line))...)
 		}
 	}
 	// An arrow to a section (a Mermaid subgraph, a composite state) lands

@@ -245,6 +245,9 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 			if s := strings.TrimSpace(string(plain(v, src))); s != "" {
 				r := extract.Ref{Src: owner, Kind: "references", Line: d.lineOf(v, src), Span: s}
 				if name, ok := extract.EnvMention(s); ok {
+					if strings.HasPrefix(s, "CONFIG_") {
+						d.refs = append(d.refs, r) // also a Kconfig symbol
+					}
 					r.Span, r.Env = "", name
 				}
 				d.refs = append(d.refs, r)

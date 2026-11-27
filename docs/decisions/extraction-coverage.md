@@ -567,6 +567,13 @@ extractor alone takes 5.7 s of gtk-doc's 6.4 s.
   - Single bare identifiers are not matched. Too many are common words or
     shell commands.
   - Spans inside fenced code blocks are not matched.
+  - **Policy and configuration names** have their own forms: a CUE
+    definition (`` `#Service` ``) and a Kconfig symbol (`` `CONFIG_FOO` ``,
+    which is also an environment-variable mention) match by name, the
+    single match `inferred`, two or three `ambiguous`; a Cedar action UID
+    (`` `App::Action::"view"` ``) matches by qualified name, nearest copy
+    first. Rego paths (`data.authz.allow`) and Cedar types (`App::User`)
+    are dotted or `::` paths already.
 - **Front matter** (YAML or TOML) is blanked before parsing, keeping line
   numbers, so it never parses as a heading.
 - **Rationale markers** in prose (`NOTE:`, `WHY:`) are not rationale nodes.
@@ -2070,10 +2077,11 @@ Implemented in `internal/extract/rego` with a hand-written scanner
   (`template.yaml::ConstraintTemplate/k8srequiredlabels/rego/violation`),
   with lines in the YAML file. Objects of the kind the template declares
   reference it (ambiguous when several templates declare the kind).
-- **Links from code** are implemented for Go: string literals in function
-  bodies that are a rule's full path or its `/v1/data/...` URL, and Cedar
-  action UIDs, are inferred references (`extract.PolicyRefs`, reusable by
-  other languages).
+- **Links from code:** string literals that are a rule's full path or its
+  `/v1/data/...` URL, and Cedar action UIDs, are inferred references
+  (`extract.PolicyRefs`): in Go from function bodies, through the AST; in
+  every other language with a comment syntax, from the string literals
+  the comment pass finds, attributed to the innermost declaration.
 - **Measured:** Gatekeeper's library, 142 `.rego` files and 207 templates
   in 0.5 s; Regal, 390 files: 1,717 rules, 362 functions, 1,883 calls and
   2,231 references in 0.46 s. No warnings.
@@ -2243,6 +2251,14 @@ parser feeding one emitter), as planned, with these details:
   (`class|struct|interface|record|protocol|trait|enum`) and ER entities SQL
   tables (by name and lower-cased), through `extract.Ref.Unique`: one match `inferred`, two or three
   `ambiguous`.
+- **One-word labels** (`Cart`, `Invoker`, `orders`) name the single type,
+  table, service, component or Cedar entity of that name in the corpus
+  (`extract.LabelRefs`, through `Ref.Sole`: two or more matches are no
+  edge), `inferred`; a table also matches lower-cased. Flow words (Start,
+  Yes, Retry), short all-capital words (API, DB) and protobuf messages
+  (which nest, under generic names) are left out. The same applies to
+  draw.io. On Temporal's architecture documents, 12 links from 296
+  shapes, each to the component the diagram draws.
 - **Measured** on Mermaid's own documentation: 54 diagrams of 16 types in
   57 files, 237 shapes and 226 connections, in 0.24 s, no warnings.
 
@@ -2943,7 +2959,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Rust, `codeboard/40` with links from comments to documents and from
   READMEs to packages, `codeboard/41` with Swift and Twirp and nearest-copy
   rpc links, `codeboard/42` with Twirp routes, credential-given
-  proto-loader clients and links to up to eight copies of an rpc.
+  proto-loader clients and links to up to eight copies of an rpc, `codeboard/43` with policy names in code
+  spans, string literals and one-word diagram labels.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

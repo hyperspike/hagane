@@ -46,6 +46,9 @@ type Ref struct {
 	// is inferred, two or three are ambiguous, more are no edge (a class
 	// diagram's class, an ER entity).
 	Unique bool
+	// Sole, with Unique, links only a single match: more are no edge (a
+	// diagram label that is one word).
+	Sole bool
 	// Context, with Path a Dockerfile and no Kind, declares a directory the
 	// Dockerfile is built with (a Make, Just or Bash `docker build`, a
 	// Compose `build.context`). It adds no edge.
@@ -106,6 +109,8 @@ const (
 
 var (
 	lineFragment = regexp.MustCompile(`^L([0-9]+)(?:-L?[0-9]+)?$`)
+	cueDefSpan   = regexp.MustCompile(`^#[A-Za-z_][A-Za-z0-9_]*$`)
+	kconfigSpan  = regexp.MustCompile(`^CONFIG_[A-Z0-9_]+$`)
 	identPath    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)+$`)
 )
 
@@ -282,7 +287,7 @@ func (l *linker) resolve(r Ref) {
 			switch {
 			case len(keys) == 1:
 				l.edge(r, keys[0], codegraph.ProvenanceInferred, linkUnique)
-			case len(keys) > 1 && len(keys) <= maxSpanCandidates:
+			case len(keys) > 1 && len(keys) <= maxSpanCandidates && !r.Sole:
 				for _, k := range keys {
 					l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
 				}
@@ -424,6 +429,19 @@ func (l *linker) span(r Ref) {
 		if _, ok := l.keyFile[p]; ok {
 			l.edge(r, p, codegraph.ProvenanceExtracted, linkCertain)
 		}
+		return
+	}
+	// Names in the forms of policy and configuration languages.
+	switch {
+	case cueDefSpan.MatchString(s): // CUE #Service
+		l.resolve(Ref{Src: r.Src, Kind: r.Kind, Line: r.Line, NodeKind: "definition", Name: s, Unique: true})
+		return
+	case kconfigSpan.MatchString(s): // Kconfig CONFIG_FOO
+		l.resolve(Ref{Src: r.Src, Kind: r.Kind, Line: r.Line, NodeKind: "config", Name: strings.TrimPrefix(s, "CONFIG_"),
+			Unique: true})
+		return
+	case cedarActRe.MatchString(s): // Cedar App::Action::"view"
+		l.resolve(Ref{Src: r.Src, Kind: r.Kind, Line: r.Line, Qualified: s, NodeKind: "action", Inferred: true, Nearest: true})
 		return
 	}
 	if !identPath.MatchString(s) {

@@ -1,0 +1,2 @@
+config NET_FOO
+	bool "Foo networking"

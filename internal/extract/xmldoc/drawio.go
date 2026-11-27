@@ -246,6 +246,8 @@ func (d *doc) page(p page, pageKey string, pageKeys map[string]string) {
 		if spanRe.MatchString(l) && strings.ContainsAny(l, "/.") {
 			// A label that names a path or a symbol.
 			d.refs = append(d.refs, extract.Ref{Src: key, Kind: "references", Line: c.line, Span: l})
+		} else {
+			d.refs = append(d.refs, extract.LabelRefs(key, l, c.line)...)
 		}
 	}
 	for _, c := range cs {

@@ -73,6 +73,7 @@ func styleOf(rel string) (commentStyle, bool) {
 type commentText struct {
 	text       string
 	start, end int
+	str        bool // a string literal, not a comment
 }
 
 // comments scans src for comments, skipping strings. It is a scanner, not
@@ -151,7 +152,7 @@ func comments(src string, st commentStyle) []commentText {
 		if strings.IndexByte(st.quotes, c) >= 0 {
 			// Skip the string; an unclosed one ends at its line (or, for
 			// backquotes, the file).
-			j := i + 1
+			j, start := i+1, line
 			for j < len(src) && src[j] != c {
 				if src[j] == '\\' && c != '`' {
 					j++
@@ -162,6 +163,13 @@ func comments(src string, st commentStyle) []commentText {
 					line++
 				}
 				j++
+			}
+			if body := src[i+1 : min(j, len(src))]; len(body) < maxLiteral {
+				flush()
+				if c != '`' {
+					body = strings.NewReplacer(`\"`, `"`, `\'`, `'`, `\\`, `\`).Replace(body)
+				}
+				out = append(out, commentText{text: body, start: start, end: line, str: true})
 			}
 			i = min(j+1, len(src))
 			continue
@@ -202,7 +210,14 @@ func commentPass(opts Options, files []codegraph.File) []Ref {
 		if err != nil || len(src) > maxCommentScan {
 			continue
 		}
+		goFile := strings.HasSuffix(f.Path, ".go") // the Go extractor reads its literals
 		for _, c := range comments(string(src), st) {
+			if c.str {
+				if !goFile {
+					refs = append(refs, PolicyRefs(innermostAt(f, c.start), c.text, c.start)...)
+				}
+				continue
+			}
 			for _, m := range mentions(c.text) {
 				target, ok := resolveMention(f.Path, m.path, exist)
 				if !ok || target == f.Path {
@@ -218,7 +233,26 @@ func commentPass(opts Options, files []codegraph.File) []Ref {
 	return refs
 }
 
-const maxCommentScan = 2 << 20
+const (
+	maxCommentScan = 2 << 20
+	// maxLiteral: longer string literals are not names.
+	maxLiteral = 300
+)
+
+// innermostAt is the narrowest declaration of f spanning line, else the
+// file.
+func innermostAt(f *codegraph.File, line int) string {
+	best, span := f.Path, -1
+	for _, n := range f.Nodes {
+		if n.Kind == "file" || n.Key == f.Path || n.StartLine > line || max(n.EndLine, n.StartLine) < line {
+			continue
+		}
+		if s := max(n.EndLine, n.StartLine) - n.StartLine; span < 0 || s < span {
+			best, span = n.Key, s
+		}
+	}
+	return best
+}
 
 type mention struct {
 	path, frag string

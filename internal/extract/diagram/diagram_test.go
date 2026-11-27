@@ -94,6 +94,14 @@ func TestDiagrams(t *testing.T) {
 		md + "data/diagram3/a -connects-> " + md + "data/diagram3/b":                    ex,
 		md + "data/diagram4/Idle -connects-> " + md + "data/diagram4/Busy":              ex,
 	})
+	// A one-word label names the one type of that name; flow words and
+	// names nothing declares are no edge.
+	g.WantEdges(t, map[string]string{mmd + "/A -references-> .::Cart": inf})
+	for k, e := range g.Edges {
+		if e.Kind == "references" && (e.Src == mmd+"/C" || e.Src == mmd+"/D") {
+			t.Errorf("unexpected label edge %s", k)
+		}
+	}
 	// ORDERS matches the SQL table orders.
 	found := false
 	for k, e := range g.Edges {
