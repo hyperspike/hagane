@@ -23,11 +23,13 @@ Linting and SAST findings are a separate proposal,
 | YAML: OpenAPI, GitHub Actions, Compose, Kubernetes, kustomize, Helm `Chart.yaml` | done (`internal/extract/yaml`) |
 | Swift | done (`internal/extract/swift`) |
 | C, C++ | done (`internal/extract/cfamily`) |
-| Vite front ends: TypeScript imports of components, styles and assets; the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
+| Vue single-file components: scripts in place, template component tags | done (`internal/extract/typescript/vue.go`) |
+| TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
+| Vite front ends: the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile, CMake, Go assembly | planned |
-| Java, C#, Perl, Lua, Vue, Zig, PowerShell | planned |
+| Java, C#, Perl, Lua, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
 | CUE, Rego, Cedar, GraphQL, NASM | planned |
@@ -88,7 +90,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
 | Lua | `.lua`; extensionless files with a `lua` shebang | tree-sitter-lua (`tree-sitter-grammars`, MIT) | `lua` |
-| Vue | `.vue` | tree-sitter-vue (`tree-sitter-grammars`, MIT) for the blocks; the TypeScript and CSS front ends for their contents | `vue` |
+| Vue | `.vue` | a block scanner in the TypeScript extractor; scripts parsed in place by the TypeScript grammars | `vue` |
 | Zig | `.zig`, `.zon` | tree-sitter-zig (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
 | Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
@@ -995,25 +997,60 @@ expanded, and merge keys are followed to a bounded depth.
 
 ### Vue
 
-- **A single-file component is three documents.** tree-sitter-vue finds
-  the `<template>`, `<script>` (and `<script setup>`) and `<style>`
-  blocks; each block's text goes to the existing front end with its line
-  offset, so lines stay right.
-  - `<script lang="ts">` and plain `<script>` use the TypeScript
-    extractor's rules, with the `.vue` file as their file. `<style>` (CSS
-    only; `lang="scss"` and others are skipped) uses the CSS front end.
-- **Nodes:** the file node and a `component` node named after the file
-  (or its `name` option), plus the script's declarations.
+Implemented in the TypeScript extractor (`internal/extract/typescript/vue.go`).
+
+- **Blocks:** a component is split into its top-level blocks as Vue's
+  compiler does.
+  - Comments are skipped. Script, style and custom blocks end at their
+    first closing tag. The template ends at the `</template>` that
+    balances nested `<template>` elements (slots, `v-if` groups).
+  - The first template without a `lang` (or with `lang="html"`) is used,
+    so Pug templates are skipped.
+- **Scripts are parsed in place.**
+  - Everything outside the `<script>` and `<script setup>` blocks is
+    blanked to spaces, keeping newlines, and the file is parsed whole. So
+    lines and byte offsets are the `.vue` file's, with no offset
+    bookkeeping.
+  - `lang="ts"` uses the TypeScript grammar. Anything else uses TSX,
+    which also parses JavaScript.
+  - Both blocks parse as one program, so imports in either are visible to
+    the template.
+  - No new grammar is needed; tree-sitter-vue was planned and is not
+    used.
+- **Nodes:**
+  - The file node, with language `vue`.
+  - A `component` node keyed by the file's name in PascalCase
+    (`src/cart-item.vue::CartItem`), spanning the file. It is the file's
+    default export, so `import X from './X.vue'` binds to it.
+  - The script's declarations, as for TypeScript.
 - **Edges:**
-  - Imports of other `.vue` files and modules, as in TypeScript.
-  - A component used in the template (`<CartItem>` or `<cart-item>`)
-    `references` the imported component it names, `extracted` when the
-    script imports it, `inferred` for global registrations found by name.
-  - Template class names reference CSS selectors as HTML's do.
-- **Template expressions:** at first they are not parsed. Calls from
-  `@click="add()"` would need a JavaScript expression parser per
-  attribute. Vite front ends below plan this through the TypeScript
-  grammar.
+  - **Imports** of `.vue` files, modules, stylesheets and assets, as for
+    TypeScript (below).
+  - **Component code:** `<script setup>` top-level code and options-API
+    objects (`export default {...}`, `defineComponent({...})`) have their
+    calls and references on the component node.
+  - **Template tags:** a PascalCase tag (`<CartItem>`), a kebab-case one
+    (`<cart-item>`, as `CartItem`) or a dotted one (`<Form.Input>`) is a
+    `references` edge from the component to what the name binds in the
+    script, `extracted`.
+    - Vue's and vue-router's global components (`Transition`,
+      `RouterView` and others) are skipped.
+    - Globally registered components (`app.component(...)`) give no edge
+      yet.
+    - Plain HTML elements are lowercase without a dash, so they never
+      match.
+- **Not yet:**
+  - `<style>` blocks, which belong to the CSS front end in another
+    extractor.
+  - Template class names to CSS selectors.
+  - Template expressions (`@click="add()"`), which come with Vite front
+    ends below.
+- **Measured:** Gitea 1.25.4's `web_src`: 292 files, 16 components, 3,741
+  nodes and 7,079 edges in 0.25 s, with no warnings.
+  - Its `<svg-icon>` and `<SvgIcon>` tags both resolve to
+    `js/svg.ts::SvgIcon`.
+  - Child components resolve: `RepoActionView` → `ActionRunStatus`,
+    `DiffFileTree` → `DiffFileTreeItem`.
 
 ### Vite front ends and the Go server
 
@@ -1032,9 +1069,10 @@ embeds and serves.
 
 **Planned:**
 
-- **Imports of files that are not scripts.** The TypeScript resolver
-  knows only script files, so imports like `./App.vue`, `./style.css`,
-  `./logo.svg` and `?url` / `?raw` imports are dropped today.
+- ~~**Imports of files that are not scripts.**~~ Done. `.vue` files are
+  modules of the TypeScript extractor. A stylesheet or asset import is an
+  `extract.Ref` that `extract.Link` resolves to the other extractor's file
+  node (or a bare one), so the TypeScript extractor is now a Linker.
   - They resolve to the corpus file: the Vue component's file node, the
     CSS file or the image. The import is `imports` for `.vue` and CSS,
     `references` for assets.
@@ -1788,7 +1826,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig, `codeboard/12` with C++ stated
   types and ERROR recovery, `codeboard/13` with generated files marked in
   every tree-sitter extractor, `codeboard/14` with Python's
-  `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash.
+  `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
+  `codeboard/16` with Vue components and TypeScript imports of stylesheets
+  and assets.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -1829,12 +1869,12 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     that already exists.
 11. **draw.io, Graphviz and Mermaid,** which share their diagram rules.
 12. **Perl,** the weakest grammar.
-13. **Lua, Zig and PowerShell, then Vue.** Vue reuses the TypeScript and
-    CSS front ends, so it comes after them. If the embedded UI
-    (`web-ui.md`) is accepted, Vue and the Vite front-end work move ahead
-    of everything else still open, in this order:
-    1. Vue single-file components, with imports of `.vue`, CSS and asset
-       files from TypeScript.
+13. **Lua, Zig and PowerShell.** ~~Vue~~ is done, ahead of order, with
+    its scripts, templates and styles. If the embedded UI (`web-ui.md`) is
+    accepted, the rest of the Vite front-end work moves ahead of
+    everything else still open, in this order:
+    1. ~~Vue single-file components, with imports of `.vue`, CSS and
+       asset files from TypeScript.~~ Done.
     2. The Vite root and aliases.
     3. The rpc naming rules for connect-go and Connect-ES.
     4. Vue template expressions.

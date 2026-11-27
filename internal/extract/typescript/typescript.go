@@ -1,11 +1,15 @@
 // Package typescript extracts TypeScript and JavaScript code graphs with
 // tree-sitter: .ts, .mts and .cts with the TypeScript grammar; .tsx, .js,
 // .jsx, .mjs and .cjs with the TSX grammar, which also parses JavaScript.
+// Vue single-file components (.vue) are parsed through their script blocks
+// (vue.go).
 //
 // Modules are files. Keys are file-based: `src/cart.ts::Cart.add`. Imports
 // resolve relative specifiers (with TypeScript's extension and index
 // rules), tsconfig/jsconfig `paths` and `baseUrl`, and packages of the same
 // workspace (by package.json name); other packages are outside the corpus.
+// Imports of corpus files that are not scripts (stylesheets, images) are
+// refs that extract.Link resolves to those files.
 package typescript
 
 import (
@@ -17,6 +21,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
@@ -51,34 +56,79 @@ func language(rel string) string {
 	switch path.Ext(rel) {
 	case ".ts", ".tsx", ".mts", ".cts":
 		return "typescript"
+	case ".vue":
+		return "vue"
 	}
 	return "javascript"
 }
 
-// Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+// Extract implements extract.Extractor. It drops the refs to files that
+// are not scripts; extract.Extract calls ExtractRefs instead.
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := x.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker.
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths, configs []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
-		return isSource(name) || name == "tsconfig.json" || name == "jsconfig.json" || name == "package.json"
+		return isSource(name) || isVue(name) || name == "tsconfig.json" || name == "jsconfig.json" || name == "package.json"
 	}, func(rel string) error {
-		if isSource(rel) {
+		if isSource(rel) || isVue(rel) {
 			paths = append(paths, rel)
 		} else {
 			configs = append(configs, rel)
 		}
 		return nil
 	}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
+	}
+	// Components are read once up front, to pick each one's grammar
+	// before it is parsed and to scan its template afterwards.
+	comps := map[string]*component{}
+	for _, rel := range paths {
+		if !isVue(rel) {
+			continue
+		}
+		if src, err := fs.ReadFile(fsys, rel); err == nil && len(src) <= ts.MaxSource {
+			comps[rel] = &component{src: src, sfc: parseSFC(src)}
+		}
+	}
+	lang := func(rel string) *ts.Language {
+		if c := comps[rel]; c != nil {
+			return c.sfc.grammar()
+		}
+		return grammar(rel)
+	}
+	prep := func(rel string, src []byte) []byte {
+		if c := comps[rel]; c != nil && bytes.Equal(src, c.src) {
+			return c.sfc.scriptOnly(src)
+		}
+		return src
 	}
 	r := newResolver(fsys, paths, configs)
-	mods, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, grammar,
-		func(rel string, tree *ts.Tree) *resolve.Module { return (&file{r: r, rel: rel, tree: tree}).module() })
+	var (
+		mu   sync.Mutex
+		refs []extract.Ref
+	)
+	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
+		func(rel string, tree *ts.Tree) *resolve.Module {
+			f := &file{r: r, rel: rel, tree: tree, comp: comps[rel]}
+			m := f.module()
+			if len(f.refs) > 0 {
+				mu.Lock()
+				refs = append(refs, f.refs...)
+				mu.Unlock()
+			}
+			return m
+		})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var parsed []*resolve.Module
 	for i, m := range mods {
@@ -87,11 +137,22 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 		}
 	}
 	files, w := resolve.Resolve(parsed)
-	return files, append(append(warnings, r.warnings...), w...), nil
+	// Parsing is concurrent; the refs' order must not be.
+	slices.SortFunc(refs, func(a, b extract.Ref) int {
+		return strings.Compare(a.Src+"\x00"+a.Path+"\x00"+a.Kind, b.Src+"\x00"+b.Path+"\x00"+b.Kind)
+	})
+	return files, refs, append(append(warnings, r.warnings...), w...), nil
+}
+
+// component is a .vue file as read before parsing.
+type component struct {
+	src []byte
+	sfc sfc
 }
 
 // resolver maps import specifiers to corpus files.
 type resolver struct {
+	fsys     fs.FS
 	files    map[string]bool
 	configs  []tsconfig         // by directory, deepest first
 	packages map[string]pkgInfo // package name -> info
@@ -115,7 +176,7 @@ type pkgInfo struct {
 }
 
 func newResolver(fsys fs.FS, paths, configs []string) *resolver {
-	r := &resolver{files: map[string]bool{}, packages: map[string]pkgInfo{}}
+	r := &resolver{fsys: fsys, files: map[string]bool{}, packages: map[string]pkgInfo{}}
 	for _, p := range paths {
 		r.files[p] = true
 	}
@@ -211,6 +272,7 @@ func jsonc(b []byte) []byte {
 // resolve maps a specifier imported from file `from` to a corpus file, or
 // "" for a module outside the corpus.
 func (r *resolver) resolve(from, spec string) string {
+	spec = stripQuery(spec)
 	if spec == "" {
 		return ""
 	}
@@ -277,6 +339,85 @@ func (r *resolver) resolve(from, spec string) string {
 	return r.file(pkg.dir)
 }
 
+// stripQuery drops a bundler query (Vite's ?url, ?raw, ?inline, ?worker)
+// from a specifier.
+func stripQuery(spec string) string {
+	if i := strings.IndexByte(spec, '?'); i >= 0 {
+		return spec[:i]
+	}
+	return spec
+}
+
+// asset maps a specifier that names a corpus file other than a script (a
+// stylesheet, an image, a JSON file) to that file, through the same
+// relative and tsconfig rules as scripts, or "" when it names none.
+func (r *resolver) asset(from, spec string) string {
+	spec = stripQuery(spec)
+	if spec == "" || strings.HasPrefix(spec, "/") {
+		return ""
+	}
+	if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
+		return r.exists(path.Join(path.Dir(from), spec))
+	}
+	for _, c := range r.configs {
+		if c.dir != "." && !strings.HasPrefix(from, c.dir+"/") {
+			continue
+		}
+		for _, rule := range c.paths {
+			var star string
+			switch {
+			case rule.wildcard && strings.HasPrefix(spec, rule.prefix) && strings.HasSuffix(spec, rule.suffix) &&
+				len(spec) >= len(rule.prefix)+len(rule.suffix):
+				star = spec[len(rule.prefix) : len(spec)-len(rule.suffix)]
+			case !rule.wildcard && spec == rule.prefix:
+			default:
+				continue
+			}
+			for _, t := range rule.targets {
+				if f := r.exists(strings.Replace(t, "*", star, 1)); f != "" {
+					return f
+				}
+			}
+		}
+		if c.baseURL != "" {
+			return r.exists(path.Join(c.baseURL, spec))
+		}
+		break
+	}
+	return ""
+}
+
+// exists returns p when it is a regular corpus-relative file that this
+// extractor does not parse, else "".
+func (r *resolver) exists(p string) string {
+	p = path.Clean(p)
+	if p == "." || strings.HasPrefix(p, "../") || r.files[p] {
+		return ""
+	}
+	st, err := fs.Stat(r.fsys, p)
+	if err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
+	return p
+}
+
+// styleExts are stylesheets: importing one applies it, so the edge is
+// imports; other files (images, fonts, data) are references.
+var styleExts = []string{".css", ".scss", ".sass", ".less", ".styl", ".stylus", ".pcss", ".postcss"}
+
+// assetRef records an import of a corpus file that is not a script.
+func (f *file) assetRef(line int, spec string) {
+	p := f.r.asset(f.rel, spec)
+	if p == "" {
+		return
+	}
+	kind := "references"
+	if slices.Contains(styleExts, path.Ext(p)) {
+		kind = "imports"
+	}
+	f.refs = append(f.refs, extract.Ref{Src: f.rel, Kind: kind, Line: line, Path: p})
+}
+
 // file applies TypeScript's lookup to a corpus-relative path: the file
 // itself, a TypeScript source for a .js specifier, added extensions, then
 // an index file.
@@ -321,13 +462,32 @@ type file struct {
 	rel  string
 	tree *ts.Tree
 	mod  *resolve.Module
+	comp *component    // for a .vue file
+	refs []extract.Ref // imports of files that are not scripts
 }
 
 func (f *file) module() *resolve.Module {
 	src := f.tree.Source()
 	f.mod = &resolve.Module{Path: f.rel, Language: language(f.rel), Lines: lineCount(src), Test: isTest(f.rel), Generated: extract.IsGenerated(src)}
 	root := f.tree.Root()
+	var comp *resolve.Def
+	if f.comp != nil {
+		// The component itself: the file's default export, which
+		// <script setup> code and the template belong to.
+		name := componentName(f.rel)
+		comp = &resolve.Def{Key: f.rel + "::" + name, Kind: "component", Name: name, Qualified: name,
+			StartLine: 1, EndLine: max(f.mod.Lines, 1), SpanStart: 0, SpanEnd: len(src)}
+		f.mod.Defs = append(f.mod.Defs, comp)
+		f.bind(1, "default", f.rel, name)
+	}
 	f.statements(root, nil)
+	if comp != nil {
+		for _, u := range f.mod.Uses {
+			comp.AddUse(u)
+		}
+		f.mod.Uses = nil
+		f.comp.sfc.templateUses(f.comp.src, comp)
+	}
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":
@@ -428,6 +588,9 @@ func (f *file) importStatement(st ts.Node) {
 		target = f.r.resolve(f.rel, unquote(req.ChildByField("source")))
 		f.bind(line, req.ChildOfKind("identifier").Text(), target)
 		return
+	}
+	if target == "" {
+		f.assetRef(line, unquote(st.ChildByField("source")))
 	}
 	if clause.IsNull() {
 		f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, File: target})
@@ -854,7 +1017,11 @@ func (f *file) uses(n ts.Node, d *resolve.Def) {
 			if fn.Kind() == "import" {
 				// import("./x"): a dynamic import.
 				if args := x.ChildByField("arguments").NamedChildren(); len(args) == 1 && args[0].Kind() == "string" {
-					f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: x.StartLine(), File: f.r.resolve(f.rel, unquote(args[0]))})
+					target := f.r.resolve(f.rel, unquote(args[0]))
+					if target == "" {
+						f.assetRef(x.StartLine(), unquote(args[0]))
+					}
+					f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: x.StartLine(), File: target})
 				}
 				return true
 			}
