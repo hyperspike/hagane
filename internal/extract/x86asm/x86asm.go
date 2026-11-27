@@ -94,7 +94,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	if len(srcs) == 0 {
 		return nil, nil, nil, nil
 	}
-	c := &corpus{byPath: map[string]*file{}, all: append(slices.Clone(srcs), incs...), counts: map[string]int{}}
+	c := &corpus{byPath: map[string]*file{}, all: append(slices.Clone(srcs), incs...), counts: map[string]int{}, src: map[string]string{}}
 	var warnings []string
 	read := func(rel string) {
 		if c.byPath[rel] != nil {
@@ -115,9 +115,10 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		if lang == "" {
 			lang = c.majority()
 		}
-		f := scan(rel, string(src), lang)
+		f := scan(rel, string(src), lang, nil)
 		c.byPath[rel] = f
 		c.files = append(c.files, f)
+		c.src[rel] = string(src)
 	}
 	// Each dialect's count of sources that state it, for files that do
 	// not.
@@ -152,6 +153,25 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			}
 		}
 	}
+	// Macros that declare procedures (DOS's `procedure`): with any, the
+	// files are read again so their invocations declare them.
+	decls := map[string]*declMacro{}
+	for _, f := range c.files {
+		for _, x := range f.order {
+			if x.kind == kMacro && x.decl != nil && (x.decl.proc >= 0 || x.decl.end >= 0) {
+				if k := declKey(f.lang, x.name); decls[k] == nil {
+					decls[k] = x.decl
+				}
+			}
+		}
+	}
+	if len(decls) > 0 {
+		for i, f := range c.files {
+			g := scan(f.rel, c.src[f.rel], f.lang, decls)
+			c.files[i], c.byPath[f.rel] = g, g
+		}
+	}
+	c.src = nil
 	slices.SortFunc(c.files, func(a, b *file) int { return strings.Compare(a.rel, b.rel) })
 	out, refs := c.link()
 	return out, refs, warnings, nil
@@ -162,6 +182,7 @@ type corpus struct {
 	byPath map[string]*file
 	all    []string // every source and include path
 	counts map[string]int
+	src    map[string]string // until the second pass
 	// globals maps exported names to their symbols, and lower to the
 	// lower-cased names (for MASM).
 	globals, lower map[string][]*sym

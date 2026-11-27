@@ -112,9 +112,6 @@ Run by hand with the real binaries on this repository:
   recorded hook input, not yet inside Claude Code. That includes whether
   `/clear` or resume respawns the MCP server
   (`docs/decisions/client-identity.md`).
-- **A per-user daemon with stdio shims**, proposed in
-  `docs/decisions/client-daemon.md`: one watcher per worktree, sync without
-  a session open, and sessions that start at once.
 
 Done since this decision:
 

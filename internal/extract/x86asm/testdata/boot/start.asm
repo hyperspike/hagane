@@ -43,3 +43,8 @@ endstruc
 
 section .bss
 stack_top: resb 4096
+
+section .text
+FUNC exported_fn
+    call init
+    ret

@@ -37,6 +37,7 @@ func TestNASM(t *testing.T) {
 		"lib/helper.asm::helper":   "function",
 		"other/dup.asm::unrelated": "label",
 		"dsp/mc.asm::blend":        "function",
+		s + "exported_fn":          "function", // declared by the FUNC macro
 	})
 	for _, k := range []string{s + ".loop", s + "init.loop", "boot/macros.inc::%%skip"} {
 		if _, ok := g.Nodes[k]; ok {

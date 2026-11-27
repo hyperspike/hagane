@@ -1,2 +1,3 @@
-void kmain(void) {}
+#include "../include/asm.h"
+void kmain(void) { helper(); }
 void kputs(void) {}

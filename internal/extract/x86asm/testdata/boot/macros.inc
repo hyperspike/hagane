@@ -7,3 +7,9 @@
 
 saver:
     ret
+
+; Declares an exported function.
+%macro FUNC 1
+global %1
+%1:
+%endmacro

@@ -205,6 +205,7 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 		l.resolve(r)
 	}
 	l.routeOperations()
+	l.asmCalls()
 	out := l.files
 	for _, i := range l.touched {
 		e := out[i].Edges
@@ -261,6 +262,8 @@ type linker struct {
 	// cFuncs maps C and C++ top-level function names to their prototypes
 	// ([0]) and definitions ([1]); built on the first CSymbol ref.
 	cFuncs map[string][2][]string
+	// asmDefs maps a C prototype to the assembly functions defining it.
+	asmDefs map[string][]string
 	// tables indexes table and view nodes by case-folded name, and
 	// standIns the ORM models of tables no SQL defines (orm.go).
 	tables, standIns map[string][]string
@@ -1093,4 +1096,60 @@ func (l *linker) cSymbol(r Ref) {
 			l.edge(r, k, codegraph.ProvenanceAmbiguous, linkAmbiguous)
 		}
 	}
+	if r.Kind == "defines" && len(keys) == 1 {
+		if l.asmDefs == nil {
+			l.asmDefs = map[string][]string{}
+		}
+		l.asmDefs[keys[0]] = append(l.asmDefs[keys[0]], r.Src)
+	}
+}
+
+// asmCalls adds, for each C or C++ call to (or reference of, as an
+// interrupt handler's address) a prototype that assembly defines and no C
+// definition does, the same edge to the assembly function: inferred, or
+// ambiguous when two or three define it.
+func (l *linker) asmCalls() {
+	if len(l.asmDefs) == 0 {
+		return
+	}
+	type call struct {
+		r Ref
+		n int // assembly functions defining the prototype
+	}
+	var add []call
+	for i := range l.files {
+		f := &l.files[i]
+		if f.Language != "c" && f.Language != "cpp" {
+			continue
+		}
+		for _, e := range f.Edges {
+			if (e.Kind == "calls" || e.Kind == "references") && len(l.asmDefs[e.Dst]) > 0 && !l.cDefined(e.Dst) {
+				for _, a := range l.asmDefs[e.Dst] {
+					add = append(add, call{Ref{Src: e.Src, Kind: e.Kind, Line: e.Line, Path: a}, len(l.asmDefs[e.Dst])})
+				}
+			}
+		}
+	}
+	for _, c := range add {
+		prov, conf := codegraph.ProvenanceInferred, linkUnique
+		if c.n > 1 {
+			prov, conf = codegraph.ProvenanceAmbiguous, linkAmbiguous
+		}
+		l.edge(c.r, c.r.Path, prov, conf)
+	}
+}
+
+// cDefined reports whether a C function definition shares the name of
+// the prototype proto, so calls go to it rather than to assembly.
+func (l *linker) cDefined(proto string) bool {
+	i, ok := l.keyFile[proto]
+	if !ok {
+		return false
+	}
+	for _, n := range l.files[i].Nodes {
+		if n.Key == proto {
+			return len(l.cFuncs[n.Name][1]) > 0
+		}
+	}
+	return false
 }

@@ -2348,9 +2348,20 @@ The plan as accepted:
       own `kernel.c::main`, and `interrupt.asm`'s handlers define their
       `isr.h` prototypes: 224 `defines` and 16 calls into C.
     - dav1d: 658 `cglobal` functions, 4,099 macro calls into x86inc.
-  - **Not yet:** DOS 2.0-style procedure macros (`procedure NAME,NEAR`)
-    are calls, not declarations; C calls into assembly resolve through
-    the prototype, not to the assembly directly.
+  - **Declaring macros:** a macro whose body declares one of its
+    parameters as a PROC (`name PROC distance`), ends one (`name ENDP`) or,
+    in NASM, labels it (`%1:`), declares that procedure at each
+    invocation; a `PUBLIC name` or `global %1` in the body exports it.
+    DOS's `procedure Foo,NEAR` and `EndProc Foo` are then a PROC. Files
+    are read a second time once such a macro is found anywhere in the
+    corpus. On MS-DOS this gives 5,247 functions (4,375 before), and
+    labels inside those procedures become local (7,995 labels, from
+    11,454).
+  - **C into assembly:** a C or C++ call to, or reference of, a prototype
+    that assembly defines and no C definition does also reaches the
+    assembly function, `inferred` (`ambiguous` for two or three). On
+    os-tutorial, `isr_install`'s 224 references to the handlers'
+    addresses reach `interrupt.asm`.
 
 ### Graphviz and Mermaid
 
@@ -3268,7 +3279,9 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   code, `codeboard/48` with CRDs and Helm templates and values, `codeboard/49`
   with kustomize generators, patches and replacements and Gateway API,
   selector, webhook and GitOps links, `codeboard/50` with NASM and MASM,
-  `codeboard/51` with ORM models linked to tables and Prisma schemas.
+  `codeboard/51` with ORM models linked to tables and Prisma schemas,
+  `codeboard/52` with assembly macros that declare procedures and C
+  references into assembly.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
