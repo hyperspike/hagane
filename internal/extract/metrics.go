@@ -208,12 +208,12 @@ var (
 	// OpenTelemetry meters (OTelMetricName): meter.create_counter("a.b",
 	// unit="s") in Python, meter.createCounter('a.b', { unit: 's' }) in
 	// JavaScript, in files importing the API.
-	pyOTelImport = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+opentelemetry\b`)
-	jsOTelImport = regexp.MustCompile(`["']@opentelemetry/api["']`)
-	pyOTelRe     = regexp.MustCompile(`\.create_(counter|up_down_counter|histogram|gauge|observable_counter|observable_up_down_counter|observable_gauge)\(\s*(?:name\s*=\s*)?["']([^"'\s]+)["']`)
-	jsOTelRe     = regexp.MustCompile("\\.create(Counter|UpDownCounter|Histogram|Gauge|ObservableCounter|ObservableUpDownCounter|ObservableGauge)\\(\\s*[\"'`]([^\"'`\\s]+)[\"'`]")
-	pyUnitRe     = regexp.MustCompile(`\bunit\s*=\s*["']([^"']*)["']`)
-	jsUnitRe     = regexp.MustCompile("\\bunit\\s*:\\s*[\"'`]([^\"'`]*)[\"'`]")
+	pyOTelImport    = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+opentelemetry\b`)
+	jsOTelImport    = regexp.MustCompile(`["']@opentelemetry/api["']`)
+	pyOTelRe        = regexp.MustCompile(`\.create_(counter|up_down_counter|histogram|gauge|observable_counter|observable_up_down_counter|observable_gauge)\(\s*(?:name\s*=\s*)?["']([^"'\s]+)["']`)
+	jsOTelRe        = regexp.MustCompile("\\.create(Counter|UpDownCounter|Histogram|Gauge|ObservableCounter|ObservableUpDownCounter|ObservableGauge)\\(\\s*[\"'`]([^\"'`\\s]+)[\"'`]")
+	pyUnitRe        = regexp.MustCompile(`\bunit\s*=\s*["']([^"']*)["']`)
+	jsUnitRe        = regexp.MustCompile("\\bunit\\s*:\\s*[\"'`]([^\"'`]*)[\"'`]")
 	maxMetricSource = 2 << 20
 )
 

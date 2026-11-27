@@ -72,10 +72,10 @@ func OTelMetricName(namespace, name, unit string, counter bool) string {
 
 func otelUnitSuffix(unit string, counter bool) string {
 	u := strings.TrimSpace(otelBraces.ReplaceAllString(unit, ""))
-	switch {
-	case u == "":
+	switch u {
+	case "":
 		return ""
-	case u == "1":
+	case "1":
 		if counter {
 			return ""
 		}
