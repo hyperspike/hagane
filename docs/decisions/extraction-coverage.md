@@ -25,7 +25,8 @@ Linting and SAST findings are a separate proposal,
 | C, C++ | done (`internal/extract/cfamily`) |
 | Vue single-file components: scripts in place, template component tags, `<style>` blocks and template class names | done (`internal/extract/sfc`, `internal/extract/typescript/vue.go`, `internal/extract/web`) |
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
-| Vite front ends: the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
+| Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
+| Vite front ends: Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
@@ -1072,10 +1073,27 @@ Implemented by two extractors over one block scanner
     references, as in HTML.
   - Class uses come from the file node, because the web extractor does
     not know the component's key.
+- **CSS modules:**
+  - **In the component:** `<style module>` and `<style module="name">`
+    blocks are local like scoped ones. In the template, `:class`
+    bindings that read `$style.btn`, `$style['btn']` or `name.btn`
+    reference the block's selector, `extracted`.
+  - **In the script:** `this.$style.btn` (options API) and the object
+    `useCssModule()` returns reference the component's own selectors.
+    The TypeScript extractor emits these as refs to `App.vue#.btn`, and
+    `extract.Link` resolves them to the web extractor's node.
+  - **Imported modules:** an import of a `*.module.css` file (also
+    `.scss`, `.less` and the other stylesheet extensions) binds its
+    default or namespace import to the module. `styles.btn` and
+    `styles['btn']` reference `x.module.css::.btn` from the innermost
+    declaration, and a named import (`import { btn } from
+    './x.module.css'`) references the class.
+  - **Not followed:** camelCased names for kebab-case classes (Vite's
+    `css.modules.localsConvention`), and names computed at run time.
 - **Not yet:** template expressions (`@click="add()"`), which come with
-  Vite front ends below. Classes from CSS modules (`$style.x`) and from
-  stylesheets a component's script imports are not followed: the import
-  is the TypeScript extractor's edge, not a sheet the web extractor sees.
+  Vite front ends below. Classes from global stylesheets a component's
+  script imports are not followed: the import is the TypeScript
+  extractor's edge, not a sheet the web extractor sees.
 - **Measured:** Gitea 1.25.4's `web_src`: 292 files, 16 components, 3,840
   nodes and 7,461 edges in 0.25 s, with no warnings.
   - 97 selectors come from its 12 `<style>` blocks (11 of them scoped).
@@ -1115,6 +1133,28 @@ embeds and serves.
     stripped before lookup.
   - Bare imports of CSS from packages (`import 'pkg/dist/x.css'`) stay
     external.
+- ~~**The Vite root**~~ and ~~**Vite aliases**~~ are done
+  (`internal/extract/vite`). Configs are read as text, not evaluated,
+  and both the TypeScript and web extractors use the result.
+  - **Aliases understood:** string `find`s with targets made by
+    `path.resolve` or `path.join` from `__dirname` (or `process.cwd()`),
+    `fileURLToPath(new URL('./x', import.meta.url))`, or root-relative
+    strings (`'/src'`). Vite's aliases are tried before tsconfig paths,
+    as Vite does.
+  - **Not understood:** regular-expression finds, relative-string
+    targets (Vite uses them as written), and aliases computed at run
+    time. GitLab builds its aliases from its webpack config, so its
+    3,700 components resolve their relative `.vue` imports but not
+    `~/…` and `ee/…`.
+  - **Root-absolute paths:** in TypeScript imports, `index.html` and
+    Vue templates, these resolve from the root, then the public
+    directory (`publicDir`, default `public/`, `false` to disable),
+    before falling back to the repository root.
+  - **Measured:** GitLab's 26,072 files in 12.8 s (1 GB peak RSS), with
+    no warnings: 3,700 components and 3,427 references from components
+    to the components they use.
+
+  The original plan:
 - **The Vite root.**
   - A directory holding `vite.config.{ts,js,mjs,mts}` is a Vite project.
     Its root is the config's literal `root` option, else that directory.
@@ -1901,7 +1941,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash,
   `codeboard/16` with Vue components (scripts, templates and styles) and
   TypeScript imports of stylesheets and assets, `codeboard/17` with Just and
-  Dockerfile.
+  Dockerfile, `codeboard/18` with Vite roots and aliases and CSS modules.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -1948,7 +1988,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     everything else still open, in this order:
     1. ~~Vue single-file components, with imports of `.vue`, CSS and
        asset files from TypeScript.~~ Done.
-    2. The Vite root and aliases.
+    2. ~~The Vite root and aliases.~~ Done, with CSS modules.
     3. The rpc naming rules for connect-go and Connect-ES.
     4. Vue template expressions.
     5. `go:embed`.

@@ -25,8 +25,8 @@ func TestVue(t *testing.T) {
 		"web/src/components/CartItem.vue::.item-row": "selector",
 		"web/src/views/Lazy.vue::.secret":            "selector",
 	})
-	if len(g.Nodes) != 23 {
-		t.Errorf("%d nodes, want 23", len(g.Nodes))
+	if len(g.Nodes) != 36 {
+		t.Errorf("%d nodes, want 36", len(g.Nodes))
 	}
 	for _, f := range g.Files {
 		if f.Path == "web/src/App.vue" && f.Language != "vue" {
@@ -75,7 +75,29 @@ func TestVue(t *testing.T) {
 		// A static src in the template.
 		"web/src/App.vue::#banner -references-> web/src/assets/logo.svg": ex,
 	})
+	g.WantEdges(t, map[string]string{
+		// Vite: index.html's root-absolute script and public-directory
+		// icon, an alias made with path.resolve, and a public file in a
+		// template.
+		"web/index.html -imports-> web/src/main.ts":                                                      ex,
+		"web/index.html -references-> web/public/favicon.svg":                                            ex,
+		"web/src/widgets/Badge.vue -imports-> web/src/components/CartSummary.vue":                        ex,
+		"web/src/widgets/Badge.vue -references-> web/public/favicon.svg":                                 ex,
+		"web/src/widgets/Badge.vue::Badge -references-> web/src/components/CartSummary.vue::CartSummary": ex,
+		// CSS modules: an imported module's classes by member, by
+		// subscript and as a named import; the component's own $style
+		// through useCssModule(); and in the template, $style and a named
+		// <style module="theme">.
+		"web/src/widgets/Badge.vue::classes -references-> web/src/widgets/Badge.module.css::.badge":     ex,
+		"web/src/widgets/Badge.vue::classes -references-> web/src/widgets/Badge.module.css::.badge-red": ex,
+		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.module.css::.badge":              ex,
+		"web/src/widgets/Badge.vue::classes -references-> web/src/widgets/Badge.vue::.pill":             ex,
+		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.vue::.pill":                      ex,
+		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.vue::.dark":                      ex,
+	})
 	g.NoEdges(t,
+		// Module classes are local to their component, like scoped ones.
+		"web/src/App.vue -references-> web/src/widgets/Badge.vue::.pill",
 		// A scoped selector applies only to its own component.
 		"web/src/components/CartSummary.vue -references-> web/src/views/Lazy.vue::.secret",
 		// The component's scoped .cart wins over the global stylesheet's.

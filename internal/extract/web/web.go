@@ -18,13 +18,20 @@
 // blocks, with everything else blanked (package sfc); the TypeScript
 // extractor reads their scripts, and extract.Extract merges the two. A
 // template's class and :class names resolve like a page's. Classes and
-// keyframes of <style scoped> blocks apply only to their component, so no
-// other file resolves to them by name.
+// keyframes of <style scoped> and <style module> blocks apply only to their
+// component, so no other file resolves to them by name; a template's
+// $style.btn (or the name a <style module="name"> block gives) references
+// the module's selector.
+//
+// In a Vite project (package vite), a path starting with "/" in a page or
+// template resolves from the project's root, then its public directory,
+// rather than from the repository root.
 package web
 
 import (
 	"context"
 	"html"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -34,6 +41,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/sfc"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
+	"vouchersecurity.com/codeboard/internal/extract/vite"
 )
 
 // Extractor is the HTML and CSS extractor.
@@ -105,6 +113,7 @@ func vueView(src []byte) []byte {
 // ExtractRefs implements extract.Linker.
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
+	projects := vite.Projects(fsys, opts)
 	var paths []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return language(name) != "" },
 		func(rel string) error { paths = append(paths, rel); return nil }); err != nil {
@@ -125,6 +134,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		return src
 	}, func(rel string, tree *ts.Tree) *doc {
 		d := newDoc(rel, language(rel), tree)
+		if p := vite.For(projects, rel); p != nil && d.lang != "css" {
+			d.site = siteResolver(fsys, *p)
+		}
 		if d.lang != "css" {
 			d.page(tree.Root())
 		} else {
@@ -219,6 +231,11 @@ type doc struct {
 	// walked.
 	scoped    map[string]bool
 	scopedNow bool
+	// modules are the names a Vue template reads CSS module classes
+	// through: "$style", or a <style module="name"> block's name.
+	modules []string
+	// site, in a Vite project, resolves root-absolute paths.
+	site func(target string) string
 }
 
 func newDoc(rel, lang string, tree *ts.Tree) *doc {
@@ -257,7 +274,13 @@ func (d *doc) contains(key string, line int) {
 }
 
 func (d *doc) ref(src, kind, dest string, line int) (string, bool) {
-	target, frag, ok := extract.LocalLink(d.rel, html.UnescapeString(dest))
+	dest = html.UnescapeString(dest)
+	target, frag, ok := extract.LocalLink(d.rel, dest)
+	if ok && d.site != nil && strings.HasPrefix(strings.TrimSpace(dest), "/") {
+		if t := d.site(target); t != "" {
+			target = t
+		}
+	}
 	if ok {
 		d.refs = append(d.refs, extract.Ref{Src: src, Kind: kind, Line: line, Path: target, Fragment: frag})
 	}
@@ -291,6 +314,19 @@ var refAttrs = map[string][]string{
 
 // page walks an HTML document.
 func (d *doc) page(root ts.Node) {
+	if d.lang == "vue" {
+		// The template usually comes first, so module names are read
+		// before it is walked.
+		for _, c := range root.NamedChildren() {
+			if tag := c.FirstChild(); c.Kind() == "style_element" && hasAttr(tag, "module") {
+				name := attrValue(tag, "module")
+				if name == "" {
+					name = "$style"
+				}
+				d.modules = append(d.modules, name)
+			}
+		}
+	}
 	var walk func(n ts.Node, owner string)
 	walk = func(n ts.Node, owner string) {
 		switch n.Kind() {
@@ -300,7 +336,7 @@ func (d *doc) page(root ts.Node) {
 				owner = d.tag(tag, n, owner)
 			}
 			if n.Kind() == "style_element" {
-				scoped := d.lang == "vue" && hasAttr(tag, "scoped")
+				scoped := d.lang == "vue" && (hasAttr(tag, "scoped") || hasAttr(tag, "module"))
 				for _, c := range n.NamedChildren() {
 					if c.Kind() == "raw_text" {
 						d.styles = append(d.styles, style{src: []byte(c.Text()), line: c.StartLine(), scoped: scoped})
@@ -364,7 +400,7 @@ func (d *doc) tag(tag, el ts.Node, owner string) string {
 	if d.lang == "vue" {
 		for _, k := range []string{":class", "v-bind:class"} {
 			if v, ok := attrs[k]; ok {
-				classes = append(classes, boundClasses(html.UnescapeString(v))...)
+				classes = append(classes, boundClasses(html.UnescapeString(v), d.modules)...)
 			}
 		}
 	}
@@ -406,10 +442,17 @@ var (
 	boundClassKey    = regexp.MustCompile(`(?:^|[{,])\s*([A-Za-z_][A-Za-z0-9_-]*)\s*:`)
 )
 
-// boundClasses are the class names in a :class expression. Names held in
-// variables are not followed.
-func boundClasses(expr string) []string {
+// boundClasses are the class names in a :class expression, including
+// those read from the component's CSS modules ($style.btn,
+// $style['btn']). Names held in variables are not followed.
+func boundClasses(expr string, modules []string) []string {
 	var out []string
+	for _, m := range modules {
+		re := regexp.MustCompile(`(?:^|[^\w$.])` + regexp.QuoteMeta(m) + `(?:\.([A-Za-z_][\w-]*)|\[\s*['"]([^'"]+)['"]\s*\])`)
+		for _, x := range re.FindAllStringSubmatch(expr, -1) {
+			out = append(out, x[1]+x[2])
+		}
+	}
 	for _, m := range boundClassString.FindAllStringSubmatch(expr, -1) {
 		out = append(out, strings.Fields(m[1]+m[2]+m[3])...)
 	}
@@ -418,7 +461,40 @@ func boundClasses(expr string) []string {
 			out = append(out, m[1])
 		}
 	}
-	return out
+	seen := map[string]bool{}
+	return slices.DeleteFunc(out, func(c string) bool {
+		dup := seen[c]
+		seen[c] = true
+		return dup
+	})
+}
+
+// attrValue is a start tag's attribute value, unquoted ("" if absent).
+func attrValue(tag ts.Node, name string) string {
+	for _, a := range tag.NamedChildren() {
+		if a.Kind() != "attribute" {
+			continue
+		}
+		var k, v string
+		for _, c := range a.NamedChildren() {
+			switch c.Kind() {
+			case "attribute_name":
+				k = c.Text()
+			case "attribute_value":
+				v = c.Text()
+			case "quoted_attribute_value":
+				for _, q := range c.NamedChildren() {
+					if q.Kind() == "attribute_value" {
+						v = q.Text()
+					}
+				}
+			}
+		}
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return ""
 }
 
 // hasAttr reports whether a start tag has the attribute.
@@ -667,6 +743,25 @@ func (d *doc) markScope(name string) {
 		d.scoped[name] = false
 	} else if _, seen := d.scoped[name]; !seen {
 		d.scoped[name] = true
+	}
+}
+
+// siteResolver maps a root-absolute path, given as a repository path from
+// the root ("src/main.ts" for "/src/main.ts"), to the Vite project's file:
+// under its root, else under its public directory. It returns "" when
+// neither exists, so the path keeps its repository-root meaning.
+func siteResolver(fsys fs.FS, p vite.Project) func(string) string {
+	return func(target string) string {
+		for _, base := range []string{p.Root, p.Public} {
+			if base == "" {
+				continue
+			}
+			t := path.Join(base, target)
+			if st, err := fs.Stat(fsys, t); err == nil && st.Mode().IsRegular() {
+				return t
+			}
+		}
+		return ""
 	}
 }
 

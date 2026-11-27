@@ -27,6 +27,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
+	"vouchersecurity.com/codeboard/internal/extract/vite"
 )
 
 // Extractor is the TypeScript and JavaScript extractor.
@@ -112,6 +113,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		return src
 	}
 	r := newResolver(fsys, paths, configs)
+	r.vite = vite.Projects(fsys, opts)
 	var (
 		mu   sync.Mutex
 		refs []extract.Ref
@@ -153,6 +155,7 @@ type component struct {
 // resolver maps import specifiers to corpus files.
 type resolver struct {
 	fsys     fs.FS
+	vite     []vite.Project // deepest first
 	files    map[string]bool
 	configs  []tsconfig         // by directory, deepest first
 	packages map[string]pkgInfo // package name -> info
@@ -279,6 +282,15 @@ func (r *resolver) resolve(from, spec string) string {
 	if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") || spec == "." || spec == ".." {
 		return r.file(path.Join(path.Dir(from), spec))
 	}
+	// Vite's aliases and root-absolute paths come before tsconfig, as in
+	// Vite itself.
+	if p := vite.For(r.vite, from); p != nil {
+		if t := p.Resolve(spec); t != "" {
+			if f := r.file(t); f != "" {
+				return f
+			}
+		}
+	}
 	if strings.HasPrefix(spec, "/") {
 		return ""
 	}
@@ -353,11 +365,26 @@ func stripQuery(spec string) string {
 // relative and tsconfig rules as scripts, or "" when it names none.
 func (r *resolver) asset(from, spec string) string {
 	spec = stripQuery(spec)
-	if spec == "" || strings.HasPrefix(spec, "/") {
+	if spec == "" {
 		return ""
 	}
 	if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
 		return r.exists(path.Join(path.Dir(from), spec))
+	}
+	if p := vite.For(r.vite, from); p != nil {
+		if t := p.Resolve(spec); t != "" {
+			if f := r.exists(t); f != "" {
+				return f
+			}
+			// A root-absolute path may name a file in the public
+			// directory, which Vite serves at the root.
+			if strings.HasPrefix(spec, "/") && p.Public != "" {
+				return r.exists(path.Join(p.Public, spec))
+			}
+		}
+	}
+	if strings.HasPrefix(spec, "/") {
+		return ""
 	}
 	for _, c := range r.configs {
 		if c.dir != "." && !strings.HasPrefix(from, c.dir+"/") {
@@ -418,6 +445,103 @@ func (f *file) assetRef(line int, spec string) {
 	f.refs = append(f.refs, extract.Ref{Src: f.rel, Kind: kind, Line: line, Path: p})
 }
 
+// isCSSModule reports whether a path is a CSS module (x.module.css),
+// whose import is an object of its class names.
+func isCSSModule(p string) bool {
+	return slices.Contains(styleExts, path.Ext(p)) && strings.HasSuffix(strings.TrimSuffix(p, path.Ext(p)), ".module")
+}
+
+// cssModuleImport records what an import of a CSS module binds: the
+// default or namespace import is the module (styles.btn), and a named
+// import is one class.
+func (f *file) cssModuleImport(clause ts.Node, p string, line int) {
+	if clause.IsNull() || !isCSSModule(p) {
+		return
+	}
+	for _, c := range clause.NamedChildren() {
+		switch c.Kind() {
+		case "identifier":
+			f.bindCSS(c.Text(), p)
+		case "namespace_import":
+			f.bindCSS(c.ChildOfKind("identifier").Text(), p)
+		case "named_imports":
+			for _, s := range c.NamedChildren() {
+				if s.Kind() == "import_specifier" {
+					if name := unquoteName(s.ChildByField("name").Text()); name != "default" {
+						f.refs = append(f.refs, extract.Ref{Src: f.rel, Kind: "references", Line: line, Path: p, Fragment: "." + name})
+					}
+				}
+			}
+		}
+	}
+}
+
+func (f *file) bindCSS(local, p string) {
+	if local == "" {
+		return
+	}
+	if f.cssMods == nil {
+		f.cssMods = map[string]string{}
+	}
+	f.cssMods[local] = p
+}
+
+// cssModuleUses records class names read from CSS modules: styles.btn and
+// styles["btn"] on an imported module, and in a Vue component, the
+// $style of its <style module> blocks (this.$style.btn in the options
+// API) and what useCssModule() returns. Each is a ref to the selector,
+// from the innermost declaration around it.
+func (f *file) cssModuleUses(root ts.Node) {
+	if f.comp != nil {
+		f.bindCSS("$style", f.rel)
+	}
+	if len(f.cssMods) == 0 {
+		return
+	}
+	root.Walk(func(n ts.Node) bool {
+		switch n.Kind() {
+		case "variable_declarator":
+			// const s = useCssModule() or useCssModule('name')
+			if v := n.ChildByField("value"); f.comp != nil && v.Kind() == "call_expression" &&
+				v.ChildByField("function").Text() == "useCssModule" && n.ChildByField("name").Kind() == "identifier" {
+				f.bindCSS(n.ChildByField("name").Text(), f.rel)
+			}
+		case "member_expression", "subscript_expression":
+			obj := n.ChildByField("object")
+			if obj.Kind() == "member_expression" && obj.ChildByField("object").Kind() == "this" {
+				obj = obj.ChildByField("property") // this.$style.btn
+			}
+			p, ok := f.cssMods[obj.Text()]
+			if !ok || obj.Kind() != "identifier" && obj.Kind() != "property_identifier" {
+				return true
+			}
+			var class string
+			if n.Kind() == "member_expression" {
+				class = n.ChildByField("property").Text()
+			} else {
+				class = unquote(n.ChildByField("index"))
+			}
+			if class != "" {
+				line := n.StartLine()
+				f.refs = append(f.refs, extract.Ref{Src: f.innermost(line), Kind: "references", Line: line, Path: p, Fragment: "." + class})
+			}
+		}
+		return true
+	})
+}
+
+// innermost is the key of the narrowest declaration spanning line, or the
+// file's.
+func (f *file) innermost(line int) string {
+	key, span := f.rel, -1
+	for _, d := range f.mod.Defs {
+		if d.StartLine <= line && line <= d.EndLine && (span < 0 || d.EndLine-d.StartLine < span) {
+			key, span = d.Key, d.EndLine-d.StartLine
+		}
+	}
+	return key
+}
+
 // file applies TypeScript's lookup to a corpus-relative path: the file
 // itself, a TypeScript source for a .js specifier, added extensions, then
 // an index file.
@@ -464,6 +588,9 @@ type file struct {
 	mod  *resolve.Module
 	comp *component    // for a .vue file
 	refs []extract.Ref // imports of files that are not scripts
+	// cssMods maps a local name to the CSS module it holds: an import of
+	// x.module.css, or a Vue component's own $style.
+	cssMods map[string]string
 }
 
 func (f *file) module() *resolve.Module {
@@ -488,6 +615,7 @@ func (f *file) module() *resolve.Module {
 		f.mod.Uses = nil
 		f.comp.sfc.templateUses(f.comp.src, comp)
 	}
+	f.cssModuleUses(root)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":
@@ -591,6 +719,7 @@ func (f *file) importStatement(st ts.Node) {
 	}
 	if target == "" {
 		f.assetRef(line, unquote(st.ChildByField("source")))
+		f.cssModuleImport(clause, f.r.asset(f.rel, unquote(st.ChildByField("source"))), line)
 	}
 	if clause.IsNull() {
 		f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, File: target})
