@@ -63,13 +63,21 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	var mods []*resolve.Module
 	var refs []extract.Ref
+	var facts []efFact
+	flags := map[string]efFlags{}
 	for i, f := range raws {
 		if ok[i] {
 			mods = append(mods, f.m)
 			refs = append(refs, f.refs...)
+			for _, fc := range f.efFacts {
+				fc.file = f.rel
+				facts = append(facts, fc)
+			}
+			flags[f.rel] = f.efFlags
 		}
 	}
 	out, w := resolve.Resolve(mods)
+	refs = append(refs, efTables(fsys, out, facts, flags)...)
 	return out, refs, append(warnings, w...), nil
 }
 
@@ -81,6 +89,10 @@ type file struct {
 	refs []extract.Ref
 	ctrl map[*resolve.Def]*controller
 	vars map[string][]ts.Node // initializers by declared name (http.go)
+	// efFacts and efFlags are what the file says about Entity Framework
+	// entities (ef.go).
+	efFacts []efFact
+	efFlags efFlags
 }
 
 func isTest(rel string) bool {
@@ -103,6 +115,7 @@ func parseFile(rel string, tree *ts.Tree) *file {
 	f.members(root, nil)
 	f.minimal(root)
 	f.grpc(root)
+	f.ef(root)
 	// Using directives anywhere at the top (also inside namespaces).
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {

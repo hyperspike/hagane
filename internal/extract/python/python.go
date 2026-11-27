@@ -50,9 +50,10 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	ix := newIndex(paths)
 	var (
-		mu   sync.Mutex
-		refs []extract.Ref
-		webs = map[string]web{}
+		mu     sync.Mutex
+		refs   []extract.Ref
+		webs   = map[string]web{}
+		models []pyModel
 	)
 	mods, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Python },
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -61,6 +62,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			mu.Lock()
 			refs = append(refs, f.refs...)
 			webs[rel] = f.web
+			models = append(models, f.models...)
 			mu.Unlock()
 			return m
 		})
@@ -77,6 +79,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	resolveRoutes(webs, byPath, ix)
 	files, w := resolve.Resolve(parsed)
+	slices.SortFunc(models, func(a, b pyModel) int { return strings.Compare(a.key, b.key) })
+	refs = append(refs, ormTables(files, models)...)
 	slices.SortFunc(refs, func(a, b extract.Ref) int {
 		return strings.Compare(a.Src+"\x00"+a.Kind+"\x00"+a.Route+"\x00"+a.Name+"\x00"+strconv.Itoa(a.Line),
 			b.Src+"\x00"+b.Kind+"\x00"+b.Route+"\x00"+b.Name+"\x00"+strconv.Itoa(b.Line))
@@ -175,6 +179,8 @@ type file struct {
 	// (http.go).
 	web  web
 	refs []extract.Ref
+	// models are the file's candidate ORM models (orm.go).
+	models []pyModel
 }
 
 func (f *file) module() *resolve.Module {
@@ -187,6 +193,7 @@ func (f *file) module() *resolve.Module {
 	f.http(root, src)
 	f.grpc(root)
 	f.sqlRefs(root)
+	f.ormModels(root)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "comment":

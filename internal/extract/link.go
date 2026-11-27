@@ -76,6 +76,11 @@ type Ref struct {
 	// where code defines it, "references" where PromQL selects it (see
 	// metrics.go).
 	Metric string
+	// Table, instead of a path, makes Src an ORM model mapped to that
+	// table, "schema.name" or "name": it references the table or view
+	// the corpus defines, and stands in for it when none does (see
+	// orm.go).
+	Table string
 	// Exact: a Fragment that names no node drops the ref rather than
 	// falling back to Path's own node.
 	Exact bool
@@ -195,6 +200,7 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 		}
 	}
 	l.metricLinks(refs)
+	l.tableLinks(refs)
 	for _, r := range refs {
 		l.resolve(r)
 	}
@@ -255,6 +261,9 @@ type linker struct {
 	// cFuncs maps C and C++ top-level function names to their prototypes
 	// ([0]) and definitions ([1]); built on the first CSymbol ref.
 	cFuncs map[string][2][]string
+	// tables indexes table and view nodes by case-folded name, and
+	// standIns the ORM models of tables no SQL defines (orm.go).
+	tables, standIns map[string][]string
 }
 
 func (l *linker) resolve(r Ref) {
@@ -265,8 +274,8 @@ func (l *linker) resolve(r Ref) {
 		l.image(r)
 		return
 	}
-	if r.Metric != "" {
-		return // metricLinks
+	if r.Metric != "" || r.Table != "" {
+		return // metricLinks, tableLinks
 	}
 	if r.APIType != "" {
 		l.apiType(r)
@@ -358,6 +367,9 @@ func (l *linker) resolve(r Ref) {
 		}
 		if r.Latest {
 			keys = l.latest(keys)
+		}
+		if len(keys) == 0 && r.NodeKind == "table|view" {
+			keys = l.standIns[strings.ToLower(r.Name)]
 		}
 		if r.Unique {
 			// By name alone (a class diagram's class, an ER entity): the
