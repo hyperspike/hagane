@@ -2723,6 +2723,33 @@ Implemented in `internal/extract/protobuf/http.go`.
 - **The result:** a `fetch('/v1/pets/42')` links to the route and through
   it to the rpc, and from there to every language's implementation.
 
+
+#### Python, TypeScript/JavaScript, Java, C#, C++ and Rust (done)
+
+- **Python:** grpcio-tools stubs and servicers link exactly through their
+  procedure strings. Servicer subclasses and stub calls link by name.
+- **TypeScript/JavaScript:** ts-proto descriptors link exactly, through
+  `path: "/pkg.Svc/Rpc"`. Also covered:
+  - @grpc/grpc-js `addService` objects;
+  - classes implementing `PetServiceServer` or `IPetServiceServer`;
+  - grpc-js, grpc-web and nice-grpc clients.
+- **Java:** `PetServiceImplBase` subclasses, `AsyncService`
+  implementations and `PetServiceGrpc.new*Stub` stubs. Committed
+  descriptors link exactly through `generateFullMethodName`.
+- **C#:** `PetService.PetServiceBase` subclasses, and `PetServiceClient`
+  variables, fields, properties and parameters (`GetPetAsync` calls
+  `GetPet`).
+- **C++:** subclasses of `PetService::Service`, `AsyncService` and
+  `CallbackService`, with in-class or out-of-line methods. Stubs from
+  `NewStub` or declared `unique_ptr<…::Stub>`, including `async()`,
+  `AsyncX` and `PrepareAsyncX`.
+- **Rust (tonic):** impls of `…_server` traits, and `…Client` lets and
+  fields (`get_pet` calls `GetPet`).
+- **How naming links resolve:** by the rpc's qualified-name suffix,
+  limited to rpc nodes (`extract.Ref` `Span` with `NodeKind`), `inferred`.
+- **Still open:**
+  - Swift (grpc-swift, Connect-Swift) and Twirp;
+  - measurement on real projects.
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
