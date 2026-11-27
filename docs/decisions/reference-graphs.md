@@ -138,6 +138,81 @@ operators, and Linux and glibc for C.
   `graph_query` follow external references explicitly. Results label
   them with the dataset and version, and say which tier they came from.
 
+### Compatibility: interfaces and additive change
+
+A dependency's interfaces are its contract with tenant code. Many
+dependencies promise to change only by addition:
+
+- Go 1 compatibility;
+- semver minor and patch releases;
+- protobuf wire compatibility;
+- GA Kubernetes APIs;
+- the versions a CRD serves.
+
+Reference graphs can check both the contract and that promise.
+
+- **API surface.** Each reference graph version marks its surface nodes
+  with `attrs.api`:
+  - exported Go identifiers in non-`internal` packages;
+  - Rust `pub` items reachable from the crate root;
+  - exports of the published `.d.ts` files;
+  - Python names in `__all__`, or public module-level names without a
+    leading underscore;
+  - public Java and C# types and members, once those extractors exist;
+  - proto services, messages and fields;
+  - OpenAPI operations and schemas;
+  - CRD schemas per served version;
+  - `EXPORT_SYMBOL` kernel symbols and public libc headers.
+- **Implementations, not only calls.** `code_external_refs` records a
+  tenant type implementing a dependency's interface or trait, for
+  example a type implementing controller-runtime's
+  `reconcile.Reconciler`.
+  - Go is checked exactly, from method sets against the reference
+    graph's interface signature.
+  - Rust `impl Trait for Type` and TypeScript `implements` are explicit.
+  - An interface that gains a method breaks every implementer. Call-site
+    links miss those breaks.
+- **API diff between versions.** `graph_diff` over two reference graph
+  versions, limited to surface nodes, classifies each change:
+  - **added:** additive;
+  - **removed:** breaking;
+  - **signature changed:** breaking, unless the extractor can show it is
+    compatible, such as a new optional field or a widened union;
+  - **method added to an interface or trait:** breaking for implementers,
+    additive for callers.
+- **Upgrade impact.** The API diff joined against a tenant's external
+  references answers questions like "what breaks if this repository moves
+  controller-runtime from 0.22 to 0.23". The answer lists the call sites
+  and implementations affected, by file and line. This is an MCP tool
+  (`graph_upgrade_impact`, name to be settled), and `graph_report` notes
+  when a newer version of a pinned dependency breaks something the
+  repository uses.
+- **Additivity is checked, not assumed.**
+  - Each catalog entry declares its promise: `go1`, `semver`,
+    `protobuf-wire`, `k8s-ga`, or `none`.
+  - On import, the importer diffs the new version against the previous
+    one on the same line. A breaking change in a minor or patch release
+    of a `semver` dataset, a removal from a `go1` one, or a removed field
+    in a served CRD version is recorded as a compatibility finding on
+    the graph.
+  - `graph_report` and `graph_diff` show these findings. They use the
+    same store as lint and SAST findings (`code-graph-findings.md`) when
+    that exists.
+  - These findings report upstream's own promise breaks, so they are
+    labelled as about the dependency, not the tenant.
+- **Storage follows additivity.**
+  - **Bundles:** a bundle's parts are split one per package (Go
+    package, crate, npm subpath, kernel subdirectory). Extraction is
+    deterministic, so unchanged packages produce byte-identical parts.
+    OCI registries and the importer deduplicate them by digest, and the
+    next release costs roughly its delta in transfer.
+  - **In the database:** each version is still its own graph. Two
+    alternatives are open questions: storing a version as a delta over
+    its predecessor (the change log in `code_graph_changes` already
+    records the delta), and nodes with version ranges.
+    `code-graph-schema.md` rejected temporal validity because branches
+    fork. Release lines are mostly linear, but LTS branches fork too.
+
 ## Catalog
 
 ### How entries are chosen
@@ -406,6 +481,17 @@ releases link to charts.
 - **Per-service datasets for cloud SDKs** (AWS, GCP and Azure, in every
   language). Split them per service and import on demand, from the
   services a tenant's lockfile actually uses.
+- **Version storage in the database.** Choose between full graphs per
+  version, deltas over the previous version, and version ranges on
+  nodes. Measure on consecutive Linux and controller-runtime releases
+  first: the part-level deduplication shows how additive each line
+  really is.
+- **Compatible signature changes.** Rules per language for changes that
+  look breaking but are not, such as Go adding a variadic parameter to a
+  function (source compatible for callers, breaking for function values),
+  TypeScript optional members, and protobuf field additions. Start
+  conservative: classify a change as breaking unless a rule says
+  otherwise.
 - **Out-of-date reference graphs** when a tenant pins a version the
   catalog never published: request a backfill, or resolve to the nearest
   version, `inferred`.
