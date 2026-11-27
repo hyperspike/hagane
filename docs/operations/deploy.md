@@ -2,6 +2,8 @@
 
 Codeboard ships as one container image and one Helm chart (`deploy/helm/codeboard`, chart README there). Authentication setup, including the order in which Secrets are created, is in [authentication.md](authentication.md); this page covers the rest.
 
+For a single host on a local network, `deploy/lan/` runs the same components with Docker Compose behind Caddy, with HTTPS from Caddy's local CA and in-process ONNX embeddings ([README](../../deploy/lan/README.md)).
+
 ## Topology
 
 The public welcome page is served at `/` and `/welcome`, with assets under `/welcome/`. The ingress uses an `Exact` match for `/` and a `Prefix` match for `/welcome`; a root-mounted portal retains its existing prefix route. If the page works directly on the service but returns 404 through ingress, check that these routes are present. Upgrading only the container image does not update ingress routes; deploy the updated Helm chart too.

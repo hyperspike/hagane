@@ -1,0 +1,82 @@
+# syntax=docker/dockerfile:1
+# The Codeboard image with in-process ONNX embeddings (docs/decisions/local-embeddings.md).
+# It holds the same binary as Dockerfile, built with cgo and `-tags onnx`, plus
+# onnxruntime 1.31.0 and the bge-small-en-v1.5 model, so `serve`, `worker` and
+# `graph worker` embed without a model server. The default image stays static.
+#
+# Build natively for each architecture (cgo does not cross-compile here):
+#   docker build -f Dockerfile.onnx -t codeboard-onnx:local .
+#
+# Every download is pinned by sha256:
+# - onnxruntime comes from its PyPI wheel (onnxruntime/capi/libonnxruntime.so.1.31.0,
+#   the library the native release ships), whose digests PyPI publishes. The
+#   GitHub release tarballs are unavailable: github.com/microsoft/onnxruntime has
+#   returned 404 since 2026-11-17 (https://github.com/onnx/onnx/issues/8842).
+# - The model is BAAI/bge-small-en-v1.5 (MIT) at the revision the provider was
+#   evaluated against (internal/embeddings/testdata/bge-small-en-v1.5/README.md).
+# Base images are pinned by digest; update them as described in Dockerfile.
+
+# golang:1.27.3-bookworm
+FROM golang@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5 AS build
+ARG VERSION=0.0.0-dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+COPY migrations ./migrations
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 go build -tags onnx -trimpath -buildvcs=false \
+      -ldflags "-s -w -X vouchersecurity.com/codeboard/internal/mcp.Version=${VERSION}" \
+      -o /out/codeboard ./cmd/codeboard
+
+# golang:1.27.3-bookworm (only for curl, unzip and sha256sum)
+FROM golang@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5 AS fetch
+ARG TARGETARCH
+ARG MODEL_REVISION=5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
+WORKDIR /fetch
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) url=https://files.pythonhosted.org/packages/0d/ac/67ebbaab4b3083f2a6b27ee6c4aa400c7f8d6c72b5499aac7e4cd6ba74f5/onnxruntime-1.31.0-cp313-cp313-manylinux_2_28_x86_64.whl; \
+             sum=37fd78cee5160c7a43a1730ccb3682ffd880af9c9e80385d625c0c2f8b125809 ;; \
+      arm64) url=https://files.pythonhosted.org/packages/8a/d0/3677fe93ec0fa3c637744aa4c3ae6ef89a93ee229cd3c5157820f267c7bd/onnxruntime-1.31.0-cp313-cp313-manylinux_2_28_aarch64.whl; \
+             sum=ad663106f6eeff3d454f24a786450459d07f30e74863851104fc1b8b3f368127 ;; \
+      *) echo "unsupported architecture $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo ort.whl "$url"; \
+    echo "$sum  ort.whl" | sha256sum -c -; \
+    unzip -q -j ort.whl onnxruntime/capi/libonnxruntime.so.1.31.0 -d lib; \
+    hf=https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/$MODEL_REVISION; \
+    mkdir model; \
+    curl -fsSLo model/model.onnx "$hf/onnx/model.onnx"; \
+    curl -fsSLo model/vocab.txt "$hf/vocab.txt"; \
+    printf '%s\n' \
+      "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35  model/model.onnx" \
+      "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3  model/vocab.txt" \
+      | sha256sum -c -
+
+# gcr.io/distroless/cc-debian12:nonroot (glibc and libstdc++ for onnxruntime;
+# no shell, no package manager, no git)
+FROM gcr.io/distroless/cc-debian12@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+ARG VERSION=0.0.0-dev
+LABEL org.opencontainers.image.title="codeboard-onnx" \
+      org.opencontainers.image.description="Codeboard with in-process ONNX embeddings (bge-small-en-v1.5)" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://vouchersecurity.com/codeboard" \
+      org.opencontainers.image.version="${VERSION}"
+COPY --from=build /out/codeboard /codeboard
+COPY --from=fetch /fetch/lib/libonnxruntime.so.1.31.0 /usr/lib/onnxruntime/libonnxruntime.so.1.31.0
+COPY --from=fetch /fetch/model /models/bge-small-en-v1.5
+USER 65532:65532
+ENV CODEBOARD_LISTEN=:8080 \
+    CODEBOARD_METRICS_LISTEN=:9090 \
+    CODEBOARD_MIRROR_CACHE_DIR=/tmp/mirror \
+    CODEBOARD_EMBEDDING_PROVIDER=onnx \
+    CODEBOARD_EMBEDDING_MODEL=bge-small-en-v1.5 \
+    CODEBOARD_ONNX_MODEL_DIR=/models/bge-small-en-v1.5 \
+    CODEBOARD_ONNXRUNTIME_LIB=/usr/lib/onnxruntime/libonnxruntime.so.1.31.0
+EXPOSE 8080 9090
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/codeboard", "healthcheck"]
+ENTRYPOINT ["/codeboard"]
+CMD ["serve"]

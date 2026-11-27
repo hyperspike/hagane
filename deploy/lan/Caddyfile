@@ -1,0 +1,16 @@
+# HTTPS for Codeboard with Caddy's internal CA. Clients trust the root
+# certificate setup.sh exports to .local/caddy-root.crt.
+{
+	# The CA lives in the caddy-data volume; there is no system trust store
+	# to install into inside the container.
+	skip_install_trust
+}
+
+{$CODEBOARD_HOST} {
+	tls internal
+	encode zstd gzip
+	reverse_proxy app:8080 {
+		# Signal streams (/rpc) and MCP responses stream: flush at once.
+		flush_interval -1
+	}
+}

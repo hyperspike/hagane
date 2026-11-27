@@ -1,6 +1,6 @@
 # Decision: in-process ONNX embeddings
 
-Status: accepted (2026-11-26). The provider, configuration and evaluation are done. The container image variant is not built yet (see "Not done").
+Status: accepted (2026-11-26). The provider, configuration and evaluation are done. The container image is built by `Dockerfile.onnx` (2026-11-27); publishing it is not done (see "Not done").
 
 ## Context
 
@@ -71,6 +71,17 @@ All of the stage 02 report's caveats apply: 42 synthetic queries written by the 
 
 ## Not done
 
-- **Container image variant.** The plan is a separate `Dockerfile.onnx` (or a separate stage), so the default build line stays as it is. It would build natively for each architecture with `CGO_ENABLED=1 -tags onnx` on `distroless/cc-debian12`, with the onnxruntime 1.31.0 library for each architecture pinned by sha256. Only `serve` and `worker` would use it. Mount the model from a volume, or bundle it in a further variant, which adds about 133 MB. The release workflow and Helm values (provider, model volume) would follow.
+- **Container image variant in the release.** `Dockerfile.onnx` now builds the image (see "Container image" below). The release workflow, published multi-arch images and Helm values (provider, model) are still to do.
 - **CI** does not build or vet the `onnx` tag yet. The tokenizer, pooling and configuration tests run in the default build.
 - **English only.** `bge-small-en-v1.5` is an English model. Other ONNX encoders work through `CODEBOARD_ONNX_POOLING` and the related settings, but they need their own `knownModels` entry, or their dimensions and thresholds passed in through the environment, and their own evaluation.
+
+## Container image
+
+`Dockerfile.onnx` builds `codeboard-onnx` natively for each architecture (amd64, arm64). It uses `CGO_ENABLED=1 -tags onnx` and runs on `distroless/cc-debian12:nonroot`. The default `Dockerfile` stays static.
+
+- **onnxruntime:** `libonnxruntime.so.1.31.0` comes from the onnxruntime 1.31.0 PyPI wheel, checked against PyPI's sha256. The wheel carries the same shared library as the native release. Microsoft's GitHub repository, and so its release tarballs, has returned 404 since 2026-11-17 ([onnx/onnx#8842](https://github.com/onnx/onnx/issues/8842)). The library needs glibc 2.28 and libstdc++, which the base provides.
+- **Model:** `model.onnx` and `vocab.txt` come from BAAI/bge-small-en-v1.5 at the evaluated revision, checked against the hashes in `internal/embeddings/testdata/bge-small-en-v1.5/README.md`. They are bundled at `/models/bge-small-en-v1.5`. The image is 254 MB.
+- **Configuration:** the image sets `CODEBOARD_EMBEDDING_PROVIDER=onnx` and the model and library paths. `serve`, `worker` and `graph worker` all run from it.
+- **Use:** `deploy/lan/` is the first deployment built on it.
+- **`nomic-embed-text`:** migrations register Ollama's model enabled. A deployment that only has ONNX must disable it (`codeboard embeddings disable nomic-embed-text`), or every write queues a job no worker takes.
+
