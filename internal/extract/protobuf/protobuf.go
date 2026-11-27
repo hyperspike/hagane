@@ -466,6 +466,7 @@ func (f *file) service(v *ast.ServiceNode) {
 		f.edge(key, rk, "method", certain, n.StartLine)
 		f.typeUse(rk, in, full, r.Input.MessageType)
 		f.typeUse(rk, out, full, r.Output.MessageType)
+		f.httpRoutes(r, rk, n.StartLine)
 	}
 }
 

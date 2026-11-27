@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package shop.v1;
+
+import "google/api/annotations.proto";
+
+message Pet {
+  string name = 1;
+}
+
+message GetPetRequest {
+  string name = 1;
+}
+
+service PetService {
+  rpc GetPet(GetPetRequest) returns (Pet) {
+    option (google.api.http) = {
+      get: "/v1/{name=pets/*}"
+      additional_bindings { get: "/v1/shelves/{shelf}/pets/{pet}" }
+    };
+  }
+  rpc CreatePet(Pet) returns (Pet) {
+    option (google.api.http) = {
+      post: "/v1/pets"
+      body: "*"
+    };
+  }
+  rpc CancelPet(GetPetRequest) returns (Pet) {
+    option (google.api.http) = { post: "/v1/{name=pets/*}:cancel" };
+  }
+  rpc Files(GetPetRequest) returns (Pet) {
+    option (google.api.http) = { custom: { kind: "HEAD", path: "/v1/files/{path=**}" } };
+  }
+  rpc Plain(GetPetRequest) returns (Pet);
+}

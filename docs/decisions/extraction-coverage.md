@@ -2677,6 +2677,52 @@ Implemented in `internal/extract/rust/http.go`.
   - utoipa-axum's `routes!(…)` macro, which `OpenApiRouter` takes;
   - actix's `.configure(f)`, whose `ServiceConfig` scope is the caller's;
   - routers passed into functions as parameters.
+### gRPC and protobuf across languages
+
+Planned 2026-11-27. Go (connect-go, grpc-go) and TypeScript (Connect-ES,
+protobuf-es) already link rpcs to their implementations and clients (Vite
+front ends and the Go server). The other languages follow the same
+pattern: generated code leaves either an exact anchor (a full procedure
+name) or a naming convention (a base class or trait named after the
+service, methods named after the rpc).
+
+| | Server side | Client side | Anchor |
+| --- | --- | --- | --- |
+| Python (grpcio-tools) | classes subclassing `PetServiceServicer` | `PetServiceStub(channel).GetPet(req)` | exact: `*_pb2_grpc.py` registers `'/shop.v1.PetService/GetPet'` |
+| TypeScript/JavaScript | ts-proto and nice-grpc `PetServiceServer` implementations; @grpc/grpc-js `server.addService(PetServiceService, { getPet })` | ts-proto, nice-grpc and grpc-web `PetServiceClient` calls (`getPet`) | naming |
+| Java (grpc-java) | `extends PetServiceGrpc.PetServiceImplBase`, `@Override` lowerCamel methods | `PetServiceGrpc.newBlockingStub(ch).getPet(req)` | naming; generated at build time |
+| C# (Grpc.Tools) | `: PetService.PetServiceBase`, `override` methods | `PetService.PetServiceClient` `GetPet` / `GetPetAsync` | naming; generated at build time |
+| C++ (gRPC C++) | `: public PetService::Service` (also `AsyncService`, `CallbackService`), `override` methods | `PetService::NewStub(ch)` then `stub->GetPet(...)` | naming; generated at build time |
+| Rust (tonic) | `impl pet_service_server::PetService for X`, snake_case methods | `PetServiceClient::connect(...)` then `.get_pet(req)` | naming; generated into `OUT_DIR` |
+| Swift (grpc-swift, Connect-Swift) | types conforming to `Shop_V1_PetServiceAsyncProvider` | `Shop_V1_PetServiceAsyncClient` calls | naming, with the package in the type name |
+| Go (Twirp) | the generated `PetService` interface | `NewPetServiceProtobufClient` | exact: `PetServicePathPrefix`, also an HTTP route |
+
+- **Naming links** resolve the service and rpc (`PetService` and
+  `GetPet`, from `getPet` or `get_pet`) against rpc qualified names by
+  suffix, `inferred`.
+- **REST mappings:** `google.api.http` annotations make an rpc reachable
+  over HTTP, which grpc-gateway, Envoy and Connect serve. They become
+  route nodes that implement the rpc, so HTTP requests reach gRPC
+  implementations.
+- **Order:** `google.api.http`, Python, TypeScript/JavaScript, Java and
+  C#, C++, Rust, then Swift and Twirp.
+- **Blocked:** Kotlin (grpc-kotlin, Connect-Kotlin), Dart, Ruby and PHP
+  have no Codeboard extractor. Kotlin is the largest of these gaps.
+
+#### google.api.http (done)
+
+Implemented in `internal/extract/protobuf/http.go`.
+
+- **Bindings:** each binding of `option (google.api.http)` is a route node
+  keyed `<file>::route:<METHOD> <path>` that implements its rpc,
+  `extracted`. Bindings are `get`, `post`, `put`, `delete`, `patch`,
+  `custom { kind, path }` and every `additional_bindings` entry.
+- **Path templates** are written as other routes are: `{id}` stays,
+  `{name=shelves/*}` is `shelves/{name}`, `{path=**}` is a subtree, and a
+  custom verb (`/v1/{name}:cancel`) stays on its segment.
+- **The result:** a `fetch('/v1/pets/42')` links to the route and through
+  it to the rpc, and from there to every language's implementation.
+
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2796,7 +2842,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
   `codeboard/34` with Java HTTP routes and requests, `codeboard/35` with C# HTTP
   routes and requests, `codeboard/36` with Rust HTTP routes and requests, `codeboard/37` with
-  CUE, Rego and Cedar.
+  CUE, Rego and Cedar, `codeboard/38` with `google.api.http` routes.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
