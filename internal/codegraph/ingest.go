@@ -182,7 +182,10 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		head = *g.HeadCommit
 	}
 	if head != v.BaseCommit {
-		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head}
+		// With the extractor, so a client finding its commit already
+		// ingested can tell whether its own output is what the graph holds.
+		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head,
+			CurrentExtractor: deref(g.Extractor)}
 	}
 	if cur := deref(g.Extractor); !v.Full && cur != "" && cur != v.Extractor {
 		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head,

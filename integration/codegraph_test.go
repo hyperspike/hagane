@@ -249,8 +249,13 @@ func TestCodeGraphIngestConcurrencyAndOrdering(t *testing.T) {
 	for _, base := range []string{"", c3} {
 		_, err = f.graphs.Ingest(ctx, f.writer, in(c2, base, false))
 		var ce *codegraph.ConflictError
-		if !errors.As(err, &ce) || ce.CurrentHead != c1 {
+		// The extractor is reported too, so a client whose commit is the
+		// head can tell whether the graph holds its own output.
+		if !errors.As(err, &ce) || ce.CurrentHead != c1 || ce.CurrentExtractor != "codeboard/1" {
 			t.Fatalf("ingest based on %q against head c1: %v", base, err)
+		}
+		if strings.Contains(err.Error(), "built by extractor") {
+			t.Fatalf("a moved head reported as an extractor conflict: %v", err)
 		}
 	}
 	// An incremental ingest from a different extractor is a conflict too:

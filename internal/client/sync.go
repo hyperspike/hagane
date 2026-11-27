@@ -166,10 +166,13 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 			return out, err
 		}
 		cur := conflict.CurrentHead
-		if cur == head.Commit && conflict.CurrentExtractor == "" {
+		if cur == head.Commit && conflict.CurrentExtractor == extract.Version {
 			// Another client (another session here, or a teammate) already
-			// ingested this commit; extraction is deterministic, so the
-			// server holds exactly these files.
+			// ingested this commit with this extractor; extraction is
+			// deterministic, so the server holds exactly these files. Built
+			// by another extractor (or by a server that does not say), the
+			// commit is its own ancestor, so the full extraction below
+			// replaces it.
 			out.Action, out.Reason = "up_to_date", "already ingested by another client"
 			return out, save(head.Commit)
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"vouchersecurity.com/codeboard/internal/client"
+	"vouchersecurity.com/codeboard/internal/extract"
 )
 
 // gitRepo is a throwaway repository driven with go-git.
@@ -169,6 +170,25 @@ func TestClientSyncFollowsCommits(t *testing.T) {
 	out = mustSync(t, b, "up_to_date")
 	if !strings.Contains(out.Reason, "another client") {
 		t.Fatalf("second machine: %+v", out)
+	}
+
+	// Built by another extractor (an older client got to the commit
+	// first), the server's graph of the same commit is not adopted: a
+	// newer client replaces it with its own full extraction.
+	if _, err := e.db.Admin.Exec(context.Background(),
+		`UPDATE code_graphs SET extractor = 'codeboard/0' WHERE ref = 'master'
+		 AND repo_id = (SELECT id FROM code_repos WHERE name = 'shop')`); err != nil {
+		t.Fatal(err)
+	}
+	out = mustSync(t, e.syncer(t, g, t.TempDir()), "ingested")
+	if !out.Full || out.Commit != c3 {
+		t.Fatalf("machine with a newer extractor: %+v", out)
+	}
+	var built string
+	if err := e.db.Admin.QueryRow(context.Background(),
+		`SELECT g.extractor FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+		 WHERE r.name = 'shop' AND g.ref = 'master'`).Scan(&built); err != nil || built != extract.Version {
+		t.Fatalf("graph extractor %q (%v), want %s", built, err, extract.Version)
 	}
 
 	// A machine behind the server (here: the branch reset to an older

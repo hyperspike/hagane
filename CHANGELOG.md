@@ -178,6 +178,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Refreshed portal and OAuth consent styling with responsive layouts and shared branding.
 
 ### Fixed
+- A client with a newer extractor replaces the server's graph of its commit when an older client ingested that commit first. Ingest conflicts now name the extractor that built the graph, and the client adopts another client's ingest only when that extractor is its own. Before, it took the graph as current and kept the older extraction until the next commit.
 - `deploy/lan`'s nginx resolves `app` through Docker's DNS on each request (cached 10 s) instead of once at start. Recreating the app container used to leave the proxy sending traffic to whichever container took its old address, so every request failed with 502 until nginx was reloaded.
 - `serve` no longer logs "statement outside a transaction on the app pool" at startup with embeddings enabled: the embedding model check (`embeddings.CheckRegistered`) now runs in a read-only transaction, so it passes the app pool's TxGuard. Present since stage 02, with Ollama too.
 - The retrieval evaluation's approval fixture sets `approvals.scope_id`, which has been required since migration `00003`; `make eval` failed before any model ran.
