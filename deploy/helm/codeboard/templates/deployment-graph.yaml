@@ -1,0 +1,97 @@
+{{- if .Values.graph.enabled }}
+# The code graph worker (`codeboard graph worker`): refreshes degrees,
+# communities and similarity edges after ingests and runs pgGraph's
+# maintenance. Exactly one replica (docs/operations/deploy.md); Recreate so
+# a rollout never runs two.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "codeboard.fullname" . }}-graph
+  labels:
+    {{- include "codeboard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: graph
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "codeboard.selector" (list . "graph") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "codeboard.labels" . | nindent 8 }}
+        app.kubernetes.io/component: graph
+      {{- with .Values.graph.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "codeboard.podSecurity" . | nindent 6 }}
+      # A pass commits per graph; an interrupted one is redone next start.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: graph
+          image: {{ include "codeboard.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["graph", "worker"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - {name: metrics, containerPort: 9090}
+          env:
+            - name: CODEBOARD_GRAPH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codeboard.dbSecret" . }}
+                  key: {{ .Values.database.keys.graph }}
+            - name: CODEBOARD_GRAPH_INTERVAL
+              value: {{ .Values.graph.interval | quote }}
+            {{- include "codeboard.commonEnv" (dict "root" . "component" "graph") | nindent 12 }}
+            {{- /* Similarity edges compare the stored vectors of this model;
+                   the worker never calls the embedding provider. */}}
+            {{- if .Values.embeddings.ollamaURL }}
+            {{- include "codeboard.embeddingEnv" . | nindent 12 }}
+            {{- if ne (toString .Values.graph.similarThreshold) "" }}
+            - name: CODEBOARD_CODE_SIMILAR_THRESHOLD
+              value: {{ .Values.graph.similarThreshold | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.graph.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: metrics}
+            periodSeconds: 10
+          # Fails when no pass has completed for several intervals.
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.graph.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.graph.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.graph.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.graph.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

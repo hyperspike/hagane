@@ -34,6 +34,9 @@ database:
     worker: worker-url
     # codeboard_mirror login (git mirror worker).
     mirror: mirror-url
+    # codeboard_graph login (code graph worker): `codeboard db create-login
+    # --role graph`, see docs/operations/deploy.md.
+    graph: graph-url
   # pgx pool settings may also be given as URL parameters
   # (pool_max_conns, pool_min_conns, pool_max_conn_lifetime, ...).
 
@@ -93,6 +96,27 @@ worker:
     requests: {cpu: 250m, memory: 256Mi}
     limits: {memory: 256Mi}
   batch: 16
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+  extraEnv: []
+
+graph:
+  # The code graph worker: degrees, communities and similarity edges after
+  # ingests, and pgGraph maintenance, without which traversals after a
+  # large ingest take seconds. Always one replica.
+  enabled: true
+  interval: 5s
+  # Least embedding similarity for semantically_similar_to edges, when
+  # embeddings.ollamaURL is set: "" uses the model's default (0.90 for
+  # nomic-embed-text), "0" turns the edges off.
+  similarThreshold: ""
+  # Leiden on a 200,000-node graph takes about 2 s and a few hundred MB;
+  # similarity edges hold up to 30,000 vectors.
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {memory: 1Gi}
   nodeSelector: {}
   tolerations: []
   affinity: {}

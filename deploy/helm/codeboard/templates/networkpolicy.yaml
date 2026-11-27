@@ -7,6 +7,7 @@ that allows exactly what it needs:
   api      in: ingress controller -> 8080, scraper -> 9090
            out: DNS, PostgreSQL, IdPs (SSO), Ollama (query embeddings), OTLP
   worker   in: scraper -> 9090; out: DNS, PostgreSQL, Ollama, OTLP
+  graph    in: scraper -> 9090; out: DNS, PostgreSQL, OTLP
   mirror   in: scraper -> 9090; out: DNS, PostgreSQL, git remote, OTLP
   migrate, verify-mirror (jobs): out: DNS, PostgreSQL (+ git remote)
 Backups run next to PostgreSQL, not in these pods, so no backup egress is
@@ -26,6 +27,7 @@ spec:
   policyTypes: [Ingress, Egress]
 {{- $components := list "api" "migrate" }}
 {{- if include "codeboard.workerEnabled" . }}{{ $components = append $components "worker" }}{{ end }}
+{{- if .Values.graph.enabled }}{{ $components = append $components "graph" }}{{ end }}
 {{- if .Values.mirror.enabled }}{{ $components = append $components "mirror" }}{{ $components = append $components "verify-mirror" }}{{ end }}
 {{- range $c := $components }}
 ---
@@ -51,7 +53,7 @@ spec:
               {{- include "codeboard.selector" (list $ "smoke") | nindent 14 }}
       ports: [{port: 8080, protocol: TCP}]
     {{- end }}
-    {{- if has $c (list "api" "worker" "mirror") }}
+    {{- if has $c (list "api" "worker" "mirror" "graph") }}
     - from:
         {{- toYaml $np.metricsFrom | nindent 8 }}
       ports: [{port: 9090, protocol: TCP}]
@@ -84,7 +86,7 @@ spec:
         - {port: {{ . }}, protocol: TCP}
         {{- end }}
     {{- end }}
-    {{- if and (has $c (list "api" "worker" "mirror")) $.Values.tracing.otlpEndpoint $np.telemetry.to }}
+    {{- if and (has $c (list "api" "worker" "mirror" "graph")) $.Values.tracing.otlpEndpoint $np.telemetry.to }}
     - to:
         {{- toYaml $np.telemetry.to | nindent 8 }}
       ports: [{port: {{ $np.telemetry.port }}, protocol: TCP}]

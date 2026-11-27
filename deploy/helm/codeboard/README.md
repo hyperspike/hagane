@@ -1,6 +1,6 @@
 # codeboard Helm chart
 
-Deploys Codeboard: the API (`serve`: MCP endpoint, OAuth facade, web portal), the embedding worker, the optional git mirror worker, a migration hook, NetworkPolicies, a PodDisruptionBudget, an Ingress and optional Prometheus Operator resources. PostgreSQL is **not** part of the chart (see `docs/operations/deploy.md` for external versus in-cluster).
+Deploys Codeboard: the API (`serve`: MCP endpoint, OAuth facade, web portal), the embedding worker, the code graph worker, the optional git mirror worker, a migration hook, NetworkPolicies, a PodDisruptionBudget, an Ingress and optional Prometheus Operator resources. PostgreSQL is **not** part of the chart (see `docs/operations/deploy.md` for external versus in-cluster).
 
 Start with `docs/operations/authentication.md`: it lists the Secrets to create **before** installing and the exact order of operations, for solo (personal access tokens) and team (upstream OIDC) mode.
 
@@ -24,7 +24,7 @@ helm upgrade --install codeboard oci://ghcr.io/vouchersecurity/charts/codeboard 
 | Value | Meaning |
 | --- | --- |
 | `publicURL` | exact browser origin, e.g. `https://memory.example.com` |
-| `database.existingSecret` | Secret with `operator-url`, `app-url`, `worker-url`, `mirror-url` (key names configurable under `database.keys`) |
+| `database.existingSecret` | Secret with `operator-url`, `app-url`, `worker-url`, `graph-url`, `mirror-url` (key names configurable under `database.keys`) |
 | `ingress.host` | the host of `publicURL` |
 | `networkPolicy.database.to` | where PostgreSQL is (or `networkPolicy.enabled: false`) |
 
@@ -34,7 +34,7 @@ The chart refuses to render without them, with a message naming the value.
 
 | Secret | Keys | Used by |
 | --- | --- | --- |
-| `database.existingSecret` | `operator-url`, `app-url`, `worker-url`, `mirror-url` | migrate Job and verify CronJob (operator), api, worker, mirror |
+| `database.existingSecret` | `operator-url`, `app-url`, `worker-url`, `graph-url`, `mirror-url` | migrate Job and verify CronJob (operator), api, worker, graph, mirror |
 | `sso.signingKeys.existingSecret` | `<kid>.pem` | api (team mode) |
 | `sso.providers[].existingSecret` | `client-secret` | api (team mode), one per provider |
 | `mirror.existingSecret` | `ssh-privatekey` + `known_hosts`, or `token` (+ `ca.crt` with `mirror.customCA`) | mirror worker, verify CronJob |
@@ -48,6 +48,7 @@ SSO Secrets are mounted `optional`, without `subPath`: a missing Secret leaves t
 | --- | --- | --- | --- |
 | api | always | `/readyz`, `/healthz` on 8080 | 2 replicas, rolling update with `maxUnavailable: 0`, PDB, topology spread, drains on SIGTERM |
 | worker | `worker.enabled` and `embeddings.ollamaURL` set | ops port 9090 | |
+| graph | `graph.enabled` (default) | ops port 9090; liveness fails when no pass completes | always one replica, `Recreate`; degrees, communities and, with `embeddings.ollamaURL`, similarity edges, plus pgGraph maintenance |
 | mirror | `mirror.enabled` | ops port 9090 | bare clones in an `emptyDir` |
 | migrate Job | `migrations.enabled` | | `pre-install,pre-upgrade` hook, operator URL |
 | verify CronJob | `mirror.verifyCronJob.enabled` | | `mirror verify`; a failed Job means drift |
@@ -57,7 +58,7 @@ All pods: non-root (UID 65532), read-only root filesystem, all capabilities drop
 
 ## Values reference
 
-See the comments in `values.yaml`. Groups: `image`, `publicURL`, `defaultScope`, `database`, `migrations`, `api`, `trustedProxies`, `embeddings`, `worker`, `portal`, `sso`, `mirror`, `tracing`, `service`, `ingress`, `metrics`, `networkPolicy`, `extraVolumes`/`extraVolumeMounts`, `serviceAccount`, security contexts.
+See the comments in `values.yaml`. Groups: `image`, `publicURL`, `defaultScope`, `database`, `migrations`, `api`, `trustedProxies`, `embeddings`, `worker`, `graph`, `portal`, `sso`, `mirror`, `tracing`, `service`, `ingress`, `metrics`, `networkPolicy`, `extraVolumes`/`extraVolumeMounts`, `serviceAccount`, security contexts.
 
 ## Operator commands
 

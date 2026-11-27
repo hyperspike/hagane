@@ -43,20 +43,22 @@ export CB_IMAGE=ghcr.io/vouchersecurity/codeboard:0.6.0 CB_DB_SECRET=codeboard-d
 CHART=deploy/helm/codeboard
 $CHART/scripts/cb-admin.sh codeboard codeboard db create-login --role app --user cb_app
 $CHART/scripts/cb-admin.sh codeboard codeboard db create-login --role worker --user cb_worker
+$CHART/scripts/cb-admin.sh codeboard codeboard db create-login --role graph --user cb_graph
 $CHART/scripts/cb-admin.sh codeboard codeboard db create-login --role mirror --user cb_mirror   # only with the git mirror
 ```
 
-Add the three URLs to the Secret (same host and database, each login's password):
+Add the URLs to the Secret (same host and database, each login's password):
 
 ```sh
 kubectl -n codeboard patch secret codeboard-db --type merge -p "$(jq -n \
   --arg app    'postgres://cb_app:APP_PASSWORD@db.example.internal:5432/codeboard?sslmode=require' \
   --arg worker 'postgres://cb_worker:WORKER_PASSWORD@db.example.internal:5432/codeboard?sslmode=require' \
+  --arg graph  'postgres://cb_graph:GRAPH_PASSWORD@db.example.internal:5432/codeboard?sslmode=require' \
   --arg mirror 'postgres://cb_mirror:MIRROR_PASSWORD@db.example.internal:5432/codeboard?sslmode=require' \
-  '{stringData: {"app-url": $app, "worker-url": $worker, "mirror-url": $mirror}}')"
+  '{stringData: {"app-url": $app, "worker-url": $worker, "graph-url": $graph, "mirror-url": $mirror}}')"
 ```
 
-`serve`, `worker` and `mirror worker` refuse to start with a role that is a superuser, has `BYPASSRLS`, owns tables or belongs to another component's group.
+`serve`, `worker`, `graph worker` and `mirror worker` refuse to start with a role that is a superuser, has `BYPASSRLS`, owns tables or belongs to another component's group.
 
 ## 3. Team mode only: signing keys and IdP Secrets
 

@@ -34,6 +34,8 @@ database: {existingSecret: cb-rb-db}
 ingress: {host: $HOST, tls: {secretName: localtest-tls}}
 trustedProxies: [10.42.0.0/16]
 api: {shutdownDelay: 5s}
+# The drill rolls back the API; 0.5.0 had no graph worker or codeboard_graph login.
+graph: {enabled: false}
 networkPolicy:
   database: {to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cb-db}}}]}
 YAML

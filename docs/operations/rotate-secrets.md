@@ -6,7 +6,7 @@ Rotate on a schedule, when someone with access leaves, and **immediately** after
 | --- | --- | --- | --- |
 | IdP client secret | `codeboard-idp-<id>` (`client-secret`) | no (read on every use) | [authentication.md §10](authentication.md#10-secret-rotation-without-downtime) |
 | Token-signing key | `codeboard-signing` (`<kid>.pem`) | two rolling restarts | authentication.md §10 |
-| Database passwords | `codeboard-db` (`operator-url`, `app-url`, `worker-url`, `mirror-url`) | rolling restart of that component | below |
+| Database passwords | `codeboard-db` (`operator-url`, `app-url`, `worker-url`, `graph-url`, `mirror-url`) | rolling restart of that component | below |
 | Mirror deploy key or token | `mirror.existingSecret` | no (read on every export) | [mirror.md](mirror.md#repository-access-administration) |
 | TLS certificate | `ingress.tls.secretName` | no (the ingress reloads it) | your certificate manager |
 | Personal access tokens | in the database (hashed) | no | `token create`, then `token revoke <id>` of the old one |
