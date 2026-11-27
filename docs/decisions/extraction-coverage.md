@@ -272,6 +272,10 @@ Existing kinds, plus one new one (`defines`), with these meanings:
 - **`configures`** (new kind): code or configuration sets an environment
   variable. Reads are `references`. See Environment variables. Kconfig's
   `select` and `imply`, and defconfig lines, also use it (see Kconfig).
+- **`generated_from`** (new kind): a generated file → the file it is
+  generated from. A dependency, so impact on a `.proto`, an sqlc query
+  file or a BPF C program reaches its generated code. See Generated
+  files.
 - **`connects`** (new kind): an arrow between two shapes in a diagram (see
   draw.io, Graphviz and Mermaid). It records what a document draws, not what code does, so
   degrees, communities and surprising connections should skip it.
@@ -3652,6 +3656,29 @@ Implemented in `internal/extract/golang/cobra.go` and
   them reach the root.
 - **Not yet:** aliases, commands whose `Use` is computed, other libraries
   (urfave/cli, Python's click and argparse, clap).
+
+### Generated files
+
+Implemented in `internal/extract/generatedfrom.go`. Generated code must
+change with its source; `generated_from` says which source.
+
+- **Headers:** a generated file (`IsGenerated`) naming its source in a
+  comment, `source: shop/v1/cart.proto` or `Source:` (protoc-gen-go and
+  -go-grpc, connect-go, ts-proto, Python `_pb2`, Swift, sqlc), links to
+  it. The path resolves against the repository, then the file's
+  directory (`extracted`), then as the only corpus file ending with it,
+  since protoc paths are relative to an import root (`inferred`).
+- **`//go:generate`:** the directive's file references each corpus file
+  it names (`-source=store.go` too), `extracted`. For bpf2go, the files
+  beside it named `<ident>_bpfel.go`, `<ident>_bpfeb.go` and the like are
+  generated from its C source.
+- **Measured:** this repository: all 16 sqlc files and 6 protobuf and
+  connect files. twirp's example: both stubs. grpc-node: its 2 static
+  stubs, found by suffix.
+- **Not yet:** outputs of other `go:generate` tools (their names are the
+  tool's), Rust's `OUT_DIR` code (not in the repository), and copies or
+  ports between languages, which need history (files that change
+  together).
 
 ### Versioning and limits
 
