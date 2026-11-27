@@ -576,6 +576,19 @@ func (l *linker) route(r Ref) {
 		// A route that agrees on no literal segment (/{owner}/{repo} for
 		// /api/nowhere) is too weak a match.
 		s, ok := matchRoute(rn, want)
+		if !ok && rn.operation {
+			// An operation's path is relative to its document's servers:
+			// /api/owners/1 is /owners/{ownerId} under /api. Each skipped
+			// leading segment costs a little.
+			for skip := 1; skip < len(want) && !ok; skip++ {
+				if want[0] == "**" {
+					break
+				}
+				if s, ok = matchRoute(rn, want[skip:]); ok {
+					s -= skip
+				}
+			}
+		}
 		k := rn.operation
 		switch {
 		case !ok || len(best[k]) > 0 && s < score[k]:

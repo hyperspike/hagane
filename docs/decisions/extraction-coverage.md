@@ -2425,6 +2425,63 @@ Implemented in `internal/extract/python/http.go`, with connexion in
   - DRF routers (`router.register`) and class-based method dispatch;
   - prefixes computed other than from a single constant.
 
+
+#### Java (done)
+
+Implemented in `internal/extract/java/http.go`.
+
+- **Spring:**
+  - `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`,
+    `@PatchMapping` and `@RequestMapping(value or path, method)` on
+    methods, under the class's `@RequestMapping` prefixes.
+  - Controllers and openapi-generator's `*Api` interfaces both count.
+  - A `${property:default}` placeholder is its default, `/**` is a
+    subtree, and regex parameters (`{id:\d+}`) are `{id}`.
+- **JAX-RS** (Jakarta EE, Quarkus): `@GET`, `@POST`, … with `@Path` on the
+  method and the class, `{id: [0-9]+}` included.
+- **Micronaut:** `@Get` and the other verbs under `@Controller("/x")`.
+- **Handlers:** a route is a member of its class and references its
+  handler method.
+- **Client interfaces declare requests, not routes:** Spring Cloud
+  OpenFeign's `@FeignClient` (with `path`), Spring's HTTP interfaces
+  (`@GetExchange` under `@HttpExchange`) and Micronaut's `@Client`.
+- **Requests:**
+  - RestTemplate's `getForObject`, `postForEntity`, `put`, `delete`,
+    `exchange(url, HttpMethod.X, …)` and the rest;
+  - WebClient, RestClient and WebTestClient's `get().uri(url)` and
+    `method(HttpMethod.X).uri(url)`;
+  - `get(url)`, `post(url)` and the other verbs, as MockMvc's request
+    builders and RestAssured take them.
+
+  URLs may be concatenations (`baseUrl + "/pets/" + id`) and Spring URI
+  templates.
+- **OpenAPI:**
+  - **Operations:** `@Operation(operationId = …)` (springdoc, swagger) and
+    `@ApiOperation(nickname = …)` implement that operation, `extracted`.
+  - **Generated interfaces outside the repository:** openapi-generator
+    writes its `*Api` interfaces at build time, so they are often absent.
+    An `@Override` method of a class implementing an `*Api` interface
+    implements the operation it is named after, `inferred`, since the
+    generator names methods by `operationId`.
+  - **Schemas:** `@Schema(name = …)` and `@ApiModel` reference the schema,
+    `extracted`, and an openapi-generator `@Generated` class the schema of
+    its name, `inferred`.
+- **Requests to operations under a base path:** a request may now match
+  an operation with extra leading segments, because operation paths are
+  relative to the document's `servers` (`/api/owners/1` is
+  `/owners/{ownerId}` under `/api`). Each skipped segment costs a little,
+  so a full match wins.
+- **Measured:** spring-petclinic-rest, whose controllers implement
+  build-time generated interfaces, in 0.12 s with no warnings.
+  - 36 of its 37 operations link to the controller methods that implement
+    them. The other, `failingRequest`, has none.
+  - 106 MockMvc requests in its tests link to their operations under
+    `/api` and `/api/v2`.
+- **Not handled:**
+  - routes registered programmatically (`RouterFunction`, `route()`
+    builders);
+  - prefixes from an implementing class, applied to an interface's
+    mappings.
 ### Links from configuration and schemas into code
 
 The new languages add links that cross from configuration and schemas into
@@ -2541,7 +2598,8 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   HTTP routes and vue-router, `codeboard/28` with JSON, XML, SVG and draw.io,
   `codeboard/29` with route prefixes and request helpers, `codeboard/30` with SAML metadata,
   `codeboard/31` with OpenAPI links to Go and TypeScript code, `codeboard/32` with
-  Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests.
+  Graphviz and Mermaid, `codeboard/33` with Python HTTP routes and requests,
+  `codeboard/34` with Java HTTP routes and requests.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"

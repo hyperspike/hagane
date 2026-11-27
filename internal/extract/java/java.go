@@ -36,7 +36,15 @@ type Extractor struct{}
 func (Extractor) Name() string { return "java" }
 
 // Extract implements extract.Extractor.
-func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph.File, []string, error) {
+	files, _, warnings, err := x.ExtractRefs(ctx, opts)
+	return files, warnings, err
+}
+
+// ExtractRefs implements extract.Linker: client requests link to routes
+// and OpenAPI operations, and annotated methods and models to operations
+// and schemas (http.go).
+func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".java") },
@@ -44,26 +52,28 @@ func (Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegraph
 			paths = append(paths, rel)
 			return nil
 		}); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(paths) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Java },
 		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree) })
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var files []*raw
 	var mods []*resolve.Module
+	var refs []extract.Ref
 	for i, r := range raws {
 		if ok[i] {
 			files = append(files, r)
 			mods = append(mods, r.mod)
+			refs = append(refs, r.refs...)
 		}
 	}
 	out, w := resolve.Resolve(mods)
-	return addPackages(out, files), append(warnings, w...), nil
+	return addPackages(out, files), refs, append(warnings, w...), nil
 }
 
 // raw is a parsed file.
@@ -72,6 +82,8 @@ type raw struct {
 	pkg     string
 	pkgDoc  string // package-info.java's Javadoc
 	imports []rawImport
+	// refs are requests and OpenAPI links for extract.Link (http.go).
+	refs []extract.Ref
 }
 
 type rawImport struct {
@@ -173,6 +185,9 @@ func addPackages(files []codegraph.File, raws []*raw) []codegraph.File {
 type file struct {
 	rel, pkg string
 	r        *raw
+	// classes are the types whose annotations shape their methods'
+	// routes (http.go).
+	classes map[*resolve.Def]*webClass
 }
 
 func isTest(rel string) bool {
@@ -187,7 +202,7 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 	src := tree.Source()
 	r := &raw{mod: &resolve.Module{Path: rel, Language: "java", Lines: lineCount(src), ImplicitSelf: true,
 		Test: isTest(rel), Generated: extract.IsGenerated(src)}}
-	f := &file{rel: rel, r: r}
+	f := &file{rel: rel, r: r, classes: map[*resolve.Def]*webClass{}}
 	root := tree.Root()
 	for _, c := range root.NamedChildren() {
 		switch c.Kind() {
@@ -205,6 +220,7 @@ func parseFile(rel string, tree *ts.Tree) *raw {
 	for _, c := range root.NamedChildren() {
 		f.decl(c, nil)
 	}
+	f.requests(root)
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
 		case "line_comment", "block_comment":
@@ -332,6 +348,8 @@ func (f *file) decl(n ts.Node, parent *resolve.Def) {
 		if d := f.def(n, parent, "method", n.ChildByField("name").Text(), n.ChildByField("body")); d != nil {
 			d.Type = typeRef(n.ChildByField("type"))
 			f.function(n, d)
+			f.methodRoutes(n, d, f.classes[parent])
+			f.generatedAPI(n, d)
 		}
 	case "constructor_declaration", "compact_constructor_declaration":
 		// <init>, the JVM's name: a constructor named like its class would
@@ -361,6 +379,10 @@ func (f *file) typeDecl(n ts.Node, parent *resolve.Def, kind string) {
 	if d == nil {
 		return
 	}
+	if w := webClassOf(n); w != nil {
+		f.classes[d] = w
+	}
+	f.typeSchema(n, d)
 	base := func(t ts.Node, rk string) {
 		if p := typePath(t); p != nil {
 			d.Bases = append(d.Bases, resolve.Ref{Path: p, Line: t.StartLine(), Kind: rk})
