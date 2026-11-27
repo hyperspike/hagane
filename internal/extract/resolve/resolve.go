@@ -103,6 +103,10 @@ type Module struct {
 	// Using are namespaces whose members are visible unqualified (C++
 	// `using namespace`), qualified with "::".
 	Using []string
+	// NameFallback: a call to a bare name that resolves to nothing matches
+	// the corpus's only function of that name outside test code (inferred),
+	// as for C. Shell scripts call functions of scripts that source them.
+	NameFallback bool
 
 	seen map[useKey]bool
 }
@@ -425,7 +429,7 @@ func (c *Corpus) declare(m *Module) {
 			}
 		}
 		switch d.Kind {
-		case "method", "class", "struct", "union", "interface", "trait", "protocol", "enum":
+		case "method", "function", "class", "struct", "union", "interface", "trait", "protocol", "enum":
 			c.byName[d.Name] = append(c.byName[d.Name], d)
 		}
 	}
@@ -567,9 +571,10 @@ func (c *Corpus) resolveUses(m *Module) {
 }
 
 var (
-	typeKinds   = map[string]bool{"class": true, "struct": true, "union": true, "interface": true, "trait": true, "protocol": true, "enum": true}
-	methodKinds = map[string]bool{"method": true}
-	callable    = map[string]bool{"function": true, "method": true, "class": true, "struct": true, "macro": true}
+	typeKinds     = map[string]bool{"class": true, "struct": true, "union": true, "interface": true, "trait": true, "protocol": true, "enum": true}
+	methodKinds   = map[string]bool{"method": true}
+	functionKinds = map[string]bool{"function": true}
+	callable      = map[string]bool{"function": true, "method": true, "class": true, "struct": true, "macro": true}
 )
 
 func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
@@ -665,6 +670,22 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 			// external definition.
 			if f := c.uniqueFunction(u.Path[0]); f != nil {
 				c.edge(src, f.Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
+			}
+			return
+		}
+		if fallback && u.Call && len(u.Path) == 1 && m.NameFallback && !u.Strict {
+			var only *Def
+			for _, x := range c.candidates(u.Path[0], functionKinds) {
+				if x.FilePrivate || x.module.Test {
+					continue
+				}
+				if only != nil {
+					return
+				}
+				only = x
+			}
+			if only != nil {
+				c.edge(src, only.Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
 			}
 			return
 		}

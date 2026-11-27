@@ -25,7 +25,8 @@ Linting and SAST findings are a separate proposal,
 | C, C++ | done (`internal/extract/cfamily`) |
 | Vite front ends: TypeScript imports of components, styles and assets; the Vite root and aliases; Vue template expressions; `go:embed`; rpcs to Connect clients and connect-go handlers; vue-router routes; REST routes | planned (see Vite front ends and the Go server) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
-| Bash, Just, Dockerfile, CMake, Go assembly | planned |
+| Bash | done (`internal/extract/bash`) |
+| Just, Dockerfile, CMake, Go assembly | planned |
 | Java, C#, Perl, Lua, Vue, Zig, PowerShell | planned |
 | JSON, XML, images, PDF | planned |
 | draw.io (and draw.io SVG and PNG), Graphviz, Mermaid | planned |
@@ -68,7 +69,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | --- | --- | --- | --- |
 | C | `.c`, `.h` | tree-sitter-c 0.24.2 (WebAssembly) | `c` |
 | C++ | `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`, `.ipp`; `.h` (see below) | tree-sitter-cpp 0.23.4 | `cpp` |
-| Bash | `.sh`, `.bash`; extensionless files with an `sh`/`bash` shebang | tree-sitter-bash | `bash` |
+| Bash | `.sh`, `.bash`; extensionless files with an `sh`/`bash` shebang | tree-sitter-bash 0.25.1 | `bash` |
 | Perl | `.pl`, `.pm`, `.t`; extensionless files with a `perl` shebang | tree-sitter-perl (community) | `perl` |
 | CSS | `.css` | tree-sitter-css | `css` |
 | HTML | `.html`, `.htm` | tree-sitter-html | `html` |
@@ -339,6 +340,40 @@ The plan as accepted:
   `resolve.CleanComment`. Rationale markers work as everywhere else.
 
 ### Bash
+
+Implemented in `internal/extract/bash`, on the shared resolver: each
+script is a module, `source` a star import, so calls reach functions
+sourced transitively. As planned, with these details:
+
+- **Paths are evaluated:** `$0`, `${BASH_SOURCE[0]}`, `dirname`,
+  `$(cd X && pwd)`, `realpath`, `${0%/*}`, `git rev-parse
+  --show-toplevel` and variables assigned from them. So
+  `source "$DIR/lib.sh"` and `"$ROOT/hack/gen.sh"` resolve. A literal
+  relative path is taken from the script's directory when that file
+  exists, else from the repository root.
+- **What a script runs** goes through `extract.CommandTargets`, as for
+  Make: scripts (directly or through an interpreter), Go packages and
+  Dockerfiles, `references`.
+- **Name fallback:** scripts often call functions of the script that
+  sources them (acme.sh's DNS plugins call `_info` from `acme.sh`). A
+  call that resolves to nothing matches the corpus's only function of that
+  name outside test scripts, `inferred` 60 (`resolve.Module.NameFallback`).
+  Common commands (`git`, `docker`, `echo`) never fall back, so a mock or
+  wrapper elsewhere does not capture them.
+- **Environment:** `export` and `NAME=value cmd` configure. An upper-case
+  variable the script reads but never assigns is a read; lower-case names
+  and shell variables (`IFS`, `PWD`, `BASH_*`) are not the environment.
+- **Test scripts** are under `test` or `tests`, or named `*_test.sh`,
+  `test_*` or `*.bats`.
+- **Not yet:** Make and Just recipes, Actions `run:` blocks and Dockerfile
+  `RUN` lines still use only the command recogniser; parsing them as Bash
+  is the next step.
+- **Measured** (Bash extractor only): nvm, 426 files, 1,241 functions and
+  1,822 calls in 0.13 s; acme.sh, 304 files, 1,761 functions and 8,770
+  calls (5,900 of them plugins into `acme.sh` by name) in 0.24 s;
+  bats-core, 69 files in 0.03 s. All valid for ingest, no warnings.
+
+The plan as accepted:
 
 - **Nodes:** the file node and `function` nodes
   (`scripts/release.sh::build_image`).
@@ -1753,7 +1788,7 @@ and `resolve.Module.AddEnv` for the tree-sitter ones.
   `code-graph-similarity.md`), `codeboard/11` with Make and Kconfig, `codeboard/12` with C++ stated
   types and ERROR recovery, `codeboard/13` with generated files marked in
   every tree-sitter extractor, `codeboard/14` with Python's
-  `imports_deferred` (`code-graph-cycles-and-diff.md`).
+  `imports_deferred` (`code-graph-cycles-and-diff.md`), `codeboard/15` with Bash.
 - **Generated files are marked** (`attrs.generated` on the file node and
   its declarations) when their leading comments say a tool wrote them:
   `@generated`, or "generated" with "do not edit" or "do not modify"
@@ -1779,7 +1814,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
    Terraform, Protocol Buffers and ASN.1.~~ Done. ~~OpenAPI~~ came with
    YAML.
 4. ~~Swift, C, C++, Make (with Kbuild) and Kconfig.~~ Done.
-5. **Bash, then Just and Dockerfile.** Bash first, so Make and Just
+5. ~~Bash~~ (done), **then Just and Dockerfile.** Bash first, so Make and Just
    recipes, Actions `run:` blocks and Dockerfile `RUN` lines can go
    through it. Dockerfile last, so it can use the build contexts that Make
    and Just recipes name.

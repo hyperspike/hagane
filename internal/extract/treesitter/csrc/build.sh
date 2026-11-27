@@ -22,6 +22,7 @@ CSS=github.com/tree-sitter/tree-sitter-css@v0.25.0
 SWIFT=github.com/alex-pinkus/tree-sitter-swift@v0.0.0-20261004031734-82bb3a533e08
 C=github.com/tree-sitter/tree-sitter-c@v0.24.2
 CPP=github.com/tree-sitter/tree-sitter-cpp@v0.23.4
+BASH=github.com/tree-sitter/tree-sitter-bash@v0.25.1
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/../wasm
@@ -38,6 +39,7 @@ css=$(dir $CSS)
 swift=$(dir $SWIFT)
 c=$(dir $C)
 cpp=$(dir $CPP)
+bash=$(dir $BASH)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -69,6 +71,7 @@ build css tree_sitter_css "$css/src"
 build swift tree_sitter_swift "$swift/src"
 build c tree_sitter_c "$c/src"
 build cpp tree_sitter_cpp "$cpp/src"
+build bash tree_sitter_bash "$bash/src"
 
 {
 	echo "Third-party code compiled into these modules."
@@ -77,7 +80,7 @@ build cpp tree_sitter_cpp "$cpp/src"
 		"tree-sitter-typescript ($TYPESCRIPT)|$ts/LICENSE" "tree-sitter-rust ($RUST)|$rs/LICENSE" \
 		"tree-sitter-html ($HTML)|$html/LICENSE" "tree-sitter-css ($CSS)|$css/LICENSE" \
 		"tree-sitter-swift ($SWIFT)|$swift/LICENSE" "tree-sitter-c ($C)|$c/LICENSE" \
-		"tree-sitter-cpp ($CPP)|$cpp/LICENSE"; do
+		"tree-sitter-cpp ($CPP)|$cpp/LICENSE" "tree-sitter-bash ($BASH)|$bash/LICENSE"; do
 		echo "== ${m%%|*}"
 		echo
 		cat "${m#*|}"

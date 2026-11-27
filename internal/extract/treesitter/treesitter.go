@@ -50,6 +50,7 @@ var (
 	Swift      = &Language{name: "swift"}
 	C          = &Language{name: "c"}
 	CPP        = &Language{name: "cpp"}
+	Bash       = &Language{name: "bash"}
 )
 
 // Name is the grammar's name.
