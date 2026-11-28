@@ -60,14 +60,22 @@ func (q *Queries) AdvanceCodeGraph(ctx context.Context, arg AdvanceCodeGraphPara
 }
 
 const claimDueCodeGraphs = `-- name: ClaimDueCodeGraphs :many
-SELECT id FROM code_graphs WHERE analytics_due ORDER BY updated_at LIMIT $1 FOR UPDATE SKIP LOCKED
+SELECT id FROM code_graphs
+WHERE analytics_due AND NOT (id = ANY(coalesce($1::uuid[], '{}')))
+ORDER BY updated_at LIMIT $2 FOR UPDATE SKIP LOCKED
 `
+
+type ClaimDueCodeGraphsParams struct {
+	Skip  []uuid.UUID
+	Batch int32
+}
 
 // Graph maintenance (codeboard_graph role). Graphs changed by an ingest are
 // claimed with SKIP LOCKED, so an ingest in progress (which holds the row)
-// is picked up on a later pass.
-func (q *Queries) ClaimDueCodeGraphs(ctx context.Context, batch int32) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, claimDueCodeGraphs, batch)
+// is picked up on a later pass. Graphs whose refresh failed recently are
+// skipped, so they cannot fill the batch (maintain.go).
+func (q *Queries) ClaimDueCodeGraphs(ctx context.Context, arg ClaimDueCodeGraphsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, claimDueCodeGraphs, arg.Skip, arg.Batch)
 	if err != nil {
 		return nil, err
 	}

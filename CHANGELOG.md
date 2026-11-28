@@ -232,6 +232,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Refreshed portal and OAuth consent styling with responsive layouts and shared branding.
 
 ### Fixed
+- The graph worker refreshed a batch of graphs in one transaction, so one graph that failed (here, a database missing `code_graph_layouts`) rolled back the batch on every pass: analytics stayed pending for every graph, and only the worker's log said why. Each graph now gets its own savepoint. A failing graph keeps `analytics_due`, is logged as `graph analytics refresh`, and is retried after 30 s, doubling up to 15 minutes, while the rest of the batch is refreshed.
 - `graph_traverse` with direction `any`, its default, followed outgoing edges only, because pgGraph 1.2.1's `traverse` treats `any` as `out`: a function's callers were never listed. `any` is now an outgoing and an incoming traversal merged, each node at its nearest depth.
 - The shared resolver no longer overflows its stack on types stated through calls that lead back to themselves (found on penlight), and test blocks such as busted's `describe("Cart")` no longer shadow top-level names.
 - `graph_path` failed with "Graph resource limit exceeded" (SQLSTATE 54000) when a directed search from a node with a wide fan-out ran out of pgGraph's per-query memory, such as from `TestTelemetrySampleWorkload` to an alert. That search is now rolled back to a savepoint and the result marked `limited`, and the other direction and the path that turns once are still searched (`docs/decisions/code-graph-paths.md`).

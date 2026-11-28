@@ -447,6 +447,73 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	}
 }
 
+// A graph whose analytics refresh fails keeps its mark and backs off; the
+// other graphs claimed in the same pass are still refreshed and cleared.
+func TestCodeGraphMaintenanceIsolatesFailingGraph(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	good := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	bad := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "ledger-api", Ref: "main", Extractor: "codeboard/1",
+		Commit: c1, Full: true, Files: repoV1()})
+	// Storing the bad graph's layout fails, as it did against a database
+	// missing code_graph_layouts.
+	if _, err := f.db.Admin.Exec(ctx, `
+CREATE FUNCTION test_fail_layout() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'layout refused for test'; END $$;
+CREATE TRIGGER test_fail_layout BEFORE INSERT OR UPDATE ON code_graph_layouts
+FOR EACH ROW WHEN (NEW.graph_id = '`+bad.GraphID.String()+`') EXECUTE FUNCTION test_fail_layout();`); err != nil {
+		t.Fatal(err)
+	}
+	due := func(id uuid.UUID) bool {
+		t.Helper()
+		var d bool
+		if err := f.db.Admin.QueryRow(ctx, `SELECT analytics_due FROM code_graphs WHERE id = $1`, id).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	m := codegraph.NewMaintainer(f.db.Graph)
+	res, err := m.RunOnce(ctx)
+	if err != nil {
+		t.Fatalf("pass with a failing graph: %v", err)
+	}
+	if res.Graphs != 1 || res.NodesUpdate == 0 || !res.Maintained {
+		t.Fatalf("pass with a failing graph: %+v", res)
+	}
+	if len(res.Failed) != 1 || res.Failed[0].Graph != bad.GraphID || res.Failed[0].RetryIn != codegraph.RetryMin ||
+		!strings.Contains(res.Failed[0].Err.Error(), "refresh layout") {
+		t.Fatalf("failures = %+v", res.Failed)
+	}
+	if due(good.GraphID) || !due(bad.GraphID) {
+		t.Fatalf("due after the pass: good %v, bad %v; want false, true", due(good.GraphID), due(bad.GraphID))
+	}
+	// The failed graph's other analytics were rolled back with it.
+	var degrees int
+	if err := f.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_nodes WHERE graph_id = $1 AND degree > 0`, bad.GraphID).Scan(&degrees); err != nil {
+		t.Fatal(err)
+	}
+	if degrees != 0 {
+		t.Errorf("%d nodes of the failed graph have degrees", degrees)
+	}
+
+	// Backing off: the next pass does not claim it again.
+	if res, err := m.RunOnce(ctx); err != nil || res.Graphs != 0 || len(res.Failed) != 0 {
+		t.Fatalf("pass during backoff: %+v, %v", res, err)
+	}
+
+	// Once the fault is gone, a retry refreshes and clears it.
+	if _, err := f.db.Admin.Exec(ctx, `DROP TRIGGER test_fail_layout ON code_graph_layouts`); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil || res.Graphs != 1 || len(res.Failed) != 0 {
+		t.Fatalf("retry after the fault: %+v, %v", res, err)
+	}
+	if due(bad.GraphID) {
+		t.Error("failed graph still due after a successful retry")
+	}
+}
+
 // Two clusters of files whose functions all call each other, joined by
 // one call (ledger's Settle calls billing's Create), plus a file with no
 // edges.

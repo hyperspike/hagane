@@ -120,9 +120,12 @@ FROM (SELECT unnest(@seqs::integer[]) AS seq, unnest(@changes::text[]) AS change
 
 -- Graph maintenance (codeboard_graph role). Graphs changed by an ingest are
 -- claimed with SKIP LOCKED, so an ingest in progress (which holds the row)
--- is picked up on a later pass.
+-- is picked up on a later pass. Graphs whose refresh failed recently are
+-- skipped, so they cannot fill the batch (maintain.go).
 -- name: ClaimDueCodeGraphs :many
-SELECT id FROM code_graphs WHERE analytics_due ORDER BY updated_at LIMIT @batch FOR UPDATE SKIP LOCKED;
+SELECT id FROM code_graphs
+WHERE analytics_due AND NOT (id = ANY(coalesce(@skip::uuid[], '{}')))
+ORDER BY updated_at LIMIT @batch FOR UPDATE SKIP LOCKED;
 
 -- In+out edge count per node. Only changed values are written, so pgGraph's
 -- sync log sees only nodes whose degree moved.

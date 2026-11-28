@@ -124,8 +124,12 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
     ingest in progress is skipped);
   - recomputes node degrees and Leiden communities
     (`docs/decisions/code-graph-communities.md`), writing only changed
-    values;
-  - clears the marks and commits;
+    values, each graph under its own savepoint;
+  - clears the marks of the graphs that succeeded and commits. A graph whose
+    refresh fails is rolled back to its savepoint and keeps its mark; it is
+    logged (`graph analytics refresh`) and not claimed again for 30 s,
+    doubling on each further failure up to 15 minutes. One bad graph used to
+    roll back the whole batch every pass, so no graph's analytics finished;
   - runs `graph.maintenance()` outside the transaction.
   It retries maintenance on every pass until it succeeds, including once at
   startup, and treats `55P03` (writers active) as "try again next pass".

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,7 +20,10 @@ import (
 // the codeboard_graph role (migration 00012) and, on each pass:
 //
 //  1. claims graphs marked analytics_due by an ingest and recomputes their
-//     node degrees and communities (communities.go), then clears the mark;
+//     node degrees and communities (communities.go), then clears the mark.
+//     Each graph is refreshed under its own savepoint: a graph that fails
+//     keeps its mark and is retried after a backoff, and the other graphs
+//     of the batch are still refreshed;
 //  2. runs pgGraph's graph.maintenance(), which folds pending changes into
 //     the traversal base. Until it does, every traversal replays the
 //     overlay (seconds per query after a large ingest instead of
@@ -39,7 +43,25 @@ type Maintainer struct {
 	pending   bool
 	lastPass  atomic.Int64 // unix nanoseconds of the last completed pass
 	lastPrune time.Time
+	// failed holds the graphs whose last refresh failed, with when they
+	// may be claimed again.
+	failed map[uuid.UUID]backoff
 }
+
+// backoff is when a failed graph is next claimed, and the wait that led
+// there (doubled on each further failure).
+type backoff struct {
+	at   time.Time
+	wait time.Duration
+}
+
+// Retry waits for a graph whose analytics refresh failed: the first retry
+// comes after RetryMin, and each further failure doubles the wait up to
+// RetryMax.
+var (
+	RetryMin = 30 * time.Second
+	RetryMax = 15 * time.Minute
+)
 
 // Change log pruning (migration 00021): hourly, in batches.
 const (
@@ -50,7 +72,7 @@ const (
 
 // NewMaintainer returns a maintainer on a codeboard_graph pool.
 func NewMaintainer(pool *pgxpool.Pool) *Maintainer {
-	return &Maintainer{pool: pool, Batch: 50, pending: true}
+	return &Maintainer{pool: pool, Batch: 50, pending: true, failed: map[uuid.UUID]backoff{}}
 }
 
 // LastPass is when the last pass completed (zero before the first).
@@ -83,6 +105,16 @@ type PassResult struct {
 	ChangesPruned int64
 	// BlobsDeleted counts stored source files no graph referenced.
 	BlobsDeleted int64
+	// Failed lists the graphs whose analytics refresh failed. They stay due
+	// and are claimed again after RetryIn.
+	Failed []GraphFailure
+}
+
+// GraphFailure is one graph whose analytics refresh failed in a pass.
+type GraphFailure struct {
+	Graph   uuid.UUID
+	Err     error
+	RetryIn time.Duration
 }
 
 // BlobGrace is how long an unreferenced source file is kept: a client
@@ -96,6 +128,7 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	if err != nil {
 		return res, err
 	}
+	m.recordOutcomes(ids, res.Failed, time.Now())
 	res.Graphs = len(ids)
 	if len(ids) > 0 {
 		m.pending = true
@@ -136,9 +169,15 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 }
 
 // refresh recomputes analytics for a batch of claimed graphs in one
-// transaction. Community detection runs while the claim holds each graph's
+// transaction and returns the graphs it refreshed; the ones that failed are
+// in res.Failed. Community detection runs while the claim holds each graph's
 // row, so an ingest of the same graph waits for it (about 2 s for a graph of
 // 200,000 nodes and 800,000 edges, and about 4 s more for its layout).
+//
+// Each graph is refreshed under a savepoint. A failure in one graph (a bad
+// row, a schema the binary does not expect) rolls back that graph only: it
+// keeps analytics_due, and the rest of the batch is still refreshed and
+// cleared. Errors that leave the transaction unusable fail the pass.
 func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.UUID, err error) {
 	batch := m.Batch
 	if batch <= 0 {
@@ -149,42 +188,121 @@ func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.U
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-	ids, err = q.ClaimDueCodeGraphs(ctx, int32(batch))
-	if err != nil || len(ids) == 0 {
+	claimed, err := db.New(tx).ClaimDueCodeGraphs(ctx, db.ClaimDueCodeGraphsParams{
+		Batch: int32(batch), Skip: m.backingOff(time.Now())})
+	if err != nil || len(claimed) == 0 {
 		return nil, err
 	}
-	var updated, moved, scored, placed int64
-	for _, id := range ids {
-		n, err := q.RefreshCodeNodeDegrees(ctx, id)
+	var total graphRefresh
+	for _, id := range claimed {
+		r, graphErr, err := refreshGraph(ctx, tx, id)
 		if err != nil {
-			return nil, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
+			return nil, err
 		}
-		updated += n
-		c, st, err := refreshCommunities(ctx, q, id)
-		if err != nil {
-			return nil, fmt.Errorf("refresh communities of graph %s: %w", id, err)
+		if graphErr != nil {
+			res.Failed = append(res.Failed, GraphFailure{Graph: id, Err: graphErr})
+			continue
 		}
-		moved += c
-		l, err := refreshLayout(ctx, q, id, st)
-		if err != nil {
-			return nil, fmt.Errorf("refresh layout of graph %s: %w", id, err)
-		}
-		placed += l
-		h, err := refreshHubScores(ctx, q, id)
-		if err != nil {
-			return nil, fmt.Errorf("refresh hub scores of graph %s: %w", id, err)
-		}
-		scored += h
+		ids = append(ids, id)
+		total.add(r)
 	}
-	if err := q.ClearCodeGraphsDue(ctx, ids); err != nil {
-		return nil, err
+	if len(ids) > 0 {
+		if err := db.New(tx).ClearCodeGraphsDue(ctx, ids); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	res.NodesUpdate, res.CommunityUpdates, res.HubScoreUpdates, res.LayoutUpdates = updated, moved, scored, placed
+	res.NodesUpdate, res.CommunityUpdates, res.HubScoreUpdates, res.LayoutUpdates = total.degrees, total.communities, total.hubScores, total.layout
 	return ids, nil
+}
+
+// graphRefresh counts the rows one graph's refresh changed.
+type graphRefresh struct{ degrees, communities, layout, hubScores int64 }
+
+func (r *graphRefresh) add(o graphRefresh) {
+	r.degrees += o.degrees
+	r.communities += o.communities
+	r.layout += o.layout
+	r.hubScores += o.hubScores
+}
+
+// refreshGraph recomputes one graph's analytics under a savepoint of tx.
+// graphErr is a failure of this graph, already rolled back to the
+// savepoint; err means the transaction can no longer be used (the
+// savepoint could not be taken or rolled back, or ctx ended).
+func refreshGraph(ctx context.Context, tx pgx.Tx, id uuid.UUID) (r graphRefresh, graphErr, err error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return r, nil, fmt.Errorf("savepoint for graph %s: %w", id, err)
+	}
+	graphErr = func() error {
+		q := db.New(sp)
+		var err error
+		if r.degrees, err = q.RefreshCodeNodeDegrees(ctx, id); err != nil {
+			return fmt.Errorf("refresh degrees of graph %s: %w", id, err)
+		}
+		var st structure
+		if r.communities, st, err = refreshCommunities(ctx, q, id); err != nil {
+			return fmt.Errorf("refresh communities of graph %s: %w", id, err)
+		}
+		if r.layout, err = refreshLayout(ctx, q, id, st); err != nil {
+			return fmt.Errorf("refresh layout of graph %s: %w", id, err)
+		}
+		if r.hubScores, err = refreshHubScores(ctx, q, id); err != nil {
+			return fmt.Errorf("refresh hub scores of graph %s: %w", id, err)
+		}
+		return nil
+	}()
+	if graphErr == nil {
+		if err := sp.Commit(ctx); err != nil {
+			return r, nil, fmt.Errorf("release savepoint for graph %s: %w", id, err)
+		}
+		return r, nil, nil
+	}
+	if ctx.Err() != nil {
+		return r, nil, graphErr
+	}
+	if err := sp.Rollback(ctx); err != nil {
+		return r, nil, errors.Join(graphErr, fmt.Errorf("roll back graph %s: %w", id, err))
+	}
+	return graphRefresh{}, graphErr, nil
+}
+
+// backingOff lists the failed graphs not yet due for another attempt.
+func (m *Maintainer) backingOff(now time.Time) []uuid.UUID {
+	skip := []uuid.UUID{}
+	for id, b := range m.failed {
+		switch {
+		case now.Before(b.at):
+			skip = append(skip, id)
+		case now.Sub(b.at) > RetryMax:
+			// Eligible for long without being claimed again: the graph was
+			// deleted, so forget it.
+			delete(m.failed, id)
+		}
+	}
+	return skip
+}
+
+// recordOutcomes clears the backoff of refreshed graphs and extends it for
+// failed ones, filling in each failure's RetryIn.
+func (m *Maintainer) recordOutcomes(refreshed []uuid.UUID, failed []GraphFailure, now time.Time) {
+	if m.failed == nil {
+		m.failed = map[uuid.UUID]backoff{}
+	}
+	for _, id := range refreshed {
+		delete(m.failed, id)
+	}
+	for i := range failed {
+		wait := RetryMin
+		if prev, ok := m.failed[failed[i].Graph]; ok {
+			wait = min(prev.wait*2, RetryMax)
+		}
+		m.failed[failed[i].Graph] = backoff{at: now.Add(wait), wait: wait}
+		failed[i].RetryIn = wait
+	}
 }
 
 // prune removes change log rows past retention, a batch at a time.
@@ -235,6 +353,11 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		res, err := m.RunOnce(ctx)
 		if ctx.Err() != nil {
 			return nil
+		}
+		if err == nil {
+			for _, f := range res.Failed {
+				logger.Error("graph analytics refresh", "graph", f.Graph, "err", f.Err, "retry_in", f.RetryIn.String())
+			}
 		}
 		switch {
 		case err != nil:
