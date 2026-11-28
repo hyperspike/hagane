@@ -66,6 +66,7 @@ commands:
   mirror enable|status|worker|verify|requeue|mark-purged|rebuild
                                 one-way git mirror (see docs/operations/mirror.md)
   graph worker|extract          code graph maintenance (CODEBOARD_GRAPH_DATABASE_URL); local extraction
+  reference fetch               fetch, verify and extract a Go module version (CODEBOARD_REFERENCE_*)
   client run|sync|watch|mcp     run beside a coding session: sync the code graph on commits, serve MCP on stdio
   client agents|hook            manage your agents; add pending signals to an agent's context
   agents sweep                  retire idle agents now (serve sweeps hourly; CODEBOARD_AGENT_RETIRE_AFTER, default 90d)
@@ -130,6 +131,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 		return mirrorCmd(ctx, args)
 	case "graph":
 		return graphCmd(ctx, args)
+	case "reference":
+		return referenceCmd(ctx, args)
 	case "client":
 		return clientCmd(ctx, args)
 	case "agents":

@@ -182,6 +182,28 @@ graphs. Summaries bridge that:
 4. The reference worker for Go: proxy fetch, `sum.golang.org` check,
    per-package extraction, source storage, and resolving external
    references.
+   - **Fetching is built** (`internal/reference`). It covers:
+     - the GOPROXY protocol and `CODEBOARD_REFERENCE_*` configuration;
+     - checks against the checksum database, with its signed tree
+       verified through `golang.org/x/mod/sumdb`;
+     - module zip checks: entries under `path@version/`,
+       `module.CheckFilePath`, no case duplicates, regular files only,
+       at most 100 MiB and 50,000 files;
+     - extraction of the packages named, in memory, without tests,
+       testdata or vendor.
+
+     `codeboard reference fetch module@version [package...]` runs it
+     locally and writes nothing to a server. Results:
+     - cobra v1.8.1 verified against sum.golang.org: 442 nodes and
+       1,884 edges in 230 ms;
+     - controller-runtime v0.19.0's `builder` and `reconcile` packages:
+       134 nodes in 671 ms.
+   - **Tests:** a tampered zip from a proxy fails against x/mod's test
+     checksum database. A test against the real proxy runs with
+     `CODEBOARD_REFERENCE_NETWORK_TEST=1`.
+   - **Not built:** the signed tree is kept only for the process, and
+     needs a table before the worker runs continuously. Also not built:
+     the worker loop, ingest into the public tier, and source storage.
 5. Go callback summaries and through edges. Measure tests newly reaching
    tenant code on this repository (cobra, `net/http`, Connect).
 6. The client's private fetch for Go.
