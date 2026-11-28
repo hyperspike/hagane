@@ -280,7 +280,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer stopTracing()
 	guard := &postgres.TxGuard{Logger: logger}
-	tracer := telemetry.MultiTracer{guard, telemetry.PGXTracer{}}
+	tracer := telemetry.MultiTracer{guard, telemetry.PGXTracer{Metrics: metrics}}
 	return withRuntimePool(ctx, "CODEBOARD_APP_DATABASE_URL", postgres.RoleApp, tracer, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "app")
 		srch, codeSearch, err := newSearch(ctx, pool, logger, metrics)

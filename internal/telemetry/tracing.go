@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
@@ -107,35 +108,75 @@ func (t roundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// PGXTracer creates a client span per query. The statement is reduced to
-// its sqlc name ("-- name: X") or first line; parameters are never
-// recorded.
-type PGXTracer struct{}
+// PGXTracer creates a client span per query, within a traced request or
+// job, and with Metrics set records every statement's latency, rows and
+// failure (Metrics.Statement), traced or not. The statement is reduced to
+// its sqlc name ("-- name: X"); parameters are never recorded. Span names
+// fall back to the statement's first line; metric labels to "other", so
+// they stay bounded.
+type PGXTracer struct {
+	Metrics *Metrics
+}
 
 type spanKey struct{}
 
+// queryTrace is what TraceQueryStart hands TraceQueryEnd.
+type queryTrace struct {
+	span  trace.Span // nil outside a trace
+	query string     // sqlc name, or "" for a statement without one
+	start time.Time
+}
+
 // TraceQueryStart implements pgx.QueryTracer.
-func (PGXTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if !trace.SpanContextFromContext(ctx).IsValid() {
-		return ctx // only as part of a traced request or job
+func (t PGXTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	traced := trace.SpanContextFromContext(ctx).IsValid()
+	if !traced && t.Metrics == nil {
+		return ctx
 	}
-	name := queryName(data.SQL)
-	ctx, span := Tracer.Start(ctx, "db "+name, trace.WithSpanKind(trace.SpanKindClient),
-		trace.WithAttributes(attribute.String("db.system", "postgresql"), attribute.String("db.operation.name", name)))
-	return context.WithValue(ctx, spanKey{}, span)
+	qt := &queryTrace{query: sqlcName(data.SQL), start: time.Now()}
+	if traced {
+		name := qt.query
+		if name == "" {
+			name = queryName(data.SQL)
+		}
+		ctx, qt.span = Tracer.Start(ctx, "db "+name, trace.WithSpanKind(trace.SpanKindClient),
+			trace.WithAttributes(attribute.String("db.system", "postgresql"), attribute.String("db.operation.name", name)))
+	}
+	return context.WithValue(ctx, spanKey{}, qt)
 }
 
 // TraceQueryEnd implements pgx.QueryTracer.
-func (PGXTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
-	span, ok := ctx.Value(spanKey{}).(trace.Span)
+func (t PGXTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	qt, ok := ctx.Value(spanKey{}).(*queryTrace)
 	if !ok {
 		return
 	}
-	if data.Err != nil && !errors.Is(data.Err, pgx.ErrNoRows) {
-		span.RecordError(data.Err)
-		span.SetStatus(codes.Error, "query failed")
+	failed := data.Err != nil && !errors.Is(data.Err, pgx.ErrNoRows)
+	if qt.span != nil {
+		if failed {
+			qt.span.RecordError(data.Err)
+			qt.span.SetStatus(codes.Error, "query failed")
+		}
+		qt.span.SetAttributes(attribute.Int64("db.response.returned_rows", data.CommandTag.RowsAffected()))
+		qt.span.End()
 	}
-	span.End()
+	if t.Metrics != nil {
+		label := qt.query
+		if label == "" {
+			label = "other"
+		}
+		t.Metrics.Statement(label, time.Since(qt.start), data.CommandTag.RowsAffected(), failed)
+	}
+}
+
+// sqlcName is the statement's sqlc query name, or "".
+func sqlcName(sql string) string {
+	if rest, ok := strings.CutPrefix(strings.TrimSpace(sql), "-- name: "); ok {
+		if f := strings.Fields(rest); len(f) > 0 {
+			return f[0]
+		}
+	}
+	return ""
 }
 
 func queryName(sql string) string {

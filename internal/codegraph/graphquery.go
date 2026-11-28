@@ -222,7 +222,7 @@ func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, i
 		}
 		var snips []snippet
 		if in.Snippets && note == "" {
-			load := func(path string) (string, error) { return fileContent(ctx, q, g, path) }
+			load := func(path string) (string, error) { return s.fileContent(ctx, q, g, path) }
 			if snips, note, err = querySnippets(nodes, int(float64(in.Budget)*querySnippetShare)*bytesPerToken, load); err != nil {
 				return err
 			}

@@ -160,6 +160,7 @@ func New(opts Options) *Server {
 	agentSvc := agents.New(opts.Pool)
 	if opts.Metrics != nil {
 		agentSvc.Observer = agentObserver{opts.Metrics}
+		graphs.Observer = opts.Metrics
 	}
 	s.agents, s.graphs, s.retireAfter, s.logger = agentSvc, graphs, opts.AgentRetireAfter, opts.Logger
 	if s.retireAfter == 0 {

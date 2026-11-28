@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/attribute"
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
@@ -41,6 +43,17 @@ func (s *Service) NodeSources(ctx context.Context, p memory.Principal, ref Graph
 	budget := clamp(maxChars, DefaultSourceChars, MaxSourceChars)
 	out := map[string]SourceText{}
 	var note string
+	ctx, sp := span(ctx, "graph.node_sources", attribute.Int("codeboard.lookup.keys", len(keys)))
+	defer sp.End()
+	start := time.Now()
+	defer func() {
+		tier, bytes := "none", 0
+		for _, st := range out {
+			tier, bytes = "key", bytes+len(st.Text)
+		}
+		s.observe(ctx, "node_sources", tier, start, nil)
+		s.served("node_sources", bytes)
+	}()
 	_, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		if g.ID != graph {
 			note = "the branch's graph changed while answering; call again for source"
@@ -71,7 +84,7 @@ func (s *Service) NodeSources(ctx context.Context, p memory.Principal, ref Graph
 			}
 			content, ok := files[n.FilePath]
 			if !ok {
-				c, err := fileContent(ctx, q, g, n.FilePath)
+				c, err := s.fileContent(ctx, q, g, n.FilePath)
 				var un *ErrSourceUnavailable
 				switch {
 				case errors.As(err, &un):
@@ -85,7 +98,7 @@ func (s *Service) NodeSources(ctx context.Context, p memory.Principal, ref Graph
 				}
 				content, files[n.FilePath] = c, c
 			}
-			st := cut(content, n, false, 0, budget)
+			st := cutTraced(ctx, content, n, false, 0, budget)
 			budget -= len(st.Text)
 			out[k] = st
 		}

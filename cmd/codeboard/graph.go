@@ -68,7 +68,7 @@ func graphWorker(ctx context.Context) error {
 		return err
 	}
 	defer stopTracing()
-	return withRuntimePool(ctx, "CODEBOARD_GRAPH_DATABASE_URL", postgres.RoleGraph, telemetry.PGXTracer{}, func(pool *pgxpool.Pool) error {
+	return withRuntimePool(ctx, "CODEBOARD_GRAPH_DATABASE_URL", postgres.RoleGraph, telemetry.PGXTracer{Metrics: metrics}, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "graph")
 		m := codegraph.NewMaintainer(pool)
 		m.Logger = logger

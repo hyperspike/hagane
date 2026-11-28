@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
+	"os"
 	"strings"
 	"time"
 
@@ -58,6 +60,16 @@ func serveOps(ctx context.Context, logger *slog.Logger, m *telemetry.Metrics, li
 		}
 	}
 	mux.HandleFunc("GET /healthz", check(live))
+	// Profiles (docs/decisions/code-lookups.md, phase 0), on this listener
+	// only. MCP tool calls carry an mcp_tool label, so CPU and allocation
+	// profiles split by tool: go tool pprof -tagfocus mcp_tool=graph_source.
+	if os.Getenv("CODEBOARD_PPROF") == "on" {
+		mux.HandleFunc("GET /debug/pprof/", pprof.Index)
+		mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+	}
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		err := ready(r.Context())
 		m.SetReady(err == nil)
@@ -71,7 +83,7 @@ func serveOps(ctx context.Context, logger *slog.Logger, m *telemetry.Metrics, li
 		_ = srv.Shutdown(c)
 	}()
 	go func() {
-		logger.Info("operations listener", "addr", addr, "paths", "/metrics /healthz /readyz")
+		logger.Info("operations listener", "addr", addr, "paths", "/metrics /healthz /readyz", "pprof", os.Getenv("CODEBOARD_PPROF") == "on")
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("operations listener failed", "err", err)
 		}

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/attribute"
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
@@ -81,6 +83,9 @@ func (s *Service) Grep(ctx context.Context, p memory.Principal, ref GraphRef, in
 		return Graph{}, out, invalidf("pattern is not a valid regular expression: %v", err)
 	}
 	limit := clamp(in.Limit, DefaultGrepMatches, MaxGrepMatches)
+	ctx, sp := span(ctx, "graph.grep", attribute.Bool("codeboard.grep.regex", in.Regex))
+	defer sp.End()
+	start := time.Now()
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
 		mode, err := s.Policy.ModeTx(ctx, q, g.scope)
 		if err != nil {
@@ -95,8 +100,16 @@ func (s *Service) Grep(ctx context.Context, p memory.Principal, ref GraphRef, in
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
 			return err
 		}
-		files, err := q.GrepGraphSource(ctx, db.GrepGraphSourceParams{GraphID: g.ID, Pattern: pat, IsRegex: in.Regex,
+		sctx, ssp := span(ctx, "graph.grep.scan")
+		files, err := q.GrepGraphSource(sctx, db.GrepGraphSourceParams{GraphID: g.ID, Pattern: pat, IsRegex: in.Regex,
 			CaseSensitive: in.CaseSensitive, PathPrefix: in.PathPrefix, MaxFiles: maxGrepFiles + 1})
+		ssp.SetAttributes(attribute.Int("codeboard.grep.files", len(files)))
+		ssp.End()
+		if s.Observer != nil {
+			for _, f := range files {
+				s.Observer.BlobFetched(len(f.Content))
+			}
+		}
 		var pgErr *pgconn.PgError
 		switch {
 		case errors.As(err, &pgErr) && pgErr.Code == "42501":
@@ -149,6 +162,12 @@ func (s *Service) Grep(ctx context.Context, p memory.Principal, ref GraphRef, in
 		}
 		return nil
 	})
+	tier := "none"
+	if len(out.Matches) > 0 {
+		tier = "substring"
+	}
+	s.observe(ctx, "grep", tier, start, err)
+	sp.SetAttributes(attribute.Int("codeboard.grep.matches", len(out.Matches)))
 	return g, out, err
 }
 

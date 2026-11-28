@@ -290,7 +290,7 @@ func workerCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.Metrics = metrics.Jobs()
-	return withRuntimePool(ctx, "CODEBOARD_WORKER_DATABASE_URL", postgres.RoleWorker, telemetry.PGXTracer{}, func(pool *pgxpool.Pool) error {
+	return withRuntimePool(ctx, "CODEBOARD_WORKER_DATABASE_URL", postgres.RoleWorker, telemetry.PGXTracer{Metrics: metrics}, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "worker")
 		registerQueue(metrics, pool)
 		ix, err := embeddings.NewIndexer(ctx, pool, p)

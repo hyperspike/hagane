@@ -154,7 +154,7 @@ func mirrorWorker(ctx context.Context) error {
 	}
 	defer stopTracing()
 	cfg.Metrics = metrics.Jobs()
-	return withRuntimePool(ctx, "CODEBOARD_MIRROR_DATABASE_URL", postgres.RoleMirror, telemetry.PGXTracer{}, func(pool *pgxpool.Pool) error {
+	return withRuntimePool(ctx, "CODEBOARD_MIRROR_DATABASE_URL", postgres.RoleMirror, telemetry.PGXTracer{Metrics: metrics}, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "mirror")
 		registerQueue(metrics, pool)
 		q := db.New(pool)

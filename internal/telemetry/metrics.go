@@ -45,7 +45,8 @@ type Metrics struct {
 	mirrorSecrets  *prometheus.CounterVec
 	mirrorHeld     *prometheus.CounterVec
 
-	agents *agentMetrics
+	agents  *agentMetrics
+	lookups *lookupMetrics
 }
 
 // New registers the process, Go and build collectors and every metric.
@@ -107,6 +108,7 @@ func New(component, version string) *Metrics {
 		f(c)
 	}
 	m.agents = newAgentMetrics(f)
+	m.lookups = newLookupMetrics(f)
 	return m
 }
 

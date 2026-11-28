@@ -143,7 +143,7 @@ func referenceWorker(ctx context.Context) error {
 		return err
 	}
 	defer stopTracing()
-	return withRuntimePool(ctx, "CODEBOARD_REFERENCE_DATABASE_URL", postgres.RoleReference, telemetry.PGXTracer{}, func(pool *pgxpool.Pool) error {
+	return withRuntimePool(ctx, "CODEBOARD_REFERENCE_DATABASE_URL", postgres.RoleReference, telemetry.PGXTracer{Metrics: metrics}, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "reference")
 		w := &reference.Worker{Pool: pool, Log: logger}
 		if cfg.Enabled(reference.EcosystemGo) {

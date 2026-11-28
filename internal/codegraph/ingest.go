@@ -22,6 +22,8 @@ type Service struct {
 	// Policy, when set, enables Source (stored source,
 	// docs/decisions/source-on-server.md).
 	Policy *sourcepolicy.Service
+	// Observer, when set, receives lookup measurements (observe.go).
+	Observer LookupObserver
 }
 
 // NewService returns a code graph service on the app pool. mem records
