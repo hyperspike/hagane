@@ -41,6 +41,18 @@ func (q *Queries) AllPrivateModules(ctx context.Context) ([]AllPrivateModulesRow
 	return items, nil
 }
 
+const deleteCallbackSummaries = `-- name: DeleteCallbackSummaries :exec
+DELETE FROM code_callback_summaries WHERE graph_id = $1
+`
+
+// Which callback fields each exported function or method of a tier graph
+// may invoke: those it or a function it calls (transitively, within the
+// graph) invokes. Replaces the graph's summaries.
+func (q *Queries) DeleteCallbackSummaries(ctx context.Context, graphID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCallbackSummaries, graphID)
+	return err
+}
+
 const deletePrivateModules = `-- name: DeletePrivateModules :execrows
 DELETE FROM org_private_modules WHERE org_id = $1
 `
@@ -115,6 +127,30 @@ func (q *Queries) GetReferenceTier(ctx context.Context) (GetReferenceTierRow, er
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertCallbackSummaries = `-- name: InsertCallbackSummaries :execrows
+WITH RECURSIVE reach(f, n) AS (
+    SELECT n.id, n.id FROM code_nodes n
+    WHERE n.graph_id = $1 AND n.kind IN ('function', 'method') AND n.name ~ '^[A-Z]'
+    UNION
+    SELECT r.f, e.dst FROM reach r
+    JOIN code_edges e ON e.src = r.n AND e.graph_id = $1 AND e.kind IN ('calls', 'indirect_call')
+)
+INSERT INTO code_callback_summaries (org_id, scope_id, graph_id, func_node, slot_node)
+SELECT DISTINCT g.org_id, g.scope_id, g.id, r.f, e.dst
+FROM reach r
+JOIN code_edges e ON e.src = r.n AND e.graph_id = $1 AND e.kind = 'invokes'
+JOIN code_graphs g ON g.id = $1
+ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) InsertCallbackSummaries(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, insertCallbackSummaries, graphID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertReferenceTier = `-- name: InsertReferenceTier :exec
@@ -239,7 +275,7 @@ func (q *Queries) RecordReferenceFetchOK(ctx context.Context, arg RecordReferenc
 }
 
 const referenceGraph = `-- name: ReferenceGraph :one
-SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit
+SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit, coalesce(g.extractor, '')::text AS extractor
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE r.scope_id = $1 AND r.name = $2 AND g.ref = $3
 `
@@ -253,12 +289,13 @@ type ReferenceGraphParams struct {
 type ReferenceGraphRow struct {
 	ID         uuid.UUID
 	HeadCommit string
+	Extractor  string
 }
 
 func (q *Queries) ReferenceGraph(ctx context.Context, arg ReferenceGraphParams) (ReferenceGraphRow, error) {
 	row := q.db.QueryRow(ctx, referenceGraph, arg.ScopeID, arg.Repo, arg.Ref)
 	var i ReferenceGraphRow
-	err := row.Scan(&i.ID, &i.HeadCommit)
+	err := row.Scan(&i.ID, &i.HeadCommit, &i.Extractor)
 	return i, err
 }
 
@@ -309,6 +346,46 @@ func (q *Queries) ResolveExternalRefs(ctx context.Context, arg ResolveExternalRe
 	return resolved, err
 }
 
+const staleReferenceGraphs = `-- name: StaleReferenceGraphs :many
+SELECT r.name AS repo, g.ref
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL AND g.extractor IS DISTINCT FROM $1::text
+ORDER BY r.name, g.ref
+LIMIT $2
+`
+
+type StaleReferenceGraphsParams struct {
+	Extractor string
+	MaxRows   int32
+}
+
+type StaleReferenceGraphsRow struct {
+	Repo string
+	Ref  string
+}
+
+// Tier graphs an older extractor built, to extract again (callback
+// summaries need the current extractor's invokes edges).
+func (q *Queries) StaleReferenceGraphs(ctx context.Context, arg StaleReferenceGraphsParams) ([]StaleReferenceGraphsRow, error) {
+	rows, err := q.db.Query(ctx, staleReferenceGraphs, arg.Extractor, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StaleReferenceGraphsRow
+	for rows.Next() {
+		var i StaleReferenceGraphsRow
+		if err := rows.Scan(&i.Repo, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const swapSumDBState = `-- name: SwapSumDBState :execrows
 UPDATE reference_sumdb_state SET value = $1, updated_at = now() WHERE name = $2 AND value = $3
 `
@@ -325,6 +402,17 @@ func (q *Queries) SwapSumDBState(ctx context.Context, arg SwapSumDBStateParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const touchReferenceUsers = `-- name: TouchReferenceUsers :one
+SELECT cb_reference_touch($1)::bigint AS touched
+`
+
+func (q *Queries) TouchReferenceUsers(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, touchReferenceUsers, graphID)
+	var touched int64
+	err := row.Scan(&touched)
+	return touched, err
 }
 
 const upsertPrivateModules = `-- name: UpsertPrivateModules :exec

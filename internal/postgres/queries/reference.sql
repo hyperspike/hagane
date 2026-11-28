@@ -47,9 +47,39 @@ SET status = 'failed', attempts = reference_fetches.attempts + 1, last_error = E
     updated_at = now();
 
 -- name: ReferenceGraph :one
-SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit
+SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit, coalesce(g.extractor, '')::text AS extractor
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE r.scope_id = @scope_id AND r.name = @repo AND g.ref = @ref;
+
+-- Tier graphs an older extractor built, to extract again (callback
+-- summaries need the current extractor's invokes edges).
+-- name: StaleReferenceGraphs :many
+SELECT r.name AS repo, g.ref
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL AND g.extractor IS DISTINCT FROM @extractor::text
+ORDER BY r.name, g.ref
+LIMIT @max_rows;
+
+-- Which callback fields each exported function or method of a tier graph
+-- may invoke: those it or a function it calls (transitively, within the
+-- graph) invokes. Replaces the graph's summaries.
+-- name: DeleteCallbackSummaries :exec
+DELETE FROM code_callback_summaries WHERE graph_id = @graph_id;
+
+-- name: InsertCallbackSummaries :execrows
+WITH RECURSIVE reach(f, n) AS (
+    SELECT n.id, n.id FROM code_nodes n
+    WHERE n.graph_id = @graph_id AND n.kind IN ('function', 'method') AND n.name ~ '^[A-Z]'
+    UNION
+    SELECT r.f, e.dst FROM reach r
+    JOIN code_edges e ON e.src = r.n AND e.graph_id = @graph_id AND e.kind IN ('calls', 'indirect_call')
+)
+INSERT INTO code_callback_summaries (org_id, scope_id, graph_id, func_node, slot_node)
+SELECT DISTINCT g.org_id, g.scope_id, g.id, r.f, e.dst
+FROM reach r
+JOIN code_edges e ON e.src = r.n AND e.graph_id = @graph_id AND e.kind = 'invokes'
+JOIN code_graphs g ON g.id = @graph_id
+ON CONFLICT DO NOTHING;
 
 -- name: ReferenceGraphPackages :many
 SELECT qualified_name::text FROM code_nodes WHERE graph_id = @graph_id AND kind = 'package' AND qualified_name IS NOT NULL;
@@ -59,3 +89,6 @@ SELECT cb_reference_resolve(@graph_id, @ecosystem, @package, @version)::bigint A
 
 -- name: MarkExternalRefs :one
 SELECT cb_reference_mark(@ecosystem, @package, @version, @attempted)::bigint AS marked;
+
+-- name: TouchReferenceUsers :one
+SELECT cb_reference_touch(@graph_id)::bigint AS touched;

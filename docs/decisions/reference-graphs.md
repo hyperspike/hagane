@@ -364,6 +364,42 @@ graphs. Summaries bridge that:
      can no longer write edges under that origin. Resolving a use marks
      its graph due for analytics. Adversarial tests:
      `TestCodeCallbackBoundaries`.
+   - **Summaries and through edges (built):** after each ingest into the
+     tier, the reference worker writes, per exported function or method,
+     the callback fields it or its transitive calls within the graph
+     invoke (`code_callback_summaries`), and marks the tenant graphs
+     using that graph due (`cb_reference_touch`, migration 00035); tier
+     graphs an older extractor built are extracted again. The graph
+     worker, first in each graph's analytics, replaces its through
+     edges: a caller of dependency function F to each function the graph
+     binds to a field in F's summary, and a function binding a callback
+     to an argument F calls (`attrs.invokes_params`) to that callback;
+     `calls`, `inferred`, confidence 50, origin `.codeboard/through`, F
+     in `code_edge_vias` (`internal/codegraph/through.go`).
+   - **Measured on this repository, 2026-11-28** (35 modules from the
+     local module cache, `TestMeasureThroughEdges`): the worker fetched
+     them in 22 s (36,736 tier nodes, 3,493 summaries, 4,641 uses
+     resolved, 52 not found); 14 through edges, all `internal/rpc::Handler`
+     (which calls `connecthttp.Mount`) to the generated Connect adapter
+     methods (`graphServiceHandler.stageIngest`, ...); **no declaration
+     gained a test** in `graph_affected`.
+   - **Why none:** the premise above ("those tests look disconnected")
+     does not hold for Go as extracted. The code that binds a callback
+     references it (`RunE: run`, `connect.Method{Handler:
+     adapter.register}` are in-corpus `references` edges), and
+     `graph_affected` follows references backwards, so a test reaching
+     the binding site already reaches the callback. That covers cobra's
+     usual `var rootCmd = &cobra.Command{RunE: run}` too. What through
+     edges add is a `calls` path from the dependency's caller into the
+     callback, for `graph_path` and `graph_traverse` restricted to calls,
+     and call-graph views; `TestThroughEdges` checks that path exists
+     only with them.
+   - **Not built, and not worth building for test mapping alone:** calls
+     on values of dependency types (`rootCmd.Execute()`; the stand-in
+     packages have no types), interface-typed callbacks
+     (`http.Server{Handler: h}`), and the standard library. A case they
+     would fix is a callback whose binding site no test reaches, which
+     this repository does not have.
 6. The client's private fetch for Go.
 7. Rust, then npm, then Java and C#.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two

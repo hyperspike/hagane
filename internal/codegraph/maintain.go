@@ -119,6 +119,9 @@ type PassResult struct {
 	// projection generation files graph.projection_gc() removed.
 	GenerationFilesDeleted int32
 	GenerationBytesDeleted int64
+	// ThroughEdges counts the calls edges written through dependencies'
+	// callbacks (through.go).
+	ThroughEdges int64
 	// Similarity reports the similarity pass, when configured.
 	Similarity SimilarityResult
 	// ChangesPruned counts change log rows past retention removed.
@@ -228,13 +231,15 @@ func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.U
 		return nil, err
 	}
 	res.NodesUpdate, res.CommunityUpdates, res.HubScoreUpdates, res.LayoutUpdates = total.degrees, total.communities, total.hubScores, total.layout
+	res.ThroughEdges = total.through
 	return ids, nil
 }
 
 // graphRefresh counts the rows one graph's refresh changed.
-type graphRefresh struct{ degrees, communities, layout, hubScores int64 }
+type graphRefresh struct{ degrees, communities, layout, hubScores, through int64 }
 
 func (r *graphRefresh) add(o graphRefresh) {
+	r.through += o.through
 	r.degrees += o.degrees
 	r.communities += o.communities
 	r.layout += o.layout
@@ -253,6 +258,10 @@ func refreshGraph(ctx context.Context, tx pgx.Tx, id uuid.UUID) (r graphRefresh,
 	graphErr = func() error {
 		q := db.New(sp)
 		var err error
+		// First, so degrees, communities and hub scores count them.
+		if r.through, err = refreshThrough(ctx, q, id); err != nil {
+			return fmt.Errorf("refresh through edges of graph %s: %w", id, err)
+		}
 		if r.degrees, err = q.RefreshCodeNodeDegrees(ctx, id); err != nil {
 			return fmt.Errorf("refresh degrees of graph %s: %w", id, err)
 		}

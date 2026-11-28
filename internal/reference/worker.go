@@ -125,6 +125,21 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	}); err != nil {
 		return pass, err
 	}
+	// Graphs an older extractor built are extracted again, with the
+	// packages they have, even when no use is waiting on them.
+	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+		stale, err := tx.Q.StaleReferenceGraphs(ctx, db.StaleReferenceGraphsParams{Extractor: extract.Version, MaxRows: 20})
+		for _, g := range stale {
+			mod, ok := strings.CutPrefix(g.Repo, EcosystemGo+":")
+			if !ok || slices.ContainsFunc(wanted, func(v wantedVersion) bool { return v.Package == mod && v.Version == g.Ref }) {
+				continue
+			}
+			wanted = append(wanted, wantedVersion{Package: mod, Version: g.Ref})
+		}
+		return err
+	}); err != nil {
+		return pass, err
+	}
 	pass.Versions = len(wanted)
 	budget := w.MaxFetches
 	switch {
@@ -193,6 +208,7 @@ func (w *Worker) version(ctx context.Context, graphs *codegraph.Service, tier Ti
 	if err != nil {
 		return false, false, err
 	}
+	stale := graph.HeadCommit != "" && graph.Extractor != extract.Version
 	if graph.HeadCommit == "" {
 		have = nil // created but never ingested
 	}
@@ -215,7 +231,7 @@ func (w *Worker) version(ctx context.Context, graphs *codegraph.Service, tier Ti
 			need = append(need, ip)
 		}
 	}
-	if len(need) > 0 {
+	if len(need) > 0 || stale && len(have) > 0 {
 		if state != nil && state.Status == "failed" && state.NextAttemptAt != nil && time.Now().Before(*state.NextAttemptAt) {
 			return false, true, nil
 		}
@@ -276,6 +292,21 @@ func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, 
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("ingest %s@%s: %w", v.Package, v.Version, err)
 	}
+	// Callback summaries: which callback fields each exported function
+	// may end up invoking, for the graph worker's through edges.
+	var summaries int64
+	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+		if err := tx.Q.DeleteCallbackSummaries(ctx, res.GraphID); err != nil {
+			return err
+		}
+		if summaries, err = tx.Q.InsertCallbackSummaries(ctx, res.GraphID); err != nil {
+			return err
+		}
+		_, err = tx.Q.TouchReferenceUsers(ctx, res.GraphID)
+		return err
+	}); err != nil {
+		return uuid.Nil, fmt.Errorf("callback summaries of %s@%s: %w", v.Package, v.Version, err)
+	}
 	missing := m.Missing
 	if missing == nil {
 		missing = []string{}
@@ -286,7 +317,7 @@ func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, 
 			Version: v.Version, Hash: &m.Hash, Verified: &verified, Missing: missing})
 	})
 	w.logger().Info("reference graph ingested", "module", v.Package, "version", v.Version, "packages", len(m.Packages),
-		"missing", len(m.Missing), "nodes", res.NodesWritten, "verified", m.Verified)
+		"missing", len(m.Missing), "nodes", res.NodesWritten, "callback_summaries", summaries, "verified", m.Verified)
 	return res.GraphID, err
 }
 
