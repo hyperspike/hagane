@@ -98,3 +98,13 @@ SELECT ecosystem, package, version, dirs FROM reference_requests WHERE ecosystem
 
 -- name: DeleteReferenceRequest :exec
 DELETE FROM reference_requests WHERE ecosystem = @ecosystem AND package = @package AND version = @version;
+
+-- name: ResolveExternalRefsMap :one
+SELECT cb_reference_resolve_map(@graph_id, @ecosystem, @package, @version, @targets::text[], @nodes::uuid[])::bigint AS resolved;
+
+-- The names a tier graph's nodes answer to, for resolving uses by path:
+-- qualified names, and the re-exports its module files list.
+-- name: ReferenceGraphIndex :many
+SELECT id, key, kind, coalesce(qualified_name, '')::text AS qualified_name, coalesce(attrs->'reexports', 'null'::jsonb) AS reexports,
+       coalesce(attrs->>'path', '')::text AS path
+FROM code_nodes WHERE graph_id = @graph_id;

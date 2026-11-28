@@ -401,7 +401,44 @@ graphs. Summaries bridge that:
      would fix is a callback whose binding site no test reaches, which
      this repository does not have.
 6. The client's private fetch for Go.
-7. Rust, then npm, then Java and C#.
+7. Rust, then npm, then Java and C#. **Asked for by the user on
+   2026-11-28: Rust, npm and Python.**
+   - **Rust, built** (migration 00037, extractor `codeboard/87`):
+     - **Uses:** paths into a declared crate, `use` declarations
+       (`imports`, from the file), qualified paths in code
+       (`serde_json::to_string`) and paths starting with a name a `use`
+       binds to a crate (`use serde_json::Value; ... Value::from`), each
+       an external reference whose target is the path after the crate
+       name (`Value::from`). Calls are `calls`. Method calls on values of
+       crate types are not seen, as for Go.
+     - **Version:** the one `Cargo.lock` pins that the nearest
+       `Cargo.toml` requirement admits (by its leading numbers, as
+       Cargo's caret reads them), or the only locked one.
+     - **Fetching:** `static.crates.io/crates/{name}/{name}-{version}.crate`,
+       verified against the sparse index's `cksum`
+       (`index.crates.io`, or `CODEBOARD_REFERENCE_CARGO_INDEX` for a
+       mirror; `verified` is `index`). The archive is read in memory
+       (regular files under `name-version/` only, clean paths, no
+       case-folded duplicates, the same size limits), and only `src/` and
+       `Cargo.toml` are extracted, with the Rust extractor; nothing is
+       built or run. A crate is one graph, `cargo:{name}` at the version.
+     - **Resolution by path, not key:** a crate's declarations' qualified
+       names carry its module path (`serde_json::value::Value`), and its
+       module files list their `pub use` re-exports in `attrs.reexports`
+       (`serde_json::Value` for `serde_json::value::Value`, globs as
+       `serde_json::*`). The worker builds that index and resolves each
+       use's target through it, following re-exports a few deep, then
+       writes the matches through `cb_reference_resolve_map`; it reads
+       the targets with `cb_reference_targets` and the versions with
+       `cb_reference_wanted`, which, like the Go functions, say what is
+       used, never by whom.
+     - **Tests:** `TestRustExternalRefs`, `TestCargoFetcher` (checksum
+       mismatch, unknown version, `..` and symlink entries refused),
+       `TestPathIndex`, and `TestRustDependencies` end to end against a
+       local crates.io stand-in.
+     - **Not yet:** re-exports of another crate (`pub use serde::Deserialize`
+       in a crate that re-exports its dependency), `extern crate`
+       renames, and macros' expansions.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
    versions joined against external references. **Built, 2026-11-28, Go
    only** (`internal/codegraph/upgrade.go`, migration 00036):

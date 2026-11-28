@@ -42,7 +42,12 @@ type Worker struct {
 	Pool    *pgxpool.Pool // codeboard_reference
 	Fetcher ModuleFetcher
 	Log     *slog.Logger
-	// MaxFetches bounds the archives fetched in one pass (default 20).
+	// Packages fetch whole packages for the ecosystems whose uses resolve
+	// by path, by ecosystem (pathworker.go); one left out is only resolved
+	// against graphs already fetched.
+	Packages map[string]PackageFetcher
+	// MaxFetches bounds the archives fetched in one pass per ecosystem
+	// (default 20).
 	MaxFetches int
 
 	lastPass atomic.Int64 // unix nanoseconds
@@ -164,11 +169,12 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	}
 	pass.Versions = len(wanted)
 	budget := w.MaxFetches
-	switch {
-	case w.Fetcher == nil:
-		budget = 0 // fetching is off: resolve against graphs already fetched
-	case budget <= 0:
+	if budget <= 0 {
 		budget = 20
+	}
+	goBudget := budget
+	if w.Fetcher == nil {
+		goBudget = 0 // fetching is off: resolve against graphs already fetched
 	}
 	graphs := codegraph.NewService(w.Pool, nil)
 	for _, v := range wanted {
@@ -179,7 +185,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 			pass.Private++
 			continue
 		}
-		fetched, deferred, err := w.version(ctx, graphs, tier, v, &budget, &pass)
+		fetched, deferred, err := w.version(ctx, graphs, tier, v, &goBudget, &pass)
 		if err == nil && !deferred && requested[[2]string{v.Package, v.Version}] {
 			if derr := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
 				return tx.Q.DeleteReferenceRequest(ctx, db.DeleteReferenceRequestParams{Ecosystem: EcosystemGo,
@@ -197,6 +203,10 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 		case fetched:
 			pass.Fetched++
 		}
+	}
+	// Ecosystems whose uses resolve by path (pathworker.go).
+	if err := w.runPathEcosystems(ctx, graphs, tier, private, budget, &pass); err != nil {
+		return pass, err
 	}
 	return pass, nil
 }
@@ -270,9 +280,12 @@ func (w *Worker) version(ctx context.Context, graphs *codegraph.Service, tier Ti
 		}
 		*budget--
 		packages := slices.Sorted(slices.Values(append(slices.Clone(have), need...)))
-		graphID, err := w.fetchAndIngest(ctx, graphs, tier, v, repo, graph.HeadCommit, packages)
+		graphID, err := w.fetchAndIngest(ctx, graphs, tier, EcosystemGo, v, repo, graph.HeadCommit,
+			func(ctx context.Context) (*GoModule, error) {
+				return w.Fetcher.Fetch(ctx, v.Package, v.Version, packages, "")
+			})
 		if err != nil {
-			w.recordFailure(ctx, tier, v, err)
+			w.recordFailure(ctx, tier, EcosystemGo, v, err)
 			return false, false, err
 		}
 		graph.ID, fetched = graphID, true
@@ -302,11 +315,11 @@ func (w *Worker) version(ctx context.Context, graphs *codegraph.Service, tier Ti
 	return fetched, false, err
 }
 
-// fetchAndIngest fetches packages of v, stores their source in the tier,
-// and replaces the version's graph with them.
-func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, tier Tier, v wantedVersion,
-	repo, head string, packages []string) (uuid.UUID, error) {
-	m, err := w.Fetcher.Fetch(ctx, v.Package, v.Version, packages, "")
+// fetchAndIngest fetches v with fetch, stores its source in the tier, and
+// replaces the version's graph with it.
+func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, tier Tier, eco string, v wantedVersion,
+	repo, head string, fetch func(context.Context) (*GoModule, error)) (uuid.UUID, error) {
+	m, err := fetch(ctx)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -343,7 +356,7 @@ func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, 
 	}
 	verified := m.Verified
 	err = postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
-		return tx.Q.RecordReferenceFetchOK(ctx, db.RecordReferenceFetchOKParams{Ecosystem: EcosystemGo, Package: v.Package,
+		return tx.Q.RecordReferenceFetchOK(ctx, db.RecordReferenceFetchOKParams{Ecosystem: eco, Package: v.Package,
 			Version: v.Version, Hash: &m.Hash, Verified: &verified, Missing: missing})
 	})
 	w.logger().Info("reference graph ingested", "module", v.Package, "version", v.Version, "packages", len(m.Packages),
@@ -386,13 +399,13 @@ func (w *Worker) storeSource(ctx context.Context, tier Tier, m *GoModule) error 
 	})
 }
 
-func (w *Worker) recordFailure(ctx context.Context, tier Tier, v wantedVersion, cause error) {
+func (w *Worker) recordFailure(ctx context.Context, tier Tier, eco string, v wantedVersion, cause error) {
 	msg := cause.Error()
 	if len(msg) > 2000 {
 		msg = strings.ToValidUTF8(msg[:2000], "")
 	}
 	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
-		return tx.Q.RecordReferenceFetchFailed(ctx, db.RecordReferenceFetchFailedParams{Ecosystem: EcosystemGo,
+		return tx.Q.RecordReferenceFetchFailed(ctx, db.RecordReferenceFetchFailedParams{Ecosystem: eco,
 			Package: v.Package, Version: v.Version, LastError: &msg})
 	}); err != nil {
 		w.logger().Warn("record reference fetch failure", "err", err)

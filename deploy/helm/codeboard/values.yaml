@@ -153,6 +153,9 @@ reference:
   registries: ""
   # Go checksum database; off only behind a trusted mirror.
   goSumDB: sum.golang.org
+  # The sparse index crates are verified against, for a crates.io mirror;
+  # empty uses crates.io's (https://index.crates.io).
+  cargoIndex: ""
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 1Gi}

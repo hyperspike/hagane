@@ -314,6 +314,50 @@ func (q *Queries) ReferenceGraph(ctx context.Context, arg ReferenceGraphParams) 
 	return i, err
 }
 
+const referenceGraphIndex = `-- name: ReferenceGraphIndex :many
+SELECT id, key, kind, coalesce(qualified_name, '')::text AS qualified_name, coalesce(attrs->'reexports', 'null'::jsonb) AS reexports,
+       coalesce(attrs->>'path', '')::text AS path
+FROM code_nodes WHERE graph_id = $1
+`
+
+type ReferenceGraphIndexRow struct {
+	ID            uuid.UUID
+	Key           string
+	Kind          string
+	QualifiedName string
+	Reexports     interface{}
+	Path          string
+}
+
+// The names a tier graph's nodes answer to, for resolving uses by path:
+// qualified names, and the re-exports its module files list.
+func (q *Queries) ReferenceGraphIndex(ctx context.Context, graphID uuid.UUID) ([]ReferenceGraphIndexRow, error) {
+	rows, err := q.db.Query(ctx, referenceGraphIndex, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReferenceGraphIndexRow
+	for rows.Next() {
+		var i ReferenceGraphIndexRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Kind,
+			&i.QualifiedName,
+			&i.Reexports,
+			&i.Path,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const referenceGraphPackages = `-- name: ReferenceGraphPackages :many
 SELECT qualified_name::text FROM code_nodes WHERE graph_id = $1 AND kind = 'package' AND qualified_name IS NOT NULL
 `
@@ -391,6 +435,33 @@ func (q *Queries) ResolveExternalRefs(ctx context.Context, arg ResolveExternalRe
 		arg.Ecosystem,
 		arg.Package,
 		arg.Version,
+	)
+	var resolved int64
+	err := row.Scan(&resolved)
+	return resolved, err
+}
+
+const resolveExternalRefsMap = `-- name: ResolveExternalRefsMap :one
+SELECT cb_reference_resolve_map($1, $2, $3, $4, $5::text[], $6::uuid[])::bigint AS resolved
+`
+
+type ResolveExternalRefsMapParams struct {
+	GraphID   uuid.UUID
+	Ecosystem string
+	Package   string
+	Version   string
+	Targets   []string
+	Nodes     []uuid.UUID
+}
+
+func (q *Queries) ResolveExternalRefsMap(ctx context.Context, arg ResolveExternalRefsMapParams) (int64, error) {
+	row := q.db.QueryRow(ctx, resolveExternalRefsMap,
+		arg.GraphID,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Version,
+		arg.Targets,
+		arg.Nodes,
 	)
 	var resolved int64
 	err := row.Scan(&resolved)

@@ -57,6 +57,10 @@ spec:
             {{- end }}
             - name: CODEBOARD_REFERENCE_GOSUMDB
               value: {{ .Values.reference.goSumDB | quote }}
+            {{- with .Values.reference.cargoIndex }}
+            - name: CODEBOARD_REFERENCE_CARGO_INDEX
+              value: {{ . | quote }}
+            {{- end }}
             {{- include "codeboard.commonEnv" (dict "root" . "component" "reference") | nindent 12 }}
             {{- with .Values.reference.extraEnv }}
             {{- toYaml . | nindent 12 }}

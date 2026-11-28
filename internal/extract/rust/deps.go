@@ -1,6 +1,9 @@
 package rust
 
 import (
+	"slices"
+	"strings"
+
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 )
@@ -9,28 +12,39 @@ import (
 // `use` whose first segment is a crate the enclosing package's
 // Cargo.toml declares imports that crate's dependency node from the
 // file; a qualified path in code references it from the declaration
-// holding it.
+// holding it. Each path is also an external reference to the item it
+// names (docs/decisions/reference-graphs.md): the path after the crate
+// name, "value::Value", which the crate's own graph resolves through its
+// qualified names and re-exports.
 
 type depUse struct {
 	file    string
 	line    int
 	crate   string // registry name
 	imports bool
+	call    bool
+	symbol  string // the path after the crate, "" for the crate itself
 }
 
-// useDep records a path outside the corpus whose first segment is seg,
-// when seg is a crate the file's package declares.
-func (t *tree) useDep(file string, n *node, seg string, line int, imports bool) {
-	if n == nil {
+// useDep records a path outside the corpus, when its first segment is a
+// crate the file's package declares.
+func (t *tree) useDep(file string, n *node, segs []string, line int, imports, call bool) {
+	if n == nil || len(segs) == 0 {
 		return
 	}
 	dir, ok := t.rootDir[n.root]
 	if !ok {
 		return
 	}
-	if pkg, ok := t.deps[dir][seg]; ok {
-		t.depUses = append(t.depUses, depUse{file: file, line: line, crate: pkg, imports: imports})
+	pkg, ok := t.deps[dir][segs[0]]
+	if !ok {
+		return
 	}
+	var symbol string
+	if rest := segs[1:]; len(rest) > 0 && !slices.Contains(rest, "*") && !slices.Contains(rest, "_") && !slices.Contains(rest, "self") {
+		symbol = strings.Join(rest, "::")
+	}
+	t.depUses = append(t.depUses, depUse{file: file, line: line, crate: pkg, imports: imports, call: call, symbol: symbol})
 }
 
 // depRefs turns the recorded paths into refs, from the file for a use and
@@ -44,8 +58,7 @@ func (t *tree) depRefs(files []codegraph.File) []extract.Ref {
 		byPath[files[i].Path] = &files[i]
 	}
 	type id struct {
-		src, crate string
-		imports    bool
+		src, crate, symbol, kind string
 	}
 	seen := map[id]bool{}
 	var out []extract.Ref
@@ -57,12 +70,20 @@ func (t *tree) depRefs(files []codegraph.File) []extract.Ref {
 				src = innermost(f, u.line)
 			}
 		}
-		k := id{src, u.crate, u.imports}
-		if seen[k] {
+		if k := (id{src, u.crate, "", kind}); !seen[k] {
+			seen[k] = true
+			out = append(out, extract.Ref{Src: src, Kind: kind, Line: u.line, Dependency: extract.EcoCargo + ":" + u.crate})
+		}
+		if u.symbol == "" {
 			continue
 		}
-		seen[k] = true
-		out = append(out, extract.Ref{Src: src, Kind: kind, Line: u.line, Dependency: extract.EcoCargo + ":" + u.crate})
+		if u.call {
+			kind = "calls"
+		}
+		if k := (id{src, u.crate, u.symbol, kind}); !seen[k] {
+			seen[k] = true
+			out = append(out, extract.Ref{Src: src, Kind: kind, Line: u.line, Dependency: extract.EcoCargo + ":" + u.crate, Symbol: u.symbol})
+		}
 	}
 	return out
 }

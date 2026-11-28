@@ -52,6 +52,10 @@ type Config struct {
 	// the proxy, marked on the graph), or "name+key+..." [URL] for a
 	// mirror's own database, as GOSUMDB takes it.
 	GoSumDB string
+	// CargoIndex is the sparse index crates are verified against, for a
+	// crates.io mirror (CODEBOARD_REFERENCE_CARGO_INDEX); empty means
+	// crates.io's.
+	CargoIndex string
 }
 
 // Enabled reports whether ecosystem eco may be fetched.
@@ -106,6 +110,13 @@ func parseConfig(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if v, ok := lookup("CODEBOARD_REFERENCE_GOSUMDB"); ok && strings.TrimSpace(v) != "" {
 		c.GoSumDB = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("CODEBOARD_REFERENCE_CARGO_INDEX"); ok && strings.TrimSpace(v) != "" {
+		u, err := registryURL(strings.TrimSpace(v))
+		if err != nil {
+			return Config{}, fmt.Errorf("CODEBOARD_REFERENCE_CARGO_INDEX: %w", err)
+		}
+		c.CargoIndex = u
 	}
 	return c, nil
 }

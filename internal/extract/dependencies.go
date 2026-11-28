@@ -328,6 +328,11 @@ func (l *linker) external(r Ref, eco, module string, nodes []codegraph.Node, key
 	for _, n := range nodes {
 		if n.Key == key {
 			version = requiredVersion(n.Attrs, src)
+			if eco != EcoGo {
+				// A requirement ("1.0", "^4.17") is not a version: take the
+				// version a lockfile pins that satisfies it.
+				version = lockedVersion(n.Attrs, version)
+			}
 			break
 		}
 	}
@@ -393,4 +398,65 @@ func compareExternalRefs(a, b codegraph.ExternalRef) int {
 	return cmp.Or(strings.Compare(a.Src, b.Src), strings.Compare(a.Ecosystem, b.Ecosystem),
 		strings.Compare(a.Package, b.Package), strings.Compare(a.Target, b.Target), strings.Compare(a.Kind, b.Kind),
 		strings.Compare(a.Bound, b.Bound))
+}
+
+// lockedVersion is the locked version (attrs.locked) that the requirement
+// req admits, by its leading numbers as Cargo's and npm's caret ranges
+// read them (1.2 admits 1.x.y; 0.3 admits 0.3.y); the only locked version
+// when there is one; else "".
+func lockedVersion(attrs map[string]any, req string) string {
+	var locked []string
+	switch l := attrs["locked"].(type) {
+	case []string:
+		locked = l
+	case []any:
+		for _, v := range l {
+			if s, ok := v.(string); ok {
+				locked = append(locked, s)
+			}
+		}
+	}
+	if len(locked) == 1 {
+		return locked[0]
+	}
+	want := leadingParts(req)
+	if len(want) == 0 {
+		return ""
+	}
+	n := 1
+	if want[0] == "0" && len(want) > 1 {
+		n = 2
+	}
+	var match []string
+	for _, v := range locked {
+		got := leadingParts(v)
+		if len(got) >= n && slices.Equal(got[:n], want[:n]) {
+			match = append(match, v)
+		}
+	}
+	if len(match) == 1 {
+		return match[0]
+	}
+	return ""
+}
+
+// leadingParts are the numeric components a version or requirement starts
+// with, past an operator: "^1.2.3" is [1 2 3], ">=0.4" is [0 4].
+func leadingParts(s string) []string {
+	s = strings.TrimLeft(strings.TrimSpace(s), "^~=<>v ")
+	var out []string
+	for _, p := range strings.Split(s, ".") {
+		end := 0
+		for end < len(p) && p[end] >= '0' && p[end] <= '9' {
+			end++
+		}
+		if end == 0 {
+			break
+		}
+		out = append(out, p[:end])
+		if end < len(p) {
+			break
+		}
+	}
+	return out
 }

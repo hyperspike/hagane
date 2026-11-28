@@ -155,6 +155,14 @@ func referenceWorker(ctx context.Context) error {
 		} else {
 			logger.Info("Go fetching is off; resolving against graphs already fetched")
 		}
+		w.Packages = map[string]reference.PackageFetcher{}
+		if cfg.Enabled(reference.EcosystemCargo) {
+			f, err := reference.NewCargoFetcher(cfg)
+			if err != nil {
+				return err
+			}
+			w.Packages[reference.EcosystemCargo] = f
+		}
 		started := time.Now()
 		limit := 5*interval + 10*time.Minute
 		live := func() error {

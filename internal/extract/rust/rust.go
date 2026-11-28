@@ -94,6 +94,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	out, w := resolve.Resolve(mods)
 	refs = append(refs, t.depRefs(out)...)
+	t.markReexports(out)
 	return out, refs, append(warnings, w...), nil
 }
 
@@ -116,6 +117,7 @@ type rawUse struct {
 	segs   []string
 	star   bool
 	inline []string // enclosing inline modules
+	pub    bool     // a re-export
 }
 
 type modDecl struct {
@@ -142,6 +144,9 @@ type tree struct {
 	deps    map[string]map[string]string
 	depUses []depUse
 	files   map[string]*raw
+	// reexports maps a module file to its `pub use` aliases, as qualified
+	// paths (reexports.go).
+	reexports map[string][][2]string
 }
 
 // buildTree finds crate roots from Cargo manifests (or lib.rs and main.rs
@@ -332,6 +337,9 @@ func (t *tree) finish(r *raw) *resolve.Module {
 	for name, child := range n.children {
 		m.Imports = append(m.Imports, &resolve.Import{Local: name, File: child})
 	}
+	// Names a `use` binds to a path in a declared crate, for paths in code
+	// that start with them (use serde_json::Value; ... Value::from).
+	external := map[string][]string{}
 	for _, u := range r.uses {
 		if len(u.segs) == 0 {
 			continue
@@ -339,7 +347,10 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		local := u.local
 		from, rest, ok := t.head(m.Path, r, u.segs, u.inline)
 		if ok && from == resolve.Extern {
-			t.useDep(m.Path, n, u.segs[0], u.line, true)
+			t.useDep(m.Path, n, u.segs, u.line, true, false)
+			if local != "" && !u.star {
+				external[local] = u.segs
+			}
 		}
 		if !ok {
 			if child, isMod := n.children[u.segs[0]]; isMod {
@@ -353,6 +364,9 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		} else {
 			from = ""
 		}
+		if u.pub && from != "" {
+			t.reexport(m.Path, from, rest, local, u.star)
+		}
 		switch {
 		case u.star:
 			if len(rest) == 0 && from != "" {
@@ -365,9 +379,13 @@ func (t *tree) finish(r *raw) *resolve.Module {
 			m.Imports = append(m.Imports, &resolve.Import{Line: u.line, Local: local, File: from, Names: rest})
 		}
 	}
-	fix := func(from *string, p *[]string, inline []string, line int) {
+	fix := func(from *string, p *[]string, inline []string, line int, call bool) {
 		if len(*p) == 0 || *from != "" || (*p)[0] == resolve.Self || (*p)[0] == resolve.Super || (*p)[0] == "" {
 			return
+		}
+		if segs, imported := external[(*p)[0]]; imported {
+			// A name a `use` binds to a declared crate's path.
+			t.useDep(m.Path, n, append(slices.Clone(segs), (*p)[1:]...), line, false, call)
 		}
 		if len(*p) == 1 && !r.names[(*p)[0]] {
 			return // a local, a prelude name or a generic parameter
@@ -377,7 +395,9 @@ func (t *tree) finish(r *raw) *resolve.Module {
 			return
 		}
 		if f == resolve.Extern {
-			t.useDep(m.Path, n, (*p)[0], line, false)
+			if _, imported := external[(*p)[0]]; !imported {
+				t.useDep(m.Path, n, *p, line, false, call)
+			}
 			*from, *p = resolve.Extern, rest
 			if len(rest) == 0 {
 				*p = []string{"_"}
@@ -396,7 +416,7 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		if u.Method && len(u.Path) > 0 {
 			last = u.Path[len(u.Path)-1]
 		}
-		fix(&u.From, &u.Path, inline, u.Line)
+		fix(&u.From, &u.Path, inline, u.Line, u.Call)
 		if last != "" && u.From == resolve.Extern {
 			u.From, u.Path = "", []string{"", last}
 		}
@@ -407,13 +427,13 @@ func (t *tree) finish(r *raw) *resolve.Module {
 			fixUse(&d.Uses[i], inline)
 		}
 		for i := range d.Bases {
-			fix(&d.Bases[i].From, &d.Bases[i].Path, inline, d.Bases[i].Line)
+			fix(&d.Bases[i].From, &d.Bases[i].Path, inline, d.Bases[i].Line, false)
 		}
 		if d.ImplOf != nil {
-			fix(&d.ImplOf.From, &d.ImplOf.Path, inline, d.ImplOf.Line)
+			fix(&d.ImplOf.From, &d.ImplOf.Path, inline, d.ImplOf.Line, false)
 		}
 		if d.ImplTrait != nil {
-			fix(&d.ImplTrait.From, &d.ImplTrait.Path, inline, d.ImplTrait.Line)
+			fix(&d.ImplTrait.From, &d.ImplTrait.Path, inline, d.ImplTrait.Line, false)
 		}
 	}
 	for i := range m.Uses {
@@ -491,6 +511,8 @@ type file struct {
 	// typed are the stated types of the locals of the function being read
 	// (typedLocals).
 	typed map[string][]string
+	// pubUse is set while reading a `pub use` declaration.
+	pubUse bool
 }
 
 func parseFile(rel string, tree *ts.Tree) *raw {
@@ -633,7 +655,11 @@ func (f *file) item(it ts.Node, scope *resolve.Def, inline []string, attrs []ts.
 		d.Signature = "mod " + name
 		f.items(body, d, append(slices.Clone(inline), name))
 	case "use_declaration":
+		// `pub use` re-exports: a dependency's public paths go through
+		// them (serde_json::Value is value::Value), reexports.go.
+		f.pubUse = it.ChildOfKind("visibility_modifier").Text() == "pub"
 		f.use(it.ChildByField("argument"), nil, it.StartLine(), inline)
+		f.pubUse = false
 	case "const_item", "static_item":
 		kind := "constant"
 		if it.Kind() == "static_item" {
@@ -784,7 +810,7 @@ func (f *file) impl(it ts.Node, scope *resolve.Def, attrs []ts.Node) {
 // use flattens a use tree into raw imports.
 func (f *file) use(n ts.Node, prefix []string, line int, inline []string) {
 	add := func(local string, segs []string, star bool) {
-		f.r.uses = append(f.r.uses, rawUse{line: line, local: local, segs: segs, star: star, inline: inline})
+		f.r.uses = append(f.r.uses, rawUse{line: line, local: local, segs: segs, star: star, inline: inline, pub: f.pubUse})
 	}
 	switch n.Kind() {
 	case "identifier", "crate", "self", "super", "metavariable":
