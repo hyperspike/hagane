@@ -1713,6 +1713,9 @@ type FindGraphNodesParams struct {
 
 	// Semantic search by meaning over symbol embeddings
 	Semantic bool `form:"semantic,omitempty" json:"semantic,omitempty,omitzero"`
+
+	// Names with semantic, also match the query's words against names and rank both by reciprocal rank fusion; name-only matches have no similarity
+	Names bool `form:"names,omitempty" json:"names,omitempty,omitzero"`
 }
 
 // GetGraphPathParams defines parameters for GetGraphPath.
@@ -3303,6 +3306,19 @@ func (siw *ServerInterfaceWrapper) FindGraphNodes(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "semantic"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "semantic", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "names" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "names", r.URL.Query(), &params.Names, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "names"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "names", Err: err})
 		}
 		return
 	}

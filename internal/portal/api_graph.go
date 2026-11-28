@@ -204,7 +204,7 @@ func (s *apiServer) FindGraphNodes(ctx context.Context, rq apigen.FindGraphNodes
 	q, pr := rq.Params, principal(ctx)
 	ref := gref(q.Scope, q.Repo, q.Ref)
 	if q.Semantic {
-		g, ns, meta, err := gs.SearchNodesOpts(ctx, pr, ref, codegraph.SearchOptions{Query: q.Q, Kinds: q.Kinds, Limit: q.Limit})
+		g, ns, meta, err := gs.SearchNodesOpts(ctx, pr, ref, codegraph.SearchOptions{Query: q.Q, Kinds: q.Kinds, Limit: q.Limit, Names: q.Names})
 		if err != nil {
 			return nil, err
 		}

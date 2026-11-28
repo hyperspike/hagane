@@ -247,52 +247,48 @@ type seed struct {
 	match string
 }
 
-// querySeeds finds the starting nodes: name matches per term (exact 1,
-// prefix 0.8, substring 0.6, plus 0.1 for each further term a node
-// matches) and semantic matches scored by similarity. The best
-// maxQuerySeeds are kept.
+// querySeeds finds the starting nodes by Reciprocal Rank Fusion of the
+// question's name matches (one list for all terms, at nameWeight) and, with
+// a vector, its semantic matches (docs/decisions/code-search-fusion.md).
+// Each seed's score is its fused score over the best seed's, so the best is
+// 1. The best maxQuerySeeds are kept; Match is the term that matched the
+// seed's name best, or "semantic" when it ranked better by meaning.
 func (s *Service) querySeeds(ctx context.Context, q *db.Queries, tx pgx.Tx, g Graph, terms []string, vec []float32) ([]seed, error) {
-	byID := map[uuid.UUID]*seed{}
-	add := func(n db.CodeNode, score float64, match string) {
-		if sd := byID[n.ID]; sd != nil {
-			if score > sd.score {
-				sd.score, sd.match = score+0.1, match
-			} else {
-				sd.score += 0.1
-			}
-			return
-		}
-		byID[n.ID] = &seed{queryNode{n: n, score: score, seed: true}, match}
-	}
-	for _, t := range terms {
-		st := stem(t)
-		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: t, Prefix: likePrefix(st),
-			Pattern: "%" + likeEscape(st) + "%", Kinds: []string{}, MaxRows: seedsPerTerm})
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			add(r.CodeNode, [...]float64{1, 0.8, 0.6}[min(int(r.MatchRank), 2)], t)
-		}
-	}
+	f := newFusion()
 	if vec != nil {
 		hits, err := s.semanticMatches(ctx, tx, g, vec, nil, semanticSeeds)
 		if err != nil {
 			return nil, err
 		}
-		for _, h := range hits {
-			add(h.node, h.similarity, "semantic")
-		}
+		f.addSemantic(hits)
 	}
-	out := make([]seed, 0, len(byID))
-	for _, sd := range byID {
-		out = append(out, *sd)
+	names, err := nameMatches(ctx, q, g, terms, seedsPerTerm, nil)
+	if err != nil {
+		return nil, err
 	}
-	slices.SortFunc(out, func(a, b seed) int { return compareQueryNodes(a.queryNode, b.queryNode) })
-	if len(out) > maxQuerySeeds {
-		out = out[:maxQuerySeeds]
+	f.addNames(names)
+	xs := f.results(nil)
+	out := make([]seed, 0, min(len(xs), maxQuerySeeds))
+	for _, x := range xs[:min(len(xs), maxQuerySeeds)] {
+		out = append(out, seed{queryNode{n: x.node, score: x.score / xs[0].score, seed: true}, x.match})
 	}
 	return out, nil
+}
+
+// nameMatches returns the terms' name matches, up to perTerm nodes of the
+// given kinds per term, merged into one list (mergeNames).
+func nameMatches(ctx context.Context, q *db.Queries, g Graph, terms []string, perTerm int, kinds []string) ([]nameMatch, error) {
+	perTermRows := make([][]db.FindCodeNodesRow, len(terms))
+	for i, t := range terms {
+		st := stem(t)
+		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: t, Prefix: likePrefix(st),
+			Pattern: "%" + likeEscape(st) + "%", Kinds: nonNil(kinds), MaxRows: int32(perTerm)})
+		if err != nil {
+			return nil, err
+		}
+		perTermRows[i] = rows
+	}
+	return mergeNames(perTermRows, terms), nil
 }
 
 // compareQueryNodes orders by score, then degree, then key.

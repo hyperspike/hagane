@@ -1,0 +1,340 @@
+{
+  "model": "bge-small-en-v1.5",
+  "embedded_nodes": 17789,
+  "embed_seconds": 259.19,
+  "recall_at_1": 0.389,
+  "recall_at_5": 0.556,
+  "mrr_at_10": 0.44,
+  "query_p50_ms": 19.679,
+  "queries": [
+    {
+      "query": "token bucket that decides whether a request is allowed",
+      "rank": 1,
+      "relevant_similarity": 0.712,
+      "top_key": "internal/ratelimit::Limiter.Allow",
+      "top_similarity": 0.712
+    },
+    {
+      "query": "read a BERT vocabulary file for tokenization",
+      "rank": 1,
+      "relevant_similarity": 0.742,
+      "top_key": "internal/embeddings::LoadWordPiece",
+      "top_similarity": 0.742
+    },
+    {
+      "query": "scan text for leaked credentials and API keys",
+      "rank": 0,
+      "top_key": "internal/agents::newCredential",
+      "top_similarity": 0.718
+    },
+    {
+      "query": "delay before retrying a failed background job",
+      "rank": 1,
+      "relevant_similarity": 0.726,
+      "top_key": "internal/jobs::Backoff",
+      "top_similarity": 0.726
+    },
+    {
+      "query": "release jobs whose worker lease expired",
+      "rank": 1,
+      "relevant_similarity": 0.844,
+      "top_key": "internal/jobs::Worker.Reap",
+      "top_similarity": 0.844
+    },
+    {
+      "query": "apply a commit's extracted code graph to a branch",
+      "rank": 0,
+      "top_key": "internal/codegraph::IngestInput.Commit",
+      "top_similarity": 0.81
+    },
+    {
+      "query": "shortest chain of edges between two symbols",
+      "rank": 5,
+      "relevant_similarity": 0.713,
+      "top_key": "internal/mcp::tool:graph_path",
+      "top_similarity": 0.799
+    },
+    {
+      "query": "find symbols despite typos in their name",
+      "rank": 0,
+      "top_key": "internal/extract/kconfig::symbols",
+      "top_similarity": 0.705
+    },
+    {
+      "query": "refuse database roles that could bypass row level security",
+      "rank": 7,
+      "relevant_similarity": 0.681,
+      "top_key": "internal/postgres::RoleInfo.BypassRLS",
+      "top_similarity": 0.74
+    },
+    {
+      "query": "stop taking new requests before the process exits",
+      "rank": 4,
+      "relevant_similarity": 0.681,
+      "top_key": "internal/memory::Service.CancelPromotion",
+      "top_similarity": 0.726
+    },
+    {
+      "query": "export memories as files into a git repository",
+      "rank": 1,
+      "relevant_similarity": 0.722,
+      "top_key": "internal/mirror::Exporter",
+      "top_similarity": 0.722
+    },
+    {
+      "query": "check that the embedding provider is reachable",
+      "rank": 1,
+      "relevant_similarity": 0.748,
+      "top_key": "internal/embeddings::Probe",
+      "top_similarity": 0.748
+    },
+    {
+      "query": "create a personal access token for a user",
+      "rank": 0,
+      "top_key": "internal/portal::Portal.tokenSignInAllowed",
+      "top_similarity": 0.716
+    },
+    {
+      "query": "verify a bearer token and find who it belongs to",
+      "rank": 8,
+      "relevant_similarity": 0.71,
+      "top_key": "internal/auth::Authenticator",
+      "top_similarity": 0.754
+    },
+    {
+      "query": "apply pending database schema migrations",
+      "rank": 0,
+      "top_key": "internal/postgres/db::Queries.PendingDocSupersessions",
+      "top_similarity": 0.746
+    },
+    {
+      "query": "sync the graph whenever the checked out commit changes",
+      "rank": 0,
+      "top_key": "internal/client::tool:codeboard_sync",
+      "top_similarity": 0.811
+    },
+    {
+      "query": "error when another client moved the branch head first",
+      "rank": 1,
+      "relevant_similarity": 0.736,
+      "top_key": "internal/codegraph::ConflictError",
+      "top_similarity": 0.736
+    },
+    {
+      "query": "tune the HNSW index scan for a vector query",
+      "rank": 5,
+      "relevant_similarity": 0.724,
+      "top_key": "integration/vectorbench::strategy.Exact",
+      "top_similarity": 0.745
+    }
+  ],
+  "unanswerable_top_similarity": [
+    0.64,
+    0.578,
+    0.623,
+    0.673
+  ],
+  "min_similarity_sweep": [
+    {
+      "min_similarity": 0,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.3,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.4,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.45,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.5,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 10
+    },
+    {
+      "min_similarity": 0.55,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 8.5
+    },
+    {
+      "min_similarity": 0.6,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 6.5
+    },
+    {
+      "min_similarity": 0.65,
+      "recall_at_5": 0.556,
+      "unanswerable_mean_results": 0.75
+    },
+    {
+      "min_similarity": 0.7,
+      "recall_at_5": 0.5,
+      "unanswerable_mean_results": 0
+    },
+    {
+      "min_similarity": 0.75,
+      "recall_at_5": 0.056,
+      "unanswerable_mean_results": 0
+    },
+    {
+      "min_similarity": 0.8,
+      "recall_at_5": 0.056,
+      "unanswerable_mean_results": 0
+    }
+  ],
+  "variants": [
+    {
+      "ranking": "vector",
+      "set": "paraphrase",
+      "recall_at_1": 0.389,
+      "recall_at_5": 0.556,
+      "mrr_at_10": 0.44,
+      "unanswerable_mean_results": 10,
+      "ranks": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        0,
+        5,
+        0,
+        7,
+        4,
+        1,
+        1,
+        0,
+        8,
+        0,
+        0,
+        1,
+        5
+      ]
+    },
+    {
+      "ranking": "vector",
+      "set": "named",
+      "recall_at_1": 0.7,
+      "recall_at_5": 0.8,
+      "mrr_at_10": 0.744,
+      "unanswerable_mean_results": 10,
+      "ranks": [
+        0,
+        3,
+        1,
+        1,
+        9,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "ranking": "names",
+      "set": "paraphrase",
+      "recall_at_1": 0.056,
+      "recall_at_5": 0.278,
+      "mrr_at_10": 0.188,
+      "unanswerable_mean_results": 10,
+      "ranks": [
+        1,
+        2,
+        3,
+        8,
+        10,
+        0,
+        2,
+        0,
+        8,
+        10,
+        4,
+        10,
+        0,
+        0,
+        0,
+        0,
+        7,
+        9
+      ]
+    },
+    {
+      "ranking": "names",
+      "set": "named",
+      "recall_at_1": 0.8,
+      "recall_at_5": 0.9,
+      "mrr_at_10": 0.839,
+      "unanswerable_mean_results": 10,
+      "ranks": [
+        7,
+        1,
+        1,
+        1,
+        4,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "ranking": "query_seeds",
+      "set": "paraphrase",
+      "recall_at_1": 0,
+      "recall_at_5": 0.444,
+      "mrr_at_10": 0.223,
+      "unanswerable_mean_results": 14.75,
+      "ranks": [
+        2,
+        2,
+        0,
+        3,
+        4,
+        0,
+        2,
+        0,
+        7,
+        6,
+        3,
+        2,
+        0,
+        8,
+        0,
+        0,
+        2,
+        6
+      ]
+    },
+    {
+      "ranking": "query_seeds",
+      "set": "named",
+      "recall_at_1": 0.6,
+      "recall_at_5": 0.7,
+      "mrr_at_10": 0.633,
+      "unanswerable_mean_results": 14.75,
+      "ranks": [
+        0,
+        8,
+        1,
+        1,
+        0,
+        1,
+        5,
+        1,
+        1,
+        1
+      ]
+    }
+  ]
+}

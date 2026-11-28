@@ -35,14 +35,14 @@ const listError = ref<ApiError | null>(null)
 loadGraphList().catch((e: unknown) => (listError.value = toApiError(e)))
 
 const asMode = (v: string): Mode => (v === 'meaning' || v === 'text' ? v : 'names')
-const form = reactive({ scope: '', repo: '', ref: '', q: '', mode: 'names' as Mode, regex: false, caseSensitive: false, path: '' })
+const form = reactive({ scope: '', repo: '', ref: '', q: '', mode: 'names' as Mode, regex: false, caseSensitive: false, path: '', names: false })
 watch(
   () => route.fullPath,
   () => {
     const r = route.query
     Object.assign(form, {
       scope: qs(r.scope), repo: qs(r.repo), ref: qs(r.ref), q: qs(r.q), mode: asMode(qs(r.mode)),
-      regex: qs(r.regex) === '1', caseSensitive: qs(r.case) === '1', path: qs(r.path),
+      regex: qs(r.regex) === '1', caseSensitive: qs(r.case) === '1', path: qs(r.path), names: qs(r.names) === '1',
     })
   },
   { immediate: true },
@@ -63,6 +63,7 @@ function submit() {
   if (form.repo && form.ref) query.ref = form.ref
   if (form.mode === 'text' && form.regex) query.regex = '1'
   if (form.mode === 'text' && form.caseSensitive) query.case = '1'
+  if (form.mode === 'meaning' && form.names) query.names = '1'
   if (form.mode !== 'meaning' && form.path.trim()) query.path = form.path.trim()
   router.push({ path: '/graph/search', query })
 }
@@ -72,7 +73,7 @@ const skipped = ref(0)
 const loading = ref(false)
 let seq = 0
 
-async function searchRepo(scope: string, repo: string, ref: string, q: string, mode: Mode, regex: boolean, cs: boolean, path: string): Promise<RepoResult> {
+async function searchRepo(scope: string, repo: string, ref: string, q: string, mode: Mode, regex: boolean, cs: boolean, path: string, names: boolean): Promise<RepoResult> {
   const target = { scope, repo, ...(ref ? { ref } : {}) }
   try {
     if (mode === 'text') {
@@ -81,7 +82,7 @@ async function searchRepo(scope: string, repo: string, ref: string, q: string, m
       return { repo, graph: r.graph, matches: r.result.matches, files: r.result.files, capped: !!r.result.capped }
     }
     const r = await call(api.GET('/graph/nodes', { params: { query: { ...target, q, limit: LIMIT,
-      ...(mode === 'meaning' ? { semantic: true } : {}), ...(mode === 'names' && path ? { path_prefix: path } : {}) } } }))
+      ...(mode === 'meaning' ? { semantic: true, ...(names ? { names: true } : {}) } : {}), ...(mode === 'names' && path ? { path_prefix: path } : {}) } } }))
     return { repo, graph: r.graph, nodes: r.nodes }
   } catch (e) {
     return { repo, error: e instanceof ApiError ? e : toApiError(e) }
@@ -106,7 +107,7 @@ watch(
     const my = ++seq
     loading.value = true
     const out = await Promise.all(targets.map((repo) =>
-      searchRepo(scope, repo, one ? qs(r.ref) : '', q, asMode(qs(r.mode)), qs(r.regex) === '1', qs(r.case) === '1', qs(r.path))))
+      searchRepo(scope, repo, one ? qs(r.ref) : '', q, asMode(qs(r.mode)), qs(r.regex) === '1', qs(r.case) === '1', qs(r.path), qs(r.names) === '1')))
     if (my !== seq) return
     results.value = out
     loading.value = false
@@ -153,6 +154,7 @@ const shown = computed(() => qs(route.query.scope))
       </select>
     </label>
     <label v-if="form.mode !== 'meaning'" for="cs-path">Under path <input id="cs-path" v-model="form.path" placeholder="internal/" maxlength="500"></label>
+    <label v-if="form.mode === 'meaning'" class="check" title="For queries that name part of the answer, such as 'Ingest validates edges'"><input v-model="form.names" type="checkbox"> Also match names</label>
     <template v-if="form.mode === 'text'">
       <label class="check"><input v-model="form.regex" type="checkbox"> Regular expression</label>
       <label class="check"><input v-model="form.caseSensitive" type="checkbox"> Match case</label>

@@ -60,6 +60,22 @@ var codeQueries = []codeQuery{
 	{"tune the HNSW index scan for a vector query", []string{"internal/embeddings::ApplyVectorSettings"}},
 }
 
+// Queries that name part of the answer, as agents often write them, mixed
+// with a description. Written before graph_query and graph_search were
+// measured with fusion (docs/decisions/code-search-fusion.md).
+var codeNamedQueries = []codeQuery{
+	{"how does ingest validate edges and nodes", []string{"internal/codegraph::validate", "internal/codegraph::validateRepo", "internal/codegraph::validated.validNode"}},
+	{"Limiter token bucket refill", []string{"internal/ratelimit::Limiter.Allow", "internal/ratelimit::Limiter"}},
+	{"worker reap expired job leases", []string{"internal/jobs::Worker.Reap"}},
+	{"Backoff delay for retried jobs", []string{"internal/jobs::Backoff"}},
+	{"Migrate database schema on startup", []string{"internal/postgres::Migrate"}},
+	{"Drain the server before shutdown", []string{"internal/server::Server.Drain"}},
+	{"PATs authenticate bearer token", []string{"internal/auth::PATs.Authenticate"}},
+	{"CodeNodeText embedding text for symbols", []string{"internal/embeddings::CodeNodeText"}},
+	{"ShortestPath between two graph symbols", []string{"internal/codegraph::Service.ShortestPath"}},
+	{"SecretScan memory content for credentials", []string{"internal/memory::Service.SecretScan", "internal/secrets::Scan"}},
+}
+
 var codeUnanswerable = []string{
 	"train a convolutional neural network on images",
 	"bake sourdough bread at home",
@@ -93,6 +109,22 @@ type CodeReport struct {
 	Queries          []CodeQueryResult `json:"queries"`
 	UnanswerableTops []float64         `json:"unanswerable_top_similarity"`
 	Sweep            []CodeFloorRow    `json:"min_similarity_sweep"`
+	// Variants scores each ranking on both query sets: graph_search by
+	// similarity (vector), graph_search with names fused (names), and the
+	// order of graph_query's seeds (query_seeds).
+	Variants []CodeVariant `json:"variants"`
+}
+
+// CodeVariant is one ranking's scores on one query set.
+type CodeVariant struct {
+	Ranking   string  `json:"ranking"`
+	Set       string  `json:"set"`
+	RecallAt1 float64 `json:"recall_at_1"`
+	RecallAt5 float64 `json:"recall_at_5"`
+	MRR       float64 `json:"mrr_at_10"`
+	// Unanswerable is the mean number of results for unanswerable queries.
+	Unanswerable float64 `json:"unanswerable_mean_results"`
+	Ranks        []int   `json:"ranks"`
 }
 
 func TestCodeSearchEval(t *testing.T) {
@@ -133,6 +165,10 @@ func TestCodeSearchEval(t *testing.T) {
 			t.Logf("  unanswerable top similarities %v", rep.UnanswerableTops)
 			for _, r := range rep.Sweep {
 				t.Logf("  floor %.2f: recall@5 %.3f, unanswerable mean results %.1f", r.MinSimilarity, r.RecallAt5, r.UnanswerableResults)
+			}
+			for _, v := range rep.Variants {
+				t.Logf("  %-12s %-10s recall@1 %.3f recall@5 %.3f MRR %.3f unanswerable %.1f ranks %v",
+					v.Ranking, v.Set, v.RecallAt1, v.RecallAt5, v.MRR, v.Unanswerable, v.Ranks)
 			}
 		})
 	}
@@ -283,5 +319,76 @@ func evaluateCode(t *testing.T, name string, files []codegraph.File) CodeReport 
 		row.UnanswerableResults = round(row.UnanswerableResults / float64(len(unans)))
 		rep.Sweep = append(rep.Sweep, row)
 	}
+
+	rankings := []struct {
+		name string
+		keys func(string) []string
+	}{
+		{"vector", func(q string) []string {
+			return searchKeys(t, graphs, owner, ref, codegraph.SearchOptions{Query: q, Limit: 10})
+		}},
+		{"names", func(q string) []string {
+			return searchKeys(t, graphs, owner, ref, codegraph.SearchOptions{Query: q, Limit: 10, Names: true})
+		}},
+		{"query_seeds", func(q string) []string {
+			_, res, err := graphs.Query(ctx, owner, ref, codegraph.QueryInput{Query: q, Budget: codegraph.MinQueryBudget})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ks []string
+			for _, sd := range res.Seeds {
+				ks = append(ks, sd.Key)
+			}
+			return ks
+		}},
+	}
+	sets := []struct {
+		name string
+		qs   []codeQuery
+	}{{"paraphrase", codeQueries}, {"named", codeNamedQueries}}
+	for _, r := range rankings {
+		for _, set := range sets {
+			v := CodeVariant{Ranking: r.name, Set: set.name}
+			for _, q := range set.qs {
+				rank := 0
+				for j, k := range r.keys(q.Query) {
+					if j < 10 && slices.Contains(q.Relevant, k) {
+						rank = j + 1
+						break
+					}
+				}
+				v.Ranks = append(v.Ranks, rank)
+				if rank == 1 {
+					v.RecallAt1++
+				}
+				if rank >= 1 && rank <= 5 {
+					v.RecallAt5++
+				}
+				if rank > 0 {
+					v.MRR += 1 / float64(rank)
+				}
+			}
+			n := float64(len(set.qs))
+			v.RecallAt1, v.RecallAt5, v.MRR = round(v.RecallAt1/n), round(v.RecallAt5/n), round(v.MRR/n)
+			for _, q := range codeUnanswerable {
+				v.Unanswerable += float64(len(r.keys(q)))
+			}
+			v.Unanswerable = round(v.Unanswerable / float64(len(codeUnanswerable)))
+			rep.Variants = append(rep.Variants, v)
+		}
+	}
 	return rep
+}
+
+func searchKeys(t *testing.T, graphs *codegraph.Service, owner memory.Principal, ref codegraph.GraphRef, o codegraph.SearchOptions) []string {
+	t.Helper()
+	_, nodes, _, err := graphs.SearchNodesOpts(context.Background(), owner, ref, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ks []string
+	for _, n := range nodes {
+		ks = append(ks, n.Key)
+	}
+	return ks
 }

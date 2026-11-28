@@ -2726,6 +2726,8 @@ export interface operations {
                 path_prefix?: string;
                 /** @description search by meaning over symbol embeddings */
                 semantic?: boolean;
+                /** @description with semantic, also match the query's words against names and rank both by reciprocal rank fusion; name-only matches have no similarity */
+                names?: boolean;
             };
             header?: never;
             path?: never;

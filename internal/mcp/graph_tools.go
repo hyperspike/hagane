@@ -95,6 +95,7 @@ type graphSearchIn struct {
 	Kinds       []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, struct, interface"`
 	Limit       int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
 	IncludeDocs bool     `json:"include_docs,omitempty" jsonschema:"rank Markdown, HTML and CSS sections like code instead of below it"`
+	Names       bool     `json:"names,omitempty" jsonschema:"also match the query's words against symbol names and rank both together, for queries that name part of the answer (Ingest validates edges); results matched by name alone have no similarity"`
 	inlineSource
 }
 
@@ -376,7 +377,7 @@ func (g *graphTools) find(ctx context.Context, req *mcp.CallToolRequest, in grap
 func (g *graphTools) search(ctx context.Context, req *mcp.CallToolRequest, in graphSearchIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, nodes, meta, err := g.graph.SearchNodesOpts(ctx, p, ref, codegraph.SearchOptions{Query: in.Query, Kinds: in.Kinds,
-			Limit: in.Limit, IncludeDocs: in.IncludeDocs})
+			Limit: in.Limit, IncludeDocs: in.IncludeDocs, Names: in.Names})
 		if err != nil {
 			return nil, err
 		}

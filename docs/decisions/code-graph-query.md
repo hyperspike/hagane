@@ -18,12 +18,19 @@ validate edges?" with no key in hand.
   - **Stemming:** a light suffix strip (`labelled` becomes `label`,
     `enforced` becomes `enforc`), used for prefix and substring matching.
     The exact match still uses the word.
-  - **Name matches:** up to 4 per term, by the `graph_find` rules. Exact
-    matches score 1, prefix 0.8 and substring 0.6. A node matched by a
-    further term gains 0.1.
+  - **Name matches:** up to 4 per term, by the `graph_find` rules, merged
+    into one list: nodes more terms matched first, then exact before
+    prefix before substring.
   - **Semantic matches:** when an embedding provider is configured, the 8
-    nearest symbols are added, scored by cosine similarity. If the query
-    cannot be embedded, name matches alone seed it.
+    nearest symbols. If the query cannot be embedded, name matches alone
+    seed it.
+  - **Fusion** (2026-11-28, `code-search-fusion.md`): Reciprocal Rank
+    Fusion of the two lists, the name list at half weight, ties broken by
+    degree and then key. A seed's score is its fused score over the best
+    seed's, so the best seed scores 1. This replaced adding name scores
+    (exact 1, prefix 0.8, substring 0.6, +0.1 per further term) to cosine
+    similarities, which let substring matches of common words crowd out
+    the semantic seeds.
   - The best 16 seeds are kept.
 - **Expansion is best-first** from the seeds, in both directions, up to
   `depth` hops (default 2, max 4), along `edge_kinds` if given.

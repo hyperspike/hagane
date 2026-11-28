@@ -69,7 +69,8 @@ re-derived.
   model's `CodeMinSimilarity` are dropped. The result carries each match's
   similarity and `meta.pending_embeddings`, the number of the graph's
   symbols with no vector yet. MCP: `graph_search` (read-only, untrusted-data
-  notice like every graph tool). Without a provider, or when the query cannot
+  notice like every graph tool). Equal similarities are ordered by key, and
+  `names` fuses name matches in by rank (`code-search-fusion.md`). Without a provider, or when the query cannot
   be embedded, it returns `unavailable` and names `graph_find`; provider
   errors are logged, not returned.
 - **Configuration.** `serve` reuses the memory search provider (one ONNX

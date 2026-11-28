@@ -159,6 +159,29 @@ func TestCodeEmbeddingsFollowIngests(t *testing.T) {
 		t.Errorf("kind filter: got %v, want none (all nodes are functions)", matchKeys(got))
 	}
 
+	// Names: the query's words are matched against names too, and fused
+	// with the vector matches. Agreement ranks first, file nodes stay out.
+	_, got, _, err = f.graphs.SearchNodesOpts(ctx, f.writer, ref, codegraph.SearchOptions{Query: "exponential retry delay in Backoff", Limit: 5, Names: true})
+	if err != nil || len(got) == 0 || got[0].Key != "retry.go::Backoff" || got[0].Similarity == nil {
+		t.Fatalf("names: %v, %v; want retry.go::Backoff first, with its similarity", matchKeys(got), err)
+	}
+	for _, n := range got {
+		if n.Kind == "file" {
+			t.Errorf("names listed file %s", n.Key)
+		}
+	}
+	if _, got, _, _ := f.graphs.SearchNodesOpts(ctx, f.writer, ref, codegraph.SearchOptions{Query: "LoadVocab", Limit: 5, Names: true, Kinds: []string{"method"}}); len(got) != 0 {
+		t.Errorf("names kind filter: got %v, want none", matchKeys(got))
+	}
+	// With no vector match above the floor, a name match still comes back,
+	// without a similarity.
+	f.graphs.Semantic.MinSimilarity = 1.01
+	_, got, _, err = f.graphs.SearchNodesOpts(ctx, f.writer, ref, codegraph.SearchOptions{Query: "LoadVocab", Limit: 5, Names: true})
+	f.graphs.Semantic.MinSimilarity = fakeMinSimilarity
+	if err != nil || len(got) != 1 || got[0].Key != "vocab.go::LoadVocab" || got[0].Similarity != nil {
+		t.Fatalf("name-only: %v, %v", matchKeys(got), err)
+	}
+
 	// An incremental ingest re-embeds only the node whose text changed.
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Files: []codegraph.File{
 		documented("vocab.go", "LoadVocab", "LoadVocab parses a BERT vocabulary into token ids."),

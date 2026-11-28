@@ -645,6 +645,7 @@ paths:
         - { name: kinds, in: query, style: form, explode: false, schema: { type: array, items: { type: string } } }
         - { name: path_prefix, in: query, schema: { type: string } }
         - { name: semantic, in: query, description: "search by meaning over symbol embeddings", schema: { type: boolean } }
+        - { name: names, in: query, description: "with semantic, also match the query's words against names and rank both by reciprocal rank fusion; name-only matches have no similarity", schema: { type: boolean } }
       responses:
         "200":
           description: Matching nodes

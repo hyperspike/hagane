@@ -67,7 +67,18 @@ type SearchOptions struct {
 	// their similarity counts docSearchFactor for ranking, as graph_query
 	// demotes them; the reported Similarity is unchanged.
 	IncludeDocs bool
+	// Names fuses the query's words' name matches (one merged list, at
+	// nameWeight, as graph_query seeds) with the vector matches by
+	// Reciprocal Rank Fusion, instead of ranking by similarity alone. It
+	// helps queries that name part of the answer and hurts descriptive
+	// ones, so it is off by default (docs/decisions/code-search-fusion.md).
+	// Name-only results have no Similarity.
+	Names bool
 }
+
+// searchNamesPerTerm is how many name matches each query word adds when
+// SearchOptions.Names is set.
+const searchNamesPerTerm = 10
 
 // docSearchFactor demotes documents in graph_search. Measured on this
 // repository's 33 evaluation queries (bge-small): MRR 0.447 to 0.463,
@@ -92,19 +103,49 @@ func (s *Service) SearchNodesOpts(ctx context.Context, p memory.Principal, ref G
 		if err != nil {
 			return err
 		}
-		rank := func(h semanticMatch) float64 {
-			if !o.IncludeDocs && h.node.Language != nil && docLanguages[*h.node.Language] {
-				return h.similarity * docSearchFactor
+		weight := func(n db.CodeNode) float64 {
+			if !o.IncludeDocs && n.Language != nil && docLanguages[*n.Language] {
+				return docSearchFactor
 			}
-			return h.similarity
+			return 1
 		}
-		slices.SortStableFunc(hits, func(a, b semanticMatch) int { return cmp.Compare(rank(b), rank(a)) })
-		hits = hits[:min(len(hits), limit)]
-		for _, h := range hits {
-			v := nodeView(h.node, true)
-			f := float32(h.similarity)
-			v.Similarity = &f
-			out = append(out, v)
+		if !o.Names {
+			// Most similar first; equal similarities by key, so the order
+			// does not depend on the order the index returned them in.
+			slices.SortFunc(hits, func(a, b semanticMatch) int {
+				if c := cmp.Compare(b.similarity*weight(b.node), a.similarity*weight(a.node)); c != 0 {
+					return c
+				}
+				return strings.Compare(a.node.Key, b.node.Key)
+			})
+			for _, h := range hits[:min(len(hits), limit)] {
+				v := nodeView(h.node, true)
+				f := float32(h.similarity)
+				v.Similarity = &f
+				out = append(out, v)
+			}
+		} else {
+			f := newFusion()
+			f.addSemantic(hits)
+			names, err := nameMatches(ctx, q, g, queryTerms(query), searchNamesPerTerm, kinds)
+			if err != nil {
+				return err
+			}
+			f.addNames(names)
+			for _, x := range f.results(weight) {
+				if len(out) == limit {
+					break
+				}
+				if x.node.Kind == "file" {
+					continue // not embedded, and not what graph_search lists
+				}
+				v := nodeView(x.node, true)
+				if x.similarity != nil {
+					s := float32(*x.similarity)
+					v.Similarity = &s
+				}
+				out = append(out, v)
+			}
 		}
 		meta.Pending, err = q.CountCodeNodesWithoutEmbedding(ctx, db.CountCodeNodesWithoutEmbeddingParams{GraphID: g.ID, Model: meta.Model})
 		return err
