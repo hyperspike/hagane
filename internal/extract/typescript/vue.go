@@ -167,44 +167,9 @@ func (c sfcFile) templateLines(src []byte) func(line int) bool {
 	return func(line int) bool { return line >= from && line <= to }
 }
 
-// componentName is the name a component file registers under by
-// convention: its base name, with kebab-case turned into PascalCase.
-// SvelteKit's +page.svelte is Page, and Astro's [slug].astro is Slug: a
-// name is cut at "@" (+page@.svelte) and keeps only letters, digits, '-'
-// and '_'.
-func componentName(rel string) string {
-	base := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
-	if isVue(rel) {
-		return pascal(base)
-	}
-	if i := strings.IndexByte(base, '@'); i >= 0 {
-		base = base[:i]
-	}
-	base = strings.Map(func(r rune) rune {
-		if r == '-' || r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, base)
-	if base == "" {
-		return "Component"
-	}
-	return pascal(base)
-}
-
-func pascal(s string) string {
-	if !strings.ContainsAny(s, "-_") {
-		if s == "" {
-			return s
-		}
-		return strings.ToUpper(s[:1]) + s[1:]
-	}
-	var b strings.Builder
-	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == '-' || r == '_' }) {
-		b.WriteString(strings.ToUpper(part[:1]) + part[1:])
-	}
-	return b.String()
-}
+// componentName is the name a component file registers under
+// (sfc.ComponentName).
+func componentName(rel string) string { return sfc.ComponentName(rel) }
 
 // templateTag matches start tags in a template.
 var templateTag = regexp.MustCompile(`<([A-Za-z][A-Za-z0-9]*(?:[-.][A-Za-z0-9]+)*)`)
@@ -240,7 +205,7 @@ func (c sfcFile) templateUses(src []byte, d *resolve.Def) {
 		case strings.Contains(name, "."):
 			p = strings.Split(name, ".")
 		case strings.Contains(name, "-"):
-			p = []string{pascal(name)}
+			p = []string{sfc.Pascal(name)}
 		case isUpper(name[0]):
 			p = []string{name}
 		default:

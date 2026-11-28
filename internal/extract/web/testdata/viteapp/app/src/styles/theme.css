@@ -1,0 +1,2 @@
+@import './vars.css';
+.btn { border-radius: 4px; color: var(--accent); }

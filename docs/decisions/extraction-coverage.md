@@ -1461,16 +1461,36 @@ Implemented by two extractors over one block scanner
     reference selectors. Stated names are quoted strings in arrays and
     ternaries, and the keys of an object (`{ active: on, 'text-red':
     err }`).
-  - The component's own blocks resolve first, `extracted`. Otherwise a
-    name unique in the corpus is `inferred`, and two or three are
-    `ambiguous`.
+  - Resolution, in order, each `extracted`:
+    1. The component's own blocks, and the stylesheets its script imports
+       (`import './card.css'`; a bundler injects them).
+    2. In a Vite project, the app's global stylesheets: those the entry
+       script of the project's page imports (`index.html` loads
+       `/src/main.ts`, which imports `./styles/app.css`), through aliases
+       and `@import`. Every component of the project is drawn on that
+       page. With several entry pages, only the stylesheets all of them
+       load count. App-global stylesheets see each other too, so
+       `var(--accent)` in one resolves to another's `:root`.
+    - Otherwise a name unique in the corpus is `inferred`, and two or
+      three are `ambiguous`.
+    - Only static imports of `.css` and `.scss` count (`?url`, `?raw` and
+      `?inline` give a URL or text), and only the entry module's own
+      imports; a global stylesheet imported further down is matched by
+      name.
+    - On Codeboard's web UI, every one of `web/src`'s 328 class and
+      variable references is `extracted`. Before, there were 494: 380
+      `ambiguous` (`.card` at 25), 45 `inferred` and 69 `extracted`,
+      because the global stylesheets are imported once, in `main.ts`.
   - **`<style scoped>`:** classes and keyframes defined only in scoped
     blocks apply only to their component, so no other file resolves to
     them by name.
   - Template ids are anchors, and static `src`/`href` attributes are
     references, as in HTML.
-  - Class uses come from the file node, because the web extractor does
-    not know the component's key.
+  - Class uses and template references come from the component node
+    (`App.vue::App`), which both extractors key by `sfc.ComponentName`;
+    `extract.Extract` merges the two nodes of a shared file that have the
+    same key and kind. Inside an element with an id they come from its
+    anchor, as in HTML.
 - **CSS modules:**
   - **In the component:** `<style module>` and `<style module="name">`
     blocks are local like scoped ones. In the template, `:class`

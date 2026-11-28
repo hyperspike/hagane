@@ -26,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/79"
+const Version = "codeboard/80"
 
 // Options configures an extraction.
 type Options struct {
@@ -71,14 +71,18 @@ type Extractor interface {
 // A file holding several languages (a Vue component: scripts for one
 // extractor, template and styles for another) may come from two extractors
 // that give it the same language. Their nodes and edges are merged into
-// one file, keeping the first extractor's file node. Any other path two
-// extractors both produce is an error.
+// one file, keeping the first extractor's file node. Both may also give a
+// node of that file the same key and kind (a component, which the
+// TypeScript extractor's script code and the web extractor's template
+// both belong to): the first one stands, and the edges of both are kept.
+// Any other path two extractors both produce is an error.
 func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Result, error) {
 	res := &Result{}
 	seen := map[string]string{}
 	at := map[string]int{} // path -> index in res.Files
 	merged := map[int]bool{}
 	keys := map[string]string{}
+	kinds := map[string]string{} // key -> node kind
 	var refs []Ref
 	for _, x := range extractors {
 		var (
@@ -109,12 +113,17 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 			}
 			seen[f.Path] = x.Name()
 			f.Nodes = slices.DeleteFunc(f.Nodes, func(n codegraph.Node) bool {
+				if prev, dup := keys[n.Key]; dup && prev != x.Name() && share && kinds[n.Key] == n.Kind &&
+					strings.HasPrefix(n.Key, f.Path+"::") {
+					return true // the same node of a shared file: the first stands
+				}
 				if prev, dup := keys[n.Key]; dup && prev != x.Name() {
 					warnings = append(warnings, fmt.Sprintf("%s: key %s is also the %s extractor's; dropped", f.Path, n.Key, prev))
 					dropped[n.Key] = true
 					return true
 				}
 				keys[n.Key] = x.Name()
+				kinds[n.Key] = n.Kind
 				return false
 			})
 			if share {

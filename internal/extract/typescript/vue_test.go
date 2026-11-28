@@ -68,11 +68,14 @@ func TestVue(t *testing.T) {
 		// Template classes: the component's own (scoped) selector, a
 		// :class object's keys, and another component's unscoped selector
 		// by unique name.
-		"web/src/App.vue -references-> web/src/App.vue::.cart":                                        ex,
-		"web/src/components/CartItem.vue -references-> web/src/components/CartItem.vue::.item-row":    ex,
-		"web/src/components/CartItem.vue -references-> web/src/components/CartItem.vue::.active":      ex,
-		"web/src/components/CartSummary.vue -references-> web/src/components/CartItem.vue::.item-row": inf,
-		"web/src/views/Lazy.vue -references-> web/src/views/Lazy.vue::.secret":                        ex,
+		"web/src/App.vue::App -references-> web/src/App.vue::.cart": ex,
+		// The script imports main.css, so its unscoped .cart styles the
+		// template too, beside the component's own scoped rule.
+		"web/src/App.vue::App -references-> web/src/styles/main.css::.cart":                                        ex,
+		"web/src/components/CartItem.vue::CartItem -references-> web/src/components/CartItem.vue::.item-row":       ex,
+		"web/src/components/CartItem.vue::CartItem -references-> web/src/components/CartItem.vue::.active":         ex,
+		"web/src/components/CartSummary.vue::CartSummary -references-> web/src/components/CartItem.vue::.item-row": inf,
+		"web/src/views/Lazy.vue::Lazy -references-> web/src/views/Lazy.vue::.secret":                               ex,
 		// A static src in the template.
 		"web/src/App.vue::#banner -references-> web/src/assets/logo.svg": ex,
 	})
@@ -83,7 +86,7 @@ func TestVue(t *testing.T) {
 		"web/index.html -imports-> web/src/main.ts":                                                      ex,
 		"web/index.html -references-> web/public/favicon.svg":                                            ex,
 		"web/src/widgets/Badge.vue -imports-> web/src/components/CartSummary.vue":                        ex,
-		"web/src/widgets/Badge.vue -references-> web/public/favicon.svg":                                 ex,
+		"web/src/widgets/Badge.vue::Badge -references-> web/public/favicon.svg":                          ex,
 		"web/src/widgets/Badge.vue::Badge -references-> web/src/components/CartSummary.vue::CartSummary": ex,
 		// CSS modules: an imported module's classes by member, by
 		// subscript and as a named import; the component's own $style
@@ -93,8 +96,8 @@ func TestVue(t *testing.T) {
 		"web/src/widgets/Badge.vue::classes -references-> web/src/widgets/Badge.module.css::.badge-red": ex,
 		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.module.css::.badge":              ex,
 		"web/src/widgets/Badge.vue::classes -references-> web/src/widgets/Badge.vue::.pill":             ex,
-		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.vue::.pill":                      ex,
-		"web/src/widgets/Badge.vue -references-> web/src/widgets/Badge.vue::.dark":                      ex,
+		"web/src/widgets/Badge.vue::Badge -references-> web/src/widgets/Badge.vue::.pill":               ex,
+		"web/src/widgets/Badge.vue::Badge -references-> web/src/widgets/Badge.vue::.dark":               ex,
 	})
 	// Template expressions: event handlers (with arguments, bare, with
 	// modifiers, as arrows), v-if, :bindings, {{ }} and a v-for source,
@@ -159,11 +162,9 @@ func TestVue(t *testing.T) {
 		// A name the script does not bind is not matched by name.
 		counter+"Counter -calls-> web/src/lib/decoy.ts::missing",
 		// Module classes are local to their component, like scoped ones.
-		"web/src/App.vue -references-> web/src/widgets/Badge.vue::.pill",
+		"web/src/App.vue::App -references-> web/src/widgets/Badge.vue::.pill",
 		// A scoped selector applies only to its own component.
-		"web/src/components/CartSummary.vue -references-> web/src/views/Lazy.vue::.secret",
-		// The component's scoped .cart wins over the global stylesheet's.
-		"web/src/App.vue -references-> web/src/styles/main.css::.cart",
+		"web/src/components/CartSummary.vue::CartSummary -references-> web/src/views/Lazy.vue::.secret",
 	)
 	// A Sass block goes through the SCSS scanner.
 	if n := g.Nodes["web/src/components/CartItem.vue::.nested"]; n.Kind != "selector" || n.StartLine != 39 {

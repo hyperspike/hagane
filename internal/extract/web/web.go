@@ -16,8 +16,11 @@
 //
 // Vue components (.vue) are read for their HTML template and CSS <style>
 // blocks, with everything else blanked (package sfc); the TypeScript
-// extractor reads their scripts, and extract.Extract merges the two. A
-// template's class and :class names resolve like a page's. Classes and
+// extractor reads their scripts, and extract.Extract merges the two. Both
+// give the component's node (path::Name), which its template's class and
+// :class names and links come from. They resolve like a page's, with the
+// stylesheets the component's script imports and, in a Vite project, the
+// app's global stylesheets (appsheets.go) as loaded sheets. Classes and
 // keyframes of <style scoped> and <style module> blocks apply only to their
 // component, so no other file resolves to them by name; a template's
 // $style.btn (or the name a <style module="name"> block gives) references
@@ -36,6 +39,7 @@ import (
 	"context"
 	"html"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -137,12 +141,21 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	// path, found while the view is made.
 	var mu sync.Mutex
 	markupClasses := map[string][]markupClass{}
+	// Stylesheets components' scripts import, by path (appsheets.go).
+	importedSheets := map[string][]string{}
 	docs, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, func(p string) *ts.Language {
 		if l := language(p); l == "css" || l == "scss" {
 			return ts.CSS
 		}
 		return ts.HTML
 	}, func(rel string, src []byte) []byte {
+		if l := language(rel); componentLang(l) {
+			if sheets := scriptSheets(componentScripts(src, l), rel, vite.For(projects, rel)); len(sheets) > 0 {
+				mu.Lock()
+				importedSheets[rel] = sheets
+				mu.Unlock()
+			}
+		}
 		switch language(rel) {
 		case "vue":
 			return vueView(src)
@@ -163,10 +176,14 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		mu.Lock()
 		for _, c := range markupClasses[rel] {
 			if cssIdent.MatchString(c.name) {
-				d.uses = append(d.uses, use{src: rel, kind: ".", name: c.name, line: c.line})
+				d.uses = append(d.uses, use{src: d.owner(), kind: ".", name: c.name, line: c.line})
 			}
 		}
+		d.sheets = append(d.sheets, importedSheets[rel]...)
 		mu.Unlock()
+		if p := vite.For(projects, rel); p != nil && componentLang(d.lang) {
+			d.project = p.Dir
+		}
 		if d.lang == "scss" || componentLang(d.lang) {
 			d.sassFile = sassResolver(fsys, rel)
 		}
@@ -197,6 +214,17 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		return nil, nil, nil, err
 	}
 	c := newCorpus(parsed)
+	c.app = appSheets(fsys, projects, parsed)
+	// An app-global stylesheet is on the same page as the others: its
+	// var() and animation names resolve against them too.
+	dirs := slices.Sorted(maps.Keys(c.app))
+	for _, dir := range dirs {
+		for _, sheet := range c.app[dir] {
+			if t := c.byPath[sheet]; t != nil && t.project == "" {
+				t.project = dir
+			}
+		}
+	}
 	c.resolve()
 	files := make([]codegraph.File, 0, len(parsed))
 	var refs []extract.Ref
@@ -285,6 +313,15 @@ type doc struct {
 	modules []string
 	// site, in a Vite project, resolves root-absolute paths.
 	site func(target string) string
+	// comp is a component's node key (path::Name), which its template's
+	// references come from; "" for pages and stylesheets.
+	comp string
+	// scripts are the local scripts a page loads; entrySheets the
+	// stylesheets they import (appsheets.go).
+	scripts, entrySheets []string
+	// project is the Vite project directory of a component, or of an
+	// app-global stylesheet, whose app-global stylesheets it sees.
+	project string
 	// sassFile resolves an @use, @forward or @import (scss.go).
 	sassFile func(spec string) string
 }
@@ -293,7 +330,25 @@ func newDoc(rel, lang string, tree *ts.Tree) *doc {
 	d := &doc{rel: rel, lang: lang, index: map[string]int{}, edges: map[[3]string]codegraph.Edge{}, defs: map[string]string{}}
 	root := tree.Root()
 	d.node(codegraph.Node{Key: rel, Kind: "file", Name: path.Base(rel), StartLine: 1, EndLine: max(root.EndLine(), 1)})
+	if componentLang(lang) {
+		// The component, as the TypeScript extractor keys it; extract.Extract
+		// merges the two.
+		name := sfc.ComponentName(rel)
+		d.comp = rel + "::" + name
+		d.node(codegraph.Node{Key: d.comp, Kind: "component", Name: name, QualifiedName: name,
+			StartLine: 1, EndLine: max(root.EndLine(), 1)})
+		d.contains(d.comp, 1)
+	}
 	return d
+}
+
+// owner is where references outside any element with an id come from:
+// the component, else the file.
+func (d *doc) owner() string {
+	if d.comp != "" {
+		return d.comp
+	}
+	return d.rel
 }
 
 // node adds n, or widens nothing and keeps the first if its key exists.
@@ -416,7 +471,7 @@ func (d *doc) page(root ts.Node) {
 			walk(c, owner)
 		}
 	}
-	walk(root, d.rel)
+	walk(root, d.owner())
 }
 
 // tag records a start tag's id, class and references, and returns the key
@@ -473,7 +528,9 @@ func (d *doc) tag(tag, el ts.Node, owner string) string {
 	switch name {
 	case "script":
 		if v, ok := attrs["src"]; ok {
-			d.ref(d.rel, "imports", v, line)
+			if target, ok := d.ref(d.rel, "imports", v, line); ok && d.lang == "html" {
+				d.scripts = append(d.scripts, target)
+			}
 		}
 	case "link":
 		rel := strings.Fields(strings.ToLower(attrs["rel"]))
@@ -846,6 +903,8 @@ type corpus struct {
 	docs   []*doc
 	byPath map[string]*doc
 	global map[string][]string // "." / "--" / "@" + name -> defining keys
+	// app maps a Vite project directory to its app-global stylesheets.
+	app map[string][]string
 }
 
 func newCorpus(docs []*doc) *corpus {
@@ -864,16 +923,40 @@ func newCorpus(docs []*doc) *corpus {
 	return c
 }
 
-// visible is d with the stylesheets it loads, transitively.
+// visible is d with the stylesheets it loads (a page's entry scripts'
+// imports included), transitively.
 func (c *corpus) visible(d *doc) []*doc {
-	seen := map[string]bool{d.rel: true}
-	out := []*doc{d}
+	return c.closure([]*doc{d}, d.entrySheets)
+}
+
+// appVisible is a component's app-global stylesheets, transitively.
+func (c *corpus) appVisible(d *doc) []*doc {
+	if d.project == "" {
+		return nil
+	}
+	return c.closure(nil, c.app[d.project])
+}
+
+// closure is docs with the stylesheets in sheets and those they load,
+// transitively.
+func (c *corpus) closure(docs []*doc, sheets []string) []*doc {
+	seen := map[string]bool{}
+	out := slices.Clone(docs)
+	for _, d := range out {
+		seen[d.rel] = true
+	}
+	add := func(s string) {
+		if t := c.byPath[s]; t != nil && (t.lang == "css" || t.lang == "scss") && !seen[s] {
+			seen[s] = true
+			out = append(out, t)
+		}
+	}
+	for _, s := range sheets {
+		add(s)
+	}
 	for i := 0; i < len(out); i++ {
 		for _, s := range out[i].sheets {
-			if t := c.byPath[s]; t != nil && (t.lang == "css" || t.lang == "scss") && !seen[s] {
-				seen[s] = true
-				out = append(out, t)
-			}
+			add(s)
 		}
 	}
 	return out
@@ -885,6 +968,8 @@ func (c *corpus) resolve() {
 			continue
 		}
 		vis := c.visible(d)
+		var app []*doc // a component's app-global stylesheets, when needed
+		appRead := false
 		for _, u := range d.uses {
 			name := u.kind + u.name
 			if u.kind == "--" || u.kind == "$" {
@@ -894,6 +979,18 @@ func (c *corpus) resolve() {
 			for _, v := range vis {
 				if k, ok := v.defs[name]; ok {
 					local = append(local, k)
+				}
+			}
+			// Then a component's app-global stylesheets: what it loads
+			// itself comes first, as its own scoped .cart is what it means.
+			if len(local) == 0 && d.project != "" {
+				if !appRead {
+					app, appRead = c.appVisible(d), true
+				}
+				for _, v := range app {
+					if k, ok := v.defs[name]; ok {
+						local = append(local, k)
+					}
 				}
 			}
 			if len(local) > 0 {

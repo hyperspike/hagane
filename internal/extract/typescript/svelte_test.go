@@ -71,11 +71,11 @@ func TestSvelteKit(t *testing.T) {
 		page + "Page -calls-> " + page + "remove":                      ex,
 		// Styles: the component's own (scoped) selectors, class="a {b ?
 		// 'c' : ''}" and a :global() one.
-		"src/lib/Cart.svelte -references-> src/lib/Cart.svelte::.cart":   ex,
-		"src/lib/Cart.svelte -references-> src/lib/Cart.svelte::.active": ex,
-		"src/lib/Cart.svelte -references-> src/lib/Cart.svelte::.btn":    ex,
+		"src/lib/Cart.svelte::Cart -references-> src/lib/Cart.svelte::.cart":   ex,
+		"src/lib/Cart.svelte::Cart -references-> src/lib/Cart.svelte::.active": ex,
+		"src/lib/Cart.svelte::Cart -references-> src/lib/Cart.svelte::.btn":    ex,
 		// The static directory is served at the root.
-		"src/routes/+page.svelte -references-> static/favicon.png": ex,
+		"src/routes/+page.svelte::Page -references-> static/favicon.png": ex,
 		// Routes reference their handlers, components, loads, actions
 		// and layouts; a layout its component and load.
 		"src/routes/api/items/+server.ts::route:GET /api/items -references-> src/routes/api/items/+server.ts::GET": ex,
@@ -101,7 +101,7 @@ func TestSvelteKit(t *testing.T) {
 		// An {#each} alias is not matched by name.
 		cart+"Cart -references-> "+cart+"item",
 		// The global stylesheet's .btn loses to the component's own.
-		"src/lib/Cart.svelte -references-> src/app.css::.btn",
+		"src/lib/Cart.svelte::Cart -references-> src/app.css::.btn",
 	)
 	if e := g.Edges[cart+"Cart -references-> src/components/Badge.svelte::Badge"]; e.Line != 20 {
 		t.Errorf("Badge use at line %d, want 20", e.Line)
@@ -154,10 +154,10 @@ func TestAstro(t *testing.T) {
 		index + "Index -calls-> src/pages/api/likes.json.ts::route:POST /api/likes.json": inf,
 		// Classes: class:list strings and keys, markup inside an
 		// expression, and a global stylesheet by name.
-		"src/components/Card.astro -references-> src/components/Card.astro::.card":     ex,
-		"src/components/Card.astro -references-> src/components/Card.astro::.featured": ex,
-		"src/pages/index.astro -references-> " + index + ".lead":                       ex,
-		"src/pages/index.astro -references-> src/styles/global.css::.container":        inf,
+		"src/components/Card.astro::Card -references-> src/components/Card.astro::.card":     ex,
+		"src/components/Card.astro::Card -references-> src/components/Card.astro::.featured": ex,
+		"src/pages/index.astro::Index -references-> " + index + ".lead":                      ex,
+		"src/pages/index.astro::Index -references-> src/styles/global.css::.container":       inf,
 		// Routes reference their components and handlers.
 		index + "route:GET / -references-> " + index + "Index":                                                    ex,
 		"src/pages/api/likes.json.ts::route:POST /api/likes.json -references-> src/pages/api/likes.json.ts::POST": ex,

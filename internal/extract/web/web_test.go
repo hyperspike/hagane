@@ -115,3 +115,47 @@ func TestLocalLinks(t *testing.T) {
 		}
 	}
 }
+
+// TestViteAppStylesheets: a Vite app's entry script's stylesheet imports
+// are global to its components, and a component's own script imports
+// load stylesheets for it. Template references come from the component.
+func TestViteAppStylesheets(t *testing.T) {
+	g := extracttest.Run(t, withJS{}, "testdata/viteapp")
+	if len(g.Warnings) != 0 {
+		t.Fatalf("warnings: %v", g.Warnings)
+	}
+	const (
+		panel = "app/src/components/Panel.vue::Panel"
+		other = "app/src/components/Other.vue::Other"
+		app   = "app/src/App.vue::App"
+		w     = "multi/src/W.vue::W"
+	)
+	g.WantNodes(t, map[string]string{panel: "component", other: "component", w: "component"})
+	g.WantEdges(t, map[string]string{
+		// The component's own scoped rule comes first.
+		panel + " -references-> app/src/components/Panel.vue::.card":  ex,
+		panel + " -references-> app/src/components/Panel.vue::.local": ex,
+		// App-global: through an alias, and through an @import.
+		panel + " -references-> app/src/styles/theme.css::.btn":  ex,
+		panel + " -references-> app/src/styles/vars.css::.muted": ex,
+		// Its own script's import.
+		panel + " -references-> app/src/styles/own.css::.own": ex,
+		// A ?url import injects nothing: matched by name only.
+		panel + " -references-> app/src/styles/skip.css::.skip":   inf,
+		other + " -references-> app/src/styles/base.css::.card":   ex,
+		other + " -references-> app/src/styles/base.css::.shared": ex,
+		app + " -references-> app/src/styles/base.css::.shared":   ex,
+		// The page sees what its entry script imports.
+		"app/index.html::#app -references-> app/src/styles/base.css::.shared": ex,
+		// App-global stylesheets share a page: one's var() resolves
+		// against another's custom property.
+		"app/src/styles/theme.css::.btn -references-> app/src/styles/base.css::--accent": ex,
+		// With two entry pages, only what both load is global.
+		w + " -references-> multi/src/common.css::.common": ex,
+		w + " -references-> multi/src/only-a.css::.onlya":  inf,
+	})
+	g.NoEdges(t,
+		panel+" -references-> app/src/styles/base.css::.card",
+		"app/src/components/Panel.vue -references-> app/src/styles/theme.css::.btn",
+	)
+}
