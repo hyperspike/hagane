@@ -232,6 +232,14 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head,
 			CurrentExtractor: cur}
 	}
+	// A graph of this commit built by a newer extractor is not replaced by
+	// an older one's: clients on different builds would otherwise take turns
+	// rewriting it in full (ExtractorNewer). Clients that know this rule
+	// skip; older ones get the conflict and give up after their retries.
+	if cur := deref(g.Extractor); v.Full && head != "" && head == v.Commit && ExtractorNewer(cur, v.Extractor) {
+		return IngestResult{}, &ConflictError{Repo: v.Repo, Ref: v.Ref, ExpectedBase: v.BaseCommit, CurrentHead: head,
+			CurrentExtractor: cur}
+	}
 	if head == "" && !v.Full {
 		return IngestResult{}, invalidf("the first ingest of %s@%s must be a full extraction", v.Repo, v.Ref)
 	}

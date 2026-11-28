@@ -268,6 +268,22 @@ func TestCodeGraphIngestConcurrencyAndOrdering(t *testing.T) {
 	if !errors.As(err, &xe) || xe.CurrentExtractor != "codeboard/1" || xe.CurrentHead != c1 {
 		t.Fatalf("incremental ingest from another extractor: %v", err)
 	}
+	// An older extractor does not replace the graph of the same commit (two
+	// clients on different builds would take turns rewriting it in full);
+	// a newer one does.
+	older := in(c1, c1, true)
+	older.Extractor = "codeboard/0"
+	_, err = f.graphs.Ingest(ctx, f.writer, older)
+	if !errors.As(err, &xe) || xe.CurrentExtractor != "codeboard/1" || xe.CurrentHead != c1 {
+		t.Fatalf("full ingest of the head commit by an older extractor: %v", err)
+	}
+	newer := in(c1, c1, true)
+	newer.Extractor = "codeboard/2"
+	f.ingest(t, f.writer, newer)
+	older.Extractor = "codeboard/1"
+	if _, err = f.graphs.Ingest(ctx, f.writer, older); !errors.As(err, &xe) || xe.CurrentExtractor != "codeboard/2" {
+		t.Fatalf("the replaced extractor took the graph back: %v", err)
+	}
 	// Other branches of the same repository are independent graphs.
 	other := in(c2, "", true)
 	other.Ref = "feature/x"

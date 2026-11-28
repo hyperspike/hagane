@@ -190,6 +190,24 @@ func TestClientSyncFollowsCommits(t *testing.T) {
 		 WHERE r.name = 'shop' AND g.ref = 'master'`).Scan(&built); err != nil || built != extract.Version {
 		t.Fatalf("graph extractor %q (%v), want %s", built, err, extract.Version)
 	}
+	// Built by a newer extractor, it is left alone: this older client skips
+	// rather than rewriting the graph the newer one would then rewrite back,
+	// and does not extract the commit again on its next sync.
+	if _, err := e.db.Admin.Exec(context.Background(),
+		`UPDATE code_graphs SET extractor = 'codeboard/999999' WHERE ref = 'master'
+		 AND repo_id = (SELECT id FROM code_repos WHERE name = 'shop')`); err != nil {
+		t.Fatal(err)
+	}
+	behind := e.syncer(t, g, t.TempDir())
+	if out = mustSync(t, behind, "skipped"); !strings.Contains(out.Reason, "codeboard/999999") {
+		t.Fatalf("machine with an older extractor: %+v", out)
+	}
+	mustSync(t, behind, "up_to_date")
+	if _, err := e.db.Admin.Exec(context.Background(),
+		`UPDATE code_graphs SET extractor = $1 WHERE ref = 'master'
+		 AND repo_id = (SELECT id FROM code_repos WHERE name = 'shop')`, extract.Version); err != nil {
+		t.Fatal(err)
+	}
 
 	// A machine behind the server (here: the branch reset to an older
 	// commit after another client ingested a newer one) does not overwrite

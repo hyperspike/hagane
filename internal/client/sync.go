@@ -206,6 +206,15 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 			out.Action, out.Reason = "up_to_date", "already ingested by another client"
 			return out, save(head.Commit)
 		}
+		if cur == head.Commit && codegraph.ExtractorNewer(conflict.CurrentExtractor, extract.Version) {
+			// A newer build ingested this commit; replacing its graph with
+			// this older extractor's would be a full rewrite the newer
+			// client then undoes (and the server refuses it).
+			out.Action = "skipped"
+			out.Reason = fmt.Sprintf("the server's graph of %s was built by %s, newer than this client's %s; "+
+				"update the codeboard client", short(cur), conflict.CurrentExtractor, extract.Version)
+			return out, save(head.Commit)
+		}
 		if cur != "" {
 			known, is, err := s.Repo.IsAncestor(cur, head.Commit)
 			if err != nil {
