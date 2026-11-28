@@ -174,7 +174,8 @@ func TestCodeGraphTraversalFollowsScopeAccess(t *testing.T) {
 }
 
 // TestCodeGraphPathEdgesFollowScopeAccess: graph_path's mixed-direction
-// search and the group (hyperedge) queries read code_edges directly rather
+// search, the group (hyperedge) queries and the monitor queries (metrics,
+// alerts and the code defining them) read code_edges directly rather
 // than through pgGraph, so they must apply the caller's RLS as traversal
 // does: another tenant, a sibling project and a principal without
 // membership get no edges, groups or members even with the graph's id and
@@ -237,6 +238,27 @@ VALUES ($1, $2, $3, $4, $5, 'member', 'inferred', 60, 'main.go')`, sc.OrgID, sc.
 	if out, in := edges(w.billingWriter); out != 4 || in != 4 {
 		t.Fatalf("billing writer sees %d outgoing and %d incoming path edges, want 4 and 4", out, in)
 	}
+	monitorEdges := func(p memory.Principal) (out, in int) {
+		t.Helper()
+		kinds := []string{"calls", "member"}
+		err := w.asApp(p, func(tx pgx.Tx) error {
+			q := db.New(tx)
+			o, err := q.CodeMonitorEdgesFrom(context.Background(), db.CodeMonitorEdgesFromParams{GraphID: billing.graph, Ids: ids, Kinds: kinds})
+			if err != nil {
+				return err
+			}
+			i, err := q.CodeMonitorEdgesTo(context.Background(), db.CodeMonitorEdgesToParams{GraphID: billing.graph, Ids: ids, Kinds: kinds})
+			out, in = len(o), len(i)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("monitor edges as %s: %v", p.DisplayName, err)
+		}
+		return out, in
+	}
+	if out, in := monitorEdges(w.billingWriter); out != 4 || in != 4 {
+		t.Fatalf("billing writer sees %d outgoing and %d incoming monitor edges, want 4 and 4", out, in)
+	}
 	for _, c := range []struct {
 		who memory.Principal
 		why string
@@ -251,6 +273,9 @@ VALUES ($1, $2, $3, $4, $5, 'member', 'inferred', 60, 'main.go')`, sc.OrgID, sc.
 		}
 		if gs, ms := groups(c.who); gs != 0 || ms != 0 {
 			t.Errorf("%s (%s) read %d groups and %d members of billing's graph", c.who.DisplayName, c.why, gs, ms)
+		}
+		if out, in := monitorEdges(c.who); out != 0 || in != 0 {
+			t.Errorf("%s (%s) read %d outgoing and %d incoming monitor edges of billing's graph", c.who.DisplayName, c.why, out, in)
 		}
 	}
 }

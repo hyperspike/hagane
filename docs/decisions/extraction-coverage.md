@@ -3749,6 +3749,14 @@ it, and nothing linked them to the code. Implemented in
     `schemaVersion`, alone or under `dashboard`): a `panel` node per panel
     with queries, keyed `file::panels.<id>`, referencing what its
     Prometheus `expr` targets select.
+- **Tests asserting on a metric** (`references`, `extracted`,
+  `internal/extract/metrictests.go`): a string literal in a test case
+  naming a defined metric, or one of its derived series, references it:
+  a scraped body checked for `codeboard_http_requests_total{code="2xx"}`,
+  Python's `REGISTRY.get_sample_value("jobs_total")`. Only whole words of
+  at least 8 characters with an `_` or `:` count, inside a test node.
+  These tests are a metric's or an alert's nearest
+  (`docs/decisions/code-graph-monitors.md`).
 - **Not yet:** OpenTelemetry in Java, .NET and Rust, instrument names
   from constants of packages outside the corpus (semantic conventions),
   Micrometer, dashboards

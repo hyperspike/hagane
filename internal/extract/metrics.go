@@ -89,6 +89,7 @@ func (l *linker) metricLinks(refs []Ref) {
 			l.edge(r, MetricKey(name), codegraph.ProvenanceExtracted, linkCertain)
 		}
 	}
+	l.testMetricLinks(defined)
 }
 
 // PromQLMetrics are the metric names a PromQL expression selects: bare

@@ -1347,6 +1347,97 @@ func (q *Queries) CodeIncoming(ctx context.Context, arg CodeIncomingParams) ([]C
 	return items, nil
 }
 
+const codeMonitorEdgesFrom = `-- name: CodeMonitorEdgesFrom :many
+SELECT e.src, e.dst, e.kind, n.kind AS node_kind
+FROM code_edges e JOIN code_nodes n ON n.id = e.dst
+WHERE e.graph_id = $1::uuid AND e.src = ANY($2::uuid[]) AND e.kind = ANY($3::text[])
+`
+
+type CodeMonitorEdgesFromParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Kinds   []string
+}
+
+type CodeMonitorEdgesFromRow struct {
+	Src      uuid.UUID
+	Dst      uuid.UUID
+	Kind     string
+	NodeKind string
+}
+
+// Monitors (monitors.go): one step from a frontier along edges of @kinds,
+// with the kind of the node at the other end, to find metrics, the code
+// defining them and the alerts, recording rules and panels watching them.
+func (q *Queries) CodeMonitorEdgesFrom(ctx context.Context, arg CodeMonitorEdgesFromParams) ([]CodeMonitorEdgesFromRow, error) {
+	rows, err := q.db.Query(ctx, codeMonitorEdgesFrom, arg.GraphID, arg.Ids, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeMonitorEdgesFromRow
+	for rows.Next() {
+		var i CodeMonitorEdgesFromRow
+		if err := rows.Scan(
+			&i.Src,
+			&i.Dst,
+			&i.Kind,
+			&i.NodeKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeMonitorEdgesTo = `-- name: CodeMonitorEdgesTo :many
+SELECT e.src, e.dst, e.kind, n.kind AS node_kind
+FROM code_edges e JOIN code_nodes n ON n.id = e.src
+WHERE e.graph_id = $1::uuid AND e.dst = ANY($2::uuid[]) AND e.kind = ANY($3::text[])
+`
+
+type CodeMonitorEdgesToParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Kinds   []string
+}
+
+type CodeMonitorEdgesToRow struct {
+	Src      uuid.UUID
+	Dst      uuid.UUID
+	Kind     string
+	NodeKind string
+}
+
+func (q *Queries) CodeMonitorEdgesTo(ctx context.Context, arg CodeMonitorEdgesToParams) ([]CodeMonitorEdgesToRow, error) {
+	rows, err := q.db.Query(ctx, codeMonitorEdgesTo, arg.GraphID, arg.Ids, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeMonitorEdgesToRow
+	for rows.Next() {
+		var i CodeMonitorEdgesToRow
+		if err := rows.Scan(
+			&i.Src,
+			&i.Dst,
+			&i.Kind,
+			&i.NodeKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeNodeDiff = `-- name: CodeNodeDiff :many
 SELECT coalesce(h.key, b.key)::text AS key, coalesce(h.kind, b.kind)::text AS kind,
        coalesce(h.file_path, b.file_path)::text AS file_path,

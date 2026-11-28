@@ -65,8 +65,13 @@ func TestMetricLinks(t *testing.T) {
 		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_job_retries_total":    ex,
 		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_job_lag_milliseconds": ex,
 		"deploy/rules.yaml::alert:OTelSeries -references-> metric:web_clicks_total":          ex,
+		// Tests naming a metric in a string, derived series included.
+		"server::TestRequestsCounted -references-> metric:shop_http_requests_total":       ex,
+		"server::TestRequestsCounted -references-> metric:shop_request_seconds":           ex,
+		"worker/test_jobs.py::test_jobs_counted -references-> metric:shop_jobs_processed": ex,
 	})
-	g.NoEdges(t, "server::NewMetrics -defines-> metric:shop_orders_total", "server::NewMetrics -defines-> metric:shop_inflight_requests")
+	g.NoEdges(t, "server::NewMetrics -defines-> metric:shop_orders_total", "server::NewMetrics -defines-> metric:shop_inflight_requests",
+		"server::TestUnrelated -references-> metric:shop_http_requests_total", "server::TestUnrelated -references-> metric:shop_queue_depth")
 	if _, ok := g.Nodes["metric:shop_not_otel"]; ok {
 		t.Error("a same-named method outside OpenTelemetry defined a metric")
 	}

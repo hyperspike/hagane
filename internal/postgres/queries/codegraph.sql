@@ -572,6 +572,19 @@ SELECT src, dst, kind FROM code_edges
 WHERE graph_id = @graph_id::uuid AND dst = ANY(@ids::uuid[])
   AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[])) AND kind <> ALL(@skip::text[]);
 
+-- Monitors (monitors.go): one step from a frontier along edges of @kinds,
+-- with the kind of the node at the other end, to find metrics, the code
+-- defining them and the alerts, recording rules and panels watching them.
+-- name: CodeMonitorEdgesFrom :many
+SELECT e.src, e.dst, e.kind, n.kind AS node_kind
+FROM code_edges e JOIN code_nodes n ON n.id = e.dst
+WHERE e.graph_id = @graph_id::uuid AND e.src = ANY(@ids::uuid[]) AND e.kind = ANY(@kinds::text[]);
+
+-- name: CodeMonitorEdgesTo :many
+SELECT e.src, e.dst, e.kind, n.kind AS node_kind
+FROM code_edges e JOIN code_nodes n ON n.id = e.src
+WHERE e.graph_id = @graph_id::uuid AND e.dst = ANY(@ids::uuid[]) AND e.kind = ANY(@kinds::text[]);
+
 -- Groups (hyperedges, groups.go): the groups a node of @ids, or the file
 -- node of a path in @paths, is a member of, flows first.
 -- name: CodeGroupsOf :many

@@ -45,6 +45,15 @@ runs from it back to the previous step is marked `reverse`.
   pgGraph's reads (`TestCodeGraphPathEdgesFollowScopeAccess`). A path
   through a node the caller cannot read is dropped.
 
+- **Engine limits:** a directed search from a node with a wide fan-out
+  can exceed pgGraph's per-query memory (`graph.query_memory_mb`, 64 MB;
+  under RLS its visibility cache fills first) and fail with SQLSTATE
+  54000. Each directed search runs in a savepoint; at that error it is
+  rolled back, the result is marked `limited`, and the other direction
+  and the path that turns once are still searched. From
+  `TestTelemetrySampleWorkload`, the forward search hit the limit and
+  the converging path through the metric was found in three steps.
+
 ## Not done
 
 - Paths that turn more than once. They grow quickly and say little: two

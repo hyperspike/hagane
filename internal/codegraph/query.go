@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
@@ -485,6 +486,11 @@ type Path struct {
 	Direction string     `json:"direction,omitempty"`
 	Meet      string     `json:"meet,omitempty"`
 	Steps     []PathStep `json:"steps,omitempty"`
+	// Limited means a directed search hit the graph engine's per-query
+	// memory limit (graph.query_memory_mb) and was given up: a path that
+	// way may exist. The other direction and the path that turns once are
+	// still looked for.
+	Limited bool `json:"limited,omitempty"`
 }
 
 // pgGraph's edge-type overload treats a NULL list as "no edge types", so
@@ -522,6 +528,8 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 			return err
 		}
 		depth := clamp(maxDepth, MaxPathDepth, MaxPathDepth)
+		limited := false
+		defer func() { path.Limited = limited }()
 		for _, dir := range []struct {
 			name     string
 			src, dst db.CodeNode
@@ -531,22 +539,12 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 			if len(edgeTypes) > 0 {
 				query, args = shortestPathKindsSQL, append(args, edgeTypes)
 			}
-			rows, err := tx.Query(ctx, query, args...)
+			ids, via, err := directedPath(ctx, tx, query, args)
+			if errors.Is(err, errQueryLimit) {
+				limited = true
+				continue
+			}
 			if err != nil {
-				return err
-			}
-			var ids []uuid.UUID
-			var via []string
-			for rows.Next() {
-				var id uuid.UUID
-				var label string
-				if err := rows.Scan(&id, &label); err != nil {
-					rows.Close()
-					return err
-				}
-				ids, via = append(ids, id), append(via, label)
-			}
-			if err := rows.Err(); err != nil {
 				return err
 			}
 			if len(ids) == 0 {
@@ -600,6 +598,46 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 	return g, path, err
 }
 
+// errQueryLimit is a graph query given up at the engine's resource limit.
+var errQueryLimit = errors.New("graph query resource limit")
+
+// directedPath runs one pgGraph shortest-path query in a savepoint. A
+// search that exceeds the engine's per-query limits (SQLSTATE 54000,
+// program_limit_exceeded: a wide fan-out under RLS fills its visibility
+// cache) is rolled back and reported as errQueryLimit, so the transaction
+// stays usable for the other searches.
+func directedPath(ctx context.Context, tx pgx.Tx, query string, args []any) (ids []uuid.UUID, via []string, err error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = sp.Rollback(ctx)
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "54000" {
+				ids, via, err = nil, nil, errQueryLimit
+			}
+			return
+		}
+		err = sp.Commit(ctx)
+	}()
+	rows, err := sp.Query(ctx, query, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var label string
+		if err := rows.Scan(&id, &label); err != nil {
+			return nil, nil, err
+		}
+		ids, via = append(ids, id), append(via, label)
+	}
+	return ids, via, rows.Err()
+}
+
 // Impact lists what depends on a node, transitively.
 type Impact struct {
 	Node       NodeView     `json:"node"`
@@ -615,9 +653,16 @@ type Impact struct {
 	ChangesWith []ChangePartner `json:"changes_with"`
 	// Groups are the flows the node is in and the change sets of its file
 	// (groups.go).
-	Groups      []Group `json:"groups"`
-	Capped      bool    `json:"capped,omitempty"`
-	TestsCapped bool    `json:"tests_capped,omitempty"`
+	Groups []Group `json:"groups"`
+	// MetricSources, for a metric, alert, recording rule or panel, are the
+	// code defining the metrics it watches; Tests include theirs, nearest
+	// first, so tests asserting on the metric lead (monitors.go).
+	MetricSources []NodeView `json:"metric_sources,omitempty"`
+	// Monitors are the alerts, recording rules and panels on metrics the
+	// node records (monitors.go).
+	Monitors    []Monitor `json:"monitors"`
+	Capped      bool      `json:"capped,omitempty"`
+	TestsCapped bool      `json:"tests_capped,omitempty"`
 }
 
 // FileImpact counts affected nodes per file.
@@ -651,12 +696,20 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		for f, c := range files {
 			im.Files = append(im.Files, FileImpact{Path: f, Nodes: c})
 		}
-		deep, capped, err := reachTests(ctx, q, g.ID, []uuid.UUID{n.ID})
+		srcIDs, sources, err := metricSources(ctx, q, g.ID, n)
+		if err != nil {
+			return err
+		}
+		im.MetricSources = sources
+		deep, capped, err := reachTests(ctx, q, g.ID, append([]uuid.UUID{n.ID}, srcIDs...))
 		if err != nil {
 			return err
 		}
 		im.TestsCapped = capped
 		im.Tests, im.TestRuns = affectedTests(withTests(im.Dependents, deep))
+		if im.Monitors, err = monitorsOf(ctx, q, g.ID, []uuid.UUID{n.ID}); err != nil {
+			return err
+		}
 		if im.ChangesWith, err = changePartners(ctx, q, g.ID, []string{n.FilePath}, nil); err != nil {
 			return err
 		}
@@ -671,6 +724,7 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		})
 		return nil
 	})
+	im.Monitors = nonNilSlice(im.Monitors)
 	return g, im, err
 }
 

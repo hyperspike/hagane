@@ -222,7 +222,10 @@ func (g *graphTools) register(s *mcp.Server) {
 		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it. "+
 		"changes_with lists files that usually change with the node's file though nothing links them (a port in another language, "+
 		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted). groups lists the node's endpoint flows "+
-		"and its file's change sets, each with its members by role."), g.affected)
+		"and its file's change sets, each with its members by role. monitors lists the alerts, recording rules and dashboard panels on "+
+		"metrics the node records (defines, or reaches within a few hops, as a route through its middleware), each with those metrics. "+
+		"For a metric, alert, recording rule or panel, metric_sources is the code defining the metrics it watches, and tests are the "+
+		"tests of that code, those asserting on the metric's name first."), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the components everything flows through, by hub_score: PageRank over dependency edges "+
 		"(calls, references, imports, ...), so a node ranks high when code that matters depends on it, 1 being average. "+
 		"by_degree ranks by edge count instead (graphify's god nodes). Test and generated code is left out unless include_plumbing."), g.hubs)
@@ -249,7 +252,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"changes_with lists files that usually change with a changed file but that the change leaves alone, from git history or "+
 		"codeboard:mirrors comments: check whether the other side needs the same change. "+
 		"groups lists the endpoint flows the change touches (callers in other languages included) and the change sets of its files "+
-		"with the members it leaves alone (untouched). Use it to judge a change's blast radius and which tests to run."), g.impact)
+		"with the members it leaves alone (untouched). monitors lists the alerts, recording rules and dashboard panels on metrics the "+
+		"changed declarations record, which the change may set off or silence. Use it to judge a change's blast radius and which tests to run."), g.impact)
 	mcp.AddTool(s, add("graph_source", "Return the text of a declaration or file from the repository's stored source, as of the graph's "+
 		"head commit, with credentials redacted: a function, type, method or whole file by key or name, with optional context lines. "+
 		"Use it after graph_query or graph_node has pointed at the code you need, instead of reading the whole file. Available "+
@@ -361,7 +365,8 @@ func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in 
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, im, err := g.graph.Affected(ctx, p, ref, in.Node, in.Depth, in.Limit)
 		return map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
-			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "groups": im.Groups}, err
+			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "groups": im.Groups,
+			"metric_sources": im.MetricSources, "monitors": im.Monitors}, err
 	})
 }
 

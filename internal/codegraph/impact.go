@@ -74,10 +74,14 @@ type ChangeImpact struct {
 	ChangesWith []ChangePartner `json:"changes_with"`
 	// Groups are the endpoint flows the change touches, and the change sets
 	// of its files with the members it leaves alone (groups.go).
-	Groups      []Group `json:"groups"`
-	Capped      bool    `json:"capped,omitempty"`
-	TestsCapped bool    `json:"tests_capped,omitempty"`
-	Summary     string  `json:"summary"`
+	Groups []Group `json:"groups"`
+	// Monitors are the alerts, recording rules and panels on metrics the
+	// changed declarations record (monitors.go): what a change may set off
+	// or silence.
+	Monitors    []Monitor `json:"monitors"`
+	Capped      bool      `json:"capped,omitempty"`
+	TestsCapped bool      `json:"tests_capped,omitempty"`
+	Summary     string    `json:"summary"`
 }
 
 // CommunityImpact counts a community's changed and dependent nodes.
@@ -165,6 +169,12 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 		if n := countKind(out.Groups, FlowKind); n > 0 {
 			out.Summary += fmt.Sprintf("; touches %d endpoint flows", n)
 		}
+		if out.Monitors, err = monitorsOf(ctx, q, out.Base.ID, ids); err != nil {
+			return err
+		}
+		if n := len(out.Monitors); n > 0 {
+			out.Summary += fmt.Sprintf("; %d alerts, recording rules or panels watch metrics it records", n)
+		}
 		return nil
 	})
 	out.Files = nonNilSlice(out.Files)
@@ -175,6 +185,7 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 	out.TestRuns = nonNilSlice(out.TestRuns)
 	out.Communities = nonNilSlice(out.Communities)
 	out.Groups = nonNilSlice(out.Groups)
+	out.Monitors = nonNilSlice(out.Monitors)
 	return out, err
 }
 

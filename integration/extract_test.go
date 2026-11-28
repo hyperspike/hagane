@@ -92,4 +92,59 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if !slices.Contains(keys, "internal/telemetry::Metrics.HTTPMiddleware") || !last.Reverse || last.Via != "references" || path.Steps[1].Reverse {
 		t.Fatalf("route to alert steps: %+v", path.Steps)
 	}
+
+	// The alert's tests are those of the code defining its metric, and the
+	// test asserting on the metric's name comes first.
+	const sampleTest = "integration/security::TestTelemetrySampleWorkload"
+	_, onAlert, err := f.graphs.Affected(context.Background(), f.writer, ref, alert, 3, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []string
+	for _, v := range onAlert.MetricSources {
+		sources = append(sources, v.Key)
+	}
+	if !slices.Contains(sources, "internal/telemetry::Metrics.httpRequests") {
+		t.Fatalf("alert metric sources: %v", sources)
+	}
+	if len(onAlert.Tests) == 0 || onAlert.Tests[0].Key != sampleTest {
+		t.Fatalf("alert tests, nearest first: %+v", onAlert.Tests[:min(len(onAlert.Tests), 3)])
+	}
+	_, onMetric, err := f.graphs.Affected(context.Background(), f.writer, ref, "metric:codeboard_http_requests_total", 3, 100)
+	if err != nil || len(onMetric.Tests) == 0 || onMetric.Tests[0].Key != sampleTest {
+		t.Fatalf("metric tests: %+v %v", onMetric.Tests[:min(len(onMetric.Tests), 3)], err)
+	}
+
+	// The route records the metric through its middleware, so the alert
+	// watches it; so does a change to the file defining the metrics.
+	hasAlert := func(ms []codegraph.Monitor) bool {
+		for _, m := range ms {
+			if m.Key == alert && slices.Contains(m.Metrics, "metric:codeboard_http_requests_total") {
+				return true
+			}
+		}
+		return false
+	}
+	_, onRoute, err := f.graphs.Affected(context.Background(), f.writer, ref, route, 3, 100)
+	if err != nil || !hasAlert(onRoute.Monitors) {
+		t.Fatalf("route monitors: %+v %v", onRoute.Monitors, err)
+	}
+	change, err := f.graphs.Impact(context.Background(), f.writer, codegraph.ImpactInput{Scope: ref.Scope, Repo: ref.Repo,
+		Files: []string{"internal/telemetry/metrics.go"}})
+	if err != nil || !hasAlert(change.Monitors) {
+		t.Fatalf("impact monitors: %+v %v", change.Monitors, err)
+	}
+	_, onValidate, err := f.graphs.Affected(context.Background(), f.writer, ref, "internal/codegraph::validate", 3, 100)
+	if err != nil || len(onValidate.Monitors) != 0 {
+		t.Fatalf("validate records no metric: %+v %v", onValidate.Monitors, err)
+	}
+
+	// The test's forward search runs into the engine's per-query memory
+	// limit; that is reported, and the path that turns at the metric is
+	// still found.
+	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, sampleTest, alert, 0, nil, false)
+	if err != nil || !path.Found || path.Meet != "metric:codeboard_http_requests_total" {
+		t.Fatalf("test to alert: %+v %v", path, err)
+	}
+	t.Logf("test to alert: %d steps, limited %v", len(path.Steps), path.Limited)
 }
