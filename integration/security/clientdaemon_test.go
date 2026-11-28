@@ -3,6 +3,7 @@ package security
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -106,7 +108,9 @@ func TestClientDaemonRefusesOtherUsers(t *testing.T) {
 	if len(b) != 0 {
 		t.Fatalf("another user's connection got an answer: %q", b)
 	}
-	if err != nil {
+	// The daemon closes without reading, so if the preamble is still unread
+	// in its socket the kernel reports the close as a reset rather than EOF.
+	if err != nil && !errors.Is(err, syscall.ECONNRESET) {
 		t.Fatalf("connection was not closed: %v", err)
 	}
 	if !strings.Contains(logs.String(), "refused a connection from another user") {
