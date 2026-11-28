@@ -121,6 +121,9 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 - Implemented. Addressing, isolation and local delivery are in
   `docs/decisions/client-identity.md`, and the stream is in
   `docs/decisions/client-transport.md`.
+- What each session is working on is status, not signals. Overlapping
+  uncommitted edits get a targeted notice. Proposed in
+  `docs/decisions/agent-status.md`.
 
 ## Todos
 
