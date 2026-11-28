@@ -9,6 +9,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
 	"vouchersecurity.com/codeboard/internal/extract/java"
+	"vouchersecurity.com/codeboard/internal/extract/lua"
 	"vouchersecurity.com/codeboard/internal/extract/python"
 	"vouchersecurity.com/codeboard/internal/extract/rust"
 	"vouchersecurity.com/codeboard/internal/extract/swift"
@@ -20,7 +21,7 @@ import (
 // the declarations their names name.
 func TestTestLinks(t *testing.T) {
 	g := extracttest.RunAll(t, "testdata/testlinks", golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, java.Extractor{},
-		csharp.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, zig.Extractor{})
+		csharp.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, zig.Extractor{}, lua.Extractor{})
 	if len(g.Warnings) > 0 {
 		t.Errorf("warnings: %v", g.Warnings)
 	}
@@ -53,6 +54,11 @@ func TestTestLinks(t *testing.T) {
 		"zig/tests/cart_test.zig -tests-> zig/src/cart.zig":                                 inf,
 		"zig/tests/cart_test.zig::test.add sums two numbers -tests-> zig/src/cart.zig::add": inf,
 		"zig/src/cart.zig::test.total -tests-> zig/src/cart.zig::total":                     inf,
+		// Lua: a busted spec in spec/ beside lua/, a suite naming a class and
+		// a method title inside it.
+		"luashop/spec/shop/cart_spec.lua -tests-> luashop/lua/shop/cart.lua":                      inf,
+		"luashop/spec/shop/cart_spec.lua::Cart -tests-> luashop/lua/shop/cart.lua::Cart":          inf,
+		"luashop/spec/shop/cart_spec.lua::Cart.:add -tests-> luashop/lua/shop/cart.lua::Cart.add": inf,
 	})
 	for key, w := range map[string][3]string{
 		"com.shop.CartTest.add":                                            {"test", "junit5", "com.shop.CartTest#add"},
@@ -70,6 +76,8 @@ func TestTestLinks(t *testing.T) {
 		"cpp/test/cart_test.cc::TEST(CartTest, Add)":                       {"test", "gtest", "CartTest.Add"},
 		"cpp/test/cart_test.cc::cart is empty at first":                    {"test", "catch2", "cart is empty at first"},
 		"zig/tests/cart_test.zig::test.add sums two numbers":               {"test", "zig", "add sums two numbers"},
+		"luashop/spec/shop/cart_spec.lua::Cart.:add":                       {"test", "busted", "Cart :add"},
+		"luashop/spec/shop/cart_spec.lua::Cart":                            {"suite", "busted", "Cart"},
 	} {
 		n := g.Nodes[key]
 		kind, _ := n.Attrs["test_kind"].(string)
@@ -85,7 +93,8 @@ func TestTestLinks(t *testing.T) {
 		"legacy/test_cart.py -tests-> shop/cart.py",
 	)
 	for k, e := range g.Edges {
-		if e.Kind == "tests" && (e.Src == "calc::TestNothing" || e.Src == "src/__tests__/cart.test.ts::Cart.does not crash on empty input") {
+		if e.Kind == "tests" && (e.Src == "calc::TestNothing" || e.Src == "src/__tests__/cart.test.ts::Cart.does not crash on empty input" ||
+			e.Src == "luashop/spec/shop/cart_spec.lua::Cart.keeps working when empty") {
 			t.Errorf("unexpected %s", k)
 		}
 	}

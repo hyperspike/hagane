@@ -49,7 +49,8 @@ Linting and SAST findings are a separate proposal,
 | Java | done (`internal/extract/java`) |
 | C# | done (`internal/extract/csharp`) |
 | Zig (with `build.zig` modules and `build.zig.zon` path dependencies) | done (`internal/extract/zig`) |
-| Perl, Lua, PowerShell | planned |
+| Lua (with LuaRocks rockspec modules and busted tests) | done (`internal/extract/lua`) |
+| Perl, PowerShell | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Raster images, PDF | planned |
 | Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
@@ -116,7 +117,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | SQL | `.sql` | hand-written statement scanner (PostgreSQL first) | `sql` |
 | Terraform | `.tf` | `hashicorp/hcl/v2` `hclsyntax` (pure Go, MPL-2.0) | `terraform` |
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
-| Lua | `.lua`; extensionless files with a `lua` shebang | tree-sitter-lua (`tree-sitter-grammars`, MIT) | `lua` |
+| Lua | `.lua`, `.rockspec`; extensionless files with a `lua` or `luajit` shebang | tree-sitter-lua 0.5.0 (`tree-sitter-grammars`, MIT) | `lua` |
 | Vue | `.vue` | a block scanner (`internal/extract/sfc`); scripts parsed in place by the TypeScript grammars, template and styles by the HTML and CSS ones | `vue` |
 | Zig | `.zig`, `.zon` | tree-sitter-zig 1.1.2 (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
@@ -1246,6 +1247,130 @@ expanded, and merge keys are followed to a bounded depth.
 
 ### Lua
 
+Implemented in `internal/extract/lua`, on the shared resolver, with
+tree-sitter-lua 0.5.0 (a 0.13 MB module, with an external scanner for
+long strings and comments). The grammar parses Lua 5.1 to 5.4, LuaJIT
+and Lua 5.5's `global` declarations.
+
+- **A module is the value its file returns,** usually a table (`local M =
+  {} ... return M`, or `return setmetatable(M, mt)`), and `require` is
+  that value. When a file returns a table constructor (`return { quote =
+  quote, round = function() end }`), the fields' functions are top-level
+  names, so the module's members are its top-level declarations.
+- **Nodes:**
+  - the file;
+  - tables: a `module` (the one the file returns), a `class` (a table
+    with colon methods, an assigned `__index` field, or used as a
+    metatable by `setmetatable(x, T)` or `{__index = T}`), or an
+    `object` (any other top-level table);
+  - `function`: global, `local function`, `local f = function`,
+    `function M.f`, `M.f = function`, and a constructor's function
+    fields;
+  - `method`: `function M:m`;
+  - top-level `constant`s: string, number and boolean literals.
+
+  Details:
+  - Keys follow files (`src/shop/cart.lua::Cart.add`). Qualified names
+    use `.` for `:`, and signatures keep the colon.
+  - Nested tables are nodes only when they hold functions, as namespaces
+    do (`M.Picker = {}` with `function M.Picker:new()`). Data tables are
+    not nodes, and neither are table fields that are not functions.
+  - `local` declarations are file-private, so name fallbacks from other
+    files skip them.
+  - `function X.f` on a table the file does not declare (a required
+    module it extends) is a member of that table, wherever the table
+    resolves (`resolve.Def.ImplOf`).
+- **Bindings are not nodes.** A local that only names something is a
+  binding: `local utils = require("telescope.utils")`, `local insert =
+  table.insert`, `local log = require("plenary.log").new(...)` or `local
+  p = Picker:new()`. Calls through it resolve as through what it names.
+- **require** (`require("a.b")`, `require "a.b"`) resolves to the first
+  of:
+  - the file that a rockspec's `build.modules` (or `build.install.lua`)
+    maps the name to. The rockspec is parsed as Lua and never run. Paths
+    are taken from the rockspec's directory, else from the repository
+    root. When several rockspecs map a name (older releases under
+    `rockspecs/`), the first by path wins;
+  - `a/b.lua` or `a/b/init.lua` under the `lua/` (Neovim plugins) and
+    `src/` of each directory enclosing the requiring file, nearest
+    first. The directory itself is tried too when it is the repository
+    root or a LuaRocks root: a rockspec's directory, or the root its
+    modules sit under (`lua/` for `["pl.utils"] = "lua/pl/utils.lua"`).
+
+  `package.path` is not read. An unresolved module (a dependency outside
+  the corpus) still binds its name, so nothing falls back by name. A
+  rockspec `references` each module file it maps.
+- **Calls:**
+  - Names are lexically scoped: a function's parameters, locals and loop
+    variables, then the file's locals and declarations, then globals.
+    `self` in a method is its table.
+  - Locals carry the path of the value they are initialised from: a
+    required module, a table, a call's result through the function's
+    return type, or the metatable `setmetatable` gives. A function's
+    return type is what its first `return` with a value returns. So when
+    `Picker:new()` returns `setmetatable(obj, self)`, `local p =
+    pickers.new(...)` is a `Picker`, and `p:find()` resolves.
+  - Calls through bindings, tables and typed values are `extracted`.
+  - `obj:m()` on a receiver of unknown type, or of a method missing from
+    the table the receiver names (inherited from outside the file),
+    matches a unique method of that name (`inferred`), or up to three
+    (`ambiguous`). String and file method names (`format`, `gsub`,
+    `close`) and common container names (`add`, `get`, `insert`) are not
+    matched.
+  - A bare call of a global that nothing in scope declares matches the
+    corpus's only global function of that name outside tests
+    (`inferred` 60, `resolve.Module.NameFallback`). penlight's
+    `utils.import` puts module functions into globals that tests call
+    this way. Lua's builtins (`print`, `pairs`, `setmetatable`) never
+    match, nor do dotted paths from unbound globals (`vim.api.x`,
+    `string.format`).
+- **Environment:** `os.getenv`, `vim.fn.getenv` and `vim.uv.os_getenv`
+  (or `vim.loop`'s) with a literal name read it; `vim.fn.setenv` and
+  `os_setenv` write it. `vim.env.X` reads, and assigning to it writes.
+- **Summaries:** a `---` block (LuaDoc, LDoc or EmmyLua) directly above a
+  declaration, up to its first tag (`@param`, `---@return`). LDoc's
+  `---` first line with `--` continuation lines counts. The file's
+  summary is a `---` block at its top, up to its first blank line, when
+  a blank line separates it from the first statement or it has a
+  `@module`, `@classmod` or `@submodule` tag. Plain `--` comments are
+  rationale candidates, not summaries.
+- **Tests:** see "Lua" under "Test frameworks".
+- **Measured** (Lua extractor only, through `extract.Extract`, 32
+  threads; `.rockspec` files count as files):
+
+  | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Warnings |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | nvim-telescope/telescope.nvim (1e1bab7, Nov 2026) | 77 | 0.12 s | 961 | 3,304 | 1,150 / 126 / 4 | 0 |
+  | lunarmodules/penlight (44007e5, Nov 2026) | 142 (117 Lua, 25 rockspecs) | 0.13 s | 1,445 | 5,690 | 1,332 / 114 / 89 | 0 |
+
+  - telescope's 47 unresolved requires are its dependencies (plenary,
+    nvim-web-devicons, luassert) and `telescope._extensions`, whose
+    directory the walk skips: `extract.SkipDir` skips every directory
+    whose name starts with `_`.
+  - Sampled inferred calls were right. For example, `picker:set_prompt()`
+    on `action_state.get_current_picker(prompt_bufnr)` reaches
+    `Picker.set_prompt`, and `self.manager:num_results()` reaches
+    `EntryManager.num_results`.
+  - 68 of penlight's 89 ambiguous call edges go to its three `tostring`
+    methods, mostly from `doc:tostring()` in its XML specs. 954 of its
+    1,637 references are its rockspecs' module maps.
+- **Not handled:**
+  - Inheritance in class libraries (`class(Base)`, middleclass,
+    `Object:extend()`). A base's methods are reached only by the name
+    fallback. The classes themselves are nodes, because their tables get
+    methods.
+  - Values assigned after their declaration (a busted suite's `local
+    cart` set in `before_each`, `M.field = require("x")`), the types of
+    table fields (`self.manager`), and the element types of `ipairs`
+    loops.
+  - A member that aliases a local function (`M.apply = apply`) is a
+    reference, not a member.
+  - Modules loaded other than by a literal `require` (`pcall(require,
+    "x")`, `package.loaded`, Neovim's `runtimepath` lookups outside
+    `lua/`), and `.luarc.json` or `package.path` settings.
+
+The plan as accepted:
+
 - **Nodes:** the file node, `function` (global and `local function`,
   `M.name` / `M:name` on a module table) and `table` for a module's
   returned table. Keys are file-based (`lua/cart.lua::M.add`).
@@ -1256,6 +1381,14 @@ expanded, and merge keys are followed to a bounded depth.
   `extracted`; other names resolve by unique name (`inferred`).
 - **Summaries:** the `--` or `---` (LuaLS annotation) block above a
   function.
+
+What changed from the plan:
+
+- Tables are `module`, `class` or `object`, not `table`. `table` is
+  SQL's kind, which ORM models and diagram labels link to by name.
+- A require resolves to the nearest root rather than being `ambiguous`
+  among several.
+- Only `---` blocks are summaries.
 
 ### Vue
 
@@ -3400,7 +3533,9 @@ indirectly.
   - `cart.test.ts` and `cart.spec.jsx`;
   - `CartTest.java`, `CartTests.cs`, `CartIT.java` and `TestCart.java`;
   - `CartTests.swift`, `cart_unittest.cc`, `cart_test.rs` and
-    `cart_test.zig`.
+    `cart_test.zig`;
+  - `cart_spec.lua`, `cart_test.lua`, `test_cart.lua` and
+    `test-cart.lua`.
 
   When several files match:
   - a file the test imports beats one it does not;
@@ -3521,6 +3656,36 @@ indirectly.
 - **Measured:** 584 test blocks in zls and 389 in tigerbeetle, with 57 and
   97 `tests` edges.
 
+#### Lua (done)
+
+- **busted blocks are `test` nodes** in test files: `*_spec.lua`,
+  `*_test.lua`, `test_*.lua`, and files under `spec/`, `test/` or
+  `tests/`.
+  - `describe`, `context`, `insulate` and `expose` are suites.
+  - `it`, `test` and `spec` are tests.
+  - `before_each`, `after_each`, `setup`, `teardown` and their `lazy_`
+    and `strict_` forms are setup.
+
+  Only literal titles count, and a call to a local of the same name is
+  not a block. Plenary's test harness (Neovim plugins) runs the same
+  blocks, so telescope's specs are busted too.
+- **A test nests under its suite** (`spec/cart_spec.lua::Cart.add`), and
+  the calls in its callback are its own. Locals a suite declares (`local
+  Cart = require("shop.cart")`) are in scope in its tests. The framework
+  is `busted`, and `test_id` is the titles joined by spaces: the full
+  name that busted's `--filter` matches. A test's title is never a name
+  code can use: `resolve` keeps test blocks out of a file's top-level
+  names.
+- **Naming links:** `describe("Cart")` tests `Cart`, and `it("add")` or
+  `it(":add")` inside it tests `Cart.add`, as for JavaScript.
+- **Runs:** `busted spec/cart_spec.lua --filter '^Cart add$' ...`, one
+  command per file. Each filter is an anchored Lua pattern with its
+  magic characters escaped, and busted runs a test that matches any of
+  them.
+- **Measured:** 189 blocks and 24 `tests` edges in telescope; 336 blocks
+  and 106 edges in penlight, whose `tests/test-*.lua` scripts are plain
+  asserts.
+
 #### Calls through interfaces and test fixtures (done, Go)
 
 Found by dogfooding: `graph_affected` on `yaml.isComposeName` listed no
@@ -3588,6 +3753,7 @@ and channel sends.
   | XCTest, Swift Testing | `swift test --filter '^(?:CartTests/testAdd)$'` |
   | GoogleTest, Catch2 | `<test binary> --gtest_filter=Suite.A:Suite.B`, `<test binary> 'name'` |
   | Zig | `zig test src/Cart.zig --test-filter 'add updates the total'` |
+  | busted | `busted spec/cart_spec.lua --filter '^Cart add$'` |
 
   Patterns are anchored and escaped, and arguments are quoted for a POSIX
   shell. A command lists at most 500 tests. Tests without an id or
@@ -4014,7 +4180,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     kustomize and the extra manifest links.~~ Done.
 11. ~~draw.io, Graphviz and Mermaid.~~ Done.
 12. **Perl,** the weakest grammar.
-13. **Lua and PowerShell.** ~~Zig~~ is done. ~~Vue~~ is done, ahead of order, with
+13. **PowerShell.** ~~Zig~~ and ~~Lua~~ are done. ~~Vue~~ is done, ahead of order, with
     its scripts, templates and styles. If the embedded UI (`web-ui.md`) is
     accepted, the rest of the Vite front-end work moves ahead of
     everything else still open, in this order:

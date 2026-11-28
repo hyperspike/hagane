@@ -26,6 +26,7 @@ BASH=github.com/tree-sitter/tree-sitter-bash@v0.25.1
 JAVA=github.com/tree-sitter/tree-sitter-java@v0.23.5
 CSHARP=github.com/tree-sitter/tree-sitter-c-sharp@v0.24.0
 ZIG=github.com/tree-sitter-grammars/tree-sitter-zig@v1.1.2
+LUA=github.com/tree-sitter-grammars/tree-sitter-lua@v0.5.0
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/../wasm
@@ -46,6 +47,7 @@ bash=$(dir $BASH)
 java=$(dir $JAVA)
 csharp=$(dir $CSHARP)
 zig=$(dir $ZIG)
+lua=$(dir $LUA)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -81,6 +83,7 @@ build bash tree_sitter_bash "$bash/src"
 build java tree_sitter_java "$java/src"
 build csharp tree_sitter_c_sharp "$csharp/src"
 build zig tree_sitter_zig "$zig/src"
+build lua tree_sitter_lua "$lua/src"
 
 {
 	echo "Third-party code compiled into these modules."
@@ -92,7 +95,8 @@ build zig tree_sitter_zig "$zig/src"
 		"tree-sitter-cpp ($CPP)|$cpp/LICENSE" "tree-sitter-bash ($BASH)|$bash/LICENSE" \
 		"tree-sitter-java ($JAVA)|$java/LICENSE" \
 		"tree-sitter-c-sharp ($CSHARP)|$csharp/LICENSE" \
-		"tree-sitter-zig ($ZIG)|$zig/LICENSE"; do
+		"tree-sitter-zig ($ZIG)|$zig/LICENSE" \
+		"tree-sitter-lua ($LUA)|$lua/LICENSE.md"; do
 		echo "== ${m%%|*}"
 		echo
 		cat "${m#*|}"

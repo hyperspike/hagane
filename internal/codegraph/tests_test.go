@@ -38,13 +38,14 @@ func TestTestRuns(t *testing.T) {
 		tc("cart_test.cc", "gtest", "test", "CartTest.Add"),
 		tc("src/Cart.zig", "zig", "test", "add updates the total"),
 		tc("src/Cart.zig", "zig", "test", "recompute"),
+		tc("spec/cart_spec.lua", "busted", "test", "Cart :add (twice)"),
 		{Key: "suite", File: "web/cart.test.ts", Test: &TestInfo{Kind: "suite", Framework: "vitest", ID: "Cart"}},
 		{Key: "fx", File: "tests/conftest.py", Test: &TestInfo{Kind: "fixture", Framework: "pytest", ID: "db"}},
 		{Key: "plain", File: "calc/calc.go"},
 	}
 	cases, runs := affectedTests(nodes)
-	if len(cases) != 13 {
-		t.Errorf("%d cases, want 13 (no suites, fixtures or plain nodes)", len(cases))
+	if len(cases) != 14 {
+		t.Errorf("%d cases, want 14 (no suites, fixtures or plain nodes)", len(cases))
 	}
 	var cmds []string
 	for _, r := range runs {
@@ -61,6 +62,7 @@ func TestTestRuns(t *testing.T) {
 		`cargo test -- --exact tests::parse_works`,
 		`<test binary> --gtest_filter=CartTest.Add`,
 		`zig test src/Cart.zig --test-filter 'add updates the total' --test-filter recompute`,
+		`busted spec/cart_spec.lua --filter '^Cart :add %(twice%)$'`,
 	}
 	slicesSort := func(s []string) []string { o := slices.Clone(s); slices.Sort(o); return o }
 	if !reflect.DeepEqual(slicesSort(cmds), slicesSort(want)) {

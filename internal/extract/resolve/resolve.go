@@ -326,7 +326,9 @@ type Corpus struct {
 	recs     map[string]*codegraph.File
 	// fileTypes are the types of FileType modules, keyed like the file.
 	fileTypes map[*Module]*Def
-	warnings  []string
+	// typing are the declarations whose types are being looked up.
+	typing   map[*Def]bool
+	warnings []string
 }
 
 // Resolve links modules and returns their files, sorted, plus warnings.
@@ -457,7 +459,8 @@ func (c *Corpus) declare(m *Module) {
 			if p.Kind == "namespace" && m.Package != "" {
 				c.addTop(top, d, p.Qualified)
 			}
-		} else if d.ImplOf == nil || d.Partial {
+		} else if (d.ImplOf == nil || d.Partial) && d.Kind != "test" {
+			// A test block's title is no name code can use.
 			c.addTop(top, d, m.Package)
 		}
 		switch d.Kind {
@@ -1192,9 +1195,17 @@ func (c *Corpus) walk(d *Def, names []string, depth int) *Def {
 
 // typeOf is the type d's declaration states, if it resolves.
 func (c *Corpus) typeOf(d *Def, depth int) *Def {
-	if d == nil || d.Type == nil || d.module == nil || depth > maxDepth {
+	if d == nil || d.Type == nil || d.module == nil || depth > maxDepth || c.typing[d] {
 		return nil
 	}
+	// A type stated through calls may lead back to d (Lua's `function
+	// M.f() return M.f() end`, or two functions returning each other's
+	// results), and lookups restart their depth.
+	if c.typing == nil {
+		c.typing = map[*Def]bool{}
+	}
+	c.typing[d] = true
+	defer delete(c.typing, d)
 	t, _ := c.lookupRef(d.module, scopeOf(d), *d.Type)
 	if t == nil || !typeKinds[t.Kind] {
 		return nil

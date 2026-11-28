@@ -18,8 +18,8 @@ import (
 //
 //   - File to file: a test file tests the file its name strips to
 //     (cart_test.go, test_cart.py, cart.spec.ts, CartTest.java,
-//     CartTests.cs, CartTests.swift, cart_unittest.cc, cart_test.zig →
-//     cart.*), the
+//     CartTests.cs, CartTests.swift, cart_unittest.cc, cart_test.zig,
+//     cart_spec.lua → cart.*), the
 //     nearest one: the same directory, else the most matching trailing
 //     directories (src/test/java/com/x ↔ src/main/java/com/x), else the
 //     longest common prefix. A tie is no edge.
@@ -48,6 +48,8 @@ var testStems = []*regexp.Regexp{
 	regexp.MustCompile(`^(.+)_tests?\.rs$`),
 	regexp.MustCompile(`^(.+)_tests?\.zig$`),
 	regexp.MustCompile(`^test_(.+)\.zig$`),
+	regexp.MustCompile(`^(.+)_(?:spec|tests?)\.lua$`),
+	regexp.MustCompile(`^test[_-](.+)\.lua$`),
 }
 
 // subjectExts are the extensions a subject may have, by test extension.
@@ -59,7 +61,7 @@ var subjectExts = map[string][]string{
 	".java": {".java", ".kt"}, ".kt": {".kt", ".java"}, ".cs": {".cs"}, ".swift": {".swift"}, ".scala": {".scala"},
 	".groovy": {".groovy", ".java"},
 	".c":      {".c", ".h"}, ".cc": {".cc", ".cpp", ".cxx", ".h", ".hpp"}, ".cpp": {".cpp", ".cc", ".cxx", ".h", ".hpp"},
-	".cxx": {".cxx", ".cpp", ".cc", ".h", ".hpp"}, ".rs": {".rs"}, ".zig": {".zig"},
+	".cxx": {".cxx", ".cpp", ".cc", ".h", ".hpp"}, ".rs": {".rs"}, ".zig": {".zig"}, ".lua": {".lua"},
 }
 
 // testDirNames are directory names that hold tests, ignored when comparing a
@@ -412,6 +414,20 @@ func subjectNames(lang string, n codegraph.Node, nodes map[string]codegraph.Node
 		var out []string
 		if p, ok := nodes[parentKey(n.Key)]; ok && p.Kind == "test" && jsIdent.MatchString(p.Name) && !strings.Contains(title, ".") {
 			out = append(out, strings.TrimSuffix(strings.ReplaceAll(p.Name, "#", "."), "()")+"."+title)
+		}
+		return append(out, title)
+	case "lua":
+		// busted: describe("Cart") names Cart; it("add") or it(":add")
+		// inside it, Cart.add.
+		title := strings.TrimSuffix(strings.ReplaceAll(strings.TrimLeft(n.Name, ":."), ":", "."), "()")
+		if !jsIdent.MatchString(title) {
+			return nil
+		}
+		var out []string
+		if p, ok := nodes[parentKey(n.Key)]; ok && p.Kind == "test" && !strings.Contains(title, ".") {
+			if pt := strings.TrimSuffix(strings.ReplaceAll(p.Name, ":", "."), "()"); jsIdent.MatchString(pt) {
+				out = append(out, pt+"."+title)
+			}
 		}
 		return append(out, title)
 	case "java", "kotlin", "csharp", "swift":

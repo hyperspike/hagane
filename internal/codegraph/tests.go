@@ -190,7 +190,7 @@ func affectedTests(nodes []NodeView) ([]TestCase, []TestRun) {
 }
 
 // testRuns groups cases by what one command can run: a framework, and for
-// Go a package, for JavaScript runners and Zig a file.
+// Go a package, for JavaScript runners, Zig and busted a file.
 func testRuns(cases []TestCase) []TestRun {
 	type group struct {
 		framework, scope string
@@ -210,7 +210,7 @@ func testRuns(cases []TestCase) []TestRun {
 			if scope == "./." {
 				scope = "."
 			}
-		case "vitest", "jest", "mocha", "playwright", "node", "zig":
+		case "vitest", "jest", "mocha", "playwright", "node", "zig", "busted":
 			scope = c.File
 		}
 		bench := c.Kind == "benchmark"
@@ -286,12 +286,32 @@ func testCommand(framework, scope string, ids []string, bench bool) string {
 			fs[i] = "--test-filter " + shellQuote(id)
 		}
 		return "zig test " + shellQuote(scope) + " " + strings.Join(fs, " ")
+	case "busted":
+		// Each --filter is a Lua pattern on the full name; a test runs when
+		// any matches.
+		fs := make([]string, len(ids))
+		for i, id := range ids {
+			fs[i] = "--filter " + shellQuote("^"+luaPatternQuote(id)+"$")
+		}
+		return "busted " + shellQuote(scope) + " " + strings.Join(fs, " ")
 	case "gtest":
 		return "<test binary> --gtest_filter=" + shellQuote(strings.Join(ids, ":"))
 	case "catch2":
 		return "<test binary> " + quoteAll(ids)
 	}
 	return ""
+}
+
+// luaPatternQuote escapes Lua pattern magic characters.
+func luaPatternQuote(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if strings.ContainsRune("^$()%.[]*+-?", r) {
+			b.WriteByte('%')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func quoteAll(ids []string) string {

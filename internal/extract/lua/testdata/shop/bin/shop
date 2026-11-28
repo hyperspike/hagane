@@ -1,0 +1,3 @@
+#!/usr/bin/env lua
+local shop = require("shop")
+print(shop.new_cart())

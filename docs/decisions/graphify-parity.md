@@ -33,13 +33,13 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 Roughly in order of size.
 
 1. **Language breadth.** Codeboard extracts Go, Python,
-   TypeScript/JavaScript, Rust, Swift, C, C++, Java, C#, Zig, Bash, Vue,
+   TypeScript/JavaScript, Rust, Swift, C, C++, Java, C#, Zig, Lua, Bash, Vue,
    Go assembly, x86 assembly (NASM, MASM), Markdown, HTML, CSS, SCSS, SQL,
    Prisma, GraphQL, Terraform, Protocol Buffers, ASN.1, CUE, Rego, Cedar,
    JSON, XML (with SVG and draw.io), Graphviz, Mermaid, Make, Kconfig,
    CMake, Just, Dockerfiles, environment files and YAML (OpenAPI, Actions,
    Compose, Kubernetes, kustomize, Helm). `extraction-coverage.md` still
-   plans Perl, Lua, PowerShell, PDF and raster images. Unplanned
+   plans Perl, PowerShell, PDF and raster images. Unplanned
    from graphify's list: Kotlin, Ruby, PHP, Elixir, OCaml, Julia, R,
    Dart, Svelte, Solidity, COBOL and others.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and
