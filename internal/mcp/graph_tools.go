@@ -58,6 +58,7 @@ type graphQueryIn struct {
 	HubPercentile float64  `json:"hub_percentile,omitempty" jsonschema:"nodes above this degree percentile are listed but not expanded (default 99; 100 expands all)"`
 	IncludeDocs   bool     `json:"include_docs,omitempty" jsonschema:"rank Markdown, HTML and CSS nodes like code instead of below it"`
 	Mode          string   `json:"mode,omitempty" jsonschema:"best (default): expand the most relevant node reached so far; dfs: follow each chain from the best match to full depth, outgoing edges first, to see how one part reaches another"`
+	Snippets      bool     `json:"snippets,omitempty" jsonschema:"also quote the source of the best declarations within the budget (where the scope stores source and you can read it; source_note says why not), so the answer may need no file reads"`
 }
 
 // inlineSource asks a listing tool for its nodes' stored text as well.
@@ -323,7 +324,7 @@ func (g *graphTools) list(ctx context.Context, req *mcp.CallToolRequest, in grap
 func (g *graphTools) query(ctx context.Context, req *mcp.CallToolRequest, in graphQueryIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, r, err := g.graph.Query(ctx, p, ref, codegraph.QueryInput{Query: in.Query, Budget: in.Budget, Depth: in.Depth,
-			EdgeKinds: in.Kinds, HubPercentile: in.HubPercentile, IncludeDocs: in.IncludeDocs, Mode: in.Mode})
+			EdgeKinds: in.Kinds, HubPercentile: in.HubPercentile, IncludeDocs: in.IncludeDocs, Mode: in.Mode, Snippets: in.Snippets})
 		return map[string]any{"graph": gr, "result": r}, err
 	})
 }

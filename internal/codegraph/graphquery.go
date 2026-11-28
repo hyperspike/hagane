@@ -39,6 +39,14 @@ const (
 	// queryNodeShare is the part of the budget nodes may use; the rest is
 	// for the edges among them, which say how the nodes connect.
 	queryNodeShare = 0.65
+	// With snippets, nodes and snippets may each use this share; the
+	// edges get what is left, including what snippets do not use.
+	querySnippetShare = 0.4
+	// maxSnippetShare is the most of the snippet allowance one node's text
+	// may use, so the best match does not crowd out the next ones.
+	maxSnippetShare = 0.5
+	// minSnippetBytes is the least room worth starting a snippet in.
+	minSnippetBytes = 160
 )
 
 // QueryInput is a graph_query request.
@@ -59,6 +67,11 @@ type QueryInput struct {
 	IncludeDocs bool
 	// Mode is QueryBest (default) or QueryDFS.
 	Mode string
+	// Snippets adds the stored source of the best declarations, within the
+	// budget, where the scope stores source and the caller may read it.
+	Snippets bool
+
+	nodeShare float64 // set by Query
 }
 
 // Query modes.
@@ -85,6 +98,11 @@ type QueryResult struct {
 	Capped bool `json:"capped,omitempty"`
 	// Semantic reports whether embedding matches seeded the query.
 	Semantic bool `json:"semantic"`
+	// Snippets counts the nodes whose source Text includes.
+	Snippets int `json:"snippets,omitempty"`
+	// SourceNote says why snippets were asked for but some or all are
+	// missing.
+	SourceNote string `json:"source_note,omitempty"`
 }
 
 // QuerySeed is a node the query started from, and why.
@@ -176,6 +194,16 @@ func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, i
 				return err
 			}
 		}
+		in.nodeShare = queryNodeShare
+		var note string
+		if in.Snippets {
+			if note, err = s.snippetsAvailable(ctx, q, g); err != nil {
+				return err
+			}
+			if note == "" {
+				in.nodeShare = querySnippetShare
+			}
+		}
 		expand := expandQuery
 		if in.Mode == QueryDFS {
 			expand = expandQueryDFS
@@ -192,7 +220,15 @@ func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, i
 		if err != nil {
 			return err
 		}
-		res = renderQuery(nodes, edges, in.Budget, in.Mode)
+		var snips []snippet
+		if in.Snippets && note == "" {
+			load := func(path string) (string, error) { return fileContent(ctx, q, g, path) }
+			if snips, note, err = querySnippets(nodes, int(float64(in.Budget)*querySnippetShare)*bytesPerToken, load); err != nil {
+				return err
+			}
+		}
+		res = renderQuery(nodes, snips, edges, in.Budget, in.Mode)
+		res.SourceNote = note
 		res.Capped = res.Capped || capped
 		res.Semantic = vec != nil
 		for _, sd := range seeds {
@@ -297,7 +333,7 @@ func expandQuery(ctx context.Context, q *db.Queries, seeds []seed, in QueryInput
 	taken := map[uuid.UUID]bool{}
 	var out []queryNode
 	used := 0
-	budget := int(float64(in.Budget) * queryNodeShare)
+	budget := int(float64(in.Budget) * in.nodeShare)
 	for h.Len() > 0 {
 		x := heap.Pop(h).(queryNode)
 		if taken[x.n.ID] {
@@ -361,7 +397,7 @@ func expandQueryDFS(ctx context.Context, q *db.Queries, seeds []seed, in QueryIn
 	taken := map[uuid.UUID]bool{}
 	var out []queryNode
 	used := 0
-	budget := int(float64(in.Budget) * queryNodeShare)
+	budget := int(float64(in.Budget) * in.nodeShare)
 	for len(stack) > 0 {
 		x := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -420,7 +456,7 @@ func expandQueryDFS(ctx context.Context, q *db.Queries, seeds []seed, in QueryIn
 }
 
 // docLanguages are document languages, ranked below code by default.
-var docLanguages = map[string]bool{"markdown": true, "html": true, "css": true}
+var docLanguages = map[string]bool{"markdown": true, "html": true, "css": true, "mdoc": true}
 
 // nodeFactor scales a node's score: documents (unless includeDocs) and
 // test code score half, and so do file and package nodes reached from a
@@ -468,7 +504,7 @@ func nodeLine(n db.CodeNode) string {
 // renderQuery writes the nodes, then as many edges among them as the
 // budget leaves room for. contains and method edges are left out: node
 // keys and files already say where things are.
-func renderQuery(nodes []queryNode, edges []db.CodeEdgesAmongRow, budget int, mode string) QueryResult {
+func renderQuery(nodes []queryNode, snips []snippet, edges []db.CodeEdgesAmongRow, budget int, mode string) QueryResult {
 	var b strings.Builder
 	if mode == QueryDFS {
 		b.WriteString("nodes (depth-first, in walk order):\n")
@@ -481,7 +517,13 @@ func renderQuery(nodes []queryNode, edges []db.CodeEdgesAmongRow, budget int, mo
 		b.WriteString(nodeLine(n.n))
 		key[n.n.ID], rank[n.n.ID] = n.n.Key, i
 	}
-	res := QueryResult{Nodes: len(nodes)}
+	res := QueryResult{Nodes: len(nodes), Snippets: len(snips)}
+	if len(snips) > 0 {
+		b.WriteString("source:\n")
+		for _, sn := range snips {
+			b.WriteString(sn.text)
+		}
+	}
 	// Edges between the best nodes first.
 	slices.SortFunc(edges, func(x, y db.CodeEdgesAmongRow) int {
 		bx, by := max(rank[x.Src], rank[x.Dst]), max(rank[y.Src], rank[y.Dst])

@@ -56,6 +56,29 @@ validate edges?" with no key in hand.
     `contains` and `method` edges are left out, since keys and files
     already show them.
   - `capped` says the budget, not the depth, ended the walk.
+- **Snippets** (`snippets: true`; `source-on-server.md`, step 6).
+  - Where the scope stores source in full, the result quotes the stored,
+    redacted source of its best declarations after the node lines, under
+    `source:`, each headed by its key and `file:start-end`. `snippets`
+    counts them.
+  - **Budget:** nodes may use 40% instead of 65%, snippets up to 40%, and
+    the edges what is left, including what the snippets did not use.
+    One node takes at most half the snippet share; a longer one is cut
+    with a line naming the lines left out and the `graph_source` call
+    that returns them. A snippet is not started in less than 160 bytes.
+  - **Which nodes:** in result order (score, or walk order in `dfs`),
+    leaving out files, packages, and any node whose lines overlap one
+    already quoted (a method of a quoted type, or the type of a quoted
+    method).
+  - **Consistency:** the text is read in the query's transaction, so it
+    agrees with the lines the result lists.
+  - **Refusals are not errors**, as for `include_source`: where the mode is
+    not `full`, the node share stays 65% and `source_note` says why; where
+    files cannot be read (inherited access, never uploaded), the nodes
+    from them go unquoted and `source_note` counts them.
+  - **Off by default** until measured: it trades nodes and edges for
+    text, and whether that answers questions in fewer calls is not yet
+    shown.
 - **Text, not structure.**
   - The result is one compact text block: a line per node (key, kind,
     `file:line`, signature) and a line per edge. Heuristic edges carry

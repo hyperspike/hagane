@@ -140,6 +140,17 @@ func TestClientSyncUploadsSource(t *testing.T) {
 		t.Errorf("no note for a spent budget: %v", out)
 	}
 
+	// graph_query quotes the best declarations' source with snippets.
+	q := ok("graph_query", map[string]any{"query": "Serve", "snippets": true})
+	res, _ := q["result"].(map[string]any)
+	if txt, _ := res["text"].(string); !strings.Contains(txt, "source:\n--- api::Serve  api/api.go:3-3\nfunc Serve() {}\n") ||
+		res["snippets"] == nil || res["source_note"] != nil {
+		t.Errorf("graph_query snippets: %v", res)
+	}
+	if res, _ := ok("graph_query", map[string]any{"query": "Serve"})["result"].(map[string]any); strings.Contains(res["text"].(string), "source:") {
+		t.Errorf("graph_query quoted source unasked: %v", res)
+	}
+
 	// Inherited reading reaches the graph, not the source.
 	if _, err := e.admin.CreateScope(ctx, e.owner.ID, "acme/platform/payments", "team", "sub", "Sub"); err != nil {
 		t.Fatal(err)
@@ -165,6 +176,12 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	inArgs := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "node": "cart::New", "include_source": true}
 	if out, isErr := call(t, csBelow, "graph_node", inArgs); isErr || inline(out["node"]) != "" || out["source_note"] == nil {
 		t.Fatalf("inherited reader with include_source: %v", out)
+	}
+	qArgs := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "query": "Serve", "snippets": true}
+	if out, isErr := call(t, csBelow, "graph_query", qArgs); isErr {
+		t.Fatalf("inherited reader's graph_query with snippets failed: %v", out)
+	} else if res, _ := out["result"].(map[string]any); strings.Contains(res["text"].(string), "source:") || res["source_note"] == nil {
+		t.Fatalf("inherited reader's graph_query quoted source: %v", res)
 	}
 	grepArgs := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "pattern": "return 1"}
 	if out, isErr := call(t, csBelow, "graph_grep", grepArgs); !isErr || errCode(out) != "source_unavailable" {

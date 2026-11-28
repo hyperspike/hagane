@@ -278,7 +278,10 @@ checkout.
 
    `index` mode stays as decided but uploads nothing until one of these
    gives it something to index.
-6. Snippets in `graph_query`, then hunk-level pull request impact.
+6. ~~Snippets in `graph_query`~~ Done (`code-graph-query.md`, "Snippets"):
+   with `snippets`, the query quotes the stored source of its best
+   declarations inside its token budget, read in the query's own
+   transaction. Then hunk-level pull request impact.
 
 The client's local tools (`doc_section`) stay as the fallback for `off`
 and `index` scopes.

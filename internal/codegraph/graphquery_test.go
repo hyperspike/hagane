@@ -49,7 +49,7 @@ func TestRenderQueryFitsBudget(t *testing.T) {
 		{Src: f.n.ID, Dst: a.n.ID, Kind: "contains", Provenance: ProvenanceExtracted, Confidence: 100},
 		{Src: b.n.ID, Dst: a.n.ID, Kind: "references", Provenance: ProvenanceInferred, Confidence: 50},
 	}
-	r := renderQuery([]queryNode{a, b, f}, edges, 1000, QueryBest)
+	r := renderQuery([]queryNode{a, b, f}, nil, edges, 1000, QueryBest)
 	for _, want := range []string{
 		"a.go::Run [function] a.go:3  func Run()\n", "b.go::Clean [function] b.go:7",
 		"edges:\na.go::Run -calls-> b.go::Clean\n", "b.go::Clean -references-> a.go::Run (inferred 50)\n",
@@ -65,7 +65,7 @@ func TestRenderQueryFitsBudget(t *testing.T) {
 		t.Errorf("tokens %d for %d bytes", r.Tokens, len(r.Text))
 	}
 	// A budget too small for the edges drops them and says so.
-	small := renderQuery([]queryNode{a, b}, edges, (len("nodes (best first):\n")+len(nodeLine(a.n))+len(nodeLine(b.n)))/4, QueryBest)
+	small := renderQuery([]queryNode{a, b}, nil, edges, (len("nodes (best first):\n")+len(nodeLine(a.n))+len(nodeLine(b.n)))/4, QueryBest)
 	if small.Edges != 0 || !small.Capped || strings.Contains(small.Text, "edges:") {
 		t.Errorf("small budget: %+v", small)
 	}
@@ -80,5 +80,51 @@ func TestNodeLineClipsSignature(t *testing.T) {
 	n.n.Signature, n.n.Summary = nil, &summary
 	if l := nodeLine(n.n); !strings.Contains(l, "Does a thing. In detail.") {
 		t.Errorf("summary fallback: %q", l)
+	}
+}
+
+func TestQuerySnippets(t *testing.T) {
+	long := "func Long() {\n" + strings.Repeat("\tstep()\n", 200) + "}\n"
+	files := map[string]string{
+		"a.go": "package a\n\ntype Cart struct{}\n\nfunc (c *Cart) Add() int {\n\treturn 1\n}\n\n" + long,
+	}
+	load := func(path string) (string, error) {
+		if c, ok := files[path]; ok {
+			return c, nil
+		}
+		return "", &ErrSourceUnavailable{Msg: "not uploaded"}
+	}
+	span := func(x queryNode, end int32) queryNode { x.n.EndLine = &end; return x }
+	add := span(node("a.go::Cart.Add", "method", "a.go", "func (c *Cart) Add() int", 5), 7)
+	cart := span(node("a.go::Cart", "struct", "a.go", "type Cart struct{}", 3), 7) // overlaps Add
+	lng := span(node("a.go::Long", "function", "a.go", "func Long()", 9), 210)
+	gone := span(node("b.go::Gone", "function", "b.go", "func Gone()", 1), 2)
+	file := node("a.go", "file", "a.go", "", 1)
+
+	snips, note, err := querySnippets([]queryNode{file, add, cart, gone, lng}, 1200, load)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snips) != 2 || snips[0].key != "a.go::Cart.Add" || snips[1].key != "a.go::Long" {
+		t.Fatalf("snippets: %+v", snips)
+	}
+	if want := "--- a.go::Cart.Add  a.go:5-7\nfunc (c *Cart) Add() int {\n\treturn 1\n}\n"; snips[0].text != want {
+		t.Errorf("Add: %q", snips[0].text)
+	}
+	// Half the room at most, cut with a pointer to the rest.
+	if l := snips[1].text; len(l) > 600 || !strings.Contains(l, "left out: graph_source a.go::Long]\n") || !strings.HasPrefix(l, "--- a.go::Long  a.go:9-") {
+		t.Errorf("Long (%d bytes): %q", len(l), l)
+	}
+	if note != "no source for 1 node(s): not uploaded" {
+		t.Errorf("note %q", note)
+	}
+
+	r := renderQuery([]queryNode{add, lng}, snips, nil, 2000, QueryBest)
+	if r.Snippets != 2 || !strings.Contains(r.Text, "\nsource:\n--- a.go::Cart.Add") {
+		t.Errorf("rendered: %+v", r)
+	}
+	// No room, no snippets.
+	if snips, _, _ := querySnippets([]queryNode{add}, minSnippetBytes-1, load); len(snips) != 0 {
+		t.Errorf("snippets without room: %+v", snips)
 	}
 }
