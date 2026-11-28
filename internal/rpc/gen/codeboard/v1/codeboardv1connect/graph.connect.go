@@ -36,6 +36,11 @@ const (
 	GraphServicePutBlobsProcedure = "/codeboard.v1.GraphService/PutBlobs"
 	// GraphServiceReportProcedure is the procedure name of the GraphService's Report RPC.
 	GraphServiceReportProcedure = "/codeboard.v1.GraphService/Report"
+	// GraphServiceDocumentLinksProcedure is the procedure name of the GraphService's DocumentLinks RPC.
+	GraphServiceDocumentLinksProcedure = "/codeboard.v1.GraphService/DocumentLinks"
+	// GraphServiceImportDocumentsProcedure is the procedure name of the GraphService's ImportDocuments
+	// RPC.
+	GraphServiceImportDocumentsProcedure = "/codeboard.v1.GraphService/ImportDocuments"
 )
 
 var (
@@ -81,6 +86,20 @@ var (
 			Procedure:  GraphServiceReportProcedure,
 		}
 	})
+	graphServiceDocumentLinksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("DocumentLinks"),
+			Procedure:  GraphServiceDocumentLinksProcedure,
+		}
+	})
+	graphServiceImportDocumentsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("ImportDocuments"),
+			Procedure:  GraphServiceImportDocumentsProcedure,
+		}
+	})
 )
 
 // GraphServiceClient is a client for the codeboard.v1.GraphService service.
@@ -121,6 +140,20 @@ type GraphServiceClient interface {
 	// missing or stale; ask again once the graph worker has run. Needs
 	// reader on the scope; NOT_FOUND when the graph does not exist.
 	Report(context.Context, *v1.ReportRequest) (*v1.ReportResponse, error)
+	// DocumentLinks reports whether the scope imports its repositories'
+	// decision records as memories (docs/decisions/decision-record-memories.md)
+	// and, when it does, which documents of repo it has imported, at which
+	// blob. Needs writer on the scope.
+	DocumentLinks(context.Context, *v1.DocumentLinksRequest) (*v1.DocumentLinksResponse, error)
+	// ImportDocuments creates or updates the memory imported from each
+	// document, as the caller, and moves or drops the links of renamed and
+	// removed documents. Imports start cited, like any memory with a source;
+	// nothing here approves. Each document is its own transaction, and one
+	// that fails (a secret, an invalid field, an edit conflict) is reported
+	// and the rest continue. Needs writer on the scope, imports enabled and a
+	// source mode of full (FAILED_PRECONDITION otherwise); at most 200
+	// documents.
+	ImportDocuments(context.Context, *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -167,6 +200,20 @@ type GraphServiceHandler interface {
 	// missing or stale; ask again once the graph worker has run. Needs
 	// reader on the scope; NOT_FOUND when the graph does not exist.
 	Report(context.Context, *v1.ReportRequest) (*v1.ReportResponse, error)
+	// DocumentLinks reports whether the scope imports its repositories'
+	// decision records as memories (docs/decisions/decision-record-memories.md)
+	// and, when it does, which documents of repo it has imported, at which
+	// blob. Needs writer on the scope.
+	DocumentLinks(context.Context, *v1.DocumentLinksRequest) (*v1.DocumentLinksResponse, error)
+	// ImportDocuments creates or updates the memory imported from each
+	// document, as the caller, and moves or drops the links of renamed and
+	// removed documents. Imports start cited, like any memory with a source;
+	// nothing here approves. Each document is its own transaction, and one
+	// that fails (a secret, an invalid field, an edit conflict) is reported
+	// and the rest continue. Needs writer on the scope, imports enabled and a
+	// source mode of full (FAILED_PRECONDITION otherwise); at most 200
+	// documents.
+	ImportDocuments(context.Context, *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -180,6 +227,8 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 		connect.Method{Spec: graphServiceMissingBlobsSpec(), Handler: adapter.missingBlobs},
 		connect.Method{Spec: graphServicePutBlobsSpec(), Handler: adapter.putBlobs},
 		connect.Method{Spec: graphServiceReportSpec(), Handler: adapter.report},
+		connect.Method{Spec: graphServiceDocumentLinksSpec(), Handler: adapter.documentLinks},
+		connect.Method{Spec: graphServiceImportDocumentsSpec(), Handler: adapter.importDocuments},
 	)
 }
 
@@ -208,6 +257,14 @@ func (UnimplementedGraphServiceHandler) PutBlobs(context.Context, *v1.PutBlobsRe
 
 func (UnimplementedGraphServiceHandler) Report(context.Context, *v1.ReportRequest) (*v1.ReportResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.Report is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) DocumentLinks(context.Context, *v1.DocumentLinksRequest) (*v1.DocumentLinksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.DocumentLinks is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) ImportDocuments(context.Context, *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.ImportDocuments is not implemented")
 }
 
 type graphServiceClient struct {
@@ -257,6 +314,22 @@ func (c *graphServiceClient) PutBlobs(ctx context.Context, req *v1.PutBlobsReque
 func (c *graphServiceClient) Report(ctx context.Context, req *v1.ReportRequest) (*v1.ReportResponse, error) {
 	var res v1.ReportResponse
 	if err := c.client.CallUnary(ctx, graphServiceReportSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) DocumentLinks(ctx context.Context, req *v1.DocumentLinksRequest) (*v1.DocumentLinksResponse, error) {
+	var res v1.DocumentLinksResponse
+	if err := c.client.CallUnary(ctx, graphServiceDocumentLinksSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) ImportDocuments(ctx context.Context, req *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error) {
+	var res v1.ImportDocumentsResponse
+	if err := c.client.CallUnary(ctx, graphServiceImportDocumentsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -330,6 +403,30 @@ func (h graphServiceHandler) report(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Report(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) documentLinks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DocumentLinksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DocumentLinks(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) importDocuments(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ImportDocumentsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ImportDocuments(ctx, &req)
 	if err != nil {
 		return err
 	}

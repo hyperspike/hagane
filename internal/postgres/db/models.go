@@ -349,6 +349,20 @@ type Memory struct {
 	UpdatedAt            time.Time
 }
 
+type MemoryDocLink struct {
+	OrgID               uuid.UUID
+	ScopeID             uuid.UUID
+	RepoID              uuid.UUID
+	Path                string
+	MemoryID            uuid.UUID
+	Blob                string
+	Commit              string
+	PendingSupersededBy *uuid.UUID
+	UpdatedBy           *uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
 type MemoryEmbedding struct {
 	MemoryID   uuid.UUID
 	Revision   int32
@@ -623,6 +637,13 @@ type ScopeClosure struct {
 	AncestorID   uuid.UUID
 	DescendantID uuid.UUID
 	Distance     int32
+}
+
+type ScopeDocImport struct {
+	ScopeID   uuid.UUID
+	OrgID     uuid.UUID
+	EnabledBy *uuid.UUID
+	EnabledAt time.Time
 }
 
 type ScopeMember struct {

@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -513,6 +514,12 @@ func (s *apiServer) GetMemory(ctx context.Context, rq apigen.GetMemoryRequestObj
 			out.Overrides = append(out.Overrides, refOfMemory(o))
 		}
 	}
+	if l, ok, err := svc.DocLinkOf(ctx, pr, id); err == nil && ok {
+		out.ImportedFrom = apigen.ImportedFrom{Repo: l.Repo, Path: l.Path, Commit: l.Commit}
+		if l.PendingSupersededBy != nil {
+			out.ImportedFrom.PendingSupersededBy = *l.PendingSupersededBy
+		}
+	}
 	if m.Status == memory.StatusActive && role.AtLeast(memory.RoleMaintainer) {
 		out.CanReview = true
 		fs, _ := svc.SecretScan(ctx, pr, id)
@@ -579,11 +586,16 @@ func (s *apiServer) GetReviewQueue(ctx context.Context, rq apigen.GetReviewQueue
 		ids = append(ids, it.CreatedBy, it.RevisedBy)
 	}
 	names := svc.DisplayNames(ctx, pr, ids)
-	out := apigen.GetReviewQueue200JSONResponse{Scope: scopeOut(sc), Items: []apigen.QueueRow{}, Promotions: []apigen.PromotionRequest{}}
+	imported, err := svc.ImportedMemoryIDs(ctx, pr, sp)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.GetReviewQueue200JSONResponse{Scope: scopeOut(sc), Items: []apigen.QueueRow{}, Promotions: []apigen.PromotionRequest{},
+		PendingSupersessions: []apigen.PendingSupersession{}}
 	for i, it := range items {
 		row := apigen.QueueRow{Id: it.ID, OriginScope: it.OriginScope, Kind: string(it.Kind), Trust: string(it.Trust), Revision: it.Revision,
 			StateVersion: it.StateVersion, Title: it.Title, Author: names[it.RevisedBy], UpdatedAt: it.UpdatedAt, Requested: it.Requested,
-			ProposesOverride: it.ProposesOverride}
+			ProposesOverride: it.ProposesOverride, Imported: imported[it.ID]}
 		if i < 25 {
 			c, _ := svc.ConflictsFor(ctx, pr, it.ID)
 			row.Conflicts = len(c)
@@ -596,6 +608,14 @@ func (s *apiServer) GetReviewQueue(ctx context.Context, rq apigen.GetReviewQueue
 	}
 	for _, r := range proms {
 		out.Promotions = append(out.Promotions, s.p.promotionOut(r))
+	}
+	pending, err := svc.PendingDocSupersessions(ctx, pr, sp, 0)
+	if err != nil && !errors.Is(err, memory.ErrForbidden) && !errors.Is(err, memory.ErrInherited) {
+		return nil, err
+	}
+	for _, ps := range pending {
+		out.PendingSupersessions = append(out.PendingSupersessions, apigen.PendingSupersession{MemoryId: ps.MemoryID,
+			SupersededBy: ps.SupersededBy, Repo: ps.Repo, Path: ps.Path, Title: ps.Title, ReplacementTitle: ps.ReplacementTitle})
 	}
 	return out, nil
 }

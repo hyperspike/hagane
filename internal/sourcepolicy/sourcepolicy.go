@@ -84,6 +84,11 @@ type Policy struct {
 	// not just inherited reading (and a mode of full).
 	SourceReadable bool   `json:"source_readable"`
 	Reason         string `json:"reason"`
+	// DocImports says whether clients syncing the scope's repositories
+	// import their decision records as memory proposals
+	// (docs/decisions/decision-record-memories.md): a maintainer turned it
+	// on, and Mode is full.
+	DocImports bool `json:"doc_imports"`
 }
 
 // Service reads and changes source settings.
@@ -173,6 +178,11 @@ func (s *Service) effective(ctx context.Context, q *db.Queries, sc db.Scope) (Po
 		from = "the setting on " + p.SetAt
 	}
 	p.Reason = fmt.Sprintf("%s from %s", p.Setting, from)
+	on, err := q.DocImportsEnabled(ctx, sc.ID)
+	if err != nil {
+		return Policy{}, err
+	}
+	p.DocImports = on && p.Mode == Full
 	switch p.LimitedBy {
 	case "organization":
 		p.Reason += fmt.Sprintf(", limited to %s by the organization's ceiling", p.Mode)
@@ -265,6 +275,50 @@ func (s *Service) purgeBelowFull(ctx context.Context, q *db.Queries, sc db.Scope
 	return q.DeleteBlobsBelowFull(ctx, db.DeleteBlobsBelowFullParams{Changed: &id, DepDefault: s.dep.Default, DepMax: s.dep.Max})
 }
 
+// disableImportsBelowFull turns decision imports off for sc and every scope
+// below it whose effective mode is no longer full: importing puts document
+// text on the server, which only full allows.
+func (s *Service) disableImportsBelowFull(ctx context.Context, q *db.Queries, sc db.Scope, asPrincipal bool) (int64, error) {
+	if asPrincipal {
+		return q.DisableDocImportsBelowFullAs(ctx, db.DisableDocImportsBelowFullAsParams{Changed: sc.ID, DepDefault: s.dep.Default, DepMax: s.dep.Max})
+	}
+	id := sc.ID
+	return q.DisableDocImportsBelowFull(ctx, db.DisableDocImportsBelowFullParams{Changed: &id, DepDefault: s.dep.Default, DepMax: s.dep.Max})
+}
+
+// ErrImportsNeedFull refuses turning decision imports on in a scope whose
+// effective source mode is not full.
+var ErrImportsNeedFull = &memory.ValidationError{Msg: "decision imports put document text on the server, so they need the scope's source mode to be full"}
+
+// SetDocImports turns decision imports on or off for a scope, as p, who
+// must maintain the scope itself. Turning them on needs an effective mode
+// of full. Turning them off leaves memories already imported alone.
+func (s *Service) SetDocImports(ctx context.Context, p memory.Principal, scope string, on bool) (Policy, error) {
+	return s.setDocImports(ctx, &p, scope, on)
+}
+
+// SetDocImportsOperator is the operator CLI's version.
+func (s *Service) SetDocImportsOperator(ctx context.Context, scope string, on bool) (Policy, error) {
+	return s.setDocImports(ctx, nil, scope, on)
+}
+
+func (s *Service) setDocImports(ctx context.Context, p *memory.Principal, scope string, on bool) (Policy, error) {
+	return s.change(ctx, p, scope, func(q *db.Queries, sc db.Scope, by *uuid.UUID) error {
+		if !on {
+			_, err := q.DisableDocImports(ctx, sc.ID)
+			return err
+		}
+		cur, err := s.effective(ctx, q, sc)
+		if err != nil {
+			return err
+		}
+		if cur.Mode != Full {
+			return ErrImportsNeedFull
+		}
+		return q.EnableDocImports(ctx, db.EnableDocImportsParams{ScopeID: sc.ID, OrgID: sc.OrgID, EnabledBy: by})
+	}, "source.doc_imports", map[string]any{"doc_imports": on})
+}
+
 // PurgeOperator deletes the stored source of every scope whose effective
 // mode is not full, for the operator after lowering CODEBOARD_SOURCE_MAX
 // or CODEBOARD_SOURCE_DEFAULT (settings changes purge by themselves).
@@ -273,6 +327,10 @@ func (s *Service) PurgeOperator(ctx context.Context) (int64, error) {
 	err := postgres.WithTx(ctx, s.pool, uuid.Nil, func(tx postgres.Tx) error {
 		var err error
 		n, err = tx.Q.DeleteBlobsBelowFull(ctx, db.DeleteBlobsBelowFullParams{DepDefault: s.dep.Default, DepMax: s.dep.Max})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Q.DisableDocImportsBelowFull(ctx, db.DisableDocImportsBelowFullParams{DepDefault: s.dep.Default, DepMax: s.dep.Max})
 		return err
 	})
 	return n, err
@@ -308,7 +366,7 @@ func (s *Service) change(ctx context.Context, p *memory.Principal, scope string,
 			return err
 		}
 		if err := fn(tx.Q, sc, by); err != nil {
-			if errors.Is(err, ErrNotRoot) {
+			if errors.Is(err, ErrNotRoot) || errors.Is(err, ErrImportsNeedFull) {
 				return err
 			}
 			return memory.MapDBError(err)
@@ -321,6 +379,16 @@ func (s *Service) change(ctx context.Context, p *memory.Principal, scope string,
 			return err
 		}
 		details["blobs_purged"] = purged
+		disabled, err := s.disableImportsBelowFull(ctx, tx.Q, sc, p != nil)
+		if err != nil {
+			return err
+		}
+		if disabled > 0 {
+			details["doc_imports_disabled"] = disabled
+			if out, err = s.effective(ctx, tx.Q, sc); err != nil {
+				return err
+			}
+		}
 		actorID := uuid.Nil
 		if p != nil {
 			actorID = p.ID

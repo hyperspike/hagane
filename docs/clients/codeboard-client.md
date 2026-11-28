@@ -223,6 +223,40 @@ unchanged; a symlink at the path, or an existing file that is not a graph
 report, is refused. The report names its commit, so if you commit it, it
 lags one commit behind; listing it in `.gitignore` is usually better.
 
+## Decision records as memory proposals
+
+When a maintainer of the scope turns imports on, and the scope's source
+mode is `full`, each sync of the default branch that ingests a commit also
+turns the repository's decision records into `decision` memories
+(`docs/decisions/decision-record-memories.md`). A memory's title is the
+record's first heading. Its content is the `Status:` paragraph and the
+`Decision` section, and its rationale is the `Context` section. Each memory
+cites the portal's page for the file. Imports are made as you, start
+`cited` like any memory with a source, and wait in the review queue. A
+change to the imported text sends an approved memory back for review. A
+change elsewhere in the file does not. Renamed records keep their memory.
+A deleted record keeps its memory and loses only the link. A record whose
+status says `superseded by other.md` supersedes the other record's memory
+if you maintain the scope. Otherwise it waits in the review queue for a
+maintainer.
+
+The records are `docs/decisions/*.md` and `docs/adr/**/*.md` unless
+`.codeboard/config` says otherwise:
+
+```
+decisions = ["docs/decisions/*.md", "rfcs/**/*.md"]
+decisions-branch = release
+```
+
+`decisions = off` imports nothing. `decisions-branch` names the branch
+whose records count; the default is what `origin/HEAD` points at, else
+`main` or `master`. `.codeboard/source-ignore` applies, and files under
+`memories/` (the git mirror's layout) are never imported.
+`CODEBOARD_CLIENT_DECISIONS=off` stops imports for you whatever the
+repository and scope say. A sync imports only records whose file changed.
+After imports are turned on, `codeboard client sync --force` imports
+every record.
+
 ## Pull requests
 
 With a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN` (for example

@@ -23,10 +23,13 @@ import (
 
 type graphService struct {
 	codeboardv1connect.UnimplementedGraphServiceHandler
-	graphs *codegraph.Service
-	source *sourcepolicy.Service
-	blobs  *sourcestore.Store
-	logger *slog.Logger
+	graphs   *codegraph.Service
+	memories *memory.Service
+	source   *sourcepolicy.Service
+	blobs    *sourcestore.Store
+	// portalPath is where the portal is mounted, for import source URIs.
+	portalPath func() (string, bool)
+	logger     *slog.Logger
 }
 
 // SourcePolicy reports a scope's effective source mode.
@@ -105,6 +108,88 @@ func (g *graphService) Report(ctx context.Context, req *codeboardv1.ReportReques
 	}
 	return &codeboardv1.ReportResponse{Markdown: r.Markdown(gr), HeadCommit: gr.HeadCommit, Extractor: gr.Extractor,
 		AnalyticsPending: gr.AnalyticsPending}, nil
+}
+
+// DocumentLinks reports whether a scope imports decision records, and
+// which documents of a repository it has imported.
+func (g *graphService) DocumentLinks(ctx context.Context, req *codeboardv1.DocumentLinksRequest) (*codeboardv1.DocumentLinksResponse, error) {
+	if g.memories == nil || g.source == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, "decision imports are not configured")
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	links, err := g.memories.DocLinks(ctx, p, req.GetScope(), req.GetRepo(), g.source.ModeTx)
+	var off *memory.ErrDocImportsOff
+	if errors.As(err, &off) {
+		return &codeboardv1.DocumentLinksResponse{Reason: off.Reason}, nil
+	}
+	if err != nil {
+		return nil, g.importError(err)
+	}
+	out := &codeboardv1.DocumentLinksResponse{Enabled: true}
+	if g.portalPath != nil {
+		if path, ok := g.portalPath(); ok {
+			out.PortalPath, out.PortalAtRoot = path, path == ""
+		}
+	}
+	for _, l := range links {
+		out.Links = append(out.Links, &codeboardv1.DocumentLink{Path: l.Path, MemoryId: l.MemoryID.String(), Blob: l.Blob, Commit: l.Commit})
+	}
+	return out, nil
+}
+
+// ImportDocuments creates or updates the memories imported from decision
+// records.
+func (g *graphService) ImportDocuments(ctx context.Context, req *codeboardv1.ImportDocumentsRequest) (*codeboardv1.ImportDocumentsResponse, error) {
+	ctx, span := telemetry.Tracer.Start(ctx, "graph.import_documents")
+	defer span.End()
+	if g.memories == nil || g.source == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, "decision imports are not configured")
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := memory.DocImportInput{Scope: req.GetScope(), Repo: req.GetRepo(), Ref: req.GetRef(), Commit: req.GetCommit(),
+		Removed: req.GetRemoved()}
+	for _, d := range req.GetDocuments() {
+		in.Documents = append(in.Documents, memory.ImportDocument{Path: d.GetPath(), Blob: d.GetBlob(), RenamedFrom: d.GetRenamedFrom(),
+			Title: d.GetTitle(), Content: d.GetContent(), Rationale: d.GetRationale(), SourceURI: d.GetSourceUri(),
+			ChangeNote: d.GetChangeNote(), SupersededBy: d.GetSupersededBy()})
+	}
+	span.SetAttributes(attribute.Int("docs.documents", len(in.Documents)), attribute.Int("docs.removed", len(in.Removed)))
+	res, err := g.memories.ImportDocuments(ctx, p, in, g.source.ModeTx)
+	if err != nil {
+		return nil, g.importError(err)
+	}
+	out := &codeboardv1.ImportDocumentsResponse{}
+	for _, r := range res {
+		id := ""
+		if r.MemoryID != uuid.Nil {
+			id = r.MemoryID.String()
+		}
+		out.Results = append(out.Results, &codeboardv1.ImportDocumentResult{Path: r.Path, Action: r.Action, MemoryId: id, Message: r.Message})
+	}
+	return out, nil
+}
+
+func (g *graphService) importError(err error) *connect.Error {
+	var ve *memory.ValidationError
+	var off *memory.ErrDocImportsOff
+	switch {
+	case errors.As(err, &off):
+		return connect.NewError(connect.CodeFailedPrecondition, off.Error())
+	case errors.As(err, &ve):
+		return connect.NewError(connect.CodeInvalidArgument, ve.Msg)
+	case errors.Is(err, memory.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, "scope or repository not found or not visible to you")
+	case errors.Is(err, memory.ErrForbidden), errors.Is(err, memory.ErrInherited):
+		return connect.NewError(connect.CodePermissionDenied, "importing documents needs writer on the scope")
+	}
+	g.logger.Error("document import", "err", err)
+	return connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
 }
 
 func (g *graphService) sourceError(err error) *connect.Error {

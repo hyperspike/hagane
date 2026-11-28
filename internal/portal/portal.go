@@ -32,6 +32,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
 	"vouchersecurity.com/codeboard/internal/signals"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -115,14 +116,16 @@ func (c Config) Validate() error {
 
 // Options carries the portal's dependencies.
 type Options struct {
-	Config        Config
-	Pool          *pgxpool.Pool
-	Memory        *memory.Service
-	Search        *search.Service
-	Graphs        *codegraph.Service // nil: no graph endpoints
-	Agents        *agents.Service    // nil: no agent endpoints
-	Signals       *signals.Service   // nil: no delivery status
-	Hub           *signals.Hub       // nil: no live stream
+	Config Config
+	Pool   *pgxpool.Pool
+	Memory *memory.Service
+	Search *search.Service
+	Graphs *codegraph.Service // nil: no graph endpoints
+	// Source serves the decision-import switch; nil: no switch.
+	Source        *sourcepolicy.Service
+	Agents        *agents.Service  // nil: no agent endpoints
+	Signals       *signals.Service // nil: no delivery status
+	Hub           *signals.Hub     // nil: no live stream
 	Identities    *auth.Identities
 	PATs          *auth.PATs
 	Failures      *auth.FailureAuditor

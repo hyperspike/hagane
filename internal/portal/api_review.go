@@ -11,6 +11,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal/apigen"
 	"vouchersecurity.com/codeboard/internal/secrets"
+	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 )
 
 // Review actions. Each runs the same service call the server-rendered form
@@ -28,6 +29,7 @@ var outcomeMessages = map[apigen.ActionResultOutcome]string{
 	apigen.ActionResultOutcomeAccepted:          "Accepted. The memory now lives in this scope and is inherited by everything below.",
 	apigen.ActionResultOutcomePromotionRejected: "Promotion request rejected. It has no effect.",
 	apigen.ActionResultOutcomeCancelled:         "Promotion request cancelled.",
+	apigen.ActionResultOutcomeImportSuperseded:  "Superseded, as its decision record says. The replacement is the memory imported from the newer record.",
 	apigen.ActionResultOutcomeOverride:          "Override proposed as a new revision. It takes effect only after a maintainer approves that exact revision; until then both memories are shown.",
 }
 
@@ -227,6 +229,57 @@ func (s *apiServer) OverrideMemory(ctx context.Context, rq apigen.OverrideMemory
 		return nil, err
 	}
 	return apigen.OverrideMemory200JSONResponse{ActionJSONResponse: apigen.ActionJSONResponse(result(apigen.ActionResultOutcomeOverride, id))}, nil
+}
+
+// ApplyImportSupersession supersedes an imported memory by the memory its
+// decision record names, as a maintainer.
+func (s *apiServer) ApplyImportSupersession(ctx context.Context, rq apigen.ApplyImportSupersessionRequestObject) (apigen.ApplyImportSupersessionResponseObject, error) {
+	m, err := s.p.o.Memory.ApplyDocSupersession(ctx, principal(ctx), rq.Id)
+	if err != nil {
+		return nil, err
+	}
+	next := m.ID
+	if m.SupersededBy != nil {
+		next = *m.SupersededBy
+	}
+	return apigen.ApplyImportSupersession200JSONResponse{ActionJSONResponse: apigen.ActionJSONResponse(
+		result(apigen.ActionResultOutcomeImportSuperseded, next))}, nil
+}
+
+// --- decision imports switch ---------------------------------------------------
+
+func (s *apiServer) docImportsOut(ctx context.Context, pr memory.Principal, pol sourcepolicy.Policy) apigen.DocImports {
+	out := apigen.DocImports{Scope: pol.Scope, Mode: pol.Mode, DocImports: pol.DocImports}
+	// Only a role on the scope itself, not a cascading one seen as
+	// inherited, may change it; the service decides, this only shows it.
+	if role, _, err := s.p.o.Memory.EffectiveRoleOn(ctx, pr, pol.Scope); err == nil {
+		out.CanChange = role.AtLeast(memory.RoleMaintainer)
+	}
+	return out
+}
+
+func (s *apiServer) GetDocImports(ctx context.Context, rq apigen.GetDocImportsRequestObject) (apigen.GetDocImportsResponseObject, error) {
+	if s.p.o.Source == nil {
+		return nil, memory.ErrNotFound
+	}
+	pr := principal(ctx)
+	pol, err := s.p.o.Source.Effective(ctx, pr, rq.Params.Scope)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetDocImports200JSONResponse(s.docImportsOut(ctx, pr, pol)), nil
+}
+
+func (s *apiServer) SetDocImports(ctx context.Context, rq apigen.SetDocImportsRequestObject) (apigen.SetDocImportsResponseObject, error) {
+	if s.p.o.Source == nil {
+		return nil, memory.ErrNotFound
+	}
+	pr, b := principal(ctx), rq.Body
+	pol, err := s.p.o.Source.SetDocImports(ctx, pr, b.Scope, b.Enabled)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.SetDocImports200JSONResponse(s.docImportsOut(ctx, pr, pol)), nil
 }
 
 // --- promotion requests ---------------------------------------------------------

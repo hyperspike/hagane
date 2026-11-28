@@ -220,6 +220,45 @@ paths:
               schema: { $ref: "#/components/schemas/ReviewQueue" }
         default: { $ref: "#/components/responses/Error" }
 
+  /scope/doc-imports:
+    get:
+      tags: [review]
+      operationId: getDocImports
+      summary: Whether the scope imports its repositories' decision records
+      description: |
+        Clients syncing the scope's repositories turn decision records into
+        memory proposals while this is on (docs/decisions/decision-record-memories.md).
+        It needs the scope's source mode to be full.
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+      responses:
+        "200":
+          description: The switch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocImports" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [review]
+      operationId: setDocImports
+      summary: Turn decision imports on or off, as a maintainer of the scope itself
+      description: |
+        Turning them on needs the scope's effective source mode to be full
+        (400 otherwise). Turning them off leaves memories already imported
+        alone. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocImportsRequest" }
+      responses:
+        "200":
+          description: The switch after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocImports" }
+        default: { $ref: "#/components/responses/Error" }
+
   /search:
     get:
       tags: [memories]
@@ -329,6 +368,19 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/OverrideRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/apply-import-supersession:
+    post:
+      tags: [review]
+      operationId: applyImportSupersession
+      summary: Supersede an imported memory as its record asks
+      description: |
+        The memory's decision record says another record replaces it, and
+        the client that imported it could not supersede (it needs
+        maintainer). A maintainer of the scope applies it here.
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
       responses:
         "200": { $ref: "#/components/responses/Action" }
         default: { $ref: "#/components/responses/Error" }
@@ -1312,6 +1364,39 @@ components:
         requested: { type: boolean }
         proposes_override: { type: boolean }
         conflicts: { type: integer, description: "similar memories elsewhere (first 25 rows only)" }
+        imported: { type: boolean, description: "imported from a decision record in a repository" }
+    PendingSupersession:
+      type: object
+      required: [memory_id, superseded_by, repo, path, title, replacement_title]
+      properties:
+        memory_id: { type: string, format: uuid }
+        superseded_by: { type: string, format: uuid }
+        repo: { type: string }
+        path: { type: string, description: "the record that says it is superseded" }
+        title: { type: string }
+        replacement_title: { type: string }
+    ImportedFrom:
+      type: object
+      required: [repo, path, commit]
+      properties:
+        repo: { type: string }
+        path: { type: string }
+        commit: { type: string, description: "the commit last imported" }
+        pending_superseded_by: { type: string, format: uuid, description: "the record says this memory replaces it; waiting for a maintainer" }
+    DocImports:
+      type: object
+      required: [scope, mode, doc_imports, can_change]
+      properties:
+        scope: { type: string }
+        mode: { type: string, description: "the scope's effective source mode: off, index or full" }
+        doc_imports: { type: boolean }
+        can_change: { type: boolean, description: "the viewer maintains the scope itself" }
+    DocImportsRequest:
+      type: object
+      required: [scope, enabled]
+      properties:
+        scope: { type: string }
+        enabled: { type: boolean }
     PromotionSnapshot:
       type: object
       required: [kind, title, content, revision, source_scope, submitted_by_name, submitted_at]
@@ -1361,6 +1446,10 @@ components:
         promotions:
           type: array
           items: { $ref: "#/components/schemas/PromotionRequest" }
+        pending_supersessions:
+          description: supersessions imported decision records ask for (maintainers only)
+          type: array
+          items: { $ref: "#/components/schemas/PendingSupersession" }
     Finding:
       type: object
       required: [field, rule]
@@ -1485,6 +1574,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Conflict" }
         promote: { $ref: "#/components/schemas/PromoteOption" }
+        imported_from: { $ref: "#/components/schemas/ImportedFrom" }
         kinds:
           type: array
           items: { type: string }
@@ -1559,7 +1649,7 @@ components:
       properties:
         outcome:
           type: string
-          enum: [approved, rejected, archived, superseded, promoted, requested, override, accepted, promotion_rejected, cancelled]
+          enum: [approved, rejected, archived, superseded, promoted, requested, override, accepted, promotion_rejected, cancelled, import_superseded]
         message: { type: string, description: "what happened, for the person" }
         warning: { type: string, description: "a partial outcome, such as approved but not promoted" }
         memory_id: { type: string, format: uuid, description: "where to go next" }

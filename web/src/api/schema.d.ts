@@ -204,6 +204,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scope/doc-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the scope imports its repositories' decision records
+         * @description Clients syncing the scope's repositories turn decision records into
+         *     memory proposals while this is on (docs/decisions/decision-record-memories.md).
+         *     It needs the scope's source mode to be full.
+         */
+        get: operations["getDocImports"];
+        put?: never;
+        /**
+         * Turn decision imports on or off, as a maintainer of the scope itself
+         * @description Turning them on needs the scope's effective source mode to be full
+         *     (400 otherwise). Turning them off leaves memories already imported
+         *     alone. Audited.
+         */
+        post: operations["setDocImports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -326,6 +354,28 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["overrideMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memories/{id}/apply-import-supersession": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Supersede an imported memory as its record asks
+         * @description The memory's decision record says another record replaces it, and
+         *     the client that imported it could not supersede (it needs
+         *     maintainer). A maintainer of the scope applies it here.
+         */
+        post: operations["applyImportSupersession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1094,6 +1144,42 @@ export interface components {
             proposes_override: boolean;
             /** @description similar memories elsewhere (first 25 rows only) */
             conflicts: number;
+            /** @description imported from a decision record in a repository */
+            imported?: boolean;
+        };
+        PendingSupersession: {
+            /** Format: uuid */
+            memory_id: string;
+            /** Format: uuid */
+            superseded_by: string;
+            repo: string;
+            /** @description the record that says it is superseded */
+            path: string;
+            title: string;
+            replacement_title: string;
+        };
+        ImportedFrom: {
+            repo: string;
+            path: string;
+            /** @description the commit last imported */
+            commit: string;
+            /**
+             * Format: uuid
+             * @description the record says this memory replaces it; waiting for a maintainer
+             */
+            pending_superseded_by?: string;
+        };
+        DocImports: {
+            scope: string;
+            /** @description the scope's effective source mode: off, index or full */
+            mode: string;
+            doc_imports: boolean;
+            /** @description the viewer maintains the scope itself */
+            can_change: boolean;
+        };
+        DocImportsRequest: {
+            scope: string;
+            enabled: boolean;
         };
         PromotionSnapshot: {
             kind: string;
@@ -1138,6 +1224,8 @@ export interface components {
             scope: components["schemas"]["Scope"];
             items: components["schemas"]["QueueRow"][];
             promotions: components["schemas"]["PromotionRequest"][];
+            /** @description supersessions imported decision records ask for (maintainers only) */
+            pending_supersessions?: components["schemas"]["PendingSupersession"][];
         };
         Finding: {
             field: string;
@@ -1240,6 +1328,7 @@ export interface components {
             findings: components["schemas"]["Finding"][];
             conflicts: components["schemas"]["Conflict"][];
             promote?: components["schemas"]["PromoteOption"];
+            imported_from?: components["schemas"]["ImportedFrom"];
             kinds: string[];
         };
         PromotionPage: {
@@ -1298,7 +1387,7 @@ export interface components {
         };
         ActionResult: {
             /** @enum {string} */
-            outcome: "approved" | "rejected" | "archived" | "superseded" | "promoted" | "requested" | "override" | "accepted" | "promotion_rejected" | "cancelled";
+            outcome: "approved" | "rejected" | "archived" | "superseded" | "promoted" | "requested" | "override" | "accepted" | "promotion_rejected" | "cancelled" | "import_superseded";
             /** @description what happened, for the person */
             message: string;
             /** @description a partial outcome, such as approved but not promoted */
@@ -2027,6 +2116,55 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getDocImports: {
+        parameters: {
+            query: {
+                /** @description scope path or id */
+                scope: components["parameters"]["ScopeRequired"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The switch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocImports"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setDocImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocImportsRequest"];
+            };
+        };
+        responses: {
+            /** @description The switch after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocImports"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     searchMemories: {
         parameters: {
             query?: {
@@ -2191,6 +2329,21 @@ export interface operations {
                 "application/json": components["schemas"]["OverrideRequest"];
             };
         };
+        responses: {
+            200: components["responses"]["Action"];
+            default: components["responses"]["Error"];
+        };
+    };
+    applyImportSupersession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["MemoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: components["responses"]["Action"];
             default: components["responses"]["Error"];

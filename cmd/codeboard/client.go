@@ -98,7 +98,7 @@ user unit or launchd agent can run it instead (docs/client-daemon.md).
   stop          drain and exit (sessions end; their shims exit)
 
 The daemon reads CODEBOARD_SERVER, CODEBOARD_SCOPE, CODEBOARD_TOKEN,
-CODEBOARD_CA_FILE, CODEBOARD_CLIENT_SOURCE, CODEBOARD_CLIENT_REPORT,
+CODEBOARD_CA_FILE, CODEBOARD_CLIENT_SOURCE, CODEBOARD_CLIENT_REPORT, CODEBOARD_CLIENT_DECISIONS,
 GH_TOKEN, GITHUB_TOKEN and GITHUB_API_URL from its environment, then from the config file's "env", as
 defaults for shims and watch entries that leave them out.`
 

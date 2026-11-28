@@ -9,6 +9,7 @@ import { plural } from '@/lib/format'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import Loading from '@/components/Loading.vue'
 import MemoryCard from '@/components/MemoryCard.vue'
+import DocImportsSwitch from '@/components/DocImportsSwitch.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -86,6 +87,7 @@ const truncated = (count: string | undefined) => !!count && count.endsWith('+')
       </template>
       · <RouterLink :to="{ path: '/graphs', query: { scope: data.scope.path } }">Code graphs</RouterLink>
     </p>
+    <DocImportsSwitch v-if="data.can_review" :scope="data.scope.path" />
     <form class="filters" @submit.prevent="applyFilters">
       <label>Kind <select v-model="filter.kind"><option value="">Any</option><option v-for="k in data.kinds" :key="k" :value="k">{{ k }}</option></select></label>
       <label>Trust <select v-model="filter.trust"><option value="">Any</option><option value="unverified">Unverified</option><option value="cited">Cited</option><option value="approved">Approved</option></select></label>

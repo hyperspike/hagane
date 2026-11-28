@@ -1,8 +1,12 @@
 # Decision: decision records become memory proposals
 
-Status: proposed, 2026-11-28. Not built. Builds on the client (`client.md`),
-trust rules (`trust-rules.md`), source on the server (`source-on-server.md`)
-and `doc_section` (`doc-section.md`).
+Status: accepted, 2026-11-28. Built: migration `00038_doc_imports.sql`,
+`internal/memory/docimport.go`, `internal/client/decisions.go` and
+`decisionrecord.go`, RPCs `GraphService/DocumentLinks` and
+`ImportDocuments`. "As built" below records where the build departs from
+this text. Builds on the client (`client.md`), trust rules
+(`trust-rules.md`), source on the server (`source-on-server.md`) and
+`doc_section` (`doc-section.md`).
 
 ## Context
 
@@ -170,15 +174,64 @@ stays.
 - Memory search and the graph now hold overlapping text. Search results
   should show the `source_uri` so an agent can open the file's node.
 
-## Open questions
+## As built
 
-- Should a `proposed` record import as `context` rather than `decision`,
-  so search doesn't rank undecided designs alongside accepted ones?
-- Is the default branch the right trigger, or should a scope name the
-  branch (some teams merge records to `release`)?
-- When a person edits an imported memory in the portal, should the next
-  import refuse to overwrite it and raise a conflict notice instead of
-  winning silently?
-- Should the server-side path replace the client path for `full` scopes
-  once source upload is complete, so imports don't depend on which client
-  version pushed?
+- **Two RPCs, not the memory API.** The client has no memory RPC: its
+  MCP proxy forwards tools. `DocumentLinks` reports whether the scope
+  imports, which documents it holds and at which blob, and where the
+  portal is mounted. `ImportDocuments` takes up to 200 mapped records. Each
+  record, removal and supersession is its own transaction. The import runs
+  the memory service's own create and revise code as the caller, so
+  validation, the secret scan, events, audit and the embedding outbox all
+  apply. A record that fails is reported, and the rest go on. An advisory
+  lock per document (and on the path it was renamed from) means two
+  clients syncing at once import it once.
+- **The content's last line names the file, not the commit.** The commit
+  goes into `change_note`. The server also compares the mapped title,
+  content, rationale and source with the current revision, and does not
+  revise when they match. An edit elsewhere in the file (a new
+  alternative, a typo in Context) keeps the revision and any approval of
+  it; only the link's blob and commit move on. This narrows the main cost
+  under Consequences: only a change to the imported text resets an
+  approval.
+- **`source_uri`** is
+  `<server>/<portal path>/graph/node?scope=…&repo=…&ref=…&node=<path>`,
+  built from the portal path `DocumentLinks` returns. A server without a
+  portal returns none, and its imports start `unverified`.
+- **The switch** is `scope_doc_imports`: one row per scope, not inherited.
+  A maintainer of the scope itself sets it (`SetDocImports`). The
+  operator sets it with
+  `codeboard scope source --scope S --doc-imports on|off`. Every change of
+  a source setting runs `cb_disable_doc_imports_below_full` in the same
+  transaction, as the blob purge does. `codeboard scope source --purge`
+  covers deployment settings.
+- **Renames:** a new path whose blob matches a gone link's is a rename.
+  Otherwise go-git's rename detection runs from the commit each gone link
+  was last imported at.
+- **A supersession** a writer can't make is recorded on the link
+  (`pending_superseded_by`). `PendingDocSupersessions` and
+  `ApplyDocSupersession` (maintainer) serve the review queue. Applying one
+  marks the memory superseded by the existing imported memory and creates
+  nothing.
+- **The mirror loop** is closed on the client side: files under
+  `memories/`, the mirror's layout, are never imported. The mirror itself
+  is unchanged.
+- **When it runs:** after a sync that ingests a commit, not after one the
+  server already had. `codeboard client sync --force` re-sends every
+  record, and the server still revises only on a change. That is how a
+  repository catches up once imports are turned on.
+
+## Open questions, as decided
+
+- **`proposed` records import as `decision`.** The record's status leads
+  the content, and the trust level already separates proposals from
+  approved guidance. A separate kind would split one record's history
+  across two kinds as its status changed.
+- **The default branch, with an override.** `decisions-branch = NAME` in
+  `.codeboard/config` names another branch (for a `release` workflow).
+  The default is what `origin/HEAD` points at, else `main` or `master`.
+- **The file still wins** over a portal edit, as decided above, and the
+  memory page says the memory is imported. A conflict notice is worth
+  revisiting if reviewers turn out to edit imported memories.
+- **The server-side path stays deferred** until source upload is
+  complete.

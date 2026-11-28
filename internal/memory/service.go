@@ -413,27 +413,34 @@ func (s *Service) Update(ctx context.Context, p Principal, in UpdateInput) (Memo
 		if err := checkOverrides(ctx, tx.Q, m.ScopeID, c.overrides); err != nil {
 			return err
 		}
-		next := m.CurrentRevision + 1
-		if err := insertRevision(ctx, tx, m, next, c, p.ID); err != nil {
-			return err
-		}
-		m, err = tx.Q.SetMemoryRevision(ctx, db.SetMemoryRevisionParams{
-			ID: m.ID, Revision: next, Kind: string(c.kind), Trust: string(trustFor(c.sourceURI)),
-		})
-		if err != nil {
-			return err
-		}
-		if err := recordEvent(ctx, tx, m, "revised", p.ID, nil); err != nil {
-			return err
-		}
-		return audit(ctx, tx, m.OrgID, p.ID, "memory.update", "memory", m.ID.String(), &m.ScopeID,
-			map[string]any{"revision": next})
+		_, err = reviseInTx(ctx, tx, p, m, c)
+		return err
 	})
 	if err != nil {
 		s.auditDenial(ctx, p, "memory.update", "memory", in.ID.String(), err)
 		return Memory{}, err
 	}
 	return s.Get(ctx, p, in.ID, in.Scope)
+}
+
+// reviseInTx appends c as the next revision of m, locked and checked by the
+// caller, and resets its trust.
+func reviseInTx(ctx context.Context, tx postgres.Tx, p Principal, m db.Memory, c content) (db.Memory, error) {
+	next := m.CurrentRevision + 1
+	if err := insertRevision(ctx, tx, m, next, c, p.ID); err != nil {
+		return db.Memory{}, err
+	}
+	m, err := tx.Q.SetMemoryRevision(ctx, db.SetMemoryRevisionParams{
+		ID: m.ID, Revision: next, Kind: string(c.kind), Trust: string(trustFor(c.sourceURI)),
+	})
+	if err != nil {
+		return db.Memory{}, err
+	}
+	if err := recordEvent(ctx, tx, m, "revised", p.ID, nil); err != nil {
+		return db.Memory{}, err
+	}
+	return m, audit(ctx, tx, m.OrgID, p.ID, "memory.update", "memory", m.ID.String(), &m.ScopeID,
+		map[string]any{"revision": next})
 }
 
 // Supersede creates a replacement memory in the same scope and marks the

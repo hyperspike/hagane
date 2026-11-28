@@ -25,6 +25,7 @@ const (
 	ActionResultOutcomeApproved          ActionResultOutcome = "approved"
 	ActionResultOutcomeArchived          ActionResultOutcome = "archived"
 	ActionResultOutcomeCancelled         ActionResultOutcome = "cancelled"
+	ActionResultOutcomeImportSuperseded  ActionResultOutcome = "import_superseded"
 	ActionResultOutcomeOverride          ActionResultOutcome = "override"
 	ActionResultOutcomePromoted          ActionResultOutcome = "promoted"
 	ActionResultOutcomePromotionRejected ActionResultOutcome = "promotion_rejected"
@@ -43,6 +44,8 @@ func (e ActionResultOutcome) Valid() bool {
 	case ActionResultOutcomeArchived:
 		return true
 	case ActionResultOutcomeCancelled:
+		return true
+	case ActionResultOutcomeImportSuperseded:
 		return true
 	case ActionResultOutcomeOverride:
 		return true
@@ -644,6 +647,23 @@ type DiffLine struct {
 // DiffLineOp defines model for DiffLine.Op.
 type DiffLineOp string
 
+// DocImports defines model for DocImports.
+type DocImports struct {
+	// CanChange the viewer maintains the scope itself
+	CanChange  bool `json:"can_change"`
+	DocImports bool `json:"doc_imports"`
+
+	// Mode the scope's effective source mode: off, index or full
+	Mode  string `json:"mode"`
+	Scope string `json:"scope"`
+}
+
+// DocImportsRequest defines model for DocImportsRequest.
+type DocImportsRequest struct {
+	Enabled bool   `json:"enabled"`
+	Scope   string `json:"scope"`
+}
+
 // DropGraphsRequest defines model for DropGraphsRequest.
 type DropGraphsRequest struct {
 	// Ref the branch to drop; omitted or empty drops every branch of the repository
@@ -769,6 +789,17 @@ type Impact = codegraph.Impact
 
 // ImportCycle defines model for ImportCycle.
 type ImportCycle = codegraph.ImportCycle
+
+// ImportedFrom defines model for ImportedFrom.
+type ImportedFrom struct {
+	// Commit the commit last imported
+	Commit string `json:"commit"`
+	Path   string `json:"path"`
+
+	// PendingSupersededBy the record says this memory replaces it; waiting for a maintainer
+	PendingSupersededBy openapi_types.UUID `json:"pending_superseded_by,omitempty,omitzero"`
+	Repo                string             `json:"repo"`
+}
 
 // InheritedGroup defines model for InheritedGroup.
 type InheritedGroup struct {
@@ -926,6 +957,7 @@ type MemoryPage struct {
 
 	// From the scope it is viewed from, when valid
 	From         string         `json:"from,omitempty,omitzero"`
+	ImportedFrom ImportedFrom   `json:"imported_from,omitempty,omitzero"`
 	Kinds        []string       `json:"kinds"`
 	Memory       MemoryFull     `json:"memory"`
 	Overrides    []MemoryRef    `json:"overrides"`
@@ -1035,6 +1067,18 @@ type PathStep struct {
 	Via     string   `json:"via,omitempty,omitzero"`
 }
 
+// PendingSupersession defines model for PendingSupersession.
+type PendingSupersession struct {
+	MemoryId openapi_types.UUID `json:"memory_id"`
+
+	// Path the record that says it is superseded
+	Path             string             `json:"path"`
+	ReplacementTitle string             `json:"replacement_title"`
+	Repo             string             `json:"repo"`
+	SupersededBy     openapi_types.UUID `json:"superseded_by"`
+	Title            string             `json:"title"`
+}
+
 // Position defines model for Position.
 type Position = codegraph.Position
 
@@ -1127,17 +1171,20 @@ type QueueRow struct {
 	Author string `json:"author"`
 
 	// Conflicts similar memories elsewhere (first 25 rows only)
-	Conflicts        int                `json:"conflicts"`
-	Id               openapi_types.UUID `json:"id"`
-	Kind             string             `json:"kind"`
-	OriginScope      string             `json:"origin_scope"`
-	ProposesOverride bool               `json:"proposes_override"`
-	Requested        bool               `json:"requested"`
-	Revision         int                `json:"revision"`
-	StateVersion     int64              `json:"state_version"`
-	Title            string             `json:"title"`
-	Trust            string             `json:"trust"`
-	UpdatedAt        time.Time          `json:"updated_at"`
+	Conflicts int                `json:"conflicts"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Imported imported from a decision record in a repository
+	Imported         bool      `json:"imported,omitempty,omitzero"`
+	Kind             string    `json:"kind"`
+	OriginScope      string    `json:"origin_scope"`
+	ProposesOverride bool      `json:"proposes_override"`
+	Requested        bool      `json:"requested"`
+	Revision         int       `json:"revision"`
+	StateVersion     int64     `json:"state_version"`
+	Title            string    `json:"title"`
+	Trust            string    `json:"trust"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // RejectRequest defines model for RejectRequest.
@@ -1161,9 +1208,12 @@ type ReportNode struct {
 
 // ReviewQueue defines model for ReviewQueue.
 type ReviewQueue struct {
-	Items      []QueueRow         `json:"items"`
-	Promotions []PromotionRequest `json:"promotions"`
-	Scope      Scope              `json:"scope"`
+	Items []QueueRow `json:"items"`
+
+	// PendingSupersessions supersessions imported decision records ask for (maintainers only)
+	PendingSupersessions []PendingSupersession `json:"pending_supersessions,omitempty,omitzero"`
+	Promotions           []PromotionRequest    `json:"promotions"`
+	Scope                Scope                 `json:"scope"`
 }
 
 // RevisionView defines model for RevisionView.
@@ -1767,6 +1817,12 @@ type GetAuditLogParams struct {
 	Until   string        `form:"until,omitempty" json:"until,omitempty,omitzero"`
 }
 
+// GetDocImportsParams defines parameters for GetDocImports.
+type GetDocImportsParams struct {
+	// Scope scope path or id
+	Scope ScopeRequired `form:"scope" json:"scope"`
+}
+
 // ListMembersParams defines parameters for ListMembers.
 type ListMembersParams struct {
 	// Scope scope path or id
@@ -1852,6 +1908,9 @@ type SupersedeMemoryJSONRequestBody = SupersedeRequest
 // AcceptPromotionJSONRequestBody defines body for AcceptPromotion for application/json ContentType.
 type AcceptPromotionJSONRequestBody = NoteRequest
 
+// SetDocImportsJSONRequestBody defines body for SetDocImports for application/json ContentType.
+type SetDocImportsJSONRequestBody = DocImportsRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetAccount Linked SSO identities and the providers that can be connected
@@ -1926,6 +1985,9 @@ type ServerInterface interface {
 
 	// (GET /memories/{id})
 	GetMemory(w http.ResponseWriter, r *http.Request, id MemoryID, params GetMemoryParams)
+	// ApplyImportSupersession Supersede an imported memory as its record asks
+	// (POST /memories/{id}/apply-import-supersession)
+	ApplyImportSupersession(w http.ResponseWriter, r *http.Request, id MemoryID)
 
 	// (POST /memories/{id}/approve)
 	ApproveMemory(w http.ResponseWriter, r *http.Request, id MemoryID)
@@ -1959,6 +2021,12 @@ type ServerInterface interface {
 
 	// (GET /scope/audit)
 	GetAuditLog(w http.ResponseWriter, r *http.Request, params GetAuditLogParams)
+	// GetDocImports Whether the scope imports its repositories' decision records
+	// (GET /scope/doc-imports)
+	GetDocImports(w http.ResponseWriter, r *http.Request, params GetDocImportsParams)
+	// SetDocImports Turn decision imports on or off, as a maintainer of the scope itself
+	// (POST /scope/doc-imports)
+	SetDocImports(w http.ResponseWriter, r *http.Request)
 
 	// (GET /scope/members)
 	ListMembers(w http.ResponseWriter, r *http.Request, params ListMembersParams)
@@ -3830,6 +3898,32 @@ func (siw *ServerInterfaceWrapper) GetMemory(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ApplyImportSupersession operation middleware
+func (siw *ServerInterfaceWrapper) ApplyImportSupersession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id MemoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyImportSupersession(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ApproveMemory operation middleware
 func (siw *ServerInterfaceWrapper) ApproveMemory(w http.ResponseWriter, r *http.Request) {
 
@@ -4205,6 +4299,53 @@ func (siw *ServerInterfaceWrapper) GetAuditLog(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAuditLog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDocImports operation middleware
+func (siw *ServerInterfaceWrapper) GetDocImports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDocImportsParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDocImports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetDocImports operation middleware
+func (siw *ServerInterfaceWrapper) SetDocImports(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetDocImports(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4747,6 +4888,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/members", wrapper.ListMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/audit", wrapper.GetAuditLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/review", wrapper.GetReviewQueue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/doc-imports", wrapper.GetDocImports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope/doc-imports", wrapper.SetDocImports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.SearchMemories)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/memories/{id}", wrapper.GetMemory)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/memories/{id}/approve", wrapper.ApproveMemory)
@@ -4755,6 +4898,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/memories/{id}/supersede", wrapper.SupersedeMemory)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/memories/{id}/promote", wrapper.PromoteMemory)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/memories/{id}/override", wrapper.OverrideMemory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/memories/{id}/apply-import-supersession", wrapper.ApplyImportSupersession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/promotions/{id}", wrapper.GetPromotion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/promotions/{id}/accept", wrapper.AcceptPromotion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/promotions/{id}/reject", wrapper.RejectPromotion)
@@ -5840,6 +5984,45 @@ func (response GetMemorydefaultJSONResponse) VisitGetMemoryResponse(w http.Respo
 	return err
 }
 
+type ApplyImportSupersessionRequestObject struct {
+	Id MemoryID `json:"id"`
+}
+
+type ApplyImportSupersessionResponseObject interface {
+	VisitApplyImportSupersessionResponse(w http.ResponseWriter) error
+}
+
+type ApplyImportSupersession200JSONResponse struct{ ActionJSONResponse }
+
+func (response ApplyImportSupersession200JSONResponse) VisitApplyImportSupersessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ActionJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyImportSupersessiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ApplyImportSupersessiondefaultJSONResponse) VisitApplyImportSupersessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ApproveMemoryRequestObject struct {
 	Id   MemoryID `json:"id"`
 	Body *ApproveMemoryJSONRequestBody
@@ -6276,6 +6459,84 @@ func (response GetAuditLogdefaultJSONResponse) VisitGetAuditLogResponse(w http.R
 	return err
 }
 
+type GetDocImportsRequestObject struct {
+	Params GetDocImportsParams
+}
+
+type GetDocImportsResponseObject interface {
+	VisitGetDocImportsResponse(w http.ResponseWriter) error
+}
+
+type GetDocImports200JSONResponse DocImports
+
+func (response GetDocImports200JSONResponse) VisitGetDocImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDocImportsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetDocImportsdefaultJSONResponse) VisitGetDocImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDocImportsRequestObject struct {
+	Body *SetDocImportsJSONRequestBody
+}
+
+type SetDocImportsResponseObject interface {
+	VisitSetDocImportsResponse(w http.ResponseWriter) error
+}
+
+type SetDocImports200JSONResponse DocImports
+
+func (response SetDocImports200JSONResponse) VisitSetDocImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDocImportsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetDocImportsdefaultJSONResponse) VisitSetDocImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMembersRequestObject struct {
 	Params ListMembersParams
 }
@@ -6689,6 +6950,9 @@ type StrictServerInterface interface {
 
 	// (GET /memories/{id})
 	GetMemory(ctx context.Context, request GetMemoryRequestObject) (GetMemoryResponseObject, error)
+	// ApplyImportSupersession Supersede an imported memory as its record asks
+	// (POST /memories/{id}/apply-import-supersession)
+	ApplyImportSupersession(ctx context.Context, request ApplyImportSupersessionRequestObject) (ApplyImportSupersessionResponseObject, error)
 
 	// (POST /memories/{id}/approve)
 	ApproveMemory(ctx context.Context, request ApproveMemoryRequestObject) (ApproveMemoryResponseObject, error)
@@ -6722,6 +6986,12 @@ type StrictServerInterface interface {
 
 	// (GET /scope/audit)
 	GetAuditLog(ctx context.Context, request GetAuditLogRequestObject) (GetAuditLogResponseObject, error)
+	// GetDocImports Whether the scope imports its repositories' decision records
+	// (GET /scope/doc-imports)
+	GetDocImports(ctx context.Context, request GetDocImportsRequestObject) (GetDocImportsResponseObject, error)
+	// SetDocImports Turn decision imports on or off, as a maintainer of the scope itself
+	// (POST /scope/doc-imports)
+	SetDocImports(ctx context.Context, request SetDocImportsRequestObject) (SetDocImportsResponseObject, error)
 
 	// (GET /scope/members)
 	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
@@ -7416,6 +7686,32 @@ func (sh *strictHandler) GetMemory(w http.ResponseWriter, r *http.Request, id Me
 	}
 }
 
+// ApplyImportSupersession operation middleware
+func (sh *strictHandler) ApplyImportSupersession(w http.ResponseWriter, r *http.Request, id MemoryID) {
+	var request ApplyImportSupersessionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApplyImportSupersession(ctx, request.(ApplyImportSupersessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyImportSupersession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyImportSupersessionResponseObject); ok {
+		if err := validResponse.VisitApplyImportSupersessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ApproveMemory operation middleware
 func (sh *strictHandler) ApproveMemory(w http.ResponseWriter, r *http.Request, id MemoryID) {
 	var request ApproveMemoryRequestObject
@@ -7744,6 +8040,63 @@ func (sh *strictHandler) GetAuditLog(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAuditLogResponseObject); ok {
 		if err := validResponse.VisitGetAuditLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDocImports operation middleware
+func (sh *strictHandler) GetDocImports(w http.ResponseWriter, r *http.Request, params GetDocImportsParams) {
+	var request GetDocImportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDocImports(ctx, request.(GetDocImportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDocImports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDocImportsResponseObject); ok {
+		if err := validResponse.VisitGetDocImportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetDocImports operation middleware
+func (sh *strictHandler) SetDocImports(w http.ResponseWriter, r *http.Request) {
+	var request SetDocImportsRequestObject
+
+	var body SetDocImportsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetDocImports(ctx, request.(SetDocImportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetDocImports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetDocImportsResponseObject); ok {
+		if err := validResponse.VisitSetDocImportsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -523,6 +523,7 @@ func scopeCmd(ctx context.Context, args []string) error {
 			mode := fs.String("mode", "", "set the scope's mode: off, index, full, or inherit")
 			ceiling := fs.String("ceiling", "", "set the organization's ceiling (an organization root only): off, index, or inherit (none)")
 			purge := fs.Bool("purge", false, "delete stored source of every scope below full, after lowering CODEBOARD_SOURCE_MAX or _DEFAULT")
+			docImports := fs.String("doc-imports", "", "import the scope's decision records as memory proposals: on (needs mode full) or off")
 			_ = fs.Parse(args[1:])
 			if *purge {
 				dep, err := sourcepolicy.ParseDeployment(os.Getenv("CODEBOARD_SOURCE_DEFAULT"), os.Getenv("CODEBOARD_SOURCE_MAX"))
@@ -551,10 +552,22 @@ func scopeCmd(ctx context.Context, args []string) error {
 			if *ceiling != "" && err == nil {
 				pol, err = src.SetCeilingOperator(ctx, *scope, *ceiling)
 			}
+			if *docImports != "" && err == nil {
+				switch *docImports {
+				case "on", "off":
+					pol, err = src.SetDocImportsOperator(ctx, *scope, *docImports == "on")
+				default:
+					err = errors.New("--doc-imports must be on or off")
+				}
+			}
 			if err != nil {
 				return err
 			}
-			fmt.Printf("scope: %s\nmode: %s\nwhy: %s\n", pol.Scope, pol.Mode, pol.Reason)
+			imports := "off"
+			if pol.DocImports {
+				imports = "on"
+			}
+			fmt.Printf("scope: %s\nmode: %s\nwhy: %s\ndecision imports: %s\n", pol.Scope, pol.Mode, pol.Reason, imports)
 		case "private-modules":
 			// Go modules whose names the reference worker must never send
 			// to a public proxy (docs/decisions/reference-graphs.md), in

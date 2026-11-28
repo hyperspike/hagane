@@ -149,6 +149,15 @@ const blocked = computed(() => (data.value?.findings.length ?? 0) > 0)
       <section v-else class="content plain">{{ m.rationale }}</section>
     </template>
     <p v-if="m.source?.text">Source: <SourceLink :link="m.source" /></p>
+    <p v-if="data.imported_from" class="notice imported">
+      Imported from
+      <RouterLink :to="{ path: '/graph/node', query: { scope: m.origin_scope, repo: data.imported_from.repo, node: data.imported_from.path } }"><code>{{ data.imported_from.path }}</code></RouterLink>
+      in <code>{{ data.imported_from.repo }}</code> at <code>{{ data.imported_from.commit.slice(0, 12) }}</code>.
+      Edit the record in the repository, not this memory: the next import replaces edits made here.
+      <template v-if="data.imported_from.pending_superseded_by">
+        The record says it is superseded by <RouterLink :to="`/m/${data.imported_from.pending_superseded_by}`">another memory</RouterLink>; a maintainer can apply that from the review queue.
+      </template>
+    </p>
 
     <h2>Provenance</h2>
     <dl class="prov">

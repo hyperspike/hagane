@@ -72,6 +72,9 @@ type Options struct {
 	OnAuthFailure func(r *http.Request, kind, reason string)
 	// ServerVersion is recorded in client attribution.
 	ServerVersion string
+	// PortalPath reports where the portal is mounted ("" at the root) and
+	// whether there is one, for DocumentLinks; nil means no portal.
+	PortalPath func() (path string, ok bool)
 	// StreamHeartbeat is the signal stream's heartbeat interval (default
 	// DefaultStreamHeartbeat).
 	StreamHeartbeat time.Duration
@@ -80,6 +83,9 @@ type Options struct {
 // Services are the domain services behind the RPCs.
 type Services struct {
 	Graphs *codegraph.Service
+	// Memories, with Source, serves DocumentLinks and ImportDocuments
+	// (docs/decisions/decision-record-memories.md).
+	Memories *memory.Service
 	// Source and Blobs, when set, serve SourcePolicy, MissingBlobs and
 	// PutBlobs (docs/decisions/source-on-server.md).
 	Source  *sourcepolicy.Service
@@ -100,8 +106,9 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 		opts.MaxIngestBytes = DefaultMaxIngestBytes
 	}
 	server := connect.NewServer()
-	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, source: svc.Source, blobs: svc.Blobs,
-		logger: opts.Logger})
+	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, memories: svc.Memories, source: svc.Source, blobs: svc.Blobs,
+		portalPath: opts.PortalPath,
+		logger:     opts.Logger})
 	codeboardv1connect.RegisterAgentServiceHandler(server, &agentService{agents: svc.Agents})
 	if opts.StreamHeartbeat <= 0 {
 		opts.StreamHeartbeat = DefaultStreamHeartbeat
@@ -136,6 +143,14 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 			},
 			codeboardv1connect.GraphServicePutBlobsProcedure: {
 				tool: "source_put", maxBytes: sourcestore.MaxPutBytes + (1 << 20), limiter: opts.StageLimiter, agent: agentOptional,
+			},
+			codeboardv1connect.GraphServiceDocumentLinksProcedure: {
+				tool: "doc_links", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,
+			},
+			// Up to 200 documents of at most about 31,000 characters each.
+			codeboardv1connect.GraphServiceImportDocumentsProcedure: {
+				tool: "doc_import", maxBytes: 16 << 20, limiter: opts.StageLimiter, agent: agentOptional,
+				deadline: ingestDeadline,
 			},
 			codeboardv1connect.GraphServiceReportProcedure: {
 				tool: "graph_report", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,

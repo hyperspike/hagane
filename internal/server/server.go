@@ -177,7 +177,7 @@ func New(opts Options) *Server {
 	mux.Handle("/mcp", s.ready.gate(mcp.Handler(svc, opts.Search, chain, mcpOpts)))
 	// Clients post one extraction per commit; a low steady rate with room
 	// for a burst of catch-up commits.
-	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
+	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Memories: svc, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
 		Source: sourcePolicy, Blobs: sourcestore.New(opts.Pool, sourcePolicy)}, chain, rpc.Options{
 		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
 		// A staged commit sends one part per 32 MiB or so: a burst covers a
@@ -188,7 +188,14 @@ func New(opts Options) *Server {
 		AgentLimiter:    ratelimit.New(2, 60),
 		StreamHeartbeat: opts.SignalHeartbeat,
 		ServerVersion:   mcp.Version,
-		OnAuthFailure:   func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
+		// Read per call: the portal is built below.
+		PortalPath: func() (string, bool) {
+			if s.portal == nil {
+				return "", false
+			}
+			return s.portal.BasePath(), true
+		},
+		OnAuthFailure: func(r *http.Request, kind, reason string) { failures.Record(r.Context(), kind, reason) },
 	})))
 	if s.sso != nil {
 		oauthMux := http.NewServeMux()
@@ -205,7 +212,7 @@ func New(opts Options) *Server {
 			pcfg.PublicURL = opts.PublicURL
 		}
 		popts := portal.Options{ServerVersion: mcp.Version, Config: pcfg, Pool: opts.Pool, Memory: svc, Search: opts.Search,
-			Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
+			Graphs: graphs, Source: sourcePolicy, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
 			Identities: auth.NewIdentities(opts.Pool), PATs: pats, Failures: failures, Logger: opts.Logger}
 		if popts.Config.StreamHeartbeat == 0 {
 			popts.Config.StreamHeartbeat = opts.SignalHeartbeat

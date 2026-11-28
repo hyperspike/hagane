@@ -36,6 +36,9 @@ type Syncer struct {
 	// NoReport (CODEBOARD_CLIENT_REPORT=off) never writes the graph
 	// report, whatever the repository's .codeboard/config asks (report.go).
 	NoReport bool
+	// NoDecisions (CODEBOARD_CLIENT_DECISIONS=off) never imports decision
+	// records, whatever the scope and repository ask (decisions.go).
+	NoDecisions bool
 	// ReportPoll and ReportWait override how often, and how long, a
 	// report whose analytics are pending is fetched again (tests).
 	ReportPoll, ReportWait time.Duration
@@ -59,6 +62,9 @@ type Outcome struct {
 	Result *codegraph.IngestResult `json:"result,omitempty"`
 	// SourceUploaded counts source files uploaded (scopes in full mode).
 	SourceUploaded int `json:"source_uploaded,omitempty"`
+	// Decisions counts decision records imported as memories
+	// (decisions.go).
+	Decisions *DecisionOutcome `json:"decisions,omitempty"`
 }
 
 // Last is the most recent outcome.
@@ -191,7 +197,13 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 		switch {
 		case err == nil:
 			out.Action, out.Full, out.Result = "ingested", in.Full, &res
-			return out, save(head.Commit)
+			if err := save(head.Commit); err != nil {
+				return out, err
+			}
+			if d := s.importDecisions(ctx, head, fsys, o.Force); !d.empty() {
+				out.Decisions = &d
+			}
+			return out, nil
 		case !errors.As(err, &conflict):
 			return out, err
 		}

@@ -45,6 +45,90 @@ service GraphService {
   // missing or stale; ask again once the graph worker has run. Needs
   // reader on the scope; NOT_FOUND when the graph does not exist.
   rpc Report(ReportRequest) returns (ReportResponse);
+  // DocumentLinks reports whether the scope imports its repositories'
+  // decision records as memories (docs/decisions/decision-record-memories.md)
+  // and, when it does, which documents of repo it has imported, at which
+  // blob. Needs writer on the scope.
+  rpc DocumentLinks(DocumentLinksRequest) returns (DocumentLinksResponse);
+  // ImportDocuments creates or updates the memory imported from each
+  // document, as the caller, and moves or drops the links of renamed and
+  // removed documents. Imports start cited, like any memory with a source;
+  // nothing here approves. Each document is its own transaction, and one
+  // that fails (a secret, an invalid field, an edit conflict) is reported
+  // and the rest continue. Needs writer on the scope, imports enabled and a
+  // source mode of full (FAILED_PRECONDITION otherwise); at most 200
+  // documents.
+  rpc ImportDocuments(ImportDocumentsRequest) returns (ImportDocumentsResponse);
+}
+
+message DocumentLinksRequest {
+  string scope = 1;
+  string repo = 2;
+}
+
+message DocumentLinksResponse {
+  // Imports are on for the scope, and its source mode is full.
+  bool enabled = 1;
+  // Why not, when they are off.
+  string reason = 2;
+  repeated DocumentLink links = 3;
+  // Where the portal is mounted on this server ("/portal"), for the
+  // source_uri of each import: the portal's page for the file's graph
+  // node. Empty when the server has no portal.
+  string portal_path = 4;
+  // The portal serves the server's root.
+  bool portal_at_root = 5;
+}
+
+message DocumentLink {
+  string path = 1;
+  string memory_id = 2;
+  // Git blob and commit last imported.
+  string blob = 3;
+  string commit = 4;
+}
+
+message ImportDocumentsRequest {
+  string scope = 1;
+  string repo = 2;
+  // Branch and commit the documents were read from.
+  string ref = 3;
+  string commit = 4;
+  repeated ImportDocument documents = 5;
+  // Paths whose documents are gone: their links are dropped, and their
+  // memories left alone.
+  repeated string removed = 6;
+}
+
+message ImportDocument {
+  string path = 1;
+  // Git blob of the file at commit.
+  string blob = 2;
+  // The path the document was renamed from since it was last imported.
+  string renamed_from = 3;
+  string title = 4;
+  string content = 5;
+  string rationale = 6;
+  string source_uri = 7;
+  string change_note = 8;
+  // The document's status says it is superseded by the document at this
+  // path.
+  string superseded_by = 9;
+}
+
+message ImportDocumentsResponse {
+  repeated ImportDocumentResult results = 1;
+}
+
+message ImportDocumentResult {
+  string path = 1;
+  // created, updated, renamed, unchanged, removed, failed, superseded or
+  // supersede_pending (the caller is not a maintainer; the review queue
+  // offers it to one).
+  string action = 2;
+  string memory_id = 3;
+  // Why, when failed.
+  string message = 4;
 }
 
 message ReportRequest {
