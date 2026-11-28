@@ -9,6 +9,7 @@ import Graph from 'graphology'
 import Sigma from 'sigma'
 import circular from 'graphology-layout/circular'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
+import { theme } from '../lib/theme'
 
 export interface CanvasNode {
   key: string
@@ -183,13 +184,13 @@ onMounted(() => {
   } catch (e) {
     failed.value = e instanceof Error ? e.message : 'The graph could not be drawn.'
   }
-  scheme?.addEventListener('change', readColors)
 })
 
-const scheme = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+// The theme follows the system or the header toggle; either way the
+// stylesheet's colours have changed by the time theme does.
+watch(theme, readColors)
 
 onBeforeUnmount(() => {
-  scheme?.removeEventListener('change', readColors)
   sigma.value?.kill()
   sigma.value = null
 })

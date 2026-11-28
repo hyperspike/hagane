@@ -106,6 +106,8 @@ the whole portal moves to the browser, except signing in.
     rotation as before.
   - `GET /session` returns the session's CSRF token. The UI keeps it in
     memory only: never in `localStorage`, `sessionStorage`, cookies or URLs.
+    The one value the UI does keep in `localStorage` is the header toggle's
+    light or dark theme (`web/src/lib/theme.ts`), which is not a secret.
   - Every state-changing request needs an `X-CSRF-Token` header equal to
     that token, and the `Origin`/`Sec-Fetch-Site` check, or it gets 403
     `csrf`.

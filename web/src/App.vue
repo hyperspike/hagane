@@ -7,6 +7,7 @@ import { status } from './lib/status'
 import { base } from './lib/base'
 import { qs } from './lib/useAsync'
 import { activity } from './lib/activity'
+import { theme, toggleTheme } from './lib/theme'
 import ErrorBanner from './components/ErrorBanner.vue'
 
 const route = useRoute()
@@ -75,6 +76,9 @@ const activityLabel = computed(() => {
   <header class="top">
     <RouterLink class="brand" to="/"><span class="brand-mark" aria-hidden="true">cb</span> Codeboard</RouterLink>
     <a class="setup-link" href="/welcome#setup">Agent setup</a>
+    <button type="button" class="theme-toggle" :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'" :title="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'" @click="toggleTheme">
+      <span aria-hidden="true">{{ theme === 'dark' ? '☀' : '☾' }}</span>
+    </button>
     <template v-if="session.info">
       <nav aria-label="Main">
         <RouterLink to="/">Scopes</RouterLink>

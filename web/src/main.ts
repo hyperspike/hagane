@@ -3,10 +3,12 @@ import App from './App.vue'
 import { createAppRouter } from './router'
 import { installFlash } from './lib/flash'
 import { loadSession } from './api/session'
+import { installTheme } from './lib/theme'
 import './styles/portal.css'
 import './styles/app.css'
 import './styles/activity.css'
 
+installTheme()
 const router = createAppRouter()
 installFlash(router)
 loadSession().catch(() => {

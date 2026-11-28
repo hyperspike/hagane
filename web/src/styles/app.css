@@ -56,3 +56,4 @@ button.link{background:none;border:0;padding:0;min-height:0;color:var(--err);tex
 .drop-confirm{margin-top:.8rem;border-top:1px solid var(--line);padding-top:.8rem}
 .top .search .search-in{width:auto;flex:none}
 .grep-line{white-space:pre-wrap;word-break:break-word}.search-repo table{width:100%}
+.theme-toggle{min-height:2.2rem;min-width:2.2rem;padding:.3rem .55rem;font-size:1rem;line-height:1}
