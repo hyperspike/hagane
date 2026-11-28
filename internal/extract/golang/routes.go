@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -32,7 +33,15 @@ import (
 //   - router variables: g := r.Group("/api") (gin, echo, fiber), whose
 //     registrations, and groups made from it, get its prefix;
 //   - local route closures (addRoutes := func() {...}), registered where
-//     they are called, with the caller's prefix, as Gitea's are.
+//     they are called, with the caller's prefix, as Gitea's are;
+//   - local registration helpers (h := func(pattern string, fn
+//     http.HandlerFunc) { mux.Handle(pattern, wrap(fn)) }), whose
+//     calls register their arguments: h("GET "+base+"/login", login).
+//
+// A pattern that starts with a computed part (base+"/login",
+// options.BaseURL+"/pets") keeps its literal path and is marked
+// computed_base, so a request with leading segments the route does not
+// name (/portal/login) may still reach it.
 //
 // A router built by a function and mounted elsewhere,
 // r.Mount("/api/v1", apiv1.Routes()) as Gitea does, gives that function's
@@ -42,6 +51,10 @@ import (
 // its handlers. Other prefixes passed between functions (a router given to
 // another function, a mount of a variable, http.StripPrefix) are not
 // followed.
+//
+// Each route also references the middleware it is served through
+// (middleware.go): a function given a router that returns what serves
+// it, or a router's Use.
 
 var routeVerbs = map[string]string{
 	"Get": "GET", "Post": "POST", "Put": "PUT", "Patch": "PATCH", "Delete": "DELETE", "Head": "HEAD", "Options": "OPTIONS",
@@ -64,18 +77,92 @@ type routeWalk struct {
 	called map[types.Object]bool
 	active map[*ast.FuncLit]bool
 	done   map[*ast.CallExpr]bool // registrations a chain already handled
+	// binds maps a local closure's parameters to the arguments of the call
+	// being walked; params are the owner's parameters, by position.
+	binds  map[types.Object]ast.Expr
+	params map[types.Object]int
 }
 
-func (e *emitter) emitRoutes(u *unit, rel string, body *ast.BlockStmt, owner string, attrs map[string]any) {
+func (e *emitter) emitRoutes(u *unit, rel string, fn *ast.FuncDecl, owner string, attrs map[string]any) {
 	w := &routeWalk{e: e, u: u, rel: rel, owner: owner, attrs: attrs, vars: map[types.Object]string{},
-		lits: map[types.Object]*ast.FuncLit{}, litPfx: map[types.Object]string{}, called: map[types.Object]bool{}, active: map[*ast.FuncLit]bool{}, done: map[*ast.CallExpr]bool{}}
-	w.walk(body, e.mounts[owner])
+		lits: map[types.Object]*ast.FuncLit{}, litPfx: map[types.Object]string{}, called: map[types.Object]bool{}, active: map[*ast.FuncLit]bool{}, done: map[*ast.CallExpr]bool{},
+		params: map[types.Object]int{}}
+	i := 0
+	for _, f := range fn.Type.Params.List {
+		if len(f.Names) == 0 {
+			i++
+		}
+		for _, n := range f.Names {
+			if obj := u.info.Defs[n]; obj != nil {
+				w.params[obj] = i
+			}
+			i++
+		}
+	}
+	w.walk(fn.Body, e.mounts[owner])
 	// Closures never called here register where they are defined.
 	for obj, lit := range w.lits {
 		if !w.called[obj] {
 			w.walk(lit.Body, w.litPfx[obj])
 		}
 	}
+	w.flows(fn.Body)
+}
+
+// bind binds a closure's parameters to a call's arguments, returning the
+// bindings to restore after.
+func (w *routeWalk) bind(lit *ast.FuncLit, args []ast.Expr) map[types.Object]ast.Expr {
+	saved := w.binds
+	w.binds = map[types.Object]ast.Expr{}
+	for k, v := range saved {
+		w.binds[k] = v
+	}
+	i := 0
+	for _, f := range lit.Type.Params.List {
+		if _, variadic := f.Type.(*ast.Ellipsis); variadic {
+			break
+		}
+		for _, n := range f.Names {
+			if obj := w.u.info.Defs[n]; obj != nil && i < len(args) {
+				w.binds[obj] = args[i]
+			}
+			i++
+		}
+		if len(f.Names) == 0 {
+			i++
+		}
+	}
+	return saved
+}
+
+// bound is the argument a closure parameter is bound to, else x.
+func (w *routeWalk) bound(x ast.Expr) ast.Expr {
+	if id, ok := x.(*ast.Ident); ok {
+		if b, ok := w.binds[w.object(id)]; ok {
+			return b
+		}
+	}
+	return x
+}
+
+// expand adds to handler expressions the arguments their closure
+// parameters are bound to.
+func (w *routeWalk) expand(hs []ast.Expr) []ast.Expr {
+	if len(w.binds) == 0 {
+		return hs
+	}
+	out := slices.Clone(hs)
+	for _, h := range hs {
+		ast.Inspect(h, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if b, ok := w.binds[w.object(id)]; ok {
+					out = append(out, b)
+				}
+			}
+			return true
+		})
+	}
+	return out
 }
 
 func (w *routeWalk) walk(n ast.Node, prefix string) {
@@ -183,7 +270,9 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 		if obj := w.object(id); obj != nil {
 			if lit := w.lits[obj]; lit != nil && !w.active[lit] {
 				w.called[obj], w.active[lit] = true, true
+				saved := w.bind(lit, c.Args)
 				w.walk(lit.Body, prefix)
+				w.binds = saved
 				delete(w.active, lit)
 			}
 		}
@@ -231,9 +320,9 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 					methods = append(methods, m)
 				}
 			}
-			if _, p, ok := patternLit(inner.Args[0]); ok && len(methods) > 0 {
+			if _, p, based, ok := patternLit(w.bound(inner.Args[0])); ok && len(methods) > 0 {
 				w.done[inner] = true
-				w.register(inner, methods, joinPattern(w.prefixOf(isel.X, prefix), p), inner.Args[1:])
+				w.register(inner, methods, joinPattern(w.prefixOf(isel.X, prefix), p), based, inner.Args[1:])
 			}
 			return true
 		}
@@ -241,23 +330,25 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 	// A Combo("/x") chain: each verb call registers the pattern.
 	if verb, ok := routeVerbs[name]; ok && verb != "" {
 		if p, ok := comboPattern(sel.X); ok {
-			w.register(c, []string{verb}, joinPattern(w.comboBase(sel.X, prefix), p), c.Args)
+			w.register(c, []string{verb}, joinPattern(w.comboBase(sel.X, prefix), p), false, c.Args)
 			return true
 		}
 	}
 	var methods []string
 	var pattern string
+	var based bool
 	var handler []ast.Expr
 	switch name {
 	case "Method", "MethodFunc", "Methods":
 		if len(c.Args) < 3 {
 			return true
 		}
-		m, ok1 := stringLit(c.Args[0])
-		_, p, ok2 := patternLit(c.Args[1])
+		m, ok1 := stringLit(w.bound(c.Args[0]))
+		_, p, b, ok2 := patternLit(w.bound(c.Args[1]))
 		if !ok1 || !ok2 {
 			return true
 		}
+		based = b
 		for _, x := range strings.Split(m, ",") {
 			methods = append(methods, strings.ToUpper(strings.TrimSpace(x)))
 		}
@@ -267,11 +358,11 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 		if !known || len(c.Args) < 2 {
 			return true
 		}
-		m, p, ok := patternLit(c.Args[0])
+		m, p, b, ok := patternLit(w.bound(c.Args[0]))
 		if !ok {
 			return true
 		}
-		methods, pattern, handler = []string{verb}, p, c.Args[1:]
+		methods, pattern, based, handler = []string{verb}, p, b, c.Args[1:]
 		if m != "" && verb == "" {
 			methods = []string{m}
 		}
@@ -285,7 +376,7 @@ func (w *routeWalk) call(c *ast.CallExpr, prefix string) bool {
 			}
 		}
 	}
-	w.register(c, methods, joinPattern(base, pattern), handler)
+	w.register(c, methods, joinPattern(base, pattern), based, handler)
 	return true
 }
 
@@ -329,12 +420,26 @@ func (w *routeWalk) comboBase(x ast.Expr, prefix string) string {
 	}
 }
 
-func (w *routeWalk) register(c *ast.CallExpr, methods []string, pattern string, handler []ast.Expr) {
+func (w *routeWalk) register(c *ast.CallExpr, methods []string, pattern string, based bool, handler []ast.Expr) {
 	if !strings.HasPrefix(pattern, "/") {
 		return
 	}
 	e := w.e
 	line := e.line(c.Pos())
+	attrs := w.attrs
+	if based {
+		attrs = maps.Clone(attrs)
+		if attrs == nil {
+			attrs = map[string]any{}
+		}
+		attrs["computed_base"] = true
+	}
+	var mux string
+	if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+		mux = w.muxID(sel.X)
+	}
+	fixed := c.Args[:len(c.Args)-len(handler)] // the arguments before the handlers
+	handler = w.expand(handler)
 	for _, method := range methods {
 		if method != "" && !httpMethods[method] {
 			continue
@@ -342,17 +447,20 @@ func (w *routeWalk) register(c *ast.CallExpr, methods []string, pattern string, 
 		qual := strings.TrimSpace(method + " " + pattern)
 		key := w.u.id + "::route:" + qual
 		var args []string
-		for _, a := range c.Args[:len(c.Args)-len(handler)] {
+		for _, a := range fixed {
 			args = append(args, render(e.s.fset, a))
 		}
 		sig := render(e.s.fset, c.Fun) + "(" + strings.Join(append(args, "…"), ", ") + ")"
 		// A pattern registered again (another mux, a test) is the same
 		// route: the first registration declares it.
 		if _, seen := e.keyFile[key]; !seen && e.node(w.rel, codegraph.Node{Key: key, Kind: "route", Name: qual, QualifiedName: qual,
-			Signature: sig, StartLine: line, EndLine: e.line(c.End()), Attrs: w.attrs}) {
+			Signature: sig, StartLine: line, EndLine: e.line(c.End()), Attrs: attrs}) {
 			e.extracted(w.rel, key, "contains", line)
 		}
 		e.extracted(w.owner, key, "references", line)
+		if mux != "" {
+			e.muxes().served(mux, key, line)
+		}
 		for _, h := range handler {
 			e.refs(w.u.info, h, key)
 		}
@@ -377,27 +485,31 @@ func joinPattern(prefix, p string) string {
 // concatenation, as oapi-codegen writes them. options.BaseURL+"/pets"
 // is "/pets", and http.MethodGet+" "+options.BaseURL+"/pets" is method
 // GET and "/pets". The literal path is the route as the document writes
-// it; the base is left to the servers' URL.
-func patternLit(x ast.Expr) (method, pattern string, ok bool) {
+// it; the base is left to the servers' URL, and based reports that one
+// was dropped.
+func patternLit(x ast.Expr) (method, pattern string, based, ok bool) {
 	parts := flattenAdd(x)
 	if len(parts) == 1 {
 		p, ok := stringLit(x)
-		return "", p, ok
+		return "", p, false, ok
 	}
 	last, ok := stringLit(parts[len(parts)-1])
 	if !ok {
-		return "", "", false
+		return "", "", false, false
 	}
+	head := len(parts) - 1 // the parts before the path
 	if m := strings.TrimSpace(methodLit(parts[0])); httpMethods[m] {
 		method = m
+		head--
 	}
 	if i := strings.IndexByte(last, '/'); i >= 0 {
+		based = i > 0 // a literal before the path, "GET "+base+"api/x"
 		last = last[i:]
 	}
 	if !strings.HasPrefix(last, "/") {
-		return "", "", false
+		return "", "", false, false
 	}
-	return method, last, true
+	return method, last, based || head > 0, true
 }
 
 // flattenAdd lists the operands of a chain of + in order.

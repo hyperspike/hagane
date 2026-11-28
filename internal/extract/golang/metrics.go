@@ -17,7 +17,15 @@ const promPackage = "github.com/prometheus/client_golang/prometheus"
 // NewDesc with a constant name; and BuildFQName. Imports outside the
 // corpus are not type-checked, so the package is recognised by its
 // import path.
+//
+// A metric built into a struct field or a package variable (m.requests =
+// prometheus.NewCounterVec(...), Metrics{requests: ...}) is defined by
+// that field or variable, not by the function that builds it: the code
+// recording the metric references the field, so the field joins it to
+// the alerts and dashboards that query the metric.
 func (e *emitter) metricDefs(info *types.Info, n ast.Node, src string) {
+	holders := e.holders(info, n)
+	srcs := []string{src}
 	fromProm := func(x ast.Expr) (string, bool) {
 		sel, ok := ast.Unparen(x).(*ast.SelectorExpr)
 		if !ok {
@@ -37,7 +45,88 @@ func (e *emitter) metricDefs(info *types.Info, n ast.Node, src string) {
 		s, _ := constString(info, x)
 		return s
 	}
+	visit := e.metricVisitor(fromProm, str, info)
 	ast.Inspect(n, func(x ast.Node) bool {
+		if x == nil {
+			srcs = srcs[:len(srcs)-1]
+			return true
+		}
+		src := srcs[len(srcs)-1]
+		if ex, ok := x.(ast.Expr); ok && holders[ex] != "" {
+			src = holders[ex]
+		}
+		if visit(x, src) {
+			srcs = append(srcs, src)
+			return true
+		}
+		return false
+	})
+}
+
+// holders maps each expression n assigns to a struct field or a package
+// variable (in an assignment or a struct literal) to that field's or
+// variable's key.
+func (e *emitter) holders(info *types.Info, n ast.Node) map[ast.Expr]string {
+	key := func(x ast.Expr) string {
+		var id *ast.Ident
+		switch t := ast.Unparen(x).(type) {
+		case *ast.Ident:
+			id = t
+		case *ast.SelectorExpr:
+			id = t.Sel
+		default:
+			return ""
+		}
+		obj := info.Uses[id]
+		if obj == nil {
+			obj = info.Defs[id]
+		}
+		v, ok := obj.(*types.Var)
+		if !ok {
+			return ""
+		}
+		k, _ := e.keyOf(v)
+		return k
+	}
+	h := map[ast.Expr]string{}
+	ast.Inspect(n, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.CompositeLit:
+			t := info.TypeOf(x)
+			if t == nil {
+				return true
+			}
+			if p, ok := t.Underlying().(*types.Pointer); ok {
+				t = p.Elem()
+			}
+			if _, ok := t.Underlying().(*types.Struct); !ok {
+				return true
+			}
+			for _, el := range x.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok {
+					if k := key(kv.Key); k != "" {
+						h[kv.Value] = k
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			if len(x.Lhs) == len(x.Rhs) {
+				for i, l := range x.Lhs {
+					if k := key(l); k != "" {
+						h[x.Rhs[i]] = k
+					}
+				}
+			}
+		}
+		return true
+	})
+	return h
+}
+
+// metricVisitor is metricDefs's visit of one node, with the key that
+// defines what the node builds.
+func (e *emitter) metricVisitor(fromProm func(ast.Expr) (string, bool), str func(ast.Expr) string, info *types.Info) func(ast.Node, string) bool {
+	return func(x ast.Node, src string) bool {
 		switch x := x.(type) {
 		case *ast.CompositeLit:
 			name, ok := fromProm(x.Type)
@@ -90,7 +179,7 @@ func (e *emitter) metricDefs(info *types.Info, n ast.Node, src string) {
 			}
 		}
 		return true
-	})
+	}
 }
 
 func (e *emitter) define(src, name string, line int) {

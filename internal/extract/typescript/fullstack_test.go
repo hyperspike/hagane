@@ -97,4 +97,32 @@ func TestFullStack(t *testing.T) {
 			t.Errorf("a request without a literal segment linked: %s", k)
 		}
 	}
+
+	// A local registration helper under a computed base, and the
+	// middleware routes are served through.
+	const portal = "web/src/portal.ts::"
+	g.WantEdges(t, map[string]string{
+		"server::portal.Register -references-> server::route:GET /login":             ex,
+		"server::route:GET /login -references-> server::portal.login":                ex,
+		"server::route:GET /login -calls-> server::portal.wrap":                      ex,
+		"server::route:POST /m/{id}/approve -references-> server::portal.memory":     ex,
+		"server::route:POST /m/{id}/approve -calls-> server::portal.authed":          ex,
+		portal + "login -calls-> server::route:GET /login":                           inf,
+		portal + "approve -calls-> server::route:POST /m/{id}/approve":               inf,
+		"server::route:GET /login -middleware-> server::metrics.HTTPMiddleware":      inf,
+		"server::route:GET /login -middleware-> server::withRequestID":               inf,
+		"server::route:POST /api/items -middleware-> server::metrics.HTTPMiddleware": inf,
+		"server::route:GET /api/me -middleware-> server::requireAuth":                inf,
+	})
+	if g.Nodes["server::route:GET /login"].Attrs["computed_base"] != true {
+		t.Error("GET /login is not marked computed_base")
+	}
+	g.NoEdges(t,
+		"server::route:GET /login -middleware-> server::check",
+		"server::route:GET /api/health -middleware-> server::metrics.HTTPMiddleware",
+		"server::route:GET /api/me -middleware-> server::metrics.HTTPMiddleware",
+		"server::route:GET /api/items/{id} -middleware-> server::portal.Register",
+		// A request calls a route's handler, not the middleware before it.
+		api+"getItem -calls-> server::metrics.HTTPMiddleware",
+		portal+"login -calls-> server::withRequestID")
 }

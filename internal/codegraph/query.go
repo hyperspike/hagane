@@ -29,7 +29,7 @@ const (
 // DependencyKinds are the edge kinds that make one node depend on another;
 // Affected follows them backwards.
 var DependencyKinds = []string{"calls", "indirect_call", "imports", "imports_deferred", "imports_from", "inherits", "mixes_in", "references",
-	"re_exports", "tests", "generated_from"}
+	"re_exports", "tests", "generated_from", "middleware"}
 
 // GraphRef selects a graph. Repo may be empty when the scope has exactly one
 // repository; Ref may be empty when the repository has one graph, or a

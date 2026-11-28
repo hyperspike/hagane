@@ -40,6 +40,9 @@ func TestMetricLinks(t *testing.T) {
 		"server::requests -defines-> metric:shop_http_requests_total":                           ex,
 		"server::newLatency -defines-> metric:shop_request_seconds":                             ex,
 		"server::queueDesc -defines-> metric:shop_queue_depth":                                  ex,
+		"server::Metrics.orders -defines-> metric:shop_orders_total":                            ex,
+		"server::Metrics.inflight -defines-> metric:shop_inflight_requests":                     ex,
+		"server::Metrics.Order -references-> server::Metrics.orders":                            ex,
 		"worker/jobs.py::JOBS -defines-> metric:shop_jobs_processed":                            ex,
 		"worker/jobs.py::INFLIGHT -defines-> metric:shop_worker_inflight":                       ex,
 		"deploy/rules.yaml::record:shop:requests:rate5m -defines-> metric:shop:requests:rate5m": ex,
@@ -63,6 +66,7 @@ func TestMetricLinks(t *testing.T) {
 		"deploy/rules.yaml::alert:OTelSeries -references-> metric:shop_job_lag_milliseconds": ex,
 		"deploy/rules.yaml::alert:OTelSeries -references-> metric:web_clicks_total":          ex,
 	})
+	g.NoEdges(t, "server::NewMetrics -defines-> metric:shop_orders_total", "server::NewMetrics -defines-> metric:shop_inflight_requests")
 	if _, ok := g.Nodes["metric:shop_not_otel"]; ok {
 		t.Error("a same-named method outside OpenTelemetry defined a metric")
 	}

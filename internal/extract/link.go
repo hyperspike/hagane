@@ -752,7 +752,10 @@ type routeNode struct {
 	segs        []string
 	prefix      bool // a Go pattern ending in "/" or "{x...}" matches a subtree
 	operation   bool // an OpenAPI operation, not a server route
-	line        int
+	// based is a Go route registered under a computed base
+	// (base+"/login"): it may sit below segments it does not name.
+	based bool
+	line  int
 }
 
 // isServerRoute reports whether a node is a server route or an API
@@ -787,6 +790,7 @@ func (l *linker) serverRoutes() []routeNode {
 				}
 				if rn, ok := parseRoute(n.QualifiedName); ok {
 					rn.key, rn.operation, rn.line = n.Key, n.Kind == "operation", n.StartLine
+					rn.based = n.Attrs["computed_base"] == true
 					l.routes = append(l.routes, rn)
 				}
 			}
@@ -877,9 +881,10 @@ func (l *linker) route(r Ref) {
 		// A route that agrees on no literal segment (/{owner}/{repo} for
 		// /api/nowhere) is too weak a match.
 		s, ok := matchRoute(rn, want)
-		if !ok && rn.operation {
+		if !ok && (rn.operation || rn.based) {
 			// An operation's path is relative to its document's servers:
-			// /api/owners/1 is /owners/{ownerId} under /api. Each skipped
+			// /api/owners/1 is /owners/{ownerId} under /api, and a route
+			// under a computed base is relative to that base. Each skipped
 			// leading segment costs a little.
 			for skip := 1; skip < len(want) && !ok; skip++ {
 				if want[0] == "**" {

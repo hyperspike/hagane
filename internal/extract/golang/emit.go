@@ -81,6 +81,8 @@ type emitter struct {
 	// anon are calls through methods of interfaces with no name, which have
 	// no node of their own (dispatch.go).
 	anon []anonCall
+	// mux collects routers, their routes and middleware (middleware.go).
+	mux *muxState
 }
 
 func newEmitter(s *state) *emitter {
@@ -341,7 +343,7 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 				if strings.HasSuffix(rel, "_test.go") {
 					e.fixtureRefs(info, d.Body, key, path.Dir(rel))
 				}
-				e.emitRoutes(u, rel, d.Body, key, attrs)
+				e.emitRoutes(u, rel, d, key, attrs)
 			}
 			spans = append(spans, declSpan{docStart(d.Doc, d.Pos()), d.End(), key})
 		case *ast.GenDecl:

@@ -40,6 +40,7 @@ Linting and SAST findings are a separate proposal,
 | `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
 | SCSS: `.scss` files and `<style lang="scss">` blocks | done (`internal/extract/web/scss.go`) |
 | vue-router routes and navigations; Go HTTP routes and the client requests that reach them | done (`internal/extract/typescript/routes.go`, `internal/extract/golang/routes.go`) |
+| Go routes registered through local helpers and under computed bases; the middleware each route is served through | done (`internal/extract/golang/routes.go`, `internal/extract/golang/middleware.go`) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
@@ -1604,6 +1605,54 @@ embeds and serves.
     - **Mounts:** `r.Mount("/api/v1", pkg.Routes())` gives the mounted
       function's registrations the prefix (a pre-pass over every parsed
       file, `findMounts`).
+    - **Registration helpers:** a local closure that registers its own
+      parameters (`h := func(pattern string, fn http.HandlerFunc) {
+      mux.Handle(pattern, p.wrap(fn)) }`) registers each call's
+      arguments: `h("GET "+b+"/m/{id}", p.authed(p.memoryPage))` is `GET
+      /m/{id}`, referencing `memoryPage` and calling `authed` and `wrap`.
+      Before, this repository's 27 portal routes had no nodes.
+    - **Computed bases:** a pattern whose start is computed (`b+"/login"`,
+      oapi-codegen's `options.BaseURL+"/pets"`) keeps its literal path and
+      is marked `computed_base`; a request may then match it below
+      leading segments the route does not name (`/portal/login`), each
+      skipped segment costing a little, as for OpenAPI operations.
+  - **Middleware** (`internal/extract/golang/middleware.go`): a
+    `middleware` edge (`inferred`, confidence 80) runs from each route to
+    each function its requests pass through, so a route reaches the
+    request metrics its middleware records, and `graph_affected` on a
+    middleware lists its routes (the kind is a dependency). It is not
+    `references`, so remote-call linking does not take a middleware for
+    the route's handler.
+    - **Routers by use:** imports outside the corpus are not
+      type-checked, so a router is what receives a registration (`Handle`,
+      `Get`, `Use`, `Mount`, `Group`, ...), what a registration is given
+      as a handler (a mux mounted on another), or a variable assigned from
+      either. It is identified by its field or package variable, its
+      function's parameter, or its local variable.
+    - **Flows within a function:** a router mounted on another, or
+      wrapped and assigned (`h := wrap(mux)`), serves its routes through
+      it; a router passed to a corpus function (`pt.Register(pm)`) serves
+      the routes that function registers on that parameter; a lexical
+      group's function registers on its parameter.
+    - **Middleware:** a corpus function given a router that returns one
+      value other than an `error` (`withRequestContext(proxies, mux)`,
+      `m.HTTPMiddleware(base, h)`), and each corpus function `r.Use`
+      names, or whose call it is given (`m.Use(context.APIContexter())`).
+      At most 2,000 routes per middleware.
+    - **Measured:** this repository, the API server's 36 routes reach
+      its middlewares (`readiness.gate` for the 29 behind it; the ops
+      server's three routes have none, rightly), so
+      `route:GET /m/{id} → telemetry.Metrics.HTTPMiddleware →
+      Metrics.httpRequests → metric:codeboard_http_requests_total` is a
+      path, and `CodeboardHighErrorRate` references that metric. Gitea:
+      1,305 edges to 12 middlewares (`apiAuth`, `securityHeaders`,
+      `APIContexter` and the rest for its 208 API routes), none wrong in
+      a check against `routers/api/v1/api.go`. Middleware from outside
+      the corpus (`cors.Handler`) has no node.
+    - **Not followed:** routers held in a struct passed between
+      functions other than as a parameter, routes registered on the
+      result of a call (`r.With(mw).Get(...)`), and middleware chosen at
+      run time.
   - **Request helpers** (`internal/extract/typescript/routes.go`): a
     function whose first parameter flows into `fetch`, or into another
     helper, is a request helper, found to a fixed point across the corpus.
@@ -3553,6 +3602,13 @@ it, and nothing linked them to the code. Implemented in
     `WithoutUnits`, `WithoutCounterSuffixes` or UTF-8 names publishes
     other names, which do not link.
   - **Recording rules** define the metric they record.
+  - **Holders:** a metric built into a struct field or a package variable
+    (`m.inflight = prometheus.NewGauge(...)`, `&Metrics{requests:
+    prometheus.NewCounterVec(...)}`) is defined by that field or variable
+    (Go), not by the function building it. The code recording the metric
+    references the field, so it reaches the alerts that query the metric;
+    before, this repository's metrics hung off `telemetry.New`, which
+    registers all of them.
 - **Uses** (`references`, `extracted`): the metric names PromQL selects,
   read by a small scanner that skips functions, aggregations (`sum by
   (job) (...)` included), keywords, label lists, label matchers,
