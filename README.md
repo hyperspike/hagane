@@ -1,24 +1,45 @@
 # Codeboard
 
-> **Fork notice:** Codeboard is a Voucher Security fork of [Team Memory](https://github.com/team-memory/team-memory). It is being extended with a code knowledge graph (pgGraph + pgvector), a per-session client with a local stdio MCP server, agent-to-agent signals and shared todos; see [`docs/decisions/codeboard-architecture.md`](docs/decisions/codeboard-architecture.md). The rest of this README still describes the inherited Team Memory feature set.
+A self-hosted, permission-aware shared memory and code knowledge graph for developers and their AI coding agents, served over MCP (Model Context Protocol).
 
-A self-hosted, permission-aware shared memory for developers and their AI coding agents, served over MCP (Model Context Protocol).
+Codeboard is a Voucher Security fork of [Team Memory](https://github.com/team-memory/team-memory). It keeps Team Memory's versioned, scoped, row-level-secured memories and adds a code graph that clients build from each commit, a per-session client with a local stdio MCP server, and messages between agents. The direction is in [`docs/decisions/codeboard-architecture.md`](docs/decisions/codeboard-architecture.md); each feature has its own record in [`docs/decisions/`](docs/decisions/).
 
 > **Status: personal proof of concept.** It is built and tested, and Claude Code and Codex have been verified against it, but it is not supported and has had no external security review. Do not rely on it for production or sensitive data. Details: [release checklist](docs/release-checklist.md).
 
 This repository holds both the service code and its planning material ([`proposal.md`](proposal.md), [`review-decisions.md`](review-decisions.md), [`prompts/`](prompts/)).
 
-**Contents:** [What it does](#what-it-does) · [See it in action](#see-it-in-action) · [Quickstart](#quickstart) · [Connect a client](#connect-a-client) · [Semantic search](#semantic-search-optional) · [Single sign-on](#single-sign-on-optional) · [Operator CLI](#operator-cli-scopes-members-and-tokens) · [MCP surface](#mcp-surface) · [Deploying](#deploying) · [Development](#development) · [Documentation map](#documentation-map) · [Limitations](#status-and-limitations)
+**Contents:** [What it does](#what-it-does) · [See it in action](#see-it-in-action) · [Quickstart](#quickstart) · [Connect a client](#connect-a-client) · [Code graph](#code-graph) · [Semantic search](#semantic-search-optional) · [Single sign-on](#single-sign-on-optional) · [Operator CLI](#operator-cli-scopes-members-and-tokens) · [MCP surface](#mcp-surface) · [Deploying](#deploying) · [Development](#development) · [Documentation map](#documentation-map) · [Limitations](#status-and-limitations)
 
 ## What it does
+
+### Shared memory
 
 - **Versioned memories** of five types (`fact`, `decision`, `convention`, `lesson`, `context`), with immutable revisions and lifecycle events, optimistic concurrency, supersession and archival.
 - **Hierarchical scopes** (organization → team → project; levels and depth are configurable). Memories are inherited downward only, and each result says where it came from (`origin_scope`, `inherited`).
 - **Hybrid search**: PostgreSQL full-text, typo-tolerant pg_trgm title matching and pgvector similarity, fused with Reciprocal Rank Fusion and filtered to the caller's scope chain before ranking. Without a reachable embedding provider, search falls back to full-text and says so in the response.
 - **Durable embedding jobs**: a transactional outbox in PostgreSQL and a worker with retries, backoff and dead-lettering. Embeddings come from a local [Ollama](https://ollama.com), or in-process from an ONNX model in an `onnx` build.
-- **MCP over Streamable HTTP** with eight tools and four resource views. Serves protocol 2026-07-28 and older clients that use the `initialize` handshake.
+- **Decision records as memory proposals**: where a maintainer turns it on, a repository's `docs/decisions/` and `docs/adr/` records become `decision` memories awaiting review, kept in step as the files change ([decision](docs/decisions/decision-record-memories.md)).
+
+### Code graph
+
+- **Built from commits by the client.** Extractors in the binary (Go through `go/types`; Python, TypeScript/JavaScript, Vue, Svelte, Astro, Rust, Swift, C/C++, Java, C#, Lua, Zig and more through tree-sitter grammars compiled to WebAssembly; plus x86 assembly, SQL, protobuf, GraphQL, Terraform, Dockerfiles, Makefiles, YAML with Kubernetes, Helm and Compose, Markdown and mdoc) produce files, declarations and edges (`calls`, `imports`, `references`, `tests`, `generated_from`, …), each tagged `extracted`, `inferred` or `ambiguous`. No Python and no cgo ([extraction](docs/decisions/code-extraction.md), [coverage](docs/decisions/extraction-coverage.md)).
+- **Stored in PostgreSQL** under the same forced row-level security as memories, traversed with the pgGraph extension, with one graph per repository and branch ([schema](docs/decisions/code-graph-schema.md)).
+- **Analytics** computed by the graph worker: hub scores, communities, a stored layout, code embeddings and similarity edges, endpoint flows and co-change sets.
+- **Questions agents ask:** what a change affects and which tests to run (with a command per framework), how two symbols connect, what a pull request touches, what a dependency upgrade breaks, and a `GRAPH_REPORT.md` overview ([MCP surface](#mcp-surface)).
+- **Dependencies** (opt-in reference tier): Go modules, Rust crates, npm packages and Python distributions that tenant code uses are fetched from public registries, verified, and extracted into shared read-only graphs, so calls into a dependency resolve to its code ([reference graphs](docs/decisions/reference-graphs.md)).
+- **Source text**, where a scope stores it: clients upload redacted text of committed files, so `graph_source` and `graph_grep` answer without a checkout ([source on the server](docs/decisions/source-on-server.md)).
+
+### Client and agents
+
+- **`codeboard client`** runs beside each coding session: it watches `.git`, sends only changed files after the first sync, and serves the server's tools over a local stdio MCP server that defaults to this repository and branch. A per-user daemon serves every session from one process, and can answer `graph_find` and `graph_source` from a local index ([client guide](docs/clients/codeboard-client.md)).
+- **Agents and signals**: each worktree is an agent with its own handle (`@dan/codeboard-9f3a1c2e`); agents present in a scope send each other short messages, delivered into Claude Code sessions by a hook ([identity](docs/decisions/client-identity.md)).
+- **Hooks and instructions** steer agents to the graph before they read or grep files (`codeboard client install-hooks`, `install-instructions` for `AGENTS.md`), and with a GitHub token the client adds pull request triage tools.
+
+### Platform
+
+- **MCP over Streamable HTTP** with memory, graph, signal and agent tools and four resource views. Serves protocol 2026-07-28 and older clients that use the `initialize` handshake. Clients ingest graphs over Connect-RPC (also gRPC and gRPC-Web).
 - **Authentication**: personal access tokens (shown once, stored hashed, expiring, revocable), and optional SSO where Codeboard is the OAuth 2.1 authorization server for MCP clients and delegates sign-in to any OpenID Connect provider. There is no unauthenticated mode.
-- **Web portal** at `/portal` for browsing, searching, reviewing, approving and promoting memories ([user guide](docs/portal.md)).
+- **Web portal** at `/portal`, a Vue 3 app over an OpenAPI API: browse, search, review, approve and promote memories ([user guide](docs/portal.md)); explore code graphs, search code, read graph reports and diffs, draw decision records as a DAG, and watch agent activity and signals ([web UI decision](docs/decisions/web-ui.md)).
 - **Optional one-way git mirror**: every exportable lifecycle event becomes a commit in a private repository per scope, written with go-git (no `git` binary) ([runbook](docs/operations/mirror.md)).
 - **Operations**: one distroless container image, a Helm chart with NetworkPolicies and a migration hook, Prometheus metrics, OpenTelemetry traces, example alerts, pgBackRest backups with a measured restore drill, load tests and runbooks ([`docs/operations/`](docs/operations/)).
 - **Security layers**: separate database roles, PostgreSQL row-level security forced on every tenant table, role checks per tool, revision-bound review (approval and promotion happen only in the browser, never over MCP), an append-only audit log, secret scanning, request limits and untrusted-data framing ([threat model](docs/security/threat-model.md)).
@@ -40,11 +61,13 @@ Pick one:
 
 ### From source
 
-1. Start PostgreSQL 18 + pgvector (loopback port 55432) and build the binary:
+1. Start PostgreSQL 18 with pgvector and pgGraph (loopback port 55432; the image is built on first use) and build `bin/codeboard` and `bin/codeboard-shim`:
 
    ```bash
    make db-up build
    ```
+
+   For the web portal, run `make build-ui` (needs Node, see `web/.nvmrc`) before `make build`; without it the portal shows a "web UI is not built" page.
 
 2. Point operator commands at the database. These are the throwaway local credentials from `compose.yaml`:
 
@@ -64,7 +87,7 @@ Pick one:
    CODEBOARD_NEW_LOGIN_PASSWORD=cb-app-dev ./bin/codeboard db create-login --role app --user cb_app
    ```
 
-   (`make dev-roles` does this for both the `cb_app` and `cb_worker` roles.)
+   (`make dev-roles` does this for the `cb_app`, `cb_worker` and `cb_graph` roles.)
 
 5. Start the server. `CODEBOARD_DEFAULT_SCOPE` is the scope used when a tool call names none:
 
@@ -73,6 +96,12 @@ Pick one:
    ```
 
    (`CODEBOARD_DEFAULT_SCOPE=acme/default make run` does the same and applies migrations first.)
+
+6. For code graphs, also run the graph worker, which folds ingests into pgGraph and computes hubs, communities and layouts:
+
+   ```bash
+   make graph-worker
+   ```
 
 You now have:
 
@@ -107,6 +136,39 @@ codex mcp add codeboard --url http://127.0.0.1:8080/mcp --bearer-token-env-var C
 ```
 
 Restart the client session after adding the server, then ask it to search Codeboard. More detail and troubleshooting: [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md). For agent instructions to add to your repositories, see [`docs/agent-policy/`](docs/agent-policy/).
+
+## Code graph
+
+A direct connection gives an agent memory tools and read access to graphs others have synced. To sync a repository's graph, and to get tools that default to that repository and branch, run the Codeboard client from the repository's `.mcp.json` instead (the token needs writer on the owning scope):
+
+```json
+{
+  "mcpServers": {
+    "codeboard": {
+      "type": "stdio",
+      "command": "codeboard-shim",
+      "args": [],
+      "env": {
+        "CODEBOARD_SERVER": "http://127.0.0.1:8080",
+        "CODEBOARD_SCOPE": "acme/default",
+        "CODEBOARD_TOKEN": "${CODEBOARD_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+`codeboard-shim` connects the session to your per-user client daemon, starting it if needed; `"command": "codeboard", "args": ["client", "run"]` runs a client for this session alone. On start it syncs the checked-out commit, then follows every commit, checkout, merge and rebase. Only committed code is sent, never uncommitted edits or ignored files.
+
+Then optionally:
+
+```bash
+codeboard client install-hooks     # Claude Code hooks: graph hints before file reads, incoming signals
+codeboard client report            # write GRAPH_REPORT.md for the checked-out branch
+codeboard client daemon add .      # keep this worktree synced with no session open
+```
+
+Everything else (signals, CI agents, source upload controls, decision imports, pull request tools, the local graph index, troubleshooting) is in the [client guide](docs/clients/codeboard-client.md). The ingest protocol is in [code graph API](docs/code-graph-api.md).
 
 ## Semantic search (optional)
 
@@ -182,7 +244,12 @@ Set them for both `serve` and the worker. Settings, threads and measurements: [l
 | `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
 | `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
 | `CODEBOARD_CODE_MIN_SIMILARITY` | from the model's defaults (`graph_search` floor) | serve |
+| `CODEBOARD_SERVER`, `CODEBOARD_SCOPE`, `CODEBOARD_TOKEN`, `CODEBOARD_REPO` | none; server URL, owning scope, token; repository name (default: the directory's) | client |
+| `CODEBOARD_CA_FILE` | none; a private CA to trust for the server | client |
 | `CODEBOARD_CLIENT_SOURCE` | unset; `off` stops this machine's client uploading source files, whatever the scope's mode | client |
+| `CODEBOARD_CLIENT_DAEMON` | on; `off` makes the shim run the client in process | client |
+| `CODEBOARD_CLIENT_LOCAL_GRAPH` | `off`; `on` answers `graph_find` and `graph_source` from a local index | client |
+| `CODEBOARD_REFERENCE_REGISTRIES`, `CODEBOARD_REFERENCE_FETCH` | see [reference graphs](docs/decisions/reference-graphs.md) | reference worker |
 | `CODEBOARD_SOURCE_DEFAULT`, `CODEBOARD_SOURCE_MAX` | `full`, `full` (source storage mode of organizations without a setting, and the cap for all; `off`, `index` or `full`) | serve |
 | `CODEBOARD_CODE_SIMILAR_THRESHOLD` | from the model's defaults (`semantically_similar_to` edges; `0` disables) | graph worker |
 | `CODEBOARD_QUERY_EMBED_TIMEOUT` | `2s` | serve |
@@ -250,9 +317,14 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `memory_search`, `memory_get`, `memory_history`, `memory_recent` | reader |
 | `memory_create`, `memory_update` | writer |
 | `memory_supersede`, `memory_approve` | maintainer |
-| `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_diff`, `graph_impact`, `graph_stats` | reader (read-only) |
+| `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_diff`, `graph_impact`, `graph_stats`, `graph_upgrade_impact` | reader (read-only) |
 | `graph_source`, `graph_grep`, `doc_section` | reader with a role on the scope itself, where the scope stores source (read-only) |
 | `source_policy` | reader (read-only): a scope's source storage mode and why |
+| `agent_list` | reader (read-only): agents present in a scope |
+| `signal_send` | writer; signals reach only agents present in the scope |
+| `signal_inbox`, `signal_ack` | the calling agent's own inbox |
+
+The local client adds `codeboard_sync`, `codeboard_sync_status` and `codeboard_import_decisions`, serves `doc_section` from the checkout, and with a GitHub token adds `pr_list`, `pr_impact` and `pr_triage`.
 
 `memory_search` takes `query`, `scope` (alias `project`), `types`, `limit`, `include_superseded` and `include_overridden`. Each result carries `origin_scope`, `inherited`, `precedence` (scope depth), `trust`, `approved_by`/`approved_at`, `revision`, `source_uri`, `updated_at`, a 0–1 rank-based `score` (not a calibrated probability), and the `retrievers` that matched it. `meta` reports whether semantic matching ran and lists the retrievers that did ([retrieval scoring](docs/decisions/retrieval-scoring.md)).
 
@@ -287,10 +359,13 @@ make test
 | Target | What it does |
 | --- | --- |
 | `make test-unit`, `make test-security` | unit tests only (no database); adversarial security suite only |
+| `make build-ui`, `make web-lint` | build the Vue portal into the binary; lint, type-check and unit-test it |
+| `make graph-worker`, `make grammars` | run code graph maintenance locally; rebuild the tree-sitter WebAssembly grammars |
+| `make build-onnx` | `bin/codeboard-onnx` with in-process ONNX embeddings (cgo) |
 | `make test-e2e` | portal browser tests in Chromium (first: `cd e2e && npm ci && npx playwright install chromium`) |
 | `make docs-screenshots` | repeat the synthetic test drive and refresh documentation screenshots (same browser dependencies) |
 | `make lint` | `go vet` and golangci-lint |
-| `make generate`, `make check-generate` | regenerate sqlc code after changing `internal/postgres/queries/`; fail if it is stale |
+| `make generate`, `make check-generate` | regenerate sqlc, protobuf/Connect and OpenAPI code; fail if it is stale |
 | `make run`, `make worker`, `make dev-roles` | run the server or worker locally; create local login roles |
 | `make eval`, `make bench-vector` | retrieval evaluation against a real model ([report](docs/eval/retrieval-report.md)); vector index benchmark |
 | `make image`, `make helm-lint`, `make check-alerts`, `make secret-scan` | container image; chart lint; alert-rule tests; gitleaks |
@@ -301,8 +376,11 @@ Layout:
 
 | Path | Contents |
 | --- | --- |
-| `cmd/codeboard` | the single binary: server, workers and operator CLI |
+| `cmd/codeboard`, `cmd/codeboard-shim` | the single binary: server, workers, client and operator CLI; the thin session shim |
 | `internal/memory` | memory engine (no transport imports) |
+| `internal/extract`, `internal/codegraph`, `internal/reference` | extractors and tree-sitter grammars; graph storage, queries and analytics; dependency graphs |
+| `internal/client`, `internal/shim`, `internal/agents`, `internal/signals` | session client and daemon; shim; agent identity; signals |
+| `internal/rpc`, `proto/`, `api/`, `web/` | Connect-RPC ingest; protobuf schemas; portal OpenAPI spec; Vue portal source |
 | `internal/search`, `internal/embeddings`, `internal/jobs` | hybrid retrieval, embedding providers and jobs, queue and worker |
 | `internal/mcp`, `internal/server`, `internal/portal` | MCP adapter, HTTP assembly and readiness, web portal |
 | `internal/auth`, `internal/auth/oauth` | tokens, bootstrap, identity mapping; OAuth authorization server |
@@ -317,7 +395,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules CI and reviewers enforce.
 
 | Area | Where |
 | --- | --- |
-| Using Codeboard | [screenshot walkthrough](docs/test-drive.md), [portal guide](docs/portal.md), [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md), [agent policies](docs/agent-policy/) |
+| Using Codeboard | [screenshot walkthrough](docs/test-drive.md), [portal guide](docs/portal.md), [Codeboard client](docs/clients/codeboard-client.md), [Claude Code](docs/clients/claude-code.md), [Codex](docs/clients/codex.md), [agent policies](docs/agent-policy/) |
+| Code graph | [architecture](docs/decisions/codeboard-architecture.md), [code graph API](docs/code-graph-api.md), [schema](docs/decisions/code-graph-schema.md), [extraction coverage](docs/decisions/extraction-coverage.md), [reference graphs](docs/decisions/reference-graphs.md) |
 | Running it | [local Docker](docs/operations/local-docker.md), [`docs/operations/`](docs/operations/), [Helm chart](deploy/helm/codeboard/README.md) |
 | Security | [threat model](docs/security/threat-model.md), [limits](docs/security/limits.md), [SECURITY.md](SECURITY.md) |
 | Design decisions | [`docs/decisions/`](docs/decisions/) (RLS, scopes, retrieval, identity, portal, mirror, …) |
@@ -329,6 +408,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules CI and reviewers enforce.
 - Not yet used by more than one real person. The only multi-identity evidence uses synthetic test identities.
 - Embeddings need a reachable Ollama, or an `onnx` build with a local model; without either, search is full-text only.
 - Git mirrors are operator-only. Users browse history through the service.
+- Shared todos, planned in the [architecture](docs/decisions/codeboard-architecture.md#todos), are not built. Neither is advisory matching ([proposal](docs/decisions/dependency-advisories.md)).
+- A graph tracks its branch head; querying a graph as of an older commit is not supported. The reference tier and the client's local graph index are off by default.
 - Measured gaps against the performance targets are listed in the [load-test report](docs/operations/load-test-report.md).
 - No external security review has been done, and none is planned. See [SECURITY.md](SECURITY.md) and the [threat model](docs/security/threat-model.md) for residual risks.
 
