@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildNewerThan(t *testing.T) {
@@ -120,5 +122,38 @@ func TestOpenDaemonLogRotates(t *testing.T) {
 	}
 	if fi, err := os.Stat(path + ".1"); err != nil || fi.Size() != maxDaemonLog+1 {
 		t.Fatalf("rotated log: %v %v", fi, err)
+	}
+}
+
+// An old daemon's successor takes the run lock as soon as the old daemon
+// lets go of it, so an upgrading shim stops waiting once the old process
+// is gone, not only when the lock is free.
+func TestWaitDaemonExitWithSuccessorHoldingLock(t *testing.T) {
+	paths := DaemonPaths{RunLock: filepath.Join(t.TempDir(), "daemon.lock")}
+	successor, err := TryLock(paths.RunLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer successor()
+
+	old := exec.Command("true")
+	if err := old.Run(); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := waitDaemonExit(paths, old.Process.Pid, 30*time.Second); err != nil {
+		t.Fatalf("old daemon gone, successor running: %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("waited %s for a daemon that had already exited", d)
+	}
+
+	// Still running (here: this process): wait, then give up.
+	if err := waitDaemonExit(paths, os.Getpid(), 200*time.Millisecond); err == nil {
+		t.Fatal("a running daemon holding the lock counted as exited")
+	}
+	successor()
+	if err := waitDaemonExit(paths, os.Getpid(), time.Second); err != nil {
+		t.Fatalf("free run lock: %v", err)
 	}
 }

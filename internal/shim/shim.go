@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -81,7 +82,7 @@ func Run(ctx context.Context, c Config) error {
 			// this binary.
 			_ = conn.Close()
 			logger.Info("replacing the client daemon with this newer binary", "old_pid", reply.PID)
-			if err := waitDaemonExit(c.Paths, c.DrainTimeout); err != nil {
+			if err := waitDaemonExit(c.Paths, reply.PID, c.DrainTimeout); err != nil {
 				return &FallbackError{err.Error()}
 			}
 			continue
@@ -196,14 +197,28 @@ func daemonEnv() []string {
 	return env
 }
 
-// waitDaemonExit waits until no daemon holds the run lock.
-func waitDaemonExit(paths DaemonPaths, timeout time.Duration) error {
-	unlock, err := LockWait(paths.RunLock, timeout)
-	if err != nil {
-		return fmt.Errorf("the old client daemon did not exit: %w", err)
+// waitDaemonExit waits until the daemon with process id pid has exited:
+// until no daemon holds the run lock, or pid is gone. A daemon with a
+// watch list starts its successor as soon as it lets go of the lock, and
+// the successor holds it from then on, so the lock alone can stay taken
+// after the old daemon is gone; the next dial attaches to the successor.
+func waitDaemonExit(paths DaemonPaths, pid int, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		unlock, err := TryLock(paths.RunLock)
+		switch {
+		case err == nil:
+			unlock()
+			return nil
+		case !errors.Is(err, ErrLocked):
+			return fmt.Errorf("the old client daemon did not exit: %w", err)
+		case pid > 0 && errors.Is(syscall.Kill(pid, 0), syscall.ESRCH):
+			return nil
+		case time.Now().After(deadline):
+			return fmt.Errorf("the old client daemon (pid %d) did not exit within %s", pid, timeout)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	unlock()
-	return nil
 }
 
 // Control runs one control operation on the daemon, starting one
