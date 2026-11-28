@@ -18,7 +18,8 @@ import (
 //
 //   - File to file: a test file tests the file its name strips to
 //     (cart_test.go, test_cart.py, cart.spec.ts, CartTest.java,
-//     CartTests.cs, CartTests.swift, cart_unittest.cc → cart.*), the
+//     CartTests.cs, CartTests.swift, cart_unittest.cc, cart_test.zig →
+//     cart.*), the
 //     nearest one: the same directory, else the most matching trailing
 //     directories (src/test/java/com/x ↔ src/main/java/com/x), else the
 //     longest common prefix. A tie is no edge.
@@ -45,6 +46,8 @@ var testStems = []*regexp.Regexp{
 	regexp.MustCompile(`^(.+)_(?:unit)?tests?\.(?:c|cc|cpp|cxx)$`),
 	regexp.MustCompile(`^test_(.+)\.(?:c|cc|cpp|cxx|rs)$`),
 	regexp.MustCompile(`^(.+)_tests?\.rs$`),
+	regexp.MustCompile(`^(.+)_tests?\.zig$`),
+	regexp.MustCompile(`^test_(.+)\.zig$`),
 }
 
 // subjectExts are the extensions a subject may have, by test extension.
@@ -56,7 +59,7 @@ var subjectExts = map[string][]string{
 	".java": {".java", ".kt"}, ".kt": {".kt", ".java"}, ".cs": {".cs"}, ".swift": {".swift"}, ".scala": {".scala"},
 	".groovy": {".groovy", ".java"},
 	".c":      {".c", ".h"}, ".cc": {".cc", ".cpp", ".cxx", ".h", ".hpp"}, ".cpp": {".cpp", ".cc", ".cxx", ".h", ".hpp"},
-	".cxx": {".cxx", ".cpp", ".cc", ".h", ".hpp"}, ".rs": {".rs"},
+	".cxx": {".cxx", ".cpp", ".cc", ".h", ".hpp"}, ".rs": {".rs"}, ".zig": {".zig"},
 }
 
 // testDirNames are directory names that hold tests, ignored when comparing a
@@ -110,17 +113,22 @@ func newTestLinker(files []codegraph.File) *testLinker {
 		stems: map[string][]int{}, touched: map[int]bool{}}
 	for i, f := range files {
 		t.byPath[f.Path] = i
-		test := false
+		test, testPath := false, false
 		for _, n := range f.Nodes {
 			t.keyFile[n.Key] = i
 			t.nodes[n.Key] = n
 			if n.Key == f.Path && isTestNode(n) || testKind(n) != "" {
 				test = true
 			}
+			if n.Key == f.Path && isTestNode(n) {
+				testPath = true
+			}
 		}
 		if test {
 			t.testFiles = append(t.testFiles, i)
-		} else {
+		}
+		// Zig tests sit in the code they test: such a file is a subject too.
+		if !test || f.Language == "zig" && !testPath {
 			b := path.Base(f.Path)
 			stem := strings.TrimSuffix(b, path.Ext(b))
 			t.stems[stem] = append(t.stems[stem], i)
@@ -384,6 +392,17 @@ func subjectNames(lang string, n codegraph.Node, nodes map[string]codegraph.Node
 			r = strings.TrimSuffix(r, suf)
 		}
 		return trimmed(r, "_")
+	case "zig":
+		// test "Cart.add" or test add (a decltest): the title names the
+		// declaration; test "parse rejects empty input": its first word.
+		title := strings.ReplaceAll(name, "::", ".")
+		if jsIdent.MatchString(title) {
+			return []string{strings.TrimSuffix(title, "()")}
+		}
+		if w, _, _ := strings.Cut(title, " "); w != title && jsIdent.MatchString(w) {
+			return []string{strings.TrimSuffix(w, "()")}
+		}
+		return nil
 	case "typescript", "javascript", "tsx", "jsx":
 		title := strings.TrimSuffix(n.Name, "()")
 		if !jsIdent.MatchString(n.Name) {

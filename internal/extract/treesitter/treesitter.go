@@ -53,6 +53,7 @@ var (
 	Bash       = &Language{name: "bash"}
 	Java       = &Language{name: "java"}
 	CSharp     = &Language{name: "csharp"}
+	Zig        = &Language{name: "zig"}
 )
 
 // Name is the grammar's name.

@@ -129,9 +129,9 @@ SELECT id FROM code_graphs WHERE analytics_due ORDER BY updated_at LIMIT @batch 
 -- name: RefreshCodeNodeDegrees :execrows
 -- Similarity and change-pair edges are left out: degree measures structure.
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
+    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
+    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -149,7 +149,21 @@ SELECT id, community FROM code_nodes WHERE graph_id = @graph_id::uuid ORDER BY k
 
 -- Similarity and change-pair edges are left out: communities are structural.
 -- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with');
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member');
+
+-- Hub scores (hubscore.go): dependency edges, and the nodes of test and
+-- generated code, whose edges are left out.
+-- name: CodeEdgesForHubScores :many
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind = ANY(@kinds::text[]);
+
+-- name: CodePlumbingNodeIDs :many
+SELECT id FROM code_nodes
+WHERE graph_id = @graph_id::uuid AND (attrs @> '{"test": true}'::jsonb OR attrs @> '{"generated": true}'::jsonb);
+
+-- name: SetCodeNodeHubScores :execrows
+UPDATE code_nodes c SET hub_score = u.score
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@scores::real[]) AS score) u
+WHERE c.graph_id = @graph_id::uuid AND c.id = u.id AND c.hub_score IS DISTINCT FROM u.score;
 
 -- Only changed values are written, as for degrees.
 -- name: SetCodeNodeCommunities :execrows
@@ -215,10 +229,12 @@ FROM code_edges e
 WHERE e.graph_id = @graph_id AND e.src = ANY(@ids::uuid[]) AND e.dst = ANY(@ids::uuid[])
 LIMIT @max_rows;
 
+-- Hubs rank by hub score, then degree; by degree alone with @by_degree, or
+-- before the worker has scored the graph (scores NULL).
 -- name: CodeHubs :many
 SELECT * FROM code_nodes
 WHERE graph_id = @graph_id AND NOT (kind = ANY(@exclude_kinds::text[]))
-ORDER BY degree DESC, key
+ORDER BY CASE WHEN @by_degree::boolean THEN NULL ELSE hub_score END DESC NULLS LAST, degree DESC, key
 LIMIT @max_rows;
 
 -- name: CodeNodeKindCounts :many
@@ -382,10 +398,10 @@ ORDER BY count(*) DESC, 1;
 -- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -405,10 +421,10 @@ LIMIT @max_rows;
 -- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -542,3 +558,34 @@ SELECT retention_days FROM code_change_log_settings;
 
 -- name: PruneCodeGraphChanges :one
 SELECT cb_prune_code_graph_changes(@max_rows::integer)::bigint AS pruned;
+
+-- Mixed-direction paths (graph_path): one step of a breadth-first search
+-- from a frontier, along its outgoing or incoming edges. An empty kinds
+-- list follows every kind but those in skip.
+-- name: CodePathEdgesFrom :many
+SELECT src, dst, kind FROM code_edges
+WHERE graph_id = @graph_id::uuid AND src = ANY(@ids::uuid[])
+  AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[])) AND kind <> ALL(@skip::text[]);
+
+-- name: CodePathEdgesTo :many
+SELECT src, dst, kind FROM code_edges
+WHERE graph_id = @graph_id::uuid AND dst = ANY(@ids::uuid[])
+  AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[])) AND kind <> ALL(@skip::text[]);
+
+-- Groups (hyperedges, groups.go): the groups a node of @ids, or the file
+-- node of a path in @paths, is a member of, flows first.
+-- name: CodeGroupsOf :many
+SELECT DISTINCT g.id, g.key, g.kind, g.name, g.attrs
+FROM code_edges m
+JOIN code_nodes g ON g.id = m.src
+JOIN code_nodes n ON n.id = m.dst
+WHERE m.graph_id = @graph_id::uuid AND m.kind = 'member'
+  AND (n.id = ANY(@ids::uuid[]) OR (n.kind = 'file' AND n.file_path = ANY(@paths::text[])))
+ORDER BY g.kind DESC, g.key
+LIMIT @max_rows;
+
+-- name: CodeGroupMembers :many
+SELECT m.src AS group_id, n.key, n.kind, n.file_path
+FROM code_edges m JOIN code_nodes n ON n.id = m.dst
+WHERE m.graph_id = @graph_id::uuid AND m.kind = 'member' AND m.src = ANY(@groups::uuid[])
+ORDER BY n.key;

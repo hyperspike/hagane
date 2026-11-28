@@ -125,4 +125,25 @@ func TestFullStack(t *testing.T) {
 		// A request calls a route's handler, not the middleware before it.
 		api+"getItem -calls-> server::metrics.HTTPMiddleware",
 		portal+"login -calls-> server::withRequestID")
+
+	// Endpoint flows: one group per endpoint with its callers, handler and
+	// middleware.
+	const flow = "flow:server::route:GET /api/items/{id}"
+	g.WantNodes(t, map[string]string{flow: "flow", "flow:server::route:GET /login": "flow"})
+	g.WantEdges(t, map[string]string{
+		flow + " -member-> server::route:GET /api/items/{id}":          inf,
+		flow + " -member-> server::server.item":                        inf,
+		flow + " -member-> " + api + "getItem":                         inf,
+		flow + " -member-> server::metrics.HTTPMiddleware":             inf,
+		flow + " -member-> server::withRequestID":                      inf,
+		"flow:server::route:GET /login -member-> " + portal + "login":  inf,
+		"flow:server::route:GET /login -member-> server::portal.login": inf,
+	})
+	if n := g.Nodes[flow]; n.Attrs["endpoint"] != "server::route:GET /api/items/{id}" || n.Attrs["callers"] != 1 {
+		t.Errorf("flow attrs %v", n.Attrs)
+	}
+	// An endpoint nothing calls has no flow.
+	if _, ok := g.Nodes["flow:server::route:GET /api/me"]; ok {
+		t.Error("flow for an endpoint with no callers")
+	}
 }

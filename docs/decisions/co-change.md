@@ -245,3 +245,11 @@ commit costs one tree diff.
   not obligations, and misses `apps.txt`-style copies of data.
 - **Keeping a hub's 10 strongest partners:** most of them were noise on
   codeboard; dropping the hub's pairs loses little.
+
+## Change sets
+
+Added 2026-11-27 (`code-graph-groups.md`): three to twelve files every two
+of which pair, and that changed all together in at least 4 counted
+commits, are also one `change_set` node in `.codeboard/history`, with a
+`member` edge to each file. `graph_impact` lists the set's files a change
+leaves alone.

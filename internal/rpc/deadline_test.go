@@ -32,7 +32,7 @@ func TestSetDeadlineOutlastsServerWriteTimeout(t *testing.T) {
 			got := err == nil
 			if got {
 				body, rerr := io.ReadAll(resp.Body)
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				got = rerr == nil && string(body) == "committed"
 			}
 			if got != tc.want {

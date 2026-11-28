@@ -1,6 +1,6 @@
 # Decision: feature parity with graphify
 
-Status: proposed, 2026-11-26; updated 2026-11-27. Compared against
+Status: proposed, 2026-11-26; updated 2026-11-27 (twice). Compared against
 graphify's `v8` branch (README, `ARCHITECTURE.md`, `docs/how-it-works.md`
 and `graphify/serve.py`, read 2026-11-26). graphify (`Graphify-Labs/graphify`, Apache-2.0) is the
 reference model for the code graph (`codeboard-architecture.md`). This
@@ -20,7 +20,7 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 | Links across a system | Not attempted | RPC (protobuf, connect, gRPC, D-Bus), HTTP, OpenAPI and GraphQL callers to handlers; ORM models and SQL in code to tables; Prometheus and OpenTelemetry metrics to alerts and dashboards; viper keys, environment variables and cobra commands to the code, files and docs that use them; Kubernetes, CRD, Helm and kustomize resources to each other and to Go; generated files to their sources; tests to what they test and to their fixtures; routes to the middleware they are served through, and through it to request metrics (`extraction-coverage.md`) |
 | Co-change | None | Files that change together are linked from history, across merged branches |
 | Communities | Leiden (graspologic, Louvain fallback); labels partly from an LLM | Leiden in Go, deterministic; labels need no model (`code-graph-communities.md`) |
-| Hubs ("god nodes") | `god_nodes` | `graph_hubs`, by degree, leaving out test and generated code (`hub_score` is still `NULL`) |
+| Hubs ("god nodes") | `god_nodes`, by degree | `graph_hubs`, by `hub_score` (PageRank over dependency edges) or `by_degree`, leaving out test and generated code |
 | Report | `GRAPH_REPORT.md`: key concepts, surprising connections, suggested questions | `graph_report` (MCP, JSON or Markdown): stats, hubs, largest communities, surprising connections, suggested questions with the tool call for each |
 | MCP queries | `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `affected`, `get_community`, `god_nodes`, `graph_stats`, `get_section` | `graph_query` (token-budgeted, BFS or DFS), `graph_traverse`, `graph_node`, `graph_neighbors`, `graph_path`, `graph_affected` (with the affected test cases and the commands that run them), `graph_community`, `graph_hubs`, `graph_stats`, `doc_section`, plus `graph_find`, `graph_list`, `graph_grep`, `graph_source`, `graph_cycles`, `graph_diff` and `graph_impact` |
 | Pull requests | None | `pr_list`, `pr_impact` and `pr_triage` in the client, `graph_impact` on the server (`pr-impact.md`) |
@@ -33,13 +33,13 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 Roughly in order of size.
 
 1. **Language breadth.** Codeboard extracts Go, Python,
-   TypeScript/JavaScript, Rust, Swift, C, C++, Java, C#, Bash, Vue, Go
-   assembly, x86 assembly (NASM, MASM), Markdown, HTML, CSS, SCSS, SQL,
+   TypeScript/JavaScript, Rust, Swift, C, C++, Java, C#, Zig, Bash, Vue,
+   Go assembly, x86 assembly (NASM, MASM), Markdown, HTML, CSS, SCSS, SQL,
    Prisma, GraphQL, Terraform, Protocol Buffers, ASN.1, CUE, Rego, Cedar,
    JSON, XML (with SVG and draw.io), Graphviz, Mermaid, Make, Kconfig,
    CMake, Just, Dockerfiles, environment files and YAML (OpenAPI, Actions,
    Compose, Kubernetes, kustomize, Helm). `extraction-coverage.md` still
-   plans Perl, Lua, Zig, PowerShell, PDF and raster images. Unplanned
+   plans Perl, Lua, PowerShell, PDF and raster images. Unplanned
    from graphify's list: Kotlin, Ruby, PHP, Elixir, OCaml, Julia, R,
    Dart, Svelte, Solidity, COBOL and others.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and
@@ -53,23 +53,21 @@ Roughly in order of size.
    repository. There is no graph visualization in the portal
    (`web-ui.md` is proposed; nothing is built) and no export (GraphML,
    Cypher, Obsidian, wiki, SVG, canvas).
-4. **Agent integration beyond Claude Code.** `codeboard client
-   hook-guard` nudges Claude Code toward the graph before Read, Glob, Grep
-   and shell searches, with graphify's budget and an optional strict mode,
-   and `codeboard client install-hooks` writes it (`agent-hooks.md`).
-   graphify also installs instructions or hooks for more than 20 other
-   assistants; Codeboard does not yet.
-5. **Smaller items.**
-   - Hyperedges (relations among three or more nodes).
-   - `hub_score` is never computed; hubs rank by degree alone.
 
-Closed since the first comparison: analytics (surprising connections and
+Closed since the first comparison: agent integration beyond Claude Code
+(`codeboard client install-instructions` writes a section into
+`AGENTS.md` for the assistants that read it; `agent-hooks.md`),
+hyperedges (endpoint flows and change sets; `code-graph-groups.md`), hub
+scores (PageRank over dependency edges; `code-graph-communities.md`),
+analytics (surprising connections and
 suggested questions in `graph_report`, `graph_cycles`, `graph_diff`;
 `code-graph-cycles-and-diff.md`), query ergonomics (`graph_query`;
 `code-graph-query.md`), pull requests (`pr-impact.md`), Claude Code
 hooks (`agent-hooks.md`), `get_section` (`doc_section`; `doc-section.md`)
 and `semantically_similar_to` edges, from nearest neighbours over symbol
-embeddings rather than an LLM (`code-graph-similarity.md`).
+embeddings rather than an LLM (`code-graph-similarity.md`). Beyond
+graphify, `graph_path` also finds paths that turn once
+(`code-graph-paths.md`).
 
 ## Order
 
@@ -79,4 +77,4 @@ Languages follow `extraction-coverage.md`. For the other gaps:
 2. ~~Import cycles and graph diffs.~~ Done.
 3. ~~Pull request impact and Claude Code hooks.~~ Done.
 4. A portal graph view (gap 3; `web-ui.md`).
-5. Hooks or instructions for other assistants (gap 4).
+5. ~~Instructions for other assistants, hub scores and hyperedges.~~ Done.

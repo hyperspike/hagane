@@ -60,9 +60,18 @@ the first read. Codeboard does the same through its client.
 
 ## Consequences
 
-- **Claude Code only.** graphify also writes instructions or hooks for
-  Gemini CLI, Codex, OpenCode, Cursor, Copilot and others. Most of those
-  only take an instructions file; `AGENTS.md` already serves them.
+- **Hooks are Claude Code's only.** graphify also writes instructions or
+  hooks for Gemini CLI, Codex, OpenCode, Cursor, Copilot and others. Most
+  of those only take an instructions file, which they share as
+  `AGENTS.md`: **`codeboard client install-instructions`**
+  (`internal/client/instructions.go`, added 2026-11-27) writes a section
+  on the graph tools there, between `<!-- codeboard:begin -->` and
+  `<!-- codeboard:end -->` markers, into `AGENTS.md`, an existing
+  `AGENT.md`, or the file `--file` names (`GEMINI.md`,
+  `.github/copilot-instructions.md`). Re-running replaces the section and
+  keeps the rest, with a `.bak`. Instructions cannot count nudges or see
+  recent graph use, so they say it once, always. Configuring each host's
+  MCP settings is left to the user.
 - **The file list grows with the repository** (one path per extracted
   file in the status file); 20,000 paths is about 1 MB, read once per
   hook call.

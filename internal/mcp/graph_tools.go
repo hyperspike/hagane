@@ -105,6 +105,7 @@ type graphPathIn struct {
 	To       string   `json:"to" jsonschema:"end node key or an unambiguous name"`
 	MaxDepth int      `json:"max_depth,omitempty" jsonschema:"maximum hops (default and max 12)"`
 	Kinds    []string `json:"edge_kinds,omitempty" jsonschema:"follow only these edge kinds"`
+	Directed bool     `json:"directed,omitempty" jsonschema:"only paths whose edges all run one way; by default, when there is none, a path that turns once is looked for"`
 }
 
 type graphAffectedIn struct {
@@ -120,6 +121,7 @@ type graphHubsIn struct {
 	IncludeFiles bool `json:"include_files,omitempty" jsonschema:"also rank file nodes"`
 	// Test and generated code is real but rarely what a caller is after.
 	IncludePlumbing bool `json:"include_plumbing,omitempty" jsonschema:"also rank test and generated code (left out by default)"`
+	ByDegree        bool `json:"by_degree,omitempty" jsonschema:"rank by edge count alone instead of hub score (PageRank over dependencies)"`
 }
 
 type graphCommunityIn struct {
@@ -202,21 +204,28 @@ func (g *graphTools) register(s *mcp.Server) {
 		"(\"where are request rate limits enforced\", \"parse the BERT vocabulary\") and get the closest functions, methods and types, "+
 		"each with a 0-1 cosine similarity. It matches names, signatures, doc comments and paths, not function bodies, so "+
 		"undocumented code is found mainly by its name. Use graph_find when you know the name."), g.search)
-	mcp.AddTool(s, add("graph_node", "Show one code graph node (file, line range, signature, summary, degree) with its direct incoming and outgoing edges."), g.node)
+	mcp.AddTool(s, add("graph_node", "Show one code graph node (file, line range, signature, summary, degree, hub score) with its direct incoming and outgoing edges, "+
+		"and the groups it belongs to: endpoint flows (an rpc, operation or route with its callers in any language, handlers and middleware) "+
+		"and change sets (3+ files that change together)."), g.node)
 	mcp.AddTool(s, add("graph_neighbors", "List a node's direct neighbours: out = what it calls, imports or inherits; in = what calls, imports or inherits it. "+
 		"Each edge says whether it was extracted from the source or inferred."), g.neighbors)
 	mcp.AddTool(s, add("graph_traverse", "Return the subgraph around a node: nodes within depth hops (nearest first) and the edges among them. "+
 		"Query this instead of reading many files to see how a component is wired."), g.traverse)
 	mcp.AddTool(s, add("graph_path", "Find the shortest chain of edges connecting two nodes, e.g. how a handler reaches a database call. "+
-		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse)."), g.path)
+		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse). When neither does, "+
+		"it finds a path that turns once at a meet node: converging when both nodes reach it (a route and an alert both reach the "+
+		"metric the route's middleware records), diverging when it reaches both (a common caller); steps whose edge runs backwards "+
+		"are marked reverse. Mixed paths skip contains, method, changes_with, semantically_similar_to and member unless edge_kinds names them."), g.path)
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
 		"calls through interfaces, tests named after it), grouped by file: what a change to it can break. tests lists the affected test "+
 		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
 		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it. "+
 		"changes_with lists files that usually change with the node's file though nothing links them (a port in another language, "+
-		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted)."), g.affected)
-	mcp.AddTool(s, add("graph_hubs", "List the most-connected nodes: the components everything flows through. "+
-		"Test and generated code is left out unless include_plumbing."), g.hubs)
+		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted). groups lists the node's endpoint flows "+
+		"and its file's change sets, each with its members by role."), g.affected)
+	mcp.AddTool(s, add("graph_hubs", "List the components everything flows through, by hub_score: PageRank over dependency edges "+
+		"(calls, references, imports, ...), so a node ranks high when code that matters depends on it, 1 being average. "+
+		"by_degree ranks by edge count instead (graphify's god nodes). Test and generated code is left out unless include_plumbing."), g.hubs)
 	mcp.AddTool(s, add("graph_community", "Show the graph's communities: clusters of code that is densely connected internally, found with Leiden "+
 		"over all edges (heuristic ones count less). Without arguments, lists the largest communities with a label, size and most-connected members. "+
 		"With a community number or a node, lists that community's members (most-connected first) and the communities it is most linked to. "+
@@ -236,10 +245,11 @@ func (g *graphTools) register(s *mcp.Server) {
 		"on them within depth hops (by file), the test files that depend on them (looked for beyond depth), and the communities touched. With head, a synced "+
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
 		"counts. tests lists the affected test cases, changed ones included, and test_runs the commands that run just those "+
-		"(go test -run, pytest node ids, vitest -t, mvn -Dtest, dotnet test --filter, cargo test --exact). "+
+		"(go test -run, pytest node ids, vitest -t, mvn -Dtest, dotnet test --filter, cargo test --exact, zig test --test-filter). "+
 		"changes_with lists files that usually change with a changed file but that the change leaves alone, from git history or "+
 		"codeboard:mirrors comments: check whether the other side needs the same change. "+
-		"Use it to judge a change's blast radius and which tests to run."), g.impact)
+		"groups lists the endpoint flows the change touches (callers in other languages included) and the change sets of its files "+
+		"with the members it leaves alone (untouched). Use it to judge a change's blast radius and which tests to run."), g.impact)
 	mcp.AddTool(s, add("graph_source", "Return the text of a declaration or file from the repository's stored source, as of the graph's "+
 		"head commit, with credentials redacted: a function, type, method or whole file by key or name, with optional context lines. "+
 		"Use it after graph_query or graph_node has pointed at the code you need, instead of reading the whole file. Available "+
@@ -322,7 +332,7 @@ func (g *graphTools) search(ctx context.Context, req *mcp.CallToolRequest, in gr
 func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in graphNodeIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, d, err := g.graph.Node(ctx, p, ref, in.Node, in.Limit)
-		return map[string]any{"graph": gr, "node": d.Node, "outgoing": d.Out, "incoming": d.In}, err
+		return map[string]any{"graph": gr, "node": d.Node, "outgoing": d.Out, "incoming": d.In, "groups": d.Groups}, err
 	})
 }
 
@@ -342,7 +352,7 @@ func (g *graphTools) traverse(ctx context.Context, req *mcp.CallToolRequest, in 
 
 func (g *graphTools) path(ctx context.Context, req *mcp.CallToolRequest, in graphPathIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
-		gr, path, err := g.graph.ShortestPath(ctx, p, ref, in.From, in.To, in.MaxDepth, in.Kinds)
+		gr, path, err := g.graph.ShortestPath(ctx, p, ref, in.From, in.To, in.MaxDepth, in.Kinds, in.Directed)
 		return map[string]any{"graph": gr, "path": path}, err
 	})
 }
@@ -350,13 +360,14 @@ func (g *graphTools) path(ctx context.Context, req *mcp.CallToolRequest, in grap
 func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in graphAffectedIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, im, err := g.graph.Affected(ctx, p, ref, in.Node, in.Depth, in.Limit)
-		return map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped}, err
+		return map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
+			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "groups": im.Groups}, err
 	})
 }
 
 func (g *graphTools) hubs(ctx context.Context, req *mcp.CallToolRequest, in graphHubsIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
-		gr, nodes, err := g.graph.Hubs(ctx, p, ref, in.Limit, in.IncludeFiles, in.IncludePlumbing)
+		gr, nodes, err := g.graph.Hubs(ctx, p, ref, in.Limit, in.IncludeFiles, in.IncludePlumbing, in.ByDegree)
 		return map[string]any{"graph": gr, "hubs": nodes}, err
 	})
 }

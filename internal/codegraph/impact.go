@@ -72,9 +72,12 @@ type ChangeImpact struct {
 	// (co-change.md) but that the change leaves alone: "did you forget the
 	// other side?".
 	ChangesWith []ChangePartner `json:"changes_with"`
-	Capped      bool            `json:"capped,omitempty"`
-	TestsCapped bool            `json:"tests_capped,omitempty"`
-	Summary     string          `json:"summary"`
+	// Groups are the endpoint flows the change touches, and the change sets
+	// of its files with the members it leaves alone (groups.go).
+	Groups      []Group `json:"groups"`
+	Capped      bool    `json:"capped,omitempty"`
+	TestsCapped bool    `json:"tests_capped,omitempty"`
+	Summary     string  `json:"summary"`
 }
 
 // CommunityImpact counts a community's changed and dependent nodes.
@@ -152,6 +155,16 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 		if n := len(out.ChangesWith); n > 0 {
 			out.Summary += fmt.Sprintf("; %d files that usually change with the changed ones are untouched", n)
 		}
+		ids := make([]uuid.UUID, len(seeds))
+		for i, s := range seeds {
+			ids[i] = s.ID
+		}
+		if out.Groups, err = groupsOf(ctx, q, out.Base.ID, ids, out.Files, touched); err != nil {
+			return err
+		}
+		if n := countKind(out.Groups, FlowKind); n > 0 {
+			out.Summary += fmt.Sprintf("; touches %d endpoint flows", n)
+		}
 		return nil
 	})
 	out.Files = nonNilSlice(out.Files)
@@ -161,6 +174,7 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 	out.Tests = nonNilSlice(out.Tests)
 	out.TestRuns = nonNilSlice(out.TestRuns)
 	out.Communities = nonNilSlice(out.Communities)
+	out.Groups = nonNilSlice(out.Groups)
 	return out, err
 }
 
@@ -186,8 +200,8 @@ func changedInBase(ctx context.Context, q *db.Queries, base, head Graph, out *Ch
 	keys := map[string]bool{}
 	files := map[string]bool{}
 	for _, n := range nodes {
-		if n.Kind == ChangePairKind {
-			continue // history moved, not code
+		if n.Kind == ChangePairKind || isGroupKind(n.Kind) {
+			continue // history or a group moved, not code
 		}
 		files[n.FilePath] = true
 		if n.Change != "added" {

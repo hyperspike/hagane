@@ -546,10 +546,10 @@ func (q *Queries) CodeDependentIDs(ctx context.Context, arg CodeDependentIDsPara
 const codeEdgeDiff = `-- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.src)
@@ -622,10 +622,10 @@ func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]C
 const codeEdgeDiffCounts = `-- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.src)
@@ -853,7 +853,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 }
 
 const codeEdgesForCommunities = `-- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
 `
 
 type CodeEdgesForCommunitiesRow struct {
@@ -872,6 +872,43 @@ func (q *Queries) CodeEdgesForCommunities(ctx context.Context, graphID uuid.UUID
 	var items []CodeEdgesForCommunitiesRow
 	for rows.Next() {
 		var i CodeEdgesForCommunitiesRow
+		if err := rows.Scan(&i.Src, &i.Dst, &i.Confidence); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeEdgesForHubScores = `-- name: CodeEdgesForHubScores :many
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind = ANY($2::text[])
+`
+
+type CodeEdgesForHubScoresParams struct {
+	GraphID uuid.UUID
+	Kinds   []string
+}
+
+type CodeEdgesForHubScoresRow struct {
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Confidence int16
+}
+
+// Hub scores (hubscore.go): dependency edges, and the nodes of test and
+// generated code, whose edges are left out.
+func (q *Queries) CodeEdgesForHubScores(ctx context.Context, arg CodeEdgesForHubScoresParams) ([]CodeEdgesForHubScoresRow, error) {
+	rows, err := q.db.Query(ctx, codeEdgesForHubScores, arg.GraphID, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeEdgesForHubScoresRow
+	for rows.Next() {
+		var i CodeEdgesForHubScoresRow
 		if err := rows.Scan(&i.Src, &i.Dst, &i.Confidence); err != nil {
 			return nil, err
 		}
@@ -1035,21 +1072,132 @@ func (q *Queries) CodeGraphsDueStats(ctx context.Context) (CodeGraphsDueStatsRow
 	return i, err
 }
 
+const codeGroupMembers = `-- name: CodeGroupMembers :many
+SELECT m.src AS group_id, n.key, n.kind, n.file_path
+FROM code_edges m JOIN code_nodes n ON n.id = m.dst
+WHERE m.graph_id = $1::uuid AND m.kind = 'member' AND m.src = ANY($2::uuid[])
+ORDER BY n.key
+`
+
+type CodeGroupMembersParams struct {
+	GraphID uuid.UUID
+	Groups  []uuid.UUID
+}
+
+type CodeGroupMembersRow struct {
+	GroupID  uuid.UUID
+	Key      string
+	Kind     string
+	FilePath string
+}
+
+func (q *Queries) CodeGroupMembers(ctx context.Context, arg CodeGroupMembersParams) ([]CodeGroupMembersRow, error) {
+	rows, err := q.db.Query(ctx, codeGroupMembers, arg.GraphID, arg.Groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeGroupMembersRow
+	for rows.Next() {
+		var i CodeGroupMembersRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.Key,
+			&i.Kind,
+			&i.FilePath,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeGroupsOf = `-- name: CodeGroupsOf :many
+SELECT DISTINCT g.id, g.key, g.kind, g.name, g.attrs
+FROM code_edges m
+JOIN code_nodes g ON g.id = m.src
+JOIN code_nodes n ON n.id = m.dst
+WHERE m.graph_id = $1::uuid AND m.kind = 'member'
+  AND (n.id = ANY($2::uuid[]) OR (n.kind = 'file' AND n.file_path = ANY($3::text[])))
+ORDER BY g.kind DESC, g.key
+LIMIT $4
+`
+
+type CodeGroupsOfParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Paths   []string
+	MaxRows int32
+}
+
+type CodeGroupsOfRow struct {
+	ID    uuid.UUID
+	Key   string
+	Kind  string
+	Name  string
+	Attrs []byte
+}
+
+// Groups (hyperedges, groups.go): the groups a node of @ids, or the file
+// node of a path in @paths, is a member of, flows first.
+func (q *Queries) CodeGroupsOf(ctx context.Context, arg CodeGroupsOfParams) ([]CodeGroupsOfRow, error) {
+	rows, err := q.db.Query(ctx, codeGroupsOf,
+		arg.GraphID,
+		arg.Ids,
+		arg.Paths,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeGroupsOfRow
+	for rows.Next() {
+		var i CodeGroupsOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.Attrs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeHubs = `-- name: CodeHubs :many
 SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
 WHERE graph_id = $1 AND NOT (kind = ANY($2::text[]))
-ORDER BY degree DESC, key
-LIMIT $3
+ORDER BY CASE WHEN $3::boolean THEN NULL ELSE hub_score END DESC NULLS LAST, degree DESC, key
+LIMIT $4
 `
 
 type CodeHubsParams struct {
 	GraphID      uuid.UUID
 	ExcludeKinds []string
+	ByDegree     bool
 	MaxRows      int32
 }
 
+// Hubs rank by hub score, then degree; by degree alone with @by_degree, or
+// before the worker has scored the graph (scores NULL).
 func (q *Queries) CodeHubs(ctx context.Context, arg CodeHubsParams) ([]CodeNode, error) {
-	rows, err := q.db.Query(ctx, codeHubs, arg.GraphID, arg.ExcludeKinds, arg.MaxRows)
+	rows, err := q.db.Query(ctx, codeHubs,
+		arg.GraphID,
+		arg.ExcludeKinds,
+		arg.ByDegree,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1729,6 +1877,122 @@ func (q *Queries) CodePackageFiles(ctx context.Context, graphID uuid.UUID) ([]Co
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codePathEdgesFrom = `-- name: CodePathEdgesFrom :many
+SELECT src, dst, kind FROM code_edges
+WHERE graph_id = $1::uuid AND src = ANY($2::uuid[])
+  AND (cardinality($3::text[]) = 0 OR kind = ANY($3::text[])) AND kind <> ALL($4::text[])
+`
+
+type CodePathEdgesFromParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Kinds   []string
+	Skip    []string
+}
+
+type CodePathEdgesFromRow struct {
+	Src  uuid.UUID
+	Dst  uuid.UUID
+	Kind string
+}
+
+// Mixed-direction paths (graph_path): one step of a breadth-first search
+// from a frontier, along its outgoing or incoming edges. An empty kinds
+// list follows every kind but those in skip.
+func (q *Queries) CodePathEdgesFrom(ctx context.Context, arg CodePathEdgesFromParams) ([]CodePathEdgesFromRow, error) {
+	rows, err := q.db.Query(ctx, codePathEdgesFrom,
+		arg.GraphID,
+		arg.Ids,
+		arg.Kinds,
+		arg.Skip,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodePathEdgesFromRow
+	for rows.Next() {
+		var i CodePathEdgesFromRow
+		if err := rows.Scan(&i.Src, &i.Dst, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codePathEdgesTo = `-- name: CodePathEdgesTo :many
+SELECT src, dst, kind FROM code_edges
+WHERE graph_id = $1::uuid AND dst = ANY($2::uuid[])
+  AND (cardinality($3::text[]) = 0 OR kind = ANY($3::text[])) AND kind <> ALL($4::text[])
+`
+
+type CodePathEdgesToParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Kinds   []string
+	Skip    []string
+}
+
+type CodePathEdgesToRow struct {
+	Src  uuid.UUID
+	Dst  uuid.UUID
+	Kind string
+}
+
+func (q *Queries) CodePathEdgesTo(ctx context.Context, arg CodePathEdgesToParams) ([]CodePathEdgesToRow, error) {
+	rows, err := q.db.Query(ctx, codePathEdgesTo,
+		arg.GraphID,
+		arg.Ids,
+		arg.Kinds,
+		arg.Skip,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodePathEdgesToRow
+	for rows.Next() {
+		var i CodePathEdgesToRow
+		if err := rows.Scan(&i.Src, &i.Dst, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codePlumbingNodeIDs = `-- name: CodePlumbingNodeIDs :many
+SELECT id FROM code_nodes
+WHERE graph_id = $1::uuid AND (attrs @> '{"test": true}'::jsonb OR attrs @> '{"generated": true}'::jsonb)
+`
+
+func (q *Queries) CodePlumbingNodeIDs(ctx context.Context, graphID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, codePlumbingNodeIDs, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2617,9 +2881,9 @@ func (q *Queries) PurgeIngestUploads(ctx context.Context) (int64, error) {
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
+    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with')
+    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -2670,6 +2934,26 @@ type SetCodeNodeCommunitiesParams struct {
 // Only changed values are written, as for degrees.
 func (q *Queries) SetCodeNodeCommunities(ctx context.Context, arg SetCodeNodeCommunitiesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setCodeNodeCommunities, arg.GraphID, arg.Ids, arg.Communities)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setCodeNodeHubScores = `-- name: SetCodeNodeHubScores :execrows
+UPDATE code_nodes c SET hub_score = u.score
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::real[]) AS score) u
+WHERE c.graph_id = $1::uuid AND c.id = u.id AND c.hub_score IS DISTINCT FROM u.score
+`
+
+type SetCodeNodeHubScoresParams struct {
+	GraphID uuid.UUID
+	Ids     []uuid.UUID
+	Scores  []float32
+}
+
+func (q *Queries) SetCodeNodeHubScores(ctx context.Context, arg SetCodeNodeHubScoresParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCodeNodeHubScores, arg.GraphID, arg.Ids, arg.Scores)
 	if err != nil {
 		return 0, err
 	}

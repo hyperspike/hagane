@@ -2,6 +2,8 @@ package extract
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"path"
@@ -102,6 +104,7 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 	count := map[string]int{}
 	shared := map[[2]string]int{}
 	counted := 0
+	var commits [][]string // each counted commit's corpus paths, sorted
 	for _, c := range history {
 		if len(c.Paths) > coChangeBulk {
 			continue
@@ -115,6 +118,7 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 		}
 		slices.Sort(ps)
 		ps = slices.Compact(ps)
+		commits = append(commits, ps)
 		for i, a := range ps {
 			count[a]++
 			for _, b := range ps[i+1:] {
@@ -166,6 +170,13 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 		return files, "no files change together often enough"
 	}
 	slices.SortFunc(cands, func(x, y pair) int { return cmp.Or(strings.Compare(x.a, y.a), strings.Compare(x.b, y.b)) })
+	cands2 := func(ps []pair) [][2]string {
+		out := make([][2]string, len(ps))
+		for i, p := range ps {
+			out[i] = [2]string{p.a, p.b}
+		}
+		return out
+	}
 	out := codegraph.File{Path: HistoryPath}
 	added := map[string]bool{}
 	for _, p := range cands {
@@ -185,6 +196,7 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 			out.Edges = append(out.Edges, codegraph.Edge{Src: key, Dst: f, Kind: ChangesWith, Provenance: "inferred", Confidence: conf})
 		}
 	}
+	changeSets(&out, cands2(cands), commits)
 	files = append(files, out)
 	slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	return files, ""
@@ -275,4 +287,117 @@ func dependencyReach(files []codegraph.File, hops int) func(a, b string) bool {
 		}
 		return r[b]
 	}
+}
+
+// Change sets (docs/decisions/code-graph-groups.md): three or more files
+// every two of which are a change pair, and which changed all together in
+// at least coChangeMinCommits commits, are one change_set node with a
+// member edge to each file. Each is a maximal clique of the pair graph
+// (Bron-Kerbosch with pivoting; files have at most coChangeHub partners,
+// so the graph is sparse). A clique the history never shows changing as a
+// whole is left as its pairs.
+const (
+	ChangeSetKind   = codegraph.ChangeSetKind
+	changeSetPrefix = "changeset:"
+	maxChangeSet    = 12
+)
+
+func changeSets(out *codegraph.File, pairs [][2]string, commits [][]string) {
+	adj := map[string]map[string]bool{}
+	for _, p := range pairs {
+		for _, x := range [][2]string{p, {p[1], p[0]}} {
+			if adj[x[0]] == nil {
+				adj[x[0]] = map[string]bool{}
+			}
+			adj[x[0]][x[1]] = true
+		}
+	}
+	var cliques [][]string
+	var bk func(r, p, x []string)
+	bk = func(r, p, x []string) {
+		if len(p) == 0 && len(x) == 0 {
+			if len(r) >= 3 && len(r) <= maxChangeSet {
+				cliques = append(cliques, slices.Sorted(slices.Values(r)))
+			}
+			return
+		}
+		pivot, best := "", -1
+		for _, u := range append(slices.Clone(p), x...) {
+			n := 0
+			for _, v := range p {
+				if adj[u][v] {
+					n++
+				}
+			}
+			if n > best {
+				pivot, best = u, n
+			}
+		}
+		for _, v := range slices.Clone(p) {
+			if adj[pivot][v] {
+				continue
+			}
+			var np, nx []string
+			for _, w := range p {
+				if adj[v][w] {
+					np = append(np, w)
+				}
+			}
+			for _, w := range x {
+				if adj[v][w] {
+					nx = append(nx, w)
+				}
+			}
+			bk(append(slices.Clone(r), v), np, nx)
+			p = slices.DeleteFunc(p, func(w string) bool { return w == v })
+			x = append(x, v)
+		}
+	}
+	all := make([]string, 0, len(adj))
+	for f := range adj {
+		all = append(all, f)
+	}
+	slices.Sort(all)
+	bk(nil, all, nil)
+	slices.SortFunc(cliques, func(a, b []string) int { return strings.Compare(strings.Join(a, "|"), strings.Join(b, "|")) })
+	for _, c := range cliques {
+		together, most := 0, 0
+		count := map[string]int{}
+		for _, ps := range commits {
+			n := 0
+			for _, f := range c {
+				if _, ok := slices.BinarySearch(ps, f); ok {
+					n++
+					count[f]++
+				}
+			}
+			if n == len(c) {
+				together++
+			}
+		}
+		if together < coChangeMinCommits {
+			continue
+		}
+		for _, f := range c {
+			most = max(most, count[f])
+		}
+		// As for pairs: the share of the busiest member's commits that
+		// touched the whole set, in steps of 10.
+		conf := min(together*100/most, coChangeMaxConf) / 10 * 10
+		key := changeSetPrefix + strings.Join(c, "|")
+		if len(key) > 1024 {
+			sum := sha256.Sum256([]byte(key))
+			key = changeSetPrefix + hex.EncodeToString(sum[:])
+		}
+		name := strings.Join(c, " + ")
+		if len(name) > 512 {
+			name = fmt.Sprintf("%s + %d other files", c[0], len(c)-1)
+		}
+		out.Nodes = append(out.Nodes, codegraph.Node{Key: key, Kind: ChangeSetKind, Name: name,
+			Attrs: map[string]any{"files": c, "commits": together, "confidence": conf}})
+		for _, f := range c {
+			out.Edges = append(out.Edges, codegraph.Edge{Src: key, Dst: f, Kind: codegraph.MemberKind, Provenance: "inferred", Confidence: max(conf, 1)})
+		}
+	}
+	sortFile(out)
 }

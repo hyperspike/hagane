@@ -1,9 +1,9 @@
 // Package markdown extracts Markdown documents into the code graph: a file
 // node, a section node per heading, and references from links, images and
 // code spans to other files and symbols. Only headings and first paragraphs
-// leave the client, never section bodies. Claude Code memory files
-// (CLAUDE.md, CLAUDE.local.md) also import the files their `@path` mentions
-// name.
+// leave the client, never section bodies. Agent memory files (CLAUDE.md,
+// CLAUDE.local.md, GEMINI.md, AGENTS.md, AGENT.md) also import the files
+// their `@path` mentions name.
 //
 // Sections are keyed by their GitHub anchor (`docs/a.md::usage`), so links
 // with fragments resolve. Links and code spans are extract.Refs, resolved
@@ -117,11 +117,16 @@ type doc struct {
 	claude bool
 }
 
-// isClaudeMemory reports whether rel is a Claude Code memory file, which
-// expands `@path` imports.
+// isClaudeMemory reports whether rel is an agent memory file that expands
+// `@path` imports: Claude Code's CLAUDE.md and CLAUDE.local.md, Gemini
+// CLI's GEMINI.md, and AGENTS.md (or AGENT.md), which some hosts read the
+// same way.
 func isClaudeMemory(rel string) bool {
-	b := path.Base(rel)
-	return b == "CLAUDE.md" || b == "CLAUDE.local.md"
+	switch path.Base(rel) {
+	case "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", "AGENTS.md", "AGENT.md":
+		return true
+	}
+	return false
 }
 
 func (d *doc) line(off int) int {

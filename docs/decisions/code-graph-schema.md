@@ -129,8 +129,9 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   - runs `graph.maintenance()` outside the transaction.
   It retries maintenance on every pass until it succeeds, including once at
   startup, and treats `55P03` (writers active) as "try again next pass".
-- **Hub scores** are still `NULL`. Degree is what graphify's "god nodes"
-  rank by. Communities are filled in by the worker.
+- **Hub scores and communities** are filled in by the worker: hub scores
+  are PageRank over dependency edges (`code-graph-communities.md`).
+  Degree is what graphify's "god nodes" rank by.
 - **Planted functions in schema `graph`.** CREATE on schema `graph` also
   lets the role create objects there. A better-matching overload of a
   pgGraph function, such as `graph.traverse(regclass, text)`, would then run
@@ -166,7 +167,6 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   Diffing would cut sync churn.
 - **Re-resolving unchanged files is the client's job.** Edges from unchanged
   files whose targets did not exist before are not re-resolved by the server.
-- **Hub scores**, computed by the graph worker.
 
 ## Tests
 

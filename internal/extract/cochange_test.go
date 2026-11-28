@@ -143,3 +143,65 @@ func TestMirrorsMark(t *testing.T) {
 	})
 	g.NoEdges(t, "inspect/scan.go -"+extract.ChangesWith+"-> desktop/src/missing.rs")
 }
+
+// TestChangeSets: files every two of which pair, and that changed all
+// together often enough, are one change set; a triangle of pairs that never
+// changed as a whole stays three pairs.
+func TestChangeSets(t *testing.T) {
+	var files []codegraph.File
+	for _, p := range []string{"api/shop.proto", "server/shop.go", "web/shop.ts", "x/p.go", "y/q.go", "z/r.go"} {
+		files = append(files, fileOf(p, "go"))
+	}
+	var history []extract.Commit
+	add := func(n int, paths ...string) {
+		for range n {
+			history = append(history, extract.Commit{Hash: fmt.Sprint(len(history)), Paths: paths})
+		}
+	}
+	add(5, "api/shop.proto", "server/shop.go", "web/shop.ts")
+	add(5, "x/p.go", "y/q.go")
+	add(5, "y/q.go", "z/r.go")
+	add(5, "x/p.go", "z/r.go")
+	for len(history) < 200 {
+		add(1, "elsewhere.txt")
+	}
+	out, why := extract.CoChange(extract.Options{FS: fstest.MapFS{}}, files, history)
+	if why != "" {
+		t.Fatalf("no pairs: %s", why)
+	}
+	var sets, pairs []string
+	for _, f := range out {
+		if f.Path != extract.HistoryPath {
+			continue
+		}
+		for _, n := range f.Nodes {
+			switch n.Kind {
+			case extract.ChangeSetKind:
+				sets = append(sets, n.Key)
+				if n.Attrs["commits"] != 5 || n.Attrs["confidence"] != 90 {
+					t.Errorf("%s attrs %v", n.Key, n.Attrs)
+				}
+			case extract.ChangePairKind:
+				pairs = append(pairs, n.Key)
+			}
+		}
+		members := 0
+		for _, e := range f.Edges {
+			if e.Kind == codegraph.MemberKind {
+				members++
+				if !strings.HasPrefix(e.Src, "changeset:") {
+					t.Errorf("member edge from %s", e.Src)
+				}
+			}
+		}
+		if members != 3 {
+			t.Errorf("%d member edges, want 3", members)
+		}
+	}
+	if want := "changeset:api/shop.proto|server/shop.go|web/shop.ts"; len(sets) != 1 || sets[0] != want {
+		t.Errorf("sets %v, want [%s]", sets, want)
+	}
+	if len(pairs) != 6 {
+		t.Errorf("pairs %v, want the set's three and the triangle's three", pairs)
+	}
+}

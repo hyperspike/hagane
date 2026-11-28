@@ -12,6 +12,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
 // codeGraph is one repository graph written through the app role.
@@ -169,6 +170,88 @@ func TestCodeGraphTraversalFollowsScopeAccess(t *testing.T) {
 	}
 	if n := w.count(w.globexOwner, `SELECT count(*) FROM graph.search('name', 'a', 'public.code_nodes'::regclass, 'exact')`); n != 0 {
 		t.Errorf("globex owner found %d billing nodes through graph.search", n)
+	}
+}
+
+// TestCodeGraphPathEdgesFollowScopeAccess: graph_path's mixed-direction
+// search and the group (hyperedge) queries read code_edges directly rather
+// than through pgGraph, so they must apply the caller's RLS as traversal
+// does: another tenant, a sibling project and a principal without
+// membership get no edges, groups or members even with the graph's id and
+// node ids in hand.
+func TestCodeGraphPathEdgesFollowScopeAccess(t *testing.T) {
+	w := newWorld(t)
+	billing := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b", "c")
+	ids := []uuid.UUID{billing.nodes["a"], billing.nodes["b"], billing.nodes["c"]}
+	edges := func(p memory.Principal) (out, in int) {
+		t.Helper()
+		err := w.asApp(p, func(tx pgx.Tx) error {
+			q := db.New(tx)
+			o, err := q.CodePathEdgesFrom(context.Background(), db.CodePathEdgesFromParams{GraphID: billing.graph, Ids: ids, Kinds: []string{}, Skip: []string{}})
+			if err != nil {
+				return err
+			}
+			i, err := q.CodePathEdgesTo(context.Background(), db.CodePathEdgesToParams{GraphID: billing.graph, Ids: ids, Kinds: []string{}, Skip: []string{}})
+			out, in = len(o), len(i)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("path edges as %s: %v", p.DisplayName, err)
+		}
+		return out, in
+	}
+	// A member edge makes a a group of b and c, for the group queries.
+	if err := w.asAppCommit(w.billingWriter, func(tx pgx.Tx) error {
+		sc := w.scopes["acme/platform/billing"]
+		for _, m := range []string{"b", "c"} {
+			if _, err := tx.Exec(context.Background(), `
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+VALUES ($1, $2, $3, $4, $5, 'member', 'inferred', 60, 'main.go')`, sc.OrgID, sc.ID, billing.graph, billing.nodes["a"], billing.nodes[m]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	groups := func(p memory.Principal) (gs, ms int) {
+		t.Helper()
+		err := w.asApp(p, func(tx pgx.Tx) error {
+			q := db.New(tx)
+			g, err := q.CodeGroupsOf(context.Background(), db.CodeGroupsOfParams{GraphID: billing.graph, Ids: ids, Paths: []string{"main.go"}, MaxRows: 10})
+			if err != nil {
+				return err
+			}
+			m, err := q.CodeGroupMembers(context.Background(), db.CodeGroupMembersParams{GraphID: billing.graph, Groups: []uuid.UUID{billing.nodes["a"]}})
+			gs, ms = len(g), len(m)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("groups as %s: %v", p.DisplayName, err)
+		}
+		return gs, ms
+	}
+	if gs, ms := groups(w.billingWriter); gs != 1 || ms != 2 {
+		t.Fatalf("billing writer sees %d groups with %d members, want 1 and 2", gs, ms)
+	}
+	if out, in := edges(w.billingWriter); out != 4 || in != 4 {
+		t.Fatalf("billing writer sees %d outgoing and %d incoming path edges, want 4 and 4", out, in)
+	}
+	for _, c := range []struct {
+		who memory.Principal
+		why string
+	}{
+		{w.globexOwner, "another tenant"},
+		{w.paymentsWriter, "sibling project"},
+		{w.teamReader, "non-cascading team membership does not reach the project"},
+		{w.nobody, "no membership"},
+	} {
+		if out, in := edges(c.who); out != 0 || in != 0 {
+			t.Errorf("%s (%s) read %d outgoing and %d incoming path edges of billing's graph", c.who.DisplayName, c.why, out, in)
+		}
+		if gs, ms := groups(c.who); gs != 0 || ms != 0 {
+			t.Errorf("%s (%s) read %d groups and %d members of billing's graph", c.who.DisplayName, c.why, gs, ms)
+		}
 	}
 }
 

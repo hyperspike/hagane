@@ -158,6 +158,71 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 	return nil
 }
 
+const installInstructionsUsage = `usage: codeboard client install-instructions [--file PATH] [--dry-run] [DIR]
+
+Adds a section on the code graph tools to the agent instructions file of
+the repository containing DIR, for agents that read AGENTS.md (Codex,
+Cursor, Gemini CLI, OpenCode, Amp, GitHub Copilot and others): AGENTS.md,
+or AGENT.md when only that exists, else a new AGENTS.md. It says what
+hook-guard says to Claude Code: use graph_node, graph_find, graph_query
+and the rest before reading or searching files.
+
+flags:
+  --file     write this file instead (relative to the repository root),
+             e.g. GEMINI.md or .github/copilot-instructions.md
+  --dry-run  print the merged file instead of writing it
+
+The section sits between <!-- codeboard:begin --> and <!-- codeboard:end -->;
+running again replaces it and keeps the rest. The previous file is saved
+with a .bak suffix.`
+
+func clientInstallInstructionsCmd(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("client install-instructions", flag.ContinueOnError)
+	fs.Usage = func() { fmt.Fprintln(os.Stderr, installInstructionsUsage) }
+	file := fs.String("file", "", "instructions file, relative to the repository root")
+	dry := fs.Bool("dry-run", false, "print instead of writing")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	dir := "."
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	repo, err := client.OpenRepo(dir)
+	if err != nil {
+		return err
+	}
+	path := client.InstructionsFile(repo.Root)
+	if *file != "" {
+		rel := filepath.Clean(*file)
+		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("--file %s: must be inside the repository", *file)
+		}
+		path = filepath.Join(repo.Root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			return err
+		}
+	}
+	if *dry {
+		old, err := os.ReadFile(path) // #nosec G304 -- a file in the user's own repository
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		_, err = stdout.Write(client.MergeInstructions(old))
+		return err
+	}
+	changed, err := client.InstallInstructions(path)
+	if err != nil {
+		return err
+	}
+	if changed {
+		fmt.Fprintf(stdout, "updated %s\n", path)
+	} else {
+		fmt.Fprintf(stdout, "%s already has the Codeboard section\n", path)
+	}
+	return nil
+}
+
 // shellQuote quotes a path for a hook command line when it needs it.
 func shellQuote(s string) string {
 	if !strings.ContainsAny(s, " \t'\"$`\\") {

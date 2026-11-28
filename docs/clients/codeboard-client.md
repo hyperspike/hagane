@@ -245,6 +245,21 @@ codeboard client install-hooks --shared   # .claude/settings.json, for the team
   and fails open: any problem means it adds nothing. `--signals` also adds
   the signals hook above.
 
+Other agents (Codex, Cursor, Gemini CLI, OpenCode, Amp, GitHub Copilot and
+others) take no Codeboard hooks but read `AGENTS.md`. Give them the same
+advice as a section of that file:
+
+```sh
+codeboard client install-instructions                 # AGENTS.md (or AGENT.md)
+codeboard client install-instructions --file GEMINI.md
+```
+
+The section sits between `<!-- codeboard:begin -->` and
+`<!-- codeboard:end -->`; running the command again replaces it and keeps
+the rest of the file, saving the previous one as `.bak`. Commit it for
+the team. The agent still needs the Codeboard MCP server
+(`codeboard client run`) configured in its own MCP settings.
+
 ## What gets sent
 
 - **Only committed code.** That's the checked-out commit's tree: never

@@ -52,6 +52,8 @@ func TestGrammars(t *testing.T) {
 			"(program (class_declaration name: (identifier) body: (class_body (method_declaration type: (integral_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (integral_type) name: (identifier))) body: (block (return_statement (method_invocation name: (identifier) arguments: (argument_list (identifier)))))))))"},
 		{CSharp, "class A { int F(int x) => G(x); }",
 			"(compilation_unit (class_declaration name: (identifier) body: (declaration_list (method_declaration returns: (predefined_type) name: (identifier) parameters: (parameter_list (parameter type: (predefined_type) name: (identifier))) body: (arrow_expression_clause (invocation_expression function: (identifier) arguments: (argument_list (argument (identifier)))))))))"},
+		{Zig, "fn f(x: u8) u8 { return g(x); }",
+			"(source_file (function_declaration name: (identifier) (parameters (parameter name: (identifier) type: (builtin_type))) type: (builtin_type) body: (block (expression_statement (return_expression (call_expression function: (identifier) (identifier)))))))"},
 		{Swift, "func f(x: Int) -> Int { g(x) }",
 			"(source_file (function_declaration name: (simple_identifier) (parameter name: (simple_identifier) name: (user_type (type_identifier))) name: (user_type (type_identifier)) body: (function_body (statements (call_expression (simple_identifier) (call_suffix (value_arguments (value_argument value: (simple_identifier)))))))))"},
 	} {

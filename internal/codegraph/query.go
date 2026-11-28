@@ -69,7 +69,10 @@ type NodeView struct {
 	Signature     string `json:"signature,omitempty"`
 	Summary       string `json:"summary,omitempty"`
 	Degree        int    `json:"degree"`
-	Community     *int   `json:"community,omitempty"`
+	// HubScore is the node's PageRank over dependency edges, 1 for the
+	// average node (hubscore.go); absent until the worker scores the graph.
+	HubScore  *float32 `json:"hub_score,omitempty"`
+	Community *int     `json:"community,omitempty"`
 	// Depth is the distance from the query's start node, where relevant.
 	Depth *int `json:"depth,omitempty"`
 	// Similarity is set only on approximate matches, in [0, 1]: for trigram
@@ -284,6 +287,9 @@ type NodeDetail struct {
 	Node NodeView   `json:"node"`
 	Out  []Neighbor `json:"outgoing"`
 	In   []Neighbor `json:"incoming"`
+	// Groups are the flows and change sets the node is a member of
+	// (groups.go).
+	Groups []Group `json:"groups"`
 }
 
 // Node returns one node (by key or unique name) and up to limit neighbours
@@ -296,7 +302,10 @@ func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, se
 			return err
 		}
 		d.Node = nodeView(n, false)
-		d.Out, d.In, err = neighbors(ctx, q, n.ID, "any", nil, clamp(limit, DefaultLimit, MaxLimit))
+		if d.Out, d.In, err = neighbors(ctx, q, n.ID, "any", nil, clamp(limit, DefaultLimit, MaxLimit)); err != nil {
+			return err
+		}
+		d.Groups, err = groupsOf(ctx, q, g.ID, []uuid.UUID{n.ID}, nil, nil)
 		return err
 	})
 	return g, d, err
@@ -461,14 +470,20 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 type PathStep struct {
 	Node NodeView `json:"node"`
 	Via  string   `json:"via,omitempty"` // edge kind from the previous step
+	// Reverse marks an edge that runs from this step to the previous one
+	// (on converging and diverging paths).
+	Reverse bool `json:"reverse,omitempty"`
 }
 
 // Path is a shortest path between two nodes.
 type Path struct {
 	Found bool `json:"found"`
 	// Direction is "forward" when the edges run from the first node to the
-	// second, "reverse" when they run from the second to the first.
+	// second, "reverse" when they run from the second to the first,
+	// "converging" when both reach Meet, and "diverging" when Meet reaches
+	// both (mixedpath.go).
 	Direction string     `json:"direction,omitempty"`
+	Meet      string     `json:"meet,omitempty"`
 	Steps     []PathStep `json:"steps,omitempty"`
 }
 
@@ -489,8 +504,9 @@ ORDER BY p.step`
 
 // ShortestPath finds the shortest directed path from one node to another
 // along the given edge kinds (all if empty), trying the reverse direction
-// when there is none.
-func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref GraphRef, from, to string, maxDepth int, kinds []string) (Graph, Path, error) {
+// when there is none, and then, unless directed, a path that turns once
+// (mixedpath.go).
+func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref GraphRef, from, to string, maxDepth int, kinds []string, directed bool) (Graph, Path, error) {
 	var path Path
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
 		a, err := resolveNode(ctx, q, g.ID, from)
@@ -554,6 +570,31 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 			}
 			return nil
 		}
+		if directed || a.ID == b.ID {
+			return nil
+		}
+		mp, dir, err := mixedPath(ctx, q, g.ID, a.ID, b.ID, depth, kinds)
+		if err != nil || mp == nil {
+			return err
+		}
+		nodes, err := q.CodeNodesByID(ctx, mp.ids)
+		if err != nil {
+			return err
+		}
+		byID := map[uuid.UUID]db.CodeNode{}
+		for _, n := range nodes {
+			byID[n.ID] = n
+		}
+		// A node hidden from the caller cannot be on a path it sees.
+		for _, id := range mp.ids {
+			if _, ok := byID[id]; !ok {
+				return nil
+			}
+		}
+		path = Path{Found: true, Direction: dir, Meet: byID[mp.meet].Key}
+		for i, id := range mp.ids {
+			path.Steps = append(path.Steps, PathStep{Node: nodeView(byID[id], true), Via: mp.via[i], Reverse: mp.reverse[i]})
+		}
 		return nil
 	})
 	return g, path, err
@@ -572,8 +613,11 @@ type Impact struct {
 	// ChangesWith are the files that usually change with the node's file
 	// (co-change.md): a change to it may need them too.
 	ChangesWith []ChangePartner `json:"changes_with"`
-	Capped      bool            `json:"capped,omitempty"`
-	TestsCapped bool            `json:"tests_capped,omitempty"`
+	// Groups are the flows the node is in and the change sets of its file
+	// (groups.go).
+	Groups      []Group `json:"groups"`
+	Capped      bool    `json:"capped,omitempty"`
+	TestsCapped bool    `json:"tests_capped,omitempty"`
 }
 
 // FileImpact counts affected nodes per file.
@@ -616,6 +660,9 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		if im.ChangesWith, err = changePartners(ctx, q, g.ID, []string{n.FilePath}, nil); err != nil {
 			return err
 		}
+		if im.Groups, err = groupsOf(ctx, q, g.ID, []uuid.UUID{n.ID}, []string{n.FilePath}, nil); err != nil {
+			return err
+		}
 		slices.SortFunc(im.Files, func(a, b FileImpact) int {
 			if a.Nodes != b.Nodes {
 				return b.Nodes - a.Nodes
@@ -631,10 +678,10 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 // are excluded unless includeFiles, test and generated code unless
 // includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
 // the top ranks.
-func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing bool) (Graph, []NodeView, error) {
-	exclude := []string{"file", ChangePairKind}
+func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing, byDegree bool) (Graph, []NodeView, error) {
+	exclude := []string{"file", ChangePairKind, FlowKind, ChangeSetKind}
 	if includeFiles {
-		exclude = []string{ChangePairKind}
+		exclude = []string{ChangePairKind, FlowKind, ChangeSetKind}
 	}
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	rows := limit
@@ -643,7 +690,7 @@ func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, li
 	}
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		ns, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, MaxRows: int32(rows)})
+		ns, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, ByDegree: byDegree, MaxRows: int32(rows)})
 		for _, n := range ns {
 			if len(out) < limit && (includePlumbing || !plumbing(n.Attrs)) {
 				out = append(out, nodeView(n, true))
@@ -713,7 +760,7 @@ func presentKinds(ctx context.Context, q *db.Queries, graph uuid.UUID, kinds []s
 func nodeView(n db.CodeNode, short bool) NodeView {
 	v := NodeView{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: deref(n.QualifiedName), File: n.FilePath,
 		Language: deref(n.Language), StartLine: intOf(n.StartLine), EndLine: intOf(n.EndLine),
-		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree), Test: testInfo(n.Attrs)}
+		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree), HubScore: n.HubScore, Test: testInfo(n.Attrs)}
 	if n.Community != nil {
 		c := int(*n.Community)
 		v.Community = &c

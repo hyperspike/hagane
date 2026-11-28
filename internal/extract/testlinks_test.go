@@ -13,13 +13,14 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract/rust"
 	"vouchersecurity.com/codeboard/internal/extract/swift"
 	"vouchersecurity.com/codeboard/internal/extract/typescript"
+	"vouchersecurity.com/codeboard/internal/extract/zig"
 )
 
 // TestTestLinks: test files test the files their names strip to, and tests
 // the declarations their names name.
 func TestTestLinks(t *testing.T) {
 	g := extracttest.RunAll(t, "testdata/testlinks", golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, java.Extractor{},
-		csharp.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{})
+		csharp.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, zig.Extractor{})
 	if len(g.Warnings) > 0 {
 		t.Errorf("warnings: %v", g.Warnings)
 	}
@@ -47,6 +48,11 @@ func TestTestLinks(t *testing.T) {
 		"src/test/java/com/shop/CartTest.java -tests-> src/main/java/com/shop/Cart.java": inf,
 		"com.shop.CartTest.add -tests-> com.shop.Cart.add":                               inf,
 		"com.shop.CartTest.testTotal -tests-> com.shop.Cart.total":                       inf,
+		// Zig: a test file beside the sources, a title's first word, and an
+		// inline decltest.
+		"zig/tests/cart_test.zig -tests-> zig/src/cart.zig":                                 inf,
+		"zig/tests/cart_test.zig::test.add sums two numbers -tests-> zig/src/cart.zig::add": inf,
+		"zig/src/cart.zig::test.total -tests-> zig/src/cart.zig::total":                     inf,
 	})
 	for key, w := range map[string][3]string{
 		"com.shop.CartTest.add":                                            {"test", "junit5", "com.shop.CartTest#add"},
@@ -63,6 +69,7 @@ func TestTestLinks(t *testing.T) {
 		"Tests/ShopTests/CartTests.swift::TotalTests":                      {"suite", "swift-testing", "TotalTests"},
 		"cpp/test/cart_test.cc::TEST(CartTest, Add)":                       {"test", "gtest", "CartTest.Add"},
 		"cpp/test/cart_test.cc::cart is empty at first":                    {"test", "catch2", "cart is empty at first"},
+		"zig/tests/cart_test.zig::test.add sums two numbers":               {"test", "zig", "add sums two numbers"},
 	} {
 		n := g.Nodes[key]
 		kind, _ := n.Attrs["test_kind"].(string)

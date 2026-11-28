@@ -614,10 +614,10 @@ func TestCodeGraphReport(t *testing.T) {
 	inBook := func(hs []codegraph.NodeView) bool {
 		return slices.ContainsFunc(hs, func(h codegraph.NodeView) bool { return h.File == "ledger/book.go" })
 	}
-	if _, hs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, false, false); err != nil || len(hs) == 0 || inBook(hs) {
+	if _, hs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, false, false, false); err != nil || len(hs) == 0 || inBook(hs) {
 		t.Fatalf("hubs without plumbing: %v, %v", hs, err)
 	}
-	if _, hs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, false, true); err != nil || !inBook(hs) {
+	if _, hs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, false, true, false); err != nil || !inBook(hs) {
 		t.Fatalf("hubs with plumbing: %v, %v", hs, err)
 	}
 	// The one call between the clusters is the surprise.
@@ -1062,7 +1062,7 @@ func TestCodeGraphChangePartners(t *testing.T) {
 	}
 
 	// Pair nodes are never hubs, and pair edges add no degree.
-	_, hubs, err := f.graphs.Hubs(ctx, f.writer, codegraph.GraphRef{Scope: scope}, 50, true, true)
+	_, hubs, err := f.graphs.Hubs(ctx, f.writer, codegraph.GraphRef{Scope: scope}, 50, true, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1178,5 +1178,91 @@ func TestCodeGraphImpact(t *testing.T) {
 	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
 	if _, err := f.graphs.Impact(ctx, outsider, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}}); !errors.Is(err, memory.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
+	}
+}
+
+// TestCodeGraphGroups: hyperedges (code-graph-groups.md). A change set
+// names the files a change leaves alone, and is quiet when the change
+// covers it; a flow lists its members by role on graph_node, graph_affected
+// and graph_impact; member edges add no degree and are no dependency.
+func TestCodeGraphGroups(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	ref := codegraph.GraphRef{Scope: scope}
+	bare := func(p string) codegraph.File {
+		return codegraph.File{Path: p, Nodes: []codegraph.Node{{Key: p, Kind: "file", Name: p}}}
+	}
+	inf := codegraph.ProvenanceInferred
+	server := goFile("server/shop.go", []string{"Serve", "Log"}, nil)
+	server.Nodes = append(server.Nodes, codegraph.Node{Key: "server::route:GET /items", Kind: "route", Name: "GET /items", QualifiedName: "GET /items"})
+	server.Edges = append(server.Edges,
+		codegraph.Edge{Src: "server::route:GET /items", Dst: "server/shop.go::Serve", Kind: "references", Provenance: codegraph.ProvenanceExtracted, Confidence: 100},
+		codegraph.Edge{Src: "server::route:GET /items", Dst: "server/shop.go::Log", Kind: "middleware", Provenance: inf, Confidence: 80})
+	web := codegraph.File{Path: "web/shop.ts", Language: "typescript", Nodes: []codegraph.Node{{Key: "web/shop.ts", Kind: "file", Name: "web/shop.ts"},
+		{Key: "web/shop.ts::load", Kind: "function", Name: "load"}},
+		Edges: []codegraph.Edge{{Src: "web/shop.ts::load", Dst: "server::route:GET /items", Kind: "calls", Provenance: inf, Confidence: 60}}}
+	const set = "changeset:api/shop.proto|server/shop.go|web/shop.ts"
+	history := codegraph.File{Path: codegraph.HistoryPath, Nodes: []codegraph.Node{{Key: set, Kind: codegraph.ChangeSetKind,
+		Name: "api/shop.proto + server/shop.go + web/shop.ts", Attrs: map[string]any{"commits": 5, "confidence": 90}}}}
+	for _, p := range []string{"api/shop.proto", "server/shop.go", "web/shop.ts"} {
+		history.Edges = append(history.Edges, codegraph.Edge{Src: set, Dst: p, Kind: codegraph.MemberKind, Provenance: inf, Confidence: 90})
+	}
+	const flow = "flow:server::route:GET /items"
+	flows := codegraph.File{Path: codegraph.FlowPath, Nodes: []codegraph.Node{{Key: flow, Kind: codegraph.FlowKind, Name: "GET /items",
+		Attrs: map[string]any{"endpoint": "server::route:GET /items", "handlers": []string{"server/shop.go::Serve"},
+			"middleware": []string{"server/shop.go::Log"}, "callers": 1}}}}
+	for _, m := range []string{"server::route:GET /items", "server/shop.go::Serve", "server/shop.go::Log", "web/shop.ts::load"} {
+		flows.Edges = append(flows.Edges, codegraph.Edge{Src: flow, Dst: m, Kind: codegraph.MemberKind, Provenance: inf, Confidence: 60})
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{bare("api/shop.proto"), server, web, history, flows}})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"server/shop.go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]codegraph.Group{}
+	for _, g := range im.Groups {
+		byKey[g.Key] = g
+	}
+	if g := byKey[set]; !slices.Equal(g.Untouched, []string{"api/shop.proto", "web/shop.ts"}) {
+		t.Fatalf("change set in impact: %+v (all %+v)", g, im.Groups)
+	}
+	if g, ok := byKey[flow]; !ok || len(g.Members) != 4 || g.Members[0].Role != "caller" || g.Members[0].Key != "web/shop.ts::load" ||
+		g.Members[3].Role != "handler" || !strings.Contains(im.Summary, "touches 1 endpoint flows") {
+		t.Fatalf("flow in impact: %+v (%s)", g, im.Summary)
+	}
+	// A change covering the whole set needs no warning; the flow stays.
+	im, err = f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"server/shop.go", "web/shop.ts", "api/shop.proto"}})
+	if err != nil || len(im.Groups) != 1 || im.Groups[0].Key != flow {
+		t.Fatalf("impact of the whole set: %+v %v", im.Groups, err)
+	}
+	_, d, err := f.graphs.Node(ctx, f.writer, ref, "server/shop.go::Log", 20)
+	if err != nil || len(d.Groups) != 1 || d.Groups[0].Key != flow {
+		t.Fatalf("groups of Log: %+v %v", d.Groups, err)
+	}
+	roles := map[string]string{}
+	for _, m := range d.Groups[0].Members {
+		roles[m.Key] = m.Role
+	}
+	if roles["server/shop.go::Log"] != "middleware" || roles["server::route:GET /items"] != "endpoint" {
+		t.Fatalf("roles %v", roles)
+	}
+	// Membership adds no degree: Log has its file's contains edge and the
+	// route's middleware edge, not the flow's member edge.
+	if d.Node.Degree != 2 {
+		t.Fatalf("Log's degree: %d", d.Node.Degree)
+	}
+	_, aff, err := f.graphs.Affected(ctx, f.writer, ref, "server/shop.go::Serve", 3, 50)
+	if err != nil || len(aff.Groups) != 2 {
+		t.Fatalf("groups in affected: %+v %v", aff.Groups, err)
+	}
+	for _, dep := range aff.Dependents {
+		if dep.Kind == codegraph.FlowKind || dep.Kind == codegraph.ChangeSetKind {
+			t.Errorf("a group is a dependent: %s", dep.Key)
+		}
 	}
 }

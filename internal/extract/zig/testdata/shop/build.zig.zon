@@ -1,0 +1,12 @@
+.{
+    .name = .shop,
+    .version = "0.1.0",
+    .dependencies = .{
+        .util = .{ .path = "libs/util" },
+        .@"known-folders" = .{
+            .url = "https://example.com/known-folders.tar.gz",
+            .hash = "known_folders-0.0.0",
+        },
+    },
+    .paths = .{""},
+}

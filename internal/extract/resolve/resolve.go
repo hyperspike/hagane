@@ -108,6 +108,11 @@ type Module struct {
 	// the corpus's only function of that name outside test code (inferred),
 	// as for C. Shell scripts call functions of scripts that source them.
 	NameFallback bool
+	// FileType marks a module that is itself a type (a Zig file is a
+	// struct): a path naming the module, through an import of it, is that
+	// type, whose members and fields are the module's top-level
+	// declarations, so values of it carry calls (self.cart.add()).
+	FileType bool
 
 	seen map[useKey]bool
 }
@@ -319,14 +324,16 @@ type Corpus struct {
 	byName   map[string][]*Def // fallback index: methods and types by name
 	edges    map[edgeID]codegraph.Edge
 	recs     map[string]*codegraph.File
-	warnings []string
+	// fileTypes are the types of FileType modules, keyed like the file.
+	fileTypes map[*Module]*Def
+	warnings  []string
 }
 
 // Resolve links modules and returns their files, sorted, plus warnings.
 func Resolve(modules []*Module) ([]codegraph.File, []string) {
 	c := &Corpus{mods: map[string]*Module{}, binds: map[*Module]map[string]*Import{}, stars: map[*Module][]*Import{},
 		top: map[*Module]map[string]*Def{}, pkgTop: map[string]map[string]*Def{}, qual: map[string][]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
-		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}}
+		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}, fileTypes: map[*Module]*Def{}}
 	c.order = slices.Clone(modules)
 	slices.SortFunc(c.order, func(a, b *Module) int { return strings.Compare(a.Path, b.Path) })
 	for _, m := range c.order {
@@ -457,6 +464,17 @@ func (c *Corpus) declare(m *Module) {
 		case "method", "function", "class", "struct", "union", "interface", "trait", "protocol", "enum", "record":
 			c.byName[d.Name] = append(c.byName[d.Name], d)
 		}
+	}
+	if m.FileType {
+		t := &Def{Key: m.Path, Kind: "struct", Name: lastSegment(m.Path), module: m, members: map[string]*Def{}, fields: map[string]*Def{}}
+		for name, d := range top {
+			if d.Kind == FieldKind {
+				t.fields[name] = d
+			} else {
+				t.members[name] = d
+			}
+		}
+		c.fileTypes[m] = t
 	}
 	binds := map[string]*Import{}
 	for _, imp := range m.Imports {
@@ -1111,7 +1129,11 @@ func (c *Corpus) lookupIn(file string, names []string, depth int) (*Def, bool) {
 			return nil, true
 		}
 		if len(rest) == 0 {
-			return nil, true // the module itself
+			// The module itself: a type, for a FileType module.
+			if t := c.fileTypes[c.mods[imp.File]]; t != nil {
+				return t, true
+			}
+			return nil, true
 		}
 		if imp.File == file && slices.Equal(rest, names) {
 			return nil, true

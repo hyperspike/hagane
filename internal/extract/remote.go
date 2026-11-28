@@ -92,7 +92,7 @@ func LinkRemote(files []codegraph.File) []codegraph.File {
 	for i, f := range files {
 		for _, e := range f.Edges {
 			switch e.Kind {
-			case "calls", "references", "implements":
+			case "calls", "references", "implements", "middleware":
 			default:
 				continue
 			}
@@ -100,12 +100,14 @@ func LinkRemote(files []codegraph.File) []codegraph.File {
 			add(l.out, e.Src, e.Kind, remoteEdge{key: e.Dst, conf: e.Confidence, line: e.Line, fi: i})
 		}
 	}
+	flows := codegraph.File{Path: FlowPath}
 	for _, ep := range endpoints {
 		handlers := l.preferred(l.handlers(ep, 0))
 		if len(handlers) == 0 || len(handlers) > maxCopies {
 			continue
 		}
-		for _, c := range l.callers(ep) {
+		callers := l.callers(ep)
+		for _, c := range callers {
 			hs := l.nearest(c.key, handlers)
 			for _, h := range hs {
 				if c.key != h.key {
@@ -113,11 +115,90 @@ func LinkRemote(files []codegraph.File) []codegraph.File {
 				}
 			}
 		}
+		l.flow(&flows, ep, handlers, callers)
 	}
 	for i := range l.touched {
-		sortFile(&files[i])
+		sortFile(&l.files[i])
+	}
+	files = l.files
+	if len(flows.Nodes) > 0 {
+		sortFile(&flows)
+		files = append(files, flows)
+		slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	}
 	return files
+}
+
+// Endpoint flows (docs/decisions/code-graph-groups.md): one flow node per
+// endpoint some code outside tests calls, in the synthetic file FlowPath,
+// with a member edge to the endpoint, each handler, each caller, and the
+// middleware of the routes serving it. A flow is a hyperedge: the request
+// path across languages as one record, which graph_node, graph_affected
+// and graph_impact show for any member.
+const (
+	FlowPath       = codegraph.FlowPath
+	FlowKind       = codegraph.FlowKind
+	MemberKind     = codegraph.MemberKind
+	flowPrefix     = "flow:"
+	maxFlowCallers = 50
+)
+
+func (l *remoteLinker) flow(out *codegraph.File, ep string, handlers, callers []remoteEdge) {
+	callers = slices.DeleteFunc(slices.Clone(callers), func(c remoteEdge) bool { return l.testFile[l.keyFile[c.key]] })
+	if len(callers) == 0 {
+		return
+	}
+	slices.SortFunc(callers, func(a, b remoteEdge) int { return strings.Compare(a.key, b.key) })
+	capped := len(callers) > maxFlowCallers
+	callers = callers[:min(len(callers), maxFlowCallers)]
+	// The middleware of the endpoint, and of the routes implementing it.
+	var mw []remoteEdge
+	routes := []string{ep}
+	for _, e := range l.in[ep]["implements"] {
+		if l.nodes[e.key].Kind == "route" {
+			routes = append(routes, e.key)
+		}
+	}
+	for _, r := range routes {
+		mw = append(mw, l.out[r]["middleware"]...)
+	}
+	mw = dedupe(mw)
+	n := l.nodes[ep]
+	key := flowPrefix + ep
+	name := n.QualifiedName
+	if name == "" {
+		name = n.Name
+	}
+	keys := func(es []remoteEdge) []string {
+		out := make([]string, len(es))
+		for i, e := range es {
+			out[i] = e.key
+		}
+		return out
+	}
+	// Edges carry no attributes, so the node says which member is which;
+	// members it does not name are callers, the list that can grow long.
+	attrs := map[string]any{"endpoint": ep, "handlers": keys(handlers), "callers": len(callers)}
+	if len(mw) > 0 {
+		attrs["middleware"] = keys(mw)
+	}
+	if capped {
+		attrs["callers_capped"] = true
+	}
+	out.Nodes = append(out.Nodes, codegraph.Node{Key: key, Kind: FlowKind, Name: name, QualifiedName: name, Attrs: attrs})
+	seen := map[string]bool{}
+	member := func(dst string, conf int) {
+		if !seen[dst] {
+			seen[dst] = true
+			out.Edges = append(out.Edges, codegraph.Edge{Src: key, Dst: dst, Kind: MemberKind, Provenance: codegraph.ProvenanceInferred, Confidence: max(conf, 1)})
+		}
+	}
+	member(ep, 100)
+	for _, es := range [][]remoteEdge{handlers, callers, mw} {
+		for _, e := range es {
+			member(e.key, e.conf)
+		}
+	}
 }
 
 func add(m map[string]map[string][]remoteEdge, key, kind string, e remoteEdge) {

@@ -428,8 +428,12 @@ func TestGraphMCPTools(t *testing.T) {
 	if files := impact["files"].([]any); len(files) != 2 {
 		t.Fatalf("graph_affected files: %v", files)
 	}
-	if hub := ok("graph_hubs", map[string]any{"limit": 1})["hubs"].([]any); hub[0].(map[string]any)["key"] != "lib.go::Run" {
+	// By score, Clean (depended on by both main and Run) leads; by degree, Run.
+	if hub := ok("graph_hubs", map[string]any{"limit": 1})["hubs"].([]any); hub[0].(map[string]any)["key"] != "util.go::Clean" {
 		t.Fatalf("graph_hubs: %v", hub)
+	}
+	if hub := ok("graph_hubs", map[string]any{"limit": 1, "by_degree": true})["hubs"].([]any); hub[0].(map[string]any)["key"] != "lib.go::Run" {
+		t.Fatalf("graph_hubs by_degree: %v", hub)
 	}
 	comms := ok("graph_community", nil)["communities"].([]any)
 	if len(comms) == 0 || comms[0].(map[string]any)["label"] == "" {

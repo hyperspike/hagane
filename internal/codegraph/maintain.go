@@ -68,7 +68,9 @@ type PassResult struct {
 	NodesUpdate int64 // nodes whose degree changed
 	// CommunityUpdates counts nodes whose community changed.
 	CommunityUpdates int64
-	Maintained       bool // graph.maintenance() ran successfully
+	// HubScoreUpdates counts nodes whose hub score changed.
+	HubScoreUpdates int64
+	Maintained      bool // graph.maintenance() ran successfully
 	// Deferred means maintenance could not take its locks because writers
 	// were active (SQLSTATE 55P03); it is retried on the next pass.
 	Deferred bool
@@ -87,11 +89,11 @@ var BlobGrace = 24 * time.Hour
 // RunOnce performs one pass.
 func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	var res PassResult
-	ids, updated, moved, err := m.refresh(ctx)
+	ids, err := m.refresh(ctx, &res)
 	if err != nil {
 		return res, err
 	}
-	res.Graphs, res.NodesUpdate, res.CommunityUpdates = len(ids), updated, moved
+	res.Graphs = len(ids)
 	if len(ids) > 0 {
 		m.pending = true
 	}
@@ -134,40 +136,47 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 // transaction. Community detection runs while the claim holds each graph's
 // row, so an ingest of the same graph waits for it (about 2 s for a graph of
 // 200,000 nodes and 800,000 edges).
-func (m *Maintainer) refresh(ctx context.Context) (ids []uuid.UUID, updated, moved int64, err error) {
+func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.UUID, err error) {
 	batch := m.Batch
 	if batch <= 0 {
 		batch = 50
 	}
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
 	ids, err = q.ClaimDueCodeGraphs(ctx, int32(batch))
 	if err != nil || len(ids) == 0 {
-		return nil, 0, 0, err
+		return nil, err
 	}
+	var updated, moved, scored int64
 	for _, id := range ids {
 		n, err := q.RefreshCodeNodeDegrees(ctx, id)
 		if err != nil {
-			return nil, 0, 0, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
+			return nil, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
 		}
 		updated += n
 		c, err := refreshCommunities(ctx, q, id)
 		if err != nil {
-			return nil, 0, 0, fmt.Errorf("refresh communities of graph %s: %w", id, err)
+			return nil, fmt.Errorf("refresh communities of graph %s: %w", id, err)
 		}
 		moved += c
+		h, err := refreshHubScores(ctx, q, id)
+		if err != nil {
+			return nil, fmt.Errorf("refresh hub scores of graph %s: %w", id, err)
+		}
+		scored += h
 	}
 	if err := q.ClearCodeGraphsDue(ctx, ids); err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
-	return ids, updated, moved, nil
+	res.NodesUpdate, res.CommunityUpdates, res.HubScoreUpdates = updated, moved, scored
+	return ids, nil
 }
 
 // prune removes change log rows past retention, a batch at a time.
@@ -225,7 +234,7 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0 ||
 			res.BlobsDeleted > 0:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
-				"community_updates", res.CommunityUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
+				"community_updates", res.CommunityUpdates, "hub_score_updates", res.HubScoreUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
 				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted)
 		}

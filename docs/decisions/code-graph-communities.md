@@ -85,5 +85,15 @@ On the largest graph, the biggest communities hold 5,000 to 20,000 nodes.
   unit. graphify's graspologic offers hierarchical Leiden with a maximum
   cluster size; splitting large communities recursively is the natural
   next step if agents need it.
-- **Hub scores** (`hub_score`) are still `NULL`. `graph_hubs` ranks by
-  degree.
+- **Hub scores** (`hub_score`, `internal/codegraph/hubscore.go`, added
+  2026-11-27) are computed in the same pass as communities: weighted
+  PageRank (damping 0.85) over dependency edges (`DependencyKinds`), each
+  from the dependent to what it depends on and weighted by confidence,
+  with edges out of test and generated code left out. Scores are scaled so
+  the average node is 1 and rounded to three decimals, so an unchanged
+  graph writes nothing. `graph_hubs` and the report rank by score, then
+  degree; `by_degree` ranks by degree alone, as graphify's god nodes do.
+  On this repository the top hubs by score are tree-sitter's `Tree` and
+  `Node`, the graph's `Node`, `Edge` and `File`, and `extract.Ref`; by
+  degree, fields such as `Node.Kind` and `Node.Text` and a package node
+  make the top ten.

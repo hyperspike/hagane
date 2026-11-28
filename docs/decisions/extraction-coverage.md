@@ -48,7 +48,8 @@ Linting and SAST findings are a separate proposal,
 | Go assembly | done (`internal/extract/goasm`) |
 | Java | done (`internal/extract/java`) |
 | C# | done (`internal/extract/csharp`) |
-| Perl, Lua, Zig, PowerShell | planned |
+| Zig (with `build.zig` modules and `build.zig.zon` path dependencies) | done (`internal/extract/zig`) |
+| Perl, Lua, PowerShell | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Raster images, PDF | planned |
 | Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
@@ -117,7 +118,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | YAML | `.yaml`, `.yml` (recognised kinds) | `go.yaml.in/yaml/v3` nodes | `yaml` |
 | Lua | `.lua`; extensionless files with a `lua` shebang | tree-sitter-lua (`tree-sitter-grammars`, MIT) | `lua` |
 | Vue | `.vue` | a block scanner (`internal/extract/sfc`); scripts parsed in place by the TypeScript grammars, template and styles by the HTML and CSS ones | `vue` |
-| Zig | `.zig`, `.zon` | tree-sitter-zig (`tree-sitter-grammars`, MIT) | `zig` |
+| Zig | `.zig`, `.zon` | tree-sitter-zig 1.1.2 (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
 | Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
 | Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `Containerfile` | BuildKit's `frontend/dockerfile/parser` v0.33.0 (pure Go, Apache-2.0) | `dockerfile` |
@@ -1707,6 +1708,105 @@ embeds and serves.
     as `%placeholder` selectors and `@extend`.
 
 ### Zig
+
+Implemented in `internal/extract/zig`, on the shared resolver, with
+tree-sitter-zig 1.1.2 (a 0.76 MB module, no external scanner).
+
+- **A file is a struct.** Its top-level fields and declarations are the
+  struct's, and `@import("Cart.zig")` is that struct. The resolver learned
+  this as `resolve.Module.FileType`: a path that names a module through
+  an import of it is a type whose members are the module's top-level
+  declarations. So a value of an imported file's type carries calls:
+  `self.cart.add()` with a `cart: Cart` field, or `var c = Cart.init();
+  c.add()`. References to the type itself point at the file node.
+- **Nodes:** the file, `struct` (also `opaque`), `enum` with
+  `enum_member`s, `union`, `error_set`, `field`, `constant` and
+  `variable` at container level, `function`, `method`, and `test`.
+  - Keys follow files (`src/pricing.zig::Pricer.Mode.label`).
+  - A function inside a container is a `method`, and so is a top-level
+    function of a file with top-level fields.
+  - A function returning a type (`fn List(comptime T: type) type { return
+    struct {...}; }`) keeps the returned struct's members as its own
+    (`List.first`), and `List(u8).first()` resolves through it.
+  - Non-`pub` declarations are file-private, so name fallbacks from other
+    files skip them.
+- **Bindings are not nodes.** A constant that only names something is an
+  import binding (at file level) or a scoped alias (inside a container):
+  `const std = @import("std")`, `const Item = @import("item.zig").Item`,
+  `const Pricer = pricing.Pricer`, `const mem = std.mem` and `const Self =
+  @This()`. Re-exports therefore resolve through to their targets.
+- **Imports:**
+  - `@import` of a relative `.zig` or `.zon` path imports that file,
+    wherever it appears. `usingnamespace @import(...)` star-imports it.
+    `std`, `builtin` and `root` are outside the corpus.
+  - A package name resolves through the nearest `build.zig` at or above
+    the importing file that names it. Modules are named by
+    `b.addModule("name", ...)`, `x.addImport("name", m)` and `.imports =
+    &.{ .{ .name = "name", .module = m } }`. `m` is a variable holding
+    `b.createModule(...)` or `b.addModule(...)` (a field is matched by its
+    last name, `options.stdx_module`), one of those calls in place, or a
+    dependency's module, `dep.module("name")`.
+  - A dependency is one of `build.zig.zon`'s `.path` dependencies, which
+    places its `build.zig` in the corpus. A package name that no build
+    names, but that is such a dependency, is the dependency's module of
+    that name, or its only module.
+  - Anything else is dropped. `build.zig` is read, not run.
+- **File edges:** `build.zig` `references` each `root_source_file` it
+  names (`b.path("src/main.zig")`), `build.zig.zon` `imports` each path
+  dependency's `build.zig`, and `@embedFile` `references` its file, of
+  any type, through `extract.Link`.
+- **Calls:**
+  - Names are lexically scoped, as Zig's are: a bare name inside a
+    container is the innermost enclosing container's declaration, else the
+    file's. Containers' bodies see every declaration of the container, in
+    any order.
+  - Parameters and locals carry the type they state, or the value they
+    are initialised from: a struct literal's type (`Cart{...}`), a call's
+    result through the function's stated return type, a field chain.
+    Pointers, optionals and error unions are seen through.
+  - Calls through an import, a type or a typed value are `extracted`.
+  - A method called on a receiver of unknown type (an `anytype`
+    parameter, a `for` capture) is matched by unique name (`inferred`), or
+    among up to three (`ambiguous`). Common standard library names
+    (`append`, `deinit`, `put`, `get` and the like) are not matched.
+  - The fields a typed struct literal sets (`Pricer{ .rate = 1 }`)
+    reference those fields. An anonymous literal (`.{ .rate = 1 }`) takes
+    its type from where it goes, which is not followed.
+- **Environment:** `std.posix.getenv`, `std.process.getEnvVarOwned`,
+  `hasEnvVar` and `hasEnvVarConstant` with a literal name.
+- **Summaries:** `///` doc comments; `//!` at the top of a file or
+  container is its summary.
+- **Tests:** see "Zig" under "Test frameworks".
+- **Measured** (Zig extractor only; nodes and edges are the Zig files' in
+  `codeboard graph extract`):
+
+  | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Warnings |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | zigtools/zls (eab2be0, Oct 2026) | 91 | 0.78 s | 3,935 | 14,016 | 2,835 / 273 / 324 | 0 |
+  | tigerbeetle (1a90d33, Oct 2026) | 246 | 1.33 s | 12,584 | 59,812 | 9,106 / 1,049 / 1,299 | 0 |
+
+  - All 141 of tigerbeetle's files that `@import("stdx")` resolve it
+    through `build.zig`'s `addModule` and `addImport`.
+  - Two thirds of zls's ambiguous call edges are 111 `tracy_zone.end()`
+    calls. The type of `tracy.trace()` is `pub const Ctx = if (enable) A
+    else B`, which is not followed, so `end` matches both structs'
+    methods.
+  - zls builds with Zig 0.17. Two of its files have parse errors with
+    grammar 1.1.2: `async` (a keyword the grammar still has) as a field
+    name, and inline assembly's newer clobber syntax (`::: .{ .memory =
+    true }`). The rest of each file still extracts.
+- **Not handled:**
+  - Types computed at compile time: `if` and `switch` expressions,
+    `@TypeOf`, `@field`, and generic parameters (`comptime T: type`) other
+    than through a type function's own struct.
+  - The element types of slices, arrays and `for` captures.
+  - Modules named in `build.zig` helper functions that return them under
+    another name, `b.lazyDependency` results bound by `if`, and URL
+    (fetched) dependencies, whose sources are outside the corpus.
+  - `extern` and `export` linkage to C. A C caller of an `export fn`
+    does not link to it.
+
+The plan as accepted:
 
 - **Nodes:** the file node (a Zig file is a struct), `struct`, `enum`,
   `union`, `error_set`, `function`, `const` / `var` at container level,
@@ -3299,7 +3399,8 @@ indirectly.
   - `cart_test.go`, `test_cart.py` and `cart_test.py`;
   - `cart.test.ts` and `cart.spec.jsx`;
   - `CartTest.java`, `CartTests.cs`, `CartIT.java` and `TestCart.java`;
-  - `CartTests.swift`, `cart_unittest.cc` and `cart_test.rs`.
+  - `CartTests.swift`, `cart_unittest.cc`, `cart_test.rs` and
+    `cart_test.zig`.
 
   When several files match:
   - a file the test imports beats one it does not;
@@ -3397,6 +3498,29 @@ indirectly.
   `IsPrime`. swift-argument-parser's tests are named for scenarios
   (`parsing_Optional`), and tonic's examples have no tests.
 
+#### Zig (done)
+
+- **`test` blocks are `test` nodes.** `test "name" {}` and a decltest,
+  `test add {}`, are keyed `test.name` in their container, as Zig names
+  them (`src/Cart.zig::test.add updates the total`), with `test: true`,
+  framework `zig`, and the name as `test_id`. An unnamed `test {}`, which
+  usually pulls in other files' tests, is its container's. A decltest
+  references its declaration.
+- **A file of inline tests is not a test file.** Only files under `test/`
+  or `tests/`, and `*_test.zig`, `*_tests.zig` and `test_*.zig`, are
+  marked `test: true`. A file with inline tests stays a subject for test
+  files named after it.
+- **Naming links:** a title that is a name (`test "Cart.add"`, `test add`)
+  tests that declaration, and a sentence (`test "add updates the
+  total"`) its first word, `add`, when the scope has one.
+- **Runs:** `zig test file.zig --test-filter 'name' ...`, one command per
+  file. Filters match substrings of the full test names. A file that
+  imports modules `build.zig` names compiles only through its build, with
+  the same filters passed however that build accepts them
+  (`zig build test -Dtest-filter=...` by convention).
+- **Measured:** 584 test blocks in zls and 389 in tigerbeetle, with 57 and
+  97 `tests` edges.
+
 #### Calls through interfaces and test fixtures (done, Go)
 
 Found by dogfooding: `graph_affected` on `yaml.isComposeName` listed no
@@ -3463,6 +3587,7 @@ and channel sends.
   | Rust | `cargo test -- --exact tests::a tests::b` |
   | XCTest, Swift Testing | `swift test --filter '^(?:CartTests/testAdd)$'` |
   | GoogleTest, Catch2 | `<test binary> --gtest_filter=Suite.A:Suite.B`, `<test binary> 'name'` |
+  | Zig | `zig test src/Cart.zig --test-filter 'add updates the total'` |
 
   Patterns are anchored and escaped, and arguments are quoted for a POSIX
   shell. A command lists at most 500 tests. Tests without an id or
@@ -3881,7 +4006,7 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
     kustomize and the extra manifest links.~~ Done.
 11. ~~draw.io, Graphviz and Mermaid.~~ Done.
 12. **Perl,** the weakest grammar.
-13. **Lua, Zig and PowerShell.** ~~Vue~~ is done, ahead of order, with
+13. **Lua and PowerShell.** ~~Zig~~ is done. ~~Vue~~ is done, ahead of order, with
     its scripts, templates and styles. If the embedded UI (`web-ui.md`) is
     accepted, the rest of the Vite front-end work moves ahead of
     everything else still open, in this order:
@@ -3983,6 +4108,8 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 - **Other line-oriented build and configuration formats** that would fit
   the same scanners: Devicetree (`.dts`, `.dtsi`), Bazel and Starlark
   `BUILD` files, and Nix.
-- **Zig is not 1.0.** Syntax still changes between releases; pin the
-  grammar to the release the target repositories build with, and expect
-  to re-pin.
+- **Zig is not 1.0.** Syntax still changes between releases. The
+  grammar is pinned at tree-sitter-zig 1.1.2, the latest release, which
+  parses tigerbeetle without errors but trails newer syntax in two of
+  zls's files (`async` as a name, assembly clobbers as a struct). Expect
+  to re-pin as releases change syntax.

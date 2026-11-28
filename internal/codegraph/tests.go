@@ -190,7 +190,7 @@ func affectedTests(nodes []NodeView) ([]TestCase, []TestRun) {
 }
 
 // testRuns groups cases by what one command can run: a framework, and for
-// Go a package, for JavaScript runners a file.
+// Go a package, for JavaScript runners and Zig a file.
 func testRuns(cases []TestCase) []TestRun {
 	type group struct {
 		framework, scope string
@@ -210,7 +210,7 @@ func testRuns(cases []TestCase) []TestRun {
 			if scope == "./." {
 				scope = "."
 			}
-		case "vitest", "jest", "mocha", "playwright", "node":
+		case "vitest", "jest", "mocha", "playwright", "node", "zig":
 			scope = c.File
 		}
 		bench := c.Kind == "benchmark"
@@ -277,6 +277,15 @@ func testCommand(framework, scope string, ids []string, bench bool) string {
 		return "cargo test -- --exact " + quoteAll(ids)
 	case "xctest", "swift-testing":
 		return "swift test --filter " + shellQuote(anchored("|", regexp.QuoteMeta))
+	case "zig":
+		// Each filter matches a substring of the test's full name. A file
+		// that imports build.zig's named modules runs through its build
+		// instead.
+		fs := make([]string, len(ids))
+		for i, id := range ids {
+			fs[i] = "--test-filter " + shellQuote(id)
+		}
+		return "zig test " + shellQuote(scope) + " " + strings.Join(fs, " ")
 	case "gtest":
 		return "<test binary> --gtest_filter=" + shellQuote(strings.Join(ids, ":"))
 	case "catch2":
