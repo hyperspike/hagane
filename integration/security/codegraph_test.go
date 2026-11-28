@@ -636,3 +636,63 @@ SELECT org_id, scope_id, graph_id, $1, $2, 'semantically_similar_to', 'inferred'
 		}
 	}
 }
+
+// TestCodeGraphLayoutBoundaries: a graph's stored layout (migration 00025)
+// is read with its graph and written only by the graph role, which cannot
+// file it under another scope.
+func TestCodeGraphLayoutBoundaries(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	g := w.newCodeGraph(w.billingWriter, "acme/platform/billing", "billing-svc", "main", "a", "b")
+	billing := w.scopes["acme/platform/billing"]
+	payments := w.scopes["acme/platform/payments"]
+	ids := []uuid.UUID{g.nodes["a"], g.nodes["b"]}
+	n, err := db.New(w.db.Graph).UpsertCodeGraphLayout(ctx, db.UpsertCodeGraphLayoutParams{NodeIds: ids,
+		Xs: []float32{1, 2}, Ys: []float32{3, 4}, GraphID: g.graph})
+	if err != nil || n != 1 {
+		t.Fatalf("graph role stores a layout: %d %v", n, err)
+	}
+	// An identical layout writes nothing.
+	if n, err := db.New(w.db.Graph).UpsertCodeGraphLayout(ctx, db.UpsertCodeGraphLayoutParams{NodeIds: ids,
+		Xs: []float32{1, 2}, Ys: []float32{3, 4}, GraphID: g.graph}); err != nil || n != 0 {
+		t.Fatalf("unchanged layout rewritten: %d %v", n, err)
+	}
+	for _, stmt := range []string{
+		// Filed under another scope: the foreign key to the graph refuses it.
+		`UPDATE code_graph_layouts SET scope_id = '` + payments.ID.String() + `'`,
+		`UPDATE code_graph_layouts SET xs = '{1}'`, // arrays of different lengths
+	} {
+		if _, err := w.db.Graph.Exec(ctx, stmt); err == nil {
+			t.Errorf("graph role: %s accepted", stmt)
+		}
+	}
+
+	visible := func(p memory.Principal) int {
+		t.Helper()
+		var c int
+		if err := w.asApp(p, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FROM code_graph_layouts`).Scan(&c)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := visible(w.billingWriter); c != 1 {
+		t.Errorf("billing writer sees %d layouts, want 1", c)
+	}
+	for name, p := range map[string]memory.Principal{"sibling project": w.paymentsWriter, "other tenant": w.globexOwner} {
+		if c := visible(p); c != 0 {
+			t.Errorf("%s sees %d layouts", name, c)
+		}
+	}
+	for _, stmt := range []string{
+		`UPDATE code_graph_layouts SET xs = ys`,
+		`DELETE FROM code_graph_layouts`,
+		`INSERT INTO code_graph_layouts (graph_id, org_id, scope_id, node_ids, xs, ys) VALUES ('` + g.graph.String() + `', '` +
+			billing.OrgID.String() + `', '` + billing.ID.String() + `', '{}', '{}', '{}')`,
+	} {
+		if err := w.asApp(w.billingWriter, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, stmt); return err }); err == nil {
+			t.Errorf("app role: %s accepted", stmt)
+		}
+	}
+}

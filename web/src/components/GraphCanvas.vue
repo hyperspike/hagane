@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// Draws a graph with sigma.js (WebGL). Layout runs synchronously on the main
-// thread: circular initial positions, then ForceAtlas2. No web worker, as the
-// CSP forbids blob: workers.
+// Draws a graph with sigma.js (WebGL). Nodes that come with positions (the
+// whole-graph view, laid out on the server) are drawn where they are;
+// otherwise layout runs synchronously on the main thread: circular initial
+// positions, then ForceAtlas2. No web worker, as the CSP forbids blob:
+// workers.
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Graph from 'graphology'
 import Sigma from 'sigma'
@@ -14,6 +16,9 @@ export interface CanvasNode {
   size: number
   color: string
   kind: string
+  /** A fixed position; when every node has one, no layout runs. */
+  x?: number
+  y?: number
 }
 export interface CanvasEdge {
   src: string
@@ -21,6 +26,7 @@ export interface CanvasEdge {
   kind: string
   provenance: string
   size?: number
+  color?: string
 }
 
 const props = defineProps<{
@@ -83,20 +89,25 @@ function sync() {
   const want = new Set(props.nodes.map((n) => n.key))
   for (const k of graph.nodes()) if (!want.has(k)) graph.dropNode(k)
   const fresh: string[] = []
+  const fixed = props.nodes.length > 0 && props.nodes.every((n) => n.x !== undefined && n.y !== undefined)
   for (const n of props.nodes) {
-    const attrs = { label: n.label, size: n.size, color: n.color, kind: n.kind, data: n }
+    const attrs: Record<string, unknown> = { label: n.label, size: n.size, color: n.color, kind: n.kind, data: n }
+    if (fixed) {
+      attrs.x = n.x
+      attrs.y = n.y
+    }
     if (graph.hasNode(n.key)) graph.mergeNodeAttributes(n.key, attrs)
     else {
-      graph.addNode(n.key, { ...attrs, x: 0, y: 0 })
+      graph.addNode(n.key, { x: 0, y: 0, ...attrs })
       fresh.push(n.key)
     }
   }
   graph.clearEdges()
   for (const e of props.edges) {
     if (e.src === e.dst || !graph.hasNode(e.src) || !graph.hasNode(e.dst)) continue
-    graph.addEdge(e.src, e.dst, { size: e.size ?? 1, color: edgeColor(e.provenance), kind: e.kind, data: e })
+    graph.addEdge(e.src, e.dst, { size: e.size ?? 1, color: e.color ?? edgeColor(e.provenance), kind: e.kind, data: e })
   }
-  if (fresh.length) layout(fresh, wasEmpty || fresh.length === graph.order)
+  if (fresh.length && !fixed) layout(fresh, wasEmpty || fresh.length === graph.order)
   sigma.value?.refresh()
 }
 

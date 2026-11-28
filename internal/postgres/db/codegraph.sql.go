@@ -3170,6 +3170,37 @@ func (q *Queries) SimilarityEdges(ctx context.Context, graphID uuid.UUID) ([]Sim
 	return items, nil
 }
 
+const upsertCodeGraphLayout = `-- name: UpsertCodeGraphLayout :execrows
+INSERT INTO code_graph_layouts (graph_id, org_id, scope_id, node_ids, xs, ys)
+SELECT g.id, g.org_id, g.scope_id, $1::uuid[], $2::real[], $3::real[]
+FROM code_graphs g WHERE g.id = $4::uuid
+ON CONFLICT (graph_id) DO UPDATE SET node_ids = EXCLUDED.node_ids, xs = EXCLUDED.xs, ys = EXCLUDED.ys, updated_at = now()
+WHERE (code_graph_layouts.node_ids, code_graph_layouts.xs, code_graph_layouts.ys)
+      IS DISTINCT FROM (EXCLUDED.node_ids, EXCLUDED.xs, EXCLUDED.ys)
+`
+
+type UpsertCodeGraphLayoutParams struct {
+	NodeIds []uuid.UUID
+	Xs      []float32
+	Ys      []float32
+	GraphID uuid.UUID
+}
+
+// Stored layout (layout.go): one row per graph, written only when it
+// changed. The graph's org and scope are copied from the graph itself.
+func (q *Queries) UpsertCodeGraphLayout(ctx context.Context, arg UpsertCodeGraphLayoutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertCodeGraphLayout,
+		arg.NodeIds,
+		arg.Xs,
+		arg.Ys,
+		arg.GraphID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const upsertCodeNodes = `-- name: UpsertCodeNodes :exec
 INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path,
                         language, start_line, end_line, signature, summary, attrs)

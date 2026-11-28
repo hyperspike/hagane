@@ -86,6 +86,16 @@ type NodeView struct {
 	// Source is the node's stored text, when the caller asked for it
 	// (NodeSources).
 	Source *SourceText `json:"source,omitempty"`
+	// Position is the node's place in the stored layout (layout.go); only
+	// exports set it.
+	Position *Position `json:"position,omitempty"`
+}
+
+// Position is a point of the stored layout, in units of the ideal edge
+// length.
+type Position struct {
+	X float32 `json:"x"`
+	Y float32 `json:"y"`
 }
 
 // EdgeView is an edge between two nodes, by key.

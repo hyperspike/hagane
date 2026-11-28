@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -50 140 97.5" width="2000" height="1392.9" font-family="sans-serif">
+<title>codeboard @ main</title>
+<desc>Code graph exported from Codeboard at commit abc123: 5 nodes, 4 edges; 1 nodes without a position (no structural edges) not drawn.</desc>
+<rect x="-70" y="-50" width="140" height="97.5" fill="#ffffff"/>
+<g fill="none" stroke="#5F6368" stroke-opacity="0.18" stroke-width="0.8">
+<path d="M-30 0L-20 5M-20 5L22.5 7.5M-25 -10L-20 5M30 0L22.5 7.5"/>
+</g>
+<g fill="#E69F00" stroke="#ffffff" stroke-width="0.4">
+<circle cx="-30" cy="0" r="5.3"><title>a.go (file) go:a.go</title></circle>
+<circle cx="-20" cy="5" r="5.3"><title>A (function) go:a.go#A</title></circle>
+<circle cx="-25" cy="-10" r="4.6"><title>TestA (function) go:a_test.go#TestA</title></circle>
+</g>
+<g fill="#009E73" stroke="#ffffff" stroke-width="0.4">
+<circle cx="30" cy="0" r="4.6"><title>b.go (file) go:b/b.go</title></circle>
+<circle cx="22.5" cy="7.5" r="4.6"><title>M (method) go:b/b.go#T.M</title></circle>
+</g>
+<g text-anchor="middle" fill="#202124" stroke="#ffffff" stroke-width="0.2" paint-order="stroke">
+<text x="-25" y="-1.7" font-size="0.9" font-weight="bold" fill-opacity="0.75">.: A, TestA</text>
+<text x="26.3" y="3.8" font-size="0.9" font-weight="bold" fill-opacity="0.75">b: M</text>
+<text x="-20" y="-0.5" font-size="0.8">A</text>
+<text x="22.5" y="2.6" font-size="0.8">M</text>
+</g>
+</svg>

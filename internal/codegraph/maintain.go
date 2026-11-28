@@ -70,7 +70,10 @@ type PassResult struct {
 	CommunityUpdates int64
 	// HubScoreUpdates counts nodes whose hub score changed.
 	HubScoreUpdates int64
-	Maintained      bool // graph.maintenance() ran successfully
+	// LayoutUpdates counts the positions of the layouts that changed
+	// (layout.go).
+	LayoutUpdates int64
+	Maintained    bool // graph.maintenance() ran successfully
 	// Deferred means maintenance could not take its locks because writers
 	// were active (SQLSTATE 55P03); it is retried on the next pass.
 	Deferred bool
@@ -135,7 +138,7 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 // refresh recomputes analytics for a batch of claimed graphs in one
 // transaction. Community detection runs while the claim holds each graph's
 // row, so an ingest of the same graph waits for it (about 2 s for a graph of
-// 200,000 nodes and 800,000 edges).
+// 200,000 nodes and 800,000 edges, and about 4 s more for its layout).
 func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.UUID, err error) {
 	batch := m.Batch
 	if batch <= 0 {
@@ -151,18 +154,23 @@ func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.U
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	var updated, moved, scored int64
+	var updated, moved, scored, placed int64
 	for _, id := range ids {
 		n, err := q.RefreshCodeNodeDegrees(ctx, id)
 		if err != nil {
 			return nil, fmt.Errorf("refresh degrees of graph %s: %w", id, err)
 		}
 		updated += n
-		c, err := refreshCommunities(ctx, q, id)
+		c, st, err := refreshCommunities(ctx, q, id)
 		if err != nil {
 			return nil, fmt.Errorf("refresh communities of graph %s: %w", id, err)
 		}
 		moved += c
+		l, err := refreshLayout(ctx, q, id, st)
+		if err != nil {
+			return nil, fmt.Errorf("refresh layout of graph %s: %w", id, err)
+		}
+		placed += l
 		h, err := refreshHubScores(ctx, q, id)
 		if err != nil {
 			return nil, fmt.Errorf("refresh hub scores of graph %s: %w", id, err)
@@ -175,7 +183,7 @@ func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.U
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	res.NodesUpdate, res.CommunityUpdates, res.HubScoreUpdates = updated, moved, scored
+	res.NodesUpdate, res.CommunityUpdates, res.HubScoreUpdates, res.LayoutUpdates = updated, moved, scored, placed
 	return ids, nil
 }
 
@@ -234,7 +242,8 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0 ||
 			res.BlobsDeleted > 0:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
-				"community_updates", res.CommunityUpdates, "hub_score_updates", res.HubScoreUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
+				"community_updates", res.CommunityUpdates, "hub_score_updates", res.HubScoreUpdates,
+				"layout_updates", res.LayoutUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
 				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted)
 		}

@@ -47,6 +47,17 @@ type ExportSink interface {
 	End(truncated bool) error
 }
 
+// CommunitySink is an ExportSink that also wants the graph's community
+// summaries (labels, sizes), largest first, up to MaxExportCommunities.
+// Export passes them after Begin, before any node.
+type CommunitySink interface {
+	ExportSink
+	Communities(cs []Community) error
+}
+
+// MaxExportCommunities bounds the community summaries an export carries.
+const MaxExportCommunities = 5000
+
 // Export streams a whole graph to sink inside one read-only snapshot, so
 // nodes and edges are consistent with each other. It runs as p under
 // row-level security like every other read.
@@ -57,6 +68,19 @@ func (s *Service) Export(ctx context.Context, p memory.Principal, ref GraphRef, 
 	}
 	return s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		if err := sink.Begin(g); err != nil {
+			return err
+		}
+		if cs, ok := sink.(CommunitySink); ok {
+			summaries, err := communitySummaries(ctx, q, g.ID, nil, MaxExportCommunities)
+			if err != nil {
+				return err
+			}
+			if err := cs.Communities(summaries); err != nil {
+				return err
+			}
+		}
+		pos, err := positions(ctx, q, g.ID)
+		if err != nil {
 			return err
 		}
 		// Pass 1: nodes. The ids are kept to read edges by source in pass 2,
@@ -82,7 +106,11 @@ func (s *Service) Export(ctx context.Context, p memory.Principal, ref GraphRef, 
 					pages = append(pages, ids)
 					break nodes
 				}
-				if err := sink.Node(nodeView(n, false)); err != nil {
+				v := nodeView(n, false)
+				if p, ok := pos[n.ID]; ok {
+					v.Position = &p
+				}
+				if err := sink.Node(v); err != nil {
 					return err
 				}
 				ids = append(ids, n.ID)

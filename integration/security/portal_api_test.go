@@ -338,6 +338,7 @@ func TestPortalAPIGraphRLS(t *testing.T) {
 		"/graph/hubs?" + q("SCOPE", "ref", "main"),
 		"/graph/communities?" + q("SCOPE", "ref", "main"),
 		"/graph/communities/overview?" + q("SCOPE", "ref", "main"),
+		"/graph/layout?" + q("SCOPE", "ref", "main"),
 		"/graph/nodes?" + q("SCOPE", "ref", "main", "q", "helper"),
 		"/graph/node?" + q("SCOPE", "ref", "main", "node", "main.go::Run"),
 		"/graph/subgraph?" + q("SCOPE", "ref", "main", "node", "main.go::Run"),
@@ -347,6 +348,8 @@ func TestPortalAPIGraphRLS(t *testing.T) {
 		"/graph/diff?" + q("SCOPE", "base", "main", "head", "feature"),
 		"/graph/impact?" + q("SCOPE", "base", "main", "head", "feature"),
 		"/graph/export?" + q("SCOPE", "ref", "main", "format", "json"),
+		"/graph/export?" + q("SCOPE", "ref", "main", "format", "svg"),
+		"/graph/export?" + q("SCOPE", "ref", "main", "format", "wiki"),
 	}
 	enc := func(s string) string { return strings.ReplaceAll(s, "/", "%2F") }
 	for _, ep := range endpoints {
@@ -385,8 +388,22 @@ func TestPortalAPIGraphRLS(t *testing.T) {
 		t.Errorf("other tenant's graph list: %s", r.Body)
 	}
 
+	// The whole-graph view draws the readable graph at its stored layout.
+	lay := decode[struct {
+		Layout codegraph.Layout `json:"layout"`
+	}](t, reader.apiGet("/graph/layout?"+q(mine, "ref", "main")))
+	if len(lay.Layout.Nodes) != 3 || lay.Layout.Total != 3 || len(lay.Layout.Edges) == 0 || len(lay.Layout.Communities) == 0 {
+		t.Errorf("layout: %+v", lay.Layout)
+	}
+	for _, e := range lay.Layout.Edges {
+		if e.S < 0 || e.S >= len(lay.Layout.Nodes) || e.T < 0 || e.T >= len(lay.Layout.Nodes) || e.K >= len(lay.Layout.Kinds) {
+			t.Errorf("layout edge %+v out of range", e)
+		}
+	}
+
 	// Exports of a readable graph.
-	for format, want := range map[string]string{"json": "application/json", "graphml": "application/graphml+xml", "cypher": "text/plain", "obsidian": "application/zip"} {
+	for format, want := range map[string]string{"json": "application/json", "graphml": "application/graphml+xml", "cypher": "text/plain",
+		"obsidian": "application/zip", "svg": "image/svg+xml", "canvas": "application/json", "wiki": "application/zip"} {
 		r := reader.apiGet("/graph/export?" + q(mine, "ref", "main", "format", format))
 		if r.Status != http.StatusOK {
 			t.Errorf("export %s: %d %s", format, r.Status, clipBody(r.Body))
@@ -408,6 +425,11 @@ func TestPortalAPIGraphRLS(t *testing.T) {
 			if err := json.Unmarshal([]byte(r.Body), &doc); err != nil || len(doc.Nodes) != 3 {
 				t.Errorf("JSON export: %v, %d nodes, want 3", err, len(doc.Nodes))
 			}
+			for _, n := range doc.Nodes {
+				if n["position"] == nil {
+					t.Errorf("JSON export node %v has no position", n["id"])
+				}
+			}
 		case "graphml":
 			var doc struct {
 				XMLName xml.Name
@@ -424,16 +446,37 @@ func TestPortalAPIGraphRLS(t *testing.T) {
 			if !strings.Contains(r.Body, "helper") {
 				t.Errorf("Cypher export lacks the nodes")
 			}
-		case "obsidian":
+		case "obsidian", "wiki":
 			zr, err := zip.NewReader(bytes.NewReader([]byte(r.Body)), int64(len(r.Body)))
 			if err != nil || len(zr.File) == 0 {
-				t.Errorf("Obsidian export: %v", err)
+				t.Errorf("%s export: %v", format, err)
 				break
 			}
 			for _, f := range zr.File {
 				if strings.HasPrefix(f.Name, "/") || strings.Contains(f.Name, "..") {
-					t.Errorf("Obsidian export entry %q escapes the vault", f.Name)
+					t.Errorf("%s export entry %q escapes its folder", format, f.Name)
 				}
+			}
+			if format == "wiki" && zr.File[0].Name != "wiki/index.md" {
+				t.Errorf("wiki export starts with %q", zr.File[0].Name)
+			}
+		case "svg":
+			var doc struct {
+				XMLName xml.Name
+				Circles []struct{} `xml:"g>circle"`
+			}
+			if err := xml.Unmarshal([]byte(r.Body), &doc); err != nil || doc.XMLName.Local != "svg" || len(doc.Circles) != 3 {
+				t.Errorf("SVG export: %v, root %q, %d circles", err, doc.XMLName.Local, len(doc.Circles))
+			}
+		case "canvas":
+			var doc struct {
+				Nodes []struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"nodes"`
+			}
+			if err := json.Unmarshal([]byte(r.Body), &doc); err != nil || len(doc.Nodes) != 2 || !strings.Contains(r.Body, "main.go") {
+				t.Errorf("canvas export: %v, %+v", err, doc.Nodes)
 			}
 		}
 		if strings.Contains(r.Body, "Secret") {

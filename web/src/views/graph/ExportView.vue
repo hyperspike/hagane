@@ -14,6 +14,9 @@ const formats = [
   { id: 'cypher', name: 'Cypher', text: 'CREATE statements to load the graph into Neo4j or Memgraph.' },
   { id: 'json', name: 'Node-link JSON', text: 'The node-link format of NetworkX and d3, for scripts and notebooks.' },
   { id: 'obsidian', name: 'Obsidian vault', text: 'A zip of Markdown notes, one per file, listing its symbols and linked along dependencies.' },
+  { id: 'svg', name: 'SVG drawing', text: 'The whole graph at its stored layout, coloured by community, with the largest communities and top hubs labelled.' },
+  { id: 'canvas', name: 'JSON Canvas', text: 'A map of files grouped by community, for Obsidian and other JSON Canvas apps. The largest communities only.' },
+  { id: 'wiki', name: 'Markdown wiki', text: 'A zip of articles for people and agents: an index, one per community and one per top hub, all linked.' },
 ] as const
 const url = (format: string) => apiURL('/graph/export', { ...graphQuery(g.value), format, synthetic: synthetic.value })
 </script>

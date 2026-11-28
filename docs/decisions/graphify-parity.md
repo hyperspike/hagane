@@ -22,7 +22,7 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 | Communities | Leiden (graspologic, Louvain fallback); labels partly from an LLM | Leiden in Go, deterministic; labels need no model (`code-graph-communities.md`) |
 | Hubs ("god nodes") | `god_nodes`, by degree | `graph_hubs`, by `hub_score` (PageRank over dependency edges) or `by_degree`, leaving out test and generated code |
 | Report | `GRAPH_REPORT.md`: key concepts, surprising connections, suggested questions | `graph_report` (MCP, JSON or Markdown): stats, hubs, largest communities, surprising connections, suggested questions with the tool call for each; a portal page and a `GRAPH_REPORT.md` download |
-| Visualization and export | `graph.html`; GraphML, Cypher, Obsidian, wiki, SVG, canvas | Portal graph view (sigma.js) from a community overview down to neighbourhoods and paths, with a table view; GraphML, Cypher, node-link JSON and Obsidian exports (`web-ui.md`) |
+| Visualization and export | `graph.html`; GraphML, Cypher, Obsidian, wiki, SVG, canvas | Portal graph view (sigma.js) from a community overview down to neighbourhoods and paths, and the whole graph at a layout the worker stores, with a table view; GraphML, Cypher, node-link JSON, Obsidian, SVG, JSON Canvas and wiki exports (`web-ui.md`, `code-graph-layout.md`) |
 | MCP queries | `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `affected`, `get_community`, `god_nodes`, `graph_stats`, `get_section` | `graph_query` (token-budgeted, BFS or DFS), `graph_traverse`, `graph_node`, `graph_neighbors`, `graph_path`, `graph_affected` (with the affected test cases and the commands that run them), `graph_community`, `graph_hubs`, `graph_stats`, `doc_section`, plus `graph_find`, `graph_list`, `graph_grep`, `graph_source`, `graph_cycles`, `graph_diff` and `graph_impact` |
 | Pull requests | None | `pr_list`, `pr_impact` and `pr_triage` in the client, `graph_impact` on the server (`pr-impact.md`) |
 | Semantic search | None | `graph_search` over symbol embeddings (`code-embeddings.md`) |
@@ -51,9 +51,10 @@ Roughly in order of size.
    the gap is depth of meaning, not a bug. Storing source on the server
    (`source-on-server.md`) is accepted but not built.
 3. **Outputs, partly.** The portal now shows the report, an interactive
-   graph view and diff and impact views, and exports GraphML, Cypher,
-   node-link JSON and an Obsidian vault (`web-ui.md`). Still missing from
-   graphify's list: SVG and canvas exports, a wiki export, and writing
+   graph view (the whole graph included, at a stored layout) and diff and
+   impact views, and exports GraphML, Cypher, node-link JSON, an Obsidian
+   vault, SVG, JSON Canvas and a Markdown wiki (`web-ui.md`,
+   `code-graph-layout.md`). Still missing from graphify's list: writing
    `GRAPH_REPORT.md` into the repository automatically (it is a download).
 
 Closed since the first comparison: agent integration beyond Claude Code

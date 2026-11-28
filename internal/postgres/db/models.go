@@ -156,6 +156,16 @@ type CodeGraphCommit struct {
 	ChangesTruncated bool
 }
 
+type CodeGraphLayout struct {
+	GraphID   uuid.UUID
+	OrgID     uuid.UUID
+	ScopeID   uuid.UUID
+	NodeIds   []uuid.UUID
+	Xs        []float32
+	Ys        []float32
+	UpdatedAt time.Time
+}
+
 type CodeIngestPart struct {
 	UploadID    uuid.UUID
 	N           int32

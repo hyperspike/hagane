@@ -22,20 +22,21 @@ const CommunityResolution = 1.0
 const communitySeed = 0x636f6465626f6172 // "codeboar"
 
 // refreshCommunities recomputes a graph's communities and writes the nodes
-// whose community changed. It returns how many nodes it updated.
-func refreshCommunities(ctx context.Context, q *db.Queries, graph uuid.UUID) (int64, error) {
+// whose community changed. It returns how many nodes it updated, and the
+// structure it partitioned, for refreshLayout.
+func refreshCommunities(ctx context.Context, q *db.Queries, graph uuid.UUID) (int64, structure, error) {
 	nodes, err := q.CodeNodesForCommunities(ctx, graph)
 	if err != nil {
-		return 0, err
+		return 0, structure{}, err
 	}
 	edges, err := q.CodeEdgesForCommunities(ctx, graph)
 	if err != nil {
-		return 0, err
+		return 0, structure{}, err
 	}
 	// Dependency nodes get no community (dependencies.go).
 	outside, err := outsideNodes(ctx, q, graph)
 	if err != nil {
-		return 0, err
+		return 0, structure{}, err
 	}
 	if len(outside) > 0 {
 		edges = slices.DeleteFunc(edges, func(e db.CodeEdgesForCommunitiesRow) bool { return outside[e.Src] || outside[e.Dst] })
@@ -43,13 +44,43 @@ func refreshCommunities(ctx context.Context, q *db.Queries, graph uuid.UUID) (in
 	ids, comms := detectCommunities(nodes, edges)
 	n, err := q.SetCodeNodeCommunities(ctx, db.SetCodeNodeCommunitiesParams{GraphID: graph, Ids: ids, Communities: comms})
 	if err != nil {
-		return 0, fmt.Errorf("set communities: %w", err)
+		return 0, structure{}, fmt.Errorf("set communities: %w", err)
 	}
 	m, err := q.ClearCodeNodeCommunities(ctx, db.ClearCodeNodeCommunitiesParams{GraphID: graph, Keep: ids})
 	if err != nil {
-		return 0, fmt.Errorf("clear communities: %w", err)
+		return 0, structure{}, fmt.Errorf("clear communities: %w", err)
 	}
-	return n + m, nil
+	return n + m, newStructure(nodes, edges, ids, comms), nil
+}
+
+// structure is a graph's nodes with their communities (-1 for none) and
+// its structural edges between node indexes, weighted by confidence.
+type structure struct {
+	ids         []uuid.UUID
+	communities []int32
+	src, dst    []int32
+	weight      []float64
+}
+
+func newStructure(nodes []db.CodeNodesForCommunitiesRow, edges []db.CodeEdgesForCommunitiesRow, ids []uuid.UUID, comms []int32) structure {
+	s := structure{ids: make([]uuid.UUID, len(nodes)), communities: make([]int32, len(nodes))}
+	index := make(map[uuid.UUID]int32, len(nodes))
+	for i, n := range nodes {
+		s.ids[i], s.communities[i] = n.ID, -1
+		index[n.ID] = int32(i)
+	}
+	for i, id := range ids {
+		s.communities[index[id]] = comms[i]
+	}
+	for _, e := range edges {
+		a, ok1 := index[e.Src]
+		b, ok2 := index[e.Dst]
+		if ok1 && ok2 && a != b {
+			s.src, s.dst = append(s.src, a), append(s.dst, b)
+			s.weight = append(s.weight, float64(max(e.Confidence, 1))/100)
+		}
+	}
+	return s
 }
 
 // detectCommunities partitions the graph with Leiden, treating edges as

@@ -7,7 +7,7 @@ UNWIND [
   {key: 'go:a.go#A', kind: 'function', name: 'A', qualified_name: 'pkg.A', file: 'a.go', language: 'go', start_line: 3, end_line: 9, signature: 'func A() error', degree: 2, hub_score: 1.5, community: 1},
   {key: 'go:a_test.go#TestA', kind: 'function', name: 'TestA', file: 'a_test.go', language: 'go', start_line: 5, end_line: 7, signature: 'func TestA(t *testing.T)', degree: 1, community: 1, test_kind: 'unit', test_framework: 'go'},
   {key: 'go:b/b.go', kind: 'file', name: 'b.go', file: 'b/b.go', language: 'go', degree: 1, community: 2},
-  {key: 'go:b/b.go#T.M', kind: 'method', name: 'M', qualified_name: 'b.T.M', file: 'b/b.go', language: 'go', start_line: 10, signature: 'func (T) M(x int) string', degree: 1, community: 2},
+  {key: 'go:b/b.go#T.M', kind: 'method', name: 'M', qualified_name: 'b.T.M', file: 'b/b.go', language: 'go', start_line: 10, signature: 'func (T) M(x int) string', degree: 1, hub_score: 0.8, community: 2},
   {key: 'go:fmt', kind: 'package', name: 'fmt', degree: 1}
 ] AS n
 CREATE (x:CodeNode) SET x = n;

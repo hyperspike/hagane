@@ -2,7 +2,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call, q, ApiError, toApiError } from '@/api/client'
-import type { CommunityDetail, CommunityGraph, EdgeView, Graph, Impact, NodeDetail, NodeView, Path } from '@/api/types'
+import type { CommunityDetail, CommunityGraph, EdgeView, Graph, Impact, Layout, NodeDetail, NodeView, Path } from '@/api/types'
 import { qs, qflag } from '@/lib/useAsync'
 import { useTitle } from '@/lib/title'
 import { useGraphRef, graphQuery, graphLinkQuery, where, communityColor } from '@/lib/graph'
@@ -29,9 +29,12 @@ const loading = ref(false)
 const capped = ref(false)
 const view = ref<'canvas' | 'table'>('canvas')
 
-// What is drawn: the community overview, or node neighbourhoods.
-const mode = ref<'overview' | 'nodes'>('overview')
+// What is drawn: the community overview, node neighbourhoods, or the whole
+// graph at its stored layout.
+const mode = ref<'overview' | 'nodes' | 'whole'>('overview')
 const overview = shallowRef<CommunityGraph | null>(null)
+const whole = shallowRef<Layout | null>(null)
+const wholeLimit = ref(10000)
 const nodes = shallowRef(new Map<string, NodeView>())
 const edges = shallowRef(new Map<string, EdgeView>())
 
@@ -81,6 +84,23 @@ async function openCommunity(id: number) {
   selected.value = null
   detail.value = null
   if (r.community.capped) capped.value = true
+}
+
+async function loadWhole() {
+  if (!g.value.scope) return
+  const r = await run(() => call(api.GET('/graph/layout', { params: { query: { ...gq.value, limit: wholeLimit.value } } })))
+  if (!r) return
+  graphInfo.value = r.graph
+  whole.value = r.layout
+  mode.value = 'whole'
+  capped.value = false
+  clearSelection()
+  router.replace({ query: { ...graphLinkQuery(g.value), whole: '1' } as typeof route.query })
+}
+
+function backToCommunities() {
+  loadOverview()
+  router.replace({ query: graphLinkQuery(g.value) })
 }
 
 function edgeKey(e: EdgeView) {
@@ -180,7 +200,9 @@ function clearSelection() {
 }
 
 function onCanvasClick(key: string) {
-  if (mode.value === 'overview') {
+  if (mode.value === 'whole') {
+    select(key)
+  } else if (mode.value === 'overview') {
     const id = Number(key.slice(2))
     if (!Number.isNaN(id)) openCommunity(id)
   } else {
@@ -205,6 +227,12 @@ function nodeSize(n: NodeView) {
 }
 
 const canvasNodes = computed<CanvasNode[]>(() => {
+  if (mode.value === 'whole') {
+    const ns = whole.value?.nodes ?? []
+    const max = Math.max(1, ...ns.map((n) => n.degree))
+    // Sigma's y axis points up; the stored layout's, like SVG's, down.
+    return ns.map((n) => ({ key: n.key, label: n.name || n.key, size: 1.5 + 8 * Math.sqrt(n.degree / max), color: communityColor(n.community), kind: n.kind, x: n.x, y: -n.y }))
+  }
   if (mode.value === 'overview') {
     const cs = overview.value?.communities ?? []
     const max = Math.max(1, ...cs.map((c) => c.size))
@@ -213,6 +241,11 @@ const canvasNodes = computed<CanvasNode[]>(() => {
   return [...nodes.value.values()].map((n) => ({ key: n.key, label: n.name || n.key, size: nodeSize(n), color: communityColor(n.community), kind: n.kind }))
 })
 const canvasEdges = computed<CanvasEdge[]>(() => {
+  if (mode.value === 'whole') {
+    const w = whole.value
+    if (!w) return []
+    return w.edges.map((e) => ({ src: w.nodes[e.s]?.key ?? '', dst: w.nodes[e.t]?.key ?? '', kind: w.kinds[e.k] ?? '', provenance: 'extracted', size: 0.5, color: 'rgba(110,128,138,0.25)' }))
+  }
   if (mode.value === 'overview') {
     const ls = overview.value?.links ?? []
     const max = Math.max(1, ...ls.map((l) => l.edges))
@@ -244,8 +277,12 @@ const visibleEdges = computed(() => [...edges.value.values()].filter((e) => !fil
 const canvasLabel = computed(() =>
   mode.value === 'overview'
     ? `Community overview: ${canvasNodes.value.length} communities. Use the Table tab or the community list for a text view.`
-    : `Graph of ${canvasNodes.value.length} nodes and ${canvasEdges.value.length} edges. Use the Table tab for a text view.`,
+    : mode.value === 'whole'
+      ? `Whole graph at its stored layout: ${canvasNodes.value.length} nodes and ${canvasEdges.value.length} edges, coloured by community. Use the Table tab for a text view.`
+      : `Graph of ${canvasNodes.value.length} nodes and ${canvasEdges.value.length} edges. Use the Table tab for a text view.`,
 )
+const wholeCommunities = computed(() => new Map((whole.value?.communities ?? []).map((c) => [c.id, c.label])))
+const wholeTop = computed(() => (whole.value?.nodes ?? []).slice(0, 500))
 
 // Start from the URL: a node, a community, or the overview.
 watch(
@@ -254,10 +291,12 @@ watch(
     nodes.value = new Map()
     edges.value = new Map()
     results.value = null
+    whole.value = null
     await loadOverview()
     const node = qs(route.query.node)
     const comm = qs(route.query.community)
     if (node) await neighbourhood(node, false)
+    else if (qflag(route.query.whole)) await loadWhole()
     else if (comm && !Number.isNaN(Number(comm))) await openCommunity(Number(comm))
   },
   { immediate: true },
@@ -279,8 +318,18 @@ search.semantic = semanticDefault
       <label>Depth <select v-model.number="opts.depth"><option :value="1">1</option><option :value="2">2</option><option :value="3">3</option></select></label>
       <label>Direction <select v-model="opts.direction"><option value="any">Both</option><option value="out">Outgoing</option><option value="in">Incoming</option></select></label>
       <button type="submit">Find</button>
-      <button v-if="mode === 'nodes'" type="button" @click="loadOverview(); router.replace({ query: graphLinkQuery(g) })">Back to communities</button>
+      <button v-if="mode !== 'overview'" type="button" @click="backToCommunities">Back to communities</button>
     </form>
+    <form class="filters" @submit.prevent="loadWhole">
+      <label>Whole graph, most connected
+        <select v-model.number="wholeLimit"><option :value="2000">2,000 nodes</option><option :value="10000">10,000 nodes</option><option :value="50000">50,000 nodes</option><option :value="100000">100,000 nodes</option></select>
+      </label>
+      <button type="submit">{{ mode === 'whole' ? 'Redraw whole graph' : 'Draw whole graph' }}</button>
+    </form>
+    <template v-if="mode === 'whole' && whole">
+      <p v-if="!whole.nodes.length" class="empty">No layout yet: the graph worker lays a graph out with its communities, shortly after each sync.</p>
+      <p v-else-if="whole.truncated" class="hint" role="status">Showing the {{ whole.nodes.length.toLocaleString() }} most connected of {{ whole.total.toLocaleString() }} laid-out nodes, and the edges between them.</p>
+    </template>
     <div v-if="results" class="results">
       <h2>Matches</h2>
       <NodeTable :nodes="results" show-similarity>
@@ -311,6 +360,7 @@ search.semantic = semanticDefault
       <div class="explore-main">
         <GraphCanvas
           v-if="view === 'canvas'"
+          :key="mode === 'whole' ? 'whole' : 'graph'"
           :nodes="canvasNodes"
           :edges="canvasEdges"
           :label="canvasLabel"
@@ -323,7 +373,14 @@ search.semantic = semanticDefault
           @click-stage="path = null"
         />
         <template v-else>
-          <template v-if="mode === 'overview'">
+          <template v-if="mode === 'whole'">
+            <table v-if="wholeTop.length">
+              <caption>Most connected nodes<template v-if="whole && whole.nodes.length > wholeTop.length"> ({{ wholeTop.length }} of {{ whole.nodes.length }} drawn)</template></caption>
+              <thead><tr><th scope="col">Node</th><th scope="col">Kind</th><th scope="col">File</th><th scope="col">Community</th><th scope="col">Degree</th></tr></thead>
+              <tbody><tr v-for="n in wholeTop" :key="n.key"><td><button type="button" class="linkish" @click="select(n.key)">{{ n.name || n.key }}</button></td><td>{{ n.kind }}</td><td><code>{{ n.file }}</code></td><td>{{ n.community === undefined ? '' : (wholeCommunities.get(n.community) ?? n.community) }}</td><td>{{ n.degree }}</td></tr></tbody>
+            </table>
+          </template>
+          <template v-else-if="mode === 'overview'">
             <table v-if="overview?.communities?.length">
               <caption>Communities<template v-if="overview.total"> ({{ overview.communities.length }} of {{ overview.total }})</template></caption>
               <thead><tr><th scope="col">Community</th><th scope="col">Directory</th><th scope="col">Nodes</th><th scope="col">Files</th></tr></thead>
@@ -399,7 +456,7 @@ search.semantic = semanticDefault
             <ul><li v-for="l in community.linked" :key="l.id"><button type="button" class="linkish" @click="openCommunity(l.id)">{{ l.label }}</button> <span class="hint">{{ l.edges }} edges</span></li></ul>
           </template>
         </template>
-        <p v-else class="hint">{{ mode === 'overview' ? 'Select a community to list its members, or find a node.' : 'Select a node to see its details. Selecting a node on the canvas also expands its neighbourhood.' }}</p>
+        <p v-else class="hint">{{ mode === 'overview' ? 'Select a community to list its members, or find a node.' : mode === 'whole' ? 'Select a node to see its details; Expand draws its neighbourhood.' : 'Select a node to see its details. Selecting a node on the canvas also expands its neighbourhood.' }}</p>
       </aside>
     </div>
   </template>

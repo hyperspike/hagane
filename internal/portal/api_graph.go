@@ -149,6 +149,19 @@ func (s *apiServer) GetCommunityOverview(ctx context.Context, rq apigen.GetCommu
 	return apigen.GetCommunityOverview200JSONResponse{Graph: g, Overview: ov}, nil
 }
 
+func (s *apiServer) GetGraphLayout(ctx context.Context, rq apigen.GetGraphLayoutRequestObject) (apigen.GetGraphLayoutResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, l, err := gs.Layout(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphLayout200JSONResponse{Graph: g, Layout: l}, nil
+}
+
 func (s *apiServer) GetGraphCommunity(ctx context.Context, rq apigen.GetGraphCommunityRequestObject) (apigen.GetGraphCommunityResponseObject, error) {
 	gs, err := s.graphs()
 	if err != nil {
@@ -324,6 +337,16 @@ func (k *startSink) Begin(g codegraph.Graph) error {
 	return k.ExportSink.Begin(g)
 }
 
+// communityStartSink is a startSink whose format wants community
+// summaries (codegraph.CommunitySink); Export only reads them for such a
+// sink.
+type communityStartSink struct {
+	*startSink
+	cs codegraph.CommunitySink
+}
+
+func (k communityStartSink) Communities(cs []codegraph.Community) error { return k.cs.Communities(cs) }
+
 func (k *startSink) End(truncated bool) error {
 	k.truncated = truncated
 	if err := k.ExportSink.End(truncated); err != nil {
@@ -338,8 +361,13 @@ func (e graphExport) VisitExportGraphResponse(w http.ResponseWriter) error {
 	if err != nil {
 		return err
 	}
-	sink := &startSink{ExportSink: export.New(e.format, w), w: w, format: e.format}
-	_, err = gs.Export(e.ctx, principal(e.ctx), e.ref, e.opt, sink)
+	inner := export.New(e.format, w)
+	sink := &startSink{ExportSink: inner, w: w, format: e.format}
+	var out codegraph.ExportSink = sink
+	if cs, ok := inner.(codegraph.CommunitySink); ok {
+		out = communityStartSink{startSink: sink, cs: cs}
+	}
+	_, err = gs.Export(e.ctx, principal(e.ctx), e.ref, e.opt, out)
 	if err != nil && sink.started {
 		// The status line is out; the body simply ends early.
 		e.s.p.log.Warn("graph export ended early", "err", err, "request_id", memory.RequestID(e.ctx))

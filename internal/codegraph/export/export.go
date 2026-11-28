@@ -1,5 +1,6 @@
 // Package export writes code graph exports for download: GraphML, a Neo4j
-// Cypher script, networkx node-link JSON and an Obsidian vault. Each format
+// Cypher script, networkx node-link JSON, an Obsidian vault, an SVG
+// drawing, a JSON Canvas file map and a Markdown wiki. Each format
 // is a codegraph.ExportSink; every value in a graph (keys, names,
 // signatures, paths) is untrusted and is escaped or sanitised for its
 // format.
@@ -25,19 +26,22 @@ const (
 	Cypher   Format = "cypher"
 	JSON     Format = "json"
 	Obsidian Format = "obsidian"
+	SVG      Format = "svg"
+	Canvas   Format = "canvas"
+	Wiki     Format = "wiki"
 )
 
 // Formats lists every format, for help text and validation.
-var Formats = []Format{GraphML, Cypher, JSON, Obsidian}
+var Formats = []Format{GraphML, Cypher, JSON, Obsidian, SVG, Canvas, Wiki}
 
 // ParseFormat returns the format named s, case-insensitively.
 func ParseFormat(s string) (Format, error) {
 	f := Format(strings.ToLower(strings.TrimSpace(s)))
 	switch f {
-	case GraphML, Cypher, JSON, Obsidian:
+	case GraphML, Cypher, JSON, Obsidian, SVG, Canvas, Wiki:
 		return f, nil
 	}
-	return "", fmt.Errorf("unknown export format %q (want graphml, cypher, json or obsidian)", s)
+	return "", fmt.Errorf("unknown export format %q (want graphml, cypher, json, obsidian, svg, canvas or wiki)", s)
 }
 
 // ContentType is the HTTP media type of an export in f.
@@ -49,13 +53,18 @@ func (f Format) ContentType() string {
 		return "text/plain; charset=utf-8"
 	case JSON:
 		return "application/json"
-	case Obsidian:
+	case Obsidian, Wiki:
 		return "application/zip"
+	case SVG:
+		return "image/svg+xml"
+	case Canvas:
+		return "application/json"
 	}
 	return "application/octet-stream"
 }
 
-// Extension is the file extension of an export in f, with its dot.
+// Extension is the file name ending of an export in f: its extension, with
+// its dot, and for the wiki a "-wiki" suffix so it differs from a vault.
 func (f Format) Extension() string {
 	switch f {
 	case GraphML:
@@ -66,6 +75,12 @@ func (f Format) Extension() string {
 		return ".json"
 	case Obsidian:
 		return ".zip"
+	case Wiki:
+		return "-wiki.zip"
+	case SVG:
+		return ".svg"
+	case Canvas:
+		return ".canvas"
 	}
 	return ".bin"
 }
@@ -92,6 +107,12 @@ func New(f Format, w io.Writer) codegraph.ExportSink {
 		return newJSON(w)
 	case Obsidian:
 		return newObsidian(w)
+	case SVG:
+		return newSVG(w)
+	case Canvas:
+		return newCanvas(w)
+	case Wiki:
+		return newWiki(w)
 	}
 	return errSink{fmt.Errorf("unknown export format %q", string(f))}
 }

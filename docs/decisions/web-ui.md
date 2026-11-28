@@ -164,6 +164,10 @@ the whole portal moves to the browser, except signing in.
     click-to-expand neighbourhoods (`/graph/subgraph`, at most 200 nodes
     per fetch).
   - Paths are highlighted on the canvas.
+  - "Draw whole graph" draws the most connected nodes of the whole graph
+    (up to 100,000) at positions the graph worker stored
+    (`/graph/layout`, `code-graph-layout.md`), with no layout in the
+    browser.
   - A table view shows the same nodes and edges, for keyboard and
     screen-reader users.
 - **Node, diff and impact views** cover `graph_node`, `graph_affected`,
@@ -179,7 +183,12 @@ the whole portal moves to the browser, except signing in.
     function);
   - **node-link JSON** (networkx);
   - **an Obsidian vault**: a zip with one note per file, its symbols, and
-    wikilinks along dependencies, with every path segment sanitised.
+    wikilinks along dependencies, with every path segment sanitised;
+  - **SVG** and **JSON Canvas** drawings at the stored layout
+    (`code-graph-layout.md`);
+  - **a Markdown wiki**: a zip of articles from `index.md`, one per
+    community and one per top hub, joined by relative links, as graphify's
+    wiki export is. Paths are generated from numbers and sanitised names.
   - Synthetic edges and nodes (similarity, co-change, groups) are left out
     unless asked for.
   - Exports stop at `ExportMaxNodes` (default 500,000) and say so in the
@@ -236,6 +245,6 @@ on any `securitypolicyviolation`.
 - **Streaming.** Live signals in the UI need a server stream or polling.
   Check the Helm ingress defaults for long-lived responses first.
 - **Binary size.** Track what `dist/` adds to the tagged binary.
-- **Very large graphs.** The overview caps at 200 communities and
-  neighbourhoods at 200 nodes per fetch. A graph-wide canvas would need
-  server-side layout.
+- **Very large graphs**: resolved by a layout the graph worker stores
+  (`code-graph-layout.md`); the whole-graph view draws up to 100,000
+  nodes.

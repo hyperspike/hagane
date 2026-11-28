@@ -181,6 +181,16 @@ WHERE c.graph_id = @graph_id::uuid AND c.id = u.id AND c.community IS DISTINCT F
 UPDATE code_nodes SET community = NULL
 WHERE graph_id = @graph_id::uuid AND community IS NOT NULL AND NOT (id = ANY(@keep::uuid[]));
 
+-- Stored layout (layout.go): one row per graph, written only when it
+-- changed. The graph's org and scope are copied from the graph itself.
+-- name: UpsertCodeGraphLayout :execrows
+INSERT INTO code_graph_layouts (graph_id, org_id, scope_id, node_ids, xs, ys)
+SELECT g.id, g.org_id, g.scope_id, @node_ids::uuid[], @xs::real[], @ys::real[]
+FROM code_graphs g WHERE g.id = @graph_id::uuid
+ON CONFLICT (graph_id) DO UPDATE SET node_ids = EXCLUDED.node_ids, xs = EXCLUDED.xs, ys = EXCLUDED.ys, updated_at = now()
+WHERE (code_graph_layouts.node_ids, code_graph_layouts.xs, code_graph_layouts.ys)
+      IS DISTINCT FROM (EXCLUDED.node_ids, EXCLUDED.xs, EXCLUDED.ys);
+
 -- name: ClearCodeGraphsDue :exec
 UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);
 

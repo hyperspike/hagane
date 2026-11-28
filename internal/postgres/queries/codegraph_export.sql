@@ -36,3 +36,34 @@ LIMIT @max_rows;
 
 -- name: CodeCommunityCount :one
 SELECT count(DISTINCT community)::bigint FROM code_nodes WHERE graph_id = @graph_id AND community IS NOT NULL;
+
+-- The whole-graph view (layout.go): laid-out nodes that still exist, most
+-- connected first.
+-- name: CodeLayoutNodes :many
+WITH l AS (
+    SELECT unnest(node_ids) AS id, unnest(xs) AS x, unnest(ys) AS y
+    FROM code_graph_layouts WHERE graph_id = @graph_id
+)
+SELECT n.id, n.key, n.kind, n.name, n.file_path, n.community, n.degree, n.hub_score, l.x::real AS x, l.y::real AS y
+FROM l JOIN code_nodes n ON n.id = l.id AND n.graph_id = @graph_id
+ORDER BY n.degree DESC, n.key
+LIMIT @max_rows;
+
+-- name: CodeLayoutNodeCount :one
+WITH l AS (SELECT unnest(node_ids) AS id FROM code_graph_layouts WHERE graph_id = @graph_id)
+SELECT count(*)::bigint FROM l JOIN code_nodes n ON n.id = l.id AND n.graph_id = @graph_id;
+
+-- Every stored position, for exports.
+-- name: CodeGraphLayout :many
+SELECT node_ids, xs, ys FROM code_graph_layouts WHERE graph_id = @graph_id;
+
+-- Structural edges between the given nodes, one per pair and kind.
+-- name: CodeLayoutEdges :many
+WITH s AS (SELECT unnest(@ids::uuid[]) AS id)
+SELECT DISTINCT e.src, e.dst, e.kind
+FROM code_edges e
+JOIN s a ON a.id = e.src
+JOIN s b ON b.id = e.dst
+WHERE e.graph_id = @graph_id AND e.src <> e.dst
+  AND e.kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+LIMIT @max_rows;

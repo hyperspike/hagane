@@ -18,6 +18,8 @@
   <key id="n_hub_score" for="node" attr.name="hub_score" attr.type="float"/>
   <key id="n_community" for="node" attr.name="community" attr.type="int"/>
   <key id="n_test_kind" for="node" attr.name="test_kind" attr.type="string"/>
+  <key id="n_x" for="node" attr.name="x" attr.type="float"/>
+  <key id="n_y" for="node" attr.name="y" attr.type="float"/>
   <key id="e_kind" for="edge" attr.name="kind" attr.type="string"/>
   <key id="e_provenance" for="edge" attr.name="provenance" attr.type="string"/>
   <key id="e_confidence" for="edge" attr.name="confidence" attr.type="int"/>
@@ -35,6 +37,8 @@
       <data key="n_language">go</data>
       <data key="n_degree">2</data>
       <data key="n_community">1</data>
+      <data key="n_x">-3</data>
+      <data key="n_y">0</data>
     </node>
     <node id="go:a.go#A">
       <data key="n_kind">function</data>
@@ -48,6 +52,8 @@
       <data key="n_degree">2</data>
       <data key="n_hub_score">1.5</data>
       <data key="n_community">1</data>
+      <data key="n_x">-2</data>
+      <data key="n_y">0.5</data>
     </node>
     <node id="go:a_test.go#TestA">
       <data key="n_kind">function</data>
@@ -60,6 +66,8 @@
       <data key="n_degree">1</data>
       <data key="n_community">1</data>
       <data key="n_test_kind">unit</data>
+      <data key="n_x">-2.5</data>
+      <data key="n_y">-1</data>
     </node>
     <node id="go:b/b.go">
       <data key="n_kind">file</data>
@@ -68,6 +76,8 @@
       <data key="n_language">go</data>
       <data key="n_degree">1</data>
       <data key="n_community">2</data>
+      <data key="n_x">3</data>
+      <data key="n_y">0</data>
     </node>
     <node id="go:b/b.go#T.M">
       <data key="n_kind">method</data>
@@ -78,7 +88,10 @@
       <data key="n_start_line">10</data>
       <data key="n_signature">func (T) M(x int) string</data>
       <data key="n_degree">1</data>
+      <data key="n_hub_score">0.8</data>
       <data key="n_community">2</data>
+      <data key="n_x">2.25</data>
+      <data key="n_y">0.75</data>
     </node>
     <node id="go:fmt">
       <data key="n_kind">package</data>

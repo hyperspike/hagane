@@ -198,3 +198,152 @@ func (q *Queries) CodeExportNodes(ctx context.Context, arg CodeExportNodesParams
 	}
 	return items, nil
 }
+
+const codeGraphLayout = `-- name: CodeGraphLayout :many
+SELECT node_ids, xs, ys FROM code_graph_layouts WHERE graph_id = $1
+`
+
+type CodeGraphLayoutRow struct {
+	NodeIds []uuid.UUID
+	Xs      []float32
+	Ys      []float32
+}
+
+// Every stored position, for exports.
+func (q *Queries) CodeGraphLayout(ctx context.Context, graphID uuid.UUID) ([]CodeGraphLayoutRow, error) {
+	rows, err := q.db.Query(ctx, codeGraphLayout, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeGraphLayoutRow
+	for rows.Next() {
+		var i CodeGraphLayoutRow
+		if err := rows.Scan(&i.NodeIds, &i.Xs, &i.Ys); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeLayoutEdges = `-- name: CodeLayoutEdges :many
+WITH s AS (SELECT unnest($3::uuid[]) AS id)
+SELECT DISTINCT e.src, e.dst, e.kind
+FROM code_edges e
+JOIN s a ON a.id = e.src
+JOIN s b ON b.id = e.dst
+WHERE e.graph_id = $1 AND e.src <> e.dst
+  AND e.kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+LIMIT $2
+`
+
+type CodeLayoutEdgesParams struct {
+	GraphID uuid.UUID
+	MaxRows int32
+	Ids     []uuid.UUID
+}
+
+type CodeLayoutEdgesRow struct {
+	Src  uuid.UUID
+	Dst  uuid.UUID
+	Kind string
+}
+
+// Structural edges between the given nodes, one per pair and kind.
+func (q *Queries) CodeLayoutEdges(ctx context.Context, arg CodeLayoutEdgesParams) ([]CodeLayoutEdgesRow, error) {
+	rows, err := q.db.Query(ctx, codeLayoutEdges, arg.GraphID, arg.MaxRows, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeLayoutEdgesRow
+	for rows.Next() {
+		var i CodeLayoutEdgesRow
+		if err := rows.Scan(&i.Src, &i.Dst, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeLayoutNodeCount = `-- name: CodeLayoutNodeCount :one
+WITH l AS (SELECT unnest(node_ids) AS id FROM code_graph_layouts WHERE graph_id = $1)
+SELECT count(*)::bigint FROM l JOIN code_nodes n ON n.id = l.id AND n.graph_id = $1
+`
+
+func (q *Queries) CodeLayoutNodeCount(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, codeLayoutNodeCount, graphID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const codeLayoutNodes = `-- name: CodeLayoutNodes :many
+WITH l AS (
+    SELECT unnest(node_ids) AS id, unnest(xs) AS x, unnest(ys) AS y
+    FROM code_graph_layouts WHERE graph_id = $1
+)
+SELECT n.id, n.key, n.kind, n.name, n.file_path, n.community, n.degree, n.hub_score, l.x::real AS x, l.y::real AS y
+FROM l JOIN code_nodes n ON n.id = l.id AND n.graph_id = $1
+ORDER BY n.degree DESC, n.key
+LIMIT $2
+`
+
+type CodeLayoutNodesParams struct {
+	GraphID uuid.UUID
+	MaxRows int32
+}
+
+type CodeLayoutNodesRow struct {
+	ID        uuid.UUID
+	Key       string
+	Kind      string
+	Name      string
+	FilePath  string
+	Community *int32
+	Degree    int32
+	HubScore  *float32
+	X         float32
+	Y         float32
+}
+
+// The whole-graph view (layout.go): laid-out nodes that still exist, most
+// connected first.
+func (q *Queries) CodeLayoutNodes(ctx context.Context, arg CodeLayoutNodesParams) ([]CodeLayoutNodesRow, error) {
+	rows, err := q.db.Query(ctx, codeLayoutNodes, arg.GraphID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeLayoutNodesRow
+	for rows.Next() {
+		var i CodeLayoutNodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.FilePath,
+			&i.Community,
+			&i.Degree,
+			&i.HubScore,
+			&i.X,
+			&i.Y,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

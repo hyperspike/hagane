@@ -60,6 +60,9 @@ func (s *jsonSink) Node(n codegraph.NodeView) error {
 	if n.HubScore != nil && !finite(n.HubScore) {
 		n.HubScore = nil // NaN and infinities are not JSON
 	}
+	if p := n.Position; p != nil && (!finite(&p.X) || !finite(&p.Y)) {
+		n.Position = nil
+	}
 	b, err := json.Marshal(jsonNode{ID: n.Key, NodeView: n})
 	if err != nil {
 		return err

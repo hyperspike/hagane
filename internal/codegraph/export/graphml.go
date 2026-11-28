@@ -32,6 +32,9 @@ var graphmlKeys = []graphmlKey{
 	{"n_hub_score", "node", "hub_score", "float"},
 	{"n_community", "node", "community", "int"},
 	{"n_test_kind", "node", "test_kind", "string"},
+	// The stored layout, under the names Gephi reads positions from.
+	{"n_x", "node", "x", "float"},
+	{"n_y", "node", "y", "float"},
 	{"e_kind", "edge", "kind", "string"},
 	{"e_provenance", "edge", "provenance", "string"},
 	{"e_confidence", "edge", "confidence", "int"},
@@ -93,6 +96,10 @@ func (s *graphmlSink) Node(n codegraph.NodeView) error {
 	}
 	if n.Test != nil {
 		s.data(in, "n_test_kind", n.Test.Kind)
+	}
+	if p := n.Position; p != nil && finite(&p.X) && finite(&p.Y) {
+		s.data(in, "n_x", strconv.FormatFloat(float64(p.X), 'g', -1, 32))
+		s.data(in, "n_y", strconv.FormatFloat(float64(p.Y), 'g', -1, 32))
 	}
 	s.o.str("    </node>\n")
 	return s.o.err

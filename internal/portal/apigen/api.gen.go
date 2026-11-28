@@ -318,15 +318,20 @@ func (e SessionInfoAuthMethod) Valid() bool {
 
 // Defines values for ExportGraphParamsFormat.
 const (
+	Canvas   ExportGraphParamsFormat = "canvas"
 	Cypher   ExportGraphParamsFormat = "cypher"
 	Graphml  ExportGraphParamsFormat = "graphml"
 	Json     ExportGraphParamsFormat = "json"
 	Obsidian ExportGraphParamsFormat = "obsidian"
+	Svg      ExportGraphParamsFormat = "svg"
+	Wiki     ExportGraphParamsFormat = "wiki"
 )
 
 // Valid indicates whether the value is a known member of the ExportGraphParamsFormat enum.
 func (e ExportGraphParamsFormat) Valid() bool {
 	switch e {
+	case Canvas:
+		return true
 	case Cypher:
 		return true
 	case Graphml:
@@ -334,6 +339,10 @@ func (e ExportGraphParamsFormat) Valid() bool {
 	case Json:
 		return true
 	case Obsidian:
+		return true
+	case Svg:
+		return true
+	case Wiki:
 		return true
 	default:
 		return false
@@ -663,6 +672,15 @@ type InheritedGroup struct {
 	Scope    Scope        `json:"scope"`
 }
 
+// Layout defines model for Layout.
+type Layout = codegraph.Layout
+
+// LayoutEdge an edge between two indexes of Layout.nodes; k indexes Layout.kinds
+type LayoutEdge = codegraph.LayoutEdge
+
+// LayoutNode defines model for LayoutNode.
+type LayoutNode = codegraph.LayoutNode
+
 // Link defines model for Link.
 type Link struct {
 	// Href present only when the scheme is allowed
@@ -837,6 +855,7 @@ type Monitor struct {
 	Language      string   `json:"language,omitempty,omitzero"`
 	Metrics       []string `json:"metrics"`
 	Name          string   `json:"name"`
+	Position      Position `json:"position,omitempty,omitzero"`
 	QualifiedName string   `json:"qualified_name,omitempty,omitzero"`
 	Signature     string   `json:"signature,omitempty,omitzero"`
 	Similarity    float64  `json:"similarity,omitempty,omitzero"`
@@ -911,6 +930,9 @@ type PathStep struct {
 	Reverse bool     `json:"reverse,omitempty,omitzero"`
 	Via     string   `json:"via,omitempty,omitzero"`
 }
+
+// Position defines model for Position.
+type Position = codegraph.Position
 
 // PrincipalInfo defines model for PrincipalInfo.
 type PrincipalInfo struct {
@@ -1410,6 +1432,20 @@ type GetGraphImpactParams struct {
 	Depth int       `form:"depth,omitempty" json:"depth,omitempty,omitzero"`
 }
 
+// GetGraphLayoutParams defines parameters for GetGraphLayout.
+type GetGraphLayoutParams struct {
+	Scope GraphScope `form:"scope" json:"scope"`
+
+	// Repo optional when the scope has one repository
+	Repo GraphRepo `form:"repo,omitempty" json:"repo,omitempty,omitzero"`
+
+	// Ref branch; optional when the repository has one graph or a main/master graph
+	Ref GraphBranch `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// Limit most nodes (default 10,000, at most 100,000)
+	Limit int `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+}
+
 // GetGraphNodeParams defines parameters for GetGraphNode.
 type GetGraphNodeParams struct {
 	Scope GraphScope `form:"scope" json:"scope"`
@@ -1634,7 +1670,7 @@ type ServerInterface interface {
 	// GetGraphDiff What changed between two branch graphs, or on one branch since a commit
 	// (GET /graph/diff)
 	GetGraphDiff(w http.ResponseWriter, r *http.Request, params GetGraphDiffParams)
-	// ExportGraph The whole graph as GraphML, Cypher, node-link JSON or an Obsidian vault
+	// ExportGraph The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki
 	// (GET /graph/export)
 	ExportGraph(w http.ResponseWriter, r *http.Request, params ExportGraphParams)
 
@@ -1643,6 +1679,9 @@ type ServerInterface interface {
 	// GetGraphImpact The impact of a branch (a pull request) on its base
 	// (GET /graph/impact)
 	GetGraphImpact(w http.ResponseWriter, r *http.Request, params GetGraphImpactParams)
+	// GetGraphLayout The whole graph at its stored layout, most connected nodes first
+	// (GET /graph/layout)
+	GetGraphLayout(w http.ResponseWriter, r *http.Request, params GetGraphLayoutParams)
 
 	// (GET /graph/node)
 	GetGraphNode(w http.ResponseWriter, r *http.Request, params GetGraphNodeParams)
@@ -2518,6 +2557,78 @@ func (siw *ServerInterfaceWrapper) GetGraphImpact(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetGraphImpact(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGraphLayout operation middleware
+func (siw *ServerInterfaceWrapper) GetGraphLayout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetGraphLayoutParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGraphLayout(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4135,6 +4246,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/hubs", wrapper.GetGraphHubs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/communities", wrapper.ListGraphCommunities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/communities/overview", wrapper.GetCommunityOverview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/layout", wrapper.GetGraphLayout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/community", wrapper.GetGraphCommunity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/nodes", wrapper.FindGraphNodes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/node", wrapper.GetGraphNode)
@@ -4504,6 +4616,26 @@ func (response ExportGraph200ApplicationzipResponse) VisitExportGraphResponse(w 
 	return err
 }
 
+type ExportGraph200ImagesvgXmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ExportGraph200ImagesvgXmlResponse) VisitExportGraphResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/svg+xml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
 type ExportGraph200TextResponse openapi_types.File
 
 func (response ExportGraph200TextResponse) VisitExportGraphResponse(w http.ResponseWriter) error {
@@ -4599,6 +4731,48 @@ type GetGraphImpactdefaultJSONResponse struct {
 }
 
 func (response GetGraphImpactdefaultJSONResponse) VisitGetGraphImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGraphLayoutRequestObject struct {
+	Params GetGraphLayoutParams
+}
+
+type GetGraphLayoutResponseObject interface {
+	VisitGetGraphLayoutResponse(w http.ResponseWriter) error
+}
+
+type GetGraphLayout200JSONResponse struct {
+	Graph  Graph  `json:"graph"`
+	Layout Layout `json:"layout"`
+}
+
+func (response GetGraphLayout200JSONResponse) VisitGetGraphLayoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGraphLayoutdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetGraphLayoutdefaultJSONResponse) VisitGetGraphLayoutResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5715,7 +5889,7 @@ type StrictServerInterface interface {
 	// GetGraphDiff What changed between two branch graphs, or on one branch since a commit
 	// (GET /graph/diff)
 	GetGraphDiff(ctx context.Context, request GetGraphDiffRequestObject) (GetGraphDiffResponseObject, error)
-	// ExportGraph The whole graph as GraphML, Cypher, node-link JSON or an Obsidian vault
+	// ExportGraph The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki
 	// (GET /graph/export)
 	ExportGraph(ctx context.Context, request ExportGraphRequestObject) (ExportGraphResponseObject, error)
 
@@ -5724,6 +5898,9 @@ type StrictServerInterface interface {
 	// GetGraphImpact The impact of a branch (a pull request) on its base
 	// (GET /graph/impact)
 	GetGraphImpact(ctx context.Context, request GetGraphImpactRequestObject) (GetGraphImpactResponseObject, error)
+	// GetGraphLayout The whole graph at its stored layout, most connected nodes first
+	// (GET /graph/layout)
+	GetGraphLayout(ctx context.Context, request GetGraphLayoutRequestObject) (GetGraphLayoutResponseObject, error)
 
 	// (GET /graph/node)
 	GetGraphNode(ctx context.Context, request GetGraphNodeRequestObject) (GetGraphNodeResponseObject, error)
@@ -6100,6 +6277,32 @@ func (sh *strictHandler) GetGraphImpact(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetGraphImpactResponseObject); ok {
 		if err := validResponse.VisitGetGraphImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGraphLayout operation middleware
+func (sh *strictHandler) GetGraphLayout(w http.ResponseWriter, r *http.Request, params GetGraphLayoutParams) {
+	var request GetGraphLayoutRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetGraphLayout(ctx, request.(GetGraphLayoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGraphLayout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGraphLayoutResponseObject); ok {
+		if err := validResponse.VisitGetGraphLayoutResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -170,13 +170,24 @@ test('the graph report, explorer, impact view and exports work on a synced graph
   await page.getByRole('tab', { name: 'Table' }).click();
   await expect(page.getByText('main.go::Run').first()).toBeVisible();
 
+  // The whole graph, drawn at the server's stored layout; its table lists
+  // the most connected nodes, and selecting one opens its details.
+  await page.getByRole('button', { name: 'Draw whole graph' }).click();
+  await expect(page.getByRole('button', { name: 'Redraw whole graph' })).toBeVisible();
+  await expect(page).toHaveURL(/whole=1/);
+  await page.getByRole('button', { name: 'helper', exact: true }).first().click();
+  await expect(page.getByRole('complementary', { name: 'Details' }).getByRole('heading', { name: 'helper' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Canvas' }).click();
+  await expect(page.getByRole('img', { name: /Whole graph at its stored layout: 3 nodes/ })).toBeVisible();
+
   // Pull request impact: the feature branch against main.
   await page.getByRole('navigation').getByRole('link', { name: 'Pull request impact' }).click();
   await expect(page.getByRole('heading', { name: 'Pull request impact', level: 1 })).toBeVisible();
 
   // Exports are attachments named after the repository and branch.
   await page.getByRole('navigation').getByRole('link', { name: 'Export' }).click();
-  for (const [name, file] of [['GraphML', 'api-main.graphml'], ['Node-link JSON', 'api-main.json'], ['Obsidian vault', 'api-main.zip']]) {
+  for (const [name, file] of [['GraphML', 'api-main.graphml'], ['Node-link JSON', 'api-main.json'], ['Obsidian vault', 'api-main.zip'],
+    ['SVG drawing', 'api-main.svg'], ['JSON Canvas', 'api-main.canvas'], ['Markdown wiki', 'api-main-wiki.zip']]) {
     const dl = page.waitForEvent('download');
     await page.getByRole('link', { name: `Download ${name}` }).click();
     expect((await dl).suggestedFilename()).toBe(file);

@@ -426,6 +426,32 @@ paths:
                   overview: { $ref: "#/components/schemas/CommunityGraph" }
         default: { $ref: "#/components/responses/Error" }
 
+  /graph/layout:
+    get:
+      tags: [graph]
+      operationId: getGraphLayout
+      summary: The whole graph at its stored layout, most connected nodes first
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - name: limit
+          in: query
+          description: most nodes (default 10,000, at most 100,000)
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Laid-out nodes, the structural edges between them and community labels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, layout]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  layout: { $ref: "#/components/schemas/Layout" }
+        default: { $ref: "#/components/responses/Error" }
+
   /graph/community:
     get:
       tags: [graph]
@@ -663,7 +689,7 @@ paths:
     get:
       tags: [graph]
       operationId: exportGraph
-      summary: The whole graph as GraphML, Cypher, node-link JSON or an Obsidian vault
+      summary: The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki
       parameters:
         - $ref: "#/components/parameters/GraphScope"
         - $ref: "#/components/parameters/GraphRepo"
@@ -671,7 +697,7 @@ paths:
         - name: format
           in: query
           required: true
-          schema: { type: string, enum: [graphml, cypher, json, obsidian] }
+          schema: { type: string, enum: [graphml, cypher, json, obsidian, svg, canvas, wiki] }
         - name: synthetic
           in: query
           description: include similarity, co-change and group edges and nodes
@@ -686,6 +712,7 @@ paths:
             application/json: { schema: { type: string, format: binary } }
             text/plain: { schema: { type: string, format: binary } }
             application/zip: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
         default: { $ref: "#/components/responses/Error" }
 
 components:
@@ -1386,6 +1413,15 @@ components:
         depth: { type: integer }
         similarity: { type: number, format: double }
         test: { $ref: "#/components/schemas/TestInfo" }
+        position: { $ref: "#/components/schemas/Position" }
+    Position:
+      type: object
+      x-go-type: codegraph.Position
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [x, y]
+      properties:
+        x: { type: number, format: double }
+        y: { type: number, format: double }
     NodeList:
       type: object
       required: [graph, nodes]
@@ -1587,6 +1623,52 @@ components:
           nullable: true
           items: { $ref: "#/components/schemas/CommunityLink" }
         total: { type: integer, description: "communities in the graph, of which the largest are listed" }
+    Layout:
+      type: object
+      x-go-type: codegraph.Layout
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [nodes, edges, kinds, communities, total]
+      properties:
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/LayoutNode" }
+        edges:
+          type: array
+          items: { $ref: "#/components/schemas/LayoutEdge" }
+        kinds:
+          type: array
+          description: edge kinds, indexed by LayoutEdge.k
+          items: { type: string }
+        communities:
+          type: array
+          items: { $ref: "#/components/schemas/Community" }
+        total: { type: integer, format: int64, description: "nodes of the graph with a position" }
+        truncated: { type: boolean }
+    LayoutNode:
+      type: object
+      x-go-type: codegraph.LayoutNode
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [key, kind, name, file, degree, x, y]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        name: { type: string }
+        file: { type: string }
+        community: { type: integer }
+        degree: { type: integer }
+        hub_score: { type: number, format: double }
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+    LayoutEdge:
+      type: object
+      x-go-type: codegraph.LayoutEdge
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      description: an edge between two indexes of Layout.nodes; k indexes Layout.kinds
+      required: [s, t, k]
+      properties:
+        s: { type: integer }
+        t: { type: integer }
+        k: { type: integer }
     ReportNode:
       type: object
       required: [key, kind, file, community, community_label]

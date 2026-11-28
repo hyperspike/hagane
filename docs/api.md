@@ -26,9 +26,13 @@ curl -fsS -H "Authorization: Bearer $CODEBOARD_TOKEN" "$api/graphs"
 curl -fsS -H "Authorization: Bearer $CODEBOARD_TOKEN" \
   "$api/graph/report/markdown?scope=acme/platform&repo=api&ref=main" -o GRAPH_REPORT.md
 
-# The whole graph as GraphML (graphml, cypher, json or obsidian)
+# The whole graph as GraphML (graphml, cypher, json, obsidian, svg, canvas or wiki)
 curl -fsS -H "Authorization: Bearer $CODEBOARD_TOKEN" -OJ \
   "$api/graph/export?scope=acme/platform&repo=api&ref=main&format=graphml"
+
+# The most connected 10,000 nodes at their stored layout, as JSON
+curl -fsS -H "Authorization: Bearer $CODEBOARD_TOKEN" \
+  "$api/graph/layout?scope=acme/platform&repo=api&ref=main&limit=10000"
 ```
 
 ## Behaviour

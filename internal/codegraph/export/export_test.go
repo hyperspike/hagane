@@ -23,24 +23,35 @@ var update = flag.Bool("update", false, "rewrite testdata/*.golden")
 func ptr[T any](v T) *T { return &v }
 
 type fixture struct {
-	g     codegraph.Graph
-	nodes []codegraph.NodeView
-	edges []codegraph.EdgeView
+	g           codegraph.Graph
+	communities []codegraph.Community
+	nodes       []codegraph.NodeView
+	edges       []codegraph.EdgeView
 }
+
+func pos(x, y float32) *codegraph.Position { return &codegraph.Position{X: x, Y: y} }
 
 func small() fixture {
 	return fixture{
 		g: codegraph.Graph{Repo: "codeboard", Ref: "main", HeadCommit: "abc123", Extractor: "test/1"},
+		communities: []codegraph.Community{
+			{ID: 1, Label: ".: A, TestA", Directory: ".", Size: 3, Files: 2, Top: []string{"go:a.go#A"}},
+			{ID: 2, Label: "b: M", Directory: "b", Size: 2, Files: 1, Top: []string{"go:b/b.go#T.M"}},
+		},
 		nodes: []codegraph.NodeView{
-			{Key: "go:a.go", Kind: "file", Name: "a.go", File: "a.go", Language: "go", Degree: 2, Community: ptr(1)},
+			{Key: "go:a.go", Kind: "file", Name: "a.go", File: "a.go", Language: "go", Degree: 2, Community: ptr(1),
+				Position: pos(-3, 0)},
 			{Key: "go:a.go#A", Kind: "function", Name: "A", QualifiedName: "pkg.A", File: "a.go", Language: "go",
-				StartLine: 3, EndLine: 9, Signature: "func A() error", Degree: 2, HubScore: ptr(float32(1.5)), Community: ptr(1)},
+				StartLine: 3, EndLine: 9, Signature: "func A() error", Degree: 2, HubScore: ptr(float32(1.5)), Community: ptr(1),
+				Position: pos(-2, 0.5)},
 			{Key: "go:a_test.go#TestA", Kind: "function", Name: "TestA", File: "a_test.go", Language: "go",
 				StartLine: 5, EndLine: 7, Signature: "func TestA(t *testing.T)", Degree: 1, Community: ptr(1),
-				Test: &codegraph.TestInfo{Kind: "unit", Framework: "go"}},
-			{Key: "go:b/b.go", Kind: "file", Name: "b.go", File: "b/b.go", Language: "go", Degree: 1, Community: ptr(2)},
+				Test: &codegraph.TestInfo{Kind: "unit", Framework: "go"}, Position: pos(-2.5, -1)},
+			{Key: "go:b/b.go", Kind: "file", Name: "b.go", File: "b/b.go", Language: "go", Degree: 1, Community: ptr(2),
+				Position: pos(3, 0)},
 			{Key: "go:b/b.go#T.M", Kind: "method", Name: "M", QualifiedName: "b.T.M", File: "b/b.go", Language: "go",
-				StartLine: 10, Signature: "func (T) M(x int) string", Degree: 1, Community: ptr(2)},
+				StartLine: 10, Signature: "func (T) M(x int) string", Degree: 1, HubScore: ptr(float32(0.8)), Community: ptr(2),
+				Position: pos(2.25, 0.75)},
 			{Key: "go:fmt", Kind: "package", Name: "fmt", Degree: 1},
 		},
 		edges: []codegraph.EdgeView{
@@ -86,6 +97,11 @@ func run(t *testing.T, format Format, f fixture, truncated bool) []byte {
 	s := New(format, &buf)
 	if err := s.Begin(f.g); err != nil {
 		t.Fatal(err)
+	}
+	if cs, ok := s.(codegraph.CommunitySink); ok {
+		if err := cs.Communities(f.communities); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, n := range f.nodes {
 		if err := s.Node(n); err != nil {
@@ -154,7 +170,7 @@ func TestGolden(t *testing.T) {
 	for _, format := range Formats {
 		t.Run(string(format), func(t *testing.T) {
 			got := run(t, format, small(), false)
-			if format == Obsidian {
+			if format == Obsidian || format == Wiki {
 				got, _ = dumpZip(t, got)
 			}
 			golden(t, string(format), got)
@@ -188,6 +204,9 @@ func TestFilename(t *testing.T) {
 		{codegraph.Graph{Repo: "../../etc", Ref: "a\"b\r\n"}, JSON, "-..-etc-a-b--.json"},
 		{codegraph.Graph{Repo: "", Ref: ""}, Obsidian, "graph.zip"},
 		{codegraph.Graph{Repo: ".hidden", Ref: "ü"}, GraphML, "hidden--.graphml"},
+		{codegraph.Graph{Repo: "codeboard", Ref: "main"}, SVG, "codeboard-main.svg"},
+		{codegraph.Graph{Repo: "codeboard", Ref: "main"}, Canvas, "codeboard-main.canvas"},
+		{codegraph.Graph{Repo: "codeboard", Ref: "main"}, Wiki, "codeboard-main-wiki.zip"},
 	}
 	for _, c := range cases {
 		if got := c.f.Filename(c.g); got != c.want {
@@ -219,11 +238,18 @@ func TestTruncated(t *testing.T) {
 			case Obsidian:
 				_, files := dumpZip(t, got)
 				ok = strings.Contains(files["codeboard/README.md"], "**Truncated:**")
+			case Wiki:
+				_, files := dumpZip(t, got)
+				ok = strings.Contains(files["wiki/index.md"], "**Truncated:**")
+			case SVG:
+				ok = bytes.Contains(got, []byte("; truncated: "))
+			case Canvas:
+				ok = bytes.Contains(got, []byte("**Truncated:**"))
 			}
 			if !ok {
 				t.Errorf("truncation not reported:\n%s", got)
 			}
-			if format != Obsidian {
+			if format != Obsidian && format != Wiki {
 				if bytes.Equal(got, run(t, format, small(), false)) {
 					t.Error("truncated output equals untruncated output")
 				}

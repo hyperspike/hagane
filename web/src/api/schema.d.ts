@@ -428,6 +428,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graph/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The whole graph at its stored layout, most connected nodes first */
+        get: operations["getGraphLayout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graph/community": {
         parameters: {
             query?: never;
@@ -599,7 +616,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The whole graph as GraphML, Cypher, node-link JSON or an Obsidian vault */
+        /** The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki */
         get: operations["exportGraph"];
         put?: never;
         post?: never;
@@ -1129,6 +1146,13 @@ export interface components {
             /** Format: double */
             similarity?: number;
             test?: components["schemas"]["TestInfo"];
+            position?: components["schemas"]["Position"];
+        };
+        Position: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
         };
         NodeList: {
             graph: components["schemas"]["Graph"];
@@ -1247,6 +1271,39 @@ export interface components {
             links: components["schemas"]["CommunityLink"][] | null;
             /** @description communities in the graph, of which the largest are listed */
             total?: number;
+        };
+        Layout: {
+            nodes: components["schemas"]["LayoutNode"][];
+            edges: components["schemas"]["LayoutEdge"][];
+            /** @description edge kinds, indexed by LayoutEdge.k */
+            kinds: string[];
+            communities: components["schemas"]["Community"][];
+            /**
+             * Format: int64
+             * @description nodes of the graph with a position
+             */
+            total: number;
+            truncated?: boolean;
+        };
+        LayoutNode: {
+            key: string;
+            kind: string;
+            name: string;
+            file: string;
+            community?: number;
+            degree: number;
+            /** Format: double */
+            hub_score?: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        /** @description an edge between two indexes of Layout.nodes; k indexes Layout.kinds */
+        LayoutEdge: {
+            s: number;
+            t: number;
+            k: number;
         };
         ReportNode: {
             key: string;
@@ -2093,6 +2150,38 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getGraphLayout: {
+        parameters: {
+            query: {
+                scope: components["parameters"]["GraphScope"];
+                /** @description optional when the scope has one repository */
+                repo?: components["parameters"]["GraphRepo"];
+                /** @description branch; optional when the repository has one graph or a main/master graph */
+                ref?: components["parameters"]["GraphBranch"];
+                /** @description most nodes (default 10,000, at most 100,000) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Laid-out nodes, the structural edges between them and community labels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        graph: components["schemas"]["Graph"];
+                        layout: components["schemas"]["Layout"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getGraphCommunity: {
         parameters: {
             query: {
@@ -2428,7 +2517,7 @@ export interface operations {
                 repo?: components["parameters"]["GraphRepo"];
                 /** @description branch; optional when the repository has one graph or a main/master graph */
                 ref?: components["parameters"]["GraphBranch"];
-                format: "graphml" | "cypher" | "json" | "obsidian";
+                format: "graphml" | "cypher" | "json" | "obsidian" | "svg" | "canvas" | "wiki";
                 /** @description include similarity, co-change and group edges and nodes */
                 synthetic?: boolean;
             };
@@ -2451,6 +2540,7 @@ export interface operations {
                     "application/json": string;
                     "text/plain": string;
                     "application/zip": string;
+                    "image/svg+xml": string;
                 };
             };
             default: components["responses"]["Error"];

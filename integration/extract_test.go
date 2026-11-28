@@ -1,12 +1,16 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/codegraph/export"
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/languages"
 )
@@ -50,10 +54,31 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if r.EdgesUnresolved != 0 || r.FieldsRedacted != 0 || r.NodesWritten < 1000 {
 		t.Fatalf("ingest of this repository: %+v", r)
 	}
+	start := time.Now()
 	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("analytics of %d nodes in %s", r.NodesWritten, time.Since(start))
 	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "codeboard"}
+
+	// The worker laid the graph out, and it draws as SVG. Set
+	// CODEBOARD_LAYOUT_SVG to a path to look at the drawing.
+	_, lay, err := f.graphs.Layout(context.Background(), f.writer, ref, codegraph.MaxLayoutNodes)
+	if err != nil || lay.Total < 1000 || int64(len(lay.Nodes)) != lay.Total || len(lay.Edges) == 0 || len(lay.Communities) == 0 {
+		t.Fatalf("layout: %d of %d nodes, %d edges, %v", len(lay.Nodes), lay.Total, len(lay.Edges), err)
+	}
+	var drawn bytes.Buffer
+	if _, err := f.graphs.Export(context.Background(), f.writer, ref, codegraph.ExportOptions{}, export.New(export.SVG, &drawn)); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(drawn.Bytes(), []byte("<circle")) {
+		t.Fatalf("SVG export draws nothing: %.300s", drawn.String())
+	}
+	if out := os.Getenv("CODEBOARD_LAYOUT_SVG"); out != "" {
+		if err := os.WriteFile(out, drawn.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	_, im, err := f.graphs.Affected(context.Background(), f.writer, ref, "internal/codegraph::validate", 2, 50)
 	if err != nil {
 		t.Fatal(err)
