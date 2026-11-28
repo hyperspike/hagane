@@ -17,3 +17,6 @@ e2e/playwright-report/
 # Web UI (web/): built into internal/webui/dist by make build-ui
 web/node_modules/
 internal/webui/dist/
+
+# Claude Code agent worktrees
+.claude/worktrees/
