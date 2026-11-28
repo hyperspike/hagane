@@ -192,6 +192,9 @@ message ExternalRef {
   // "pkg/builder::Builder.Complete".
   string target = 6;
   int32 line = 7;
+  // With kind "binds": the key of this graph's function handed to the
+  // dependency at target, a callback field or argument ("F#i").
+  string bound = 8;
 }
 
 message IngestResponse {

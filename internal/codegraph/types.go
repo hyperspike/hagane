@@ -115,7 +115,11 @@ type ExternalRef struct {
 	// "pkg/builder::Builder.Complete", ".::Command.RunE" for a module's
 	// root package.
 	Target string `json:"target"`
-	Line   int    `json:"line,omitempty"`
+	// Bound, with Kind "binds", is the key of this graph's function handed
+	// to the dependency at Target: a callback field (".::Command.RunE") or
+	// argument (".::NewUnaryHandler#1", the second, from 0).
+	Bound string `json:"bound,omitempty"`
+	Line  int    `json:"line,omitempty"`
 }
 
 // IngestResult reports what an ingest changed.

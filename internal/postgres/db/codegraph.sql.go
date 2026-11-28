@@ -2672,14 +2672,15 @@ func (q *Queries) InsertCodeEdges(ctx context.Context, arg InsertCodeEdgesParams
 
 const insertCodeExternalRefs = `-- name: InsertCodeExternalRefs :execrows
 INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version,
-                                target_key, origin_path, line)
+                                target_key, origin_path, line, bound_node)
 SELECT $1, $2, $3, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
-       u.origin_path, NULLIF(u.line, 0)
+       u.origin_path, NULLIF(u.line, 0), NULLIF(u.bound, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::text[]) AS kind,
              unnest($6::text[]) AS ecosystem, unnest($7::text[]) AS package,
              unnest($8::text[]) AS version, unnest($9::text[]) AS target_key,
-             unnest($10::text[]) AS origin_path, unnest($11::integer[]) AS line) u
-ON CONFLICT (graph_id, src, kind, ecosystem, package, target_key) DO NOTHING
+             unnest($10::text[]) AS origin_path, unnest($11::integer[]) AS line,
+             unnest($12::uuid[]) AS bound) u
+ON CONFLICT (graph_id, src, kind, ecosystem, package, target_key, bound_node) DO NOTHING
 `
 
 type InsertCodeExternalRefsParams struct {
@@ -2694,6 +2695,7 @@ type InsertCodeExternalRefsParams struct {
 	TargetKeys  []string
 	OriginPaths []string
 	Lines       []int32
+	Bounds      []uuid.UUID
 }
 
 // Parallel arrays, one element per row, as InsertCodeEdges.
@@ -2710,6 +2712,7 @@ func (q *Queries) InsertCodeExternalRefs(ctx context.Context, arg InsertCodeExte
 		arg.TargetKeys,
 		arg.OriginPaths,
 		arg.Lines,
+		arg.Bounds,
 	)
 	if err != nil {
 		return 0, err

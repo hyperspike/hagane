@@ -41,7 +41,8 @@ func IngestRequest(in codegraph.IngestInput) (*codeboardv1.IngestRequest, error)
 		}
 		for _, x := range f.ExternalRefs {
 			pf.ExternalRefs = append(pf.ExternalRefs, &codeboardv1.ExternalRef{Src: x.Src, Kind: x.Kind,
-				Ecosystem: x.Ecosystem, Package: x.Package, Version: x.Version, Target: x.Target, Line: int32Of(x.Line)})
+				Ecosystem: x.Ecosystem, Package: x.Package, Version: x.Version, Target: x.Target, Line: int32Of(x.Line),
+				Bound: x.Bound})
 		}
 		req.Files = append(req.Files, pf)
 	}
@@ -76,7 +77,7 @@ func IngestInput(req *codeboardv1.IngestRequest) codegraph.IngestInput {
 		for _, px := range pf.GetExternalRefs() {
 			f.ExternalRefs = append(f.ExternalRefs, codegraph.ExternalRef{Src: px.GetSrc(), Kind: px.GetKind(),
 				Ecosystem: px.GetEcosystem(), Package: px.GetPackage(), Version: px.GetVersion(), Target: px.GetTarget(),
-				Line: int(px.GetLine())})
+				Bound: px.GetBound(), Line: int(px.GetLine())})
 		}
 		in.Files = append(in.Files, f)
 	}

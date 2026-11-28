@@ -305,7 +305,7 @@ func (l *linker) dependency(r Ref) {
 }
 
 // externalID identifies an external reference within a graph.
-type externalID struct{ src, kind, eco, pkg, target string }
+type externalID struct{ src, kind, eco, pkg, target, bound string }
 
 // external records r, a use of r.Symbol in the package r.Dependency names,
 // as an external reference on r.Src's file. module is the dependency
@@ -331,8 +331,14 @@ func (l *linker) external(r Ref, eco, module string, nodes []codegraph.Node, key
 			break
 		}
 	}
-	x := codegraph.ExternalRef{Src: r.Src, Kind: r.Kind, Ecosystem: eco, Package: module, Version: version, Target: target, Line: r.Line}
-	id := externalID{r.Src, r.Kind, eco, module, target}
+	if r.Bound != "" {
+		if _, ok := l.keyFile[r.Bound]; !ok {
+			return // the bound function has no node (invalid code)
+		}
+	}
+	x := codegraph.ExternalRef{Src: r.Src, Kind: r.Kind, Ecosystem: eco, Package: module, Version: version, Target: target,
+		Bound: r.Bound, Line: r.Line}
+	id := externalID{r.Src, r.Kind, eco, module, target, r.Bound}
 	if l.ext == nil {
 		l.ext = map[externalID]int{}
 	}
@@ -385,5 +391,6 @@ func requiredVersion(attrs map[string]any, src string) string {
 
 func compareExternalRefs(a, b codegraph.ExternalRef) int {
 	return cmp.Or(strings.Compare(a.Src, b.Src), strings.Compare(a.Ecosystem, b.Ecosystem),
-		strings.Compare(a.Package, b.Package), strings.Compare(a.Target, b.Target), strings.Compare(a.Kind, b.Kind))
+		strings.Compare(a.Package, b.Package), strings.Compare(a.Target, b.Target), strings.Compare(a.Kind, b.Kind),
+		strings.Compare(a.Bound, b.Bound))
 }

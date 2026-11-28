@@ -340,6 +340,9 @@ func validExternal(file string, x *ExternalRef, own map[string]bool) error {
 	if x.Line < 0 {
 		return invalidf("file %q: external reference from %q has a negative line", file, x.Src)
 	}
+	if len(x.Bound) > maxKeyLen || hasControl(x.Bound) || !utf8.ValidString(x.Bound) {
+		return invalidf("file %q: external reference from %q has an invalid bound key", file, x.Src)
+	}
 	return nil
 }
 

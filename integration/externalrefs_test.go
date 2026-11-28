@@ -95,11 +95,29 @@ func TestCodeGraphExternalRefsIngest(t *testing.T) {
 		t.Fatalf("after a full ingest without references: %v", got)
 	}
 
+	// A binding names the function handed over, which may be in another
+	// file; it goes when that function does.
+	main := goFile("main.go", []string{"main"}, nil)
+	main.ExternalRefs = []codegraph.ExternalRef{{Src: "main.go::main", Kind: "binds", Ecosystem: "go", Package: "github.com/spf13/cobra",
+		Version: "v1.8.1", Target: ".::Command.RunE", Bound: "lib.go::Run"}}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, BaseCommit: c4, Files: []codegraph.File{main}})
+	var bound string
+	if err := f.db.Admin.QueryRow(context.Background(), `SELECT n.key FROM code_external_refs x JOIN code_nodes n ON n.id = x.bound_node
+WHERE x.graph_id = $1 AND x.kind = 'binds'`, r2.GraphID).Scan(&bound); err != nil || bound != "lib.go::Run" {
+		t.Fatalf("binding: %q %v", bound, err)
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Removed: []string{"lib.go"}})
+	var n int
+	if err := f.db.Admin.QueryRow(context.Background(), `SELECT count(*) FROM code_external_refs WHERE graph_id = $1 AND kind = 'binds'`,
+		r2.GraphID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("binding after its function went: %d %v", n, err)
+	}
+
 	// A reference whose source is another file's node is refused.
 	bad := goFile("x.go", []string{"X"}, nil)
 	bad.ExternalRefs = []codegraph.ExternalRef{{Src: "lib.go::Run", Kind: "calls", Ecosystem: "go", Package: "m", Target: ".::X"}}
 	if _, err := f.graphs.Ingest(context.Background(), f.writer, codegraph.IngestInput{Scope: "acme/platform/payments",
-		Repo: "payments-api", Ref: "main", Extractor: "codeboard/1", Commit: c1, BaseCommit: c4, Files: []codegraph.File{bad}}); err == nil {
+		Repo: "payments-api", Ref: "main", Extractor: "codeboard/1", Commit: c3, BaseCommit: c2, Files: []codegraph.File{bad}}); err == nil {
 		t.Fatal("a reference from another file's node was accepted")
 	}
 }

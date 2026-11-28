@@ -985,8 +985,11 @@ type ExternalRef struct {
 	Version string `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
 	// Symbol's key in the dependency version's graph, e.g.
 	// "pkg/builder::Builder.Complete".
-	Target        string `protobuf:"bytes,6,opt,name=target,proto3" json:"target,omitempty"`
-	Line          int32  `protobuf:"varint,7,opt,name=line,proto3" json:"line,omitempty"`
+	Target string `protobuf:"bytes,6,opt,name=target,proto3" json:"target,omitempty"`
+	Line   int32  `protobuf:"varint,7,opt,name=line,proto3" json:"line,omitempty"`
+	// With kind "binds": the key of this graph's function handed to the
+	// dependency at target, a callback field or argument ("F#i").
+	Bound         string `protobuf:"bytes,8,opt,name=bound,proto3" json:"bound,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1068,6 +1071,13 @@ func (x *ExternalRef) GetLine() int32 {
 		return x.Line
 	}
 	return 0
+}
+
+func (x *ExternalRef) GetBound() string {
+	if x != nil {
+		return x.Bound
+	}
+	return ""
 }
 
 type IngestResponse struct {
@@ -1349,7 +1359,7 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\n" +
 	"confidence\x18\x05 \x01(\x05R\n" +
 	"confidence\x12\x12\n" +
-	"\x04line\x18\x06 \x01(\x05R\x04line\"\xb1\x01\n" +
+	"\x04line\x18\x06 \x01(\x05R\x04line\"\xc7\x01\n" +
 	"\vExternalRef\x12\x10\n" +
 	"\x03src\x18\x01 \x01(\tR\x03src\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1c\n" +
@@ -1357,7 +1367,8 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\apackage\x18\x04 \x01(\tR\apackage\x12\x18\n" +
 	"\aversion\x18\x05 \x01(\tR\aversion\x12\x16\n" +
 	"\x06target\x18\x06 \x01(\tR\x06target\x12\x12\n" +
-	"\x04line\x18\a \x01(\x05R\x04line\"\xcf\x03\n" +
+	"\x04line\x18\a \x01(\x05R\x04line\x12\x14\n" +
+	"\x05bound\x18\b \x01(\tR\x05bound\"\xcf\x03\n" +
 	"\x0eIngestResponse\x12\x19\n" +
 	"\bgraph_id\x18\x01 \x01(\tR\agraphId\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x10\n" +

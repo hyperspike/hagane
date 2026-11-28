@@ -162,6 +162,9 @@ type Ref struct {
 	// recorded on Src's file (codegraph.ExternalRef) for the dependency's
 	// own graph to resolve.
 	Symbol string
+	// Bound, with Symbol and Kind "binds", is the corpus function handed
+	// to the dependency there (codegraph.ExternalRef.Bound).
+	Bound string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.

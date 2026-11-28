@@ -338,6 +338,32 @@ graphs. Summaries bridge that:
      locked; run one), and any tool reading the tier.
 5. Go callback summaries and through edges. Measure tests newly reaching
    tenant code on this repository (cobra, `net/http`, Connect).
+   **Decided with the user on 2026-11-28:** third-party modules first;
+   the standard library (`net/http`, `httptest`, `t.Run`) later, since it
+   needs its own fetch path and several times the external references.
+   - **Extraction (built, extractor `codeboard/86`, migration 00034):**
+     - a call through a function-typed struct field is an `invokes` edge
+       to the field (cobra's `c.RunE(c, args)`: `Command.execute
+       -invokes-> Command.RunE`), and a dependency kind;
+     - a function that calls its own parameter, closures included, lists
+       it in `attrs.invokes_params` (Connect's `NewUnaryHandler` calls
+       `unary`: `[1]`);
+     - handing a corpus function, method value or closure to a dependency
+       is a `binds` external reference with the function bound
+       (`bound_node`): a field of a dependency type's literal
+       (`cobra.Command{RunE: run}`: `.::Command.RunE`) or an argument of
+       a dependency function (`connect.NewUnaryHandler("/x", s.Ingest)`:
+       `.::NewUnaryHandler#1`, which resolves to the function). A closure
+       binds its enclosing declaration, whose node its calls belong to.
+   - **Storage and grants (migration 00034):** `bound_node` stays in the
+     row's graph (trigger); `code_callback_summaries` per tier graph,
+     written by the reference role; the graph role reads external
+     references and writes `calls` edges with provenance `inferred` and
+     origin `.codeboard/through`, and nothing else, plus
+     `code_edge_vias` naming the tier function each goes through; clients
+     can no longer write edges under that origin. Resolving a use marks
+     its graph due for analytics. Adversarial tests:
+     `TestCodeCallbackBoundaries`.
 6. The client's private fetch for Go.
 7. Rust, then npm, then Java and C#.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two

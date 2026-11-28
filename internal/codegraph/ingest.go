@@ -523,17 +523,24 @@ func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uu
 		keys = keys[:0]
 		return nil
 	}
+	queue := func(k string) error {
+		if _, seen := ids[k]; seen || k == "" {
+			return nil
+		}
+		ids[k] = uuid.Nil // queued
+		keys = append(keys, k)
+		if len(keys) == batchSize {
+			return lookup()
+		}
+		return nil
+	}
 	for _, f := range v.Files {
 		for _, x := range f.ExternalRefs {
-			if _, seen := ids[x.Src]; seen {
-				continue
+			if err := queue(x.Src); err != nil {
+				return 0, err
 			}
-			ids[x.Src] = uuid.Nil // queued
-			keys = append(keys, x.Src)
-			if len(keys) == batchSize {
-				if err := lookup(); err != nil {
-					return 0, err
-				}
+			if err := queue(x.Bound); err != nil {
+				return 0, err
 			}
 		}
 	}
@@ -563,6 +570,13 @@ func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uu
 			if src == uuid.Nil {
 				continue
 			}
+			var bound uuid.UUID
+			if x.Bound != "" {
+				if bound = ids[x.Bound]; bound == uuid.Nil {
+					continue // the bound function is not in the graph
+				}
+			}
+			b.Bounds = append(b.Bounds, bound)
 			b.Srcs = append(b.Srcs, src)
 			b.Kinds = append(b.Kinds, x.Kind)
 			b.Ecosystems = append(b.Ecosystems, x.Ecosystem)

@@ -354,6 +354,7 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 			}
 			if d.Body != nil {
 				e.refs(info, d.Body, key)
+				e.paramInvocations(info, d, rel, key)
 				e.conversions(info, d, key)
 				if strings.HasSuffix(rel, "_test.go") {
 					e.fixtureRefs(info, d.Body, key, path.Dir(rel))
@@ -575,6 +576,11 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		kind := "references"
 		if _, isFunc := obj.(*types.Func); isFunc && callees[id] {
 			kind = "calls"
+		} else if callees[id] && isFuncField(obj) {
+			// A call through a function-typed field (cobra's c.RunE(c,
+			// args)): what a caller stores there runs here, which callback
+			// summaries need (docs/decisions/reference-graphs.md).
+			kind = "invokes"
 		}
 		e.extracted(src, dst, kind, e.line(id.Pos()))
 		return true

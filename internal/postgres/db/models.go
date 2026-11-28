@@ -79,6 +79,14 @@ type CodeBlob struct {
 	CreatedAt time.Time
 }
 
+type CodeCallbackSummary struct {
+	OrgID    uuid.UUID
+	ScopeID  uuid.UUID
+	GraphID  uuid.UUID
+	FuncNode uuid.UUID
+	SlotNode uuid.UUID
+}
+
 type CodeChangeLogSetting struct {
 	ID            bool
 	RetentionDays int32
@@ -98,6 +106,14 @@ type CodeEdge struct {
 	Line       *int32
 }
 
+type CodeEdgeVia struct {
+	EdgeID  uuid.UUID
+	OrgID   uuid.UUID
+	ScopeID uuid.UUID
+	GraphID uuid.UUID
+	ViaNode uuid.UUID
+}
+
 type CodeExternalRef struct {
 	ID                 uuid.UUID
 	OrgID              uuid.UUID
@@ -115,6 +131,7 @@ type CodeExternalRef struct {
 	ResolvedProvenance *string
 	ResolvedAt         *time.Time
 	ResolveAttemptedAt *time.Time
+	BoundNode          *uuid.UUID
 }
 
 type CodeGraph struct {
