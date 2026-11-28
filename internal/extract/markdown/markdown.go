@@ -270,8 +270,13 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 		case *ast.Image:
 			d.link(owner, string(v.Destination), d.lineOf(v, src))
 		case *ast.CodeSpan:
+			if inLink(v) {
+				// A link's text: its destination says what it names
+				// ([`CLAUDE.md`](../CLAUDE.md) is the root one).
+				return ast.WalkSkipChildren, nil
+			}
 			if s := strings.TrimSpace(string(plain(v, src))); s != "" {
-				r := extract.Ref{Src: owner, Kind: "references", Line: d.lineOf(v, src), Span: s}
+				r := extract.Ref{Src: owner, Kind: "references", Line: d.lineOf(v, src), Span: s, Prose: true}
 				if name, ok := extract.EnvMention(s); ok {
 					if strings.HasPrefix(s, "CONFIG_") {
 						d.refs = append(d.refs, r) // also a Kconfig symbol
@@ -292,6 +297,16 @@ func (d *doc) inlines(n ast.Node, src []byte, owner string) {
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+// inLink reports whether n is inside a link's text.
+func inLink(n ast.Node) bool {
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		if _, ok := p.(*ast.Link); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // imports records, in a Claude Code memory file, each `@path` under n as an

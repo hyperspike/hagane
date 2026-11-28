@@ -248,6 +248,51 @@ pass:
   in its directory (Go, Java, CUE, Rego; a package declared in every file
   counts once), `inferred`. Directories with more than three packages
   are skipped. 41 links on this repository.
+- **Bare names in prose** (2026-11-28; `link.go`, `comments.go`). A
+  document often names code without a path or a qualified name:
+  `` `ShortestPath` ``, `` `CodePathEdgesFrom` ``, `` `mixedpath.go` ``,
+  or a Rust port's "the Go `inspect` package's scan.go". Code spans in
+  Markdown, and code file names in comments, are prose spans (`Ref.Prose`),
+  and resolve further than spans code builds:
+  - **A bare file name** (`mixedpath.go`, `co-change.md`) links to the one
+    corpus file of that name, else the one in a directory the comment's
+    line names (`inspect` picks `inspect/scan.go`), else the nearest. More
+    than one left links none. In comments, a file beside the commenting
+    file, or at the root, is still an `extracted` path first.
+  - **A single identifier shaped like code** (a case change inside it, as
+    in `ShortestPath` and `memoryCreate`, or an underscore between
+    letters, as in `graph_path`; at least four characters) links to the
+    declaration of that name. Only code and schema kinds count
+    (functions, methods, types, constants, variables, macros, queries,
+    rpcs, messages, services, operations, schemas, tables, components,
+    tests, alerts, modules), not fields, parameters, values or sections,
+    whose names repeat. Hand-written declarations win over generated ones,
+    so a sqlc query beats its generated method. Then the nearest wins; two
+    or three left are `ambiguous`, more link none.
+  - **Not fixtures:** example code in a comment or document
+    (`@import("item.zig")`) does not name a `testdata` or `fixtures` file.
+    A test, or another fixture, may.
+  - **Link text:** a code span inside a link's text defers to the link's
+    destination (`` [`CLAUDE.md`](../CLAUDE.md) `` is the root one).
+  - Each edge is `references`, `inferred` at confidence 60, or `ambiguous`
+    at 25.
+  - **Measured** (new edges over the extractor before, same trees):
+    codeboard 1,091, voucher 1,198, utopia 985. On codeboard and voucher,
+    55% and 66% come from Markdown spans naming declarations, 33% and 21%
+    from file names in documents, and 12% from file names in comments. In samples of about 25 per
+    repository, read by hand, only the fixture cases were wrong, and those
+    are now left out. All seven of voucher's Rust ports that describe
+    themselves as "the Go `inspect` package's X.go" now link to their Go
+    file. On utopia, 11 history pairs between a document and code
+    disappeared, since the document now names that code (`co-change.md`
+    leaves out connected pairs).
+  - **Comment lines:** the comment scanner skipped the newline that ends
+    a string left open on its line (a Rust `'"'`, an apostrophe), and
+    escaped newlines, so every later comment's line was off: by 10 lines
+    in one utopia file. Fixed, which corrects existing comment links'
+    lines too.
+  - **Still unresolved:** MCP tool names (`graph_path`). No extractor
+    makes a node for a tool registration yet.
 - **Remote calls join caller and handler** (`internal/extract/remote.go`,
   after linking). A client calls an rpc, operation or route, or a
   generated stub that refers to one, and a handler implements it. Both

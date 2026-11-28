@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 )
@@ -34,6 +35,15 @@ type Ref struct {
 	// NodeKind, only nodes of that kind match (an rpc named by convention:
 	// "PetService.GetPet").
 	Span string
+	// Prose, with Span, marks a span a person wrote (a document's code
+	// span, a comment) rather than one code builds: it may also be a bare
+	// file name ("mixedpath.go") or a single identifier shaped like code
+	// ("ShortestPath", "graph_path"), which resolve only to the one node
+	// they can mean (docs/decisions/extraction-coverage.md, "Bare names in
+	// prose"). Hint is text around it: a directory it names picks
+	// among files of that name ("the Go `inspect` package's scan.go").
+	Prose bool
+	Hint  string
 	// Env, instead of Path or Span, is a mention of an environment
 	// variable. It resolves only to a variable some extractor linked (see
 	// EnvKey).
@@ -178,7 +188,23 @@ var (
 	cueDefSpan   = regexp.MustCompile(`^#[A-Za-z_][A-Za-z0-9_]*$`)
 	kconfigSpan  = regexp.MustCompile(`^CONFIG_[A-Z0-9_]+$`)
 	identPath    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)+$`)
+	// fileNameSpan is a bare file name: no directory, an extension.
+	fileNameSpan = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.+-]*\.[A-Za-z0-9]{1,10}$`)
+	// bareIdent is one identifier of at least four characters; codeShape
+	// is what sets it apart from a word: a case change inside it
+	// (ShortestPath, memoryCreate) or an underscore between letters
+	// (graph_path, max_chars).
+	bareIdent = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{3,}$`)
+	codeShape = regexp.MustCompile(`[a-z0-9][A-Z]|[A-Za-z0-9]_[A-Za-z0-9]`)
 )
+
+// bareKinds are the declarations a bare identifier in prose may name:
+// code and the schema-like things documents discuss by name. Fields,
+// parameters, values and sections are left out: their names repeat.
+var bareKinds = map[string]bool{"function": true, "method": true, "struct": true, "interface": true, "class": true,
+	"type": true, "type_alias": true, "typedef": true, "constant": true, "variable": true, "macro": true,
+	"query": true, "rpc": true, "message": true, "service": true, "operation": true, "schema": true, "table": true,
+	"component": true, "test": true, "alert": true, "module": true}
 
 // Link resolves refs against files and returns files with the resolved
 // edges added, each under the file of its source. A ref to a corpus file
@@ -277,6 +303,12 @@ type linker struct {
 	suffixes map[string][]string
 	// named maps (kind, name) to node keys; built on the first NodeKind ref.
 	named map[[2]string][]string
+	// byBase maps file base names to paths, and bareNames identifiers to
+	// the keys of bareKinds declarations with that name (generated ones
+	// in generatedKeys); built on the first prose span.
+	byBase        map[string][]string
+	bareNames     map[string][]string
+	generatedKeys map[string]bool
 	// kinds and quals map node keys to kinds and qualified names, built
 	// with suffixes.
 	kinds, quals map[string]string
@@ -668,6 +700,22 @@ func (l *linker) span(r Ref) {
 		l.resolve(Ref{Src: r.Src, Kind: r.Kind, Line: r.Line, Qualified: s, NodeKind: "action", Inferred: true, Nearest: true})
 		return
 	}
+	if r.Prose && r.NodeKind == "" {
+		if l.byBase == nil {
+			l.buildBareNames()
+		}
+		// mixedpath.go: a file of that name, when it picks out one. A
+		// dotted symbol (os.path) has no such file and falls through.
+		if fileNameSpan.MatchString(s) && l.fileName(r, s) {
+			return
+		}
+		if !strings.ContainsAny(s, ".:") {
+			if bareIdent.MatchString(s) && codeShape.MatchString(s) {
+				l.bareName(r, s)
+			}
+			return
+		}
+	}
 	if !identPath.MatchString(s) {
 		return
 	}
@@ -738,6 +786,121 @@ func (l *linker) buildSuffixes() {
 	}
 	for _, c := range l.suffixes {
 		slices.Sort(c)
+	}
+}
+
+// inFixtures reports whether p is under a testdata or fixtures directory.
+func inFixtures(p string) bool {
+	segs := strings.Split(path.Dir(p), "/")
+	return slices.Contains(segs, "testdata") || slices.Contains(segs, "fixtures")
+}
+
+// testSource reports whether p is a test file by its name or directory,
+// the files whose prose may name their fixtures.
+func testSource(p string) bool {
+	b := path.Base(p)
+	if strings.Contains(b, "_test.") || strings.Contains(b, ".test.") || strings.Contains(b, ".spec.") ||
+		strings.HasPrefix(b, "test_") || strings.HasSuffix(strings.TrimSuffix(b, path.Ext(b)), "_test") {
+		return true
+	}
+	segs := strings.Split(path.Dir(p), "/")
+	return slices.Contains(segs, "tests") || slices.Contains(segs, "test") || slices.Contains(segs, "e2e")
+}
+
+// proseFixture reports whether prose in src may not name fixture target:
+// example code in a comment or a document (`@import("item.zig")`) is not
+// the fixture of that name, but a test or another fixture naming one is.
+func (l *linker) proseFixture(src, target string) bool {
+	from := ""
+	if i, ok := l.keyFile[src]; ok {
+		from = l.files[i].Path
+	}
+	return inFixtures(target) && !testSource(from) && !inFixtures(from)
+}
+
+func (l *linker) buildBareNames() {
+	l.byBase, l.bareNames, l.generatedKeys = map[string][]string{}, map[string][]string{}, map[string]bool{}
+	for i := range l.files {
+		f := &l.files[i]
+		l.byBase[path.Base(f.Path)] = append(l.byBase[path.Base(f.Path)], f.Path)
+		for _, n := range f.Nodes {
+			if !bareKinds[n.Kind] || n.Name == "" {
+				continue
+			}
+			if !slices.Contains(l.bareNames[n.Name], n.Key) {
+				l.bareNames[n.Name] = append(l.bareNames[n.Name], n.Key)
+			}
+			if g, _ := n.Attrs["generated"].(bool); g {
+				l.generatedKeys[n.Key] = true
+			}
+		}
+	}
+	for _, c := range l.byBase {
+		slices.Sort(c)
+	}
+	for _, c := range l.bareNames {
+		slices.Sort(c)
+	}
+}
+
+// fileName links a bare file name to the one file it can mean: the only
+// file of that name, else the one in a directory the hint names, else the
+// nearest. It reports whether it linked.
+func (l *linker) fileName(r Ref, name string) bool {
+	from := ""
+	if i, ok := l.keyFile[r.Src]; ok {
+		from = l.files[i].Path
+	}
+	cands := slices.DeleteFunc(slices.Clone(l.byBase[name]), func(p string) bool {
+		return p == from || l.proseFixture(r.Src, p)
+	})
+	if len(cands) > 1 && r.Hint != "" {
+		words := strings.FieldsFunc(r.Hint, func(c rune) bool {
+			return c != '_' && c != '-' && !unicode.IsLetter(c) && !unicode.IsDigit(c)
+		})
+		hinted := slices.DeleteFunc(slices.Clone(cands), func(p string) bool {
+			return !slices.Contains(words, path.Base(path.Dir(p)))
+		})
+		if len(hinted) > 0 {
+			cands = hinted
+		}
+	}
+	if len(cands) > 1 {
+		if near, sameDir := l.nearest(r.Src, cands); sameDir && len(near) == 1 {
+			cands = near
+		}
+	}
+	if len(cands) != 1 {
+		return false
+	}
+	l.edge(r, cands[0], codegraph.ProvenanceInferred, linkUnique)
+	return true
+}
+
+// bareName links a code-shaped identifier to the declaration of that name:
+// hand-written ones before generated ones (a sqlc query, not its
+// generated method), then the nearest; two or three are ambiguous.
+func (l *linker) bareName(r Ref, name string) {
+	cands := slices.DeleteFunc(slices.Clone(l.bareNames[name]), func(k string) bool {
+		return l.proseFixture(r.Src, l.files[l.keyFile[k]].Path)
+	})
+	if len(cands) > 1 {
+		if own := slices.DeleteFunc(slices.Clone(cands), func(k string) bool { return l.generatedKeys[k] }); len(own) > 0 {
+			cands = own
+		}
+	}
+	if len(cands) > 1 {
+		if near, sameDir := l.nearest(r.Src, cands); sameDir && len(near) == 1 {
+			cands = near
+		}
+	}
+	switch {
+	case len(cands) == 1:
+		l.edge(r, cands[0], codegraph.ProvenanceInferred, linkUnique)
+	case len(cands) > 1 && len(cands) <= maxSpanCandidates:
+		for _, c := range cands {
+			l.edge(r, c, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+		}
 	}
 }
 

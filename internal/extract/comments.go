@@ -159,6 +159,9 @@ func comments(src string, st commentStyle) []commentText {
 			for j < len(src) && src[j] != c {
 				if src[j] == '\\' && c != '`' {
 					j++
+					if j < len(src) && src[j] == '\n' {
+						line++ // a continued line
+					}
 				} else if src[j] == '\n' {
 					if c != '`' {
 						break
@@ -174,6 +177,13 @@ func comments(src string, st commentStyle) []commentText {
 				}
 				out = append(out, commentText{text: body, start: start, end: line, str: true})
 			}
+			if j < len(src) && src[j] == '\n' {
+				// An unclosed string ends at its line; the newline is
+				// still counted, or every later line is off by one (a
+				// Rust '"' char literal, an apostrophe).
+				i = j
+				continue
+			}
 			i = min(j+1, len(src))
 			continue
 		}
@@ -187,6 +197,10 @@ func comments(src string, st commentStyle) []commentText {
 // a slash, or a single document or diagram file name. URLs are not
 // matched (a scheme's colon is not a path character).
 var mentionRe = regexp.MustCompile(`(?:^|[\s(\[<"'` + "`" + `*])((?:\.{1,2}/)+[A-Za-z0-9_][A-Za-z0-9_.@+-]*(?:/[A-Za-z0-9_.@+-]+)*/?|[A-Za-z0-9_][A-Za-z0-9_.@+-]*(?:/[A-Za-z0-9_.@+-]+)+/?|[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\.(?:md|markdown|rst|adoc|drawio|dio|mmd|mermaid|dot|gv|cedar|cedarschema|rego|cue|proto|sql|asn1?))(#[A-Za-z0-9_.-]+)?`)
+
+// codeFileRe finds bare code file names in comment text ("the Go
+// `inspect` package's scan.go"). Paths with a directory are mentionRe's.
+var codeFileRe = regexp.MustCompile(`(?:^|[\s(\[<"'` + "`" + `*])([A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\.(?:go|rs|py|pyi|ts|tsx|mts|js|jsx|mjs|cjs|swift|c|h|cc|cpp|cxx|hpp|hh|m|mm|java|kt|scala|cs|zig|lua|rb|php|vue|svelte|sh|bash|tf))(?:$|[\s)\]>"'` + "`" + `*.,:;!?])`)
 
 // mirrorMark is a comment stating that its file and another must change
 // together: codeboard:mirrors <path>.
@@ -243,6 +257,7 @@ func commentPass(opts Options, files []codegraph.File) []Ref {
 				refs = append(refs, Ref{Src: commentOwner(f, c, line), Kind: "references", Line: line, Path: target,
 					Fragment: m.frag})
 			}
+			refs = append(refs, codeFileRefs(f, c, exist)...)
 		}
 	}
 	readmes(files)
@@ -289,6 +304,34 @@ func mentions(text string) []mention {
 		}
 		seen[p+"#"+frag] = true
 		out = append(out, mention{path: p, frag: frag, line: strings.Count(text[:m[2]], "\n")})
+	}
+	return out
+}
+
+// codeFileRefs are the bare code file names in comment c of f: the file
+// beside f or at the root when one is there, else a prose span the linker
+// resolves by name, with the comment's line as the hint that tells files
+// of one name apart.
+func codeFileRefs(f *codegraph.File, c commentText, exist func(string) bool) []Ref {
+	var out []Ref
+	seen := map[string]bool{}
+	lines := strings.Split(c.text, "\n")
+	for _, m := range codeFileRe.FindAllStringSubmatchIndex(c.text, -1) {
+		name := c.text[m[2]:m[3]]
+		if seen[name] || name == path.Base(f.Path) {
+			continue
+		}
+		seen[name] = true
+		at := strings.Count(c.text[:m[2]], "\n")
+		line := c.start + at
+		owner := commentOwner(f, c, line)
+		if target, ok := resolveMention(f.Path, name, exist); ok {
+			if target != f.Path {
+				out = append(out, Ref{Src: owner, Kind: "references", Line: line, Path: target})
+			}
+			continue
+		}
+		out = append(out, Ref{Src: owner, Kind: "references", Line: line, Span: name, Prose: true, Hint: lines[at]})
 	}
 	return out
 }
