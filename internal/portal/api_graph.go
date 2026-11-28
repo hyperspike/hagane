@@ -52,10 +52,31 @@ func (s *apiServer) ListGraphs(ctx context.Context, _ apigen.ListGraphsRequestOb
 			return nil, err
 		}
 		if len(list) > 0 {
-			out.Scopes = append(out.Scopes, apigen.ScopeGraphs{Scope: scopeOut(sc), Graphs: list})
+			// A hint for the page; DropGraphs checks the role itself.
+			role, _, err := s.p.o.Memory.EffectiveRoleOn(ctx, pr, sc.ID.String())
+			if err != nil && !errors.Is(err, memory.ErrNotFound) {
+				return nil, err
+			}
+			out.Scopes = append(out.Scopes, apigen.ScopeGraphs{Scope: scopeOut(sc), Graphs: list,
+				CanDrop: role.AtLeast(memory.RoleMaintainer)})
 		}
 	}
 	return out, nil
+}
+
+func (s *apiServer) DropGraphs(ctx context.Context, rq apigen.DropGraphsRequestObject) (apigen.DropGraphsResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	if rq.Body == nil {
+		return nil, apiErr(http.StatusBadRequest, apigen.ErrorErrorInvalid, "A request body is required.")
+	}
+	res, err := gs.DropGraphs(ctx, principal(ctx), rq.Body.Scope, rq.Body.Repo, rq.Body.Ref)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.DropGraphs200JSONResponse(res), nil
 }
 
 func (s *apiServer) GetGraphReport(ctx context.Context, rq apigen.GetGraphReportRequestObject) (apigen.GetGraphReportResponseObject, error) {

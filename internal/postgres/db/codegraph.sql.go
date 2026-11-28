@@ -94,6 +94,23 @@ func (q *Queries) ClaimDueCodeGraphs(ctx context.Context, arg ClaimDueCodeGraphs
 	return items, nil
 }
 
+const clearCodeGraph = `-- name: ClearCodeGraph :one
+UPDATE code_graphs
+SET head_commit = NULL, extractor = NULL, state_version = state_version + 1,
+    analytics_due = false, updated_at = now()
+WHERE id = $1
+RETURNING state_version
+`
+
+// The next ingest finds no head, so the client sends a full extraction
+// and the graph starts again (its first ingest has no change log).
+func (q *Queries) ClearCodeGraph(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, clearCodeGraph, id)
+	var state_version int64
+	err := row.Scan(&state_version)
+	return state_version, err
+}
+
 const clearCodeGraphsDue = `-- name: ClearCodeGraphsDue :exec
 UPDATE code_graphs SET analytics_due = false WHERE id = ANY($1::uuid[])
 `
@@ -2270,6 +2287,18 @@ func (q *Queries) DeleteStaleCodeNodes(ctx context.Context, arg DeleteStaleCodeN
 	return result.RowsAffected(), nil
 }
 
+const dropCodeGraphLayout = `-- name: DropCodeGraphLayout :one
+SELECT cb_drop_code_graph_layout($1::uuid)::bigint AS dropped
+`
+
+// Only once the graph is cleared (migration 00033).
+func (q *Queries) DropCodeGraphLayout(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, dropCodeGraphLayout, graphID)
+	var dropped int64
+	err := row.Scan(&dropped)
+	return dropped, err
+}
+
 const dueSimilarityGraphs = `-- name: DueSimilarityGraphs :many
 SELECT g.id, m.latest::timestamptz AS latest
 FROM code_graphs g
@@ -2902,7 +2931,7 @@ const listCodeGraphsInScope = `-- name: ListCodeGraphsInScope :many
 
 SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE g.scope_id = $1
+WHERE g.scope_id = $1 AND g.head_commit IS NOT NULL
 ORDER BY r.name, g.ref
 `
 
@@ -2918,6 +2947,8 @@ type ListCodeGraphsInScopeRow struct {
 }
 
 // Reads (app role, RLS decides visibility).
+// A graph with no head commit has nothing in it: it was dropped (or its
+// first ingest is still running), so it is not listed.
 func (q *Queries) ListCodeGraphsInScope(ctx context.Context, scopeID uuid.UUID) ([]ListCodeGraphsInScopeRow, error) {
 	rows, err := q.db.Query(ctx, listCodeGraphsInScope, scopeID)
 	if err != nil {
@@ -2986,6 +3017,50 @@ func (q *Queries) LockCodeGraphForSimilarity(ctx context.Context, id uuid.UUID) 
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockCodeGraphsToDrop = `-- name: LockCodeGraphsToDrop :many
+SELECT g.id, g.ref, g.state_version
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE g.scope_id = $1 AND r.name = $2 AND ($3::text = '' OR g.ref = $3::text)
+  AND g.head_commit IS NOT NULL
+ORDER BY g.ref
+FOR UPDATE OF g
+`
+
+type LockCodeGraphsToDropParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+}
+
+type LockCodeGraphsToDropRow struct {
+	ID           uuid.UUID
+	Ref          string
+	StateVersion int64
+}
+
+// Dropping graphs (drop.go). Locks the repository's listed graphs, or the
+// one at @ref, as an ingest locks its graph, so a drop and an ingest of the
+// same graph run one after the other.
+func (q *Queries) LockCodeGraphsToDrop(ctx context.Context, arg LockCodeGraphsToDropParams) ([]LockCodeGraphsToDropRow, error) {
+	rows, err := q.db.Query(ctx, lockCodeGraphsToDrop, arg.ScopeID, arg.Repo, arg.Ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockCodeGraphsToDropRow
+	for rows.Next() {
+		var i LockCodeGraphsToDropRow
+		if err := rows.Scan(&i.ID, &i.Ref, &i.StateVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockIngestUpload = `-- name: LockIngestUpload :one

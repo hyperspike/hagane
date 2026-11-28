@@ -644,6 +644,17 @@ type DiffLine struct {
 // DiffLineOp defines model for DiffLine.Op.
 type DiffLineOp string
 
+// DropGraphsRequest defines model for DropGraphsRequest.
+type DropGraphsRequest struct {
+	// Ref the branch to drop; omitted or empty drops every branch of the repository
+	Ref   string `json:"ref,omitempty,omitzero"`
+	Repo  string `json:"repo"`
+	Scope string `json:"scope"`
+}
+
+// DropGraphsResult defines model for DropGraphsResult.
+type DropGraphsResult = codegraph.DropResult
+
 // EdgeChange defines model for EdgeChange.
 type EdgeChange struct {
 	Change     string `json:"change"`
@@ -1181,8 +1192,10 @@ type Scope struct {
 
 // ScopeGraphs defines model for ScopeGraphs.
 type ScopeGraphs struct {
-	Graphs []Graph `json:"graphs"`
-	Scope  Scope   `json:"scope"`
+	// CanDrop the caller maintains the scope, so may drop its graphs
+	CanDrop bool    `json:"can_drop"`
+	Graphs  []Graph `json:"graphs"`
+	Scope   Scope   `json:"scope"`
 }
 
 // ScopePage defines model for ScopePage.
@@ -1791,6 +1804,9 @@ type StreamActivityParams struct {
 	LastEventID string `json:"Last-Event-ID,omitempty,omitzero"`
 }
 
+// DropGraphsJSONRequestBody defines body for DropGraphs for application/json ContentType.
+type DropGraphsJSONRequestBody = DropGraphsRequest
+
 // ApproveMemoryJSONRequestBody defines body for ApproveMemory for application/json ContentType.
 type ApproveMemoryJSONRequestBody = ApproveRequest
 
@@ -1877,6 +1893,9 @@ type ServerInterface interface {
 	// ListGraphs Repository branch graphs in the scopes the caller can browse
 	// (GET /graphs)
 	ListGraphs(w http.ResponseWriter, r *http.Request)
+	// DropGraphs Drop a repository's graph at one branch, or at every branch
+	// (POST /graphs/drop)
+	DropGraphs(w http.ResponseWriter, r *http.Request)
 
 	// (GET /memories/{id})
 	GetMemory(w http.ResponseWriter, r *http.Request, id MemoryID, params GetMemoryParams)
@@ -3604,6 +3623,20 @@ func (siw *ServerInterfaceWrapper) ListGraphs(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// DropGraphs operation middleware
+func (siw *ServerInterfaceWrapper) DropGraphs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DropGraphs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMemory operation middleware
 func (siw *ServerInterfaceWrapper) GetMemory(w http.ResponseWriter, r *http.Request) {
 
@@ -4576,6 +4609,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/promotions/{id}/reject", wrapper.RejectPromotion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/promotions/{id}/cancel", wrapper.CancelPromotion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graphs", wrapper.ListGraphs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/graphs/drop", wrapper.DropGraphs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report", wrapper.GetGraphReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report/markdown", wrapper.GetGraphReportMarkdown)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/stats", wrapper.GetGraphStats)
@@ -5533,6 +5567,45 @@ func (response ListGraphsdefaultJSONResponse) VisitListGraphsResponse(w http.Res
 	return err
 }
 
+type DropGraphsRequestObject struct {
+	Body *DropGraphsJSONRequestBody
+}
+
+type DropGraphsResponseObject interface {
+	VisitDropGraphsResponse(w http.ResponseWriter) error
+}
+
+type DropGraphs200JSONResponse DropGraphsResult
+
+func (response DropGraphs200JSONResponse) VisitDropGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropGraphsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DropGraphsdefaultJSONResponse) VisitDropGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMemoryRequestObject struct {
 	Id     MemoryID `json:"id"`
 	Params GetMemoryParams
@@ -6413,6 +6486,9 @@ type StrictServerInterface interface {
 	// ListGraphs Repository branch graphs in the scopes the caller can browse
 	// (GET /graphs)
 	ListGraphs(ctx context.Context, request ListGraphsRequestObject) (ListGraphsResponseObject, error)
+	// DropGraphs Drop a repository's graph at one branch, or at every branch
+	// (POST /graphs/drop)
+	DropGraphs(ctx context.Context, request DropGraphsRequestObject) (DropGraphsResponseObject, error)
 
 	// (GET /memories/{id})
 	GetMemory(ctx context.Context, request GetMemoryRequestObject) (GetMemoryResponseObject, error)
@@ -7052,6 +7128,37 @@ func (sh *strictHandler) ListGraphs(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListGraphsResponseObject); ok {
 		if err := validResponse.VisitListGraphsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DropGraphs operation middleware
+func (sh *strictHandler) DropGraphs(w http.ResponseWriter, r *http.Request) {
+	var request DropGraphsRequestObject
+
+	var body DropGraphsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DropGraphs(ctx, request.(DropGraphsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DropGraphs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DropGraphsResponseObject); ok {
+		if err := validResponse.VisitDropGraphsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

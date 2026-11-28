@@ -199,11 +199,37 @@ UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);
 
 -- Reads (app role, RLS decides visibility).
 
+-- A graph with no head commit has nothing in it: it was dropped (or its
+-- first ingest is still running), so it is not listed.
 -- name: ListCodeGraphsInScope :many
 SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE g.scope_id = @scope_id
+WHERE g.scope_id = @scope_id AND g.head_commit IS NOT NULL
 ORDER BY r.name, g.ref;
+
+-- Dropping graphs (drop.go). Locks the repository's listed graphs, or the
+-- one at @ref, as an ingest locks its graph, so a drop and an ingest of the
+-- same graph run one after the other.
+-- name: LockCodeGraphsToDrop :many
+SELECT g.id, g.ref, g.state_version
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE g.scope_id = @scope_id AND r.name = @repo AND (@ref::text = '' OR g.ref = @ref::text)
+  AND g.head_commit IS NOT NULL
+ORDER BY g.ref
+FOR UPDATE OF g;
+
+-- The next ingest finds no head, so the client sends a full extraction
+-- and the graph starts again (its first ingest has no change log).
+-- name: ClearCodeGraph :one
+UPDATE code_graphs
+SET head_commit = NULL, extractor = NULL, state_version = state_version + 1,
+    analytics_due = false, updated_at = now()
+WHERE id = @id
+RETURNING state_version;
+
+-- Only once the graph is cleared (migration 00033).
+-- name: DropCodeGraphLayout :one
+SELECT cb_drop_code_graph_layout(@graph_id::uuid)::bigint AS dropped;
 
 -- name: GetCodeNodeByKey :one
 SELECT * FROM code_nodes WHERE graph_id = @graph_id AND key = @key;

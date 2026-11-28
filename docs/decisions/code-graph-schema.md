@@ -187,6 +187,36 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   - Server code that calls pgGraph should pass arguments with the exact
     declared types (`oid`, `text`, …) as defence in depth.
 
+## Dropping a graph
+
+Added 2026-11-28 (migration `00033`, `internal/codegraph/drop.go`). A scope
+maintainer can drop a repository's graph at one branch, or at every branch,
+from the portal (`POST /graphs/drop`).
+
+- **What goes.** The graph's nodes are deleted, and with them its edges,
+  external references and embeddings. Its stored layout is deleted too.
+- **What stays.** The `code_graphs` row stays with no head commit, its
+  extractor cleared and its state version advanced. `code_graph_commits`
+  and `code_graph_changes` refer to the row and are append-only, so the
+  ingest history is kept. The change log is kept until its retention runs
+  out, as for any graph. `code_repos` rows stay as well.
+- **Hidden, not refused.** `ListCodeGraphsInScope` leaves out graphs with no
+  head commit, so listings and graph tools treat a dropped graph as absent.
+  Nothing stops a client from syncing it again. Its next incremental ingest
+  conflicts on the empty head, so it sends a full extraction and the graph
+  returns with the same id. Stopping a repository from syncing is a separate
+  decision, not yet made.
+- **Authorization.** The service requires maintainer on the owning scope;
+  inherited roles are refused, as for ingest. At the database level a writer
+  may already replace a graph's contents, so the deletes run under the
+  existing writer policies. The layout stays the graph worker's to write, and
+  the app role still has no `DELETE` on `code_graph_layouts`. The SECURITY
+  DEFINER function `cb_drop_code_graph_layout` deletes one graph's layout,
+  only when that graph has no head commit and the caller is a writer on its
+  scope.
+- **Concurrency.** The drop locks the graph rows as ingest does, so a drop
+  and an ingest of the same graph run one after the other.
+
 ## Next steps
 
 - **pgGraph quirks the query layer works around.**

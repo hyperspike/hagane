@@ -197,3 +197,26 @@ test('the graph report, explorer, impact view and exports work on a synced graph
   const body = await graph.json();
   expect(body.nodes.map((n: { id: string }) => n.id)).toContain('main.go::helper');
 });
+
+test('only maintainers get the drop button, which waits for the repository name', async ({ page }) => {
+  await signIn(page, env('TOKEN_READER'));
+  await page.goto('/portal/graphs');
+  await expect(page.getByRole('heading', { name: 'Code graphs', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Drop/ })).toHaveCount(0);
+
+  // Opened and cancelled only: the other tests share the seeded graph, and
+  // integration/codegraph_drop_test.go covers the drop itself.
+  await signIn(page, env('TOKEN_MAINT'));
+  await page.goto('/portal/graphs');
+  await page.getByRole('button', { name: 'Drop the main graph of api' }).click();
+  await expect(page.getByText('Drop the main graph of api?')).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Drop', exact: true });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('Type api to confirm').fill('ap');
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('Type api to confirm').fill('api');
+  await expect(confirm).toBeEnabled();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('Drop the main graph of api?')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Drop every branch of api' })).toBeVisible();
+});

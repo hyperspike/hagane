@@ -413,6 +413,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graphs/drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drop a repository's graph at one branch, or at every branch
+         * @description Empties the graphs and hides them from listings; their ingest history
+         *     is kept. Needs maintainer on the scope that owns them. A client that
+         *     syncs the branch again sends a full extraction and the graph returns.
+         */
+        post: operations["dropGraphs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graph/report": {
         parameters: {
             query?: never;
@@ -1288,6 +1310,20 @@ export interface components {
         ScopeGraphs: {
             scope: components["schemas"]["Scope"];
             graphs: components["schemas"]["Graph"][];
+            /** @description the caller maintains the scope, so may drop its graphs */
+            can_drop: boolean;
+        };
+        DropGraphsRequest: {
+            scope: string;
+            repo: string;
+            /** @description the branch to drop; omitted or empty drops every branch of the repository */
+            ref?: string;
+        };
+        DropGraphsResult: {
+            repo: string;
+            refs: string[];
+            /** Format: int64 */
+            nodes_deleted: number;
         };
         GraphList: {
             /** @description scopes with at least one graph */
@@ -2217,6 +2253,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    dropGraphs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DropGraphsRequest"];
+            };
+        };
+        responses: {
+            /** @description The graphs dropped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DropGraphsResult"];
                 };
             };
             default: components["responses"]["Error"];

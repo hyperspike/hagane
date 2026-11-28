@@ -389,6 +389,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GraphList" }
         default: { $ref: "#/components/responses/Error" }
+  /graphs/drop:
+    post:
+      tags: [graph]
+      operationId: dropGraphs
+      summary: Drop a repository's graph at one branch, or at every branch
+      description: |
+        Empties the graphs and hides them from listings; their ingest history
+        is kept. Needs maintainer on the scope that owns them. A client that
+        syncs the branch again sends a full extraction and the graph returns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DropGraphsRequest" }
+      responses:
+        "200":
+          description: The graphs dropped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DropGraphsResult" }
+        default: { $ref: "#/components/responses/Error" }
 
   /graph/report:
     get:
@@ -1536,12 +1557,35 @@ components:
         updated_at: { type: string, format: date-time }
     ScopeGraphs:
       type: object
-      required: [scope, graphs]
+      required: [scope, graphs, can_drop]
       properties:
         scope: { $ref: "#/components/schemas/Scope" }
         graphs:
           type: array
           items: { $ref: "#/components/schemas/Graph" }
+        can_drop:
+          type: boolean
+          description: the caller maintains the scope, so may drop its graphs
+    DropGraphsRequest:
+      type: object
+      required: [scope, repo]
+      properties:
+        scope: { type: string }
+        repo: { type: string }
+        ref:
+          type: string
+          description: the branch to drop; omitted or empty drops every branch of the repository
+    DropGraphsResult:
+      type: object
+      x-go-type: codegraph.DropResult
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [repo, refs, nodes_deleted]
+      properties:
+        repo: { type: string }
+        refs:
+          type: array
+          items: { type: string }
+        nodes_deleted: { type: integer, format: int64 }
     GraphList:
       type: object
       required: [scopes]
