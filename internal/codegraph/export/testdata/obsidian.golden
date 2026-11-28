@@ -1,0 +1,81 @@
+=== codeboard/README.md
+# codeboard
+
+Exported from Codeboard: the code graph of repository `codeboard`, ref `main`, commit `abc123`.
+
+6 nodes in 3 file notes (nodes without a file, not included: 1). Open this folder as an Obsidian vault and start from [[index.md|the index]].
+
+Complete: the export was not truncated.
+=== codeboard/index.md
+# Index
+
+## Community 1
+
+- [[a.go.md|a.go]]
+- [[a_test.go.md|a_test.go]]
+
+## Community 2
+
+- [[b/b.go.md|b.go]]
+
+=== codeboard/a.go.md
+---
+kind: file
+language: "go"
+path: "a.go"
+community: 1
+tags: [community/1]
+---
+
+# a.go
+
+## Symbols
+
+- `A` (function, lines 3-9): `func A() error`
+
+## Depends on
+
+- [[b/b.go.md|b.go]]
+
+## Used by
+
+- [[a_test.go.md|a_test.go]]
+
+=== codeboard/a_test.go.md
+---
+kind: file
+language: "go"
+path: "a_test.go"
+community: 1
+tags: [community/1]
+---
+
+# a\_test.go
+
+## Symbols
+
+- `TestA` (function, lines 5-7, test): `func TestA(t *testing.T)`
+
+## Depends on
+
+- [[a.go.md|a.go]]
+
+=== codeboard/b/b.go.md
+---
+kind: file
+language: "go"
+path: "b/b.go"
+community: 2
+tags: [community/2]
+---
+
+# b/b.go
+
+## Symbols
+
+- `M` (method, line 10): `func (T) M(x int) string`
+
+## Used by
+
+- [[a.go.md|a.go]]
+

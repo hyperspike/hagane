@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://graphml.graphdrawing.org/xmlns http://graphml.graphdrawing.org/xmlns/1.0/graphml.xsd">
+  <key id="g_repo" for="graph" attr.name="repo" attr.type="string"/>
+  <key id="g_ref" for="graph" attr.name="ref" attr.type="string"/>
+  <key id="g_head_commit" for="graph" attr.name="head_commit" attr.type="string"/>
+  <key id="g_extractor" for="graph" attr.name="extractor" attr.type="string"/>
+  <key id="g_truncated" for="graph" attr.name="truncated" attr.type="boolean"/>
+  <key id="n_kind" for="node" attr.name="kind" attr.type="string"/>
+  <key id="n_name" for="node" attr.name="name" attr.type="string"/>
+  <key id="n_qualified_name" for="node" attr.name="qualified_name" attr.type="string"/>
+  <key id="n_file" for="node" attr.name="file" attr.type="string"/>
+  <key id="n_language" for="node" attr.name="language" attr.type="string"/>
+  <key id="n_start_line" for="node" attr.name="start_line" attr.type="int"/>
+  <key id="n_end_line" for="node" attr.name="end_line" attr.type="int"/>
+  <key id="n_signature" for="node" attr.name="signature" attr.type="string"/>
+  <key id="n_summary" for="node" attr.name="summary" attr.type="string"/>
+  <key id="n_degree" for="node" attr.name="degree" attr.type="int"/>
+  <key id="n_hub_score" for="node" attr.name="hub_score" attr.type="float"/>
+  <key id="n_community" for="node" attr.name="community" attr.type="int"/>
+  <key id="n_test_kind" for="node" attr.name="test_kind" attr.type="string"/>
+  <key id="e_kind" for="edge" attr.name="kind" attr.type="string"/>
+  <key id="e_provenance" for="edge" attr.name="provenance" attr.type="string"/>
+  <key id="e_confidence" for="edge" attr.name="confidence" attr.type="int"/>
+  <key id="e_file" for="edge" attr.name="file" attr.type="string"/>
+  <key id="e_line" for="edge" attr.name="line" attr.type="int"/>
+  <graph id="codeboard" edgedefault="directed">
+    <data key="g_repo">codeboard</data>
+    <data key="g_ref">main</data>
+    <data key="g_head_commit">abc123</data>
+    <data key="g_extractor">test/1</data>
+    <node id="go:a.go">
+      <data key="n_kind">file</data>
+      <data key="n_name">a.go</data>
+      <data key="n_file">a.go</data>
+      <data key="n_language">go</data>
+      <data key="n_degree">2</data>
+      <data key="n_community">1</data>
+    </node>
+    <node id="go:a.go#A">
+      <data key="n_kind">function</data>
+      <data key="n_name">A</data>
+      <data key="n_qualified_name">pkg.A</data>
+      <data key="n_file">a.go</data>
+      <data key="n_language">go</data>
+      <data key="n_start_line">3</data>
+      <data key="n_end_line">9</data>
+      <data key="n_signature">func A() error</data>
+      <data key="n_degree">2</data>
+      <data key="n_hub_score">1.5</data>
+      <data key="n_community">1</data>
+    </node>
+    <node id="go:a_test.go#TestA">
+      <data key="n_kind">function</data>
+      <data key="n_name">TestA</data>
+      <data key="n_file">a_test.go</data>
+      <data key="n_language">go</data>
+      <data key="n_start_line">5</data>
+      <data key="n_end_line">7</data>
+      <data key="n_signature">func TestA(t *testing.T)</data>
+      <data key="n_degree">1</data>
+      <data key="n_community">1</data>
+      <data key="n_test_kind">unit</data>
+    </node>
+    <node id="go:b/b.go">
+      <data key="n_kind">file</data>
+      <data key="n_name">b.go</data>
+      <data key="n_file">b/b.go</data>
+      <data key="n_language">go</data>
+      <data key="n_degree">1</data>
+      <data key="n_community">2</data>
+    </node>
+    <node id="go:b/b.go#T.M">
+      <data key="n_kind">method</data>
+      <data key="n_name">M</data>
+      <data key="n_qualified_name">b.T.M</data>
+      <data key="n_file">b/b.go</data>
+      <data key="n_language">go</data>
+      <data key="n_start_line">10</data>
+      <data key="n_signature">func (T) M(x int) string</data>
+      <data key="n_degree">1</data>
+      <data key="n_community">2</data>
+    </node>
+    <node id="go:fmt">
+      <data key="n_kind">package</data>
+      <data key="n_name">fmt</data>
+      <data key="n_degree">1</data>
+    </node>
+    <edge source="go:a.go" target="go:a.go#A">
+      <data key="e_kind">contains</data>
+      <data key="e_provenance">extracted</data>
+      <data key="e_confidence">100</data>
+      <data key="e_file">a.go</data>
+    </edge>
+    <edge source="go:a.go#A" target="go:b/b.go#T.M">
+      <data key="e_kind">calls</data>
+      <data key="e_provenance">extracted</data>
+      <data key="e_confidence">90</data>
+      <data key="e_file">a.go</data>
+      <data key="e_line">4</data>
+    </edge>
+    <edge source="go:a.go#A" target="go:fmt">
+      <data key="e_kind">imports</data>
+      <data key="e_provenance">extracted</data>
+      <data key="e_confidence">100</data>
+      <data key="e_file">a.go</data>
+      <data key="e_line">1</data>
+    </edge>
+    <edge source="go:a_test.go#TestA" target="go:a.go#A">
+      <data key="e_kind">tests</data>
+      <data key="e_provenance">inferred</data>
+      <data key="e_confidence">70</data>
+      <data key="e_file">a_test.go</data>
+      <data key="e_line">6</data>
+    </edge>
+    <edge source="go:b/b.go" target="go:b/b.go#T.M">
+      <data key="e_kind">contains</data>
+      <data key="e_provenance">extracted</data>
+      <data key="e_confidence">100</data>
+      <data key="e_file">b/b.go</data>
+    </edge>
+  </graph>
+</graphml>

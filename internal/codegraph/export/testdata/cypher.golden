@@ -1,0 +1,42 @@
+// Codeboard code graph export: codeboard @ main
+// Every node has the label CodeNode and a unique key.
+CREATE CONSTRAINT codeboard_node_key IF NOT EXISTS FOR (n:CodeNode) REQUIRE n.key IS UNIQUE;
+
+UNWIND [
+  {key: 'go:a.go', kind: 'file', name: 'a.go', file: 'a.go', language: 'go', degree: 2, community: 1},
+  {key: 'go:a.go#A', kind: 'function', name: 'A', qualified_name: 'pkg.A', file: 'a.go', language: 'go', start_line: 3, end_line: 9, signature: 'func A() error', degree: 2, hub_score: 1.5, community: 1},
+  {key: 'go:a_test.go#TestA', kind: 'function', name: 'TestA', file: 'a_test.go', language: 'go', start_line: 5, end_line: 7, signature: 'func TestA(t *testing.T)', degree: 1, community: 1, test_kind: 'unit', test_framework: 'go'},
+  {key: 'go:b/b.go', kind: 'file', name: 'b.go', file: 'b/b.go', language: 'go', degree: 1, community: 2},
+  {key: 'go:b/b.go#T.M', kind: 'method', name: 'M', qualified_name: 'b.T.M', file: 'b/b.go', language: 'go', start_line: 10, signature: 'func (T) M(x int) string', degree: 1, community: 2},
+  {key: 'go:fmt', kind: 'package', name: 'fmt', degree: 1}
+] AS n
+CREATE (x:CodeNode) SET x = n;
+UNWIND ['go:a.go', 'go:b/b.go'] AS k MATCH (x:CodeNode {key: k}) SET x:File;
+UNWIND ['go:a.go#A', 'go:a_test.go#TestA'] AS k MATCH (x:CodeNode {key: k}) SET x:Function;
+UNWIND ['go:b/b.go#T.M'] AS k MATCH (x:CodeNode {key: k}) SET x:Method;
+UNWIND ['go:fmt'] AS k MATCH (x:CodeNode {key: k}) SET x:Package;
+
+UNWIND [
+  {src: 'go:a.go#A', dst: 'go:b/b.go#T.M', kind: 'calls', provenance: 'extracted', confidence: 90, file: 'a.go', line: 4}
+] AS e
+MATCH (a:CodeNode {key: e.src}), (b:CodeNode {key: e.dst})
+CREATE (a)-[r:CALLS]->(b) SET r.kind = e.kind, r.provenance = e.provenance, r.confidence = e.confidence, r.file = e.file, r.line = e.line;
+
+UNWIND [
+  {src: 'go:a.go', dst: 'go:a.go#A', kind: 'contains', provenance: 'extracted', confidence: 100, file: 'a.go'},
+  {src: 'go:b/b.go', dst: 'go:b/b.go#T.M', kind: 'contains', provenance: 'extracted', confidence: 100, file: 'b/b.go'}
+] AS e
+MATCH (a:CodeNode {key: e.src}), (b:CodeNode {key: e.dst})
+CREATE (a)-[r:CONTAINS]->(b) SET r.kind = e.kind, r.provenance = e.provenance, r.confidence = e.confidence, r.file = e.file, r.line = e.line;
+
+UNWIND [
+  {src: 'go:a.go#A', dst: 'go:fmt', kind: 'imports', provenance: 'extracted', confidence: 100, file: 'a.go', line: 1}
+] AS e
+MATCH (a:CodeNode {key: e.src}), (b:CodeNode {key: e.dst})
+CREATE (a)-[r:IMPORTS]->(b) SET r.kind = e.kind, r.provenance = e.provenance, r.confidence = e.confidence, r.file = e.file, r.line = e.line;
+
+UNWIND [
+  {src: 'go:a_test.go#TestA', dst: 'go:a.go#A', kind: 'tests', provenance: 'inferred', confidence: 70, file: 'a_test.go', line: 6}
+] AS e
+MATCH (a:CodeNode {key: e.src}), (b:CodeNode {key: e.dst})
+CREATE (a)-[r:TESTS]->(b) SET r.kind = e.kind, r.provenance = e.provenance, r.confidence = e.confidence, r.file = e.file, r.line = e.line;
