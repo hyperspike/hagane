@@ -21,7 +21,7 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 | Co-change | None | Files that change together are linked from history, across merged branches |
 | Communities | Leiden (graspologic, Louvain fallback); labels partly from an LLM | Leiden in Go, deterministic; labels need no model (`code-graph-communities.md`) |
 | Hubs ("god nodes") | `god_nodes`, by degree | `graph_hubs`, by `hub_score` (PageRank over dependency edges) or `by_degree`, leaving out test and generated code |
-| Report | `GRAPH_REPORT.md`: key concepts, surprising connections, suggested questions | `graph_report` (MCP, JSON or Markdown): stats, hubs, largest communities, surprising connections, suggested questions with the tool call for each; a portal page and a `GRAPH_REPORT.md` download |
+| Report | `GRAPH_REPORT.md`: key concepts, surprising connections, suggested questions | `graph_report` (MCP, JSON or Markdown): stats, hubs, largest communities, surprising connections, suggested questions with the tool call for each; a portal page and a `GRAPH_REPORT.md` download; `codeboard client report` writes the file, and syncs keep it current where `.codeboard/config` asks (`code-graph-report.md`) |
 | Visualization and export | `graph.html`; GraphML, Cypher, Obsidian, wiki, SVG, canvas | Portal graph view (sigma.js) from a community overview down to neighbourhoods and paths, and the whole graph at a layout the worker stores, with a table view; GraphML, Cypher, node-link JSON, Obsidian, SVG, JSON Canvas and wiki exports (`web-ui.md`, `code-graph-layout.md`) |
 | MCP queries | `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `affected`, `get_community`, `god_nodes`, `graph_stats`, `get_section` | `graph_query` (token-budgeted, BFS or DFS), `graph_traverse`, `graph_node`, `graph_neighbors`, `graph_path`, `graph_affected` (with the affected test cases and the commands that run them), `graph_community`, `graph_hubs`, `graph_stats`, `doc_section`, plus `graph_find`, `graph_list`, `graph_grep`, `graph_source`, `graph_cycles`, `graph_diff` and `graph_impact` |
 | Pull requests | None | `pr_list`, `pr_impact` and `pr_triage` in the client, `graph_impact` on the server (`pr-impact.md`) |
@@ -50,15 +50,15 @@ Roughly in order of size.
    bodies count as source (`extraction-coverage.md`). That is deliberate;
    the gap is depth of meaning, not a bug. Storing source on the server
    (`source-on-server.md`) is accepted but not built.
-3. **Outputs, partly.** The portal now shows the report, an interactive
-   graph view (the whole graph included, at a stored layout) and diff and
-   impact views, and exports GraphML, Cypher, node-link JSON, an Obsidian
-   vault, SVG, JSON Canvas and a Markdown wiki (`web-ui.md`,
-   `code-graph-layout.md`). Still missing from graphify's list: writing
-   `GRAPH_REPORT.md` into the repository automatically (it is a download).
 
-Closed since the first comparison: agent integration beyond Claude Code
-(`codeboard client install-instructions` writes a section into
+Closed since the first comparison: outputs (the portal's report, graph
+view with the whole graph at a stored layout, and diff and impact views;
+GraphML, Cypher, node-link JSON, Obsidian, SVG, JSON Canvas and wiki
+exports; `GRAPH_REPORT.md` written into the repository by `codeboard
+client report` and by syncs where `.codeboard/config` asks; `web-ui.md`,
+`code-graph-layout.md`, `code-graph-report.md`), agent integration
+beyond Claude Code (`codeboard client install-instructions` writes a
+section into
 `AGENTS.md` for the assistants that read it; `agent-hooks.md`),
 hyperedges (endpoint flows and change sets; `code-graph-groups.md`), hub
 scores (PageRank over dependency edges; `code-graph-communities.md`),
@@ -79,5 +79,6 @@ Languages follow `extraction-coverage.md`. For the other gaps:
 1. ~~A keyword-seeded `graph_query` with a token budget.~~ Done.
 2. ~~Import cycles and graph diffs.~~ Done.
 3. ~~Pull request impact and Claude Code hooks.~~ Done.
-4. ~~A portal graph view (gap 3; `web-ui.md`).~~ Done, with exports.
+4. ~~A portal graph view (`web-ui.md`).~~ Done, with exports, a whole-graph
+   view and `GRAPH_REPORT.md` in the repository.
 5. ~~Instructions for other assistants, hub scores and hyperedges.~~ Done.

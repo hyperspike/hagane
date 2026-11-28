@@ -80,6 +80,33 @@ func (g *graphService) PutBlobs(ctx context.Context, req *codeboardv1.PutBlobsRe
 	return &codeboardv1.PutBlobsResponse{Sha256: hashes, Stored: int32(stored)}, nil
 }
 
+// Report renders a branch graph's report as Markdown.
+func (g *graphService) Report(ctx context.Context, req *codeboardv1.ReportRequest) (*codeboardv1.ReportResponse, error) {
+	ctx, span := telemetry.Tracer.Start(ctx, "graph.report")
+	defer span.End()
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	gr, r, err := g.graphs.GraphReport(ctx, p, codegraph.GraphRef{Scope: req.GetScope(), Repo: req.GetRepo(), Ref: req.GetRef()})
+	if err != nil {
+		var ve *memory.ValidationError
+		switch {
+		case errors.As(err, &ve):
+			return nil, connect.NewError(connect.CodeInvalidArgument, ve.Msg)
+		case errors.Is(err, memory.ErrNotFound):
+			return nil, connect.NewError(connect.CodeNotFound, "graph not found or not visible to you")
+		case errors.Is(err, memory.ErrForbidden):
+			return nil, connect.NewError(connect.CodePermissionDenied, "reading the graph needs reader on the scope")
+		}
+		span.SetStatus(codes.Error, "report failed")
+		g.logger.Error("graph report", "err", err)
+		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
+	}
+	return &codeboardv1.ReportResponse{Markdown: r.Markdown(gr), HeadCommit: gr.HeadCommit, Extractor: gr.Extractor,
+		AnalyticsPending: gr.AnalyticsPending}, nil
+}
+
 func (g *graphService) sourceError(err error) *connect.Error {
 	var ve *memory.ValidationError
 	switch {

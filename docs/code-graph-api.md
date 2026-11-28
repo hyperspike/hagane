@@ -84,6 +84,14 @@ JSON follows the protobuf JSON mapping. Requests may use `snake_case` or
   unknown targets are dropped and counted.
 - Fields that look like credentials are blanked and counted, not rejected.
 
+## Reading the report: Report
+
+`codeboard.v1.GraphService/Report` returns a branch graph's report as
+Markdown (the text of `GRAPH_REPORT.md`), its head commit and
+`analytics_pending`. It needs reader on the scope. `codeboard client
+report` and syncs in repositories that opt in use it
+(`decisions/code-graph-report.md`).
+
 ## Large ingests: StageIngest
 
 An extraction too large for one message is sent in parts.

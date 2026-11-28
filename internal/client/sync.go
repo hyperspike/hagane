@@ -33,9 +33,19 @@ type Syncer struct {
 	Guard *Guard
 	// Source is the developer's limits on uploading source (source.go).
 	Source SourceOptions
+	// NoReport (CODEBOARD_CLIENT_REPORT=off) never writes the graph
+	// report, whatever the repository's .codeboard/config asks (report.go).
+	NoReport bool
+	// ReportPoll and ReportWait override how often, and how long, a
+	// report whose analytics are pending is fetched again (tests).
+	ReportPoll, ReportWait time.Duration
 
 	mu   sync.Mutex
 	last Outcome
+
+	reportMu     sync.Mutex
+	reportCancel context.CancelFunc
+	reportDone   chan struct{} // closed when the latest report write ends
 }
 
 // Outcome reports one sync.
@@ -100,6 +110,11 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 		s.mu.Lock()
 		s.last = out
 		s.mu.Unlock()
+		// The server's graph is at this commit: write its report where
+		// the repository asks for one.
+		if out.Action == "ingested" || out.Action == "up_to_date" {
+			s.scheduleReport(ctx, out.Ref, out.Commit)
+		}
 	}()
 	head, err := s.Repo.Head()
 	if errors.Is(err, ErrNoCommits) {

@@ -22,7 +22,7 @@ var SessionEnv = shim.SessionEnv
 // What identifies a session or its agent (the repository name, the agent
 // variables, the host's session id) never comes from another session.
 var defaultable = []string{
-	"CODEBOARD_SERVER", "CODEBOARD_SCOPE", "CODEBOARD_TOKEN", "CODEBOARD_CA_FILE", "CODEBOARD_CLIENT_SOURCE",
+	"CODEBOARD_SERVER", "CODEBOARD_SCOPE", "CODEBOARD_TOKEN", "CODEBOARD_CA_FILE", "CODEBOARD_CLIENT_SOURCE", "CODEBOARD_CLIENT_REPORT",
 	"GH_TOKEN", "GITHUB_TOKEN", "GITHUB_API_URL",
 }
 

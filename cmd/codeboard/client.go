@@ -18,7 +18,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/shim"
 )
 
-const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp [flags] [DIR]
+const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp|report [flags] [DIR]
        codeboard client daemon [add|remove|list|status|stop] [flags]
        codeboard client agents list|retire|enroll|rotate [flags]
        codeboard client hook|hook-guard|install-hooks|install-instructions
@@ -33,6 +33,9 @@ Runs beside a coding session in the git repository containing DIR (default .).
          for every session. Falls back to run in process when the daemon
          cannot be used, or with CODEBOARD_CLIENT_DAEMON=off
   sync   extract the checked-out commit and send it once, then exit
+  report write the branch's graph report to GRAPH_REPORT.md (or -o FILE,
+         - for stdout); see "client report -h". Syncs write it too when
+         the repository's .codeboard/config says "report = on"
   watch  keep the code graph in sync, without the MCP server
   mcp    serve the MCP server only
   daemon run or manage the per-user client daemon; see "client daemon -h"
@@ -95,8 +98,8 @@ user unit or launchd agent can run it instead (docs/client-daemon.md).
   stop          drain and exit (sessions end; their shims exit)
 
 The daemon reads CODEBOARD_SERVER, CODEBOARD_SCOPE, CODEBOARD_TOKEN,
-CODEBOARD_CA_FILE, CODEBOARD_CLIENT_SOURCE, GH_TOKEN, GITHUB_TOKEN and
-GITHUB_API_URL from its environment, then from the config file's "env", as
+CODEBOARD_CA_FILE, CODEBOARD_CLIENT_SOURCE, CODEBOARD_CLIENT_REPORT,
+GH_TOKEN, GITHUB_TOKEN and GITHUB_API_URL from its environment, then from the config file's "env", as
 defaults for shims and watch entries that leave them out.`
 
 func clientCmd(ctx context.Context, args []string) error {
@@ -119,6 +122,8 @@ func clientCmd(ctx context.Context, args []string) error {
 		return clientInstallHooksCmd(args[1:], os.Stdout)
 	case "install-instructions":
 		return clientInstallInstructionsCmd(args[1:], os.Stdout)
+	case "report":
+		return clientReportCmd(ctx, args[1:], os.Stdout, os.Stderr)
 	case "run", "shim", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
@@ -151,7 +156,15 @@ func clientCmd(ctx context.Context, args []string) error {
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		return enc.Encode(out)
+		if err := enc.Encode(out); err != nil {
+			return err
+		}
+		// A report the repository asked for (.codeboard/config) is being
+		// written; give the server's analytics a little time to finish.
+		wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		syncer.WaitReport(wctx)
+		return nil
 	case "shim":
 		cfg.Mode = client.ModeRun
 		return clientShim(ctx, cfg, logger)

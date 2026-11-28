@@ -22,6 +22,138 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ReportRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Scope that owns the repository (path or id).
+	Scope string `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Repo  string `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
+	// Branch.
+	Ref           string `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportRequest) Reset() {
+	*x = ReportRequest{}
+	mi := &file_codeboard_v1_graph_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportRequest) ProtoMessage() {}
+
+func (x *ReportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_codeboard_v1_graph_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportRequest.ProtoReflect.Descriptor instead.
+func (*ReportRequest) Descriptor() ([]byte, []int) {
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ReportRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *ReportRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *ReportRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+type ReportResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Markdown string                 `protobuf:"bytes,1,opt,name=markdown,proto3" json:"markdown,omitempty"`
+	// The commit the graph, and so the report, is at.
+	HeadCommit string `protobuf:"bytes,2,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	Extractor  string `protobuf:"bytes,3,opt,name=extractor,proto3" json:"extractor,omitempty"`
+	// The graph worker has not processed the latest ingest yet.
+	AnalyticsPending bool `protobuf:"varint,4,opt,name=analytics_pending,json=analyticsPending,proto3" json:"analytics_pending,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ReportResponse) Reset() {
+	*x = ReportResponse{}
+	mi := &file_codeboard_v1_graph_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportResponse) ProtoMessage() {}
+
+func (x *ReportResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_codeboard_v1_graph_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportResponse.ProtoReflect.Descriptor instead.
+func (*ReportResponse) Descriptor() ([]byte, []int) {
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ReportResponse) GetMarkdown() string {
+	if x != nil {
+		return x.Markdown
+	}
+	return ""
+}
+
+func (x *ReportResponse) GetHeadCommit() string {
+	if x != nil {
+		return x.HeadCommit
+	}
+	return ""
+}
+
+func (x *ReportResponse) GetExtractor() string {
+	if x != nil {
+		return x.Extractor
+	}
+	return ""
+}
+
+func (x *ReportResponse) GetAnalyticsPending() bool {
+	if x != nil {
+		return x.AnalyticsPending
+	}
+	return false
+}
+
 type SourcePolicyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         string                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -31,7 +163,7 @@ type SourcePolicyRequest struct {
 
 func (x *SourcePolicyRequest) Reset() {
 	*x = SourcePolicyRequest{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[0]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43,7 +175,7 @@ func (x *SourcePolicyRequest) String() string {
 func (*SourcePolicyRequest) ProtoMessage() {}
 
 func (x *SourcePolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[0]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56,7 +188,7 @@ func (x *SourcePolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourcePolicyRequest.ProtoReflect.Descriptor instead.
 func (*SourcePolicyRequest) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{0}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SourcePolicyRequest) GetScope() string {
@@ -78,7 +210,7 @@ type SourcePolicyResponse struct {
 
 func (x *SourcePolicyResponse) Reset() {
 	*x = SourcePolicyResponse{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[1]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -90,7 +222,7 @@ func (x *SourcePolicyResponse) String() string {
 func (*SourcePolicyResponse) ProtoMessage() {}
 
 func (x *SourcePolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[1]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -103,7 +235,7 @@ func (x *SourcePolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourcePolicyResponse.ProtoReflect.Descriptor instead.
 func (*SourcePolicyResponse) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{1}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SourcePolicyResponse) GetMode() string {
@@ -130,7 +262,7 @@ type MissingBlobsRequest struct {
 
 func (x *MissingBlobsRequest) Reset() {
 	*x = MissingBlobsRequest{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[2]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -142,7 +274,7 @@ func (x *MissingBlobsRequest) String() string {
 func (*MissingBlobsRequest) ProtoMessage() {}
 
 func (x *MissingBlobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[2]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -155,7 +287,7 @@ func (x *MissingBlobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MissingBlobsRequest.ProtoReflect.Descriptor instead.
 func (*MissingBlobsRequest) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{2}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MissingBlobsRequest) GetScope() string {
@@ -181,7 +313,7 @@ type MissingBlobsResponse struct {
 
 func (x *MissingBlobsResponse) Reset() {
 	*x = MissingBlobsResponse{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[3]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -193,7 +325,7 @@ func (x *MissingBlobsResponse) String() string {
 func (*MissingBlobsResponse) ProtoMessage() {}
 
 func (x *MissingBlobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[3]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -206,7 +338,7 @@ func (x *MissingBlobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MissingBlobsResponse.ProtoReflect.Descriptor instead.
 func (*MissingBlobsResponse) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{3}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *MissingBlobsResponse) GetSha256() [][]byte {
@@ -226,7 +358,7 @@ type PutBlobsRequest struct {
 
 func (x *PutBlobsRequest) Reset() {
 	*x = PutBlobsRequest{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[4]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -238,7 +370,7 @@ func (x *PutBlobsRequest) String() string {
 func (*PutBlobsRequest) ProtoMessage() {}
 
 func (x *PutBlobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[4]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -251,7 +383,7 @@ func (x *PutBlobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutBlobsRequest.ProtoReflect.Descriptor instead.
 func (*PutBlobsRequest) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{4}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PutBlobsRequest) GetScope() string {
@@ -280,7 +412,7 @@ type PutBlobsResponse struct {
 
 func (x *PutBlobsResponse) Reset() {
 	*x = PutBlobsResponse{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[5]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -292,7 +424,7 @@ func (x *PutBlobsResponse) String() string {
 func (*PutBlobsResponse) ProtoMessage() {}
 
 func (x *PutBlobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[5]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -305,7 +437,7 @@ func (x *PutBlobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutBlobsResponse.ProtoReflect.Descriptor instead.
 func (*PutBlobsResponse) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{5}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PutBlobsResponse) GetSha256() [][]byte {
@@ -333,7 +465,7 @@ type StageIngestRequest struct {
 
 func (x *StageIngestRequest) Reset() {
 	*x = StageIngestRequest{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[6]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -345,7 +477,7 @@ func (x *StageIngestRequest) String() string {
 func (*StageIngestRequest) ProtoMessage() {}
 
 func (x *StageIngestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[6]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -358,7 +490,7 @@ func (x *StageIngestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StageIngestRequest.ProtoReflect.Descriptor instead.
 func (*StageIngestRequest) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{6}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StageIngestRequest) GetUploadId() string {
@@ -385,7 +517,7 @@ type StageIngestResponse struct {
 
 func (x *StageIngestResponse) Reset() {
 	*x = StageIngestResponse{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[7]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -397,7 +529,7 @@ func (x *StageIngestResponse) String() string {
 func (*StageIngestResponse) ProtoMessage() {}
 
 func (x *StageIngestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[7]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -410,7 +542,7 @@ func (x *StageIngestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StageIngestResponse.ProtoReflect.Descriptor instead.
 func (*StageIngestResponse) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{7}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StageIngestResponse) GetUploadId() string {
@@ -459,7 +591,7 @@ type IngestRequest struct {
 
 func (x *IngestRequest) Reset() {
 	*x = IngestRequest{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[8]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -471,7 +603,7 @@ func (x *IngestRequest) String() string {
 func (*IngestRequest) ProtoMessage() {}
 
 func (x *IngestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[8]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -484,7 +616,7 @@ func (x *IngestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngestRequest.ProtoReflect.Descriptor instead.
 func (*IngestRequest) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{8}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *IngestRequest) GetScope() string {
@@ -574,7 +706,7 @@ type File struct {
 
 func (x *File) Reset() {
 	*x = File{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[9]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -586,7 +718,7 @@ func (x *File) String() string {
 func (*File) ProtoMessage() {}
 
 func (x *File) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[9]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -599,7 +731,7 @@ func (x *File) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use File.ProtoReflect.Descriptor instead.
 func (*File) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{9}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *File) GetPath() string {
@@ -649,7 +781,7 @@ type Node struct {
 
 func (x *Node) Reset() {
 	*x = Node{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[10]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -661,7 +793,7 @@ func (x *Node) String() string {
 func (*Node) ProtoMessage() {}
 
 func (x *Node) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[10]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +806,7 @@ func (x *Node) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Node.ProtoReflect.Descriptor instead.
 func (*Node) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{10}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Node) GetKey() string {
@@ -757,7 +889,7 @@ type Edge struct {
 
 func (x *Edge) Reset() {
 	*x = Edge{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[11]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +901,7 @@ func (x *Edge) String() string {
 func (*Edge) ProtoMessage() {}
 
 func (x *Edge) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[11]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +914,7 @@ func (x *Edge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Edge.ProtoReflect.Descriptor instead.
 func (*Edge) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{11}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Edge) GetSrc() string {
@@ -851,7 +983,7 @@ type IngestResponse struct {
 
 func (x *IngestResponse) Reset() {
 	*x = IngestResponse{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[12]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +995,7 @@ func (x *IngestResponse) String() string {
 func (*IngestResponse) ProtoMessage() {}
 
 func (x *IngestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[12]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +1008,7 @@ func (x *IngestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngestResponse.ProtoReflect.Descriptor instead.
 func (*IngestResponse) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{12}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *IngestResponse) GetGraphId() string {
@@ -978,7 +1110,7 @@ type IngestConflict struct {
 
 func (x *IngestConflict) Reset() {
 	*x = IngestConflict{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[13]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -990,7 +1122,7 @@ func (x *IngestConflict) String() string {
 func (*IngestConflict) ProtoMessage() {}
 
 func (x *IngestConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[13]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1003,7 +1135,7 @@ func (x *IngestConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngestConflict.ProtoReflect.Descriptor instead.
 func (*IngestConflict) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{13}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *IngestConflict) GetHeadCommit() string {
@@ -1024,7 +1156,17 @@ var File_codeboard_v1_graph_proto protoreflect.FileDescriptor
 
 const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\n" +
-	"\x18codeboard/v1/graph.proto\x12\fcodeboard.v1\x1a\x1cgoogle/protobuf/struct.proto\"+\n" +
+	"\x18codeboard/v1/graph.proto\x12\fcodeboard.v1\x1a\x1cgoogle/protobuf/struct.proto\"K\n" +
+	"\rReportRequest\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
+	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x10\n" +
+	"\x03ref\x18\x03 \x01(\tR\x03ref\"\x98\x01\n" +
+	"\x0eReportResponse\x12\x1a\n" +
+	"\bmarkdown\x18\x01 \x01(\tR\bmarkdown\x12\x1f\n" +
+	"\vhead_commit\x18\x02 \x01(\tR\n" +
+	"headCommit\x12\x1c\n" +
+	"\textractor\x18\x03 \x01(\tR\textractor\x12+\n" +
+	"\x11analytics_pending\x18\x04 \x01(\bR\x10analyticsPending\"+\n" +
 	"\x13SourcePolicyRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\"B\n" +
 	"\x14SourcePolicyResponse\x12\x12\n" +
@@ -1104,13 +1246,14 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\x0eIngestConflict\x12\x1f\n" +
 	"\vhead_commit\x18\x01 \x01(\tR\n" +
 	"headCommit\x12\x1c\n" +
-	"\textractor\x18\x02 \x01(\tR\textractor2\xa0\x03\n" +
+	"\textractor\x18\x02 \x01(\tR\textractor2\xe5\x03\n" +
 	"\fGraphService\x12C\n" +
 	"\x06Ingest\x12\x1b.codeboard.v1.IngestRequest\x1a\x1c.codeboard.v1.IngestResponse\x12R\n" +
 	"\vStageIngest\x12 .codeboard.v1.StageIngestRequest\x1a!.codeboard.v1.StageIngestResponse\x12U\n" +
 	"\fSourcePolicy\x12!.codeboard.v1.SourcePolicyRequest\x1a\".codeboard.v1.SourcePolicyResponse\x12U\n" +
 	"\fMissingBlobs\x12!.codeboard.v1.MissingBlobsRequest\x1a\".codeboard.v1.MissingBlobsResponse\x12I\n" +
-	"\bPutBlobs\x12\x1d.codeboard.v1.PutBlobsRequest\x1a\x1e.codeboard.v1.PutBlobsResponseBIZGvouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1;codeboardv1b\x06proto3"
+	"\bPutBlobs\x12\x1d.codeboard.v1.PutBlobsRequest\x1a\x1e.codeboard.v1.PutBlobsResponse\x12C\n" +
+	"\x06Report\x12\x1b.codeboard.v1.ReportRequest\x1a\x1c.codeboard.v1.ReportResponseBIZGvouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1;codeboardv1b\x06proto3"
 
 var (
 	file_codeboard_v1_graph_proto_rawDescOnce sync.Once
@@ -1124,42 +1267,46 @@ func file_codeboard_v1_graph_proto_rawDescGZIP() []byte {
 	return file_codeboard_v1_graph_proto_rawDescData
 }
 
-var file_codeboard_v1_graph_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_codeboard_v1_graph_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_codeboard_v1_graph_proto_goTypes = []any{
-	(*SourcePolicyRequest)(nil),  // 0: codeboard.v1.SourcePolicyRequest
-	(*SourcePolicyResponse)(nil), // 1: codeboard.v1.SourcePolicyResponse
-	(*MissingBlobsRequest)(nil),  // 2: codeboard.v1.MissingBlobsRequest
-	(*MissingBlobsResponse)(nil), // 3: codeboard.v1.MissingBlobsResponse
-	(*PutBlobsRequest)(nil),      // 4: codeboard.v1.PutBlobsRequest
-	(*PutBlobsResponse)(nil),     // 5: codeboard.v1.PutBlobsResponse
-	(*StageIngestRequest)(nil),   // 6: codeboard.v1.StageIngestRequest
-	(*StageIngestResponse)(nil),  // 7: codeboard.v1.StageIngestResponse
-	(*IngestRequest)(nil),        // 8: codeboard.v1.IngestRequest
-	(*File)(nil),                 // 9: codeboard.v1.File
-	(*Node)(nil),                 // 10: codeboard.v1.Node
-	(*Edge)(nil),                 // 11: codeboard.v1.Edge
-	(*IngestResponse)(nil),       // 12: codeboard.v1.IngestResponse
-	(*IngestConflict)(nil),       // 13: codeboard.v1.IngestConflict
-	(*structpb.Struct)(nil),      // 14: google.protobuf.Struct
+	(*ReportRequest)(nil),        // 0: codeboard.v1.ReportRequest
+	(*ReportResponse)(nil),       // 1: codeboard.v1.ReportResponse
+	(*SourcePolicyRequest)(nil),  // 2: codeboard.v1.SourcePolicyRequest
+	(*SourcePolicyResponse)(nil), // 3: codeboard.v1.SourcePolicyResponse
+	(*MissingBlobsRequest)(nil),  // 4: codeboard.v1.MissingBlobsRequest
+	(*MissingBlobsResponse)(nil), // 5: codeboard.v1.MissingBlobsResponse
+	(*PutBlobsRequest)(nil),      // 6: codeboard.v1.PutBlobsRequest
+	(*PutBlobsResponse)(nil),     // 7: codeboard.v1.PutBlobsResponse
+	(*StageIngestRequest)(nil),   // 8: codeboard.v1.StageIngestRequest
+	(*StageIngestResponse)(nil),  // 9: codeboard.v1.StageIngestResponse
+	(*IngestRequest)(nil),        // 10: codeboard.v1.IngestRequest
+	(*File)(nil),                 // 11: codeboard.v1.File
+	(*Node)(nil),                 // 12: codeboard.v1.Node
+	(*Edge)(nil),                 // 13: codeboard.v1.Edge
+	(*IngestResponse)(nil),       // 14: codeboard.v1.IngestResponse
+	(*IngestConflict)(nil),       // 15: codeboard.v1.IngestConflict
+	(*structpb.Struct)(nil),      // 16: google.protobuf.Struct
 }
 var file_codeboard_v1_graph_proto_depIdxs = []int32{
-	8,  // 0: codeboard.v1.StageIngestRequest.part:type_name -> codeboard.v1.IngestRequest
-	9,  // 1: codeboard.v1.IngestRequest.files:type_name -> codeboard.v1.File
-	10, // 2: codeboard.v1.File.nodes:type_name -> codeboard.v1.Node
-	11, // 3: codeboard.v1.File.edges:type_name -> codeboard.v1.Edge
-	14, // 4: codeboard.v1.Node.attrs:type_name -> google.protobuf.Struct
-	8,  // 5: codeboard.v1.GraphService.Ingest:input_type -> codeboard.v1.IngestRequest
-	6,  // 6: codeboard.v1.GraphService.StageIngest:input_type -> codeboard.v1.StageIngestRequest
-	0,  // 7: codeboard.v1.GraphService.SourcePolicy:input_type -> codeboard.v1.SourcePolicyRequest
-	2,  // 8: codeboard.v1.GraphService.MissingBlobs:input_type -> codeboard.v1.MissingBlobsRequest
-	4,  // 9: codeboard.v1.GraphService.PutBlobs:input_type -> codeboard.v1.PutBlobsRequest
-	12, // 10: codeboard.v1.GraphService.Ingest:output_type -> codeboard.v1.IngestResponse
-	7,  // 11: codeboard.v1.GraphService.StageIngest:output_type -> codeboard.v1.StageIngestResponse
-	1,  // 12: codeboard.v1.GraphService.SourcePolicy:output_type -> codeboard.v1.SourcePolicyResponse
-	3,  // 13: codeboard.v1.GraphService.MissingBlobs:output_type -> codeboard.v1.MissingBlobsResponse
-	5,  // 14: codeboard.v1.GraphService.PutBlobs:output_type -> codeboard.v1.PutBlobsResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
+	10, // 0: codeboard.v1.StageIngestRequest.part:type_name -> codeboard.v1.IngestRequest
+	11, // 1: codeboard.v1.IngestRequest.files:type_name -> codeboard.v1.File
+	12, // 2: codeboard.v1.File.nodes:type_name -> codeboard.v1.Node
+	13, // 3: codeboard.v1.File.edges:type_name -> codeboard.v1.Edge
+	16, // 4: codeboard.v1.Node.attrs:type_name -> google.protobuf.Struct
+	10, // 5: codeboard.v1.GraphService.Ingest:input_type -> codeboard.v1.IngestRequest
+	8,  // 6: codeboard.v1.GraphService.StageIngest:input_type -> codeboard.v1.StageIngestRequest
+	2,  // 7: codeboard.v1.GraphService.SourcePolicy:input_type -> codeboard.v1.SourcePolicyRequest
+	4,  // 8: codeboard.v1.GraphService.MissingBlobs:input_type -> codeboard.v1.MissingBlobsRequest
+	6,  // 9: codeboard.v1.GraphService.PutBlobs:input_type -> codeboard.v1.PutBlobsRequest
+	0,  // 10: codeboard.v1.GraphService.Report:input_type -> codeboard.v1.ReportRequest
+	14, // 11: codeboard.v1.GraphService.Ingest:output_type -> codeboard.v1.IngestResponse
+	9,  // 12: codeboard.v1.GraphService.StageIngest:output_type -> codeboard.v1.StageIngestResponse
+	3,  // 13: codeboard.v1.GraphService.SourcePolicy:output_type -> codeboard.v1.SourcePolicyResponse
+	5,  // 14: codeboard.v1.GraphService.MissingBlobs:output_type -> codeboard.v1.MissingBlobsResponse
+	7,  // 15: codeboard.v1.GraphService.PutBlobs:output_type -> codeboard.v1.PutBlobsResponse
+	1,  // 16: codeboard.v1.GraphService.Report:output_type -> codeboard.v1.ReportResponse
+	11, // [11:17] is the sub-list for method output_type
+	5,  // [5:11] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name
@@ -1176,7 +1323,7 @@ func file_codeboard_v1_graph_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_codeboard_v1_graph_proto_rawDesc), len(file_codeboard_v1_graph_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

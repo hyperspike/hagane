@@ -39,6 +39,29 @@ service GraphService {
   // order. A file in which the server's secret scan still finds a
   // credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
   rpc PutBlobs(PutBlobsRequest) returns (PutBlobsResponse);
+  // Report renders a branch graph's report as Markdown, the text of
+  // GRAPH_REPORT.md (docs/decisions/code-graph-report.md), with the commit
+  // it describes. While analytics_pending, hubs and communities may be
+  // missing or stale; ask again once the graph worker has run. Needs
+  // reader on the scope; NOT_FOUND when the graph does not exist.
+  rpc Report(ReportRequest) returns (ReportResponse);
+}
+
+message ReportRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  string repo = 2;
+  // Branch.
+  string ref = 3;
+}
+
+message ReportResponse {
+  string markdown = 1;
+  // The commit the graph, and so the report, is at.
+  string head_commit = 2;
+  string extractor = 3;
+  // The graph worker has not processed the latest ingest yet.
+  bool analytics_pending = 4;
 }
 
 message SourcePolicyRequest {

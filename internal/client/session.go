@@ -140,7 +140,8 @@ func buildSyncer(repo *Repo, s Settings, getenv Getenv, rt http.RoundTripper, st
 	api := &API{Base: s.Server, Token: s.Token, UserAgent: userAgent, Identity: id,
 		HTTP: &http.Client{Timeout: 5 * time.Minute, Transport: rt}}
 	return &Syncer{Repo: repo, Store: store, Scope: s.Scope, RepoName: s.Repo, Logger: logger, API: api,
-		Source: LoadSourceOptionsFrom(repo.Root, getenv), Guard: guard}
+		Source: LoadSourceOptionsFrom(repo.Root, getenv), Guard: guard,
+		NoReport: reportOff(getenv)}
 }
 
 // RunSession runs one session until ctx ends or, with MCP, the agent host

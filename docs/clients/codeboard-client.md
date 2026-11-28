@@ -115,6 +115,7 @@ reconnect them (`/mcp` in Claude Code) to start a new one.
 | `codeboard client daemon add\|remove [DIR]` | Put a worktree on, or take it off, the daemon's watch list |
 | `codeboard client daemon list\|status\|stop` | The watch list; sessions and watchers; drain and exit |
 | `codeboard client sync` | Sync the checked-out commit once and print the outcome |
+| `codeboard client report [-o FILE\|-]` | Write the branch's graph report to `GRAPH_REPORT.md` (see below) |
 | `codeboard client watch` | Commit sync only, in the foreground |
 | `codeboard client mcp` | MCP on stdio only |
 | `codeboard client agents list [--all]` | List your agents and their live sessions |
@@ -197,6 +198,30 @@ read from this checkout: by its graph key (`docs/guide.md::setup`, as
 `graph_find` and `graph_node` list sections), by heading title, or a
 whole document. The server never holds document text, so the local MCP
 server reads it.
+
+## GRAPH_REPORT.md
+
+`codeboard client report` writes the checked-out branch's graph report
+(what `graph_report` returns as Markdown: size, hubs, communities,
+surprising connections, questions to ask) to `GRAPH_REPORT.md` at the
+repository root, as graphify does. `-o FILE` writes elsewhere and `-`
+prints it. If the server is still computing hubs and communities, it
+waits up to `--wait` (default 1m), and otherwise the report says so.
+
+To keep the file current after every sync, opt the repository in, in
+`.codeboard/config`:
+
+```
+report = on
+```
+
+`report = docs/GRAPH_REPORT.md` picks another path: relative, inside the
+repository, ending in `.md`, not under `.git`. Syncs never write a report
+otherwise, and `CODEBOARD_CLIENT_REPORT=off` stops them for you whatever
+the repository says. The file is replaced atomically and left alone when
+unchanged; a symlink at the path, or an existing file that is not a graph
+report, is refused. The report names its commit, so if you commit it, it
+lags one commit behind; listing it in `.gitignore` is usually better.
 
 ## Pull requests
 

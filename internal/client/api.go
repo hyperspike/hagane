@@ -250,6 +250,22 @@ func (a *API) SourcePolicy(ctx context.Context, scope string) (string, string, e
 	return res.GetMode(), res.GetReason(), nil
 }
 
+// GraphReport is a branch graph's report as Markdown (GRAPH_REPORT.md).
+type GraphReport struct {
+	Markdown         string
+	HeadCommit       string
+	AnalyticsPending bool
+}
+
+// Report fetches the report of scope's repo@ref graph.
+func (a *API) Report(ctx context.Context, scope, repo, ref string) (GraphReport, error) {
+	res, err := a.graphClient().Report(ctx, &codeboardv1.ReportRequest{Scope: scope, Repo: repo, Ref: ref})
+	if err != nil {
+		return GraphReport{}, apiError(err)
+	}
+	return GraphReport{Markdown: res.GetMarkdown(), HeadCommit: res.GetHeadCommit(), AnalyticsPending: res.GetAnalyticsPending()}, nil
+}
+
 // MissingBlobs returns which hashes the scope does not store.
 func (a *API) MissingBlobs(ctx context.Context, scope string, hashes [][]byte) ([][]byte, error) {
 	res, err := a.graphClient().MissingBlobs(ctx, &codeboardv1.MissingBlobsRequest{Scope: scope, Sha256: hashes})

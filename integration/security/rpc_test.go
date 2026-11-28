@@ -268,3 +268,40 @@ func TestRPCUnknownProcedures(t *testing.T) {
 		}
 	}
 }
+
+// TestRPCReportAuthorization: a graph's report reaches readers of its
+// scope only. A sibling, another tenant, no grants and no credential all
+// learn nothing, not even that the graph exists.
+func TestRPCReportAuthorization(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	url := w.serve()
+	if _, err := graphRPC(url, w.token(w.paymentsWriter)).Ingest(ctx, validIngest(t, "acme/platform/payments")); err != nil {
+		t.Fatal(err)
+	}
+	req := &codeboardv1.ReportRequest{Scope: "acme/platform/payments", Repo: "api", Ref: "main"}
+	for _, c := range []struct {
+		name  string
+		token string
+		want  connectrpc.Code
+	}{
+		{"none", "", connectrpc.CodeUnauthenticated},
+		{"unknown PAT", auth.TokenPrefix + strings.Repeat("x", 40), connectrpc.CodeUnauthenticated},
+		{"team reader", w.token(w.teamReader), connectrpc.CodeNotFound},
+		{"billing writer", w.token(w.billingWriter), connectrpc.CodeNotFound},
+		{"other tenant's owner", w.token(w.globexOwner), connectrpc.CodeNotFound},
+		{"no grants", w.token(w.nobody), connectrpc.CodeNotFound},
+	} {
+		res, err := graphRPC(url, c.token).Report(ctx, req)
+		if got := connectrpc.CodeOf(err); got != c.want {
+			t.Errorf("%s: got %v (%v), want %v", c.name, got, err, c.want)
+		}
+		if res.GetMarkdown() != "" || res.GetHeadCommit() != "" {
+			t.Errorf("%s: the report leaked", c.name)
+		}
+	}
+	res, err := graphRPC(url, w.token(w.paymentsReader)).Report(ctx, req)
+	if err != nil || res.GetHeadCommit() != strings.Repeat("a", 40) || !strings.HasPrefix(res.GetMarkdown(), "# Graph report: api@main") {
+		t.Fatalf("the payments reader's report: %v %v", res, err)
+	}
+}

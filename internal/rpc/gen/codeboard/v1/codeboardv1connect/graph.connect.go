@@ -34,6 +34,8 @@ const (
 	GraphServiceMissingBlobsProcedure = "/codeboard.v1.GraphService/MissingBlobs"
 	// GraphServicePutBlobsProcedure is the procedure name of the GraphService's PutBlobs RPC.
 	GraphServicePutBlobsProcedure = "/codeboard.v1.GraphService/PutBlobs"
+	// GraphServiceReportProcedure is the procedure name of the GraphService's Report RPC.
+	GraphServiceReportProcedure = "/codeboard.v1.GraphService/Report"
 )
 
 var (
@@ -72,6 +74,13 @@ var (
 			Procedure:  GraphServicePutBlobsProcedure,
 		}
 	})
+	graphServiceReportSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("Report"),
+			Procedure:  GraphServiceReportProcedure,
+		}
+	})
 )
 
 // GraphServiceClient is a client for the codeboard.v1.GraphService service.
@@ -106,6 +115,12 @@ type GraphServiceClient interface {
 	// order. A file in which the server's secret scan still finds a
 	// credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
 	PutBlobs(context.Context, *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error)
+	// Report renders a branch graph's report as Markdown, the text of
+	// GRAPH_REPORT.md (docs/decisions/code-graph-report.md), with the commit
+	// it describes. While analytics_pending, hubs and communities may be
+	// missing or stale; ask again once the graph worker has run. Needs
+	// reader on the scope; NOT_FOUND when the graph does not exist.
+	Report(context.Context, *v1.ReportRequest) (*v1.ReportResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -146,6 +161,12 @@ type GraphServiceHandler interface {
 	// order. A file in which the server's secret scan still finds a
 	// credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
 	PutBlobs(context.Context, *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error)
+	// Report renders a branch graph's report as Markdown, the text of
+	// GRAPH_REPORT.md (docs/decisions/code-graph-report.md), with the commit
+	// it describes. While analytics_pending, hubs and communities may be
+	// missing or stale; ask again once the graph worker has run. Needs
+	// reader on the scope; NOT_FOUND when the graph does not exist.
+	Report(context.Context, *v1.ReportRequest) (*v1.ReportResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -158,6 +179,7 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 		connect.Method{Spec: graphServiceSourcePolicySpec(), Handler: adapter.sourcePolicy},
 		connect.Method{Spec: graphServiceMissingBlobsSpec(), Handler: adapter.missingBlobs},
 		connect.Method{Spec: graphServicePutBlobsSpec(), Handler: adapter.putBlobs},
+		connect.Method{Spec: graphServiceReportSpec(), Handler: adapter.report},
 	)
 }
 
@@ -182,6 +204,10 @@ func (UnimplementedGraphServiceHandler) MissingBlobs(context.Context, *v1.Missin
 
 func (UnimplementedGraphServiceHandler) PutBlobs(context.Context, *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.PutBlobs is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) Report(context.Context, *v1.ReportRequest) (*v1.ReportResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.Report is not implemented")
 }
 
 type graphServiceClient struct {
@@ -223,6 +249,14 @@ func (c *graphServiceClient) MissingBlobs(ctx context.Context, req *v1.MissingBl
 func (c *graphServiceClient) PutBlobs(ctx context.Context, req *v1.PutBlobsRequest) (*v1.PutBlobsResponse, error) {
 	var res v1.PutBlobsResponse
 	if err := c.client.CallUnary(ctx, graphServicePutBlobsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) Report(ctx context.Context, req *v1.ReportRequest) (*v1.ReportResponse, error) {
+	var res v1.ReportResponse
+	if err := c.client.CallUnary(ctx, graphServiceReportSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -284,6 +318,18 @@ func (h graphServiceHandler) putBlobs(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.PutBlobs(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) report(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReportRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Report(ctx, &req)
 	if err != nil {
 		return err
 	}

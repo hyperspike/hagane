@@ -69,6 +69,68 @@ call before it reads files.
     to fetch the candidate edges.
   - No migration was needed.
 
+## Writing GRAPH_REPORT.md into the repository
+
+Added 2026-11-28. Code: `internal/client/report.go`,
+`cmd/codeboard/client_report.go`; RPC `GraphService/Report`.
+
+graphify writes `GRAPH_REPORT.md` after every run. Codeboard's report
+lives on the server, so the client fetches it and writes it.
+
+- **One small RPC.** `codeboard.v1.GraphService/Report` takes scope, repo
+  and ref and returns the Markdown, the graph's head commit, its extractor
+  and `analytics_pending`. The client already holds a Connect client and
+  credential for the graph service; going through MCP would need a second
+  session, and the portal API is for browsers. Access is the same as
+  `graph_report`: reader on the scope, `NOT_FOUND` for anyone else.
+- **`codeboard client report`** writes the checked-out branch's report:
+  to the repository's report path, else `GRAPH_REPORT.md` at the root;
+  `-o FILE` elsewhere, `-` to stdout. It waits up to `--wait` (1 minute)
+  while analytics are pending, and says on stderr when the server's graph
+  is not at the checked-out commit.
+- **Automatic writing is opt-in per repository:** `report = on`
+  (`GRAPH_REPORT.md`) or `report = PATH` in `.codeboard/config`, which
+  already holds `source = off`. Off by default: a client never writes
+  into a working tree that did not ask. `CODEBOARD_CLIENT_REPORT=off`
+  vetoes it for one developer, whatever the repository says, like
+  `CODEBOARD_CLIENT_SOURCE`.
+  - Every path that syncs (`client sync`, the watcher in `client run` and
+    the daemon, the `codeboard_sync` tool) goes through `Syncer.SyncWith`,
+    so the write hangs off its end: after `ingested` or `up_to_date`,
+    when the server's graph is at the commit just synced. A sync that was
+    `skipped` (detached HEAD, a teammate's newer graph) writes nothing.
+  - It runs in the background so the watcher is not held up; a newer sync
+    cancels an older one's write. `client sync` waits up to 30 s for it
+    before exiting.
+- **Pending analytics.** Right after an ingest, hubs and communities wait
+  for the graph worker. The client writes the report at once (its first
+  line then says analytics are still being computed), then asks again,
+  every 2 s doubling to 15 s, for up to 2 minutes, and rewrites it once
+  `analytics_pending` clears. Without a worker the file keeps the note.
+  A report whose head commit is not the one synced is not written: the
+  graph moved on, and that sync writes its own.
+- **The write is careful,** because the path comes from a file in the
+  repository and the content from its (untrusted) source:
+  - The configured path must be relative, stay inside the repository,
+    end in `.md` and not be under `.git`, so a repository cannot aim it
+    at a hook, a config file or anything outside its tree.
+  - Everything goes through `os.Root` opened at the repository root, so
+    no `..` or symlinked directory leads out.
+  - A symlink, directory or other non-regular file at the target is
+    refused, never followed or replaced.
+  - An existing file that does not start with `# Graph report: ` is not
+    overwritten (`--force` on the command line), so a mistyped path cannot
+    clobber `README.md`.
+  - The report goes to a temporary file in the same directory, is synced
+    and renamed over the target, so readers never see half of it.
+    Unchanged content is not rewritten, so the file's mtime and inode stay
+    put and editors and file watchers see nothing.
+  - The content is written as text, never run or interpreted.
+- **Committing it is the team's choice.** The report names the commit it
+  describes, so a committed `GRAPH_REPORT.md` is always one commit
+  behind; most repositories will list it in `.gitignore`. Untracked or
+  ignored, it never reaches the graph, which is extracted from commits.
+
 ## Measured
 
 On this repository: 207 files, 6,176 nodes, 30,363 edges. Ingest took
