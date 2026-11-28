@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/attribute"
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
@@ -64,6 +66,9 @@ func (s *Service) Source(ctx context.Context, p memory.Principal, ref GraphRef, 
 	}
 	maxChars := clamp(in.MaxChars, DefaultSourceChars, MaxSourceChars)
 	ctxLines := min(max(in.Context, 0), MaxSourceContext)
+	ctx, sp := span(ctx, "graph.source")
+	defer sp.End()
+	start, tier := time.Now(), ""
 	var out SourceText
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		err := s.requireFull(ctx, q, g)
@@ -77,28 +82,47 @@ func (s *Service) Source(ctx context.Context, p memory.Principal, ref GraphRef, 
 			if n, whole, err = resolveSection(ctx, q, g, in.Section); err != nil {
 				return err
 			}
-			ctxLines = 0
+			ctxLines, tier = 0, "section"
 		default:
-			if n, err = resolveNode(ctx, q, g.ID, in.Node); err != nil {
+			if n, tier, err = resolveNodeTier(ctx, q, g.ID, in.Node); err != nil {
 				return err
 			}
 		}
 		if n.Kind == "package" {
 			return invalidf("%s is a package and spans files; ask for a file or a declaration", n.Key)
 		}
-		content, err := fileContent(ctx, q, g, n.FilePath)
+		content, err := s.fileContent(ctx, q, g, n.FilePath)
 		if err != nil {
 			return err
 		}
-		out = cut(content, n, whole, ctxLines, maxChars)
+		out = cutTraced(ctx, content, n, whole, ctxLines, maxChars)
 		return nil
 	})
+	s.observe(ctx, "source", tier, start, err)
+	s.served("source", len(out.Text))
 	return g, out, err
+}
+
+// cutTraced is cut under a span: splitting a whole file to return a few
+// of its lines is the cost a cache of line offsets would remove.
+func cutTraced(ctx context.Context, content string, n db.CodeNode, whole bool, ctxLines, maxChars int) SourceText {
+	_, sp := span(ctx, "graph.blob.cut", attribute.Int("codeboard.blob.bytes", len(content)))
+	defer sp.End()
+	out := cut(content, n, whole, ctxLines, maxChars)
+	sp.SetAttributes(attribute.Int("codeboard.source.bytes", len(out.Text)))
+	return out
 }
 
 // requireFull refuses unless the graph's scope stores source in full.
 func (s *Service) requireFull(ctx context.Context, q *db.Queries, g Graph) error {
+	if g.reference {
+		// The tier stores the source of every graph it holds, for every
+		// reader (migration 00030).
+		return nil
+	}
+	ctx, sp := span(ctx, "graph.source_mode")
 	mode, err := s.Policy.ModeTx(ctx, q, g.scope)
+	sp.End()
 	if err != nil {
 		return err
 	}
@@ -110,7 +134,21 @@ func (s *Service) requireFull(ctx context.Context, q *db.Queries, g Graph) error
 }
 
 // fileContent is the stored text of a graph file, or ErrSourceUnavailable
-// saying why there is none the caller may read.
+// saying why there is none the caller may read. Each call reads the whole
+// file from the database; it is measured as a blob fetch.
+func (s *Service) fileContent(ctx context.Context, q *db.Queries, g Graph, path string) (string, error) {
+	ctx, sp := span(ctx, "graph.blob.fetch")
+	defer sp.End()
+	content, err := fileContent(ctx, q, g, path)
+	if err == nil {
+		sp.SetAttributes(attribute.Int("codeboard.blob.bytes", len(content)))
+		if s.Observer != nil {
+			s.Observer.BlobFetched(len(content))
+		}
+	}
+	return content, err
+}
+
 func fileContent(ctx context.Context, q *db.Queries, g Graph, path string) (string, error) {
 	sha, err := q.FileBlobOf(ctx, db.FileBlobOfParams{GraphID: g.ID, FilePath: path})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

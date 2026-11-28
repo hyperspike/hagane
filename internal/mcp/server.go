@@ -8,8 +8,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime/pprof"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -273,7 +275,7 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	if opts.Source != nil {
 		registerSourceTools(s, t, opts.Source)
 	}
-	s.AddReceivingMiddleware(observeTools(opts.Observer))
+	s.AddReceivingMiddleware(observeTools(opts.Observer, opts.Logger))
 	registerResources(s, svc)
 	return s
 }
@@ -297,7 +299,14 @@ var knownTools = map[string]bool{"memory_search": true, "memory_get": true, "mem
 	"memory_supersede": true, "memory_history": true, "memory_approve": true, "memory_recent": true}
 
 // observeTools wraps tools/call in a span and reports it to the observer.
-func observeTools(o ToolObserver) mcp.Middleware {
+// A tool error the server could not classify reaches the caller as
+// "internal error" and nothing more, so its cause is logged here, with the
+// trace id, and recorded on the span. Calls run under a pprof label naming
+// the tool, so CPU and allocation profiles split by tool.
+func observeTools(o ToolObserver, logger *slog.Logger) mcp.Middleware {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if method != "tools/call" {
@@ -337,13 +346,24 @@ func observeTools(o ToolObserver) mcp.Middleware {
 			ctx, span := telemetry.Tracer.Start(ctx, "mcp.tool "+tool, trace.WithAttributes(attribute.String("mcp.tool.name", tool)))
 			defer span.End()
 			start := time.Now()
-			res, err := next(ctx, method, req)
+			var res mcp.Result
+			var err error
+			pprof.Do(ctx, pprof.Labels("mcp_tool", tool), func(ctx context.Context) {
+				res, err = next(ctx, method, req)
+			})
 			outcome := "ok"
 			if err != nil {
 				outcome = "error"
 				span.SetStatus(codes.Error, "protocol error")
 			} else if r, ok := res.(*mcp.CallToolResult); ok && r.IsError {
 				outcome = "tool_error"
+				if cause, ok := internalCauses.LoadAndDelete(r); ok {
+					cerr, _ := cause.(error)
+					span.RecordError(cerr)
+					span.SetStatus(codes.Error, "internal error")
+					logger.ErrorContext(ctx, "tool failed", "tool", tool, "err", cerr,
+						"request_id", memory.RequestID(ctx), "trace_id", telemetry.TraceID(ctx))
+				}
 			}
 			span.SetAttributes(attribute.String("mcp.tool.outcome", outcome))
 			if o != nil {
@@ -370,9 +390,12 @@ func classify(err error) toolError {
 	var ae *codegraph.AmbiguousError
 	var agentErr *agents.Error
 	var srcErr *codegraph.ErrSourceUnavailable
+	var depErr *codegraph.DependencyNotFoundError
 	switch {
 	case errors.As(err, &srcErr):
 		return toolError{Code: "source_unavailable", Message: srcErr.Msg}
+	case errors.As(err, &depErr):
+		return toolError{Code: "not_found", Message: depErr.Msg}
 	case errors.As(err, &agentErr):
 		return toolError{Code: "no_agent", Message: "this call has no verified agent (" + agentErr.Reason +
 			"); signal inboxes need the Codeboard client, which acts as this worktree's agent"}
@@ -449,12 +472,25 @@ func memoryResult(v any) *mcp.CallToolResult {
 func errorResult(err error) *mcp.CallToolResult {
 	te := classify(err)
 	b, _ := json.Marshal(map[string]any{"error": te})
-	return &mcp.CallToolResult{
+	res := &mcp.CallToolResult{
 		IsError:           true,
 		Content:           []mcp.Content{&mcp.TextContent{Text: string(b)}},
 		StructuredContent: json.RawMessage(b),
 	}
+	if te.Code == "internal" {
+		// The caller sees only "internal error"; observeTools logs the cause.
+		internalCauses.Store(res, err)
+	}
+	return res
 }
+
+// internalCauses holds the cause of each "internal" tool error result
+// until observeTools, which has the request's context and logger, logs it
+// and deletes it. Every tool call passes through observeTools, so entries
+// do not outlive their call. The SDK hands observeTools the handler's own
+// result, which it copies only when Content is nil; errorResult always
+// sets Content.
+var internalCauses sync.Map // *mcp.CallToolResult -> error
 
 func parseID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(strings.TrimSpace(s))

@@ -130,6 +130,24 @@ source is stored on the server (`source-on-server.md`).
   `graph_source` and `graph_query` step into the dependency graph and
   label each result with the dependency and version. So "what does
   `Builder.Complete` do" returns its source.
+  - **Built, 2026-11-28: `graph_node` and `graph_source`.** `graph_node`
+    on a tenant node lists `external_uses`: each use's dependency (as
+    `ecosystem:name@version`), target key, line and, once the worker
+    resolved it, the dependency graph's node and provenance. Passing that
+    dependency and key back as `dependency` and `node` opens the node in
+    its own graph, for any caller; its `used_by` lists the code that uses
+    it in the scopes the caller reads (RLS: another organization sees
+    none). `graph_source` with `dependency` returns the stored,
+    redacted text. A version the tier lacks is `not_found`, naming the
+    versions it has.
+  - **Third-party text is marked.** Graphs report `dependency` and
+    `third_party`, and results that include a dependency's nodes add a
+    notice that their doc comments and source come from upstream authors,
+    a prompt-injection channel.
+  - **Not yet:** `graph_neighbors`, `graph_path`, `graph_query` and the
+    other tools (the service accepts `GraphRef.Dependency` everywhere;
+    the MCP parameter is on these two only), and traversal across the
+    link.
 
 ### Mapping functions and tests through dependencies
 
@@ -243,10 +261,12 @@ graphs. Summaries bridge that:
      deployment pins that version, since a version is fetched when one
      does. The tier records no tenant, so it says nothing about which.
      A deployment that finds even that too much leaves the worker off.
-   - **Not yet:** the application layer. Graph tools resolve a scope the
-     caller has a role on, so the tier is reachable through SQL policies
-     but no tool names it until step 4's worker writes graphs and the
-     tools follow external references.
+   - **Tools:** `graph_node` and `graph_source` take `dependency`
+     (`go:github.com/spf13/cobra@v1.8.1`) in place of scope, repository
+     and ref, and read that version's graph in the tier
+     (`codegraph.GraphRef.Dependency`). Tier graphs need no source mode:
+     the tier stores every graph's source for every reader. See "Links
+     from tenant code into dependencies".
 4. The reference worker for Go: proxy fetch, `sum.golang.org` check,
    per-package extraction, source storage, and resolving external
    references.

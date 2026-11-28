@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/attribute"
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
@@ -39,6 +40,10 @@ type GraphRef struct {
 	Scope string
 	Repo  string
 	Ref   string
+	// Dependency, instead of the others, names a dependency version's
+	// graph in the reference tier: "go:github.com/spf13/cobra@v1.8.1"
+	// (dependencygraph.go).
+	Dependency string
 }
 
 // Graph describes one repository branch graph.
@@ -53,8 +58,15 @@ type Graph struct {
 	// the graph worker yet: degrees may lag and traversal may be slower.
 	AnalyticsPending bool      `json:"analytics_pending,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
-	// scope owns the graph (unexported: not part of results).
-	scope db.Scope
+	// Dependency is set on a dependency version's graph in the reference
+	// tier ("go:github.com/spf13/cobra@v1.8.1"); ThirdParty says its names,
+	// signatures and doc comments come from the dependency's authors.
+	Dependency string `json:"dependency,omitempty"`
+	ThirdParty bool   `json:"third_party,omitempty"`
+	// scope owns the graph (unexported: not part of results); reference
+	// marks a graph of the reference tier.
+	scope     db.Scope
+	reference bool
 }
 
 // NodeView is a node as tools report it.
@@ -138,7 +150,9 @@ func (s *Service) read(ctx context.Context, p memory.Principal, ref GraphRef, fn
 	var g Graph
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		var err error
-		g, err = resolveGraph(ctx, tx.Q, ref)
+		rctx, sp := span(ctx, "graph.resolve_graph")
+		g, err = resolveGraph(rctx, tx.Q, ref)
+		sp.End()
 		if err != nil {
 			return err
 		}
@@ -170,6 +184,9 @@ func graphView(r db.ListCodeGraphsInScopeRow) Graph {
 }
 
 func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, error) {
+	if ref.Dependency != "" {
+		return resolveDependencyGraph(ctx, q, ref.Dependency)
+	}
 	sc, err := memory.ResolveScopeTx(ctx, q, ref.Scope)
 	if err != nil {
 		return Graph{}, err
@@ -220,6 +237,35 @@ func withScope(g Graph, sc db.Scope) Graph {
 
 // resolveNode finds a node by exact key, else by exact name.
 func resolveNode(ctx context.Context, q *db.Queries, graph uuid.UUID, sel string) (db.CodeNode, error) {
+	n, _, err := resolveNodeTier(ctx, q, graph, sel)
+	return n, err
+}
+
+// resolveNodeTier is resolveNode, also saying how sel matched: key, exact
+// (an unambiguous name), none or ambiguous.
+func resolveNodeTier(ctx context.Context, q *db.Queries, graph uuid.UUID, sel string) (n db.CodeNode, tier string, err error) {
+	ctx, sp := span(ctx, "graph.resolve_node")
+	defer func() {
+		switch {
+		case errors.Is(err, memory.ErrNotFound):
+			tier = "none"
+		case errors.As(err, new(*AmbiguousError)):
+			tier = "ambiguous"
+		}
+		sp.SetAttributes(attribute.String("codeboard.lookup.tier", tier))
+		sp.End()
+	}()
+	n, err = resolveNodeOnce(ctx, q, graph, sel)
+	if err == nil {
+		tier = "exact"
+		if n.Key == strings.TrimSpace(sel) {
+			tier = "key"
+		}
+	}
+	return n, tier, err
+}
+
+func resolveNodeOnce(ctx context.Context, q *db.Queries, graph uuid.UUID, sel string) (db.CodeNode, error) {
 	sel = strings.TrimSpace(sel)
 	if sel == "" {
 		return db.CodeNode{}, invalidf("node is required (a key or a name)")
@@ -267,12 +313,21 @@ func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRe
 		return Graph{}, nil, invalidf("query is required")
 	}
 	limit = clamp(limit, DefaultLimit, MaxLimit)
+	ctx, sp := span(ctx, "graph.find")
+	defer sp.End()
+	start, tier := time.Now(), ""
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: query, Prefix: likePrefix(query),
+		mctx, msp := span(ctx, "graph.find.match")
+		rows, err := q.FindCodeNodes(mctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: query, Prefix: likePrefix(query),
 			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), FileLike: fileLike(pathPrefix), MaxRows: int32(limit)})
+		msp.SetAttributes(attribute.Int("db.response.returned_rows", len(rows)))
+		msp.End()
 		if err != nil || len(rows) > 0 {
-			for _, r := range rows {
+			for i, r := range rows {
+				if i == 0 {
+					tier = matchTier(r.MatchRank) // rows come best rank first
+				}
 				out = append(out, nodeView(r.CodeNode, true))
 			}
 			return err
@@ -280,9 +335,16 @@ func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRe
 		if !fuzzyQueryOK(query) {
 			return nil
 		}
-		out, err = fuzzyFind(ctx, q, g.ID, query, kinds, pathPrefix, limit)
+		fctx, fsp := span(ctx, "graph.find.fuzzy")
+		out, err = fuzzyFind(fctx, q, g.ID, query, kinds, pathPrefix, limit)
+		fsp.SetAttributes(attribute.Int("db.response.returned_rows", len(out)))
+		fsp.End()
+		if len(out) > 0 {
+			tier = "fuzzy"
+		}
 		return err
 	})
+	s.observe(ctx, "find", tier, start, err)
 	return g, out, err
 }
 
@@ -304,6 +366,11 @@ type NodeDetail struct {
 	// Groups are the flows and change sets the node is a member of
 	// (groups.go).
 	Groups []Group `json:"groups"`
+	// ExternalUses are the node's uses of dependency symbols, each with
+	// the dependency graph's node it resolved to; UsedBy, on a dependency
+	// graph's node, is the caller's code that uses it.
+	ExternalUses []ExternalUse  `json:"external_uses,omitempty"`
+	UsedBy       []ExternalUser `json:"used_by,omitempty"`
 }
 
 // Node returns one node (by key or unique name) and up to limit neighbours
@@ -319,7 +386,15 @@ func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, se
 		if d.Out, d.In, err = neighbors(ctx, q, n.ID, "any", nil, clamp(limit, DefaultLimit, MaxLimit)); err != nil {
 			return err
 		}
-		d.Groups, err = groupsOf(ctx, q, g.ID, []uuid.UUID{n.ID}, nil, nil)
+		if d.Groups, err = groupsOf(ctx, q, g.ID, []uuid.UUID{n.ID}, nil, nil); err != nil {
+			return err
+		}
+		lim := clamp(limit, DefaultLimit, MaxLimit)
+		if g.reference {
+			d.UsedBy, err = externalUsers(ctx, q, n.ID, lim)
+			return err
+		}
+		d.ExternalUses, err = externalUses(ctx, q, n.ID, lim)
 		return err
 	})
 	return g, d, err
