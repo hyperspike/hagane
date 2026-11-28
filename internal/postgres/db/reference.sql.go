@@ -65,6 +65,21 @@ func (q *Queries) DeletePrivateModules(ctx context.Context, orgID uuid.UUID) (in
 	return result.RowsAffected(), nil
 }
 
+const deleteReferenceRequest = `-- name: DeleteReferenceRequest :exec
+DELETE FROM reference_requests WHERE ecosystem = $1 AND package = $2 AND version = $3
+`
+
+type DeleteReferenceRequestParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+}
+
+func (q *Queries) DeleteReferenceRequest(ctx context.Context, arg DeleteReferenceRequestParams) error {
+	_, err := q.db.Exec(ctx, deleteReferenceRequest, arg.Ecosystem, arg.Package, arg.Version)
+	return err
+}
+
 const getPrivateModules = `-- name: GetPrivateModules :one
 SELECT patterns FROM org_private_modules WHERE org_id = $1
 `
@@ -316,6 +331,42 @@ func (q *Queries) ReferenceGraphPackages(ctx context.Context, graphID uuid.UUID)
 			return nil, err
 		}
 		items = append(items, qualified_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const referenceRequests = `-- name: ReferenceRequests :many
+SELECT ecosystem, package, version, dirs FROM reference_requests WHERE ecosystem = $1 ORDER BY requested_at LIMIT 50
+`
+
+type ReferenceRequestsRow struct {
+	Ecosystem string
+	Package   string
+	Version   string
+	Dirs      []string
+}
+
+func (q *Queries) ReferenceRequests(ctx context.Context, ecosystem string) ([]ReferenceRequestsRow, error) {
+	rows, err := q.db.Query(ctx, referenceRequests, ecosystem)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReferenceRequestsRow
+	for rows.Next() {
+		var i ReferenceRequestsRow
+		if err := rows.Scan(
+			&i.Ecosystem,
+			&i.Package,
+			&i.Version,
+			&i.Dirs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

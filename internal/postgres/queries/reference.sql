@@ -92,3 +92,9 @@ SELECT cb_reference_mark(@ecosystem, @package, @version, @attempted)::bigint AS 
 
 -- name: TouchReferenceUsers :one
 SELECT cb_reference_touch(@graph_id)::bigint AS touched;
+
+-- name: ReferenceRequests :many
+SELECT ecosystem, package, version, dirs FROM reference_requests WHERE ecosystem = @ecosystem ORDER BY requested_at LIMIT 50;
+
+-- name: DeleteReferenceRequest :exec
+DELETE FROM reference_requests WHERE ecosystem = @ecosystem AND package = @package AND version = @version;

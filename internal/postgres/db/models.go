@@ -564,6 +564,14 @@ type ReferenceFetch struct {
 	UpdatedAt     time.Time
 }
 
+type ReferenceRequest struct {
+	Ecosystem   string
+	Package     string
+	Version     string
+	Dirs        []string
+	RequestedAt time.Time
+}
+
 type ReferenceSumdbState struct {
 	Name      string
 	Value     []byte

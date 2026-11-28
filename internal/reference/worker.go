@@ -140,6 +140,28 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	}); err != nil {
 		return pass, err
 	}
+	// Versions asked for by upgrade impact (migration 00036), with the
+	// package directories the asking graph uses.
+	requested := map[[2]string]bool{}
+	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+		reqs, err := tx.Q.ReferenceRequests(ctx, EcosystemGo)
+		for _, r := range reqs {
+			requested[[2]string{r.Package, r.Version}] = true
+			i := slices.IndexFunc(wanted, func(v wantedVersion) bool { return v.Package == r.Package && v.Version == r.Version })
+			if i < 0 {
+				wanted = append(wanted, wantedVersion{Package: r.Package, Version: r.Version, Dirs: r.Dirs})
+				continue
+			}
+			for _, d := range r.Dirs {
+				if !slices.Contains(wanted[i].Dirs, d) {
+					wanted[i].Dirs = append(wanted[i].Dirs, d)
+				}
+			}
+		}
+		return err
+	}); err != nil {
+		return pass, err
+	}
 	pass.Versions = len(wanted)
 	budget := w.MaxFetches
 	switch {
@@ -158,6 +180,14 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 			continue
 		}
 		fetched, deferred, err := w.version(ctx, graphs, tier, v, &budget, &pass)
+		if err == nil && !deferred && requested[[2]string{v.Package, v.Version}] {
+			if derr := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+				return tx.Q.DeleteReferenceRequest(ctx, db.DeleteReferenceRequestParams{Ecosystem: EcosystemGo,
+					Package: v.Package, Version: v.Version})
+			}); derr != nil {
+				w.logger().Warn("delete reference request", "err", derr)
+			}
+		}
 		switch {
 		case err != nil:
 			pass.Failed++

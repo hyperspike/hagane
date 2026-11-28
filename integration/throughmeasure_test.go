@@ -141,3 +141,65 @@ WHERE e.graph_id = $1 AND e.origin_path = '.codeboard/through'`, r.GraphID)
 	}
 	t.Logf("declarations whose tests grew: %d of %d (%d had none before); test links added: %d", grew, len(dsts), before0, newTests)
 }
+
+// TestMeasureUpgradeImpact measures step 8 on this repository with
+// versions from the local module cache (docs/decisions/reference-graphs.md).
+// Set CODEBOARD_MEASURE_UPGRADE to "module@to,..." pairs.
+func TestMeasureUpgradeImpact(t *testing.T) {
+	spec := os.Getenv("CODEBOARD_MEASURE_UPGRADE")
+	if spec == "" {
+		t.Skip("set CODEBOARD_MEASURE_UPGRADE=golang.org/x/mod@v0.43.0,... to measure")
+	}
+	ctx := context.Background()
+	out, err := exec.Command("go", "env", "GOMODCACHE").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := strings.TrimSpace(string(out))
+	repo, err := client.OpenRepo("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored, err := repo.Ignored("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := extract.Extract(ctx, extract.Options{Root: "..", Include: func(rel string) bool { return !ignored(rel) }}, languages.All()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newGraphFixture(t)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+		t.Fatal(err)
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version, Commit: c1, Full: true, Files: res.Files})
+	w := &reference.Worker{Pool: f.db.Reference, Fetcher: modCacheFetcher{cache}, MaxFetches: 200}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "codeboard"}
+	for _, pair := range strings.Split(spec, ",") {
+		mod, to, _ := strings.Cut(pair, "@")
+		in := codegraph.UpgradeInput{Dependency: "go:" + mod, To: to}
+		if _, up, err := f.graphs.UpgradeImpact(ctx, f.writer, ref, in); err != nil || !up.Pending {
+			t.Fatalf("%s: first call %+v %v", pair, up, err)
+		}
+		start := time.Now()
+		if _, err := w.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		fetch := time.Since(start)
+		start = time.Now()
+		_, up, err := f.graphs.UpgradeImpact(ctx, f.writer, ref, in)
+		if err != nil || up.Pending {
+			t.Fatalf("%s: %+v %v", pair, up, err)
+		}
+		t.Logf("%s from %v: fetch %s, compare %s; counts %+v", pair, up.From, fetch.Round(time.Millisecond),
+			time.Since(start).Round(time.Millisecond), up.Counts)
+		for _, tg := range up.Targets {
+			if tg.Change != "unchanged" {
+				t.Logf("  %s %s: %q -> %q (%d uses, first %s)", tg.Change, tg.Target, tg.Before, tg.After, len(tg.Uses), tg.Uses[0].Node.Key)
+			}
+		}
+	}
+}

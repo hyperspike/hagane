@@ -403,7 +403,37 @@ graphs. Summaries bridge that:
 6. The client's private fetch for Go.
 7. Rust, then npm, then Java and C#.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
-   versions joined against external references.
+   versions joined against external references. **Built, 2026-11-28, Go
+   only** (`internal/codegraph/upgrade.go`, migration 00036):
+   - **Input:** a repository graph, the dependency as `ecosystem:name`,
+     `to`, and optionally `from` (default: the versions the graph's
+     manifests require, per use).
+   - **Result:** each used symbol is `removed` (in the old version's
+     graph, not the new one's), `changed` (signature or kind differs),
+     `unchanged`, or `unknown` (in neither graph: reached through a type
+     alias, such as protobuf's `protoimpl.DescBuilder` for
+     `filedesc.Builder`, or in a package the tier did not extract; nothing
+     is claimed), broken first, each with its use sites; counts of uses
+     and files affected; and up to 50 other changes to the exported API
+     of the packages used (added, removed, changed).
+   - **Versions the tier lacks** are requested (`reference_requests`:
+     dependency, version and the package directories wanted, never who
+     asked), the result is `pending`, and the worker serves the request
+     like a use, deleting it once served; a failed fetch's error is
+     reported. A module the caller's organization lists as private is
+     refused. Signatures are third-party text and the notice says so.
+   - **Measured on this repository** (module cache, `TestMeasureUpgradeImpact`):
+     `golang.org/x/mod` v0.42.0 to v0.43.0: 22 symbols used in 27 places,
+     none changed; to v0.20.0: none of those changed, 7 other exported
+     declarations of the packages used removed; `google.golang.org/protobuf`
+     v1.36.12 to v1.37.0-rc.1: 15 unchanged and 10 unknown (the alias
+     above; before `unknown` existed they were wrongly reported removed).
+     Each comparison took under 10 ms once both versions were in the
+     tier, and fetching a version from the cache under 0.6 s.
+   - **Not yet:** methods called on values of dependency types are not
+     uses the extractor records (as for step 5), so a removed method
+     goes unseen; type aliases are not followed; tests to run are left to
+     `graph_affected` on the use sites.
 
 ### Open questions for this part
 

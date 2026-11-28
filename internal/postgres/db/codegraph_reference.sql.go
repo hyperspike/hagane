@@ -56,6 +56,67 @@ func (q *Queries) CodeNodesByIDs(ctx context.Context, ids []uuid.UUID) ([]CodeNo
 	return items, nil
 }
 
+const dependencyAPIDiff = `-- name: DependencyAPIDiff :many
+WITH a AS (
+    SELECT n.key, n.kind, n.signature FROM code_nodes n
+    WHERE n.graph_id = $1 AND n.kind NOT IN ('file', 'package') AND split_part(n.key, '::', 1) = ANY($2::text[])
+      AND split_part(n.key, '::', 2) ~ '^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)?$'),
+b AS (
+    SELECT n.key, n.kind, n.signature FROM code_nodes n
+    WHERE n.graph_id = $3 AND n.kind NOT IN ('file', 'package') AND split_part(n.key, '::', 1) = ANY($2::text[])
+      AND split_part(n.key, '::', 2) ~ '^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)?$')
+SELECT coalesce(a.key, b.key)::text AS key, coalesce(a.kind, b.kind)::text AS kind,
+       a.signature AS before, b.signature AS after, (a.key IS NULL)::boolean AS added, (b.key IS NULL)::boolean AS removed
+FROM a FULL JOIN b ON a.key = b.key
+WHERE a.key IS NULL OR b.key IS NULL OR a.signature IS DISTINCT FROM b.signature OR a.kind <> b.kind
+ORDER BY 1
+`
+
+type DependencyAPIDiffParams struct {
+	FromGraph uuid.UUID
+	Dirs      []string
+	ToGraph   uuid.UUID
+}
+
+type DependencyAPIDiffRow struct {
+	Key     string
+	Kind    string
+	Before  *string
+	After   *string
+	Added   bool
+	Removed bool
+}
+
+// The exported declarations of the packages dirs that differ between two
+// versions' graphs: added (no before), removed (no after), or with
+// another signature or kind.
+func (q *Queries) DependencyAPIDiff(ctx context.Context, arg DependencyAPIDiffParams) ([]DependencyAPIDiffRow, error) {
+	rows, err := q.db.Query(ctx, dependencyAPIDiff, arg.FromGraph, arg.Dirs, arg.ToGraph)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DependencyAPIDiffRow
+	for rows.Next() {
+		var i DependencyAPIDiffRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.Before,
+			&i.After,
+			&i.Added,
+			&i.Removed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dependencyGraph = `-- name: DependencyGraph :one
 
 SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at, g.org_id
@@ -239,6 +300,127 @@ func (q *Queries) ExternalUsesOf(ctx context.Context, arg ExternalUsesOfParams) 
 			&i.Line,
 			&i.ResolvedProvenance,
 			&i.ResolvedNode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fileReferenceRequest = `-- name: FileReferenceRequest :exec
+INSERT INTO reference_requests (ecosystem, package, version, dirs) VALUES ($1, $2, $3, $4::text[])
+ON CONFLICT DO NOTHING
+`
+
+type FileReferenceRequestParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+	Dirs      []string
+}
+
+func (q *Queries) FileReferenceRequest(ctx context.Context, arg FileReferenceRequestParams) error {
+	_, err := q.db.Exec(ctx, fileReferenceRequest,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Version,
+		arg.Dirs,
+	)
+	return err
+}
+
+const orgPrivatePatterns = `-- name: OrgPrivatePatterns :one
+SELECT patterns FROM org_private_modules WHERE org_id = $1
+`
+
+func (q *Queries) OrgPrivatePatterns(ctx context.Context, orgID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, orgPrivatePatterns, orgID)
+	var patterns string
+	err := row.Scan(&patterns)
+	return patterns, err
+}
+
+const referenceFetchStatus = `-- name: ReferenceFetchStatus :one
+SELECT status, last_error, next_attempt_at FROM reference_fetches
+WHERE ecosystem = $1 AND package = $2 AND version = $3
+`
+
+type ReferenceFetchStatusParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+}
+
+type ReferenceFetchStatusRow struct {
+	Status        string
+	LastError     *string
+	NextAttemptAt *time.Time
+}
+
+func (q *Queries) ReferenceFetchStatus(ctx context.Context, arg ReferenceFetchStatusParams) (ReferenceFetchStatusRow, error) {
+	row := q.db.QueryRow(ctx, referenceFetchStatus, arg.Ecosystem, arg.Package, arg.Version)
+	var i ReferenceFetchStatusRow
+	err := row.Scan(&i.Status, &i.LastError, &i.NextAttemptAt)
+	return i, err
+}
+
+const usesOfDependency = `-- name: UsesOfDependency :many
+SELECT x.kind, x.version, x.target_key, coalesce(x.line, 0)::integer AS line,
+       s.key, s.kind AS node_kind, s.name, s.file_path, s.start_line
+FROM code_external_refs x JOIN code_nodes s ON s.id = x.src
+WHERE x.graph_id = $1 AND x.ecosystem = $2 AND x.package = $3
+ORDER BY x.target_key, s.file_path, x.line
+LIMIT $4
+`
+
+type UsesOfDependencyParams struct {
+	GraphID   uuid.UUID
+	Ecosystem string
+	Package   string
+	MaxRows   int32
+}
+
+type UsesOfDependencyRow struct {
+	Kind      string
+	Version   string
+	TargetKey string
+	Line      int32
+	Key       string
+	NodeKind  string
+	Name      string
+	FilePath  string
+	StartLine *int32
+}
+
+// Upgrade impact (upgrade.go): a graph's uses of one dependency.
+func (q *Queries) UsesOfDependency(ctx context.Context, arg UsesOfDependencyParams) ([]UsesOfDependencyRow, error) {
+	rows, err := q.db.Query(ctx, usesOfDependency,
+		arg.GraphID,
+		arg.Ecosystem,
+		arg.Package,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsesOfDependencyRow
+	for rows.Next() {
+		var i UsesOfDependencyRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Version,
+			&i.TargetKey,
+			&i.Line,
+			&i.Key,
+			&i.NodeKind,
+			&i.Name,
+			&i.FilePath,
+			&i.StartLine,
 		); err != nil {
 			return nil, err
 		}

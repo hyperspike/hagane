@@ -40,3 +40,41 @@ LIMIT @max_rows;
 
 -- name: CodeNodesByIDs :many
 SELECT * FROM code_nodes WHERE id = ANY(@ids::uuid[]);
+
+-- Upgrade impact (upgrade.go): a graph's uses of one dependency.
+-- name: UsesOfDependency :many
+SELECT x.kind, x.version, x.target_key, coalesce(x.line, 0)::integer AS line,
+       s.key, s.kind AS node_kind, s.name, s.file_path, s.start_line
+FROM code_external_refs x JOIN code_nodes s ON s.id = x.src
+WHERE x.graph_id = @graph_id AND x.ecosystem = @ecosystem AND x.package = @package
+ORDER BY x.target_key, s.file_path, x.line
+LIMIT @max_rows;
+
+-- name: FileReferenceRequest :exec
+INSERT INTO reference_requests (ecosystem, package, version, dirs) VALUES (@ecosystem, @package, @version, @dirs::text[])
+ON CONFLICT DO NOTHING;
+
+-- name: ReferenceFetchStatus :one
+SELECT status, last_error, next_attempt_at FROM reference_fetches
+WHERE ecosystem = @ecosystem AND package = @package AND version = @version;
+
+-- name: OrgPrivatePatterns :one
+SELECT patterns FROM org_private_modules WHERE org_id = @org_id;
+
+-- The exported declarations of the packages dirs that differ between two
+-- versions' graphs: added (no before), removed (no after), or with
+-- another signature or kind.
+-- name: DependencyAPIDiff :many
+WITH a AS (
+    SELECT n.key, n.kind, n.signature FROM code_nodes n
+    WHERE n.graph_id = @from_graph AND n.kind NOT IN ('file', 'package') AND split_part(n.key, '::', 1) = ANY(@dirs::text[])
+      AND split_part(n.key, '::', 2) ~ '^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)?$'),
+b AS (
+    SELECT n.key, n.kind, n.signature FROM code_nodes n
+    WHERE n.graph_id = @to_graph AND n.kind NOT IN ('file', 'package') AND split_part(n.key, '::', 1) = ANY(@dirs::text[])
+      AND split_part(n.key, '::', 2) ~ '^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)?$')
+SELECT coalesce(a.key, b.key)::text AS key, coalesce(a.kind, b.kind)::text AS kind,
+       a.signature AS before, b.signature AS after, (a.key IS NULL)::boolean AS added, (b.key IS NULL)::boolean AS removed
+FROM a FULL JOIN b ON a.key = b.key
+WHERE a.key IS NULL OR b.key IS NULL OR a.signature IS DISTINCT FROM b.signature OR a.kind <> b.kind
+ORDER BY 1;
