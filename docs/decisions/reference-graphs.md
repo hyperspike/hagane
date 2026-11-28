@@ -2,7 +2,7 @@
 
 Status: accepted in part, 2026-11-27. Built so far: dependency nodes
 (`package-manifests.md`), Go external references in `code_external_refs`,
-and fetching and verifying Go modules (`internal/reference`, `codeboard
+the public tier's policies and `codeboard_reference` role, and fetching and verifying Go modules (`internal/reference`, `codeboard
 reference fetch`); see "Build order".
 
 - **Accepted** (first section below): the server fetches the public
@@ -211,8 +211,41 @@ graphs. Summaries bridge that:
      stand-in packages have no types to select them from), the standard
      library, Rust, and any read path: no tool shows them until they
      resolve.
-3. The public tier's RLS change and the `codeboard_reference` role, with
-   adversarial tests.
+3. ~~The public tier's RLS change and the `codeboard_reference` role, with
+   adversarial tests.~~ Done (migration 00030,
+   `integration/security/referencetier_test.go`):
+   - **The tier** is one organization, marked in the singleton
+     `reference_tier` with the service principal the worker writes as.
+     `codeboard reference init [-slug public-deps]` creates both on the
+     operator connection; an existing organization cannot be marked
+     unless it has no members, group mappings, memories or repositories,
+     so marking never publishes a tenant's data. Marking is append-only,
+     and from then on `scope_members` and `idp_group_mappings` refuse
+     rows in its scopes.
+   - **Reads:** `app_select_reference` on `code_repos`, `code_graphs`,
+     `code_graph_commits`, `code_nodes`, `code_edges`, `code_blobs`,
+     `code_external_refs`, `code_node_embeddings` and
+     `code_graph_layouts`: any set principal reads the tier's rows; an
+     unset one still reads nothing.
+   - **Writes:** only `codeboard_reference`, and only rows of the tier
+     (`reference_own`). A dependency version's graph is the repository
+     `<ecosystem>:<name>` at ref = version; `code_repos.name` accepts that
+     form, and the app's insert policy still requires the tenant pattern.
+   - **Resolution:** the reference role reads tenants' external references
+     by dependency and target only (no source node, graph or file: column
+     grants), and updates only the resolution columns. A trigger refuses a
+     resolved node outside the tier and a resolution without provenance;
+     deleting the resolved node makes the use unresolved again.
+   - **Not shared:** tenants' rows stay invisible to other organizations
+     whether resolved or not, and edges still never leave their graph.
+   - **What a public graph tells another tenant:** that some graph on the
+     deployment pins that version, since a version is fetched when one
+     does. The tier records no tenant, so it says nothing about which.
+     A deployment that finds even that too much leaves the worker off.
+   - **Not yet:** the application layer. Graph tools resolve a scope the
+     caller has a role on, so the tier is reachable through SQL policies
+     but no tool names it until step 4's worker writes graphs and the
+     tools follow external references.
 4. The reference worker for Go: proxy fetch, `sum.golang.org` check,
    per-package extraction, source storage, and resolving external
    references.

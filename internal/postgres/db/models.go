@@ -525,6 +525,12 @@ type PromotionRequest struct {
 	CreatedAt          time.Time
 }
 
+type ReferenceTier struct {
+	OrgID       uuid.UUID
+	PrincipalID uuid.UUID
+	CreatedAt   time.Time
+}
+
 type ReleasedHandle struct {
 	Handle     string
 	ReleasedAt time.Time

@@ -41,16 +41,17 @@ var loginName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 // (CREATEROLE or superuser), typically the cluster administrator.
 func dbCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 || args[0] != "create-login" {
-		return errors.New("usage: codeboard db create-login --role app|worker|mirror|graph|operator --user NAME")
+		return errors.New("usage: codeboard db create-login --role app|worker|mirror|graph|reference|operator --user NAME")
 	}
 	fs := flag.NewFlagSet("db create-login", flag.ExitOnError)
-	role := fs.String("role", "", "app (serve), worker (embeddings), mirror (git export) or operator (required)")
+	role := fs.String("role", "", "app (serve), worker (embeddings), mirror (git export), graph (graph worker), reference (reference worker) or operator (required)")
 	user := fs.String("user", "", "login role name to create (required)")
 	_ = fs.Parse(args[1:])
-	groups := map[string]string{"app": postgres.RoleApp, "worker": postgres.RoleWorker, "mirror": postgres.RoleMirror, "graph": postgres.RoleGraph, "operator": postgres.RoleOperator}
+	groups := map[string]string{"app": postgres.RoleApp, "worker": postgres.RoleWorker, "mirror": postgres.RoleMirror, "graph": postgres.RoleGraph,
+		"reference": postgres.RoleReference, "operator": postgres.RoleOperator}
 	group, ok := groups[*role]
 	if !ok {
-		return errors.New("--role must be app, worker, mirror or operator")
+		return errors.New("--role must be app, worker, mirror, graph, reference or operator")
 	}
 	if !loginName.MatchString(*user) {
 		return errors.New("--user must be a lowercase identifier")
