@@ -291,8 +291,39 @@ pass:
     escaped newlines, so every later comment's line was off: by 10 lines
     in one utopia file. Fixed, which corrects existing comment links'
     lines too.
-  - **Still unresolved:** MCP tool names (`graph_path`). No extractor
-    makes a node for a tool registration yet.
+  - **MCP tool names** (`graph_path`) resolve to tool nodes (below).
+- **MCP tools** (2026-11-28; `internal/extract/golang/mcptools.go`,
+  `extract.ToolKind`). A tool a Model Context Protocol server registers is
+  what agents call and documents name, but it was only a string. Each is a
+  `tool` node, keyed `<package>::tool:<name>`, with the first sentence of
+  its description as the summary and attrs `protocol: mcp`:
+  - **go-sdk** (`github.com/modelcontextprotocol/go-sdk/mcp`): a `Tool`
+    literal with a constant `Name` (named constants and concatenations
+    count), including the elided elements of `[]*mcp.Tool{{...}}`. A
+    function building a `Tool` whose `Name` is one of its parameters is a
+    factory: each call to it with a constant there is a tool. This
+    repository's `add("graph_path", desc)` is one.
+  - **mcp-go** (`github.com/mark3labs/mcp-go/mcp`): `mcp.NewTool("x",
+    mcp.WithDescription("..."))`.
+  - **Handlers:** in `mcp.AddTool(server, tool, handler)` or
+    `server.AddTool(tool, handler)`, the tool `references` the handler,
+    `extracted`: a named function or method, else the declaration holding
+    the function literal.
+  - **Copies:** a literal never registered is still a tool, because servers
+    register lists in loops. The exception is when a tool of the same name
+    is registered elsewhere: then it is a copy, such as the client's
+    override of the schema of `graph_impact`, which it forwards. Tests'
+    tools are left out.
+  - Found by syntax and the import name, as cobra commands are: the SDKs
+    are outside the corpus.
+  - **Measured** on this repository: 38 tools, each with its handler (the
+    server's 32 and the client's 6, `doc_section` in both). 407 mentions
+    in documents now resolve to them, 24 of them `ambiguous`: the two
+    `doc_section` tools.
+  - **Not done:** TypeScript (`server.tool("x", ...)`,
+    `server.registerTool("x", ...)`) and Python's low-level `types.Tool`.
+    Python FastMCP and Rust rmcp tools are functions named like the tool,
+    and bare names already resolve to them.
 - **Remote calls join caller and handler** (`internal/extract/remote.go`,
   after linking). A client calls an rpc, operation or route, or a
   generated stub that refers to one, and a handler implements it. Both

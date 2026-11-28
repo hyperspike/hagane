@@ -204,7 +204,7 @@ var (
 var bareKinds = map[string]bool{"function": true, "method": true, "struct": true, "interface": true, "class": true,
 	"type": true, "type_alias": true, "typedef": true, "constant": true, "variable": true, "macro": true,
 	"query": true, "rpc": true, "message": true, "service": true, "operation": true, "schema": true, "table": true,
-	"component": true, "test": true, "alert": true, "module": true}
+	"component": true, "test": true, "alert": true, "module": true, ToolKind: true}
 
 // Link resolves refs against files and returns files with the resolved
 // edges added, each under the file of its source. A ref to a corpus file

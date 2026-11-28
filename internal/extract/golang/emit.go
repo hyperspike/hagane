@@ -81,6 +81,7 @@ type emitter struct {
 	otel *otelState
 	// cob collects cobra commands (cobra.go).
 	cob *cobraState
+	mcp *mcpState
 	// cmds are the program command lines code runs (cobra.go).
 	cmds []extract.Ref
 	// anon are calls through methods of interfaces with no name, which have
@@ -577,6 +578,7 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 	e.envRefs(info, n, src)
 	e.viperRefs(info, n, src)
 	e.cobraRefs(info, n, src)
+	e.mcpRefs(info, n, src)
 	e.commandLines(info, n, src)
 	e.metricDefs(info, n, src)
 	e.sqlRefs(info, n, src)

@@ -236,6 +236,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	e.emitViperEnv()
 	e.emitOTel()
 	e.emitCobra()
+	e.emitMCPTools()
 	e.emitMiddleware()
 	gorm, models := e.gormRefs()
 	if models == nil {
