@@ -101,80 +101,110 @@ traced request, and `ToolCall` gave a count and latency per MCP tool.
    statements, to link `auto_explain` lines to traces, waits for the
    Postgres side.
 
-### Postgres extensions
+### Postgres extensions (built 2026-11-28)
 
-Install all three in `deploy/postgres/Dockerfile` from PGDG
-(`postgresql-18-hypopg`, `postgresql-18-pg-qualstats`,
-`postgresql-18-pg-stat-kcache`), with versions pinned. Phase 0 confirms
-they build for PG 18. The image's command becomes
-`shared_preload_libraries=graph,pg_stat_statements,pg_stat_kcache,pg_qualstats`,
-plus `auto_explain`, which ships with Postgres.
+`deploy/postgres/Dockerfile` installs `postgresql-18-hypopg` 1.4.5,
+`postgresql-18-pg-qualstats` 2.1.4 and `postgresql-18-pg-stat-kcache`
+2.3.2 from PGDG, pinned. It preloads
+`graph,pg_stat_statements,pg_stat_kcache,pg_qualstats,auto_explain`, and
+all of them load on PG 18. The image serves development, CI and the LAN
+stack. Production brings its own PostgreSQL, so loading them there is an
+operator's choice (`docs/operations/observability.md`).
 
-- **pg_stat_statements** (needed by pg_stat_kcache): time, calls, rows
-  and buffer counts per statement. The query text starts with sqlc's
-  `-- name: X` comment, so a query id maps back to the Go statement.
-  Phase 0 confirms the comment survives normalization.
+- **pg_stat_statements** (pg_stat_kcache needs it): time, calls, rows and
+  buffer counts per statement. **Correction to the plan:** PG 18 stores a
+  statement's text from its first token, so sqlc's leading
+  `-- name: X` comment is not in `pg_stat_statements.query`. Of 2,065
+  recorded statements, none kept it. Names come from query ids instead:
+  - `postgres.Statements()` records the SQL of every generated method by
+    calling it against a DBTX that keeps the text and fails.
+  - `postgres.StatementIDs()` asks `EXPLAIN (VERBOSE, GENERIC_PLAN)`,
+    sent as is over the simple protocol, for each statement's query
+    identifier.
+  - All 310 distinct statements plan this way, and the identifiers match
+    the rows pgx's own executions produce
+    (`TestStatementIDsMatchPgStatStatements`). That makes the
+    sqlcommenter idea unnecessary for naming.
 - **pg_stat_kcache**: CPU time (user and system) and real filesystem
   reads and writes per statement. `shared_blks_read` cannot tell a read
   served from the OS page cache from one that went to disk; this can. It
   answers whether `GetCodeBlob`, which reads possibly TOASTed `bytea` of
-  up to 1 MiB, is limited by disk or by CPU. That decides whether a blob
-  cache pays.
-- **pg_qualstats**: samples the predicates statements actually run, with
-  execution counts and selectivity, and its `pg_qualstats_index_advisor()`
-  proposes indexes. Run it sampled (`pg_qualstats.sample_rate` of about
-  0.01 in production). Do not trust its advice as given: it does not know
-  that, under forced RLS, a non-leakproof qual cannot drive an index, so
-  it will propose `LIKE` and `lower()` indexes that `codeboard_app` never
-  uses. Every proposal goes through hypopg as `codeboard_app` first.
-- **hypopg**: hypothetical indexes, local to one backend, so the cost is
-  zero. In one session: create the hypothetical index, `SET ROLE
-  codeboard_app`, set the principal settings `WithActorReadTx` uses, and
-  `EXPLAIN` the statement. This settles the leakproof questions in
-  phase 1 (`lower()`, `text_lt`, the generated columns) without building
-  anything. It supports only `EXPLAIN`, not `ANALYZE`, so a kept index
-  is measured for real afterwards.
-- **auto_explain**: logs the plans of slow statements
-  (`log_min_duration` about 250 ms, `log_analyze` and `log_buffers` on,
-  `sample_rate` low). Set `log_parameter_max_length = 0`: by default,
-  since PG 16, it logs bind parameters in full, which would write search
-  queries and grep patterns into the server log.
+  up to 1 MiB, is limited by disk or by CPU, and so whether a blob cache
+  pays.
+- **pg_qualstats**: samples the predicates statements run, and
+  `pg_qualstats_index_advisor()` proposes indexes. It is sampled at 0.01
+  with `track_constants=off`. Its advice ignores RLS, so every proposal
+  goes through hypopg as `codeboard_app` before it is built.
+  - By default PUBLIC may run all its functions, including
+    `pg_qualstats_example_queries()`, which returns statement text. `db
+    stats-setup` revokes them and its views from PUBLIC and grants them to
+    `codeboard_observer` alone.
+- **hypopg**: hypothetical indexes, local to one session. Creating one
+  inside `WithActorReadTx` and running `EXPLAIN` there plans as
+  `codeboard_app` under RLS (`TestLookupPlans`).
+- **auto_explain**: logs the plans of statements slower than 250 ms, one
+  in ten, with buffers and without per-node timing. It sets
+  `log_parameter_max_length=0`: by default, since PG 16, it logs bind
+  parameters in full, which would write search queries and grep patterns
+  into the server log.
 
-Rules for the extensions:
+Operator commands:
 
-- **Optional.** Managed Postgres often lacks pg_qualstats and
-  pg_stat_kcache. Codeboard detects them at startup, reports them in
-  `codeboard status`, and runs fine without them. They are not created
-  by the forward-only app migrations, which must succeed everywhere. An
-  ops command (`codeboard ops extensions`) creates them where the image
-  has them.
-- **Not readable by the app role.** The statistics include other
-  tenants' query shapes, and pg_qualstats can keep constants, meaning
-  search strings. Only a `codeboard_observer` role with
-  `pg_read_all_stats` reads them, and the metrics exporter connects as
-  that role. Set `pg_qualstats.track_constants = off` unless an operator
-  is investigating, and then only for a bounded time.
-- **Exported with bounded labels**: the metrics listener exports the top
-  N statements by total time, labelled with the sqlc name, not the query
-  id or text, through `RegisterQueryGauge`. Add a Grafana panel under
-  `deploy/observability/`.
+- `codeboard db stats-setup` (superuser) creates whichever of the four
+  extensions the server has and preloads, creates the
+  `codeboard_observer` role (`pg_read_all_stats`) and closes
+  `pg_qualstats` to everyone else. It is safe to repeat.
+  `codeboard db create-login --role observer` gives that role a login.
+- `codeboard db top [--limit N] [--advise]` lists statements by total
+  time, named by sqlc statement, with calls, mean time, rows per call,
+  cache hit ratio, CPU time and real disk reads, plus pg_qualstats'
+  advice. Its own EXPLAINs are kept out of the statistics.
 
-### Fixtures and plans
+Rules:
 
-Run each candidate as `codeboard_app` with RLS on, using hypopg for
-indexes that do not exist yet and `EXPLAIN (ANALYZE, BUFFERS)` for those
-that do. The statements are `FindCodeNodes`, `GetCodeNodeByKey`,
-`FileBlobOf`, `GetCodeBlob` and `cb_source_mode`. The data is this
-repository, the argo-cd fixture, and a synthetic graph of 200k nodes
-standing in for a monorepo. Record the numbers here, as
-`fuzzy-matching.md` does.
+- **Optional.** Managed PostgreSQL often lacks pg_qualstats and
+  pg_stat_kcache. Codeboard runs without them, and the forward-only
+  migrations never create them.
+- **Not readable by runtime roles.** No runtime role is a member of
+  `codeboard_observer`. Runtime roles can read `pg_stat_statements` rows,
+  but not the text of other roles' statements.
+- **Not done: a Prometheus export of the top statements.** It would need
+  a connection as the observer from a runtime process. Run `db top`
+  instead, until a dashboard is worth that.
 
-Each index that phase 1 keeps gets an integration test. The test runs
-`EXPLAIN` as `codeboard_app` and fails if the plan stops using that
-index, which catches a later change to the query or to RLS that quietly
-turns an index scan back into a full scan.
+### Measured: lookups under RLS (2026-11-28)
 
-Phase 1 only changes what phase 0 shows is slow.
+`TestLookupPlans` runs as `codeboard_app` under forced RLS, on one graph
+of 20,000 nodes (this repository has 23,000). Hypothetical indexes come
+from hypopg; times are `EXPLAIN ANALYZE`.
+
+| Lookup | Plan | Cost | Time |
+|---|---|---|---|
+| exact key (`resolveNode`'s first try) | `code_nodes_graph_id_key_key` | 21.5 | 0.07 ms |
+| file node by path (`FileBlobOf`) | `code_nodes_graph_file_idx` | 186 | 0.05 ms |
+| `lower(name) = $1` (exact tier, `resolveNode`'s name fallback) | **seq scan**: `code_nodes_graph_name_idx` is unusable | 1000 | 6.3 ms |
+| substring `LIKE` over name, qualified name and key (`FindCodeNodes`) | **seq scan, sort** | 1202 | 14.5 ms |
+| `name = $1`, hypothetical `(graph_id, name)` | index scan | 21.1 | (≈ key) |
+| `name >= $1 AND name < $2`, hypothetical `(graph_id, name COLLATE "C")` | index scan | 327 | (range) |
+| `name ^@ $1`, same index | index scan | 328 | (range) |
+
+From `pg_proc.proleakproof` on PG 18: `texteq`, `text_lt`, `text_le`,
+`text_gt`, `text_ge` and `starts_with` (`^@`) are leakproof, as are the
+uuid comparisons. `lower`, `textlike` and `texticlike` are not.
+
+So:
+
+1. The existing `(graph_id, lower(name))` index is dead weight for the
+   app role.
+2. A stored lowercase column with a `COLLATE "C"` btree serves the exact
+   and prefix tiers by index.
+3. Substring and fuzzy matching stay scans unless they move behind a
+   `SECURITY DEFINER` function.
+
+The scans grow linearly with a graph's size: about 15 ms per `graph_find`
+here, about 150 ms at 200,000 nodes. The tests assert the key, path and
+equality-index plans, and that `lower(name) =` does not use its index, so
+a change in PostgreSQL or in the policies shows up.
 
 ## Phase 1: indexing within forced RLS
 
@@ -186,9 +216,9 @@ leakproof. `LIKE`, `%` and `lower()` are not.
   `name_lc = lower(name)` and `qname_lc = lower(qualified_name)`, with
   indexes `(graph_id, name_lc)` and `(graph_id, qname_lc)`. The exact tier
   then becomes `name_lc = $1`, using the leakproof `texteq`. The prefix
-  tier becomes a range `name_lc >= $p AND name_lc < $p_next` in `"C"`
-  collation, if `text_ge` and `text_lt` turn out to be leakproof on PG 18;
-  check `pg_proc.proleakproof`. Drop the unused `lower(name)` index.
+  tier becomes `name_lc ^@ $p` (or a range) on a `COLLATE "C"` btree; both
+  are leakproof on PG 18 and plan as index scans (measured above). Drop
+  the unused `lower(name)` index.
 - **Substring and fuzzy**: move to a `SECURITY DEFINER` function that
   checks access itself, the pattern `cb_grep_graph_source` already uses.
   Inside it a GIN trigram index on `(name_lc, qname_lc)` is usable. Names
@@ -304,9 +334,8 @@ written in batches and trimmed by retention.
 
 1. Done: the `graph_grep` fix (migration 00029).
 2. Done: phase 0, Go side (above), and unmapped tool errors logged.
-3. Phase 0, Postgres side: the extensions in the image and the observer
-   role, then `auto_explain` set up and the `EXPLAIN` and hypopg runs
-   recorded here.
+3. Done: phase 0, Postgres side: the extensions, `db stats-setup` and
+   `db top`, and the measured plans (above).
 4. Phase 3's write path and `code_node_reads`. Start recording early so
    the later phases have data.
 5. Phase 1 indexes that pg_qualstats proposed or the lookup records

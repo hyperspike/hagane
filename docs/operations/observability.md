@@ -14,7 +14,7 @@ Every process (`serve`, `worker`, `mirror worker`) runs an operations listener o
 
 ## Metrics
 
-All names start with `codeboard_`. Labels are bounded: routes are normalized, tool names come from the fixed set of eight.
+All names start with `codeboard_`. Labels are bounded: routes are normalized, tool names come from the fixed set of registered tools, statements by sqlc name.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
@@ -34,6 +34,11 @@ All names start with `codeboard_`. Labels are bounded: routes are normalized, to
 | `mirror_exports_total`, `mirror_commits_total`, `mirror_push_failures_total`, `mirror_secret_detected_total`, `mirror_held_total` | counters | `repository` (scope id) | |
 | `mirror_export_duration_seconds` | histogram | | |
 | `mirror_undelivered` | gauge | `state` | events not yet pushed |
+| `db_query_duration_seconds` | histogram | `query` (sqlc name, else `other`) | every statement, traced or not, including reading its rows |
+| `db_query_rows_total`, `db_query_errors_total` | counters | `query` | rows returned or affected; failures (no rows is not one) |
+| `lookup_duration_seconds` | histogram | `op` (`find`, `resolve`, `source`, `node_sources`, `grep`), `tier` (`key`, `exact`, `prefix`, `substring`, `fuzzy`, `section`, `none`, `ambiguous`, `error`) | code lookups by how they matched (`docs/decisions/code-lookups.md`) |
+| `lookup_source_bytes_total` | counter | `op` | stored source returned |
+| `lookup_blob_fetches_total`, `lookup_blob_fetch_bytes_total` | counters | | whole stored files read to answer lookups; compare with `lookup_source_bytes_total` |
 
 Plus the standard Go runtime and process collectors.
 
@@ -43,7 +48,20 @@ Scrape with the Prometheus Operator (`metrics.serviceMonitor.enabled=true`; the 
 
 OpenTelemetry tracing is always on in-process; spans are **exported** only when `OTEL_EXPORTER_OTLP_ENDPOINT` (chart: `tracing.otlpEndpoint`) points at an OTLP/HTTP collector. Standard variables apply: `OTEL_TRACES_SAMPLER` (chart default `parentbased_traceidratio`), `OTEL_TRACES_SAMPLER_ARG` (0.1), `OTEL_RESOURCE_ATTRIBUTES`. Services are `codeboard-serve`, `codeboard-worker`, `codeboard-mirror`.
 
-Spans: one server span per HTTP request (continuing an incoming W3C `traceparent`), `mcp.tool <name>`, a client span per database statement (named after the sqlc query, never with parameters), the Ollama HTTP call, and `jobs.batch <kind>` in workers.
+Spans: one server span per HTTP request (continuing an incoming W3C `traceparent`), `mcp.tool <name>`, a client span per database statement (named after the sqlc query, never with parameters), the Ollama HTTP call, and `jobs.batch <kind>` in workers. Code lookups add a span per stage: `graph.find` (`graph.find.match`, `graph.find.fuzzy`), `graph.resolve_graph`, `graph.resolve_node`, `graph.source`, `graph.source_mode`, `graph.blob.fetch`, `graph.blob.cut`, `graph.node_sources`, `graph.grep` and `graph.grep.scan`, with tiers, counts and sizes, never queries or source.
+
+## Profiles
+
+`CODEBOARD_PPROF=on` serves `net/http/pprof` under `/debug/pprof/` on the operations listener (never through the ingress). MCP tool calls run under a pprof label, so one tool's share shows with `go tool pprof -tagfocus mcp_tool=graph_source http://127.0.0.1:9090/debug/pprof/profile`.
+
+## Statement statistics
+
+`deploy/postgres/Dockerfile` (development, CI, the LAN stack) preloads `pg_stat_statements`, `pg_stat_kcache`, `pg_qualstats` and `auto_explain`, and installs `hypopg`. On your own PostgreSQL, add what it offers to `shared_preload_libraries` (the Dockerfile's command lists the settings: pg_qualstats sampled at 0.01 with `track_constants=off`; `auto_explain.log_parameter_max_length=0`, without which plans of slow statements are logged with their parameters, search strings included). Each adds a little overhead to every statement. Then:
+
+- `codeboard db stats-setup` (superuser; repeatable) creates the extensions the server has, and the `codeboard_observer` role (`pg_read_all_stats`, and pg_qualstats, which it revokes from PUBLIC). `codeboard db create-login --role observer --user NAME` gives it a login. No runtime role is a member.
+- `codeboard db top [--limit N] [--advise]` lists the costliest statements by sqlc name, with CPU time and real disk reads (pg_stat_kcache), and pg_qualstats' index advice. Check any advice with hypopg as `codeboard_app` (`integration/lookup_plans_test.go`): under forced RLS only a leakproof predicate can use an index.
+
+A tool error the server cannot classify reaches the caller as `internal error`; the log line `tool failed` has its cause, with `tool`, `request_id` and `trace_id`.
 
 ## Request ids, logs and audit
 
