@@ -59,6 +59,20 @@ func graphWorker(ctx context.Context) error {
 		}
 		interval = d
 	}
+	// graph.maintenance() rebuilds every repository's projection; fold
+	// pending changes at most this often unless the backlog is large
+	// (codegraph.Maintainer.MaintainAfter, docs/decisions/code-graph-schema.md).
+	maintainAfter, err := envDuration("CODEBOARD_GRAPH_MAINTAIN_AFTER", 2*time.Minute)
+	if err != nil {
+		return err
+	}
+	maintainRows, err := envInt("CODEBOARD_GRAPH_MAINTAIN_ROWS", 20000)
+	if err != nil {
+		return err
+	}
+	if maintainAfter < 0 || maintainRows < 0 {
+		return errors.New("CODEBOARD_GRAPH_MAINTAIN_AFTER and CODEBOARD_GRAPH_MAINTAIN_ROWS must not be negative (0 maintains after every change)")
+	}
 	es, err := loadEmbeddingSettings()
 	if err != nil {
 		return err
@@ -72,6 +86,7 @@ func graphWorker(ctx context.Context) error {
 		metrics.RegisterPool(pool, "graph")
 		m := codegraph.NewMaintainer(pool)
 		m.Logger = logger
+		m.MaintainAfter, m.MaintainRows = maintainAfter, int64(maintainRows)
 		metrics.RegisterGraph(m.LastPass, func(ctx context.Context) (float64, float64, error) {
 			st, err := db.New(pool).CodeGraphsDueStats(ctx)
 			return float64(st.Due), st.OldestSeconds, err

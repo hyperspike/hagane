@@ -155,10 +155,20 @@ Operator commands:
   `codeboard_observer` role (`pg_read_all_stats`) and closes
   `pg_qualstats` to everyone else. It is safe to repeat.
   `codeboard db create-login --role observer` gives that role a login.
-- `codeboard db top [--limit N] [--advise]` lists statements by total
+- `codeboard db top [--limit N] [--advise] [--reset]` lists statements by total
   time, named by sqlc statement, with calls, mean time, rows per call,
   cache hit ratio, CPU time and real disk reads, plus pg_qualstats'
-  advice. Its own EXPLAINs are kept out of the statistics.
+  advice. Its own EXPLAINs are kept out of the statistics. `--reset`
+  clears them afterwards, so the next run covers a chosen window.
+
+The first profile of the LAN server (2026-11-28) put
+`graph.maintenance()` at about 90% of the database's time: 15.5 s, 12.3 s
+of it CPU, rebuilding every repository's projection after one ingest. The
+graph worker now waits for a backlog before maintaining
+(`code-graph-schema.md`, "Maintenance waits for a backlog"). The LAN
+stack also gets `shared_buffers=1GB` (`deploy/lan/compose.yaml`): with
+the default 128 MB, only an eighth of the 1 GB of graph tables fit, and
+the analytics queries hit 82–90% of reads in cache.
 
 Rules:
 

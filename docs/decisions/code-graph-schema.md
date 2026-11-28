@@ -132,6 +132,29 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   - Maintenance takes `SHARE NOWAIT` locks on `code_nodes` and `code_edges`,
     so any open write defers it (55P03). Under constant ingests it can
     starve. The worker logs a warning after ten minutes of deferral.
+- **Maintenance waits for a backlog** (2026-11-28).
+  - `graph.maintenance()` rebuilds the whole projection, every repository
+    on the server, whatever changed. On the LAN server that took 15.5 s,
+    12.3 s of it CPU, for 272,000 nodes and 930,000 edges. That was about
+    90% of the database's time, and its table locks made ingests wait.
+  - A typical incremental ingest changes about 440 rows and adds about
+    6,000 sync log rows (edges are rewritten per file); a full ingest adds
+    about 225,000.
+  - The graph worker now folds pending changes in when any of these hold:
+    - the oldest change is `CODEBOARD_GRAPH_MAINTAIN_AFTER` old (default
+      2 minutes);
+    - `CODEBOARD_GRAPH_MAINTAIN_ROWS` rows are pending (default 20,000,
+      about 1.2 s per traversal by the measurement above);
+    - `sync_health()` reports `maintenance_recommended`.
+  - A full ingest is therefore folded at once, and a burst of incremental
+    ones costs one rebuild. Meanwhile traversals replay the pending rows
+    (`apply_pending_sync`), so they are never stale.
+  - The backlog is read from the worker's own connection, whose engine
+    sits where its last maintenance left it. A connection that has not
+    maintained is never asked: it would count every row, and its heartbeat
+    at 0 would block pruning.
+  - Pruning is unchanged: it runs after each maintenance, and the floor
+    stays at that maintenance's position.
 - **Who can run maintenance (verified against 1.2.1):**
   - pgGraph's per-graph `build` grant is not enough for the `default` graph.
   - A `SECURITY DEFINER` wrapper owned by a superuser also fails with PG002.

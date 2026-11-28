@@ -165,6 +165,8 @@ Set them for both `serve` and the worker. Settings, threads and measurements: [l
 | `CODEBOARD_WORKER_DATABASE_URL` | none (required) | worker |
 | `CODEBOARD_GRAPH_DATABASE_URL` | none (required) | graph worker |
 | `CODEBOARD_GRAPH_INTERVAL` | `5s` | graph worker |
+| `CODEBOARD_GRAPH_MAINTAIN_AFTER` | `2m` | graph worker: fold pending graph changes once the oldest is this old (`0`: after every change) |
+| `CODEBOARD_GRAPH_MAINTAIN_ROWS` | `20000` | graph worker: or once this many sync log rows are pending (`0`: no row threshold) |
 | `CODEBOARD_LISTEN` | `127.0.0.1:8080` | serve |
 | `CODEBOARD_METRICS_LISTEN` | `127.0.0.1:9090` (never expose publicly) | serve, worker, mirror worker |
 | `CODEBOARD_DEFAULT_SCOPE` | none (tool calls must name a scope) | serve |

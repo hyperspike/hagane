@@ -496,6 +496,53 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	}
 }
 
+// TestCodeGraphMaintenanceWaitsForBacklog: with MaintainAfter and
+// MaintainRows set, the worker does not rebuild every repository's
+// projection after each ingest. A change below both waits; traversals see
+// it meanwhile, replaying the sync log. A backlog of MaintainRows or a
+// change MaintainAfter old is folded in.
+func TestCodeGraphMaintenanceWaitsForBacklog(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
+	m := codegraph.NewMaintainer(f.db.Graph)
+	t.Cleanup(m.Close)
+	m.MaintainAfter, m.MaintainRows = time.Hour, 1_000_000
+	// The first maintenance runs whatever the backlog: the worker's own
+	// connection has no engine yet to measure it with.
+	if res, err := m.RunOnce(ctx); err != nil || !res.Maintained || res.Held {
+		t.Fatalf("first pass: %+v, %v", res, err)
+	}
+
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Removed: []string{"util.go"}})
+	res, err := m.RunOnce(ctx)
+	if err != nil || res.Graphs != 1 || res.Maintained || !res.Held || res.PendingSyncRows == 0 {
+		t.Fatalf("pass with a small, new backlog: %+v, %v", res, err)
+	}
+	ids := f.nodeIDs(t, f.writer, r.GraphID)
+	if got := f.reachable(t, f.writer, ids["main.go::main"]); !slices.Equal(got, []string{"lib.go::Run", "main.go::main"}) {
+		t.Fatalf("reach with the change still pending = %v", got)
+	}
+	// Held changes stay pending on later passes with nothing new.
+	if res, err := m.RunOnce(ctx); err != nil || res.Maintained || !res.Held {
+		t.Fatalf("idle pass with a held backlog: %+v, %v", res, err)
+	}
+	m.MaintainRows = res.PendingSyncRows
+	if res, err := m.RunOnce(ctx); err != nil || !res.Maintained || res.Held {
+		t.Fatalf("pass with a backlog of MaintainRows: %+v, %v", res, err)
+	}
+
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Files: []codegraph.File{goFile("util.go", []string{"Clean"}, nil)}})
+	m.MaintainRows = 1_000_000
+	if res, err := m.RunOnce(ctx); err != nil || !res.Held {
+		t.Fatalf("pass after the third ingest: %+v, %v", res, err)
+	}
+	m.MaintainAfter = time.Nanosecond
+	if res, err := m.RunOnce(ctx); err != nil || !res.Maintained {
+		t.Fatalf("pass once the change is MaintainAfter old: %+v, %v", res, err)
+	}
+}
+
 // A graph whose analytics refresh fails keeps its mark and backs off; the
 // other graphs claimed in the same pass are still refreshed and cleared.
 func TestCodeGraphMaintenanceIsolatesFailingGraph(t *testing.T) {

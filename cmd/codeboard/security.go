@@ -48,7 +48,7 @@ func dbCmd(ctx context.Context, args []string) error {
 	case len(args) == 0 || args[0] != "create-login":
 		return errors.New("usage: codeboard db create-login --role app|worker|mirror|graph|reference|operator|observer --user NAME\n" +
 			"       codeboard db stats-setup   (statement measurement extensions and the observer role; superuser)\n" +
-			"       codeboard db top [--limit N] [--advise]")
+			"       codeboard db top [--limit N] [--advise] [--reset]")
 	}
 	fs := flag.NewFlagSet("db create-login", flag.ExitOnError)
 	role := fs.String("role", "", "app (serve), worker (embeddings), mirror (git export), graph (graph worker), reference (reference worker), "+

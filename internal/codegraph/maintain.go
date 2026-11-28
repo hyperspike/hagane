@@ -40,8 +40,21 @@ type Maintainer struct {
 	// Similarity, when set, keeps semantically_similar_to edges current
 	// with the graphs' symbol embeddings (similar.go).
 	Similarity *Similarity
+	// MaintainAfter and MaintainRows gate graph.maintenance(), which
+	// rebuilds the whole projection, every repository's, however small the
+	// change: 15 s of CPU for 272,000 nodes and 930,000 edges on the LAN
+	// server. Pending changes are folded when the oldest is MaintainAfter
+	// old, when MaintainRows sync log rows are unfolded, or when pgGraph
+	// recommends it; until then traversals replay them (apply_pending_sync),
+	// so they are never stale. Zero for both maintains on every pass with
+	// changes.
+	MaintainAfter time.Duration
+	MaintainRows  int64
 
 	pending bool
+	// pendingSince is when changes became pending after the last
+	// maintenance (zero when none are).
+	pendingSince time.Time
 	// prunePending means a maintenance has not been followed by a prune.
 	prunePending bool
 	// conn is the connection maintenance and pruning run on, and
@@ -112,6 +125,11 @@ type PassResult struct {
 	// DeferredFor is how long maintenance has been deferred without a
 	// success, when Deferred.
 	DeferredFor time.Duration
+	// Held means changes are pending but below MaintainAfter and
+	// MaintainRows, so maintenance waits; PendingSyncRows is the sync log
+	// backlog since the last maintenance, when it was read.
+	Held            bool
+	PendingSyncRows int64
 	// SyncLogFloor is the graph._sync_log id pruned through after
 	// maintenance (0 when pgGraph found no safe floor).
 	SyncLogFloor int64
@@ -158,14 +176,14 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 	m.recordOutcomes(ids, res.Failed, time.Now())
 	res.Graphs = len(ids)
 	if len(ids) > 0 {
-		m.pending = true
+		m.markPending()
 	}
 	if m.Similarity != nil {
 		if res.Similarity, err = m.refreshSimilarity(ctx); err != nil {
 			return res, err
 		}
 		if res.Similarity.Added+res.Similarity.Removed > 0 {
-			m.pending = true
+			m.markPending()
 		}
 	}
 	if time.Since(m.lastPrune) >= pruneEvery {
@@ -356,7 +374,22 @@ func (m *Maintainer) maintain(ctx context.Context, res *PassResult) error {
 	if err != nil {
 		return fmt.Errorf("graph maintenance: %w", err)
 	}
-	if m.pending {
+	if m.pending && m.connMaintained && (m.MaintainAfter > 0 || m.MaintainRows > 0) {
+		// This backend's engine sits where the last maintenance left it, so
+		// its pending rows are the backlog since then. (A connection that
+		// has not maintained is never asked: it would report everything,
+		// and its heartbeat at 0 would block pruning; it maintains first.)
+		var recommended bool
+		if err := conn.QueryRow(ctx, "SELECT pending_sync_rows, maintenance_recommended FROM graph.sync_health()").
+			Scan(&res.PendingSyncRows, &recommended); err != nil {
+			m.dropConn()
+			return fmt.Errorf("read graph sync backlog: %w", err)
+		}
+		due := recommended || (m.MaintainRows > 0 && res.PendingSyncRows >= m.MaintainRows) ||
+			(m.MaintainAfter > 0 && time.Since(m.pendingSince) >= m.MaintainAfter)
+		res.Held = !due
+	}
+	if m.pending && !res.Held {
 		_, err = conn.Exec(ctx, "SELECT * FROM graph.maintenance()")
 		var pgErr *pgconn.PgError
 		switch {
@@ -373,11 +406,14 @@ func (m *Maintainer) maintain(ctx context.Context, res *PassResult) error {
 			m.dropConn()
 			return fmt.Errorf("graph maintenance: %w", err)
 		}
-		m.pending, res.Maintained, m.deferredSince = false, true, time.Time{}
+		m.pending, res.Maintained, m.deferredSince, m.pendingSince = false, true, time.Time{}, time.Time{}
 		m.connMaintained, m.prunePending = true, true
 	}
 	if !m.connMaintained {
 		return nil // a new connection; the next maintenance prunes
+	}
+	if !m.prunePending {
+		return nil // pruned since the last maintenance: nothing more to free
 	}
 	var floor *int64
 	if err := conn.QueryRow(ctx, "SELECT sync_log_retention_floor FROM graph.sync_health()").Scan(&floor); err != nil {
@@ -394,6 +430,14 @@ func (m *Maintainer) maintain(ctx context.Context, res *PassResult) error {
 	}
 	res.SyncLogFloor, m.prunePending = *floor, false
 	return nil
+}
+
+// markPending records that the graphs changed since the last maintenance.
+func (m *Maintainer) markPending() {
+	if !m.pending || m.pendingSince.IsZero() {
+		m.pendingSince = time.Now()
+	}
+	m.pending = true
 }
 
 // maintConn returns the Maintainer's own connection, taking one from the
@@ -485,6 +529,7 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 				"layout_updates", res.LayoutUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
 				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted,
+				"held", res.Held, "pending_sync_rows", res.PendingSyncRows,
 				"sync_log_floor", res.SyncLogFloor, "generation_files_deleted", res.GenerationFilesDeleted,
 				"generation_bytes_deleted", res.GenerationBytesDeleted)
 		}

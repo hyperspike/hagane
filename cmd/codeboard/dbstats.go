@@ -121,6 +121,7 @@ func dbTop(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	fs := flag.NewFlagSet("db top", flag.ExitOnError)
 	limit := fs.Int("limit", 25, "statements to show")
 	advise := fs.Bool("advise", false, "also print pg_qualstats' index advice")
+	reset := fs.Bool("reset", false, "then reset the statistics, so the next run covers only what follows")
 	_ = fs.Parse(args)
 	var haveStatements, haveKcache, haveQualstats bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('pg_stat_statements') IS NOT NULL,
@@ -180,7 +181,7 @@ func dbTop(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		fmt.Fprintf(os.Stderr, "%d sqlc statements could not be planned to learn their query id; they show as ?\n", failed)
 	}
 	if !*advise {
-		return nil
+		return resetStats(ctx, pool, *reset, haveKcache, haveQualstats)
 	}
 	if !haveQualstats {
 		return errors.New("pg_qualstats is not set up on this database; run codeboard db stats-setup")
@@ -210,5 +211,28 @@ func dbTop(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		slices.Sort(used)
 		fmt.Printf("  %s\n    for %s\n", a.DDL, strings.Join(slices.Compact(used), ", "))
 	}
+	return resetStats(ctx, pool, *reset, haveKcache, haveQualstats)
+}
+
+// resetStats, when asked, clears the statistics dbTop read: this
+// database's pg_stat_statements rows, and pg_stat_kcache's and
+// pg_qualstats', which only reset for the whole server.
+func resetStats(ctx context.Context, pool *pgxpool.Pool, reset, kcache, qualstats bool) error {
+	if !reset {
+		return nil
+	}
+	stmts := []string{`SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = current_database()), 0)`}
+	if kcache {
+		stmts = append(stmts, `SELECT pg_stat_kcache_reset()`)
+	}
+	if qualstats {
+		stmts = append(stmts, `SELECT pg_qualstats_reset()`)
+	}
+	for _, q := range stmts {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			return fmt.Errorf("reset statistics: %w", err)
+		}
+	}
+	fmt.Fprintln(os.Stderr, "statistics reset; the next db top covers what follows")
 	return nil
 }

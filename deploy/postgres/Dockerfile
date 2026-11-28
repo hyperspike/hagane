@@ -81,6 +81,8 @@ RUN apt-get -o Acquire::Retries=3 update \
 # are search strings and grep patterns. auto_explain logs plans of statements
 # slower than 250 ms, one in ten, with buffers but without per-node timing,
 # and never their parameters (by default it logs them in full).
+# deploy/lan/compose.yaml repeats this command with memory settings; keep the
+# two in step.
 CMD ["postgres", \
      "-c", "shared_preload_libraries=graph,pg_stat_statements,pg_stat_kcache,pg_qualstats,auto_explain", \
      "-c", "pg_qualstats.sample_rate=0.01", \
