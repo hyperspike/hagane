@@ -409,29 +409,27 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 		sg.Nodes = []NodeView{sg.Root}
 		return sg, err
 	}
-	rows, err := tx.Query(ctx, traverseSQL, root.ID.String(), depth, edgeTypes, direction, limit+1)
-	if err != nil {
-		return sg, err
+	// pgGraph's traverse treats direction "any" as "out" (seen with 1.2.1:
+	// from a function with callers and callees, "any" returned only its
+	// callees). So "any" is the union of an outgoing and an incoming
+	// traversal, each node at its nearest depth. That never turns
+	// mid-path, which a true undirected walk would: through contains,
+	// that walk reaches a file's every declaration in two hops.
+	dirs := []string{direction}
+	if direction == "any" {
+		dirs = []string{"out", "in"}
 	}
 	depths := map[uuid.UUID]int{}
 	var order []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		var d int
-		var capped bool
-		if err := rows.Scan(&id, &d, &capped); err != nil {
-			rows.Close()
+	for _, dir := range dirs {
+		capped, err := traverseInto(ctx, tx, root.ID, depth, edgeTypes, dir, limit+1, depths, &order)
+		if err != nil {
 			return sg, err
 		}
 		sg.Capped = sg.Capped || capped
-		if _, seen := depths[id]; !seen {
-			depths[id] = d
-			order = append(order, id)
-		}
 	}
-	if err := rows.Err(); err != nil {
-		return sg, err
-	}
+	// Nearest first, so a limit keeps the closest nodes of either side.
+	slices.SortStableFunc(order, func(a, b uuid.UUID) int { return depths[a] - depths[b] })
 	if len(order) > limit {
 		order, sg.Capped = order[:limit], true
 	}
@@ -468,6 +466,33 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 		return strings.Compare(a.Src+"\x00"+a.Dst+"\x00"+a.Kind, b.Src+"\x00"+b.Dst+"\x00"+b.Kind)
 	})
 	return sg, nil
+}
+
+// traverseInto runs one pgGraph traversal from root and records each node
+// reached at its smallest depth, appending nodes not seen before to order.
+func traverseInto(ctx context.Context, tx pgx.Tx, root uuid.UUID, depth int, edgeTypes []string, direction string, limit int,
+	depths map[uuid.UUID]int, order *[]uuid.UUID) (capped bool, err error) {
+	rows, err := tx.Query(ctx, traverseSQL, root.String(), depth, edgeTypes, direction, limit)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var d int
+		var c bool
+		if err := rows.Scan(&id, &d, &c); err != nil {
+			return false, err
+		}
+		capped = capped || c
+		if prev, seen := depths[id]; !seen {
+			depths[id] = d
+			*order = append(*order, id)
+		} else if d < prev {
+			depths[id] = d
+		}
+	}
+	return capped, rows.Err()
 }
 
 // PathStep is one node on a path, with the edge that led to it.

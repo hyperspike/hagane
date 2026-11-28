@@ -412,6 +412,26 @@ func TestGraphMCPTools(t *testing.T) {
 	if n := len(sg["edges"].([]any)); n != 2 {
 		t.Fatalf("graph_traverse edges: %v", sg["edges"])
 	}
+	// The default direction, any, follows edges both ways: Run's caller and
+	// its callee. pgGraph's own "any" followed outgoing edges only.
+	for dir, want := range map[string][]string{
+		"":    {"lib.go::Run", "lib.go", "main.go::main", "util.go::Clean"},
+		"any": {"lib.go::Run", "lib.go", "main.go::main", "util.go::Clean"},
+		"in":  {"lib.go::Run", "lib.go", "main.go::main"},
+		"out": {"lib.go::Run", "util.go::Clean"},
+	} {
+		args := map[string]any{"node": "lib.go::Run", "depth": 1}
+		if dir != "" {
+			args["direction"] = dir
+		}
+		around := ok("graph_traverse", args)
+		if got := keysOf(around["nodes"], ""); !slices.Equal(got, want) {
+			t.Errorf("graph_traverse from Run, direction %q: %v, want %v", dir, got, want)
+		}
+		if dir == "any" && len(around["edges"].([]any)) != 3 {
+			t.Errorf("graph_traverse any edges: %v", around["edges"])
+		}
+	}
 	for _, c := range []struct{ from, to, dir string }{
 		{"main.go::main", "util.go::Clean", "forward"},
 		{"util.go::Clean", "main.go::main", "reverse"},
