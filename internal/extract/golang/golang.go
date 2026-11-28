@@ -244,7 +244,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	xorm := e.xormRefs(models)
 	files := e.files()
 	extract.MarkModels(files, models)
-	return files, slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics, e.sql, gorm, xorm, e.cmds, e.fixtures), s.warnings, nil
+	return files, slices.Concat(e.rpcs, e.embeds, e.api, e.policy, e.metrics, e.sql, gorm, xorm, e.cmds, e.fixtures, e.deps), s.warnings, nil
 }
 
 func dirID(dir string) string {

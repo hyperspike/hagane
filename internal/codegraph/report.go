@@ -101,13 +101,13 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 		// Fields that everything reads, test helpers and generated code (a
 		// sqlc Queries struct) are plumbing, not what a newcomer should look
 		// at first. Generated code can fill the top ranks, hence the margin.
-		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member", ChangePairKind, FlowKind, ChangeSetKind},
+		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member", ChangePairKind, FlowKind, ChangeSetKind, DependencyNodeKind},
 			MaxRows: reportHubs * 10})
 		if err != nil {
 			return err
 		}
 		for _, n := range hubs {
-			if len(r.Hubs) < reportHubs && !plumbing(n.Attrs) {
+			if len(r.Hubs) < reportHubs && !plumbing(n.Attrs) && !manifestNode(n.Attrs) {
 				r.Hubs = append(r.Hubs, nodeView(n, true))
 			}
 		}

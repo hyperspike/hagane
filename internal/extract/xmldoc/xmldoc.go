@@ -2,9 +2,11 @@
 // gets a file node, so links into it resolve, and recognised files get
 // more.
 //
-//   - Maven pom.xml: `<modules>` entries import the child pom.xml.
+//   - Maven pom.xml: `<modules>` entries import the child pom.xml; a
+//     `project` node imports its dependencies (maven.go).
 //   - MSBuild (.csproj, .fsproj, .vbproj, .props, .targets):
-//     ProjectReference and Import are imports.
+//     ProjectReference and Import are imports; PackageReference imports
+//     the package's dependency node (msbuild.go).
 //   - XSD and XSLT: include, import and redefine with a relative location,
 //     and XInclude `href` in any XML, are imports.
 //   - SVG (svg.go): size, `<title>` and links; an SVG carrying a draw.io
@@ -64,6 +66,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}); err != nil {
 		return nil, nil, nil, err
 	}
+	mvn, msb := readMaven(fsys, paths), readMSBuild(fsys, paths)
 	var (
 		files    []codegraph.File
 		refs     []extract.Ref
@@ -94,6 +97,11 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			d.drawio(src)
 		default:
 			d.xml(src)
+			if path.Base(p) == "pom.xml" {
+				d.maven(mvn)
+			} else if msbuildFile(p) {
+				d.msbuild(msb, src)
+			}
 		}
 		files = append(files, d.finish())
 		refs = append(refs, d.refs...)

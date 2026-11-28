@@ -32,6 +32,14 @@ func refreshCommunities(ctx context.Context, q *db.Queries, graph uuid.UUID) (in
 	if err != nil {
 		return 0, err
 	}
+	// Dependency nodes get no community (dependencies.go).
+	outside, err := outsideNodes(ctx, q, graph)
+	if err != nil {
+		return 0, err
+	}
+	if len(outside) > 0 {
+		edges = slices.DeleteFunc(edges, func(e db.CodeEdgesForCommunitiesRow) bool { return outside[e.Src] || outside[e.Dst] })
+	}
 	ids, comms := detectCommunities(nodes, edges)
 	n, err := q.SetCodeNodeCommunities(ctx, db.SetCodeNodeCommunitiesParams{GraphID: graph, Ids: ids, Communities: comms})
 	if err != nil {

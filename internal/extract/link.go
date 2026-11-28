@@ -135,6 +135,18 @@ type Ref struct {
 	// directory to each of its files, inferred, unless it holds more than
 	// maxFixtureFiles. So graph_affected on a fixture finds its tests.
 	Fixture string
+	// Dep is a dependency fact (dependencies.go). With Src a manifest's
+	// node and Kind, the manifest declares it: Src imports the dependency
+	// node. With Dep.From and Kind, a lockfile says one dependency depends
+	// on another. Either may carry a locked version; every Dep makes its
+	// node.
+	Dep *Dependency
+	// Dependency, instead of a path, is a package outside the corpus that
+	// code imports, "ecosystem:name" ("go:github.com/spf13/cobra/doc",
+	// "cargo:serde"): it links to that dependency's node or, for Go, to
+	// the dependency whose module path is the longest prefix, extracted.
+	// Without a declared dependency, no edge.
+	Dependency string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -221,6 +233,7 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 	}
 	l.metricLinks(refs)
 	l.tableLinks(refs)
+	l.dependencyLinks(refs)
 	for _, r := range refs {
 		l.resolve(r)
 	}
@@ -292,10 +305,16 @@ type linker struct {
 	// commands indexes program commands by their path, and children
 	// their subcommands by name; built on the first Command ref.
 	commands *commandIndex
+	// depCanon maps lower-cased NuGet ids to their node's spelling.
+	depCanon map[string]string
 }
 
 func (l *linker) resolve(r Ref) {
-	if _, ok := l.keyFile[r.Src]; !ok || r.Kind == "" {
+	if _, ok := l.keyFile[r.Src]; !ok || r.Kind == "" || r.Dep != nil {
+		return // Dep: dependencyLinks
+	}
+	if r.Dependency != "" {
+		l.dependency(r)
 		return
 	}
 	if r.Image != "" {
@@ -703,7 +722,9 @@ func (l *linker) buildSuffixes() {
 		for _, n := range l.files[i].Nodes {
 			l.kinds[n.Key], l.quals[n.Key] = n.Kind, n.QualifiedName
 			q := n.QualifiedName
-			if n.Kind == "file" || !identPath.MatchString(q) {
+			// A dependency's name (Microsoft.Extensions.Http) is not a
+			// symbol of the corpus.
+			if n.Kind == "file" || n.Kind == DependencyKind || !identPath.MatchString(q) {
 				continue
 			}
 			segs := strings.Split(strings.ReplaceAll(q, "::", "."), ".")

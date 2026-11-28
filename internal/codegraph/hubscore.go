@@ -17,7 +17,8 @@ import (
 // depends on and weighted by confidence, so a node scores high when code
 // that itself matters depends on it. Edges out of test and generated code
 // are left out, as graph_hubs leaves those nodes out: being called by
-// tests is not being central.
+// tests is not being central. Edges into and out of dependency nodes are
+// left out too (dependencies.go).
 //
 // Scores are scaled so the average node is 1, and rounded to three
 // decimals so an unchanged graph writes nothing. graph_hubs ranks by
@@ -52,6 +53,10 @@ func refreshHubScores(ctx context.Context, q *db.Queries, graph uuid.UUID) (int6
 	for _, id := range plumbing {
 		skip[id] = true
 	}
+	outside, err := outsideNodes(ctx, q, graph)
+	if err != nil {
+		return 0, err
+	}
 	index := make(map[uuid.UUID]int32, len(nodes))
 	for i, id := range nodes {
 		index[id] = int32(i)
@@ -61,7 +66,7 @@ func refreshHubScores(ctx context.Context, q *db.Queries, graph uuid.UUID) (int6
 	for _, e := range edges {
 		a, ok1 := index[e.Src]
 		b, ok2 := index[e.Dst]
-		if !ok1 || !ok2 || a == b || skip[e.Src] {
+		if !ok1 || !ok2 || a == b || skip[e.Src] || outside[e.Src] || outside[e.Dst] {
 			continue
 		}
 		src, dst, w = append(src, a), append(dst, b), append(w, float64(max(e.Confidence, 1))/100)

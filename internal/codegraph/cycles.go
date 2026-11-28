@@ -77,7 +77,10 @@ func importCycles(ctx context.Context, q *db.Queries, g Graph) ([]ImportCycle, e
 	}
 	var edges []importEdge
 	for _, r := range rows {
-		if isTest(r.SrcAttrs) || deref(r.SrcLanguage) == "rust" {
+		// Cargo rejects cycles between crates, so Rust code and Cargo
+		// manifests (toml) are left out; dependency nodes are outside the
+		// repository (dependencies.go).
+		if isTest(r.SrcAttrs) || deref(r.SrcLanguage) == "rust" || deref(r.SrcLanguage) == "toml" || strings.HasPrefix(r.SrcKey, "dep:") {
 			continue
 		}
 		from, to := r.SrcKey, r.DstKey

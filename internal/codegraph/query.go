@@ -683,7 +683,11 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		if err != nil {
 			return err
 		}
-		sg, err := subgraph(ctx, q, tx, g.ID, n, clamp(depth, 3, MaxDepth), "in", DependencyKinds, clamp(limit, 100, MaxLimit))
+		def := 3
+		if n.Kind == DependencyNodeKind {
+			def = MaxDepth // through lockfile chains to the manifests and code
+		}
+		sg, err := subgraph(ctx, q, tx, g.ID, n, clamp(depth, def, MaxDepth), "in", DependencyKinds, clamp(limit, 100, MaxLimit))
 		if err != nil {
 			return err
 		}
@@ -731,25 +735,26 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 	return g, im, err
 }
 
-// Hubs lists the most-connected nodes (graphify's "god nodes"). File nodes
-// are excluded unless includeFiles, test and generated code unless
+// Hubs lists the most-connected nodes (graphify's "god nodes"). File and
+// manifest nodes are excluded unless includeFiles, dependencies always,
+// test and generated code unless
 // includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
 // the top ranks.
 func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing, byDegree bool) (Graph, []NodeView, error) {
-	exclude := []string{"file", ChangePairKind, FlowKind, ChangeSetKind}
+	exclude := []string{"file", ChangePairKind, FlowKind, ChangeSetKind, DependencyNodeKind}
 	if includeFiles {
-		exclude = []string{ChangePairKind, FlowKind, ChangeSetKind}
+		exclude = []string{ChangePairKind, FlowKind, ChangeSetKind, DependencyNodeKind}
 	}
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	rows := limit
-	if !includePlumbing {
+	if !includePlumbing || !includeFiles {
 		rows = limit * 10
 	}
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		ns, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, ByDegree: byDegree, MaxRows: int32(rows)})
 		for _, n := range ns {
-			if len(out) < limit && (includePlumbing || !plumbing(n.Attrs)) {
+			if len(out) < limit && (includePlumbing || !plumbing(n.Attrs)) && (includeFiles || !manifestNode(n.Attrs)) {
 				out = append(out, nodeView(n, true))
 			}
 		}

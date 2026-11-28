@@ -1,0 +1,11 @@
+[package]
+name = "core-lib"
+description = """
+A library, # not a comment
+"""
+
+[dependencies]
+json = { workspace = true }
+
+[build-dependencies]
+cc = "1.0"

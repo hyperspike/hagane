@@ -160,6 +160,11 @@ SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND
 SELECT id FROM code_nodes
 WHERE graph_id = @graph_id::uuid AND (attrs @> '{"test": true}'::jsonb OR attrs @> '{"generated": true}'::jsonb);
 
+-- Nodes that hub scores and communities leave out with their edges
+-- (dependency nodes).
+-- name: CodeNodeIDsOfKinds :many
+SELECT id FROM code_nodes WHERE graph_id = @graph_id::uuid AND kind = ANY(@kinds::text[]);
+
 -- name: SetCodeNodeHubScores :execrows
 UPDATE code_nodes c SET hub_score = u.score
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@scores::real[]) AS score) u

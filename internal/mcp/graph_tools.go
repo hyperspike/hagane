@@ -120,7 +120,7 @@ type graphPathIn struct {
 type graphAffectedIn struct {
 	graphSel
 	Node  string `json:"node" jsonschema:"node key or an unambiguous name"`
-	Depth int    `json:"depth,omitempty" jsonschema:"hops back along dependency edges (default 3, max 6)"`
+	Depth int    `json:"depth,omitempty" jsonschema:"hops back along dependency edges (default 3, or 6 for a dependency node; max 6)"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum dependents (default 100, max 200)"`
 }
 
@@ -234,7 +234,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"and its file's change sets, each with its members by role. monitors lists the alerts, recording rules and dashboard panels on "+
 		"metrics the node records (defines, or reaches within a few hops, as a route through its middleware), each with those metrics. "+
 		"For a metric, alert, recording rule or panel, metric_sources is the code defining the metrics it watches, and tests are the "+
-		"tests of that code, those asserting on the metric's name first."), g.affected)
+		"tests of that code, those asserting on the metric's name first. For a package dependency (dep:go:..., dep:cargo:...), the "+
+		"dependents are the dependencies pulling it in, the manifests declaring them and the code importing them."), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the components everything flows through, by hub_score: PageRank over dependency edges "+
 		"(calls, references, imports, ...), so a node ranks high when code that matters depends on it, 1 being average. "+
 		"by_degree ranks by edge count instead (graphify's god nodes). Test and generated code is left out unless include_plumbing."), g.hubs)

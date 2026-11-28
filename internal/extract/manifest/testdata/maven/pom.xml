@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example</groupId>
+  <artifactId>shop-parent</artifactId>
+  <version>1.2.0</version>
+  <packaging>pom</packaging>
+  <properties>
+    <slf4j.version>2.0.13</slf4j.version>
+  </properties>
+  <modules>
+    <module>core</module>
+    <module>app</module>
+  </modules>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-api</artifactId>
+        <version>${slf4j.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>

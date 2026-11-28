@@ -34,8 +34,8 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	s := e.syncer(t, g, t.TempDir())
 	s.Source = client.LoadSourceOptions(g.dir)
 
-	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 3 {
-		t.Fatalf("first sync uploaded %d files, want 3", out.SourceUploaded)
+	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 4 { // go.mod, cart.go, api.go, README.md
+		t.Fatalf("first sync uploaded %d files, want 4", out.SourceUploaded)
 	}
 	blobs := func() []string {
 		t.Helper()
@@ -53,7 +53,7 @@ func TestClientSyncUploadsSource(t *testing.T) {
 		return out
 	}
 	stored := blobs()
-	if len(stored) != 3 {
+	if len(stored) != 4 {
 		t.Fatalf("stored %d blobs", len(stored))
 	}
 	for _, c := range stored {
@@ -67,7 +67,7 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	// File nodes point at stored content; the ignored document has none.
 	var linked int
 	if err := e.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_nodes n JOIN code_blobs b ON n.attrs->>'blob' = encode(b.sha256, 'hex')
-		WHERE n.kind = 'file'`).Scan(&linked); err != nil || linked != 3 {
+		WHERE n.kind = 'file'`).Scan(&linked); err != nil || linked != 4 {
 		t.Fatalf("file nodes linked to blobs: %d, %v", linked, err)
 	}
 	var docBlob *string
@@ -222,8 +222,8 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	// An incremental commit uploads only what changed.
 	g.write("api/api.go", "package api\n\nfunc Serve() int { return 2 }\n")
 	g.commit("change api")
-	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 3 {
-		t.Fatalf("sync after the purge uploaded %d files, want 3 (all, again)", out.SourceUploaded)
+	if out := mustSync(t, s, "ingested"); out.SourceUploaded != 4 {
+		t.Fatalf("sync after the purge uploaded %d files, want 4 (all, again)", out.SourceUploaded)
 	}
 	g.write("api/api.go", "package api\n\nfunc Serve() int { return 3 }\n")
 	g.commit("change api again")
@@ -232,9 +232,9 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	}
 
 	// The graph worker's clean-up removes the replaced api.go, and keeps the
-	// three files the graph references.
+	// four files the graph references.
 	var gone int64
-	if err := e.db.Graph.QueryRow(ctx, `SELECT cb_gc_code_blobs(interval '0', 100)`).Scan(&gone); err != nil || gone != 1 || len(blobs()) != 3 {
+	if err := e.db.Graph.QueryRow(ctx, `SELECT cb_gc_code_blobs(interval '0', 100)`).Scan(&gone); err != nil || gone != 1 || len(blobs()) != 4 {
 		t.Fatalf("clean-up deleted %d (%v), %d left", gone, err, len(blobs()))
 	}
 

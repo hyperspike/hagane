@@ -1,0 +1,299 @@
+package extract
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+)
+
+// Dependencies are shared nodes, like metrics: one node per ecosystem and
+// package name in the synthetic file DependencyPath, created for every
+// dependency a manifest declares or a lockfile pins. Manifests import
+// them, lockfiles add the edges between them, and code importing a
+// package outside the corpus imports the dependency that provides it.
+// See docs/decisions/package-manifests.md.
+const (
+	DependencyPath = ".codeboard/dependencies"
+	DependencyKind = "dependency"
+	depPrefix      = "dep:"
+	maxDepName     = 1024
+	// maxDepManifests bounds the manifests listed in a node's attrs, to
+	// stay under the attrs size limit.
+	maxDepManifests = 64
+	// maxDepAttrs keeps a node's attrs under the ingest limit (16 KiB).
+	maxDepAttrs = 12 << 10
+)
+
+// Ecosystems, as they appear in dependency keys.
+const (
+	EcoGo    = "go"
+	EcoCargo = "cargo"
+	EcoMaven = "maven"
+	EcoNuGet = "nuget"
+)
+
+// Dependency scopes recorded in attrs.scope. A normal dependency has
+// none.
+const (
+	ScopeDev       = "dev"
+	ScopeBuild     = "build"
+	ScopeIndirect  = "indirect"
+	ScopeManaged   = "managed"
+	ScopeWorkspace = "workspace"
+)
+
+// DependencyKey is the node key of a dependency.
+func DependencyKey(ecosystem, name string) string { return depPrefix + ecosystem + ":" + name }
+
+// DependencyName reports whether s can name a dependency.
+func DependencyName(s string) bool {
+	return s != "" && len(s) <= maxDepName && utf8.ValidString(s) &&
+		!strings.ContainsFunc(s, func(r rune) bool { return r < 0x21 || r == 0x7f })
+}
+
+// Dependency is one fact about a dependency, carried by Ref.Dep.
+type Dependency struct {
+	Ecosystem, Name string
+	// Manifest is the declaring manifest, or the lockfile.
+	Manifest string
+	// Version is the requirement the manifest declares.
+	Version string
+	// Scope is one of the Scope constants, a Maven scope, or "" for a
+	// normal dependency.
+	Scope string
+	// Locked is a version a lockfile pins, with its Checksum when the
+	// lockfile has one.
+	Locked, Checksum string
+	// Registry, with Locked, is "public" or "private" when the lockfile
+	// says where the version comes from.
+	Registry string
+	// From, in a lockfile, is the dependency (same ecosystem) that
+	// depends on this one.
+	From string
+}
+
+// depInfo accumulates what refs say about one dependency.
+type depInfo struct {
+	eco, name   string
+	declared    map[string]string
+	scope       map[string]string
+	direct      bool
+	locked      map[string]bool
+	checksums   map[string]string
+	registries  map[string]bool
+	manifestSet map[string]bool
+}
+
+// directScope reports whether a declaration in scope makes a direct
+// dependency.
+func directScope(s string) bool {
+	return s != ScopeIndirect && s != ScopeManaged && s != ScopeWorkspace && s != "import"
+}
+
+// dependencyLinks makes the dependency nodes refs declare and the edges
+// to and between them. It runs before other refs resolve, so code refs
+// (Ref.Dependency) find the nodes.
+func (l *linker) dependencyLinks(refs []Ref) {
+	infos := map[string]*depInfo{}
+	canon := map[string]string{} // nuget lower-case id -> spelling
+	// The spelling a lockfile resolved (the registry's) wins, then a
+	// manifest's, then a lockfile's dependency list; the first by sort
+	// within each.
+	var spellings [3][]string
+	for _, r := range refs {
+		if d := r.Dep; d != nil && d.Ecosystem == EcoNuGet {
+			tier := 1
+			if d.Locked != "" {
+				tier = 0
+			}
+			spellings[tier] = append(spellings[tier], d.Name)
+			spellings[2] = append(spellings[2], d.From)
+		}
+	}
+	for _, tier := range spellings {
+		slices.Sort(tier)
+		for _, s := range tier {
+			if _, ok := canon[strings.ToLower(s)]; !ok && s != "" {
+				canon[strings.ToLower(s)] = s
+			}
+		}
+	}
+	l.depCanon = canon
+	name := func(eco, n string) string {
+		if eco == EcoNuGet {
+			if c, ok := canon[strings.ToLower(n)]; ok {
+				return c
+			}
+		}
+		return n
+	}
+	get := func(eco, n string) *depInfo {
+		k := DependencyKey(eco, n)
+		if infos[k] == nil {
+			infos[k] = &depInfo{eco: eco, name: n, declared: map[string]string{}, scope: map[string]string{},
+				locked: map[string]bool{}, checksums: map[string]string{}, registries: map[string]bool{}, manifestSet: map[string]bool{}}
+		}
+		return infos[k]
+	}
+	for _, r := range refs {
+		d := r.Dep
+		if d == nil || d.Ecosystem == "" || !DependencyName(d.Name) || d.From != "" && !DependencyName(d.From) {
+			continue
+		}
+		n := name(d.Ecosystem, d.Name)
+		in := get(d.Ecosystem, n)
+		if d.From != "" {
+			get(d.Ecosystem, name(d.Ecosystem, d.From))
+		}
+		if d.Locked != "" {
+			in.locked[d.Locked] = true
+			if d.Checksum != "" {
+				in.checksums[d.Locked] = d.Checksum
+			}
+			if d.Registry != "" {
+				in.registries[d.Registry] = true
+			}
+		}
+		if r.Src != "" && r.Kind != "" && d.Manifest != "" {
+			if _, ok := l.keyFile[r.Src]; !ok {
+				continue
+			}
+			in.manifestSet[d.Manifest] = true
+			if prev, ok := in.declared[d.Manifest]; !ok || prev == "" {
+				in.declared[d.Manifest] = d.Version
+			}
+			if d.Scope != "" {
+				if _, ok := in.scope[d.Manifest]; !ok {
+					in.scope[d.Manifest] = d.Scope
+				}
+			}
+			in.direct = in.direct || directScope(d.Scope)
+		}
+	}
+	if len(infos) == 0 {
+		return
+	}
+	df := codegraph.File{Path: DependencyPath}
+	for _, k := range slices.Sorted(maps.Keys(infos)) {
+		df.Nodes = append(df.Nodes, infos[k].node(k))
+	}
+	l.files = append(l.files, df)
+	for _, n := range df.Nodes {
+		l.keyFile[n.Key] = len(l.files) - 1
+	}
+	for _, r := range refs {
+		d := r.Dep
+		if d == nil || r.Kind == "" || d.Ecosystem == "" || !DependencyName(d.Name) {
+			continue
+		}
+		dst := DependencyKey(d.Ecosystem, name(d.Ecosystem, d.Name))
+		switch {
+		case d.From != "":
+			if !DependencyName(d.From) {
+				continue
+			}
+			src := DependencyKey(d.Ecosystem, name(d.Ecosystem, d.From))
+			l.edge(Ref{Src: src, Kind: r.Kind}, dst, codegraph.ProvenanceExtracted, linkCertain)
+		case r.Src != "":
+			if _, ok := l.keyFile[r.Src]; ok {
+				l.edge(r, dst, codegraph.ProvenanceExtracted, linkCertain)
+			}
+		}
+	}
+}
+
+func (in *depInfo) node(key string) codegraph.Node {
+	var sig string
+	if len(in.locked) > 0 {
+		sig = in.name + " " + strings.Join(slices.Sorted(maps.Keys(in.locked)), ", ")
+	}
+	// Halve what is listed until the attrs fit the ingest limit: long
+	// manifest paths or many versions could otherwise reject the ingest.
+	limit := maxDepManifests
+	for {
+		attrs := in.attrs(limit)
+		if b, err := json.Marshal(attrs); err == nil && len(b) <= maxDepAttrs || limit == 0 {
+			if limit == 0 {
+				attrs = map[string]any{"ecosystem": in.eco, "name": in.name, "direct": in.direct}
+			}
+			return codegraph.Node{Key: key, Kind: DependencyKind, Name: in.name, QualifiedName: in.name, Signature: sig, Attrs: attrs}
+		}
+		limit /= 2
+	}
+}
+
+// attrs lists at most limit manifests and versions.
+func (in *depInfo) attrs(limit int) map[string]any {
+	attrs := map[string]any{"ecosystem": in.eco, "name": in.name, "direct": in.direct}
+	manifests := slices.Sorted(maps.Keys(in.manifestSet))
+	if len(manifests) > limit {
+		attrs["declared_more"] = len(manifests) - limit
+		manifests = manifests[:limit]
+	}
+	if len(manifests) > 0 {
+		declared, scope := map[string]string{}, map[string]string{}
+		for _, m := range manifests {
+			declared[m] = in.declared[m]
+			if s := in.scope[m]; s != "" {
+				scope[m] = s
+			}
+		}
+		attrs["declared"] = declared
+		if len(scope) > 0 {
+			attrs["scope"] = scope
+		}
+	}
+	if len(in.locked) > 0 {
+		locked := slices.Sorted(maps.Keys(in.locked))
+		if len(locked) > limit {
+			locked = locked[:limit]
+		}
+		attrs["locked"] = locked
+		if len(in.checksums) > 0 {
+			sums := map[string]string{}
+			for _, v := range locked {
+				if c := in.checksums[v]; c != "" {
+					sums[v] = c
+				}
+			}
+			attrs["checksums"] = sums
+		}
+		switch {
+		case in.registries["private"]:
+			attrs["registry"] = "private"
+		case in.registries["public"]:
+			attrs["registry"] = "public"
+		}
+	}
+	return attrs
+}
+
+// dependency resolves a code ref to a declared dependency: the node of
+// that name or, for Go, of the longest module path containing it.
+func (l *linker) dependency(r Ref) {
+	eco, name, ok := strings.Cut(r.Dependency, ":")
+	if !ok || name == "" {
+		return
+	}
+	if eco == EcoNuGet {
+		if c, ok := l.depCanon[strings.ToLower(name)]; ok {
+			name = c
+		}
+	}
+	for {
+		k := DependencyKey(eco, name)
+		if fi, ok := l.keyFile[k]; ok && l.files[fi].Path == DependencyPath {
+			l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
+			return
+		}
+		i := strings.LastIndexByte(name, '/')
+		if eco != EcoGo || i <= 0 {
+			return
+		}
+		name = name[:i]
+	}
+}

@@ -65,7 +65,10 @@ type emitter struct {
 	// fixtures are the testdata files and directories tests name
 	// (fixtures.go).
 	fixtures []extract.Ref
-	vite     []vite.Project // read on the first unmatched go:embed
+	// deps are imports of packages outside the corpus, which resolve to
+	// the dependency providing them (docs/decisions/package-manifests.md).
+	deps []extract.Ref
+	vite []vite.Project // read on the first unmatched go:embed
 	// mounts maps a function's key to the prefix its router is mounted at
 	// (routes.go).
 	mounts map[string]string
@@ -279,10 +282,14 @@ func (e *emitter) emitUnit(u *unit) {
 			if err != nil {
 				continue
 			}
-			if dst, ok := e.ids[ip]; ok {
-				if _, inCorpus := e.s.pkgs[ip]; inCorpus {
+			if _, inCorpus := e.s.pkgs[ip]; inCorpus {
+				if dst, ok := e.ids[ip]; ok {
 					e.extracted(rel, dst, "imports", e.line(imp.Pos()))
 				}
+			} else if first, _, _ := strings.Cut(ip, "/"); strings.Contains(first, ".") {
+				// Outside the corpus and not the standard library: the
+				// required module providing it (extract.Ref.Dependency).
+				e.deps = append(e.deps, extract.Ref{Src: rel, Kind: "imports", Line: e.line(imp.Pos()), Dependency: extract.EcoGo + ":" + ip})
 			}
 		}
 		e.emitFile(u, rel, f, pkgName, attrs)

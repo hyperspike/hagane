@@ -1578,6 +1578,37 @@ func (q *Queries) CodeNodeIDsByKey(ctx context.Context, arg CodeNodeIDsByKeyPara
 	return items, nil
 }
 
+const codeNodeIDsOfKinds = `-- name: CodeNodeIDsOfKinds :many
+SELECT id FROM code_nodes WHERE graph_id = $1::uuid AND kind = ANY($2::text[])
+`
+
+type CodeNodeIDsOfKindsParams struct {
+	GraphID uuid.UUID
+	Kinds   []string
+}
+
+// Nodes that hub scores and communities leave out with their edges
+// (dependency nodes).
+func (q *Queries) CodeNodeIDsOfKinds(ctx context.Context, arg CodeNodeIDsOfKindsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, codeNodeIDsOfKinds, arg.GraphID, arg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeNodeKindCounts = `-- name: CodeNodeKindCounts :many
 SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = $1 GROUP BY kind ORDER BY 2 DESC
 `

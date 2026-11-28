@@ -1,0 +1,259 @@
+# Decision: package manifests and dependency nodes
+
+Status: accepted, 2026-11-27. Code: `internal/extract/dependencies.go`
+(nodes, linking), `internal/extract/manifest` (go.mod, go.work, go.sum,
+Cargo.toml, Cargo.lock, NuGet `packages.lock.json`),
+`internal/extract/xmldoc/maven.go` and `msbuild.go` (pom.xml, MSBuild
+projects and `.props`), the Go and Rust extractors (code to dependency),
+and `internal/codegraph` (analytics leave dependency nodes out).
+
+## Context
+
+Before this, no dependency had a node. Imports of packages outside the
+corpus were dropped, so `graph_affected` could not answer "what does
+upgrading X touch" or "what pulls in X", and nothing recorded which
+versions a repository pins. Reference graphs (`reference-graphs.md`,
+section "Accepted: fetch what lockfiles pin, and map through it") build
+on these nodes: the reference worker fetches the versions they pin, by
+their checksum and registry attrs.
+
+## Decisions
+
+### Dependency nodes
+
+- **One shared node per ecosystem and name,** kind `dependency`, in the
+  synthetic file `.codeboard/dependencies` (`extract.DependencyPath`),
+  like metrics and environment variables. Keys:
+  `dep:go:github.com/spf13/cobra`, `dep:cargo:serde`,
+  `dep:maven:org.slf4j:slf4j-api`, `dep:nuget:Newtonsoft.Json`
+  (`extract.DependencyKey`). The name is the registry's identity: the Go
+  module path, the crate's package name (after a `package =` rename),
+  Maven `groupId:artifactId`, the NuGet package id. These are the
+  reference-graph keys ("import path within module path", "crate name,
+  with renames from `Cargo.toml`").
+  - NuGet ids are case-insensitive: spellings that differ only in case
+    share one node, keyed by the spelling `packages.lock.json` resolved
+    (the registry's), else a manifest's; the first by sort within each.
+- **Not one node per version.** Two locked versions of one crate (`syn`
+  1 and 2) are one node with both versions in its attrs. Reasons:
+  - Code edges live in code files. A version key would change with every
+    bump, so every file that uses the crate would change too, and an
+    upgrade would read in `graph_diff` as a removed and an added
+    dependency.
+  - Code cannot say which version it uses; only the lockfile can, per
+    crate. Name keys keep `use serde::...` exact.
+  - "What pulls in X" and "what does upgrading X touch" still work by
+    name. The cost is precision: with syn 1 and 2 both locked,
+    `graph_affected` on `dep:cargo:syn` lists the dependents of both.
+    `attrs.locked` shows the versions, so a reader can tell.
+- **Created only for what a manifest or lockfile names.** An import of
+  a package nothing declares (the standard library, a missing require)
+  gets no node and no edge.
+- **Attrs** (edges carry none, so scope lives here):
+  - `ecosystem` and `name`;
+  - `declared`: manifest path to the requirement as written (after
+    Maven property interpolation, `""` when the manifest gives none);
+  - `scope`: manifest path to the scope, when not a normal dependency:
+    `dev`, `build`, `indirect` (go.mod `// indirect`), `managed` (Maven
+    `<dependencyManagement>`, NuGet central `PackageVersion`), `workspace`
+    (`[workspace.dependencies]`), Maven `test`, `provided`, `runtime`,
+    `system` and `import`, NuGet `private` (`PrivateAssets="all"`);
+  - `direct`: some manifest declares it as a normal, dev or build
+    dependency. Go `indirect` requires, managed and workspace entries and
+    lock-only packages are `direct: false`;
+  - `locked`: the versions the lockfiles pin, sorted;
+  - `checksums`: version to checksum, where the lockfile has one: go.sum's
+    `h1:` line for the module zip (not the `/go.mod` line), Cargo.lock's
+    `checksum`, NuGet's `contentHash`;
+  - `registry`: `public` or `private`, from the lockfile alone, where it
+    says: Cargo `public` when every locked version's `source` is the
+    crates.io index, else `private`. Go, Maven and NuGet leave it unset:
+    the client classifies Go with `GOPRIVATE`, `GONOPROXY` and
+    `GONOSUMDB` later, and the extractor reads no environment.
+  - At most 64 manifests are listed in `declared` and `scope`, and 64
+    versions in `locked` (`declared_more` counts the manifests left out);
+    the lists halve until the attrs fit 12 KiB, under the 16 KiB attrs
+    limit that would otherwise reject the ingest.
+  - The signature is the name and locked versions (`syn 1.0.109,
+    2.0.60`), so `graph_diff` shows an upgrade as a changed dependency. No URL is stored: git sources and registries can carry
+    credentials.
+
+### Manifest nodes and their edges
+
+- **Each manifest gets a node for what it declares,** in its own file,
+  keyed `<manifest>::<name>`:
+  - go.mod: `module` (`go.mod::vouchersecurity.com/codeboard`);
+  - Cargo.toml `[package]`: `package` (`crates/cli/Cargo.toml::grep-cli`).
+    A virtual workspace manifest has only its file node;
+  - pom.xml: `project`, named `groupId:artifactId` (the parent's groupId
+    when the POM has none);
+  - MSBuild `.csproj`, `.fsproj`, `.vbproj`: `project`, named by
+    `AssemblyName` or the file name.
+- **Declared dependencies are `imports`** from that node (from the file
+  node for `.props` files, go.work and virtual workspaces) to the
+  dependency node, extracted, at the declaring line:
+  - go.mod `require`, direct and indirect;
+  - Cargo `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`,
+    the same under `[target.'cfg(...)'.*]`, in table, inline-table and
+    dotted forms. `workspace = true` takes the version and `package`
+    rename from the workspace root's `[workspace.dependencies]`, whose
+    entries are `imports` (scope `workspace`) from the root manifest;
+  - Maven `<dependencies>` and `<dependencyManagement>` (scope
+    `managed`, or `import` for a BOM). `${...}` in versions and group ids
+    interpolate from `<properties>`, `project.version`,
+    `project.groupId` and `project.parent.version`, through the parent
+    chain inside the corpus. A missing version comes from the nearest
+    `<dependencyManagement>` in that chain. What does not interpolate
+    stays as written;
+  - MSBuild `PackageReference` (`Include` or `Update`), with `Version`
+    or `VersionOverride` as an attribute or element, else the
+    `PackageVersion` of the nearest `Directory.Packages.props`.
+    `GlobalPackageReference` is an import from that props file.
+    `$(Name)` versions interpolate from the file's own properties.
+- **Internal links instead of dependency nodes:**
+  - go.mod: a `require` of a module the corpus declares, or one
+    `replace`d by a local path, `imports` that module's node; go.work
+    `use` directories are `imports` from the go.work file.
+  - Cargo: workspace `members` (globs, minus `exclude`) are `imports`
+    from the workspace manifest; `path =` dependencies `imports` the
+    member's package node. A path dependency has no dependency node.
+  - Maven: a dependency on a `groupId:artifactId` the corpus builds
+    `imports` that project node. `<parent>` with a `relativePath`
+    (default `../pom.xml`, none when empty) is `inherits` from the
+    child's project to the parent's: `imports` would make every
+    multi-module build an import cycle with the existing `<modules>`
+    edges.
+  - MSBuild: `ProjectReference` stays a file `imports`. A project also
+    `imports` its nearest `Directory.Build.props` and
+    `Directory.Packages.props`, which MSBuild imports implicitly.
+
+### Full trees from lockfiles
+
+- **Transitive edges:** a dependency node `imports` the dependency nodes
+  it depends on, from the resolution the repository commits. These edges
+  live in `.codeboard/dependencies` with line 0.
+  - **Cargo.lock:** each registry or git `[[package]]`'s `dependencies`
+    (any version). Workspace members and path packages have no
+    `source`; they are skipped, since the manifests give their edges.
+  - **NuGet `packages.lock.json`:** each package's `dependencies`, per
+    target framework, merged. `Project` entries are skipped.
+  - **Go:** go.sum has no edges, and `go mod graph` needs the network.
+    go.mod lists every module in the build since Go 1.17, so the
+    module `imports` all of them, and `// indirect` ones carry scope
+    `indirect`, `direct: false`. The tree below a module is not
+    available offline.
+  - **Maven:** there is no lockfile. Transitive dependencies come from
+    each artifact's published POM, which needs the network: only declared
+    dependencies have edges.
+  - **npm:** not yet. The TypeScript extractor would need to link imports
+    to packages by name and `exports`, and `package.json` belongs to the
+    JSON extractor; it fits here later on the same nodes.
+- **Lock-only packages** get nodes with `direct: false`, so "direct
+  dependencies of this module" is the module's `imports` edges, or the
+  dependency nodes with `direct: true`.
+
+### Code to dependency
+
+- **Go:** an import outside the corpus resolves to the dependency whose
+  module path is the longest prefix of the import path, on a `/`
+  boundary (`extract.Ref.Dependency`). `imports`, extracted, from the
+  file, as in-corpus imports are.
+- **Rust:** a `use` path, or a qualified path in code, whose first
+  segment is a crate the enclosing package declares, by the name it is
+  declared under with `-` as `_` (so `json = { package = "serde_json" }`
+  is `json::`), reaches that crate's node: `imports` from the file for
+  `use`, `references` from the innermost declaration for a path in
+  code. `workspace = true` renames come from
+  the workspace root.
+- **Java and C#:** not linked. A Java package or C# namespace does not
+  name its artifact or package (`org.slf4j` is in several artifacts, and
+  `Microsoft.Extensions.*` in dozens), so an exact link needs an index of
+  each artifact's packages, which only the fetched artifact provides.
+  The reference worker can add that index.
+
+### Analytics
+
+- **graph_affected** on a dependency follows `imports` in: lock
+  dependents, manifests, and the code importing it. For a dependency the
+  default depth is the maximum (6) rather than 3, since lock chains are
+  deep. `graph_path` (depth 12) from a module to a deep transitive
+  dependency gives the chain.
+- **Left out:**
+  - `graph_hubs` and the report's hubs leave `dependency` nodes out, as
+    they leave group nodes out: a crate everything uses is not a place in
+    the repository.
+  - Hub scores and communities ignore edges into and out of dependency
+    nodes. Otherwise PageRank flows into the dependency tree, and one
+    crate every package uses glues unrelated communities together.
+    Dependency nodes get no community, so surprising connections leave
+    them out too.
+  - Manifest nodes carry `attrs.manifest`; `graph_hubs` lists them only
+    with `include_files`, and the report never. Measured on axum before
+    this: three of the top five hubs were Cargo packages (`axum`,
+    `axum-extra`, `axum-macros`), which forty example crates depend on.
+  - `graph_cycles` ignores edges out of dependency nodes and out of
+    Cargo manifests (Cargo rejects dependency cycles, as it does for
+    crates; dev-dependency cycles are allowed and are not import
+    cycles). Maven `<parent>` is `inherits`, so it makes no cycle with
+    `<modules>`.
+  - Code spans in documents do not resolve to dependency nodes: a
+    `Polly.Core` in prose names the project, not the published package.
+
+## Security
+
+- Names, versions and checksums enter the graph; URLs, git sources and
+  registry tokens do not. Attrs are scanned for secrets like other node
+  text. Keys are bounded by the validation every ingest passes
+  (printable, at most 2,048 bytes); the extractor skips names with
+  control characters or over 1,024 bytes.
+- `.codeboard/dependencies` sits under a hidden directory that `SkipDir`
+  prunes, so no corpus file can collide with it. Ingest validation needs
+  no change: kinds, keys and paths already pass the general rules.
+
+## Gaps
+
+- npm lockfiles and `package.json` dependencies (above), Gradle, Python
+  (`pyproject.toml`, `uv.lock`, `requirements*.txt`) and Swift Package
+  Manager are not read yet.
+- Maven `<profiles>` and plugin dependencies, MSBuild conditions,
+  `packages.config` and `PackageReference Update` are not read.
+- Rust: a name imported with `use` and then used bare links only through
+  the file's `imports` edge, not from each declaration using it.
+  `extern crate` is not read.
+- Go: a `replace` by another module path (a fork) keeps the original
+  path's node, with no locked version.
+- `graph_affected` stops at depth 6, and lock chains can be longer: the
+  manifests and code beyond are reached through `graph_path` (depth 12)
+  or a second query from a dependency at the edge.
+
+## Measured
+
+2026-11-27, on this machine, against the local PostgreSQL, extraction
+with every extractor and a full ingest plus one maintenance pass
+(`codegraph.NewMaintainer(...).RunOnce`):
+
+| Repository | Manifests | Dependency nodes (direct) | Lock edges | Edges into dependencies | Graph nodes / edges | Extract | Ingest | Maintain |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| this repository (Go) | 1 go.mod | 98 (33) | 0 | 424 | 17,855 / 81,131 | 1.7 s | 9.1 s | 6.9 s |
+| BurntSushi/ripgrep (Cargo workspace) | 11 packages | 56 (28) | 72 | 392 | 4,915 / 21,835 | 0.47 s | 2.0 s | 1.8 s |
+| tokio-rs/axum (Cargo workspace, 449 locked) | 59 packages | 449 (84) | 1,292 | 1,443 | 5,001 / 17,991 | 0.43 s | 1.6 s | 1.3 s |
+| apache/maven-resolver (Maven, 32 modules) | 32 projects | 76 (69) | 0 | 211 | 12,406 / 71,084 | 0.99 s | 7.7 s | 8.8 s |
+| App-vNext/Polly (.NET, central versions) | 23 projects | 45 (40) | 0 | 102 | 9,052 / 36,522 | 0.82 s | 4.3 s | 4.1 s |
+
+- Every ingest resolved all edges and redacted nothing (checksums do
+  not trip the secret scanner).
+- Dependency nodes add 9% of axum's nodes and 15% of its edges; on the
+  others under 1% of nodes.
+- **Chains:** on axum, `graph_path` from `axum/Cargo.toml::axum` to
+  `dep:cargo:unicode-ident` is `axum -> quickcheck_macros -> syn ->
+  unicode-ident`. `graph_affected` on `dep:cargo:proc-macro2` reaches 119
+  dependents in 81 files on ripgrep, and the 200-dependent limit on axum
+  (58 files), through `syn` and the derive crates to the manifests and
+  the code using them.
+- **Hubs after the change:** axum's top five are `Response`, `Request`,
+  `Route`, `Router.new` and `BoxError`; this repository's are unchanged
+  in kind (`treesitter::Tree`, `treesitter::Node`, `codegraph::Node`).
+- **Rust code links:** ripgrep 58 `use` imports and 277 references from
+  declarations; axum 488 and 576.
+- **Not measured:** NuGet `packages.lock.json` on a real repository
+  (Polly does not commit one; the fixture covers it).

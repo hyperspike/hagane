@@ -7,7 +7,9 @@
 // Paths resolve through each crate's module tree, built from Cargo.toml
 // targets and `mod` declarations (with #[path]): crate::, self::, super::,
 // workspace crates by name, and use declarations including lists, renames
-// and globs. Other crates (std and dependencies) are outside the corpus.
+// and globs. Other crates (std and dependencies) are outside the corpus;
+// paths into the dependencies a package declares link to their
+// dependency nodes (deps.go).
 // Macro bodies are token trees; calls inside them are recovered from
 // `name(` and `path::name(` token patterns.
 package rust
@@ -22,6 +24,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	cargo "vouchersecurity.com/codeboard/internal/extract/manifest"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 )
@@ -90,6 +93,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		refs = append(refs, r.refs...)
 	}
 	out, w := resolve.Resolve(mods)
+	refs = append(refs, t.depRefs(out)...)
 	return out, refs, append(warnings, w...), nil
 }
 
@@ -131,18 +135,26 @@ type node struct {
 type tree struct {
 	nodes  map[string]*node
 	crates map[string]string // crate name -> library root
-	files  map[string]*raw
+	// rootDir maps a crate root file to its manifest's directory, and
+	// deps a manifest directory to the crates it declares (code name to
+	// registry name); depUses collects paths into them (deps.go).
+	rootDir map[string]string
+	deps    map[string]map[string]string
+	depUses []depUse
+	files   map[string]*raw
 }
 
 // buildTree finds crate roots from Cargo manifests (or lib.rs and main.rs
 // without one) and follows `mod` declarations.
 func buildTree(fsys fs.FS, manifests []string, files map[string]*raw) *tree {
-	t := &tree{nodes: map[string]*node{}, crates: map[string]string{}, files: files}
-	type root struct{ file, crate string }
+	t := &tree{nodes: map[string]*node{}, crates: map[string]string{}, files: files, rootDir: map[string]string{},
+		deps: cargo.CargoCrates(fsys, manifests)}
+	type root struct{ file, crate, dir string }
 	var roots []root
+	dir := ""
 	add := func(file, crate string) {
 		if files[file] != nil && !slices.ContainsFunc(roots, func(r root) bool { return r.file == file }) {
-			roots = append(roots, root{file, crate})
+			roots = append(roots, root{file, crate, dir})
 		}
 	}
 	slices.Sort(manifests)
@@ -155,7 +167,7 @@ func buildTree(fsys fs.FS, manifests []string, files map[string]*raw) *tree {
 		if man.name == "" {
 			continue
 		}
-		dir := path.Dir(m)
+		dir = path.Dir(m)
 		crate := strings.ReplaceAll(man.name, "-", "_")
 		libName := crate
 		if man.libName != "" {
@@ -187,6 +199,7 @@ func buildTree(fsys fs.FS, manifests []string, files map[string]*raw) *tree {
 			}
 		}
 	}
+	dir = ""
 	// Without a manifest, lib.rs and main.rs are roots.
 	var rest []string
 	for rel := range files {
@@ -204,6 +217,7 @@ func buildTree(fsys fs.FS, manifests []string, files map[string]*raw) *tree {
 	}
 	slices.SortStableFunc(roots, func(a, b root) int { return strings.Compare(a.file, b.file) })
 	for _, r := range roots {
+		t.rootDir[r.file] = r.dir
 		t.walk(r.file, r.file, r.crate, nil, "")
 	}
 	// Files outside every module tree are their own roots.
@@ -324,6 +338,9 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		}
 		local := u.local
 		from, rest, ok := t.head(m.Path, r, u.segs, u.inline)
+		if ok && from == resolve.Extern {
+			t.useDep(m.Path, n, u.segs[0], u.line, true)
+		}
 		if !ok {
 			if child, isMod := n.children[u.segs[0]]; isMod {
 				from, rest = child, u.segs[1:]
@@ -348,7 +365,7 @@ func (t *tree) finish(r *raw) *resolve.Module {
 			m.Imports = append(m.Imports, &resolve.Import{Line: u.line, Local: local, File: from, Names: rest})
 		}
 	}
-	fix := func(from *string, p *[]string, inline []string) {
+	fix := func(from *string, p *[]string, inline []string, line int) {
 		if len(*p) == 0 || *from != "" || (*p)[0] == resolve.Self || (*p)[0] == resolve.Super || (*p)[0] == "" {
 			return
 		}
@@ -360,6 +377,7 @@ func (t *tree) finish(r *raw) *resolve.Module {
 			return
 		}
 		if f == resolve.Extern {
+			t.useDep(m.Path, n, (*p)[0], line, false)
 			*from, *p = resolve.Extern, rest
 			if len(rest) == 0 {
 				*p = []string{"_"}
@@ -378,7 +396,7 @@ func (t *tree) finish(r *raw) *resolve.Module {
 		if u.Method && len(u.Path) > 0 {
 			last = u.Path[len(u.Path)-1]
 		}
-		fix(&u.From, &u.Path, inline)
+		fix(&u.From, &u.Path, inline, u.Line)
 		if last != "" && u.From == resolve.Extern {
 			u.From, u.Path = "", []string{"", last}
 		}
@@ -389,13 +407,13 @@ func (t *tree) finish(r *raw) *resolve.Module {
 			fixUse(&d.Uses[i], inline)
 		}
 		for i := range d.Bases {
-			fix(&d.Bases[i].From, &d.Bases[i].Path, inline)
+			fix(&d.Bases[i].From, &d.Bases[i].Path, inline, d.Bases[i].Line)
 		}
 		if d.ImplOf != nil {
-			fix(&d.ImplOf.From, &d.ImplOf.Path, inline)
+			fix(&d.ImplOf.From, &d.ImplOf.Path, inline, d.ImplOf.Line)
 		}
 		if d.ImplTrait != nil {
-			fix(&d.ImplTrait.From, &d.ImplTrait.Path, inline)
+			fix(&d.ImplTrait.From, &d.ImplTrait.Path, inline, d.ImplTrait.Line)
 		}
 	}
 	for i := range m.Uses {

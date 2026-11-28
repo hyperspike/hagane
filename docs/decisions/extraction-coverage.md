@@ -659,9 +659,10 @@ gets a file node, so links into it resolve, and nothing else.
     `other.json#/$defs/Address` resolves through the linker's key-suffix
     rule with no special case.
 - **Maven `pom.xml`:** `<modules>` entries are `imports` to the child
-  `pom.xml`.
+  `pom.xml`. Dependencies and `<parent>`: `package-manifests.md`.
 - **MSBuild (`.csproj`, `.fsproj`, `.vbproj`, `.props`, `.targets`):**
-  `ProjectReference` and `Import` are `imports`.
+  `ProjectReference` and `Import` are `imports`. `PackageReference` and
+  central package versions: `package-manifests.md`.
 - **XSD and XSLT:** `include` / `import` with a relative location, and
   XInclude `href`, are `imports`.
 - OpenAPI documents have their own section below.

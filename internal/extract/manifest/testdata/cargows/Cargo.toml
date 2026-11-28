@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/*"]
+exclude = ["crates/skip"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+json = { package = "serde_json", version = "1" }
+
+[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+serde.workspace = true
+core-lib = { path = "crates/core-lib" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies.tempfile]
+version = "3"
