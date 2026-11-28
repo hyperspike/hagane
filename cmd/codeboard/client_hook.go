@@ -57,7 +57,7 @@ func clientHookCmd(stdin io.Reader, stdout io.Writer) {
 func clientHookGuardCmd(args []string, stdin io.Reader, stdout io.Writer) {
 	fs := flag.NewFlagSet("client hook-guard", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	strict := fs.Bool("strict", false, "deny the session's first read or search of a file in the graph")
+	strict := fs.Bool("strict", false, "deny the session's first read or search of a file in the graph, and shell reads of committed files")
 	_ = fs.Parse(args)
 	if v := os.Getenv("CODEBOARD_HOOK_STRICT"); v != "" {
 		*strict = v == "1" || v == "true"
@@ -76,12 +76,13 @@ func clientHookGuardCmd(args []string, stdin io.Reader, stdout io.Writer) {
 		return
 	}
 	head, _ := repo.Head()
-	if out := guard.Decide(in, client.GuardOptions{Strict: *strict, Root: repo.Root, Head: head}); out != "" {
+	o := client.GuardOptions{Strict: *strict, Root: repo.Root, Head: head, Unchanged: repo.Unchanged}
+	if out := guard.Decide(in, o); out != "" {
 		_, _ = fmt.Fprintln(stdout, out)
 	}
 }
 
-const installHooksUsage = `usage: codeboard client install-hooks [--shared] [--strict] [--signals] [--command CMD] [--dry-run] [DIR]
+const installHooksUsage = `usage: codeboard client install-hooks [--shared | --user] [--strict] [--signals] [--command CMD] [--dry-run] [DIR]
 
 Adds Codeboard's Claude Code hooks to the repository containing DIR:
   PreToolUse (Read, Glob, Grep, Bash) and SessionStart (after compaction):
@@ -92,8 +93,14 @@ Adds Codeboard's Claude Code hooks to the repository containing DIR:
 flags:
   --shared   write .claude/settings.json (committed, for the whole team)
              instead of .claude/settings.local.json (just you)
+  --user     write Claude Code's user settings (~/.claude/settings.json, or
+             $CLAUDE_CONFIG_DIR/settings.json) so the hooks run in every
+             repository; they stay quiet where no graph is synced. Install
+             in one place only, or each tool call runs the guard twice.
   --strict   also deny the session's first Read or Grep of a file in the
-             graph, once, while the graph is current
+             graph, once, while the graph is current, and every shell read
+             (cat, sed -n, head, tail, wc, awk) of a file in the graph whose
+             working copy is unchanged from HEAD
   --signals  also add the UserPromptSubmit hook that shows pending signals
   --command  how hooks run codeboard (default: this binary's absolute path;
              use "codeboard" in shared settings if it is on everyone's PATH)
@@ -106,20 +113,19 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("client install-hooks", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprintln(os.Stderr, installHooksUsage) }
 	shared := fs.Bool("shared", false, "write .claude/settings.json")
-	strict := fs.Bool("strict", false, "deny the first read of a file in the graph, once per session")
+	user := fs.Bool("user", false, "write Claude Code's user settings, for every repository")
+	strict := fs.Bool("strict", false, "deny the first read of a file in the graph, and shell reads of committed files")
 	signals := fs.Bool("signals", false, "also add the signals hook")
 	command := fs.String("command", "", "how hooks run codeboard")
 	dry := fs.Bool("dry-run", false, "print instead of writing")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	dir := "."
-	if fs.NArg() > 0 {
-		dir = fs.Arg(0)
+	if *shared && *user {
+		return fmt.Errorf("--shared and --user name different settings files; choose one")
 	}
-	repo, err := client.OpenRepo(dir)
-	if err != nil {
-		return err
+	if *user && fs.NArg() > 0 {
+		return fmt.Errorf("--user writes your user settings; it takes no directory")
 	}
 	if *command == "" {
 		exe, err := os.Executable()
@@ -128,11 +134,28 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 		}
 		*command = shellQuote(exe)
 	}
-	name := "settings.local.json"
-	if *shared {
-		name = "settings.json"
+	var path string
+	if *user {
+		p, err := client.UserSettingsPath()
+		if err != nil {
+			return err
+		}
+		path = p
+	} else {
+		dir := "."
+		if fs.NArg() > 0 {
+			dir = fs.Arg(0)
+		}
+		repo, err := client.OpenRepo(dir)
+		if err != nil {
+			return err
+		}
+		name := "settings.local.json"
+		if *shared {
+			name = "settings.json"
+		}
+		path = filepath.Join(repo.Root, ".claude", name)
 	}
-	path := filepath.Join(repo.Root, ".claude", name)
 	h := client.HookSettings{Command: *command, Strict: *strict, Signals: *signals}
 	if *dry {
 		old, err := client.ReadSettings(path)

@@ -44,8 +44,21 @@ the first read. Codeboard does the same through its client.
 - **`--strict`** (or `CODEBOARD_HOOK_STRICT=1`) denies the session's first
   Read or Grep of a file in the graph, once, and only while the graph
   matches HEAD: a stale graph should not block reading current code.
-  The denial says the same call will go through next time. Bash and Glob
-  are never denied.
+  The denial says the same call will go through next time. Glob is never
+  denied.
+  - **Shell reads** (added 2026-11-28): strict mode also refuses a Bash
+    read (`cat`, `sed -n`, `head`, `tail`, `wc`, `awk`, ...) of a file in
+    the graph, every time and regardless of recent graph use, when the
+    graph matches HEAD and the file's working copy is byte for byte the
+    committed blob (`Repo.Unchanged`, a go-git hash comparison). Then
+    `graph_source` returns exactly the text the command would print, so
+    nothing is lost; an edited file goes through, as before. The nudge
+    budget did not stop the habit: agents went back to `sed -n` within
+    minutes of a graph call, when the guard is silent. The Read tool is
+    still asked about only once, and stays the way to read a working copy.
+  - A shell read's file is its first operand the graph holds, so a sed
+    script (`sed -n '10,40p' x.go`) or an option's value (`head -n 50`)
+    is not taken for the file.
 - **Local state only.** The syncer writes what it last synced (branch,
   commit, file list) beside the worktree's signal inbox
   (`~/.cache/codeboard/sessions/<worktree>/guard/`); the hook reads that
@@ -54,7 +67,10 @@ the first read. Codeboard does the same through its client.
 - **`codeboard client install-hooks`** merges the entries into
   `.claude/settings.local.json` by default, since that file is personal
   and not committed; `--shared` writes `.claude/settings.json` for the
-  team. It replaces earlier Codeboard entries, keeps everything else,
+  team, and `--user` (added 2026-11-28) Claude Code's user settings
+  (`$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`), so
+  one install covers every repository; the guard is silent wherever no
+  graph is synced. It replaces earlier Codeboard entries, keeps everything else,
   saves a `.bak`, and runs the binary by absolute path unless `--command`
   says otherwise. `--signals` adds the signals hook too.
 

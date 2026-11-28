@@ -139,6 +139,20 @@ func InstallHooks(path string, h HookSettings) (bool, error) {
 	return true, root.WriteFile(name, merged, 0o600)
 }
 
+// UserSettingsPath is Claude Code's user settings file, whose hooks run in
+// every repository: $CLAUDE_CONFIG_DIR/settings.json, or
+// ~/.claude/settings.json.
+func UserSettingsPath() (string, error) {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return filepath.Join(dir, "settings.json"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude", "settings.json"), nil
+}
+
 // ReadSettings reads a settings file, or nothing if it does not exist.
 func ReadSettings(path string) ([]byte, error) {
 	dir, name := filepath.Split(filepath.Clean(path))

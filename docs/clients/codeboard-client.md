@@ -252,10 +252,16 @@ hooks do. Install it for yourself with:
 ```sh
 codeboard client install-hooks            # .claude/settings.local.json
 codeboard client install-hooks --shared   # .claude/settings.json, for the team
+codeboard client install-hooks --user     # ~/.claude/settings.json, every repository
 ```
 
+With `--user` the hooks run in every repository and stay quiet in those
+without a synced graph. Install them in one place only; otherwise each
+tool call runs the guard twice.
+
 - **When it speaks:** before a Read, Glob, Grep, or a Bash `grep`, `rg`,
-  `find`, `cat`, `head`, `sed -n` and similar, on files in the synced graph.
+  `find`, `cat`, `head`, `sed -n`, `wc`, `awk` and similar, on files in the
+  synced graph.
   It suggests the call that answers the same need, e.g.
   `graph_node {"node":"internal/x.go"}` before reading that file, or
   `graph_find {"query":"Ingest"}` before grepping for `Ingest`.
@@ -264,8 +270,12 @@ codeboard client install-hooks --shared   # .claude/settings.json, for the team
   that); never without a synced graph or outside the repository. After a
   context compaction it reminds the agent once and starts the count again.
 - **`--strict`** denies the session's first Read or Grep of a file in the
-  graph, once, while the graph matches HEAD. Bash and Glob are never
-  denied.
+  graph, once, while the graph matches HEAD. It also refuses every shell
+  read (`cat`, `sed -n`, `head`, `tail`, `wc`, `awk`) of a file in the
+  graph whose working copy is unchanged from HEAD, pointing at
+  `graph_source`, which returns that exact text; files with uncommitted
+  changes go through. Glob is never denied, and Read stays open for
+  what the graph cannot serve.
 - **It only reads local files** (what `codeboard client run` last synced)
   and fails open: any problem means it adds nothing. `--signals` also adds
   the signals hook above.

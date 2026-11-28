@@ -144,8 +144,13 @@ func ReadGuardInput(r io.Reader) GuardInput {
 // GuardOptions configure a decision.
 type GuardOptions struct {
 	// Strict denies the session's first Read or Grep of a file in the graph
-	// while the graph matches HEAD, instead of only nudging.
+	// while the graph matches HEAD, instead of only nudging, and every shell
+	// read (cat, sed -n, wc, ...) of such a file whose working copy is
+	// unchanged from HEAD: graph_source serves exactly that text.
 	Strict bool
+	// Unchanged reports whether a repository file's working copy matches
+	// HEAD (Repo.Unchanged). Nil means no file does.
+	Unchanged func(rel string) bool
 	// Root is the repository's working tree; Head the checked-out branch
 	// and commit.
 	Root string
@@ -175,23 +180,27 @@ func (g Guard) Decide(in GuardInput, o GuardOptions) string {
 		return hookContext("SessionStart", graphIntro(st, o.Head)+" Prefer graph_query, graph_find and graph_node "+
 			"over reading or searching files one by one.")
 	}
-	act, ok := classify(in, o.Root)
+	inGraph := func(rel string) bool { return slices.Contains(st.Files, rel) }
+	act, ok := classify(in, o.Root, inGraph)
 	if !ok {
 		return ""
 	}
-	if act.read && !slices.Contains(st.Files, act.target) {
+	if act.read && !inGraph(act.target) {
 		return "" // not in the graph: the graph cannot help with it
+	}
+	fresh := st.Ref == o.Head.Ref && st.Commit == o.Head.Commit
+	// A shell read of a committed file asks for text graph_source holds
+	// verbatim, so strict mode refuses it every time, recent graph use or
+	// not. The Read tool stays open for whatever the graph cannot serve.
+	if o.Strict && fresh && act.read && in.ToolName == "Bash" && o.Unchanged != nil && o.Unchanged(act.target) {
+		return hookDeny(shellReadRefusal(act.target))
 	}
 	if g.queriedSince(in.SessionID, o.Now) {
 		return ""
 	}
-	fresh := st.Ref == o.Head.Ref && st.Commit == o.Head.Commit
 	msg := nudge(act, st, o.Head)
 	if o.Strict && fresh && (in.ToolName == "Read" || in.ToolName == "Grep") && g.claimDeny(in) {
-		out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
-			"hookEventName": "PreToolUse", "permissionDecision": "deny",
-			"permissionDecisionReason": msg + " (Codeboard asks once per session; the same call will go through next time.)"}})
-		return string(out)
+		return hookDeny(msg + " (Codeboard asks once per session; the same call will go through next time.)")
 	}
 	if !g.takeNudge(in) {
 		return ""
@@ -202,6 +211,23 @@ func (g Guard) Decide(in GuardInput, o GuardOptions) string {
 func hookContext(event, msg string) string {
 	out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": event, "additionalContext": msg}})
 	return string(out)
+}
+
+func hookDeny(reason string) string {
+	out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}})
+	return string(out)
+}
+
+// shellReadRefusal says what replaces a shell read of a committed file.
+func shellReadRefusal(target string) string {
+	node, _ := json.Marshal(map[string]string{"node": target})
+	return fmt.Sprintf("Codeboard's graph holds %s exactly as committed, so shell reads of it (cat, sed -n, head, tail, wc, awk) "+
+		"are refused. graph_source %s returns its text, or one declaration's when node names a function or type; "+
+		"graph_find {\"query\": \"<name>\", \"include_source\": true} finds and returns a declaration in one call; "+
+		"graph_node %s lists its declarations with line ranges, and what uses it. "+
+		"Load them with ToolSearch if they are not yet available. To read the working copy itself, use the Read tool.",
+		target, node, node)
 }
 
 func (g Guard) marker(in GuardInput, ext string) string {
@@ -280,8 +306,10 @@ type action struct {
 	pattern string
 }
 
-// classify recognises reads of repository files and code searches.
-func classify(in GuardInput, root string) (action, bool) {
+// classify recognises reads of repository files and code searches. known,
+// when set, picks a shell read's file among its operands, which also hold
+// sed scripts and option values.
+func classify(in GuardInput, root string, known func(rel string) bool) (action, bool) {
 	var ti struct {
 		FilePath string `json:"file_path"`
 		Path     string `json:"path"`
@@ -303,7 +331,7 @@ func classify(in GuardInput, root string) (action, bool) {
 	case "Grep":
 		return action{pattern: ti.Pattern}, ti.Pattern != "" && insideRepo(root, firstNonEmpty(ti.Path, in.Cwd))
 	case "Bash":
-		return classifyShell(ti.Command, root, in.Cwd)
+		return classifyShell(ti.Command, root, in.Cwd, known)
 	}
 	return action{}, false
 }
@@ -312,14 +340,16 @@ var (
 	searchCommands = map[string]bool{"grep": true, "egrep": true, "fgrep": true, "zgrep": true, "rg": true, "ripgrep": true,
 		"ag": true, "ack": true, "find": true, "fd": true, "fdfind": true}
 	readCommands = map[string]bool{"cat": true, "head": true, "tail": true, "less": true, "more": true, "bat": true,
-		"batcat": true, "nl": true}
+		"batcat": true, "nl": true, "wc": true, "awk": true, "gawk": true, "mawk": true}
 	commandWrappers = map[string]bool{"sudo": true, "env": true, "time": true, "nice": true, "nohup": true, "xargs": true,
 		"command": true, "exec": true, "timeout": true}
 )
 
 // classifyShell finds the first search or read of a repository file in a
 // shell command. Quoted text and here-document bodies are not commands.
-func classifyShell(cmd, root, cwd string) (action, bool) {
+// A read's file is its first operand that known accepts, or else its first
+// operand inside the repository.
+func classifyShell(cmd, root, cwd string, known func(rel string) bool) (action, bool) {
 	if !insideRepo(root, cwd) {
 		return action{}, false
 	}
@@ -344,13 +374,24 @@ func classifyShell(cmd, root, cwd string) (action, bool) {
 		case searchCommands[name]:
 			return action{pattern: firstOperand(args)}, true
 		case readCommands[name] || (name == "sed" && slices.Contains(args, "-n") && !hasInPlace(args)):
+			first := ""
 			for _, a := range args {
 				if strings.HasPrefix(a, "-") {
 					continue
 				}
-				if rel, ok := repoRel(root, cwd, a); ok {
+				rel, ok := repoRel(root, cwd, a)
+				if !ok {
+					continue
+				}
+				if known != nil && known(rel) {
 					return action{read: true, target: rel}, true
 				}
+				if first == "" {
+					first = rel
+				}
+			}
+			if first != "" {
+				return action{read: true, target: first}, true
 			}
 		}
 	}

@@ -14,5 +14,6 @@ To read committed code, use `graph_find` (with `include_source: true`) or
 `graph_node` for line ranges, size and callers, and `graph_neighbors` /
 `graph_impact` instead of grepping for call sites. The graph holds committed
 source only, so for files with uncommitted changes use the Read tool with
-`offset`/`limit`. A PreToolUse hook (`.claude/hooks/prefer-codeboard.sh`)
-refuses shell reads of clean tracked source files.
+`offset`/`limit`. The `codeboard client hook-guard --strict` hook
+(`.claude/settings.json`) refuses shell reads of committed files in the
+graph; it needs a `codeboard` on PATH built from this change or later.

@@ -163,6 +163,37 @@ func (r *Repo) Head() (Head, error) {
 	return h, nil
 }
 
+// Unchanged reports whether the working tree's copy of rel, a
+// slash-separated repository path, is byte for byte the file committed at
+// HEAD. Any doubt (no such file at HEAD, a symlink, an unreadable file)
+// means false.
+func (r *Repo) Unchanged(rel string) bool {
+	ref, err := r.git.Head()
+	if err != nil {
+		return false
+	}
+	c, err := r.git.CommitObject(ref.Hash())
+	if err != nil {
+		return false
+	}
+	f, err := c.File(rel)
+	if err != nil || !f.Mode.IsFile() {
+		return false
+	}
+	root, err := os.OpenRoot(r.Root)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+	name := filepath.FromSlash(rel)
+	fi, err := root.Lstat(name)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != f.Size {
+		return false
+	}
+	b, err := root.ReadFile(name)
+	return err == nil && plumbing.ComputeHash(plumbing.BlobObject, b) == f.Hash
+}
+
 // IsAncestor reports whether ancestor is commit or one of its ancestors.
 // known is false when ancestor is not in the local repository (for example
 // a commit a teammate pushed that has not been fetched).

@@ -2,11 +2,15 @@ package client
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
 func TestShellCommands(t *testing.T) {
@@ -51,11 +55,18 @@ func TestClassify(t *testing.T) {
 		{toolCall("Bash", map[string]any{"command": "git grep -n validate -- '*.go'"}), action{pattern: "validate"}, true},
 		{toolCall("Bash", map[string]any{"command": "timeout 5 rg -l Run"}), action{pattern: "Run"}, true},
 		{toolCall("Bash", map[string]any{"command": "head -50 a/b.go"}), action{read: true, target: "a/b.go"}, true},
+		// The file, not a sed script or an option's value.
+		{toolCall("Bash", map[string]any{"command": "sed -n '10,40p' a/b.go"}), action{read: true, target: "a/b.go"}, true},
+		{toolCall("Bash", map[string]any{"command": "head -n 50 /repo/a/b.go | grep func"}), action{read: true, target: "a/b.go"}, true},
+		{toolCall("Bash", map[string]any{"command": "wc -l a/b.go"}), action{read: true, target: "a/b.go"}, true},
+		{toolCall("Bash", map[string]any{"command": "awk 'NR>=5 && NR<=9' a/b.go"}), action{read: true, target: "a/b.go"}, true},
+		// Nothing known: the first operand inside the repository.
+		{toolCall("Bash", map[string]any{"command": "cat x/y.go z.go"}), action{read: true, target: "x/y.go"}, true},
 		{toolCall("Bash", map[string]any{"command": "sed -i s/a/b/ a/b.go"}), action{}, false},
 		{toolCall("Bash", map[string]any{"command": "go test ./..."}), action{}, false},
 		{toolCall("Edit", map[string]any{"file_path": "/repo/a/b.go"}), action{}, false},
 	} {
-		got, ok := classify(c.in, "/repo")
+		got, ok := classify(c.in, "/repo", func(rel string) bool { return rel == "a/b.go" })
 		if ok != c.ok || (ok && got != c.want) {
 			t.Errorf("%s %s: %+v %v, want %+v %v", c.in.ToolName, c.in.ToolInput, got, ok, c.want, c.ok)
 		}
@@ -152,7 +163,8 @@ func TestGuardStrictDeniesOnce(t *testing.T) {
 	if ctx, deny := hookOut(t, g.Decide(read, o)); deny != "" || ctx == "" {
 		t.Fatalf("second read: %q %q", ctx, deny)
 	}
-	// Bash is never denied, and a stale graph only nudges.
+	// Bash is not denied without knowing the working copy matches HEAD,
+	// and a stale graph only nudges.
 	g2, o2 := newTestGuard(t)
 	o2.Strict = true
 	if _, deny := hookOut(t, g2.Decide(toolCall("Bash", map[string]any{"command": "cat a/b.go"}), o2)); deny != "" {
@@ -162,6 +174,125 @@ func TestGuardStrictDeniesOnce(t *testing.T) {
 	ctx, deny := hookOut(t, g2.Decide(read, o2))
 	if deny != "" || !strings.Contains(ctx, "HEAD has moved") {
 		t.Errorf("stale graph: %q %q", ctx, deny)
+	}
+}
+
+func TestGuardStrictRefusesShellReads(t *testing.T) {
+	g, o := newTestGuard(t)
+	o.Strict = true
+	clean := true
+	o.Unchanged = func(rel string) bool { return rel == "a/b.go" && clean }
+	sed := toolCall("Bash", map[string]any{"command": "sed -n '10,40p' a/b.go"})
+	// Every time, even right after a graph query: unlike Read, a shell read
+	// of a committed file has nothing the graph cannot give.
+	if err := g.MarkQueried("s1"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if _, deny := hookOut(t, g.Decide(sed, o)); !strings.Contains(deny, `graph_source {"node":"a/b.go"}`) ||
+			!strings.Contains(deny, "Read tool") {
+			t.Fatalf("shell read %d not refused: %q", i, deny)
+		}
+	}
+	for _, cmd := range []string{"wc -l a/b.go", "awk 'NR<5' a/b.go", "cat /repo/a/b.go | head"} {
+		if _, deny := hookOut(t, g.Decide(toolCall("Bash", map[string]any{"command": cmd}), o)); deny == "" {
+			t.Errorf("%s not refused", cmd)
+		}
+	}
+	// The Read tool is still only asked about once.
+	if err := os.Remove(filepath.Join(g.Dir, sessionKey("s1", "")+".queried")); err != nil {
+		t.Fatal(err)
+	}
+	read := toolCall("Read", map[string]any{"file_path": "/repo/a/b.go"})
+	g.Decide(read, o)
+	if _, deny := hookOut(t, g.Decide(read, o)); deny != "" {
+		t.Error("Read denied twice")
+	}
+	// Edited files, files outside the graph, non-strict mode and a stale
+	// graph all let the shell read through.
+	clean = false
+	if _, deny := hookOut(t, g.Decide(sed, o)); deny != "" {
+		t.Error("edited file refused")
+	}
+	clean = true
+	if out := g.Decide(toolCall("Bash", map[string]any{"command": "cat README"}), o); out != "" {
+		t.Errorf("file outside the graph: %s", out)
+	}
+	lax := o
+	lax.Strict = false
+	if _, deny := hookOut(t, g.Decide(sed, lax)); deny != "" {
+		t.Error("refused without --strict")
+	}
+	stale := o
+	stale.Head.Commit = strings.Repeat("b", 40)
+	if _, deny := hookOut(t, g.Decide(sed, stale)); deny != "" {
+		t.Error("refused while the graph lags HEAD")
+	}
+}
+
+func TestRepoUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	r, err := git.PlainInit(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a/b.go", "package a\n")
+	write("a/c.go", "package a\n")
+	wt, err := r.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wt.AddGlob("a"); err != nil {
+		t.Fatal(err)
+	}
+	sig := &object.Signature{Name: "t", Email: "t@example.com", When: time.Now()}
+	if _, err := wt.Commit("init", &git.CommitOptions{Author: sig}); err != nil {
+		t.Fatal(err)
+	}
+	write("a/c.go", "package a // edited\n")
+	write("a/new.go", "package a\n")
+	repo, err := OpenRepo(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{
+		"a/b.go":   true,
+		"a/c.go":   false, // edited
+		"a/new.go": false, // not committed
+		"a/gone":   false,
+		"../x.go":  false,
+	} {
+		if got := repo.Unchanged(rel); got != want {
+			t.Errorf("Unchanged(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, "a", "b.go")); err != nil {
+		t.Fatal(err)
+	}
+	if repo.Unchanged("a/b.go") {
+		t.Error("a deleted file counts as unchanged")
+	}
+}
+
+func TestUserSettingsPath(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "/cfg")
+	if p, err := UserSettingsPath(); err != nil || p != filepath.Join("/cfg", "settings.json") {
+		t.Errorf("with CLAUDE_CONFIG_DIR: %q %v", p, err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("HOME", "/home/u")
+	if p, err := UserSettingsPath(); err != nil || p != filepath.Join("/home/u", ".claude", "settings.json") {
+		t.Errorf("default: %q %v", p, err)
 	}
 }
 
