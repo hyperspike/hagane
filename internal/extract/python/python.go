@@ -54,6 +54,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		refs   []extract.Ref
 		webs   = map[string]web{}
 		models []pyModel
+		reexp  = map[string][][2]string{}
 	)
 	mods, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Python },
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -61,6 +62,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			m := f.module()
 			mu.Lock()
 			refs = append(refs, f.refs...)
+			if len(f.reexports) > 0 {
+				reexp[rel] = f.reexports
+			}
 			webs[rel] = f.web
 			models = append(models, f.models...)
 			mu.Unlock()
@@ -79,11 +83,12 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	resolveRoutes(webs, byPath, ix)
 	files, w := resolve.Resolve(parsed)
+	extract.MarkReexports(files, reexp)
 	slices.SortFunc(models, func(a, b pyModel) int { return strings.Compare(a.key, b.key) })
 	refs = append(refs, ormTables(files, models)...)
 	slices.SortFunc(refs, func(a, b extract.Ref) int {
-		return strings.Compare(a.Src+"\x00"+a.Kind+"\x00"+a.Route+"\x00"+a.Name+"\x00"+strconv.Itoa(a.Line),
-			b.Src+"\x00"+b.Kind+"\x00"+b.Route+"\x00"+b.Name+"\x00"+strconv.Itoa(b.Line))
+		return strings.Compare(a.Src+"\x00"+a.Kind+"\x00"+a.Route+"\x00"+a.Name+"\x00"+strconv.Itoa(a.Line)+"\x00"+a.Dependency+"\x00"+a.Symbol,
+			b.Src+"\x00"+b.Kind+"\x00"+b.Route+"\x00"+b.Name+"\x00"+strconv.Itoa(b.Line)+"\x00"+b.Dependency+"\x00"+b.Symbol)
 	})
 	return files, refs, append(warnings, w...), nil
 }
@@ -185,6 +190,10 @@ type file struct {
 	params     map[*resolve.Def][]string
 	// models are the file's candidate ORM models (orm.go).
 	models []pyModel
+	// ext binds local names to modules outside the corpus, and reexports
+	// are a package __init__'s aliases (external.go).
+	ext       map[string]string
+	reexports [][2]string
 }
 
 func (f *file) module() *resolve.Module {
@@ -208,6 +217,7 @@ func (f *file) module() *resolve.Module {
 		}
 		return true
 	})
+	f.externalUses()
 	f.mod.Compact()
 	return f.mod
 }
@@ -455,6 +465,9 @@ func (f *file) imports(st ts.Node) {
 			}
 			dotted := name.Text()
 			target := f.ix.resolve(f.rel, dotted)
+			if target == "" {
+				f.extern(line, alias, dotted, "")
+			}
 			if alias != "" {
 				f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, Local: alias, File: target})
 				continue
@@ -488,6 +501,7 @@ func (f *file) imports(st ts.Node) {
 		target := find(modName)
 		if st.HasChild("wildcard_import") {
 			f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, File: target, Star: true})
+			f.reexport("*", target, "*")
 			return
 		}
 		for _, n := range st.ChildrenByField("name") {
@@ -503,10 +517,16 @@ func (f *file) imports(st ts.Node) {
 			sub := strings.TrimPrefix(modName+"."+sym, ".")
 			if file := find(sub); file != "" {
 				f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, Local: alias, File: file})
+				f.reexport(alias, file, "")
 				continue
 			}
 			f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, Local: alias, File: target,
 				Names: strings.Split(sym, ".")})
+			if target != "" {
+				f.reexport(alias, target, sym)
+			} else if !relative {
+				f.extern(line, alias, modName, sym)
+			}
 		}
 	}
 }

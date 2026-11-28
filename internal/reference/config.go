@@ -22,9 +22,10 @@ const (
 	EcosystemNPM   = "npm"
 	EcosystemMaven = "maven"
 	EcosystemNuGet = "nuget"
+	EcosystemPyPI  = "pypi"
 )
 
-var ecosystems = []string{EcosystemGo, EcosystemCargo, EcosystemNPM, EcosystemMaven, EcosystemNuGet}
+var ecosystems = []string{EcosystemGo, EcosystemCargo, EcosystemNPM, EcosystemMaven, EcosystemNuGet, EcosystemPyPI}
 
 // DefaultRegistries are used when CODEBOARD_REFERENCE_REGISTRIES is unset.
 var DefaultRegistries = map[string]string{

@@ -58,6 +58,12 @@ var pathEcosystems = []pathEcosystem{
 	{eco: EcosystemNPM, sep: "::",
 		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{"file:" + r.Key} },
 		alias: func(s string) string { return s }},
+	// PyPI: a declaration's dotted qualified name, with its module
+	// ("requests.sessions.Session"); __init__ files list what their
+	// package re-exports ("requests.Session", "requests.*").
+	{eco: EcosystemPyPI, sep: ".",
+		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{r.QualifiedName} },
+		alias: func(s string) string { return s }},
 }
 
 // runPathEcosystems runs the pass for each path ecosystem with a fetcher,

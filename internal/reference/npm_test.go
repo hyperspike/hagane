@@ -24,7 +24,10 @@ func TestNPMFetcher(t *testing.T) {
 		"dist/theme.d.ts":  "export declare const theme: string;\n",
 		"README.md":        "# tinyui\n",
 	})
-	sri := func(b []byte) string { s := sha512.Sum512(b); return "sha512-" + base64.StdEncoding.EncodeToString(s[:]) }
+	sri := func(b []byte) string {
+		s := sha512.Sum512(b)
+		return "sha512-" + base64.StdEncoding.EncodeToString(s[:])
+	}
 	var srvURL string
 	docs := map[string]func() string{
 		"/tinyui/1.0.0": func() string {

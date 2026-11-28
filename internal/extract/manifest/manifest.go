@@ -40,7 +40,7 @@ func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegra
 const maxFile = 16 << 20
 
 var names = map[string]bool{"go.mod": true, "go.work": true, "go.sum": true, "Cargo.toml": true, "Cargo.lock": true,
-	"packages.lock.json": true, "package-lock.json": true}
+	"packages.lock.json": true, "package-lock.json": true, "pyproject.toml": true, "uv.lock": true, "poetry.lock": true}
 
 type state struct {
 	fsys     fs.FS
@@ -53,7 +53,7 @@ type state struct {
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	byName := map[string][]string{}
-	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return names[name] }, func(rel string) error {
+	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return names[name] || isRequirements(name) }, func(rel string) error {
 		if st, err := fs.Stat(fsys, rel); err == nil && st.Size() <= maxFile {
 			byName[path.Base(rel)] = append(byName[path.Base(rel)], rel)
 		}
@@ -72,6 +72,19 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	for _, p := range byName["package-lock.json"] {
 		s.npmLock(p)
+	}
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		if isRequirements(name) {
+			for _, p := range byName[name] {
+				s.requirements(p)
+			}
+		}
+	}
+	for _, p := range byName["pyproject.toml"] {
+		s.pyproject(p)
+	}
+	for _, p := range append(slices.Clone(byName["uv.lock"]), byName["poetry.lock"]...) {
+		s.pythonLock(p)
 	}
 	slices.SortFunc(s.files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	for i := range s.files {

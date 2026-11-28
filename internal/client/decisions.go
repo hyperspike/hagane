@@ -163,71 +163,38 @@ func (a *API) ImportDocuments(ctx context.Context, req *codeboardv1.ImportDocume
 // repository, the developer, the branch and the scope all allow it. A
 // failure is logged: the graph sync it follows has already succeeded.
 func (s *Syncer) importDecisions(ctx context.Context, head Head, fsys fs.FS, force bool) DecisionOutcome {
-	return s.runDecisionImport(ctx, head, fsys, force).DecisionOutcome
-}
-
-// DecisionReport is one import run, with why it did nothing when it did.
-type DecisionReport struct {
-	DecisionOutcome
-	Commit string `json:"commit,omitempty"`
-	Branch string `json:"branch,omitempty"`
-	// Sent counts records sent to the server; the rest were unchanged.
-	Sent int `json:"sent"`
-	// Skipped says why nothing was imported.
-	Skipped string `json:"skipped,omitempty"`
-}
-
-func (s *Syncer) runDecisionImport(ctx context.Context, head Head, fsys fs.FS, force bool) DecisionReport {
-	rep := DecisionReport{Commit: head.Commit}
-	out := &rep.DecisionOutcome
-	if s.NoDecisions {
-		rep.Skipped = "CODEBOARD_CLIENT_DECISIONS=off on this machine"
-		return rep
-	}
-	if fsys == nil {
-		rep.Skipped = "no commit to read"
-		return rep
+	var out DecisionOutcome
+	if s.NoDecisions || fsys == nil {
+		return out
 	}
 	patterns := DecisionPatternsFor(s.Repo.Root)
 	if len(patterns) == 0 {
-		rep.Skipped = "the repository's .codeboard/config says decisions = off"
-		return rep
+		return out
 	}
-	rep.Branch = s.decisionBranch()
-	if rep.Branch == "" || head.Ref != rep.Branch {
-		rep.Skipped = fmt.Sprintf("records are imported from %q only, and %q is checked out", rep.Branch, head.Ref)
-		if rep.Branch == "" {
-			rep.Skipped = "no default branch found (no origin/HEAD, main or master); set decisions-branch in .codeboard/config"
-		}
-		return rep
+	if branch := s.decisionBranch(); branch == "" || head.Ref != branch {
+		return out
 	}
 	links, err := s.API.DocumentLinks(ctx, s.Scope, s.RepoName)
 	var ae *APIError
 	if errors.As(err, &ae) && (ae.Code == connect.CodeUnimplemented || ae.Code == connect.CodePermissionDenied) {
 		// An older server, or a reader: nothing to import as.
-		rep.Skipped = "the server refused: " + ae.Message
-		return rep
+		return out
 	}
 	if err != nil {
 		s.logger().Warn("decision imports: read links", "err", err)
-		rep.Skipped = "reading the imported records failed: " + err.Error()
-		return rep
+		return out
 	}
 	if !links.Enabled {
 		s.logger().Debug("decision imports are off", "reason", links.Reason)
-		rep.Skipped = "imports are off: " + links.Reason + ". A maintainer of the scope turns them on in the portal's scope page " +
-			"(or the operator with codeboard scope source --doc-imports on)"
-		return rep
+		return out
 	}
 	docs, gone, err := s.planDecisions(ctx, head, fsys, patterns, links, force)
 	if err != nil {
 		s.logger().Warn("decision imports: read records", "err", err)
-		rep.Skipped = "reading the records failed: " + err.Error()
-		return rep
+		return out
 	}
-	rep.Sent = len(docs) + len(gone)
 	if len(docs) == 0 && len(gone) == 0 {
-		return rep
+		return out
 	}
 	// Records that supersede others go last, so the record they name has
 	// been imported by then, in this call or an earlier one.
@@ -250,8 +217,7 @@ func (s *Syncer) runDecisionImport(ctx context.Context, head Head, fsys fs.FS, f
 		res, err := s.API.ImportDocuments(ctx, req)
 		if err != nil {
 			s.logger().Warn("decision imports", "err", err)
-			rep.Skipped = "the import failed part way: " + err.Error()
-			return rep
+			return out
 		}
 		for _, r := range res {
 			switch r.GetAction() {
@@ -277,28 +243,7 @@ func (s *Syncer) runDecisionImport(ctx context.Context, head Head, fsys fs.FS, f
 		s.logger().Info("imported decision records", "created", out.Created, "updated", out.Updated, "renamed", out.Renamed,
 			"removed", out.Removed, "superseded", out.Superseded, "supersede_pending", out.Pending, "failed", out.Failed)
 	}
-	return rep
-}
-
-// ImportDecisions imports every decision record of the checked-out commit
-// now (codeboard_import_decisions), after syncing it so the memories match
-// a commit the graph holds. Unchanged records are sent too; the server
-// revises a memory only when its imported text differs.
-func (s *Syncer) ImportDecisions(ctx context.Context) (DecisionReport, error) {
-	out, err := s.Sync(ctx)
-	if err != nil {
-		return DecisionReport{}, err
-	}
-	switch out.Action {
-	case "ingested", "up_to_date":
-	default:
-		return DecisionReport{Commit: out.Commit, Skipped: "the sync did not reach the server: " + out.Reason}, nil
-	}
-	fsys, err := s.Repo.TreeFS(out.Commit)
-	if err != nil {
-		return DecisionReport{}, err
-	}
-	return s.runDecisionImport(ctx, Head{Commit: out.Commit, Ref: out.Ref}, fsys, true), nil
+	return out
 }
 
 // planDecisions lists the records to send: new ones, changed ones (all of

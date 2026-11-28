@@ -475,6 +475,49 @@ graphs. Summaries bridge that:
      - **Not yet:** CommonJS exports (`module.exports = {...}`), wildcard
        export subpaths, `@types/*` packages for untyped ones, pnpm and
        Yarn lockfiles, workspaces' own packages (they are the corpus).
+   - **Python, built** (extractor `codeboard/89`; off until
+     `CODEBOARD_REFERENCE_REGISTRIES` lists `pypi=https://pypi.org`, like
+     npm):
+     - **Manifests:** `requirements*.txt` (and `constraints*.txt`): each
+       requirement imports its distribution from the file, an exact `==`
+       pin also locks it with its first `--hash`; `pyproject.toml`: a
+       package node for `[project]` (or Poetry's) name importing
+       `[project].dependencies`, `optional-dependencies` (scope
+       `optional`), PEP 735 `[dependency-groups]` and Poetry's dependency
+       tables (dev groups as `dev`); `uv.lock` and `poetry.lock` lock
+       versions and the edges between distributions, `registry` public
+       for `pypi.org`. Distribution names are in PEP 503 normal form
+       (`pypi:pyyaml`).
+     - **Uses:** imports of modules outside the corpus import the
+       providing distribution's node; each bound name, and each use of
+       it, is an external reference by its full dotted path
+       (`requests.Session`, `requests.adapters.HTTPAdapter`; `np.array`
+       is `numpy.array`). The import does not say which distribution
+       provides a module, so the top-level name is normalized as a
+       distribution name, with a table of the well-known exceptions
+       (`yaml` is PyYAML, `bs4` beautifulsoup4, `PIL` Pillow, `cv2`
+       opencv-python, `sklearn` scikit-learn, ...). Undeclared modules,
+       the standard library among them, give nothing.
+     - **Fetching:** PyPI's JSON API (`/pypi/{name}/{version}/json`)
+       lists the version's files with their SHA-256 digests; the worker
+       takes a pure wheel, else the sdist, else any wheel, from the
+       registry's host (or `files.pythonhosted.org` for pypi.org),
+       checks the digest (`verified` is `digest`), reads the archive in
+       memory under the same rules, and extracts its `.py` and `.pyi`
+       files but tests, docs, examples, build scripts and metadata.
+       Nothing is built or installed.
+     - **Resolution:** declarations' qualified names are their dotted
+       paths (`requests.sessions.Session.mount`), and a package's
+       `__init__.py` lists what it makes public (`from .sessions import
+       Session` as `requests.Session`, `from .api import *` as
+       `requests.*`).
+     - **Not measured** on a real repository: this one declares no
+       Python dependencies.
+     - **Not yet:** namespace packages spread over distributions
+       (`google.*`), distributions whose import names the table lacks
+       (the wheel's `top_level.txt` names them, but tenants' code is
+       extracted before any wheel is seen), `Pipfile.lock`, re-exports
+       outside `__init__.py`, and `__all__`.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
    versions joined against external references. **Built, 2026-11-28, Go
    only** (`internal/codegraph/upgrade.go`, migration 00036):

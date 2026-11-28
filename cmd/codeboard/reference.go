@@ -170,6 +170,13 @@ func referenceWorker(ctx context.Context) error {
 			}
 			w.Packages[reference.EcosystemNPM] = f
 		}
+		if cfg.Enabled(reference.EcosystemPyPI) {
+			f, err := reference.NewPyPIFetcher(cfg)
+			if err != nil {
+				return err
+			}
+			w.Packages[reference.EcosystemPyPI] = f
+		}
 		started := time.Now()
 		limit := 5*interval + 10*time.Minute
 		live := func() error {

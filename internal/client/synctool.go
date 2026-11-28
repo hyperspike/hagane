@@ -55,47 +55,6 @@ func registerSyncTool(local *mcp.Server, o ProxyOptions) {
 		})
 }
 
-// DecisionImportReport is codeboard_import_decisions's result.
-type DecisionImportReport struct {
-	Path   string         `json:"path"`
-	Scope  string         `json:"scope"`
-	Repo   string         `json:"repo"`
-	Report DecisionReport `json:"import"`
-}
-
-const importDecisionsDescription = "Import a local repository's decision records (docs/decisions/*.md and docs/adr/**/*.md, " +
-	"or the decisions patterns in .codeboard/config) as decision memories now, from the checked-out commit of its " +
-	"default branch, after syncing it. Imports are proposals: they start cited or unverified and wait in the portal's " +
-	"review queue; nothing here approves. The scope must have imports turned on by a maintainer (with source mode full); " +
-	"when they are off, the result says why and changes nothing. Each record is sent: a memory is revised only when " +
-	"its imported text changed. Defaults as codeboard_sync."
-
-type importDecisionsIn struct {
-	Path  string `json:"path,omitempty" jsonschema:"a directory in a local git repository, absolute or relative to this worktree (default: this worktree)"`
-	Repo  string `json:"repo,omitempty" jsonschema:"repository name on the server (default: this session's for this worktree, else the repository directory's name)"`
-	Scope string `json:"scope,omitempty" jsonschema:"scope that owns the repository's graph (default: this session's)"`
-}
-
-func registerImportDecisionsTool(local *mcp.Server, o ProxyOptions) {
-	mcp.AddTool(local, &mcp.Tool{Name: "codeboard_import_decisions", Description: importDecisionsDescription,
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), IdempotentHint: true, OpenWorldHint: ptr(false)}},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in importDecisionsIn) (*mcp.CallToolResult, any, error) {
-			s, err := syncerFor(o, SyncRequest{Path: in.Path, Repo: in.Repo, Scope: in.Scope})
-			if err != nil {
-				return toolError("invalid_argument", err.Error()), nil, nil
-			}
-			r, err := s.ImportDecisions(ctx)
-			if err != nil {
-				return toolError("failed", err.Error()), nil, nil
-			}
-			rep := DecisionImportReport{Path: s.Repo.Root, Scope: s.Scope, Repo: s.RepoName, Report: r}
-			b, _ := json.MarshalIndent(rep, "", "  ")
-			res := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}, StructuredContent: json.RawMessage(b)}
-			res.IsError = r.Failed > 0 && r.Created+r.Updated+r.Renamed == 0
-			return res, nil, nil
-		})
-}
-
 // syncerFor is the Syncer a codeboard_sync call runs: this session's own
 // (so the sync shares its watcher's state) when the call addresses this
 // worktree as the session does, else a one-off one.
