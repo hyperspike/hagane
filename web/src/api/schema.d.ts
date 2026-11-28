@@ -534,6 +534,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graph/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository's decision records and the links between them
+         * @description Markdown records under docs/decisions/ and docs/adr/, and any file imported as a memory (docs/decisions/decision-record-memories.md), with each record's own status and imported memory, and the references and supersessions between them, for drawing as a DAG (docs/decisions/decision-record-graph.md).
+         */
+        get: operations["getDecisionGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graph/hubs": {
         parameters: {
             query?: never;
@@ -1549,6 +1569,36 @@ export interface components {
             } | null;
             edges_by_kind: components["schemas"]["EdgeCount"][] | null;
         };
+        DecisionGraph: {
+            records: components["schemas"]["DecisionRecord"][];
+            links: components["schemas"]["DecisionLink"][];
+            truncated?: boolean;
+        };
+        DecisionRecord: {
+            path: string;
+            title: string;
+            /**
+             * @description The record's own status, from its Status line ("" without one).
+             * @enum {string}
+             */
+            status: "" | "accepted" | "proposed" | "superseded" | "rejected" | "deprecated" | "other";
+            status_text?: string;
+            /** Format: uuid */
+            memory_id?: string;
+            trust?: string;
+            memory_status?: string;
+        };
+        DecisionLink: {
+            from: string;
+            to: string;
+            /**
+             * @description references (from cites to) or superseded_by.
+             * @enum {string}
+             */
+            kind: "references" | "superseded_by";
+            confidence: number;
+            mentions?: number;
+        };
         Community: {
             id: number;
             label: string;
@@ -2548,6 +2598,36 @@ export interface operations {
                     "application/json": {
                         graph: components["schemas"]["Graph"];
                         stats: components["schemas"]["Stats"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDecisionGraph: {
+        parameters: {
+            query: {
+                scope: components["parameters"]["GraphScope"];
+                /** @description optional when the scope has one repository */
+                repo?: components["parameters"]["GraphRepo"];
+                /** @description branch; optional when the repository has one graph or a main/master graph */
+                ref?: components["parameters"]["GraphBranch"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records and links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        graph: components["schemas"]["Graph"];
+                        decisions: components["schemas"]["DecisionGraph"];
                     };
                 };
             };

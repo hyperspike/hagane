@@ -118,6 +118,21 @@ func (s *apiServer) GetGraphReportMarkdown(ctx context.Context, rq apigen.GetGra
 	return markdownReport{body: r.Markdown(g), filename: "GRAPH_REPORT.md"}, nil
 }
 
+// GetDecisionGraph returns the repository's decision records and the
+// links between them.
+func (s *apiServer) GetDecisionGraph(ctx context.Context, rq apigen.GetDecisionGraphRequestObject) (apigen.GetDecisionGraphResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, dg, err := gs.DecisionGraph(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref))
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetDecisionGraph200JSONResponse{Graph: g, Decisions: dg}, nil
+}
+
 func (s *apiServer) GetGraphStats(ctx context.Context, rq apigen.GetGraphStatsRequestObject) (apigen.GetGraphStatsResponseObject, error) {
 	gs, err := s.graphs()
 	if err != nil {

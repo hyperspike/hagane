@@ -64,21 +64,72 @@ func (e ActionResultOutcome) Valid() bool {
 	}
 }
 
+// Defines values for DecisionLinkKind.
+const (
+	References   DecisionLinkKind = "references"
+	SupersededBy DecisionLinkKind = "superseded_by"
+)
+
+// Valid indicates whether the value is a known member of the DecisionLinkKind enum.
+func (e DecisionLinkKind) Valid() bool {
+	switch e {
+	case References:
+		return true
+	case SupersededBy:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DecisionRecordStatus.
+const (
+	DecisionRecordStatusAccepted   DecisionRecordStatus = "accepted"
+	DecisionRecordStatusDeprecated DecisionRecordStatus = "deprecated"
+	DecisionRecordStatusEmpty      DecisionRecordStatus = ""
+	DecisionRecordStatusOther      DecisionRecordStatus = "other"
+	DecisionRecordStatusProposed   DecisionRecordStatus = "proposed"
+	DecisionRecordStatusRejected   DecisionRecordStatus = "rejected"
+	DecisionRecordStatusSuperseded DecisionRecordStatus = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the DecisionRecordStatus enum.
+func (e DecisionRecordStatus) Valid() bool {
+	switch e {
+	case DecisionRecordStatusAccepted:
+		return true
+	case DecisionRecordStatusDeprecated:
+		return true
+	case DecisionRecordStatusEmpty:
+		return true
+	case DecisionRecordStatusOther:
+		return true
+	case DecisionRecordStatusProposed:
+		return true
+	case DecisionRecordStatusRejected:
+		return true
+	case DecisionRecordStatusSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiffLineOp.
 const (
-	Empty DiffLineOp = " "
-	Minus DiffLineOp = "-"
-	Plus  DiffLineOp = "+"
+	DiffLineOpEmpty DiffLineOp = " "
+	DiffLineOpMinus DiffLineOp = "-"
+	DiffLineOpPlus  DiffLineOp = "+"
 )
 
 // Valid indicates whether the value is a known member of the DiffLineOp enum.
 func (e DiffLineOp) Valid() bool {
 	switch e {
-	case Empty:
+	case DiffLineOpEmpty:
 		return true
-	case Minus:
+	case DiffLineOpMinus:
 		return true
-	case Plus:
+	case DiffLineOpPlus:
 		return true
 	default:
 		return false
@@ -620,6 +671,39 @@ type CycleHop struct {
 	Line int    `json:"line,omitempty,omitzero"`
 	To   string `json:"to"`
 }
+
+// DecisionGraph defines model for DecisionGraph.
+type DecisionGraph = codegraph.DecisionGraph
+
+// DecisionLink defines model for DecisionLink.
+type DecisionLink struct {
+	Confidence int    `json:"confidence"`
+	From       string `json:"from"`
+
+	// Kind references (from cites to) or superseded_by.
+	Kind     DecisionLinkKind `json:"kind"`
+	Mentions int              `json:"mentions,omitempty,omitzero"`
+	To       string           `json:"to"`
+}
+
+// DecisionLinkKind references (from cites to) or superseded_by.
+type DecisionLinkKind string
+
+// DecisionRecord defines model for DecisionRecord.
+type DecisionRecord struct {
+	MemoryId     openapi_types.UUID `json:"memory_id,omitempty,omitzero"`
+	MemoryStatus string             `json:"memory_status,omitempty,omitzero"`
+	Path         string             `json:"path"`
+
+	// Status The record's own status, from its Status line ("" without one).
+	Status     DecisionRecordStatus `json:"status"`
+	StatusText string               `json:"status_text,omitempty,omitzero"`
+	Title      string               `json:"title"`
+	Trust      string               `json:"trust,omitempty,omitzero"`
+}
+
+// DecisionRecordStatus The record's own status, from its Status line ("" without one).
+type DecisionRecordStatus string
 
 // DeliveryPage defines model for DeliveryPage.
 type DeliveryPage struct {
@@ -1593,6 +1677,17 @@ type GetGraphCyclesParams struct {
 	Limit Limit       `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
 }
 
+// GetDecisionGraphParams defines parameters for GetDecisionGraph.
+type GetDecisionGraphParams struct {
+	Scope GraphScope `form:"scope" json:"scope"`
+
+	// Repo optional when the scope has one repository
+	Repo GraphRepo `form:"repo,omitempty" json:"repo,omitempty,omitzero"`
+
+	// Ref branch; optional when the repository has one graph or a main/master graph
+	Ref GraphBranch `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+}
+
 // GetGraphDiffParams defines parameters for GetGraphDiff.
 type GetGraphDiffParams struct {
 	Scope GraphScope `form:"scope" json:"scope"`
@@ -1937,6 +2032,9 @@ type ServerInterface interface {
 
 	// (GET /graph/cycles)
 	GetGraphCycles(w http.ResponseWriter, r *http.Request, params GetGraphCyclesParams)
+	// GetDecisionGraph The repository's decision records and the links between them
+	// (GET /graph/decisions)
+	GetDecisionGraph(w http.ResponseWriter, r *http.Request, params GetDecisionGraphParams)
 	// GetGraphDiff What changed between two branch graphs, or on one branch since a commit
 	// (GET /graph/diff)
 	GetGraphDiff(w http.ResponseWriter, r *http.Request, params GetGraphDiffParams)
@@ -2541,6 +2639,65 @@ func (siw *ServerInterfaceWrapper) GetGraphCycles(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetGraphCycles(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDecisionGraph operation middleware
+func (siw *ServerInterfaceWrapper) GetDecisionGraph(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDecisionGraphParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDecisionGraph(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4924,6 +5081,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report", wrapper.GetGraphReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report/markdown", wrapper.GetGraphReportMarkdown)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/stats", wrapper.GetGraphStats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/decisions", wrapper.GetDecisionGraph)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/hubs", wrapper.GetGraphHubs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/communities", wrapper.ListGraphCommunities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/communities/overview", wrapper.GetCommunityOverview)
@@ -5225,6 +5383,48 @@ type GetGraphCyclesdefaultJSONResponse struct {
 }
 
 func (response GetGraphCyclesdefaultJSONResponse) VisitGetGraphCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDecisionGraphRequestObject struct {
+	Params GetDecisionGraphParams
+}
+
+type GetDecisionGraphResponseObject interface {
+	VisitGetDecisionGraphResponse(w http.ResponseWriter) error
+}
+
+type GetDecisionGraph200JSONResponse struct {
+	Decisions DecisionGraph `json:"decisions"`
+	Graph     Graph         `json:"graph"`
+}
+
+func (response GetDecisionGraph200JSONResponse) VisitGetDecisionGraphResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDecisionGraphdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetDecisionGraphdefaultJSONResponse) VisitGetDecisionGraphResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6915,6 +7115,9 @@ type StrictServerInterface interface {
 
 	// (GET /graph/cycles)
 	GetGraphCycles(ctx context.Context, request GetGraphCyclesRequestObject) (GetGraphCyclesResponseObject, error)
+	// GetDecisionGraph The repository's decision records and the links between them
+	// (GET /graph/decisions)
+	GetDecisionGraph(ctx context.Context, request GetDecisionGraphRequestObject) (GetDecisionGraphResponseObject, error)
 	// GetGraphDiff What changed between two branch graphs, or on one branch since a commit
 	// (GET /graph/diff)
 	GetGraphDiff(ctx context.Context, request GetGraphDiffRequestObject) (GetGraphDiffResponseObject, error)
@@ -7249,6 +7452,32 @@ func (sh *strictHandler) GetGraphCycles(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetGraphCyclesResponseObject); ok {
 		if err := validResponse.VisitGetGraphCyclesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDecisionGraph operation middleware
+func (sh *strictHandler) GetDecisionGraph(w http.ResponseWriter, r *http.Request, params GetDecisionGraphParams) {
+	var request GetDecisionGraphRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDecisionGraph(ctx, request.(GetDecisionGraphRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDecisionGraph")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDecisionGraphResponseObject); ok {
+		if err := validResponse.VisitGetDecisionGraphResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

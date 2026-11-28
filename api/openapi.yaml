@@ -516,6 +516,31 @@ paths:
                   stats: { $ref: "#/components/schemas/Stats" }
         default: { $ref: "#/components/responses/Error" }
 
+  /graph/decisions:
+    get:
+      tags: [graph]
+      operationId: getDecisionGraph
+      summary: The repository's decision records and the links between them
+      description: >-
+        Markdown records under docs/decisions/ and docs/adr/, and any file
+        imported as a memory (docs/decisions/decision-record-memories.md),
+        with each record's own status and imported memory, and the
+        references and supersessions between them, for drawing as a DAG
+        (docs/decisions/decision-record-graph.md).
+      parameters: *graphRef
+      responses:
+        "200":
+          description: Records and links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, decisions]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  decisions: { $ref: "#/components/schemas/DecisionGraph" }
+        default: { $ref: "#/components/responses/Error" }
+
   /graph/hubs:
     get:
       tags: [graph]
@@ -1890,6 +1915,41 @@ components:
           type: array
           nullable: true
           items: { $ref: "#/components/schemas/EdgeCount" }
+    DecisionGraph:
+      type: object
+      x-go-type: codegraph.DecisionGraph
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [records, links]
+      properties:
+        records: { type: array, items: { $ref: "#/components/schemas/DecisionRecord" } }
+        links: { type: array, items: { $ref: "#/components/schemas/DecisionLink" } }
+        truncated: { type: boolean }
+    DecisionRecord:
+      type: object
+      required: [path, title, status]
+      properties:
+        path: { type: string }
+        title: { type: string }
+        status:
+          type: string
+          description: The record's own status, from its Status line ("" without one).
+          enum: ["", accepted, proposed, superseded, rejected, deprecated, other]
+        status_text: { type: string }
+        memory_id: { type: string, format: uuid }
+        trust: { type: string }
+        memory_status: { type: string }
+    DecisionLink:
+      type: object
+      required: [from, to, kind, confidence]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        kind:
+          type: string
+          description: references (from cites to) or superseded_by.
+          enum: [references, superseded_by]
+        confidence: { type: integer }
+        mentions: { type: integer }
     Community:
       type: object
       x-go-type: codegraph.Community
