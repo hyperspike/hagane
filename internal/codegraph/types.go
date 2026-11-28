@@ -66,6 +66,9 @@ type File struct {
 	// Edges whose source is one of this file's nodes. The target may be in
 	// any file of the graph.
 	Edges []Edge `json:"edges,omitempty"`
+	// ExternalRefs are uses, by this file's nodes, of symbols in
+	// dependencies outside the corpus (docs/decisions/reference-graphs.md).
+	ExternalRefs []ExternalRef `json:"external_refs,omitempty"`
 }
 
 // Node is a file, symbol, rationale comment or document reference.
@@ -93,6 +96,28 @@ type Edge struct {
 	Line       int `json:"line,omitempty"`
 }
 
+// ExternalRef is a use of a symbol in a dependency outside the corpus:
+// edges never cross graphs, so it names its target in the dependency
+// version's own graph by key, resolved once that graph exists.
+type ExternalRef struct {
+	// Src is the using node, one of the file's.
+	Src string `json:"src"`
+	// Kind is "calls" or "references", as an edge's would be.
+	Kind string `json:"kind"`
+	// Ecosystem and Package name the dependency as its dependency node
+	// does: "go" and the module path, "cargo" and the crate.
+	Ecosystem string `json:"ecosystem"`
+	Package   string `json:"package"`
+	// Version is the version the using file's manifest requires, or empty
+	// when no manifest says.
+	Version string `json:"version,omitempty"`
+	// Target is the symbol's key in the dependency version's graph:
+	// "pkg/builder::Builder.Complete", ".::Command.RunE" for a module's
+	// root package.
+	Target string `json:"target"`
+	Line   int    `json:"line,omitempty"`
+}
+
 // IngestResult reports what an ingest changed.
 type IngestResult struct {
 	GraphID      uuid.UUID `json:"graph_id"`
@@ -111,6 +136,8 @@ type IngestResult struct {
 	// FieldsRedacted counts node signatures, summaries and attributes
 	// dropped because they looked like they contained a credential.
 	FieldsRedacted int `json:"fields_redacted"`
+	// ExternalRefsWritten counts the external references stored.
+	ExternalRefsWritten int64 `json:"external_refs_written,omitempty"`
 }
 
 // ConflictError means the graph's head moved since the client's base.

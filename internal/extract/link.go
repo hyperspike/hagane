@@ -157,6 +157,11 @@ type Ref struct {
 	// the dependency whose module path is the longest prefix, extracted.
 	// Without a declared dependency, no edge.
 	Dependency string
+	// Symbol, with Dependency, makes an external reference instead of an
+	// edge: a use of Symbol ("Command", "Command.RunE") in that package,
+	// recorded on Src's file (codegraph.ExternalRef) for the dependency's
+	// own graph to resolve.
+	Symbol string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
@@ -266,6 +271,9 @@ func Link(opts Options, files []codegraph.File, refs []Ref) []codegraph.File {
 	l.routeOperations()
 	l.asmCalls()
 	out := l.files
+	for _, i := range l.extTouched {
+		slices.SortFunc(out[i].ExternalRefs, compareExternalRefs)
+	}
 	for _, i := range l.touched {
 		e := out[i].Edges
 		slices.SortFunc(e, func(a, b codegraph.Edge) int {
@@ -297,7 +305,11 @@ type linker struct {
 	// edges are negative and never replaced.
 	edges   map[[3]string]int
 	touched []int
-	bare    map[string]bool // bare file nodes tried, and whether added
+	// ext maps an external reference's identity to its index in its
+	// file's ExternalRefs; extTouched are the files given one.
+	ext        map[externalID]int
+	extTouched []int
+	bare       map[string]bool // bare file nodes tried, and whether added
 	// suffixes maps dotted qualified-name suffixes of two or more segments
 	// to the keys that end with them; built on the first span.
 	suffixes map[string][]string

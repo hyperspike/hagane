@@ -85,8 +85,8 @@ func onePart(v *validated) parts {
 // the paths it replaces and the keys it keeps, checked for duplicates and
 // limits across parts as validate checks them within one.
 type partSummary struct {
-	paths, keep                          []string
-	files, removed, nodes, edges, redact int
+	paths, keep                                     []string
+	files, removed, nodes, edges, externals, redact int
 }
 
 func summarize(ctx context.Context, src parts) (partSummary, error) {
@@ -123,12 +123,13 @@ func summarize(ctx context.Context, src parts) (partSummary, error) {
 		s.removed += len(v.Removed)
 		s.nodes += v.nodes
 		s.edges += v.edges
+		s.externals += v.externals
 		s.redact += v.redacted
 	}
 	switch {
 	case s.files+s.removed > MaxFiles:
 		return s, invalidf("at most %d files per ingest", MaxFiles)
-	case s.nodes > MaxNodes || s.edges > MaxEdges:
+	case s.nodes > MaxNodes || s.edges+s.externals > MaxEdges:
 		return s, invalidf("at most %d nodes and %d edges per ingest", MaxNodes, MaxEdges)
 	}
 	if s.paths == nil {
@@ -213,8 +214,14 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 
 	if v.Full {
 		_, err = q.DeleteCodeEdgesOfGraph(ctx, g.ID)
+		if err == nil {
+			_, err = q.DeleteCodeExternalRefsOfGraph(ctx, g.ID)
+		}
 	} else {
 		_, err = q.DeleteCodeEdgesByOrigin(ctx, db.DeleteCodeEdgesByOriginParams{GraphID: g.ID, Paths: paths})
+		if err == nil {
+			_, err = q.DeleteCodeExternalRefsByOrigin(ctx, db.DeleteCodeExternalRefsByOriginParams{GraphID: g.ID, Paths: paths})
+		}
 	}
 	if err != nil {
 		return IngestResult{}, memory.MapDBError(err)
@@ -253,6 +260,11 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		}
 		res.EdgesWritten += written
 		res.EdgesUnresolved += unresolved
+		ext, err := insertExternalRefs(ctx, q, sc.OrgID, sc.ID, g.ID, part)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		res.ExternalRefsWritten += ext
 	}
 
 	commit, extractor := v.Commit, v.Extractor
@@ -300,6 +312,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 			"files_changed": res.FilesChanged, "files_removed": res.FilesRemoved, "nodes_written": res.NodesWritten,
 			"nodes_deleted": res.NodesDeleted, "edges_written": res.EdgesWritten,
 			"edges_unresolved": res.EdgesUnresolved, "fields_redacted": res.FieldsRedacted,
+			"external_refs_written": res.ExternalRefsWritten,
 		})
 }
 
@@ -437,4 +450,85 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 		}
 	}
 	return written, unresolved, flush()
+}
+
+// insertExternalRefs writes v's external references, resolving their
+// sources to node ids (every source is a node of its own file, so all
+// resolve once the part's nodes are written).
+func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated) (int64, error) {
+	if v.externals == 0 {
+		return 0, nil
+	}
+	ids := map[string]uuid.UUID{}
+	keys := make([]string, 0, batchSize)
+	lookup := func() error {
+		if len(keys) == 0 {
+			return nil
+		}
+		rows, err := q.CodeNodeIDsByKey(ctx, db.CodeNodeIDsByKeyParams{GraphID: graph, Keys: keys})
+		if err != nil {
+			return memory.MapDBError(err)
+		}
+		for _, r := range rows {
+			ids[r.Key] = r.ID
+		}
+		keys = keys[:0]
+		return nil
+	}
+	for _, f := range v.Files {
+		for _, x := range f.ExternalRefs {
+			if _, seen := ids[x.Src]; seen {
+				continue
+			}
+			ids[x.Src] = uuid.Nil // queued
+			keys = append(keys, x.Src)
+			if len(keys) == batchSize {
+				if err := lookup(); err != nil {
+					return 0, err
+				}
+			}
+		}
+	}
+	if err := lookup(); err != nil {
+		return 0, err
+	}
+
+	var written int64
+	var b db.InsertCodeExternalRefsParams
+	reset := func() { b = db.InsertCodeExternalRefsParams{OrgID: org, ScopeID: scope, GraphID: graph} }
+	flush := func() error {
+		if len(b.Srcs) == 0 {
+			return nil
+		}
+		n, err := q.InsertCodeExternalRefs(ctx, b)
+		if err != nil {
+			return memory.MapDBError(err)
+		}
+		written += n
+		reset()
+		return nil
+	}
+	reset()
+	for _, f := range v.Files {
+		for _, x := range f.ExternalRefs {
+			src := ids[x.Src]
+			if src == uuid.Nil {
+				continue
+			}
+			b.Srcs = append(b.Srcs, src)
+			b.Kinds = append(b.Kinds, x.Kind)
+			b.Ecosystems = append(b.Ecosystems, x.Ecosystem)
+			b.Packages = append(b.Packages, x.Package)
+			b.Versions = append(b.Versions, x.Version)
+			b.TargetKeys = append(b.TargetKeys, x.Target)
+			b.OriginPaths = append(b.OriginPaths, f.Path)
+			b.Lines = append(b.Lines, int32(x.Line))
+			if len(b.Srcs) == batchSize {
+				if err := flush(); err != nil {
+					return 0, err
+				}
+			}
+		}
+	}
+	return written, flush()
 }

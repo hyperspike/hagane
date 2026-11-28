@@ -2182,6 +2182,35 @@ func (q *Queries) DeleteCodeEdgesOfGraph(ctx context.Context, graphID uuid.UUID)
 	return result.RowsAffected(), nil
 }
 
+const deleteCodeExternalRefsByOrigin = `-- name: DeleteCodeExternalRefsByOrigin :execrows
+DELETE FROM code_external_refs WHERE graph_id = $1 AND origin_path = ANY($2::text[])
+`
+
+type DeleteCodeExternalRefsByOriginParams struct {
+	GraphID uuid.UUID
+	Paths   []string
+}
+
+func (q *Queries) DeleteCodeExternalRefsByOrigin(ctx context.Context, arg DeleteCodeExternalRefsByOriginParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCodeExternalRefsByOrigin, arg.GraphID, arg.Paths)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteCodeExternalRefsOfGraph = `-- name: DeleteCodeExternalRefsOfGraph :execrows
+DELETE FROM code_external_refs WHERE graph_id = $1
+`
+
+func (q *Queries) DeleteCodeExternalRefsOfGraph(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCodeExternalRefsOfGraph, graphID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteCodeNodesNotIn = `-- name: DeleteCodeNodesNotIn :execrows
 DELETE FROM code_nodes WHERE graph_id = $1 AND NOT (key = ANY($2::text[]))
 `
@@ -2610,6 +2639,53 @@ func (q *Queries) InsertCodeEdges(ctx context.Context, arg InsertCodeEdgesParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertCodeExternalRefs = `-- name: InsertCodeExternalRefs :execrows
+INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version,
+                                target_key, origin_path, line)
+SELECT $1, $2, $3, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
+       u.origin_path, NULLIF(u.line, 0)
+FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::text[]) AS kind,
+             unnest($6::text[]) AS ecosystem, unnest($7::text[]) AS package,
+             unnest($8::text[]) AS version, unnest($9::text[]) AS target_key,
+             unnest($10::text[]) AS origin_path, unnest($11::integer[]) AS line) u
+ON CONFLICT (graph_id, src, kind, ecosystem, package, target_key) DO NOTHING
+`
+
+type InsertCodeExternalRefsParams struct {
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	GraphID     uuid.UUID
+	Srcs        []uuid.UUID
+	Kinds       []string
+	Ecosystems  []string
+	Packages    []string
+	Versions    []string
+	TargetKeys  []string
+	OriginPaths []string
+	Lines       []int32
+}
+
+// Parallel arrays, one element per row, as InsertCodeEdges.
+func (q *Queries) InsertCodeExternalRefs(ctx context.Context, arg InsertCodeExternalRefsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertCodeExternalRefs,
+		arg.OrgID,
+		arg.ScopeID,
+		arg.GraphID,
+		arg.Srcs,
+		arg.Kinds,
+		arg.Ecosystems,
+		arg.Packages,
+		arg.Versions,
+		arg.TargetKeys,
+		arg.OriginPaths,
+		arg.Lines,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertCodeGraphChanges = `-- name: InsertCodeGraphChanges :exec

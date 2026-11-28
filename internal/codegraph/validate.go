@@ -42,10 +42,12 @@ func invalidf(format string, args ...any) error {
 // attributes are encoded.
 type validated struct {
 	IngestInput
-	attrs    map[string]string // node key -> JSON attrs
-	nodes    int
-	edges    int
-	redacted int
+	attrs map[string]string // node key -> JSON attrs
+	nodes int
+	edges int
+	// externals counts external references, which share the edge limits.
+	externals int
+	redacted  int
 }
 
 // Validate checks an ingest as the server does, without a database: limits,
@@ -108,12 +110,13 @@ func validate(in IngestInput) (*validated, error) {
 		if f.Language != "" && !languageRe.MatchString(f.Language) {
 			return nil, invalidf("file %q: invalid language %q", f.Path, f.Language)
 		}
-		if len(f.Nodes) > MaxNodesPerFile || len(f.Edges) > MaxEdgesPerFile {
-			return nil, invalidf("file %q: at most %d nodes and %d edges per file", f.Path, MaxNodesPerFile, MaxEdgesPerFile)
+		if len(f.Nodes) > MaxNodesPerFile || len(f.Edges)+len(f.ExternalRefs) > MaxEdgesPerFile {
+			return nil, invalidf("file %q: at most %d nodes and %d edges and external references per file", f.Path, MaxNodesPerFile, MaxEdgesPerFile)
 		}
 		v.nodes += len(f.Nodes)
 		v.edges += len(f.Edges)
-		if v.nodes > MaxNodes || v.edges > MaxEdges {
+		v.externals += len(f.ExternalRefs)
+		if v.nodes > MaxNodes || v.edges+v.externals > MaxEdges {
 			return nil, invalidf("at most %d nodes and %d edges per ingest", MaxNodes, MaxEdges)
 		}
 		own := map[string]bool{}
@@ -130,6 +133,11 @@ func validate(in IngestInput) (*validated, error) {
 		}
 		for j := range f.Edges {
 			if err := validEdge(f.Path, &f.Edges[j], own); err != nil {
+				return nil, err
+			}
+		}
+		for j := range f.ExternalRefs {
+			if err := validExternal(f.Path, &f.ExternalRefs[j], own); err != nil {
 				return nil, err
 			}
 		}
@@ -290,6 +298,43 @@ func validEdge(file string, e *Edge, own map[string]bool) error {
 		return invalidf("file %q: edge %q -> %q has a negative line", file, e.Src, e.Dst)
 	}
 	return nil
+}
+
+// These mirror code_external_refs' CHECK constraints (migration 00028).
+var ecosystemRe = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
+
+const (
+	maxPackageLen = 512
+	maxVersionLen = 128
+)
+
+func validExternal(file string, x *ExternalRef, own map[string]bool) error {
+	if !own[x.Src] {
+		return invalidf("file %q: external reference source %q is not a node of this file", file, x.Src)
+	}
+	if !identRe.MatchString(x.Kind) {
+		return invalidf("file %q: external reference from %q has invalid kind %q", file, x.Src, x.Kind)
+	}
+	if !ecosystemRe.MatchString(x.Ecosystem) {
+		return invalidf("file %q: external reference from %q has invalid ecosystem %q", file, x.Src, x.Ecosystem)
+	}
+	if x.Package == "" || len(x.Package) > maxPackageLen || hasSpaceOrControl(x.Package) || !utf8.ValidString(x.Package) {
+		return invalidf("file %q: external reference from %q has an invalid package", file, x.Src)
+	}
+	if len(x.Version) > maxVersionLen || hasSpaceOrControl(x.Version) || !utf8.ValidString(x.Version) {
+		return invalidf("file %q: external reference from %q has an invalid version", file, x.Src)
+	}
+	if x.Target == "" || len(x.Target) > maxKeyLen || hasControl(x.Target) || !utf8.ValidString(x.Target) {
+		return invalidf("file %q: external reference from %q has an invalid target key", file, x.Src)
+	}
+	if x.Line < 0 {
+		return invalidf("file %q: external reference from %q has a negative line", file, x.Src)
+	}
+	return nil
+}
+
+func hasSpaceOrControl(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return r <= 0x20 || r == 0x7f })
 }
 
 func hasControl(s string) bool {

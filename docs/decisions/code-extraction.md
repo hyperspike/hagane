@@ -33,7 +33,9 @@ extracted/inferred provenance on every edge.
   - Packages are checked from source in dependency order.
   - Imports from outside the repository are empty stand-in packages. No
     module download, `go` command or network is needed, and edges into
-    dependencies are simply not emitted.
+    dependencies are simply not emitted. Uses of third-party symbols the
+    syntax names (`pkg.Name`, `pkg.T{Field: v}`) are recorded as
+    external references instead (`reference-graphs.md`, step 2).
   - Type errors those stand-ins cause are ignored.
   - In-package tests are checked with their package. External `_test`
     packages are separate units with a `_test` key prefix.

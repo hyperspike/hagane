@@ -151,8 +151,9 @@ func graphExtract(ctx context.Context, args []string) error {
 		return enc.Encode(map[string]any{"extractor": extract.Version, "files": res.Files})
 	}
 	nodes, edges := map[string]int{}, map[string]int{}
-	var n, e int
+	var n, e, x int
 	for _, f := range res.Files {
+		x += len(f.ExternalRefs)
 		for _, x := range f.Nodes {
 			nodes[x.Kind]++
 		}
@@ -161,7 +162,8 @@ func graphExtract(ctx context.Context, args []string) error {
 		}
 		n, e = n+len(f.Nodes), e+len(f.Edges)
 	}
-	fmt.Printf("%d files, %d nodes, %d edges in %s (%s)\n", len(res.Files), n, e, time.Since(start).Round(time.Millisecond), extract.Version)
+	fmt.Printf("%d files, %d nodes, %d edges, %d external references in %s (%s)\n", len(res.Files), n, e, x,
+		time.Since(start).Round(time.Millisecond), extract.Version)
 	for _, m := range []struct {
 		title  string
 		counts map[string]int

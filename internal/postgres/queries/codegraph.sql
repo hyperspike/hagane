@@ -620,3 +620,21 @@ SELECT m.src AS group_id, n.key, n.kind, n.file_path
 FROM code_edges m JOIN code_nodes n ON n.id = m.dst
 WHERE m.graph_id = @graph_id::uuid AND m.kind = 'member' AND m.src = ANY(@groups::uuid[])
 ORDER BY n.key;
+
+-- name: DeleteCodeExternalRefsByOrigin :execrows
+DELETE FROM code_external_refs WHERE graph_id = @graph_id AND origin_path = ANY(@paths::text[]);
+
+-- name: DeleteCodeExternalRefsOfGraph :execrows
+DELETE FROM code_external_refs WHERE graph_id = @graph_id;
+
+-- Parallel arrays, one element per row, as InsertCodeEdges.
+-- name: InsertCodeExternalRefs :execrows
+INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version,
+                                target_key, origin_path, line)
+SELECT @org_id, @scope_id, @graph_id, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
+       u.origin_path, NULLIF(u.line, 0)
+FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@kinds::text[]) AS kind,
+             unnest(@ecosystems::text[]) AS ecosystem, unnest(@packages::text[]) AS package,
+             unnest(@versions::text[]) AS version, unnest(@target_keys::text[]) AS target_key,
+             unnest(@origin_paths::text[]) AS origin_path, unnest(@lines::integer[]) AS line) u
+ON CONFLICT (graph_id, src, kind, ecosystem, package, target_key) DO NOTHING;

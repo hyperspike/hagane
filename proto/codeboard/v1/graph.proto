@@ -144,6 +144,9 @@ message File {
   // Edges whose source is one of this file's nodes. The target may be in any
   // file of the graph.
   repeated Edge edges = 4;
+  // Uses, by this file's nodes, of symbols in dependencies outside the
+  // corpus.
+  repeated ExternalRef external_refs = 5;
 }
 
 // Node is a file, symbol, rationale comment or document reference.
@@ -172,6 +175,25 @@ message Edge {
   int32 line = 6;
 }
 
+// ExternalRef is a use of a symbol in a dependency outside the corpus, named
+// by its key in the dependency version's own graph.
+message ExternalRef {
+  // Using node, one of the file's.
+  string src = 1;
+  // "calls" or "references".
+  string kind = 2;
+  // Ecosystem and package as the dependency node names them: "go" and the
+  // module path, "cargo" and the crate.
+  string ecosystem = 3;
+  string package = 4;
+  // Version the using file's manifest requires; empty when unknown.
+  string version = 5;
+  // Symbol's key in the dependency version's graph, e.g.
+  // "pkg/builder::Builder.Complete".
+  string target = 6;
+  int32 line = 7;
+}
+
 message IngestResponse {
   string graph_id = 1;
   string repo = 2;
@@ -189,6 +211,8 @@ message IngestResponse {
   // Node signatures, summaries and attributes dropped because they looked
   // like they contained a credential.
   int64 fields_redacted = 12;
+  // External references stored.
+  int64 external_refs_written = 13;
 }
 
 // IngestConflict is the detail of an ABORTED Ingest.

@@ -97,7 +97,7 @@ func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUI
 			return invalidf("an upload holds at most %d bytes", MaxStagedBytes)
 		case int(up.Files)+len(part.Files)+len(part.Removed) > MaxFiles:
 			return invalidf("at most %d files per ingest", MaxFiles)
-		case int(up.Nodes)+v.nodes > MaxNodes || int(up.Edges)+v.edges > MaxEdges:
+		case int(up.Nodes)+v.nodes > MaxNodes || int(up.Edges)+v.edges+v.externals > MaxEdges:
 			return invalidf("at most %d nodes and %d edges per ingest", MaxNodes, MaxEdges)
 		}
 		if err := q.InsertIngestPart(ctx, db.InsertIngestPartParams{UploadID: upload, N: up.Parts + 1,
@@ -106,7 +106,7 @@ func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUI
 		}
 		staged = int(up.Parts) + 1
 		return q.AddIngestUploadTotals(ctx, db.AddIngestUploadTotalsParams{ID: upload,
-			Files: int32(len(part.Files) + len(part.Removed)), Nodes: int32(v.nodes), Edges: int32(v.edges),
+			Files: int32(len(part.Files) + len(part.Removed)), Nodes: int32(v.nodes), Edges: int32(v.edges + v.externals),
 			Bytes: int64(len(payload))})
 	})
 	return upload, staged, err

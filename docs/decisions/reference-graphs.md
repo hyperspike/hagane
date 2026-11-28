@@ -1,6 +1,9 @@
 # Decision: reference graphs for dependencies
 
-Status: accepted in part, 2026-11-27. Nothing is built.
+Status: accepted in part, 2026-11-27. Built so far: dependency nodes
+(`package-manifests.md`), Go external references in `code_external_refs`,
+and fetching and verifying Go modules (`internal/reference`, `codeboard
+reference fetch`); see "Build order".
 
 - **Accepted** (first section below): the server fetches the public
   dependencies that tenants' lockfiles pin, extracts them, and stores
@@ -175,8 +178,39 @@ graphs. Summaries bridge that:
 
 1. Dependency nodes with pinned versions, checksums and `registry` from
    manifests and lockfiles (`package-manifests.md`).
-2. External references recorded by the Go extractor, and
-   `code_external_refs` with forced RLS.
+2. ~~External references recorded by the Go extractor, and
+   `code_external_refs` with forced RLS.~~ Done:
+   - **Extraction** (`internal/extract/golang/external.go`): a
+     qualified identifier of a third-party package (`cobra.CheckErr`, a
+     call when it is the callee, else a reference) and each keyed field
+     of a composite literal of a third-party type (`cobra.Command{RunE:
+     run}` gives `.::Command.RunE`), from the enclosing declaration. The
+     linker resolves the import path to the dependency node with the
+     longest module prefix, takes the version the nearest `go.mod`
+     declaring it requires, and keys the target as the dependency's own
+     graph will: the package's directory in the module (`.` for its root),
+     `::`, the symbol. Undeclared modules and the standard library give
+     nothing.
+   - **Wire and storage:** `File.external_refs` (`ExternalRef` in
+     `graph.proto`; extractor `codeboard/85`). Migration 00028 adds
+     `code_external_refs`: the source node, kind, ecosystem, package,
+     version, target key, origin path and line, and the resolved node,
+     its provenance and time, null until the reference worker writes
+     them. Ingest replaces a file's rows with its edges, and rows go with
+     their source node. They count toward the edge limits.
+   - **Access** is the graph's, as for `code_edges`: readers including
+     inherited ones see them, writers on the owning scope insert and
+     delete them. The app inserts only the extracted columns and cannot
+     update, so no tenant can point a use at another graph's node; a
+     trigger keeps the source in the row's graph. Other runtime roles
+     have no access (`integration/security/externalrefs_test.go`).
+   - **Measured** on this repository: 4,422 references to 35 modules
+     (`google/uuid` 1,453, the MCP SDK 502, protobuf 487), against 101,940
+     edges; every one has a version.
+   - **Not yet:** methods called on values of dependency types (the
+     stand-in packages have no types to select them from), the standard
+     library, Rust, and any read path: no tool shows them until they
+     resolve.
 3. The public tier's RLS change and the `codeboard_reference` role, with
    adversarial tests.
 4. The reference worker for Go: proxy fetch, `sum.golang.org` check,

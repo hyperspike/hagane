@@ -1,9 +1,11 @@
 # Decision: source code on the server, opt-out per scope
 
-Status: accepted, 2026-11-27; not yet built. Supersedes the constraint
-"the server never receives source code" (`code-embeddings.md`,
-`extraction-coverage.md`, `graphify-parity.md`) once built; until then the
-server holds no source and those records describe current behaviour.
+Status: accepted, 2026-11-27; built except body embeddings and hunk-level
+pull request impact (see "Build order"). Supersedes the constraint "the
+server never receives source code" (`code-embeddings.md`,
+`extraction-coverage.md`, `graphify-parity.md`): scopes in `full` mode
+upload the files they extract; `off` scopes still send none, and `index`
+uploads nothing yet.
 
 Codeboard was built so that only a graph of names, signatures, doc comments
 and paths reaches the server. This record lets clients upload the files

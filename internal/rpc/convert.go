@@ -39,6 +39,10 @@ func IngestRequest(in codegraph.IngestInput) (*codeboardv1.IngestRequest, error)
 			pf.Edges = append(pf.Edges, &codeboardv1.Edge{Src: e.Src, Dst: e.Dst, Kind: e.Kind, Provenance: e.Provenance,
 				Confidence: int32Of(e.Confidence), Line: int32Of(e.Line)})
 		}
+		for _, x := range f.ExternalRefs {
+			pf.ExternalRefs = append(pf.ExternalRefs, &codeboardv1.ExternalRef{Src: x.Src, Kind: x.Kind,
+				Ecosystem: x.Ecosystem, Package: x.Package, Version: x.Version, Target: x.Target, Line: int32Of(x.Line)})
+		}
 		req.Files = append(req.Files, pf)
 	}
 	return req, nil
@@ -69,6 +73,11 @@ func IngestInput(req *codeboardv1.IngestRequest) codegraph.IngestInput {
 			f.Edges = append(f.Edges, codegraph.Edge{Src: pe.GetSrc(), Dst: pe.GetDst(), Kind: pe.GetKind(),
 				Provenance: pe.GetProvenance(), Confidence: int(pe.GetConfidence()), Line: int(pe.GetLine())})
 		}
+		for _, px := range pf.GetExternalRefs() {
+			f.ExternalRefs = append(f.ExternalRefs, codegraph.ExternalRef{Src: px.GetSrc(), Kind: px.GetKind(),
+				Ecosystem: px.GetEcosystem(), Package: px.GetPackage(), Version: px.GetVersion(), Target: px.GetTarget(),
+				Line: int(px.GetLine())})
+		}
 		in.Files = append(in.Files, f)
 	}
 	return in
@@ -80,7 +89,8 @@ func IngestResponse(r codegraph.IngestResult) *codeboardv1.IngestResponse {
 		GraphId: r.GraphID.String(), Repo: r.Repo, Ref: r.Ref, Commit: r.Commit, StateVersion: r.StateVersion,
 		FilesChanged: int64(r.FilesChanged), FilesRemoved: int64(r.FilesRemoved), NodesWritten: int64(r.NodesWritten),
 		NodesDeleted: r.NodesDeleted, EdgesWritten: r.EdgesWritten, EdgesUnresolved: int64(r.EdgesUnresolved),
-		FieldsRedacted: int64(r.FieldsRedacted),
+		ExternalRefsWritten: r.ExternalRefsWritten,
+		FieldsRedacted:      int64(r.FieldsRedacted),
 	}
 }
 
@@ -96,6 +106,7 @@ func IngestResult(r *codeboardv1.IngestResponse) (codegraph.IngestResult, error)
 		FilesChanged: int(r.GetFilesChanged()), FilesRemoved: int(r.GetFilesRemoved()),
 		NodesWritten: int(r.GetNodesWritten()), NodesDeleted: r.GetNodesDeleted(), EdgesWritten: r.GetEdgesWritten(),
 		EdgesUnresolved: int(r.GetEdgesUnresolved()), FieldsRedacted: int(r.GetFieldsRedacted()),
+		ExternalRefsWritten: r.GetExternalRefsWritten(),
 	}, nil
 }
 

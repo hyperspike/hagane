@@ -68,7 +68,11 @@ type emitter struct {
 	// deps are imports of packages outside the corpus, which resolve to
 	// the dependency providing them (docs/decisions/package-manifests.md).
 	deps []extract.Ref
-	vite []vite.Project // read on the first unmatched go:embed
+	// ext are uses of symbols in third-party packages, indexed by extSeen
+	// (external.go).
+	ext     []extract.Ref
+	extSeen map[extID]int
+	vite    []vite.Project // read on the first unmatched go:embed
 	// mounts maps a function's key to the prefix its router is mounted at
 	// (routes.go).
 	mounts map[string]string
@@ -575,6 +579,7 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		e.extracted(src, dst, kind, e.line(id.Pos()))
 		return true
 	})
+	e.externalRefs(info, n, src, callees)
 	e.envRefs(info, n, src)
 	e.viperRefs(info, n, src)
 	e.cobraRefs(info, n, src)

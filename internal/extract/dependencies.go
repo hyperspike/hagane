@@ -1,8 +1,10 @@
 package extract
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -287,6 +289,10 @@ func (l *linker) dependency(r Ref) {
 	for {
 		k := DependencyKey(eco, name)
 		if fi, ok := l.keyFile[k]; ok && l.files[fi].Path == DependencyPath {
+			if r.Symbol != "" {
+				l.external(r, eco, name, l.files[fi].Nodes, k)
+				return
+			}
 			l.edge(r, k, codegraph.ProvenanceExtracted, linkCertain)
 			return
 		}
@@ -296,4 +302,88 @@ func (l *linker) dependency(r Ref) {
 		}
 		name = name[:i]
 	}
+}
+
+// externalID identifies an external reference within a graph.
+type externalID struct{ src, kind, eco, pkg, target string }
+
+// external records r, a use of r.Symbol in the package r.Dependency names,
+// as an external reference on r.Src's file. module is the dependency
+// providing the package, whose node (key, among nodes) gives the version.
+// For Go the target key is the package's directory in the module, as the
+// Go extractor keys it, then the symbol.
+func (l *linker) external(r Ref, eco, module string, nodes []codegraph.Node, key string) {
+	_, pkg, _ := strings.Cut(r.Dependency, ":")
+	target := r.Symbol
+	if eco == EcoGo {
+		dir := strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")
+		if dir == "" {
+			dir = "."
+		}
+		target = dir + "::" + r.Symbol
+	}
+	fi := l.keyFile[r.Src]
+	src := l.files[fi].Path
+	var version string
+	for _, n := range nodes {
+		if n.Key == key {
+			version = requiredVersion(n.Attrs, src)
+			break
+		}
+	}
+	x := codegraph.ExternalRef{Src: r.Src, Kind: r.Kind, Ecosystem: eco, Package: module, Version: version, Target: target, Line: r.Line}
+	id := externalID{r.Src, r.Kind, eco, module, target}
+	if l.ext == nil {
+		l.ext = map[externalID]int{}
+	}
+	if j, ok := l.ext[id]; ok {
+		if prev := &l.files[fi].ExternalRefs[j]; r.Line > 0 && (prev.Line == 0 || r.Line < prev.Line) {
+			prev.Line = r.Line
+		}
+		return
+	}
+	l.ext[id] = len(l.files[fi].ExternalRefs)
+	l.files[fi].ExternalRefs = append(l.files[fi].ExternalRefs, x)
+	if !slices.Contains(l.extTouched, fi) {
+		l.extTouched = append(l.extTouched, fi)
+	}
+}
+
+// requiredVersion is the version the manifest nearest src (the longest
+// directory containing it) declares in a dependency node's attrs, or the
+// only version declared when no manifest contains src.
+func requiredVersion(attrs map[string]any, src string) string {
+	declared, _ := attrs["declared"].(map[string]string)
+	if m, ok := attrs["declared"].(map[string]any); ok { // decoded from JSON
+		declared = map[string]string{}
+		for k, v := range m {
+			declared[k], _ = v.(string)
+		}
+	}
+	best, bestLen := "", -1
+	versions := map[string]bool{}
+	for m, v := range declared {
+		if v == "" {
+			continue
+		}
+		versions[v] = true
+		dir := path.Dir(m)
+		if dir == "." {
+			dir = ""
+		}
+		if (dir == "" || src == dir || strings.HasPrefix(src, dir+"/")) && len(dir) > bestLen {
+			best, bestLen = v, len(dir)
+		}
+	}
+	if bestLen < 0 && len(versions) == 1 {
+		for v := range versions {
+			return v
+		}
+	}
+	return best
+}
+
+func compareExternalRefs(a, b codegraph.ExternalRef) int {
+	return cmp.Or(strings.Compare(a.Src, b.Src), strings.Compare(a.Ecosystem, b.Ecosystem),
+		strings.Compare(a.Package, b.Package), strings.Compare(a.Target, b.Target), strings.Compare(a.Kind, b.Kind))
 }

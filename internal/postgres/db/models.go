@@ -98,6 +98,24 @@ type CodeEdge struct {
 	Line       *int32
 }
 
+type CodeExternalRef struct {
+	ID                 uuid.UUID
+	OrgID              uuid.UUID
+	ScopeID            uuid.UUID
+	GraphID            uuid.UUID
+	Src                uuid.UUID
+	Kind               string
+	Ecosystem          string
+	Package            string
+	Version            string
+	TargetKey          string
+	OriginPath         string
+	Line               *int32
+	ResolvedNode       *uuid.UUID
+	ResolvedProvenance *string
+	ResolvedAt         *time.Time
+}
+
 type CodeGraph struct {
 	ID           uuid.UUID
 	OrgID        uuid.UUID

@@ -699,7 +699,10 @@ type File struct {
 	Nodes []*Node `protobuf:"bytes,3,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	// Edges whose source is one of this file's nodes. The target may be in any
 	// file of the graph.
-	Edges         []*Edge `protobuf:"bytes,4,rep,name=edges,proto3" json:"edges,omitempty"`
+	Edges []*Edge `protobuf:"bytes,4,rep,name=edges,proto3" json:"edges,omitempty"`
+	// Uses, by this file's nodes, of symbols in dependencies outside the
+	// corpus.
+	ExternalRefs  []*ExternalRef `protobuf:"bytes,5,rep,name=external_refs,json=externalRefs,proto3" json:"external_refs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -758,6 +761,13 @@ func (x *File) GetNodes() []*Node {
 func (x *File) GetEdges() []*Edge {
 	if x != nil {
 		return x.Edges
+	}
+	return nil
+}
+
+func (x *File) GetExternalRefs() []*ExternalRef {
+	if x != nil {
+		return x.ExternalRefs
 	}
 	return nil
 }
@@ -959,6 +969,107 @@ func (x *Edge) GetLine() int32 {
 	return 0
 }
 
+// ExternalRef is a use of a symbol in a dependency outside the corpus, named
+// by its key in the dependency version's own graph.
+type ExternalRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Using node, one of the file's.
+	Src string `protobuf:"bytes,1,opt,name=src,proto3" json:"src,omitempty"`
+	// "calls" or "references".
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Ecosystem and package as the dependency node names them: "go" and the
+	// module path, "cargo" and the crate.
+	Ecosystem string `protobuf:"bytes,3,opt,name=ecosystem,proto3" json:"ecosystem,omitempty"`
+	Package   string `protobuf:"bytes,4,opt,name=package,proto3" json:"package,omitempty"`
+	// Version the using file's manifest requires; empty when unknown.
+	Version string `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
+	// Symbol's key in the dependency version's graph, e.g.
+	// "pkg/builder::Builder.Complete".
+	Target        string `protobuf:"bytes,6,opt,name=target,proto3" json:"target,omitempty"`
+	Line          int32  `protobuf:"varint,7,opt,name=line,proto3" json:"line,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExternalRef) Reset() {
+	*x = ExternalRef{}
+	mi := &file_codeboard_v1_graph_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExternalRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExternalRef) ProtoMessage() {}
+
+func (x *ExternalRef) ProtoReflect() protoreflect.Message {
+	mi := &file_codeboard_v1_graph_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExternalRef.ProtoReflect.Descriptor instead.
+func (*ExternalRef) Descriptor() ([]byte, []int) {
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ExternalRef) GetSrc() string {
+	if x != nil {
+		return x.Src
+	}
+	return ""
+}
+
+func (x *ExternalRef) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ExternalRef) GetEcosystem() string {
+	if x != nil {
+		return x.Ecosystem
+	}
+	return ""
+}
+
+func (x *ExternalRef) GetPackage() string {
+	if x != nil {
+		return x.Package
+	}
+	return ""
+}
+
+func (x *ExternalRef) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ExternalRef) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *ExternalRef) GetLine() int32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
 type IngestResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	GraphId      string                 `protobuf:"bytes,1,opt,name=graph_id,json=graphId,proto3" json:"graph_id,omitempty"`
@@ -977,13 +1088,15 @@ type IngestResponse struct {
 	// Node signatures, summaries and attributes dropped because they looked
 	// like they contained a credential.
 	FieldsRedacted int64 `protobuf:"varint,12,opt,name=fields_redacted,json=fieldsRedacted,proto3" json:"fields_redacted,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// External references stored.
+	ExternalRefsWritten int64 `protobuf:"varint,13,opt,name=external_refs_written,json=externalRefsWritten,proto3" json:"external_refs_written,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *IngestResponse) Reset() {
 	*x = IngestResponse{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[14]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1108,7 @@ func (x *IngestResponse) String() string {
 func (*IngestResponse) ProtoMessage() {}
 
 func (x *IngestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[14]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1121,7 @@ func (x *IngestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngestResponse.ProtoReflect.Descriptor instead.
 func (*IngestResponse) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{14}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *IngestResponse) GetGraphId() string {
@@ -1095,6 +1208,13 @@ func (x *IngestResponse) GetFieldsRedacted() int64 {
 	return 0
 }
 
+func (x *IngestResponse) GetExternalRefsWritten() int64 {
+	if x != nil {
+		return x.ExternalRefsWritten
+	}
+	return 0
+}
+
 // IngestConflict is the detail of an ABORTED Ingest.
 type IngestConflict struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1110,7 +1230,7 @@ type IngestConflict struct {
 
 func (x *IngestConflict) Reset() {
 	*x = IngestConflict{}
-	mi := &file_codeboard_v1_graph_proto_msgTypes[15]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1122,7 +1242,7 @@ func (x *IngestConflict) String() string {
 func (*IngestConflict) ProtoMessage() {}
 
 func (x *IngestConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_codeboard_v1_graph_proto_msgTypes[15]
+	mi := &file_codeboard_v1_graph_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1135,7 +1255,7 @@ func (x *IngestConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngestConflict.ProtoReflect.Descriptor instead.
 func (*IngestConflict) Descriptor() ([]byte, []int) {
-	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{15}
+	return file_codeboard_v1_graph_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *IngestConflict) GetHeadCommit() string {
@@ -1201,12 +1321,13 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\x05files\x18\b \x03(\v2\x12.codeboard.v1.FileR\x05files\x12\x18\n" +
 	"\aremoved\x18\t \x03(\tR\aremoved\x12\x1b\n" +
 	"\tupload_id\x18\n" +
-	" \x01(\tR\buploadId\"\x8a\x01\n" +
+	" \x01(\tR\buploadId\"\xca\x01\n" +
 	"\x04File\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12(\n" +
 	"\x05nodes\x18\x03 \x03(\v2\x12.codeboard.v1.NodeR\x05nodes\x12(\n" +
-	"\x05edges\x18\x04 \x03(\v2\x12.codeboard.v1.EdgeR\x05edges\"\x88\x02\n" +
+	"\x05edges\x18\x04 \x03(\v2\x12.codeboard.v1.EdgeR\x05edges\x12>\n" +
+	"\rexternal_refs\x18\x05 \x03(\v2\x19.codeboard.v1.ExternalRefR\fexternalRefs\"\x88\x02\n" +
 	"\x04Node\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
@@ -1228,7 +1349,15 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\n" +
 	"confidence\x18\x05 \x01(\x05R\n" +
 	"confidence\x12\x12\n" +
-	"\x04line\x18\x06 \x01(\x05R\x04line\"\x9b\x03\n" +
+	"\x04line\x18\x06 \x01(\x05R\x04line\"\xb1\x01\n" +
+	"\vExternalRef\x12\x10\n" +
+	"\x03src\x18\x01 \x01(\tR\x03src\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1c\n" +
+	"\tecosystem\x18\x03 \x01(\tR\tecosystem\x12\x18\n" +
+	"\apackage\x18\x04 \x01(\tR\apackage\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x12\x16\n" +
+	"\x06target\x18\x06 \x01(\tR\x06target\x12\x12\n" +
+	"\x04line\x18\a \x01(\x05R\x04line\"\xcf\x03\n" +
 	"\x0eIngestResponse\x12\x19\n" +
 	"\bgraph_id\x18\x01 \x01(\tR\agraphId\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x10\n" +
@@ -1242,7 +1371,8 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"\redges_written\x18\n" +
 	" \x01(\x03R\fedgesWritten\x12)\n" +
 	"\x10edges_unresolved\x18\v \x01(\x03R\x0fedgesUnresolved\x12'\n" +
-	"\x0ffields_redacted\x18\f \x01(\x03R\x0efieldsRedacted\"O\n" +
+	"\x0ffields_redacted\x18\f \x01(\x03R\x0efieldsRedacted\x122\n" +
+	"\x15external_refs_written\x18\r \x01(\x03R\x13externalRefsWritten\"O\n" +
 	"\x0eIngestConflict\x12\x1f\n" +
 	"\vhead_commit\x18\x01 \x01(\tR\n" +
 	"headCommit\x12\x1c\n" +
@@ -1267,7 +1397,7 @@ func file_codeboard_v1_graph_proto_rawDescGZIP() []byte {
 	return file_codeboard_v1_graph_proto_rawDescData
 }
 
-var file_codeboard_v1_graph_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_codeboard_v1_graph_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_codeboard_v1_graph_proto_goTypes = []any{
 	(*ReportRequest)(nil),        // 0: codeboard.v1.ReportRequest
 	(*ReportResponse)(nil),       // 1: codeboard.v1.ReportResponse
@@ -1283,33 +1413,35 @@ var file_codeboard_v1_graph_proto_goTypes = []any{
 	(*File)(nil),                 // 11: codeboard.v1.File
 	(*Node)(nil),                 // 12: codeboard.v1.Node
 	(*Edge)(nil),                 // 13: codeboard.v1.Edge
-	(*IngestResponse)(nil),       // 14: codeboard.v1.IngestResponse
-	(*IngestConflict)(nil),       // 15: codeboard.v1.IngestConflict
-	(*structpb.Struct)(nil),      // 16: google.protobuf.Struct
+	(*ExternalRef)(nil),          // 14: codeboard.v1.ExternalRef
+	(*IngestResponse)(nil),       // 15: codeboard.v1.IngestResponse
+	(*IngestConflict)(nil),       // 16: codeboard.v1.IngestConflict
+	(*structpb.Struct)(nil),      // 17: google.protobuf.Struct
 }
 var file_codeboard_v1_graph_proto_depIdxs = []int32{
 	10, // 0: codeboard.v1.StageIngestRequest.part:type_name -> codeboard.v1.IngestRequest
 	11, // 1: codeboard.v1.IngestRequest.files:type_name -> codeboard.v1.File
 	12, // 2: codeboard.v1.File.nodes:type_name -> codeboard.v1.Node
 	13, // 3: codeboard.v1.File.edges:type_name -> codeboard.v1.Edge
-	16, // 4: codeboard.v1.Node.attrs:type_name -> google.protobuf.Struct
-	10, // 5: codeboard.v1.GraphService.Ingest:input_type -> codeboard.v1.IngestRequest
-	8,  // 6: codeboard.v1.GraphService.StageIngest:input_type -> codeboard.v1.StageIngestRequest
-	2,  // 7: codeboard.v1.GraphService.SourcePolicy:input_type -> codeboard.v1.SourcePolicyRequest
-	4,  // 8: codeboard.v1.GraphService.MissingBlobs:input_type -> codeboard.v1.MissingBlobsRequest
-	6,  // 9: codeboard.v1.GraphService.PutBlobs:input_type -> codeboard.v1.PutBlobsRequest
-	0,  // 10: codeboard.v1.GraphService.Report:input_type -> codeboard.v1.ReportRequest
-	14, // 11: codeboard.v1.GraphService.Ingest:output_type -> codeboard.v1.IngestResponse
-	9,  // 12: codeboard.v1.GraphService.StageIngest:output_type -> codeboard.v1.StageIngestResponse
-	3,  // 13: codeboard.v1.GraphService.SourcePolicy:output_type -> codeboard.v1.SourcePolicyResponse
-	5,  // 14: codeboard.v1.GraphService.MissingBlobs:output_type -> codeboard.v1.MissingBlobsResponse
-	7,  // 15: codeboard.v1.GraphService.PutBlobs:output_type -> codeboard.v1.PutBlobsResponse
-	1,  // 16: codeboard.v1.GraphService.Report:output_type -> codeboard.v1.ReportResponse
-	11, // [11:17] is the sub-list for method output_type
-	5,  // [5:11] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	14, // 4: codeboard.v1.File.external_refs:type_name -> codeboard.v1.ExternalRef
+	17, // 5: codeboard.v1.Node.attrs:type_name -> google.protobuf.Struct
+	10, // 6: codeboard.v1.GraphService.Ingest:input_type -> codeboard.v1.IngestRequest
+	8,  // 7: codeboard.v1.GraphService.StageIngest:input_type -> codeboard.v1.StageIngestRequest
+	2,  // 8: codeboard.v1.GraphService.SourcePolicy:input_type -> codeboard.v1.SourcePolicyRequest
+	4,  // 9: codeboard.v1.GraphService.MissingBlobs:input_type -> codeboard.v1.MissingBlobsRequest
+	6,  // 10: codeboard.v1.GraphService.PutBlobs:input_type -> codeboard.v1.PutBlobsRequest
+	0,  // 11: codeboard.v1.GraphService.Report:input_type -> codeboard.v1.ReportRequest
+	15, // 12: codeboard.v1.GraphService.Ingest:output_type -> codeboard.v1.IngestResponse
+	9,  // 13: codeboard.v1.GraphService.StageIngest:output_type -> codeboard.v1.StageIngestResponse
+	3,  // 14: codeboard.v1.GraphService.SourcePolicy:output_type -> codeboard.v1.SourcePolicyResponse
+	5,  // 15: codeboard.v1.GraphService.MissingBlobs:output_type -> codeboard.v1.MissingBlobsResponse
+	7,  // 16: codeboard.v1.GraphService.PutBlobs:output_type -> codeboard.v1.PutBlobsResponse
+	1,  // 17: codeboard.v1.GraphService.Report:output_type -> codeboard.v1.ReportResponse
+	12, // [12:18] is the sub-list for method output_type
+	6,  // [6:12] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_codeboard_v1_graph_proto_init() }
@@ -1323,7 +1455,7 @@ func file_codeboard_v1_graph_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_codeboard_v1_graph_proto_rawDesc), len(file_codeboard_v1_graph_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
