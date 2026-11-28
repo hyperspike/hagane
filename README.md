@@ -324,7 +324,7 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `signal_send` | writer; signals reach only agents present in the scope |
 | `signal_inbox`, `signal_ack` | the calling agent's own inbox |
 
-The local client adds `codeboard_sync`, `codeboard_sync_status` and `codeboard_import_decisions`, serves `doc_section` from the checkout, and with a GitHub token adds `pr_list`, `pr_impact` and `pr_triage`.
+The local client adds `codeboard_sync`, `codeboard_sync_status`, `codeboard_import_decisions` and `codeboard_report` (writes `GRAPH_REPORT.md` into the worktree), serves `doc_section` from the checkout, and with a GitHub token adds `pr_list`, `pr_impact` and `pr_triage`.
 
 `memory_search` takes `query`, `scope` (alias `project`), `types`, `limit`, `include_superseded` and `include_overridden`. Each result carries `origin_scope`, `inherited`, `precedence` (scope depth), `trust`, `approved_by`/`approved_at`, `revision`, `source_uri`, `updated_at`, a 0–1 rank-based `score` (not a calibrated probability), and the `retrievers` that matched it. `meta` reports whether semantic matching ran and lists the retrievers that did ([retrieval scoring](docs/decisions/retrieval-scoring.md)).
 

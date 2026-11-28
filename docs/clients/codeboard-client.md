@@ -231,6 +231,12 @@ never leaves the machine. `codeboard_sync_status` reports the index under
 
 ## GRAPH_REPORT.md
 
+An agent can do the same with the local MCP tool `codeboard_report`: it
+syncs the checked-out commit, then writes its report to the repository's
+report path (or `file`, a `.md` path inside the repository), waiting up to
+`wait_seconds` (default 60) for pending analytics. Like the command, it
+needs no opt-in and never overwrites a file that is not a graph report.
+
 `codeboard client report` writes the checked-out branch's graph report
 (what `graph_report` returns as Markdown: size, hubs, communities,
 surprising connections, questions to ask) to `GRAPH_REPORT.md` at the

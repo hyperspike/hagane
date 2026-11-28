@@ -63,7 +63,7 @@ func clientReportCmd(ctx context.Context, args []string, stdout, stderr io.Write
 	if err != nil {
 		return err
 	}
-	rep, err := fetchReport(ctx, syncer, head.Ref, *wait)
+	rep, err := syncer.FetchReport(ctx, head.Ref, *wait)
 	if err != nil {
 		return err
 	}
@@ -114,23 +114,4 @@ func reportTarget(repoRoot, output string) (root, name string, err error) {
 		return "", "", err
 	}
 	return filepath.Dir(abs), filepath.Base(abs), nil
-}
-
-// fetchReport asks for ref's report, again while its analytics are pending,
-// for up to wait.
-func fetchReport(ctx context.Context, s *client.Syncer, ref string, wait time.Duration) (client.GraphReport, error) {
-	deadline := time.Now().Add(wait)
-	poll := 2 * time.Second
-	for {
-		rep, err := s.API.Report(ctx, s.Scope, s.RepoName, ref)
-		if err != nil || !rep.AnalyticsPending || time.Now().Add(poll).After(deadline) {
-			return rep, err
-		}
-		select {
-		case <-ctx.Done():
-			return rep, nil
-		case <-time.After(poll):
-		}
-		poll = min(2*poll, 15*time.Second)
-	}
 }

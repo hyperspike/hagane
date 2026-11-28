@@ -148,7 +148,11 @@ func ReportFileFor(root string, getenv Getenv) (string, error) {
 	case "on", "true", "yes":
 		return DefaultReportFile, nil
 	}
-	return validReportPath(v)
+	name, err := ValidReportPath(v)
+	if err != nil {
+		return "", fmt.Errorf(".codeboard/config: report = %w", err)
+	}
+	return name, nil
 }
 
 // reportOff is the developer's veto: CODEBOARD_CLIENT_REPORT=off.
@@ -156,17 +160,20 @@ func reportOff(getenv Getenv) bool {
 	return getenv != nil && strings.EqualFold(strings.TrimSpace(getenv("CODEBOARD_CLIENT_REPORT")), "off")
 }
 
-func validReportPath(v string) (string, error) {
+// ValidReportPath checks a report path given relative to the repository
+// root: slash-separated, inside the repository, outside .git, naming a .md
+// file. It returns the path in the platform's form.
+func ValidReportPath(v string) (string, error) {
 	p := path.Clean(v)
 	if strings.Contains(v, `\`) || !filepath.IsLocal(filepath.FromSlash(p)) {
-		return "", fmt.Errorf(".codeboard/config: report = %q must be a relative path inside the repository", v)
+		return "", fmt.Errorf("%q must be a relative path inside the repository", v)
 	}
 	if !strings.EqualFold(path.Ext(p), ".md") {
-		return "", fmt.Errorf(".codeboard/config: report = %q must name a .md file", v)
+		return "", fmt.Errorf("%q must name a .md file", v)
 	}
 	for _, part := range strings.Split(p, "/") {
 		if strings.EqualFold(part, ".git") {
-			return "", fmt.Errorf(".codeboard/config: report = %q must be outside .git", v)
+			return "", fmt.Errorf("%q must be outside .git", v)
 		}
 	}
 	return filepath.FromSlash(p), nil
@@ -263,6 +270,86 @@ func (s *Syncer) WaitReport(ctx context.Context) {
 	case <-done:
 	case <-ctx.Done():
 	}
+}
+
+// FetchReport asks for ref's report, and again while its analytics are
+// pending, for up to wait (0: once).
+func (s *Syncer) FetchReport(ctx context.Context, ref string, wait time.Duration) (GraphReport, error) {
+	deadline := time.Now().Add(wait)
+	poll := s.ReportPoll
+	if poll <= 0 {
+		poll = defaultReportPoll
+	}
+	for {
+		rep, err := s.API.Report(ctx, s.Scope, s.RepoName, ref)
+		if err != nil || !rep.AnalyticsPending || time.Now().Add(poll).After(deadline) {
+			return rep, err
+		}
+		select {
+		case <-ctx.Done():
+			return rep, nil
+		case <-time.After(poll):
+		}
+		poll = min(2*poll, maxReportPoll)
+	}
+}
+
+// ReportNow is what WriteReportNow did.
+type ReportNow struct {
+	Ref    string `json:"ref,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	// File is the report's path relative to the repository root.
+	File string `json:"file"`
+	// Written is false when the file already held this report, or when
+	// Skipped says why nothing was written.
+	Written          bool   `json:"written"`
+	AnalyticsPending bool   `json:"analytics_pending,omitempty"`
+	Skipped          string `json:"skipped,omitempty"`
+}
+
+// WriteReportNow syncs the checked-out commit, then writes its graph
+// report into the repository (the codeboard_report tool): to file, a path
+// relative to the root as ValidReportPath allows, or else to the
+// repository's report path (.codeboard/config) or DefaultReportFile. It
+// waits up to wait for pending analytics. Unlike a sync's report it needs
+// no opt-in, since someone asked for it, but it keeps WriteReportFile's
+// rules and never overwrites a file that is not a graph report.
+func (s *Syncer) WriteReportNow(ctx context.Context, file string, wait time.Duration) (ReportNow, error) {
+	var name string
+	var err error
+	if file != "" {
+		name, err = ValidReportPath(file)
+	} else if name, err = ReportFileFor(s.Repo.Root, nil); err == nil && name == "" {
+		name = DefaultReportFile
+	}
+	if err != nil {
+		return ReportNow{}, err
+	}
+	res := ReportNow{File: filepath.ToSlash(name)}
+	out, err := s.Sync(ctx)
+	if err != nil {
+		return res, err
+	}
+	res.Ref, res.Commit = out.Ref, out.Commit
+	switch out.Action {
+	case "ingested", "up_to_date":
+	default:
+		res.Skipped = "the sync did not reach the server: " + out.Reason
+		return res, nil
+	}
+	rep, err := s.FetchReport(ctx, out.Ref, wait)
+	if err != nil {
+		return res, err
+	}
+	res.AnalyticsPending = rep.AnalyticsPending
+	if rep.HeadCommit != out.Commit {
+		res.Skipped = fmt.Sprintf("the server's %s graph is at %.12s, not the synced %.12s", out.Ref, rep.HeadCommit, out.Commit)
+		return res, nil
+	}
+	if res.Written, err = WriteReportFile(s.Repo.Root, name, []byte(rep.Markdown), false); err != nil {
+		return res, err
+	}
+	return res, nil
 }
 
 // writeReport fetches and writes the report until it no longer says
