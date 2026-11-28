@@ -311,7 +311,7 @@ func (t *tree) finish(r *raw) *resolve.Module {
 	}
 	for _, d := range m.Defs {
 		// A route's qualified name is its method and path.
-		if prefix != "" && d.Kind != "route" {
+		if prefix != "" && d.Kind != "route" && d.Kind != "rpc" {
 			d.Qualified = prefix + "::" + d.Qualified
 		}
 	}
@@ -576,18 +576,30 @@ func (f *file) item(it ts.Node, scope *resolve.Def, inline []string, attrs []ts.
 				}
 			}
 		}
+		iface, proxy := dbusInterface(attrs)
+		if proxy && iface != "" {
+			f.dbusProxies(it, scope, d)
+		}
+		var mattrs []ts.Node
 		for _, m := range it.ChildByField("body").NamedChildren() {
 			switch m.Kind() {
+			case "attribute_item":
+				mattrs = append(mattrs, m)
+				continue
 			case "function_item", "function_signature_item":
 				if md := f.def(m, d, "method", m.ChildByField("name").Text(), ts.Node{}); md != nil {
 					f.function(m, md)
+					if proxy && iface != "" {
+						f.dbusCall(iface, md, mattrs)
+					}
 				}
 			default:
 				f.uses(m, d)
 			}
+			mattrs = nil
 		}
 	case "impl_item":
-		f.impl(it, scope)
+		f.impl(it, scope, attrs)
 	case "mod_item":
 		name := it.ChildByField("name").Text()
 		body := it.ChildByField("body")
@@ -689,7 +701,11 @@ func (f *file) function(n ts.Node, d *resolve.Def) {
 }
 
 // impl records an impl block's methods against their type and trait.
-func (f *file) impl(it ts.Node, scope *resolve.Def) {
+func (f *file) impl(it ts.Node, scope *resolve.Def, attrs []ts.Node) {
+	iface, proxy := dbusInterface(attrs)
+	if proxy {
+		iface = ""
+	}
 	// impl Trait for Arc<App>: the methods are App's, as calls through
 	// an Arc reach them.
 	typ := typePath(derefType(it.ChildByField("type")))
@@ -712,7 +728,14 @@ func (f *file) impl(it ts.Node, scope *resolve.Def) {
 		prefix = strings.TrimPrefix(scope.Key, f.rel+"::") + "."
 		qprefix = scope.Qualified + "::"
 	}
+	var mattrs []ts.Node
 	for _, m := range it.ChildByField("body").NamedChildren() {
+		if m.Kind() == "attribute_item" {
+			mattrs = append(mattrs, m)
+			continue
+		}
+		attrs := mattrs
+		mattrs = nil
 		switch m.Kind() {
 		case "function_item":
 			name := m.ChildByField("name").Text()
@@ -729,6 +752,9 @@ func (f *file) impl(it ts.Node, scope *resolve.Def) {
 			}
 			f.r.mod.Defs = append(f.r.mod.Defs, d)
 			f.function(m, d)
+			if iface != "" {
+				f.dbusServe(iface, d, attrs)
+			}
 		default:
 			if scope != nil {
 				f.uses(m, scope)

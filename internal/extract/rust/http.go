@@ -521,7 +521,7 @@ func urlText(n ts.Node) string {
 func (f *file) innermost(line int) string {
 	key, span := f.rel, -1
 	for _, d := range f.r.mod.Defs {
-		if d.Kind != "route" && d.StartLine <= line && line <= d.EndLine && (span < 0 || d.EndLine-d.StartLine < span) {
+		if d.Kind != "route" && d.Kind != "rpc" && d.StartLine <= line && line <= d.EndLine && (span < 0 || d.EndLine-d.StartLine < span) {
 			key, span = d.Key, d.EndLine-d.StartLine
 		}
 	}

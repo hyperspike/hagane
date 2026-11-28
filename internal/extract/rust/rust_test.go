@@ -186,3 +186,39 @@ func TestTypedLocals(t *testing.T) {
 		l+"rebound -calls-> "+l+"Daemon.status",
 	)
 }
+
+// TestDBus: zbus interfaces and proxies meet at a node per member, so a
+// proxy's caller reaches the method that serves it.
+func TestDBus(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/dbus", Extractor{})
+	const (
+		srv   = "daemon/src/main.rs::"
+		bus   = "bus/src/lib.rs::"
+		login = srv + "dbus:com.example.Vpn1.StartLogin"
+	)
+	g.WantNodes(t, map[string]string{
+		login:                                   "rpc",
+		srv + "dbus:com.example.Vpn1.Reconnect": "rpc",
+		srv + "dbus:com.example.Vpn1.Connected": "rpc",
+		bus + "VpnProxy":                        "struct",
+		bus + "VpnProxyBlocking":                "struct",
+	})
+	if n := g.Nodes[login]; n.QualifiedName != "com.example.Vpn1.StartLogin" {
+		t.Errorf("member qualified %q", n.QualifiedName)
+	}
+	g.WantEdges(t, map[string]string{
+		srv + "Service.start_login -implements-> " + login:                                     ex,
+		srv + "Service.reconnect_now -implements-> " + srv + "dbus:com.example.Vpn1.Reconnect": ex,
+		srv + "Service.connected -implements-> " + srv + "dbus:com.example.Vpn1.Connected":     ex,
+		bus + "Vpn.start_login -calls-> " + login:                                              ex,
+		bus + "Vpn.reconnect -calls-> " + srv + "dbus:com.example.Vpn1.Reconnect":              ex,
+		bus + "VpnProxy -implements-> " + bus + "Vpn":                                          ex,
+		// Through the generated proxy type, and on to the server.
+		"gui/src/main.rs::login -calls-> " + bus + "Vpn.start_login":    ex,
+		bus + "Vpn.start_login -calls-> " + srv + "Service.start_login": inf,
+	})
+	if _, ok := g.Nodes[srv+"dbus:com.example.Vpn1.Changed"]; ok {
+		t.Error("a signal became a member node")
+	}
+	g.NoEdges(t, bus+"Vpn.changed -calls-> "+srv+"dbus:com.example.Vpn1.Changed")
+}

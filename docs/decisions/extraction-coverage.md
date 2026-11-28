@@ -34,6 +34,7 @@ Linting and SAST findings are a separate proposal,
 | TypeScript imports of components, styles and assets (Vite `?url`-style queries stripped) | done (`internal/extract/typescript`) |
 | Vite root, public directory and `resolve.alias`; CSS modules (`*.module.css`, `<style module>`, `$style`, `useCssModule`) | done (`internal/extract/vite`, `internal/extract/typescript`, `internal/extract/web`) |
 | protobuf rpcs to connect-go and grpc-go handlers and clients, and to Connect-ES and protobuf-es code and client calls | done (`internal/extract/golang/rpc.go`, `internal/extract/typescript/rpc.go`) |
+| D-Bus (Rust zbus): an `rpc` node per member of each `#[interface(name = ...)]` impl, implemented by its methods and called by the methods of `#[proxy(interface = ...)]` traits; the generated `XProxy` and `XProxyBlocking` types implement the trait, so a proxy's callers reach the server | done (`internal/extract/rust/dbus.go`) |
 | OpenAPI operations to Go routes and generated servers, and schemas to generated Go and TypeScript types; openapi-fetch requests | done (`internal/extract/golang/openapi.go`, `internal/extract/typescript/schemas.go`, `extract.Link`) |
 | Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
 | `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
@@ -3116,6 +3117,20 @@ Implemented in `internal/extract/protobuf/http.go`.
   `AsyncX` and `PrepareAsyncX`.
 - **Rust (tonic):** impls of `…_server` traits, and `…Client` lets and
   fields (`get_pet` calls `GetPet`).
+- **D-Bus (Rust zbus):** not protobuf, but the same shape. An
+  `#[interface(name = "com.vouchersecurity.Voucher1")]` impl declares an
+  `rpc` node per member, qualified by interface and member
+  (`com.vouchersecurity.Voucher1.StartLogin`): the method's name in
+  PascalCase, a property's without `set_`, or its `#[zbus(name)]`. Each
+  method implements its member. The methods of an `#[proxy(interface =
+  ...)]` trait call theirs; the generated `VoucherProxy` and
+  `VoucherProxyBlocking` are struct nodes implementing the trait, so
+  `proxy.start_login()` resolves to the trait method and on to the server
+  (remote calls). Signals are left out, and so are proxies of interfaces
+  no corpus code serves (NetworkManager). zbus 3's `dbus_interface` and
+  `dbus_proxy` are read too. Measured on voucher: 17 members, each proxy
+  method linked to `voucherd`'s `Service`, so the GTK client reaches the
+  daemon.
 - **How naming links resolve:** by the rpc's qualified-name suffix,
   limited to rpc nodes (`extract.Ref` `Span` with `NodeKind`), `inferred`.
 - **Swift:** types conforming to grpc-swift 1 providers
