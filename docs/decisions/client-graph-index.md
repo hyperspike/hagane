@@ -1,8 +1,10 @@
 # Decision: a local graph index in the client daemon
 
-Status: proposed (2026-11-28). Nothing here is built yet. It extends
-phase 2.3 of `code-lookups.md` ("serving from the client") from source
-to the graph itself, and it changes how phase 3 records lookups.
+Status: step 2 built (2026-11-28), behind `CODEBOARD_CLIENT_LOCAL_GRAPH=on`;
+steps 3 to 5 proposed. "As built: step 2" below records where the
+implementation departs from this proposal. It extends phase 2.3 of
+`code-lookups.md` ("serving from the client") from source to the graph
+itself, and it changes how phase 3 records lookups.
 
 Agents read committed code only through the graph tools
 (`hook-guard --strict`), so every `graph_find`, `graph_source` and
@@ -47,14 +49,18 @@ Computable from the client's own extraction:
 |---|---|
 | `graph_find` | exact, prefix and substring tiers; fuzzy stays on the server (deferred, see "Resolved questions") |
 | `graph_source`, `include_source` | yes, from the git blob (below) |
-| `graph_node` | node, line ranges, signature, summary, degree, extracted edges |
+| `graph_node` | node, line ranges, signature, summary, extracted edges (degree is the server's, below) |
 | `graph_neighbors` | over extracted edges |
 | `doc_section` | already local |
 
-Only on the server, so a call that needs them is forwarded:
+Only on the server, so a call that needs them is forwarded or, for the
+first three, fetched (see "As built: step 2"):
 
-- `hub_score`, `community`, groups and flows, which the graph worker
-  computes after ingest;
+- `degree`, `hub_score` and `community`, which the graph worker computes
+  after ingest. Degree counts inferred and cross-repository edges the
+  client never sees, so the client cannot compute it, and `graph_find`
+  ranks ties by it and reports all three;
+- groups and flows;
 - inferred edges (`indirect_call`, `semantically_similar_to`, inferred
   `implements`, `tests`, `changes_with`, `member`, `middleware`);
 - endpoint resolution the server does in `insertEdges` that the client
@@ -322,3 +328,77 @@ Settled with the maintainer on 2026-11-28.
 - Should the overlay be shared across users on one machine (a shared
   build host)? The daemon is per user, so as designed it is not, and
   cross-user overlaps are left to the server.
+
+## As built: step 2
+
+Built 2026-11-28: `internal/client/graphindex` (the snapshot),
+`internal/client/localgraph.go` and `localserve.go` (building, routing,
+answering), `internal/codegraph/lookup` (the shared ranking and source
+cutting), RPC `GraphService/NodeStats`. Golden test
+`integration/localgraph_test.go`; authorization test
+`TestRPCNodeStatsAuthorization` in `integration/security/`.
+
+Step 1's gate was not measured first: the maintainer chose to build step 2
+behind its flag and measure with it.
+
+Departures from the proposal:
+
+- **Degree, hub score and community come from the server.** The proposal
+  ranked local matches by a degree the client computes. The server's
+  degree is set by the graph worker (`RefreshCodeNodeDegrees`) and counts
+  inferred and cross-repository edges, so a client-side degree would rank
+  ties differently, and `graph_find` also reports `hub_score` and
+  `community`. So the part of step 3 that `graph_find` needs moved into
+  step 2: `NodeStats` returns every node's degree, hub score and
+  community in key byte order with the graph's version (reader on the
+  scope, NOT_FOUND to anyone else). After a sync the daemon fetches it
+  until `analytics_pending` clears (the report's polling), checks the
+  server's head commit and extractor equal the snapshot's and that the
+  keys equal the snapshot's, node for node, and stores it beside the
+  snapshot (`<commit>-<extractor>.stats.json`). Inferred edges, groups and
+  flows stay in step 3.
+- **Ties break by key in byte order on both sides.** `FindCodeNodes` now
+  orders by `key COLLATE "C"`; the database's collation could otherwise
+  order keys differently from Go.
+- **Nodes as ingest stores them.** `codegraph.StoredNodes` applies
+  ingest's truncation of signatures and summaries, its dropping of fields
+  that carry credentials and its inheritance of test marks, so local
+  summaries and test info equal the stored ones.
+- **The snapshot holds no edges and no name index yet.** Step 2 serves
+  `graph_find` and `graph_source`, which need neither; edges in CSR form
+  arrive with step 3's `graph_node` and `graph_neighbors` under a new
+  format version. Nodes are stored in key byte order, so the statistics
+  line up by position, a key is a binary search, and ties break by
+  position. Each node record holds its lowercased name, qualified name
+  and key, and name matching scans them in place:
+  `BenchmarkLocalFind` measures 0.6 to 0.75 ms for 23,400 nodes, so a
+  name index is not worth its format yet. Kinds are strings, not an enum.
+  The file's checksum is CRC-32C.
+- **Routing.** A call is answered locally only when its arguments are all
+  ones the index takes (`dependency` and anything unknown are forwarded),
+  name this worktree's scope, repository and checked-out branch or
+  nothing, the checkout is at the snapshot's commit, and the statistics
+  are under ten minutes old (older ones are fetched again in the
+  background, and calls forwarded meanwhile). Within that window a
+  teammate's push to the same branch is not seen until the next fetch.
+- **Forwarded rather than approximated.** A `graph_find` with no exact,
+  prefix or substring match; a `graph_source` name that matches no node
+  or several, or a package; and any `include_source` node whose file has
+  no local text are forwarded, so the server's fuzzy matches, candidate
+  lists and notes answer them.
+- **Source.** Text is read from the git blob at the snapshot's commit,
+  redacted with `secrets.Redact`, checked against the file's redacted
+  SHA-256 where the sync computed one (full mode), and kept in a 64 MiB
+  LRU by git blob id. Files over 1 MiB, binary files, paths in
+  `.codeboard/source-ignore` and everything under
+  `CODEBOARD_CLIENT_SOURCE=off` are forwarded: the developer's exclusions
+  hold for local serving too.
+- **`served_by` is in the MCP result's `_meta`** (`codeboard/served-by:
+  client`), not in the JSON body, so the body stays the server's byte for
+  byte. `codeboard_sync_status` reports the index under `local_graph`.
+- **Lookup records** (step 4) are not written yet: locally answered
+  lookups are invisible to the server until step 4 lands, one more reason
+  the flag is off by default.
+- **Snapshots are pruned** to the newest four per repository after each
+  write. Removing a mapped file is safe (only truncation raises
+  `SIGBUS`).

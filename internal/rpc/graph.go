@@ -110,6 +110,36 @@ func (g *graphService) Report(ctx context.Context, req *codeboardv1.ReportReques
 		AnalyticsPending: gr.AnalyticsPending}, nil
 }
 
+// NodeStats returns a graph's server-computed node fields for the client
+// daemon's local index.
+func (g *graphService) NodeStats(ctx context.Context, req *codeboardv1.NodeStatsRequest) (*codeboardv1.NodeStatsResponse, error) {
+	ctx, span := telemetry.Tracer.Start(ctx, "graph.node_stats")
+	defer span.End()
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	gr, st, err := g.graphs.NodeStats(ctx, p, codegraph.GraphRef{Scope: req.GetScope(), Repo: req.GetRepo(), Ref: req.GetRef()})
+	if err != nil {
+		var ve *memory.ValidationError
+		switch {
+		case errors.As(err, &ve):
+			return nil, connect.NewError(connect.CodeInvalidArgument, ve.Msg)
+		case errors.Is(err, memory.ErrNotFound):
+			return nil, connect.NewError(connect.CodeNotFound, "graph not found or not visible to you")
+		case errors.Is(err, memory.ErrForbidden):
+			return nil, connect.NewError(connect.CodePermissionDenied, "reading the graph needs reader on the scope")
+		}
+		span.SetStatus(codes.Error, "node stats failed")
+		g.logger.Error("graph node stats", "err", err)
+		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
+	}
+	return &codeboardv1.NodeStatsResponse{GraphId: gr.ID.String(), Repo: gr.Repo, Ref: gr.Ref, HeadCommit: gr.HeadCommit,
+		Extractor: gr.Extractor, StateVersion: gr.StateVersion, AnalyticsPending: gr.AnalyticsPending,
+		UpdatedAt: gr.UpdatedAt.Format(time.RFC3339Nano), Keys: st.Keys, Degrees: st.Degrees, HubScores: st.HubScores,
+		Communities: st.Communities}, nil
+}
+
 // DocumentLinks reports whether a scope imports decision records, and
 // which documents of a repository it has imported.
 func (g *graphService) DocumentLinks(ctx context.Context, req *codeboardv1.DocumentLinksRequest) (*codeboardv1.DocumentLinksResponse, error) {

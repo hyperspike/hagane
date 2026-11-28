@@ -271,7 +271,8 @@ A graph's derived results are immutable within one `state_version`.
    `client-graph-index.md` extends this to the graph itself: a
    memory-mapped snapshot of the daemon's own extraction answers
    `graph_find` and `graph_source` locally, and the daemon records and
-   batches the lookups.
+   batches the lookups. Built 2026-11-28 behind
+   `CODEBOARD_CLIENT_LOCAL_GRAPH=on`, without the records yet.
 4. **Result cache keyed on `state_version`** (find, node, neighbors):
    defer until phase 3's records show how often queries repeat. Do not
    build it on a guess.

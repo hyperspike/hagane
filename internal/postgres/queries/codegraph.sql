@@ -247,8 +247,16 @@ WHERE graph_id = @graph_id
   AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[]))
   AND (lower(name) LIKE @pattern::text OR lower(coalesce(qualified_name, '')) LIKE @pattern::text OR lower(key) LIKE @pattern::text)
   AND (@file_like::text = '' OR file_path LIKE @file_like::text)
-ORDER BY match_rank, degree DESC, key
+ORDER BY match_rank, degree DESC, key COLLATE "C"
 LIMIT @max_rows;
+
+-- Every node's server-computed fields, in key byte order: what the client
+-- daemon's local index adds to its own extraction to rank and report
+-- nodes as the server does (docs/decisions/client-graph-index.md).
+-- name: CodeNodeStats :many
+SELECT key, degree, hub_score, community FROM code_nodes
+WHERE graph_id = @graph_id
+ORDER BY key COLLATE "C";
 
 -- name: CodeNodesByID :many
 SELECT * FROM code_nodes WHERE id = ANY(@ids::uuid[]);

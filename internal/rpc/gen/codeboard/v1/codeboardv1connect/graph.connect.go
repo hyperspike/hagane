@@ -41,6 +41,8 @@ const (
 	// GraphServiceImportDocumentsProcedure is the procedure name of the GraphService's ImportDocuments
 	// RPC.
 	GraphServiceImportDocumentsProcedure = "/codeboard.v1.GraphService/ImportDocuments"
+	// GraphServiceNodeStatsProcedure is the procedure name of the GraphService's NodeStats RPC.
+	GraphServiceNodeStatsProcedure = "/codeboard.v1.GraphService/NodeStats"
 )
 
 var (
@@ -100,6 +102,13 @@ var (
 			Procedure:  GraphServiceImportDocumentsProcedure,
 		}
 	})
+	graphServiceNodeStatsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("NodeStats"),
+			Procedure:  GraphServiceNodeStatsProcedure,
+		}
+	})
 )
 
 // GraphServiceClient is a client for the codeboard.v1.GraphService service.
@@ -154,6 +163,13 @@ type GraphServiceClient interface {
 	// source mode of full (FAILED_PRECONDITION otherwise); at most 200
 	// documents.
 	ImportDocuments(context.Context, *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error)
+	// NodeStats returns the fields of a branch graph's nodes that only the
+	// server computes (degree, hub score, community), for every node, in key
+	// byte order, with the graph's version: what the client daemon adds to
+	// its own extraction to answer lookups locally as the server would
+	// (docs/decisions/client-graph-index.md). Needs reader on the scope;
+	// NOT_FOUND when the graph does not exist.
+	NodeStats(context.Context, *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -214,6 +230,13 @@ type GraphServiceHandler interface {
 	// source mode of full (FAILED_PRECONDITION otherwise); at most 200
 	// documents.
 	ImportDocuments(context.Context, *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error)
+	// NodeStats returns the fields of a branch graph's nodes that only the
+	// server computes (degree, hub score, community), for every node, in key
+	// byte order, with the graph's version: what the client daemon adds to
+	// its own extraction to answer lookups locally as the server would
+	// (docs/decisions/client-graph-index.md). Needs reader on the scope;
+	// NOT_FOUND when the graph does not exist.
+	NodeStats(context.Context, *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -229,6 +252,7 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 		connect.Method{Spec: graphServiceReportSpec(), Handler: adapter.report},
 		connect.Method{Spec: graphServiceDocumentLinksSpec(), Handler: adapter.documentLinks},
 		connect.Method{Spec: graphServiceImportDocumentsSpec(), Handler: adapter.importDocuments},
+		connect.Method{Spec: graphServiceNodeStatsSpec(), Handler: adapter.nodeStats},
 	)
 }
 
@@ -265,6 +289,10 @@ func (UnimplementedGraphServiceHandler) DocumentLinks(context.Context, *v1.Docum
 
 func (UnimplementedGraphServiceHandler) ImportDocuments(context.Context, *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.ImportDocuments is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) NodeStats(context.Context, *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.NodeStats is not implemented")
 }
 
 type graphServiceClient struct {
@@ -330,6 +358,14 @@ func (c *graphServiceClient) DocumentLinks(ctx context.Context, req *v1.Document
 func (c *graphServiceClient) ImportDocuments(ctx context.Context, req *v1.ImportDocumentsRequest) (*v1.ImportDocumentsResponse, error) {
 	var res v1.ImportDocumentsResponse
 	if err := c.client.CallUnary(ctx, graphServiceImportDocumentsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) NodeStats(ctx context.Context, req *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error) {
+	var res v1.NodeStatsResponse
+	if err := c.client.CallUnary(ctx, graphServiceNodeStatsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -427,6 +463,18 @@ func (h graphServiceHandler) importDocuments(ctx context.Context, _ connect.Spec
 		return err
 	}
 	res, err := h.svc.ImportDocuments(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) nodeStats(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.NodeStatsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.NodeStats(ctx, &req)
 	if err != nil {
 		return err
 	}

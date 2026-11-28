@@ -454,6 +454,16 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 		if defaults != nil {
 			fillDefaults(args, defaults(), props)
 		}
+		// The local graph index answers what it can exactly as the server
+		// would, before (and without) a connection.
+		if local := o.localGraph(); local != nil {
+			if res, ok := local.Serve(ctx, tool.Name, args); ok {
+				if o.Guard != nil {
+					_ = o.Guard.MarkQueried(o.SessionID)
+				}
+				return res, nil
+			}
+		}
 		s, err := remote.get(ctx)
 		if err != nil {
 			return toolError("unavailable", "the Codeboard server could not be reached: "+err.Error()), nil
@@ -467,6 +477,15 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 		}
 		return res, nil
 	}
+}
+
+// localGraph is the session's local graph index, if any: its own
+// worktree's Syncer's.
+func (o ProxyOptions) localGraph() *LocalGraph {
+	if o.Syncer == nil {
+		return nil
+	}
+	return o.Syncer.Local
 }
 
 // fillDefaults sets the defaulted arguments args leaves out and the tool
@@ -522,6 +541,9 @@ func syncStatus(o ProxyOptions) mcp.ToolHandler {
 	return func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		s := o.Syncer
 		status := map[string]any{"server": o.Server, "scope": s.Scope, "repo": s.RepoName, "last_sync": s.Last()}
+		if st, ok := s.Local.Status(); ok {
+			status["local_graph"] = st
+		}
 		if head, err := s.Repo.Head(); err == nil {
 			status["branch"], status["head"] = head.Ref, head.Commit
 			if st, err := s.Store.Load(s.API.Base, s.Scope, s.RepoName, head.Ref); err == nil {

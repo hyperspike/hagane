@@ -42,6 +42,9 @@ type Syncer struct {
 	// ReportPoll and ReportWait override how often, and how long, a
 	// report whose analytics are pending is fetched again (tests).
 	ReportPoll, ReportWait time.Duration
+	// Local, when set (CODEBOARD_CLIENT_LOCAL_GRAPH=on), is the local
+	// graph index each successful sync updates (localgraph.go).
+	Local *LocalGraph
 
 	mu   sync.Mutex
 	last Outcome
@@ -108,6 +111,7 @@ type SyncOptions struct {
 
 // SyncWith is Sync with o.
 func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err error) {
+	var local syncedInput // the extraction, when this sync made one
 	defer func() {
 		out.Time = time.Now()
 		if err != nil {
@@ -120,6 +124,9 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 		// the repository asks for one.
 		if out.Action == "ingested" || out.Action == "up_to_date" {
 			s.scheduleReport(ctx, out.Ref, out.Commit)
+			local.head = Head{Ref: out.Ref, Commit: out.Commit}
+			local.extract = func(ctx context.Context) ([]codegraph.File, fs.FS, error) { return s.extractAt(ctx, local.head) }
+			s.Local.synced(ctx, local)
 		}
 	}()
 	head, err := s.Repo.Head()
@@ -156,6 +163,7 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 	}
 	// Before hashing: attrs.blob is part of each file's extraction.
 	plan := s.planSource(ctx, fsys, files, &st)
+	local.files, local.fsys = files, fsys
 	hashes := FileHashes(files)
 	s.logger().Info("extracted", "commit", head.Commit, "files", len(files), "duration", time.Since(start).String())
 

@@ -1663,6 +1663,47 @@ func (q *Queries) CodeNodeKindCounts(ctx context.Context, graphID uuid.UUID) ([]
 	return items, nil
 }
 
+const codeNodeStats = `-- name: CodeNodeStats :many
+SELECT key, degree, hub_score, community FROM code_nodes
+WHERE graph_id = $1
+ORDER BY key COLLATE "C"
+`
+
+type CodeNodeStatsRow struct {
+	Key       string
+	Degree    int32
+	HubScore  *float32
+	Community *int32
+}
+
+// Every node's server-computed fields, in key byte order: what the client
+// daemon's local index adds to its own extraction to rank and report
+// nodes as the server does (docs/decisions/client-graph-index.md).
+func (q *Queries) CodeNodeStats(ctx context.Context, graphID uuid.UUID) ([]CodeNodeStatsRow, error) {
+	rows, err := q.db.Query(ctx, codeNodeStats, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeNodeStatsRow
+	for rows.Next() {
+		var i CodeNodeStatsRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Degree,
+			&i.HubScore,
+			&i.Community,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeNodesByID = `-- name: CodeNodesByID :many
 SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE id = ANY($1::uuid[])
 `
@@ -2452,7 +2493,7 @@ WHERE graph_id = $3
   AND (cardinality($4::text[]) = 0 OR kind = ANY($4::text[]))
   AND (lower(name) LIKE $5::text OR lower(coalesce(qualified_name, '')) LIKE $5::text OR lower(key) LIKE $5::text)
   AND ($6::text = '' OR file_path LIKE $6::text)
-ORDER BY match_rank, degree DESC, key
+ORDER BY match_rank, degree DESC, key COLLATE "C"
 LIMIT $7
 `
 

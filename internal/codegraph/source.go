@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 
+	"vouchersecurity.com/codeboard/internal/codegraph/lookup"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
@@ -198,56 +199,10 @@ func resolveSection(ctx context.Context, q *db.Queries, g Graph, sel string) (db
 }
 
 // cut returns n's lines from content (all of it, after any front matter,
-// for a whole document), with ctx lines around, up to maxChars.
+// for a whole document), with ctx lines around, up to maxChars. The client
+// daemon cuts its local source with the same lookup.Cut.
 func cut(content string, n db.CodeNode, whole bool, ctx, maxChars int) SourceText {
-	lines := strings.Split(content, "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	start, end := 1, len(lines)
-	switch {
-	case whole:
-		start = frontMatterEnd(lines)
-	case n.Kind != "file" && n.StartLine != nil:
-		start = int(*n.StartLine)
-		end = start
-		if n.EndLine != nil {
-			end = int(*n.EndLine)
-		}
-	}
-	start, end = max(1, start-ctx), min(len(lines), end+ctx)
-	for end > start && strings.TrimSpace(lines[end-1]) == "" {
-		end--
-	}
-	out := SourceText{Key: n.Key, Kind: n.Kind, Title: deref(n.QualifiedName), File: n.FilePath, Start: start, End: end}
-	var b strings.Builder
-	for i := start; i <= end; i++ {
-		line := lines[i-1]
-		if b.Len()+len(line)+1 > maxChars {
-			out.Truncated = true
-			out.Note = fmt.Sprintf("truncated at %d characters; lines %d-%d remain (graph_source with a higher max_chars, "+
-				"or read the file)", maxChars, i, end)
-			break
-		}
-		b.WriteString(line)
-		b.WriteByte('\n')
-	}
-	out.Text = b.String()
-	return out
-}
-
-func frontMatterEnd(lines []string) int {
-	if len(lines) == 0 {
-		return 1
-	}
-	fence := strings.TrimSpace(lines[0])
-	if fence != "---" && fence != "+++" {
-		return 1
-	}
-	for i := 1; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == fence {
-			return i + 2
-		}
-	}
-	return 1
+	c := lookup.Cut(content, lookup.Lines{File: n.Kind == "file", Start: intOf(n.StartLine), End: intOf(n.EndLine)}, whole, ctx, maxChars)
+	return SourceText{Key: n.Key, Kind: n.Kind, Title: deref(n.QualifiedName), File: n.FilePath, Start: c.Start, End: c.End,
+		Text: c.Text, Truncated: c.Truncated, Note: c.Note}
 }

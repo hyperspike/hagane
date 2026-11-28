@@ -199,6 +199,36 @@ read from this checkout: by its graph key (`docs/guide.md::setup`, as
 whole document. The server never holds document text, so the local MCP
 server reads it.
 
+## Answering lookups locally
+
+With `CODEBOARD_CLIENT_LOCAL_GRAPH=on` (off by default), the session
+answers `graph_find` and `graph_source` for this worktree's graph itself
+instead of asking the server (`docs/decisions/client-graph-index.md`).
+After each sync it writes a snapshot of the commit's graph from its own
+extraction to `$XDG_CACHE_HOME/codeboard/graphs/` (or your platform's cache
+directory), then fetches the fields only the server computes: degree, hub
+score and community. From then on a local answer is the server's, the
+same nodes in the same order and the same source text, and its MCP
+`_meta` says `codeboard/served-by: client`.
+
+It answers only what it can answer exactly, and forwards the rest:
+
+- calls naming another scope, repository or branch, or `dependency`;
+- calls before the snapshot and statistics for the checked-out commit
+  are ready, and after a commit until the next sync has caught up;
+- statistics older than ten minutes, which are fetched again meanwhile;
+- `graph_find` queries with no exact, prefix or substring match (the
+  server's approximate matching answers those), and names more than one
+  node has in `graph_source` (the server lists the candidates);
+- source of files that are binary, over 1 MiB, excluded by
+  `.codeboard/source-ignore` or `CODEBOARD_CLIENT_SOURCE=off`, or whose
+  redacted text differs from the server's copy.
+
+Local `graph_source` works whatever the scope's source mode: the text comes
+from your own checkout at the synced commit, redacted as for uploads, and
+never leaves the machine. `codeboard_sync_status` reports the index under
+`local_graph`.
+
 ## GRAPH_REPORT.md
 
 `codeboard client report` writes the checked-out branch's graph report

@@ -253,6 +253,28 @@ func (r *Repo) TreeFS(commit string) (fs.FS, error) {
 	return t, nil
 }
 
+// ReadBlob reads the git blob id, or reports too large (and reads
+// nothing) when it is over max bytes.
+func (r *Repo) ReadBlob(id string, max int64) (b []byte, tooLarge bool, err error) {
+	blob, err := r.git.BlobObject(plumbing.NewHash(id))
+	if err != nil {
+		return nil, false, err
+	}
+	if blob.Size > max {
+		return nil, true, nil
+	}
+	rc, err := blob.Reader()
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = rc.Close() }()
+	b, err = io.ReadAll(io.LimitReader(rc, max+1))
+	if err == nil && int64(len(b)) > max {
+		return nil, true, nil
+	}
+	return b, false, err
+}
+
 type treeFS struct {
 	files map[string]*object.File
 	dirs  map[string][]fs.DirEntry

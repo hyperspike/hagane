@@ -18,6 +18,9 @@ import (
 // few lines, so a result does not end in a one-line stub.
 const minInlineChars = 200
 
+// MinInlineSourceChars is minInlineChars, for the client's local index.
+const MinInlineSourceChars = minInlineChars
+
 // NodeSources returns the stored text of nodes other tools listed
 // (graph_node, graph_find and graph_search with include_source), keyed by
 // node key. The nodes share one budget of maxChars, spent in the order

@@ -7,6 +7,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+
+	"vouchersecurity.com/codeboard/internal/codegraph/lookup"
 )
 
 // LookupObserver receives measurements of code lookups (docs/decisions/
@@ -52,12 +54,4 @@ func (s *Service) served(op string, bytes int) {
 }
 
 // matchTier names a FindCodeNodes match rank.
-func matchTier(rank int32) string {
-	switch rank {
-	case 0:
-		return "exact"
-	case 1:
-		return "prefix"
-	}
-	return "substring"
-}
+func matchTier(rank int32) string { return lookup.Tier(int(rank)) }

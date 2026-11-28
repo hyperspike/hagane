@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 
+	"vouchersecurity.com/codeboard/internal/codegraph/lookup"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
@@ -351,8 +352,7 @@ func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRe
 // fileLike is the LIKE pattern for files under a path prefix, or "" for
 // any file. "./internal/" and "/internal/" mean "internal/".
 func fileLike(prefix string) string {
-	prefix = strings.TrimLeft(strings.TrimPrefix(strings.TrimSpace(prefix), "./"), "/")
-	if prefix == "" || prefix == "." {
+	if prefix = lookup.CleanPathPrefix(prefix); prefix == "" {
 		return ""
 	}
 	return likePrefix(prefix)

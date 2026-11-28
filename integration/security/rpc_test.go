@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -303,5 +304,48 @@ func TestRPCReportAuthorization(t *testing.T) {
 	res, err := graphRPC(url, w.token(w.paymentsReader)).Report(ctx, req)
 	if err != nil || res.GetHeadCommit() != strings.Repeat("a", 40) || !strings.HasPrefix(res.GetMarkdown(), "# Graph report: api@main") {
 		t.Fatalf("the payments reader's report: %v %v", res, err)
+	}
+}
+
+// TestRPCNodeStatsAuthorization: a graph's node statistics, which the
+// client daemon's local index fetches (docs/decisions/client-graph-index.md),
+// reach exactly the callers its report reaches. Anyone else learns nothing,
+// not even that the graph exists or how many nodes it has.
+func TestRPCNodeStatsAuthorization(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	url := w.serve()
+	if _, err := graphRPC(url, w.token(w.paymentsWriter)).Ingest(ctx, validIngest(t, "acme/platform/payments")); err != nil {
+		t.Fatal(err)
+	}
+	req := &codeboardv1.NodeStatsRequest{Scope: "acme/platform/payments", Repo: "api", Ref: "main"}
+	for _, c := range []struct {
+		name  string
+		token string
+		want  connectrpc.Code
+	}{
+		{"none", "", connectrpc.CodeUnauthenticated},
+		{"unknown PAT", auth.TokenPrefix + strings.Repeat("x", 40), connectrpc.CodeUnauthenticated},
+		{"team reader", w.token(w.teamReader), connectrpc.CodeNotFound},
+		{"billing writer", w.token(w.billingWriter), connectrpc.CodeNotFound},
+		{"other tenant's owner", w.token(w.globexOwner), connectrpc.CodeNotFound},
+		{"no grants", w.token(w.nobody), connectrpc.CodeNotFound},
+	} {
+		res, err := graphRPC(url, c.token).NodeStats(ctx, req)
+		if got := connectrpc.CodeOf(err); got != c.want {
+			t.Errorf("%s: got %v (%v), want %v", c.name, got, err, c.want)
+		}
+		if len(res.GetKeys()) != 0 || res.GetGraphId() != "" || res.GetHeadCommit() != "" {
+			t.Errorf("%s: the statistics leaked", c.name)
+		}
+	}
+	res, err := graphRPC(url, w.token(w.paymentsReader)).NodeStats(ctx, req)
+	if err != nil || res.GetHeadCommit() != strings.Repeat("a", 40) || len(res.GetKeys()) == 0 ||
+		len(res.GetDegrees()) != len(res.GetKeys()) || len(res.GetHubScores()) != len(res.GetKeys()) ||
+		len(res.GetCommunities()) != len(res.GetKeys()) {
+		t.Fatalf("the payments reader's statistics: %v %v", res, err)
+	}
+	if !slices.IsSorted(res.GetKeys()) {
+		t.Errorf("keys not in byte order: %v", res.GetKeys())
 	}
 }

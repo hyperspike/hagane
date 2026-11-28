@@ -92,6 +92,16 @@ Markdown (the text of `GRAPH_REPORT.md`), its head commit and
 report` and syncs in repositories that opt in use it
 (`decisions/code-graph-report.md`).
 
+## Node statistics: NodeStats
+
+`codeboard.v1.GraphService/NodeStats` returns, for every node of a branch
+graph in key byte order, the fields the graph worker computes: degree,
+hub score (NaN when unscored) and community (-1 when none), as parallel
+arrays, with the graph's id, head commit, extractor, state version,
+`analytics_pending` and `updated_at`. It needs reader on the scope, and
+answers NOT_FOUND to anyone else. The client daemon's local index adds
+these to its own extraction (`decisions/client-graph-index.md`).
+
 ## Large ingests: StageIngest
 
 An extraction too large for one message is sent in parts.

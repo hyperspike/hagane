@@ -155,6 +155,9 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 			codeboardv1connect.GraphServiceReportProcedure: {
 				tool: "graph_report", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,
 			},
+			codeboardv1connect.GraphServiceNodeStatsProcedure: {
+				tool: "graph_node_stats", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,
+			},
 			// Register reads the agent credential itself: a stale one is
 			// the service's answer to give, not the middleware's.
 			codeboardv1connect.AgentServiceRegisterProcedure: {

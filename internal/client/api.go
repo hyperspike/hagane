@@ -266,6 +266,17 @@ func (a *API) Report(ctx context.Context, scope, repo, ref string) (GraphReport,
 	return GraphReport{Markdown: res.GetMarkdown(), HeadCommit: res.GetHeadCommit(), AnalyticsPending: res.GetAnalyticsPending()}, nil
 }
 
+// NodeStats returns the server-computed fields of a branch graph's nodes
+// (degree, hub score, community), with the graph they describe, for the
+// local index (localgraph.go).
+func (a *API) NodeStats(ctx context.Context, scope, repo, ref string) (*codeboardv1.NodeStatsResponse, error) {
+	res, err := a.graphClient().NodeStats(ctx, &codeboardv1.NodeStatsRequest{Scope: scope, Repo: repo, Ref: ref})
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res, nil
+}
+
 // MissingBlobs returns which hashes the scope does not store.
 func (a *API) MissingBlobs(ctx context.Context, scope string, hashes [][]byte) ([][]byte, error) {
 	res, err := a.graphClient().MissingBlobs(ctx, &codeboardv1.MissingBlobsRequest{Scope: scope, Sha256: hashes})

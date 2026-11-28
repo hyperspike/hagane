@@ -59,6 +59,42 @@ service GraphService {
   // source mode of full (FAILED_PRECONDITION otherwise); at most 200
   // documents.
   rpc ImportDocuments(ImportDocumentsRequest) returns (ImportDocumentsResponse);
+  // NodeStats returns the fields of a branch graph's nodes that only the
+  // server computes (degree, hub score, community), for every node, in key
+  // byte order, with the graph's version: what the client daemon adds to
+  // its own extraction to answer lookups locally as the server would
+  // (docs/decisions/client-graph-index.md). Needs reader on the scope;
+  // NOT_FOUND when the graph does not exist.
+  rpc NodeStats(NodeStatsRequest) returns (NodeStatsResponse);
+}
+
+message NodeStatsRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  string repo = 2;
+  // Branch.
+  string ref = 3;
+}
+
+message NodeStatsResponse {
+  string graph_id = 1;
+  string repo = 2;
+  string ref = 3;
+  string head_commit = 4;
+  string extractor = 5;
+  int64 state_version = 6;
+  // The graph worker has not processed the latest ingest yet: degrees,
+  // hub scores and communities may lag.
+  bool analytics_pending = 7;
+  // RFC 3339, as graph tools report it.
+  string updated_at = 8;
+  // Parallel arrays, one entry per node, in key byte order.
+  repeated string keys = 9;
+  repeated int32 degrees = 10;
+  // NaN where the worker has not scored the node.
+  repeated float hub_scores = 11;
+  // -1 where the node has no community.
+  repeated int32 communities = 12;
 }
 
 message DocumentLinksRequest {
