@@ -29,21 +29,35 @@ type PackageFetcher interface {
 // pathEcosystem says how one ecosystem's graphs name their declarations.
 type pathEcosystem struct {
 	eco string
-	// sep separates a path's segments; strip drops the package's own name
-	// in front of qualified names ("serde_json::value::Value" is
-	// "value::Value" to the crate's users).
-	sep   string
-	strip func(qualified string) string
+	// sep separates a path's segments.
+	sep string
+	// paths are the paths a node answers to; alias normalizes a
+	// re-export's side.
+	paths func(r db.ReferenceGraphIndexRow) []string
+	alias func(string) string
+}
+
+// stripCrate drops the crate's own name in front of a qualified name:
+// "serde_json::value::Value" is "value::Value" to the crate's users, and
+// its root glob "serde_json::*" is "*".
+func stripCrate(q string) string {
+	first, rest, ok := strings.Cut(q, "::")
+	if !ok || first == "" {
+		return ""
+	}
+	return rest
 }
 
 var pathEcosystems = []pathEcosystem{
-	{eco: EcosystemCargo, sep: "::", strip: func(q string) string {
-		_, rest, ok := strings.Cut(q, "::")
-		if !ok {
-			return ""
-		}
-		return rest
-	}},
+	{eco: EcosystemCargo, sep: "::",
+		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{r.Path, stripCrate(r.QualifiedName)} },
+		alias: stripCrate},
+	// npm: a declaration is "file:<its key>" ("file:index.d.ts::Button"),
+	// and package.json's node maps the package's subpaths to their entry
+	// files (".::*" is "file:index.d.ts::*"), extractNPM.
+	{eco: EcosystemNPM, sep: "::",
+		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{"file:" + r.Key} },
+		alias: func(s string) string { return s }},
 }
 
 // runPathEcosystems runs the pass for each path ecosystem with a fetcher,
@@ -228,15 +242,15 @@ func newPathIndex(pe pathEcosystem, rows []db.ReferenceGraphIndexRow) *pathIndex
 				}
 				a, _ := pair[0].(string)
 				b, _ := pair[1].(string)
-				if a != "" && b != "" {
-					ix.aliases = append(ix.aliases, [2]string{stripGlob(pe, a), stripGlob(pe, b)})
+				if a, b = pe.alias(a), pe.alias(b); a != "" && b != "" {
+					ix.aliases = append(ix.aliases, [2]string{a, b})
 				}
 			}
 		}
 		if r.Kind == "file" || r.Kind == "package" {
 			continue
 		}
-		for _, q := range []string{r.Path, pe.strip(r.QualifiedName)} {
+		for _, q := range pe.paths(r) {
 			if q == "" {
 				continue
 			}
@@ -250,15 +264,6 @@ func newPathIndex(pe pathEcosystem, rows []db.ReferenceGraphIndexRow) *pathIndex
 		}
 	}
 	return ix
-}
-
-// stripGlob strips a qualified alias, keeping a glob's "*": the crate
-// root's glob "serde_json::*" is "*".
-func stripGlob(pe pathEcosystem, q string) string {
-	if q == strings.SplitN(q, pe.sep, 2)[0]+pe.sep+"*" {
-		return "*"
-	}
-	return pe.strip(q)
 }
 
 // resolve finds target's node, through re-exports up to a few deep.

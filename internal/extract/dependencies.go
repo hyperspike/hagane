@@ -36,6 +36,8 @@ const (
 	EcoCargo = "cargo"
 	EcoMaven = "maven"
 	EcoNuGet = "nuget"
+	EcoNPM   = "npm"
+	EcoPyPI  = "pypi"
 )
 
 // Dependency scopes recorded in attrs.scope. A normal dependency has

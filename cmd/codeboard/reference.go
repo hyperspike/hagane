@@ -163,6 +163,13 @@ func referenceWorker(ctx context.Context) error {
 			}
 			w.Packages[reference.EcosystemCargo] = f
 		}
+		if cfg.Enabled(reference.EcosystemNPM) {
+			f, err := reference.NewNPMFetcher(cfg)
+			if err != nil {
+				return err
+			}
+			w.Packages[reference.EcosystemNPM] = f
+		}
 		started := time.Now()
 		limit := 5*interval + 10*time.Minute
 		live := func() error {

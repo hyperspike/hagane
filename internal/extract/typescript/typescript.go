@@ -133,6 +133,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		cands    []helperCand
 		reqCalls []reqCall
 		models   = map[string]map[string]any{}
+		reexp    = map[string][][2]string{}
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -147,6 +148,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			reqCalls = append(reqCalls, f.reqCalls...)
 			for k, a := range f.models {
 				models[k] = a
+			}
+			if len(f.reexports) > 0 {
+				reexp[rel] = f.reexports
 			}
 			if f.services != nil {
 				services[rel] = f.services
@@ -165,6 +169,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	files, w := resolve.Resolve(parsed)
 	extract.MarkModels(files, models)
+	markReexports(files, reexp)
 	refs = append(refs, resolveRPCs(pending, services)...)
 	sortRoutes(declared)
 	refs = append(refs, resolveNavs(navs, declared)...)
@@ -178,7 +183,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 }
 
 func refOrder(r extract.Ref) string {
-	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, r.Name, r.Route, strconv.Itoa(r.Line)}, "\x00")
+	return strings.Join([]string{r.Src, r.Kind, r.Path, r.Fragment, r.Qualified, r.NodeKind, r.Name, r.Route, strconv.Itoa(r.Line),
+		r.Dependency, r.Symbol}, "\x00")
 }
 
 // component is a .vue file as read before parsing.
@@ -654,6 +660,12 @@ type file struct {
 	// them (routes.go).
 	helperCands []helperCand
 	reqCalls    []reqCall
+	// ext binds local names to packages outside the corpus, localImports
+	// to corpus files, and reexports are the file's export ... from
+	// aliases (external.go).
+	ext          map[string]extBinding
+	localImports map[string]localImport
+	reexports    [][2]string
 }
 
 func (f *file) module() *resolve.Module {
@@ -718,6 +730,7 @@ func (f *file) module() *resolve.Module {
 		f.formRequests()
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)
 	}
+	f.externalUses()
 	f.mod.Compact()
 	return f.mod
 }
@@ -811,22 +824,35 @@ func (f *file) importStatement(st ts.Node) {
 		// import x = require("y")
 		target = f.r.resolve(f.rel, unquote(req.ChildByField("source")))
 		f.bind(line, req.ChildOfKind("identifier").Text(), target)
+		if target == "" {
+			f.extern(line, req.ChildOfKind("identifier").Text(), unquote(req.ChildByField("source")))
+		}
 		return
 	}
+	spec := unquote(st.ChildByField("source"))
 	if target == "" {
 		f.assetRef(line, unquote(st.ChildByField("source")))
 		f.cssModuleImport(clause, f.r.asset(f.rel, unquote(st.ChildByField("source"))), line)
 	}
 	if clause.IsNull() {
 		f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, File: target})
+		if target == "" {
+			f.extern(line, "", spec)
+		}
 		return
 	}
 	for _, c := range clause.NamedChildren() {
 		switch c.Kind() {
 		case "identifier":
 			f.bind(line, c.Text(), target, "default")
+			if target == "" {
+				f.extern(line, c.Text(), spec, "default")
+			}
 		case "namespace_import":
 			f.bind(line, c.ChildOfKind("identifier").Text(), target)
+			if target == "" {
+				f.extern(line, c.ChildOfKind("identifier").Text(), spec)
+			}
 		case "named_imports":
 			for _, s := range c.NamedChildren() {
 				if s.Kind() != "import_specifier" {
@@ -838,6 +864,9 @@ func (f *file) importStatement(st ts.Node) {
 					alias = name
 				}
 				f.bind(line, alias, target, unquoteName(name))
+				if target == "" {
+					f.extern(line, alias, spec, unquoteName(name))
+				}
 			}
 		}
 	}
@@ -845,6 +874,12 @@ func (f *file) importStatement(st ts.Node) {
 
 func (f *file) bind(line int, local, target string, names ...string) {
 	f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, Local: local, File: target, Names: names})
+	if target != "" && local != "" {
+		if f.localImports == nil {
+			f.localImports = map[string]localImport{}
+		}
+		f.localImports[local] = localImport{target, names}
+	}
 }
 
 func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
@@ -866,9 +901,11 @@ func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
 					alias = name
 				}
 				f.bind(line, alias, target, name)
+				f.reexport(alias, target, name)
 			}
 		default: // export * from
 			f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, File: target, Star: true})
+			f.reexport("*", target, "*")
 		}
 		return
 	}
@@ -876,8 +913,17 @@ func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
 		for _, s := range clause.NamedChildren() {
 			name := unquoteName(s.ChildByField("name").Text())
 			alias := unquoteName(s.ChildByField("alias").Text())
-			if alias != "" && alias != name {
+			if alias == "" {
+				alias = name
+			}
+			if alias != name {
 				f.bind(line, alias, f.rel, name)
+			}
+			// export { x } of an imported x: the package's path to it.
+			if li, ok := f.localImports[name]; ok && len(li.names) > 0 {
+				f.reexport(alias, li.target, strings.Join(li.names, "."))
+			} else if alias != name {
+				f.reexport(alias, f.rel, name)
 			}
 		}
 		return
@@ -887,6 +933,7 @@ func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
 		switch v.Kind() {
 		case "identifier":
 			f.bind(line, "default", f.rel, v.Text())
+			f.reexport("default", f.rel, v.Text())
 		case "class", "function_expression", "arrow_function", "function", "generator_function":
 			name := v.ChildByField("name").Text()
 			if name == "" {
@@ -904,6 +951,7 @@ func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
 			}
 			if d != nil && name != "default" {
 				f.bind(line, "default", f.rel, name)
+				f.reexport("default", f.rel, name)
 			}
 		default:
 			if f.compDef != nil && f.vueOptions(v) {
@@ -1156,14 +1204,23 @@ func (f *file) variables(st, outer ts.Node, scope *resolve.Def) {
 			switch name.Kind() {
 			case "identifier":
 				f.bind(line, name.Text(), target)
+				if target == "" {
+					f.extern(line, name.Text(), spec)
+				}
 			case "object_pattern":
 				for _, p := range name.NamedChildren() {
 					switch p.Kind() {
 					case "shorthand_property_identifier_pattern":
 						f.bind(line, p.Text(), target, p.Text())
+						if target == "" {
+							f.extern(line, p.Text(), spec, p.Text())
+						}
 					case "pair_pattern":
 						if v := p.ChildByField("value"); v.Kind() == "identifier" {
 							f.bind(line, v.Text(), target, memberName(p.ChildByField("key")))
+							if target == "" {
+								f.extern(line, v.Text(), spec, memberName(p.ChildByField("key")))
+							}
 						}
 					}
 				}

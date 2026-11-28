@@ -40,7 +40,7 @@ func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegra
 const maxFile = 16 << 20
 
 var names = map[string]bool{"go.mod": true, "go.work": true, "go.sum": true, "Cargo.toml": true, "Cargo.lock": true,
-	"packages.lock.json": true}
+	"packages.lock.json": true, "package-lock.json": true}
 
 type state struct {
 	fsys     fs.FS
@@ -69,6 +69,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	s.cargo(byName["Cargo.toml"], byName["Cargo.lock"])
 	for _, p := range byName["packages.lock.json"] {
 		s.nugetLock(p)
+	}
+	for _, p := range byName["package-lock.json"] {
+		s.npmLock(p)
 	}
 	slices.SortFunc(s.files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	for i := range s.files {
@@ -405,5 +408,82 @@ func (s *state) nugetLock(rel string) {
 				}
 			}
 		}
+	}
+}
+
+// npmLock reads an npm package-lock.json: each installed package's
+// version, integrity hash and dependencies. lockfileVersion 2 and 3 list
+// them under "packages" by install path; version 1 nests them under
+// "dependencies". The manifest beside it declares them (jsondoc).
+func (s *state) npmLock(rel string) {
+	b, err := fs.ReadFile(s.fsys, rel)
+	if err != nil {
+		return
+	}
+	type entry struct {
+		Name         string            `json:"name"`
+		Version      string            `json:"version"`
+		Resolved     string            `json:"resolved"`
+		Integrity    string            `json:"integrity"`
+		Link         bool              `json:"link"`
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	var lock struct {
+		Packages map[string]entry `json:"packages"`
+		Deps     json.RawMessage  `json:"dependencies"`
+	}
+	if json.Unmarshal(b, &lock) != nil {
+		s.warnings = append(s.warnings, rel+": unparsable package-lock.json")
+		return
+	}
+	manifest := path.Join(path.Dir(rel), "package.json")
+	add := func(name string, e entry) {
+		if e.Link || e.Version == "" || strings.HasPrefix(e.Resolved, "file:") {
+			return
+		}
+		reg := "private"
+		if strings.HasPrefix(e.Resolved, "https://registry.npmjs.org/") {
+			reg = "public"
+		}
+		s.locked(extract.Dependency{Ecosystem: extract.EcoNPM, Name: name, Manifest: manifest, Locked: e.Version,
+			Checksum: e.Integrity, Registry: reg})
+		for _, dn := range slices.Sorted(maps.Keys(e.Dependencies)) {
+			s.locked(extract.Dependency{Ecosystem: extract.EcoNPM, Name: dn, Manifest: manifest, From: name})
+		}
+	}
+	if len(lock.Packages) > 0 {
+		for _, p := range slices.Sorted(maps.Keys(lock.Packages)) {
+			i := strings.LastIndex(p, "node_modules/")
+			if i < 0 {
+				continue // the root package or a workspace
+			}
+			e := lock.Packages[p]
+			name := p[i+len("node_modules/"):]
+			if e.Name != "" {
+				name = e.Name // an alias: npm:real@version
+			}
+			add(name, e)
+		}
+		return
+	}
+	// lockfileVersion 1.
+	type v1 struct {
+		Version      string            `json:"version"`
+		Resolved     string            `json:"resolved"`
+		Integrity    string            `json:"integrity"`
+		Requires     map[string]string `json:"requires"`
+		Dependencies map[string]v1     `json:"dependencies"`
+	}
+	var walk func(map[string]v1)
+	walk = func(deps map[string]v1) {
+		for _, name := range slices.Sorted(maps.Keys(deps)) {
+			d := deps[name]
+			add(name, entry{Version: d.Version, Resolved: d.Resolved, Integrity: d.Integrity, Dependencies: d.Requires})
+			walk(d.Dependencies)
+		}
+	}
+	var top map[string]v1
+	if json.Unmarshal(lock.Deps, &top) == nil {
+		walk(top)
 	}
 }

@@ -439,6 +439,42 @@ graphs. Summaries bridge that:
      - **Not yet:** re-exports of another crate (`pub use serde::Deserialize`
        in a crate that re-exports its dependency), `extern crate`
        renames, and macros' expansions.
+   - **npm, built** (extractor `codeboard/88`; off until
+     `CODEBOARD_REFERENCE_REGISTRIES` lists `npm=`, as decided above):
+     - **Manifests:** `package.json` gets a package node importing its
+       `dependencies`, `devDependencies` (scope `dev`), `peerDependencies`
+       and `optionalDependencies` (`file:`, `link:` and `workspace:`
+       versions are local packages, left out); `package-lock.json`
+       (lockfileVersion 1 to 3) pins versions with their integrity hashes
+       and the edges between packages, `registry` public for
+       `registry.npmjs.org`. Measured on this repository: 444 uses across
+       12 packages, every one with a locked version.
+     - **Uses:** an import of a bare specifier the nearest `package.json`
+       declares imports its dependency node from the file; each name it
+       binds is an external reference `<subpath>::<name>` (`.::debounce`,
+       `fp/map::default`, `.::default` for a default import), and uses of
+       the bound names in code are references or calls from the
+       declaration with the members after (`.::Router.use`). ESM imports,
+       `import x = require()` and `require()` declarations; `node:` and
+       relative specifiers are not packages.
+     - **Fetching:** the registry's version document (`/{name}/{version}`)
+       gives the tarball, which must be on the registry's own host, and
+       the integrity hash it must match (SHA-512; `verified` is
+       `integrity`). The tarball is read like a crate, under its one top
+       directory. When the package ships type declarations only those are
+       extracted, since they describe its API; otherwise its JS and TS
+       sources, at most 32 MB. Nothing is installed or run.
+     - **Resolution:** declarations answer to `file:<key>`
+       (`file:button.d.ts::Button`); each file's `export ... from` and
+       re-exported imports are listed in `attrs.reexports`; and the
+       package's entry points, from `exports` (types, import, module,
+       default, require conditions; wildcard subpaths are not followed),
+       else `types`, `module`, `main` or `index.js`, plus every file by
+       its path for packages without `exports`, are re-exports on a
+       `package.json` node: `.::*` is `file:index.d.ts::*`.
+     - **Not yet:** CommonJS exports (`module.exports = {...}`), wildcard
+       export subpaths, `@types/*` packages for untyped ones, pnpm and
+       Yarn lockfiles, workspaces' own packages (they are the corpus).
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
    versions joined against external references. **Built, 2026-11-28, Go
    only** (`internal/codegraph/upgrade.go`, migration 00036):

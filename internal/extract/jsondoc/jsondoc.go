@@ -178,6 +178,7 @@ func (d *doc) packageJSON(root *value) {
 			leaves(v)
 		}
 	}
+	d.npmDependencies(root)
 	if scripts := root.get("scripts"); scripts != nil {
 		for _, k := range scripts.keys {
 			s, ok := scripts.obj[k].text()
@@ -350,4 +351,39 @@ func clip(s string, n int) string {
 		n--
 	}
 	return s[:n]
+}
+
+// npmDependencies gives the package a node, which imports the packages it
+// declares (docs/decisions/package-manifests.md): dependencies, and dev,
+// peer and optional ones with their scope. package-lock.json pins their
+// versions (internal/extract/manifest).
+func (d *doc) npmDependencies(root *value) {
+	src := d.rel
+	if name, ok := root.get("name").text(); ok && extract.DependencyName(name) {
+		src = d.rel + "::" + name
+		line := root.get("name").line
+		d.f.Nodes = append(d.f.Nodes, codegraph.Node{Key: src, Kind: "package", Name: name, QualifiedName: name,
+			StartLine: line, EndLine: line, Attrs: map[string]any{"manifest": true}})
+		d.f.Edges = append(d.f.Edges, codegraph.Edge{Src: d.rel, Dst: src, Kind: "contains", Provenance: codegraph.ProvenanceExtracted,
+			Confidence: 100, Line: line})
+	}
+	for _, sec := range []struct{ key, scope string }{{"dependencies", ""}, {"devDependencies", extract.ScopeDev},
+		{"peerDependencies", "peer"}, {"optionalDependencies", "optional"}} {
+		deps := root.get(sec.key)
+		if deps == nil || deps.kind != 'o' {
+			continue
+		}
+		for _, name := range deps.keys {
+			v := deps.obj[name]
+			version, _ := v.text()
+			if strings.HasPrefix(version, "file:") || strings.HasPrefix(version, "link:") || strings.HasPrefix(version, "workspace:") {
+				continue // a local package, not a dependency
+			}
+			if !extract.DependencyName(name) {
+				continue
+			}
+			d.refs = append(d.refs, extract.Ref{Src: src, Kind: "imports", Line: v.line, Dep: &extract.Dependency{
+				Ecosystem: extract.EcoNPM, Name: name, Manifest: d.rel, Version: version, Scope: sec.scope}})
+		}
+	}
 }

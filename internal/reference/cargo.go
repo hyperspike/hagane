@@ -175,9 +175,11 @@ func (f *CargoFetcher) get(ctx context.Context, url string) ([]byte, error) {
 }
 
 // readTarGz reads a gzipped tar archive in memory: every entry under
-// prefix, regular files only (directories skipped; links, devices and
-// the rest refused), clean relative paths, no duplicates that differ only
-// in case, and at most MaxArchiveFiles files and MaxArchiveBytes in all.
+// prefix (with prefix "", under the first entry's top directory, which
+// npm tarballs name freely), regular files only (directories skipped;
+// links, devices and the rest refused), clean relative paths, no
+// duplicates that differ only in case, and at most MaxArchiveFiles files
+// and MaxArchiveBytes in all.
 func readTarGz(data []byte, prefix string) (map[string][]byte, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -203,6 +205,13 @@ func readTarGz(data []byte, prefix string) (map[string][]byte, error) {
 		case tar.TypeReg:
 		default:
 			return nil, fmt.Errorf("entry %q is not a regular file", h.Name)
+		}
+		if prefix == "" {
+			top, _, ok := strings.Cut(h.Name, "/")
+			if !ok || top == "" || top == "." || top == ".." {
+				return nil, fmt.Errorf("entry %q is not under a top directory", h.Name)
+			}
+			prefix = top + "/"
 		}
 		rest, ok := strings.CutPrefix(h.Name, prefix)
 		if !ok || rest == "" || path.Clean(rest) != rest || strings.HasPrefix(rest, "/") || strings.HasPrefix(rest, "../") ||
