@@ -184,46 +184,62 @@ INSERT INTO idp_group_mappings (org_id, issuer, group_name, scope_id, role) VALU
 		t.Errorf("a second init: created %v, %v", created, err)
 	}
 
-	// The reference role sees nothing of tenants but the dependency symbols
-	// their code uses.
+	// The reference role sees no tenant rows. Which dependency versions
+	// tenants use, and resolving those uses, go through fixed functions
+	// (migration 00032).
 	var n int
 	for _, q := range []string{`SELECT count(*) FROM code_nodes WHERE org_id <> cb_reference_org()`,
 		`SELECT count(*) FROM code_repos WHERE org_id <> cb_reference_org()`,
-		`SELECT count(*) FROM scopes WHERE org_id <> cb_reference_org()`} {
+		`SELECT count(*) FROM scopes WHERE org_id <> cb_reference_org()`,
+		`SELECT count(*) FROM code_external_refs WHERE org_id <> cb_reference_org()`} {
 		if err := w.db.Reference.QueryRow(ctx, q).Scan(&n); err != nil || n != 0 {
 			t.Errorf("reference role: %s = %d, %v", q, n, err)
 		}
 	}
-	for _, q := range []string{`SELECT count(*) FROM memories`, `SELECT count(*) FROM scope_members`, `SELECT count(*) FROM principals`,
-		`SELECT src FROM code_external_refs`, `SELECT graph_id FROM code_external_refs`, `SELECT origin_path FROM code_external_refs`} {
+	for _, q := range []string{`SELECT count(*) FROM memories`, `SELECT count(*) FROM scope_members`, `SELECT count(*) FROM principals`} {
 		if _, err := w.db.Reference.Exec(ctx, q); err == nil {
 			t.Errorf("reference role ran %s", q)
 		}
 	}
-	var target string
-	if err := w.db.Reference.QueryRow(ctx, `SELECT package || '@' || version || ' ' || target_key FROM code_external_refs`).Scan(&target); err != nil ||
-		target != "github.com/spf13/cobra@v1.8.1 .::Command.Execute" {
-		t.Fatalf("reference role reads the use: %q %v", target, err)
+	var wanted string
+	if err := w.db.Reference.QueryRow(ctx, `SELECT package || '@' || version || ' ' || array_to_string(dirs, ',') || ' ' || uses FROM cb_reference_wanted_go()`).Scan(&wanted); err != nil ||
+		wanted != "github.com/spf13/cobra@v1.8.1 . 1" {
+		t.Fatalf("reference role's wanted versions: %q %v", wanted, err)
+	}
+	for _, fn := range []string{`SELECT cb_reference_wanted_go()`, `SELECT cb_reference_resolve($1, 'go', 'm', 'v1')`, `SELECT cb_reference_mark('go', 'm', 'v1', true)`} {
+		args := []any{}
+		if strings.Contains(fn, "$1") {
+			args = append(args, pub.graph)
+		}
+		for name, run := range map[string]func(func(pgx.Tx) error) error{"app": asBilling, "graph": func(fn func(pgx.Tx) error) error {
+			tx, err := w.db.Graph.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			return fn(tx)
+		}} {
+			if err := run(func(tx pgx.Tx) error { _, err := tx.Exec(ctx, fn, args...); return err }); err == nil {
+				t.Errorf("%s role ran %s", name, fn)
+			}
+		}
 	}
 	refused("the reference role writing a tenant graph", asRef, `
 INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, file_path) VALUES ($1, $2, $3, 'x', 'function', 'x', 'x.go')`,
 		w.scopes["acme"].OrgID, tenant.scope, tenant.graph)
 	refused("the reference role deleting tenant references", asRef, `DELETE FROM code_external_refs WHERE org_id <> cb_reference_org()`)
-	refused("the reference role resolving into a tenant node", asRef,
-		`UPDATE code_external_refs SET resolved_node = $1, resolved_provenance = 'extracted'`, tenant.nodes["b"])
-	refused("the reference role resolving without a provenance", asRef,
-		`UPDATE code_external_refs SET resolved_node = $1`, pub.nodes[".::Command.Execute"])
-	refused("the reference role editing a tenant's use", asRef, `UPDATE code_external_refs SET target_key = 'x'`)
+	refused("the reference role updating tenant references directly", asRef,
+		`UPDATE code_external_refs SET resolved_node = $1, resolved_provenance = 'extracted'`, pub.nodes[".::Command.Execute"])
+	refused("the reference role resolving into a tenant graph", asRef,
+		`SELECT cb_reference_resolve($1, 'go', 'github.com/spf13/cobra', 'v1.8.1')`, tenant.graph)
 
 	// Resolution into the tier works, the tenant sees it, and deleting the
 	// public node makes the use unresolved again.
+	var resolvedN int64
 	if err := w.asReference(func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE code_external_refs SET resolved_node = $1, resolved_provenance = 'extracted', resolved_at = now()
-WHERE ecosystem = 'go' AND package = 'github.com/spf13/cobra' AND version = 'v1.8.1' AND target_key = '.::Command.Execute'`,
-			pub.nodes[".::Command.Execute"])
-		return err
-	}); err != nil {
-		t.Fatalf("resolve: %v", err)
+		return tx.QueryRow(ctx, `SELECT cb_reference_resolve($1, 'go', 'github.com/spf13/cobra', 'v1.8.1')`, pub.graph).Scan(&resolvedN)
+	}); err != nil || resolvedN != 1 {
+		t.Fatalf("resolve: %d %v", resolvedN, err)
 	}
 	if got := w.count(w.billingWriter, `
 SELECT count(*) FROM code_external_refs x JOIN code_nodes n ON n.id = x.resolved_node

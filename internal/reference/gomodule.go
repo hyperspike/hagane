@@ -67,6 +67,8 @@ type GoModule struct {
 	Missing  []string         `json:"missing,omitempty"`
 	Files    []codegraph.File `json:"files"`
 	Warnings []string         `json:"warnings,omitempty"`
+	// Source holds each extracted file's content by path, for storing.
+	Source map[string][]byte `json:"-"`
 }
 
 // Fetch downloads path@version, verifies it, and extracts the packages
@@ -107,9 +109,20 @@ func (f *GoFetcher) Fetch(ctx context.Context, modPath, version string, packages
 	if err != nil {
 		return nil, err
 	}
-	dirs, err := packageDirs(fsys, modPath, packages)
-	if err != nil {
+	if err := ExtractModule(ctx, fsys, m, packages); err != nil {
 		return nil, err
+	}
+	return m, nil
+}
+
+// ExtractModule extracts the packages named (import paths within m.Path;
+// every package when none are) from a module's files, rooted at fsys, into
+// m: Packages, Missing, Files, Warnings and Source. Only library files are
+// read: no _test.go files, testdata or vendor directories.
+func ExtractModule(ctx context.Context, fsys fs.FS, m *GoModule, packages []string) error {
+	dirs, err := packageDirs(fsys, m.Path, packages)
+	if err != nil {
+		return err
 	}
 	for _, p := range packages {
 		if _, ok := dirs[p]; !ok {
@@ -123,7 +136,7 @@ func (f *GoFetcher) Fetch(ctx context.Context, modPath, version string, packages
 	}
 	slices.Sort(m.Packages)
 	if len(m.Packages) == 0 {
-		return m, nil
+		return nil
 	}
 	res, err := extract.Extract(ctx, extract.Options{FS: fsys, Include: func(rel string) bool {
 		if rel == "go.mod" {
@@ -132,10 +145,16 @@ func (f *GoFetcher) Fetch(ctx context.Context, modPath, version string, packages
 		return strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go") && include[path.Dir(rel)]
 	}}, golang.Extractor{})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	m.Files, m.Warnings = res.Files, res.Warnings
-	return m, nil
+	m.Source = map[string][]byte{}
+	for _, f := range m.Files {
+		if b, err := fs.ReadFile(fsys, f.Path); err == nil {
+			m.Source[f.Path] = b
+		}
+	}
+	return nil
 }
 
 // packageDirs maps the import paths wanted (all, when none are) to their

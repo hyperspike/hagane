@@ -37,6 +37,9 @@ database:
     # codeboard_graph login (code graph worker): `codeboard db create-login
     # --role graph`, see docs/operations/deploy.md.
     graph: graph-url
+    # codeboard_reference login (reference worker, when reference.enabled):
+    # `codeboard db create-login --role reference`.
+    reference: reference-url
   # pgx pool settings may also be given as URL parameters
   # (pool_max_conns, pool_min_conns, pool_max_conn_lifetime, ...).
 
@@ -127,6 +130,31 @@ graph:
   # similarity edges hold up to 30,000 vectors.
   resources:
     requests: {cpu: 250m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+  extraEnv: []
+
+reference:
+  # The reference worker (docs/decisions/reference-graphs.md): fetches the
+  # public Go modules tenants' code uses, verified against the checksum
+  # database, into the shared reference tier, and links tenants' uses to
+  # them. It reaches the internet, so it is off until enabled; run
+  # `codeboard reference init` once first, and list each organization's
+  # private modules with `codeboard scope private-modules`.
+  enabled: false
+  interval: 1m
+  # on, or off to resolve against graphs already fetched only.
+  fetch: "on"
+  # Registries per ecosystem; empty uses the default
+  # (go=https://proxy.golang.org,cargo=https://static.crates.io).
+  registries: ""
+  # Go checksum database; off only behind a trusted mirror.
+  goSumDB: sum.golang.org
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 1Gi}
   nodeSelector: {}
   tolerations: []
@@ -291,6 +319,15 @@ networkPolicy:
   telemetry:
     port: 4318
     to: []
+  # The reference worker's registries and checksum database (443). Public
+  # registries have no stable IPs; narrow this to a mirror where there is
+  # one.
+  registries:
+    ports: [443]
+    to:
+      - ipBlock:
+          cidr: 0.0.0.0/0
+          except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
 
 # Extra volumes and mounts for every long-running component, e.g. a
 # private CA bundle (then set SSL_CERT_FILE in the component's extraEnv).

@@ -57,7 +57,7 @@ func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput
 	var res IngestResult
 	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		var err error
-		res, err = ingest(ctx, tx, p, in, onePart(v))
+		res, err = ingest(ctx, tx, p, in, onePart(v), writerOf(p))
 		return err
 	})
 	if err != nil {
@@ -141,9 +141,51 @@ func summarize(ctx context.Context, src parts) (partSummary, error) {
 	return s, nil
 }
 
-// ingest applies hdr's commit from src's parts. hdr carries the scope,
-// repository, ref, commits, extractor and Full; its Files are ignored.
-func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestInput, src parts) (IngestResult, error) {
+// writerOf authorizes an ingest by p as a writer on the scope itself.
+func writerOf(p memory.Principal) func(context.Context, *db.Queries, db.Scope) error {
+	return func(ctx context.Context, q *db.Queries, sc db.Scope) error {
+		if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleWriter); err != nil {
+			if errors.Is(err, memory.ErrInherited) {
+				// Graphs, like memories, are written only in their own scope.
+				return memory.ErrForbidden
+			}
+			return err
+		}
+		return nil
+	}
+}
+
+// IngestReference applies a dependency version's graph to the public
+// reference tier, whose organization is org, as its service principal p,
+// on a pool connected as codeboard_reference
+// (docs/decisions/reference-graphs.md). The tier has no members, so no
+// role check applies; the database's policies let this role write the
+// tier and nothing else.
+func (s *Service) IngestReference(ctx context.Context, p uuid.UUID, org uuid.UUID, in IngestInput) (IngestResult, error) {
+	v, err := validateRepo(in, DependencyRepoName)
+	if err != nil {
+		return IngestResult{}, err
+	}
+	var res IngestResult
+	err = postgres.WithTx(ctx, s.pool, p, func(tx postgres.Tx) error {
+		var err error
+		res, err = ingest(ctx, tx, memory.Principal{ID: p, Kind: "service"}, in, onePart(v),
+			func(_ context.Context, _ *db.Queries, sc db.Scope) error {
+				if sc.ID != org {
+					return memory.ErrForbidden
+				}
+				return nil
+			})
+		return err
+	})
+	return res, err
+}
+
+// ingest applies hdr's commit from src's parts, once authorize accepts the
+// scope. hdr carries the scope, repository, ref, commits, extractor and
+// Full; its Files are ignored.
+func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestInput, src parts,
+	authorize func(context.Context, *db.Queries, db.Scope) error) (IngestResult, error) {
 	q := tx.Q
 	sum, err := summarize(ctx, src)
 	if err != nil {
@@ -154,11 +196,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 	if err != nil {
 		return IngestResult{}, err
 	}
-	if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleWriter); err != nil {
-		if errors.Is(err, memory.ErrInherited) {
-			// Graphs, like memories, are written only in their own scope.
-			return IngestResult{}, memory.ErrForbidden
-		}
+	if err := authorize(ctx, q, sc); err != nil {
 		return IngestResult{}, err
 	}
 

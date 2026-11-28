@@ -2,7 +2,8 @@
 
 Status: accepted in part, 2026-11-27. Built so far: dependency nodes
 (`package-manifests.md`), Go external references in `code_external_refs`,
-the public tier's policies and `codeboard_reference` role, and fetching and verifying Go modules (`internal/reference`, `codeboard
+the public tier's policies and `codeboard_reference` role, and the
+reference worker for Go: fetching and verifying Go modules (`internal/reference`, `codeboard
 reference fetch`); see "Build order".
 
 - **Accepted** (first section below): the server fetches the public
@@ -268,9 +269,46 @@ graphs. Summaries bridge that:
    - **Tests:** a tampered zip from a proxy fails against x/mod's test
      checksum database. A test against the real proxy runs with
      `CODEBOARD_REFERENCE_NETWORK_TEST=1`.
-   - **Not built:** the signed tree is kept only for the process, and
-     needs a table before the worker runs continuously. Also not built:
-     the worker loop, ingest into the public tier, and source storage.
+   - **The worker is built** (`internal/reference/worker.go`, `codeboard
+     reference worker`, migration 00032, Helm `reference`, off by default).
+     Each pass:
+     - lists the Go versions whose uses are not yet looked up, with the
+       package directories they name (`cb_reference_wanted_go`), across
+       organizations but without who uses them;
+     - skips a module any organization lists as private. **Decided with
+       the user on 2026-11-28:** the patterns are an organization setting
+       (`org_private_modules`, GOPRIVATE syntax), set by maintainers of
+       its root (`codeboard scope private-modules`, audited), not the
+       clients' environment, so every client, CI and web ingest gets the
+       same answer. Unset, every module is fetched, as the go command
+       does without GOPRIVATE;
+     - fetches only the packages the uses name that the version's graph
+       lacks, plus those it has, and replaces the graph in the tier with a
+       full ingest (`codegraph.Service.IngestReference`), the files'
+       source stored redacted as clients store theirs; a file that still
+       scans after redaction is not stored;
+     - resolves the uses to the graph's nodes by key (`extracted`), and
+       marks the rest looked up (`resolve_attempted_at`), cleared when the
+       graph grows.
+   - **State:** the checksum database's signed tree is kept in
+     `reference_sumdb_state` (compare and swap), so a restart cannot roll
+     it back; `reference_fetches` records each version's archive hash, the
+     packages it lacks, and failures, retried after an hour, doubling to a
+     week.
+   - **Tenant rows only through functions.** 00030 gave the role column
+     grants on every organization's `code_external_refs`; ingest into the
+     tier needs every column of its own rows, which column grants cannot
+     separate, so 00032 replaced them: the role reads and writes tier rows
+     like other tier tables, and reaches tenants' rows only through
+     `cb_reference_wanted_go`, `cb_reference_resolve` (into a tier graph)
+     and `cb_reference_mark`.
+   - **Tests:** `integration/referenceworker_test.go` (a fake fetcher over
+     local modules: only the named packages fetched, the private module
+     never asked for, redacted source readable from another organization,
+     back-off, growth) and `integration/security/privatemodules_test.go`.
+   - **Not built:** the nearest version in the same minor (`inferred`),
+     pruning versions no graph pins, more than one replica (passes are not
+     locked; run one), and any tool reading the tier.
 5. Go callback summaries and through edges. Measure tests newly reaching
    tenant code on this repository (cobra, `net/http`, Connect).
 6. The client's private fetch for Go.

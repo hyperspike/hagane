@@ -147,7 +147,7 @@ func (s *Service) IngestUpload(ctx context.Context, p memory.Principal, upload u
 			in.Files, in.Removed = sp.Files, sp.Removed
 			return validate(in)
 		}}
-		if res, err = ingest(ctx, tx, p, last, src); err != nil {
+		if res, err = ingest(ctx, tx, p, last, src, writerOf(p)); err != nil {
 			return err
 		}
 		return tx.Q.DeleteIngestUpload(ctx, upload)

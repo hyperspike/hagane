@@ -18,7 +18,7 @@ Status: accepted (stage 04, 2026-10-21)
    | --- | --- | --- |
    | `codeboard_mirror` | `mirror worker` (00007) | reads exactly what the git mirror exports; owns the `git_mirror` jobs |
    | `codeboard_graph` | `graph worker` (00012) | pgGraph administrator (CREATE on schema `graph`); table-level SELECT on `code_nodes`/`code_edges` with RLS read-all; updates only analytics columns and `analytics_due`. An event trigger stops it creating objects in schema `graph` (see `code-graph-schema.md`) |
-   | `codeboard_reference` | reference worker (00030) | Writes the public reference tier's graphs and source (the organization in `reference_tier`) and nothing else; reads tenants' external references by dependency and target only and updates their resolution columns, into tier nodes only (see `reference-graphs.md`) |
+   | `codeboard_reference` | reference worker (00030) | Writes the public reference tier's graphs and source (the organization in `reference_tier`) and nothing else; reaches tenants' external references only through `cb_reference_wanted_go`, `cb_reference_resolve` (into tier graphs) and `cb_reference_mark` (00032); reads every organization's private module patterns (see `reference-graphs.md`) |
 
    `serve` and `worker` call `postgres.CheckRuntimeRole` at startup and refuse to run as a superuser, a role with `BYPASSRLS`, an operator, a table owner, or a member of the other runtime role. There is no override and no fallback to `DATABASE_URL`.
 

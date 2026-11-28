@@ -12,6 +12,87 @@ import (
 	"github.com/google/uuid"
 )
 
+const allPrivateModules = `-- name: AllPrivateModules :many
+SELECT org_id, patterns FROM org_private_modules
+`
+
+type AllPrivateModulesRow struct {
+	OrgID    uuid.UUID
+	Patterns string
+}
+
+func (q *Queries) AllPrivateModules(ctx context.Context) ([]AllPrivateModulesRow, error) {
+	rows, err := q.db.Query(ctx, allPrivateModules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AllPrivateModulesRow
+	for rows.Next() {
+		var i AllPrivateModulesRow
+		if err := rows.Scan(&i.OrgID, &i.Patterns); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deletePrivateModules = `-- name: DeletePrivateModules :execrows
+DELETE FROM org_private_modules WHERE org_id = $1
+`
+
+func (q *Queries) DeletePrivateModules(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePrivateModules, orgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getPrivateModules = `-- name: GetPrivateModules :one
+SELECT patterns FROM org_private_modules WHERE org_id = $1
+`
+
+func (q *Queries) GetPrivateModules(ctx context.Context, orgID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getPrivateModules, orgID)
+	var patterns string
+	err := row.Scan(&patterns)
+	return patterns, err
+}
+
+const getReferenceFetch = `-- name: GetReferenceFetch :one
+SELECT ecosystem, package, version, status, hash, verified, missing, attempts, last_error, next_attempt_at, updated_at FROM reference_fetches WHERE ecosystem = $1 AND package = $2 AND version = $3
+`
+
+type GetReferenceFetchParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+}
+
+func (q *Queries) GetReferenceFetch(ctx context.Context, arg GetReferenceFetchParams) (ReferenceFetch, error) {
+	row := q.db.QueryRow(ctx, getReferenceFetch, arg.Ecosystem, arg.Package, arg.Version)
+	var i ReferenceFetch
+	err := row.Scan(
+		&i.Ecosystem,
+		&i.Package,
+		&i.Version,
+		&i.Status,
+		&i.Hash,
+		&i.Verified,
+		&i.Missing,
+		&i.Attempts,
+		&i.LastError,
+		&i.NextAttemptAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getReferenceTier = `-- name: GetReferenceTier :one
 SELECT t.org_id, t.principal_id, s.path, t.created_at
 FROM reference_tier t JOIN scopes s ON s.id = t.org_id
@@ -47,5 +128,217 @@ type InsertReferenceTierParams struct {
 
 func (q *Queries) InsertReferenceTier(ctx context.Context, arg InsertReferenceTierParams) error {
 	_, err := q.db.Exec(ctx, insertReferenceTier, arg.OrgID, arg.PrincipalID)
+	return err
+}
+
+const insertSumDBState = `-- name: InsertSumDBState :execrows
+INSERT INTO reference_sumdb_state (name, value) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING
+`
+
+type InsertSumDBStateParams struct {
+	Name  string
+	Value []byte
+}
+
+func (q *Queries) InsertSumDBState(ctx context.Context, arg InsertSumDBStateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSumDBState, arg.Name, arg.Value)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markExternalRefs = `-- name: MarkExternalRefs :one
+SELECT cb_reference_mark($1, $2, $3, $4)::bigint AS marked
+`
+
+type MarkExternalRefsParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+	Attempted bool
+}
+
+func (q *Queries) MarkExternalRefs(ctx context.Context, arg MarkExternalRefsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, markExternalRefs,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Version,
+		arg.Attempted,
+	)
+	var marked int64
+	err := row.Scan(&marked)
+	return marked, err
+}
+
+const readSumDBState = `-- name: ReadSumDBState :one
+SELECT value FROM reference_sumdb_state WHERE name = $1
+`
+
+func (q *Queries) ReadSumDBState(ctx context.Context, name string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, readSumDBState, name)
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
+}
+
+const recordReferenceFetchFailed = `-- name: RecordReferenceFetchFailed :exec
+INSERT INTO reference_fetches (ecosystem, package, version, status, attempts, last_error, next_attempt_at)
+VALUES ($1, $2, $3, 'failed', 1, $4, now() + interval '1 hour')
+ON CONFLICT (ecosystem, package, version) DO UPDATE
+SET status = 'failed', attempts = reference_fetches.attempts + 1, last_error = EXCLUDED.last_error,
+    next_attempt_at = now() + least(interval '1 hour' * power(2, least(reference_fetches.attempts, 8)), interval '7 days'),
+    updated_at = now()
+`
+
+type RecordReferenceFetchFailedParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+	LastError *string
+}
+
+// Backs off exponentially from an hour to a week.
+func (q *Queries) RecordReferenceFetchFailed(ctx context.Context, arg RecordReferenceFetchFailedParams) error {
+	_, err := q.db.Exec(ctx, recordReferenceFetchFailed,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Version,
+		arg.LastError,
+	)
+	return err
+}
+
+const recordReferenceFetchOK = `-- name: RecordReferenceFetchOK :exec
+INSERT INTO reference_fetches (ecosystem, package, version, status, hash, verified, missing, attempts)
+VALUES ($1, $2, $3, 'ok', $4, $5, $6::text[], 1)
+ON CONFLICT (ecosystem, package, version) DO UPDATE
+SET status = 'ok', hash = EXCLUDED.hash, verified = EXCLUDED.verified, missing = EXCLUDED.missing,
+    attempts = reference_fetches.attempts + 1, last_error = NULL, next_attempt_at = NULL, updated_at = now()
+`
+
+type RecordReferenceFetchOKParams struct {
+	Ecosystem string
+	Package   string
+	Version   string
+	Hash      *string
+	Verified  *string
+	Missing   []string
+}
+
+func (q *Queries) RecordReferenceFetchOK(ctx context.Context, arg RecordReferenceFetchOKParams) error {
+	_, err := q.db.Exec(ctx, recordReferenceFetchOK,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Version,
+		arg.Hash,
+		arg.Verified,
+		arg.Missing,
+	)
+	return err
+}
+
+const referenceGraph = `-- name: ReferenceGraph :one
+SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit
+FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
+WHERE r.scope_id = $1 AND r.name = $2 AND g.ref = $3
+`
+
+type ReferenceGraphParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+}
+
+type ReferenceGraphRow struct {
+	ID         uuid.UUID
+	HeadCommit string
+}
+
+func (q *Queries) ReferenceGraph(ctx context.Context, arg ReferenceGraphParams) (ReferenceGraphRow, error) {
+	row := q.db.QueryRow(ctx, referenceGraph, arg.ScopeID, arg.Repo, arg.Ref)
+	var i ReferenceGraphRow
+	err := row.Scan(&i.ID, &i.HeadCommit)
+	return i, err
+}
+
+const referenceGraphPackages = `-- name: ReferenceGraphPackages :many
+SELECT qualified_name::text FROM code_nodes WHERE graph_id = $1 AND kind = 'package' AND qualified_name IS NOT NULL
+`
+
+func (q *Queries) ReferenceGraphPackages(ctx context.Context, graphID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, referenceGraphPackages, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var qualified_name string
+		if err := rows.Scan(&qualified_name); err != nil {
+			return nil, err
+		}
+		items = append(items, qualified_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolveExternalRefs = `-- name: ResolveExternalRefs :one
+SELECT cb_reference_resolve($1, $2, $3, $4)::bigint AS resolved
+`
+
+type ResolveExternalRefsParams struct {
+	GraphID   uuid.UUID
+	Ecosystem string
+	Package   string
+	Version   string
+}
+
+func (q *Queries) ResolveExternalRefs(ctx context.Context, arg ResolveExternalRefsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, resolveExternalRefs,
+		arg.GraphID,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Version,
+	)
+	var resolved int64
+	err := row.Scan(&resolved)
+	return resolved, err
+}
+
+const swapSumDBState = `-- name: SwapSumDBState :execrows
+UPDATE reference_sumdb_state SET value = $1, updated_at = now() WHERE name = $2 AND value = $3
+`
+
+type SwapSumDBStateParams struct {
+	New  []byte
+	Name string
+	Old  []byte
+}
+
+func (q *Queries) SwapSumDBState(ctx context.Context, arg SwapSumDBStateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, swapSumDBState, arg.New, arg.Name, arg.Old)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const upsertPrivateModules = `-- name: UpsertPrivateModules :exec
+INSERT INTO org_private_modules (org_id, patterns, updated_by) VALUES ($1, $2, $3)
+ON CONFLICT (org_id) DO UPDATE SET patterns = EXCLUDED.patterns, updated_by = EXCLUDED.updated_by, updated_at = now()
+`
+
+type UpsertPrivateModulesParams struct {
+	OrgID     uuid.UUID
+	Patterns  string
+	UpdatedBy *uuid.UUID
+}
+
+func (q *Queries) UpsertPrivateModules(ctx context.Context, arg UpsertPrivateModulesParams) error {
+	_, err := q.db.Exec(ctx, upsertPrivateModules, arg.OrgID, arg.Patterns, arg.UpdatedBy)
 	return err
 }

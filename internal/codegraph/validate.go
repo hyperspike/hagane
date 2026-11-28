@@ -57,7 +57,17 @@ func Validate(in IngestInput) error {
 	return err
 }
 
-func validate(in IngestInput) (*validated, error) {
+func validate(in IngestInput) (*validated, error) { return validateRepo(in, repoNameRe.MatchString) }
+
+// DependencyRepoName reports whether s names a dependency version's graph
+// in the reference tier: "<ecosystem>:<name>" (go:github.com/spf13/cobra),
+// as code_repos' CHECK allows (migration 00030).
+func DependencyRepoName(s string) bool { return len(s) <= 530 && dependencyRepoRe.MatchString(s) }
+
+var dependencyRepoRe = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}:[!-~]+$`)
+
+// validateRepo is validate with repoOK deciding the repository name.
+func validateRepo(in IngestInput, repoOK func(string) bool) (*validated, error) {
 	v := &validated{IngestInput: in, attrs: map[string]string{}}
 	// Validation truncates and redacts node text; work on copies so the
 	// caller's input is never modified.
@@ -65,7 +75,7 @@ func validate(in IngestInput) (*validated, error) {
 	for i := range v.Files {
 		v.Files[i].Nodes = slices.Clone(v.Files[i].Nodes)
 	}
-	if !repoNameRe.MatchString(in.Repo) {
+	if !repoOK(in.Repo) {
 		return nil, invalidf("repo must be 1-100 letters, digits, '.', '_' or '-'")
 	}
 	if err := validRef(in.Ref); err != nil {

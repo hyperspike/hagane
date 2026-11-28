@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -15,10 +16,12 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/reference"
+	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
 const referenceUsage = "usage: codeboard reference fetch [-json] [-sum h1:...] module@version [package...]\n" +
-	"       codeboard reference init [-slug public-deps] [-name NAME]"
+	"       codeboard reference init [-slug public-deps] [-name NAME]\n" +
+	"       codeboard reference worker"
 
 func referenceCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -29,6 +32,8 @@ func referenceCmd(ctx context.Context, args []string) error {
 		return referenceFetch(ctx, args[1:])
 	case "init":
 		return referenceInit(ctx, args[1:])
+	case "worker":
+		return referenceWorker(ctx)
 	}
 	return errors.New(referenceUsage)
 }
@@ -110,4 +115,60 @@ func referenceFetch(ctx context.Context, args []string) error {
 		fmt.Printf("not in the module: %s\n", p)
 	}
 	return nil
+}
+
+// referenceWorker runs the reference worker: it fetches the public Go
+// dependency versions tenants' code uses, ingests them into the reference
+// tier, and resolves the uses (docs/decisions/reference-graphs.md). It
+// connects as a member of codeboard_reference through
+// CODEBOARD_REFERENCE_DATABASE_URL; CODEBOARD_REFERENCE_INTERVAL sets the
+// pass interval (default 1m). With CODEBOARD_REFERENCE_FETCH=off it only
+// resolves uses against graphs already fetched.
+func referenceWorker(ctx context.Context) error {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	interval := time.Minute
+	if v := os.Getenv("CODEBOARD_REFERENCE_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("CODEBOARD_REFERENCE_INTERVAL=%q is not a positive duration such as 1m", v)
+		}
+		interval = d
+	}
+	cfg, err := reference.ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	metrics, stopTracing, err := startTelemetry(ctx, "reference", logger)
+	if err != nil {
+		return err
+	}
+	defer stopTracing()
+	return withRuntimePool(ctx, "CODEBOARD_REFERENCE_DATABASE_URL", postgres.RoleReference, telemetry.PGXTracer{}, func(pool *pgxpool.Pool) error {
+		metrics.RegisterPool(pool, "reference")
+		w := &reference.Worker{Pool: pool, Log: logger}
+		if cfg.Enabled(reference.EcosystemGo) {
+			f, err := reference.NewGoFetcher(cfg, reference.DBTreeState{Pool: pool, Ctx: ctx})
+			if err != nil {
+				return err
+			}
+			w.Fetcher = f
+		} else {
+			logger.Info("Go fetching is off; resolving against graphs already fetched")
+		}
+		started := time.Now()
+		limit := 5*interval + 10*time.Minute
+		live := func() error {
+			last := w.LastPass()
+			if last.IsZero() {
+				last = started
+			}
+			if time.Since(last) > limit {
+				return errors.New("no reference pass completed since " + last.UTC().Format(time.RFC3339))
+			}
+			return nil
+		}
+		serveOps(ctx, logger, metrics, live, func(ctx context.Context) error { return pool.Ping(ctx) })
+		logger.Info("reference worker started", "interval", interval.String())
+		return w.Run(ctx, interval)
+	})
 }

@@ -1,0 +1,97 @@
+{{- if .Values.reference.enabled }}
+# The reference worker (`codeboard reference worker`): fetches the public
+# dependency versions tenants' code uses into the reference tier and
+# resolves the uses (docs/decisions/reference-graphs.md). The only pod with
+# egress to the registries. One replica; Recreate so a rollout never runs
+# two.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "codeboard.fullname" . }}-reference
+  labels:
+    {{- include "codeboard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: reference
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "codeboard.selector" (list . "reference") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "codeboard.labels" . | nindent 8 }}
+        app.kubernetes.io/component: reference
+      {{- with .Values.reference.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "codeboard.podSecurity" . | nindent 6 }}
+      # A pass commits per version; an interrupted one is redone next start.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: reference
+          image: {{ include "codeboard.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["reference", "worker"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - {name: metrics, containerPort: 9090}
+          env:
+            - name: CODEBOARD_REFERENCE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codeboard.dbSecret" . }}
+                  key: {{ .Values.database.keys.reference }}
+            - name: CODEBOARD_REFERENCE_INTERVAL
+              value: {{ .Values.reference.interval | quote }}
+            - name: CODEBOARD_REFERENCE_FETCH
+              value: {{ .Values.reference.fetch | quote }}
+            {{- with .Values.reference.registries }}
+            - name: CODEBOARD_REFERENCE_REGISTRIES
+              value: {{ . | quote }}
+            {{- end }}
+            - name: CODEBOARD_REFERENCE_GOSUMDB
+              value: {{ .Values.reference.goSumDB | quote }}
+            {{- include "codeboard.commonEnv" (dict "root" . "component" "reference") | nindent 12 }}
+            {{- with .Values.reference.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: metrics}
+            periodSeconds: 10
+          # Fails when no pass has completed for several intervals.
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.reference.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.reference.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.reference.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.reference.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

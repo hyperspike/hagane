@@ -35,6 +35,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/portal"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/reference"
 	"vouchersecurity.com/codeboard/internal/server"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
@@ -460,7 +461,7 @@ func initCmd(ctx context.Context, args []string) error {
 
 func scopeCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: codeboard scope create|list|config|source")
+		return errors.New("usage: codeboard scope create|list|config|source|private-modules")
 	}
 	return withPool(ctx, func(pool *pgxpool.Pool) error {
 		svc := memory.NewService(pool)
@@ -554,6 +555,36 @@ func scopeCmd(ctx context.Context, args []string) error {
 				return err
 			}
 			fmt.Printf("scope: %s\nmode: %s\nwhy: %s\n", pol.Scope, pol.Mode, pol.Reason)
+		case "private-modules":
+			// Go modules whose names the reference worker must never send
+			// to a public proxy (docs/decisions/reference-graphs.md), in
+			// GOPRIVATE syntax. Audited.
+			fs := flag.NewFlagSet("scope private-modules", flag.ExitOnError)
+			org := fs.String("org", "", "organization slug or id (required)")
+			set := fs.String("set", "", "replace the patterns: comma-separated path-prefix globs, e.g. 'github.com/acme/*,*.corp.example'")
+			clear := fs.Bool("clear", false, "remove the patterns")
+			_ = fs.Parse(args[1:])
+			if *org == "" {
+				return errors.New("--org is required")
+			}
+			settings := reference.NewPrivateModulesSettings(pool)
+			var patterns string
+			var err error
+			switch {
+			case *clear:
+				patterns, err = settings.Set(ctx, nil, *org, "")
+			case *set != "":
+				patterns, err = settings.Set(ctx, nil, *org, *set)
+			default:
+				patterns, err = settings.Get(ctx, nil, *org)
+			}
+			if err != nil {
+				return err
+			}
+			if patterns == "" {
+				patterns = "(none: every module this organization uses may be fetched)"
+			}
+			fmt.Printf("private modules: %s\n", patterns)
 		default:
 			return fmt.Errorf("unknown scope command %q", args[0])
 		}

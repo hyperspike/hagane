@@ -114,6 +114,7 @@ type CodeExternalRef struct {
 	ResolvedNode       *uuid.UUID
 	ResolvedProvenance *string
 	ResolvedAt         *time.Time
+	ResolveAttemptedAt *time.Time
 }
 
 type CodeGraph struct {
@@ -449,6 +450,13 @@ type OauthRefreshToken struct {
 	CreatedAt time.Time
 }
 
+type OrgPrivateModule struct {
+	OrgID     uuid.UUID
+	Patterns  string
+	UpdatedBy *uuid.UUID
+	UpdatedAt time.Time
+}
+
 type OrgSetting struct {
 	OrgID            uuid.UUID
 	AllowedLevels    []string
@@ -523,6 +531,26 @@ type PromotionRequest struct {
 	DecidedAt          *time.Time
 	ResultMemoryID     *uuid.UUID
 	CreatedAt          time.Time
+}
+
+type ReferenceFetch struct {
+	Ecosystem     string
+	Package       string
+	Version       string
+	Status        string
+	Hash          *string
+	Verified      *string
+	Missing       []string
+	Attempts      int32
+	LastError     *string
+	NextAttemptAt *time.Time
+	UpdatedAt     time.Time
+}
+
+type ReferenceSumdbState struct {
+	Name      string
+	Value     []byte
+	UpdatedAt time.Time
 }
 
 type ReferenceTier struct {
