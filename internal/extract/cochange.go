@@ -232,7 +232,7 @@ func CoChangeKey(a, b string) string {
 // keeping them in step: a translation links to its original (README.md to
 // README.zh-CN.md), and they still have to change together. A document's
 // link to code does explain a pair: the document describes that code.
-var documentLanguages = map[string]bool{"markdown": true, "html": true}
+var documentLanguages = map[string]bool{"markdown": true, "html": true, "mdoc": true}
 
 // dependencyReach reports whether file a reaches file b in at most hops
 // dependency edges (codegraph.DependencyKinds), counted between files.

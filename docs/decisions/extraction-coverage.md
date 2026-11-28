@@ -53,6 +53,9 @@ Linting and SAST findings are a separate proposal,
 | Lua (with LuaRocks rockspec modules and busted tests) | done (`internal/extract/lua`) |
 | Perl, PowerShell | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
+| Manual pages: mdoc(7), with `.Xr` cross references, C functions and headers, environment variables and program commands; man(7) pages indexed by name for `.Xr` | done (`internal/extract/mandoc`) |
+| Manual pages in man(7) (`.TH`, `.SH`): sections and `name(section)` references | planned |
+| Packaging and build metadata: Automake, pkg-config, RPM spec, Debian, Arch `PKGBUILD`, Gentoo ebuild, Alpine `APKBUILD`, macOS packages and disk images; packages linked to their dependencies, contents and manual pages | proposed (`docs/decisions/packaging-graph.md`) |
 | Raster images, PDF | planned |
 | Graphviz, Mermaid (files and Markdown fences) | done (`internal/extract/diagram`) |
 | CUE, Rego (and Gatekeeper ConstraintTemplates), Cedar | done (`internal/extract/cue`, `internal/extract/rego`, `internal/extract/cedar`) |
