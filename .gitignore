@@ -20,3 +20,6 @@ internal/webui/dist/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Code graph report written by codeboard client report / codeboard_report
+/GRAPH_REPORT.md
