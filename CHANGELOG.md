@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Changed
+- The ONNX image (`Dockerfile.onnx`, which the LAN stack in `deploy/lan/` builds) left out the portal web UI; it now builds `web/` and embeds it with `-tags webui`, as `Dockerfile` does.
 - `graph_affected` over MCP returned only the node, files, dependents and `capped`, leaving out the `tests`, `test_runs`, `tests_capped` and `changes_with` its description promised (the service computed them); it now returns them, and `groups`.
 - Rust method calls on locals of a stated type resolve through that type instead of by method name: a parameter's type (through `&`, `Arc`, `Rc` and `Box`; `dyn Trait` and `impl Trait` as the trait; a type parameter as its first bound), a `let`'s annotation, or a `let` initialised by `T::f(...)` or `T { ... }` (through `?`, `.await`, `.unwrap()` and `.expect()`), and on through fields (`cli.flags.resolve()`), whose types are now recorded. A type outside the workspace still matches by name. An `impl Trait for Arc<App>` belongs to `App`, and a trait method dispatches to each type's impl of that trait rather than to an inherent method of the same name. On utopia, 254 calls matched by name (198 `inferred`, 56 `ambiguous`) became 239 `extracted` ones with none lost; on voucher, uncalled Rust functions fell from 172 to 157. Extractor version `codeboard/68`.
 - Calls found by running Codeboard on voucher's Go, Swift, TypeScript and Vue code. Extractor version `codeboard/67`.

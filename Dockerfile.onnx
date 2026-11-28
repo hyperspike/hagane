@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 # The Codeboard image with in-process ONNX embeddings (docs/decisions/local-embeddings.md).
-# It holds the same binary as Dockerfile, built with cgo and `-tags onnx`, plus
-# onnxruntime 1.31.0 and the bge-small-en-v1.5 model, so `serve`, `worker` and
-# `graph worker` embed without a model server. The default image stays static.
+# It holds the same binary as Dockerfile, web UI included, built with cgo and
+# `-tags onnx,webui`, plus onnxruntime 1.31.0 and the bge-small-en-v1.5 model,
+# so `serve`, `worker` and `graph worker` embed without a model server. The
+# default image stays static.
 #
 # Build natively for each architecture (cgo does not cross-compile here):
 #   docker build -f Dockerfile.onnx -t codeboard-onnx:local .
@@ -16,6 +17,17 @@
 #   evaluated against (internal/embeddings/testdata/bge-small-en-v1.5/README.md).
 # Base images are pinned by digest; update them as described in Dockerfile.
 
+# The portal web UI (web/), as in Dockerfile: static files built once on the
+# build platform. npm runs no install scripts.
+# node:26-bookworm-slim
+FROM --platform=$BUILDPLATFORM node@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+COPY api ../api
+COPY web ./
+RUN npm run build && npm run check:dist
+
 # golang:1.27.3-bookworm
 FROM golang@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5 AS build
 ARG VERSION=0.0.0-dev
@@ -25,8 +37,9 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY migrations ./migrations
+COPY --from=web /src/internal/webui/dist ./internal/webui/dist
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -tags onnx -trimpath -buildvcs=false \
+    CGO_ENABLED=1 go build -tags onnx,webui -trimpath -buildvcs=false \
       -ldflags "-s -w -X vouchersecurity.com/codeboard/internal/mcp.Version=${VERSION}" \
       -o /out/codeboard ./cmd/codeboard
 
