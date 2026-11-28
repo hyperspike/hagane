@@ -288,6 +288,72 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	}
 }
 
+// TestGraphGrepSkipsNULFiles: a file with a NUL byte is valid UTF-8 to Go
+// but cannot be PostgreSQL text. The client treats it as binary and does
+// not upload it, the server refuses it, and graph_grep keeps working when
+// such a file is already stored in the scope (by an older client), whether
+// or not a graph references it. Before migration 00029, one such blob
+// anywhere in the scope failed every graph_grep with an internal error.
+func TestGraphGrepSkipsNULFiles(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	ctx := context.Background()
+	g := newGitRepo(t)
+	const nulFile = "export function highlight(terms: string[]) {\n  return terms.join(\"\x00\");\n}\n"
+	g.write("web/highlight.ts", nulFile)
+	g.write("api/api.go", "package api\n\nfunc Serve() {}\n")
+	g.commit("first")
+	s := e.syncer(t, g, t.TempDir())
+	mustSync(t, s, "ingested")
+
+	var nulLinked int
+	if err := e.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_nodes WHERE kind = 'file' AND key = 'web/highlight.ts' AND attrs ? 'blob'`).
+		Scan(&nulLinked); err != nil || nulLinked != 0 {
+		t.Fatalf("the client linked a file with a NUL byte: %d, %v", nulLinked, err)
+	}
+	api := e.api(e.writer)
+	if _, err := api.PutBlobs(ctx, "acme/platform/payments", [][]byte{[]byte("a\x00b\n")}); !hasCode(err, connect.CodeInvalidArgument) {
+		t.Errorf("NUL byte upload: %v", err)
+	}
+
+	// What an older client and server stored: one blob no graph references,
+	// and one the file node names.
+	for _, content := range []string{"orphan \x00 Serve\n", nulFile} {
+		if _, err := e.db.Admin.Exec(ctx, `INSERT INTO code_blobs (scope_id, org_id, sha256, content, created_by)
+			SELECT s.id, s.org_id, sha256($1::bytea), $1::bytea, $2 FROM scopes s WHERE s.path = 'acme/platform/payments'`,
+			[]byte(content), e.owner.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.db.Admin.Exec(ctx, `UPDATE code_nodes SET attrs = attrs || jsonb_build_object('blob', encode(sha256($1::bytea), 'hex'))
+		WHERE kind = 'file' AND key = 'web/highlight.ts'`,
+		[]byte(nulFile)); err != nil {
+		t.Fatal(err)
+	}
+
+	env := &mcpEnv{url: e.url + "/mcp", tr: e.tree}
+	cs, err := env.connect(t, e.reader, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range []map[string]any{{"pattern": "Serve"}, {"pattern": `func \w+`, "regex": true}, {"pattern": "highlight"}} {
+		args["scope"], args["repo"] = "acme/platform/payments", "shop"
+		out, isErr := call(t, cs, "graph_grep", args)
+		if isErr {
+			t.Fatalf("graph_grep %v: %v", args, out)
+		}
+		res, _ := out["result"].(map[string]any)
+		ms, _ := res["matches"].([]any)
+		for _, m := range ms {
+			if f := m.(map[string]any)["file"]; f != "api/api.go" {
+				t.Errorf("graph_grep %v matched %v, a file with a NUL byte", args["pattern"], f)
+			}
+		}
+		if args["pattern"] == "Serve" && len(ms) != 1 {
+			t.Errorf("graph_grep Serve: %v", ms)
+		}
+	}
+}
+
 func hasCode(err error, code connect.Code) bool {
 	var ae *client.APIError
 	return errors.As(err, &ae) && ae.Code == code

@@ -4,6 +4,7 @@
 package sourcestore
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -104,10 +105,10 @@ func (s *Store) Missing(ctx context.Context, p memory.Principal, scope string, h
 }
 
 // Put stores files and returns their SHA-256 hashes, in order. Each must
-// be UTF-8 text of at most MaxBlobBytes with no credential the scanner
-// finds: clients redact before uploading (secrets.Redact), and a file that
-// still scans is refused rather than stored. Files already held are
-// skipped. It reports how many were new.
+// be UTF-8 text without NUL bytes, of at most MaxBlobBytes, with no
+// credential the scanner finds: clients redact before uploading
+// (secrets.Redact), and a file that still scans is refused rather than
+// stored. Files already held are skipped. It reports how many were new.
 func (s *Store) Put(ctx context.Context, p memory.Principal, scope string, files [][]byte) ([][]byte, int, error) {
 	total := 0
 	for i, f := range files {
@@ -117,6 +118,10 @@ func (s *Store) Put(ctx context.Context, p memory.Principal, scope string, files
 			return nil, 0, &memory.ValidationError{Msg: fmt.Sprintf("file %d is larger than %d bytes", i, MaxBlobBytes)}
 		case !utf8.Valid(f):
 			return nil, 0, &memory.ValidationError{Msg: fmt.Sprintf("file %d is not UTF-8 text", i)}
+		case bytes.IndexByte(f, 0) >= 0:
+			// Valid UTF-8, but PostgreSQL text cannot hold U+0000, so the
+			// file could not be searched (migration 00029).
+			return nil, 0, &memory.ValidationError{Msg: fmt.Sprintf("file %d contains a NUL byte; it is binary, not text", i)}
 		}
 		if found := secrets.Scan(map[string]string{"file": string(f)}); len(found) > 0 {
 			rules := make([]string, len(found))

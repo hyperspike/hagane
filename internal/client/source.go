@@ -2,6 +2,7 @@ package client
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -88,6 +89,17 @@ func (o SourceOptions) ignored(path string) bool {
 	return o.Ignore != nil && o.Ignore.Match(strings.Split(path, "/"), false)
 }
 
+// textRuleVersion changes whenever isText does, so cached hashes of files
+// that are no longer uploaded are dropped. 2: NUL bytes make a file binary.
+const textRuleVersion = 2
+
+// isText reports whether b is uploaded as source: UTF-8 without NUL bytes.
+// Go accepts U+0000 as UTF-8 but PostgreSQL text cannot hold it, and git
+// treats a file with one as binary too. sourcestore applies the same rule.
+func isText(b []byte) bool {
+	return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0
+}
+
 // blobRef caches one file's redacted hash under its git blob id, so an
 // unchanged file is not read or redacted again.
 type blobRef struct {
@@ -125,13 +137,15 @@ func (s *Syncer) planSource(ctx context.Context, fsys fs.FS, files []codegraph.F
 		return nil
 	}
 	ids, _ := fsys.(blobIDs)
-	key := func(gitID string) string { return fmt.Sprintf("%d:%s", secrets.RedactionVersion, gitID) }
+	key := func(gitID string) string {
+		return fmt.Sprintf("%d:%d:%s", secrets.RedactionVersion, textRuleVersion, gitID)
+	}
 	cache := st.Blobs
 	next := map[string]blobRef{}
 	plan := &sourcePlan{hashes: map[string]string{}}
 	read := func(path string) ([]byte, bool) {
 		b, err := fs.ReadFile(fsys, path)
-		if err != nil || len(b) > maxBlobBytes || !utf8.Valid(b) {
+		if err != nil || len(b) > maxBlobBytes || !isText(b) {
 			return nil, false
 		}
 		red, _ := secrets.Redact(string(b))
