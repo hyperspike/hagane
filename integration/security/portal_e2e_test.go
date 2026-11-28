@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
 	portalpkg "vouchersecurity.com/codeboard/internal/portal"
 )
@@ -37,6 +38,13 @@ func TestPortalBrowserEndToEnd(t *testing.T) {
 	evil, err := w.svc.Create(ctx, w.owner, memory.CreateInput{Scope: "acme", Kind: "fact", Title: `<script>alert("t")</script>`,
 		Content: `<img src=x onerror=alert(1)> [click](javascript:alert(2)) ![p](https://evil.example/x.png)`})
 	if err != nil {
+		t.Fatal(err)
+	}
+	// A small graph on main and a feature branch, for the graph pages.
+	gs := codegraph.NewService(w.db.App, w.svc)
+	ingestSmallGraph(t, gs, w.paymentsWriter, scope, "main", strings.Repeat("a", 40), nil)
+	ingestSmallGraph(t, gs, w.paymentsWriter, scope, "feature", strings.Repeat("b", 40), []string{"Added"})
+	if _, err := codegraph.NewMaintainer(w.db.Graph).RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// The maintainer opens the XSS memory at the organization, where they only read.

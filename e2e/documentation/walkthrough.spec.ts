@@ -32,7 +32,7 @@ test('capture the documented reader and maintainer test drive', async ({ page })
   await expect(page.locator('article .trust-unverified')).toBeVisible();
   await capture('project-memories');
 
-  await page.getByRole('tab', { name: /Inherited from ancestors/ }).click();
+  await page.getByRole('link', { name: /Inherited from ancestors/ }).click();
   await expect(page.getByText('Inherited · read-only', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Keep credentials out of source control' })).toBeVisible();
   await capture('inherited-memories');

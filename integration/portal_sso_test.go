@@ -2,11 +2,13 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/memory"
 	portalpkg "vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/portal/apigen"
 )
 
 // portalUser drives the portal in a cookie-keeping client that follows
@@ -80,6 +83,49 @@ func (u *portalUser) post(path string, form url.Values) (int, string, *url.URL) 
 	return u.do(req)
 }
 
+// api sends a GET to the portal's JSON API and returns the status and body.
+func (u *portalUser) api(path string) (int, string) {
+	u.t.Helper()
+	resp, err := u.c.Get(u.env.url + "/portal/api/v1" + path)
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	if ct := resp.Header.Get("Content-Type"); ct != "application/json" {
+		u.t.Errorf("GET api %s: Content-Type %q", path, ct)
+	}
+	return resp.StatusCode, string(body)
+}
+
+// loadCSRF takes the session's CSRF token from the API, as the web UI does.
+func (u *portalUser) loadCSRF() {
+	u.t.Helper()
+	s, body := u.api("/session")
+	if s != http.StatusOK {
+		u.t.Fatalf("session: %d %s", s, body)
+	}
+	var info apigen.SessionInfo
+	if err := json.Unmarshal([]byte(body), &info); err != nil || info.Csrf == "" {
+		u.t.Fatalf("session: %v %s", err, body)
+	}
+	u.csrf = info.Csrf
+}
+
+// identities lists the signed-in person's linked identities via the API.
+func (u *portalUser) identities() []apigen.LinkedIdentity {
+	u.t.Helper()
+	s, body := u.api("/account")
+	var a apigen.Account
+	if err := json.Unmarshal([]byte(body), &a); s != http.StatusOK || err != nil {
+		u.t.Fatalf("account: %d %v", s, err)
+	}
+	return a.Identities
+}
+
+// spaIndex reports whether a body is the web UI's index page.
+func spaIndex(body string) bool { return strings.Contains(body, `<base href="/portal/">`) }
+
 func (u *portalUser) signInSSO() (int, string, *url.URL) {
 	u.get("/portal/login")
 	return u.post("/portal/login/sso/corp", nil)
@@ -103,14 +149,17 @@ func TestPortalSSOSignIn(t *testing.T) {
 	env.idp.loginAs(map[string]any{"sub": "u-one", "email": "one@example.com", "email_verified": true, "name": "U One"})
 	u := newPortalUser(t, env)
 	status, body, final := u.signInSSO()
-	if status != 200 || final.Path != "/portal/" || !strings.Contains(body, "not a member of any scope") {
+	if status != 200 || final.Path != "/portal/" || !spaIndex(body) {
 		t.Fatalf("SSO sign-in: %d %s\n%s", status, final, body)
 	}
 	if _, ok := identityOwner(t, env, env.idp.srv.URL, "u-one"); !ok {
 		t.Fatal("principal was not provisioned")
 	}
+	if s, body := u.api("/scopes"); s != 200 || !strings.Contains(body, `"scopes":[]`) {
+		t.Errorf("provisioned principal's scopes: %d %s", s, body)
+	}
 	// A provisioned person has no roles: the owner's scopes are invisible.
-	if s, _, _ := u.get("/portal/s/acme"); s != 404 {
+	if s, _ := u.api("/scope/memories?scope=acme"); s != 404 {
 		t.Errorf("provisioned principal reached acme: %d", s)
 	}
 	// Email domain policy applies in the portal too.
@@ -139,8 +188,11 @@ func TestPortalSSOSignIn(t *testing.T) {
 	if s, _, _ := other.do(req); s != http.StatusBadRequest {
 		t.Errorf("callback in a different browser: %d, want 400", s)
 	}
-	if _, body, final := other.get("/portal/"); final.Path != "/portal/login" || strings.Contains(body, "Scopes") {
+	if _, body, final := other.get("/portal/"); final.Path != "/portal/login" || spaIndex(body) {
 		t.Errorf("the other browser got a session: %s", final)
+	}
+	if s, _ := other.api("/session"); s != http.StatusUnauthorized {
+		t.Errorf("the other browser's API session: %d", s)
 	}
 }
 
@@ -169,16 +221,19 @@ func TestPortalConnectSSO(t *testing.T) {
 	if id, _ := identityOwner(t, env, env.idp.srv.URL, "imposter"); id == owner.ID.String() {
 		t.Fatal("matching email linked the identity to the owner")
 	}
-	if s, _, _ := im.get("/portal/s/acme"); s != 404 {
+	if s, _ := im.api("/scope/memories?scope=acme"); s != 404 {
 		t.Errorf("imposter reached the owner's scope: %d", s)
 	}
 
 	// Without a fresh login (no auth_time) nothing is linked.
 	env.idp.loginAs(map[string]any{"sub": "owner-sub", "email": "owner@example.com", "email_verified": true})
-	u.get("/portal/account")
+	u.loadCSRF()
 	s, body, final := u.post("/portal/account/link/corp", nil)
-	if final.Query().Get("err") != "stale" || s != 200 || !strings.Contains(body, "did not confirm a fresh sign-in") {
+	if final.Path != "/portal/account" || final.Query().Get("err") != "stale" || s != 200 || !spaIndex(body) {
 		t.Fatalf("link without auth_time: %d %s", s, final)
+	}
+	if ids := u.identities(); len(ids) != 0 {
+		t.Fatalf("stale login linked %+v", ids)
 	}
 	if _, ok := identityOwner(t, env, env.idp.srv.URL, "owner-sub"); ok {
 		t.Fatal("stale login linked")
@@ -186,10 +241,13 @@ func TestPortalConnectSSO(t *testing.T) {
 
 	// Fresh login proving the upstream identity: linked to the same principal.
 	env.idp.loginAs(map[string]any{"sub": "owner-sub", "email": "owner@example.com", "email_verified": true, "auth_time": time.Now().Unix()})
-	u.get("/portal/account")
-	s, body, final = u.post("/portal/account/link/corp", nil)
-	if s != 200 || final.Query().Get("ok") != "linked" || !strings.Contains(body, "SSO connected") {
-		t.Fatalf("connect SSO: %d %s\n%s", s, final, body)
+	u.loadCSRF()
+	s, _, final = u.post("/portal/account/link/corp", nil)
+	if s != 200 || final.Query().Get("ok") != "linked" {
+		t.Fatalf("connect SSO: %d %s", s, final)
+	}
+	if ids := u.identities(); len(ids) != 1 || ids[0].Subject != "owner-sub" || ids[0].Issuer != env.idp.srv.URL {
+		t.Fatalf("linked identities: %+v", ids)
 	}
 	if id, ok := identityOwner(t, env, env.idp.srv.URL, "owner-sub"); !ok || id != owner.ID.String() {
 		t.Fatalf("identity linked to %q, want the owner %s", id, owner.ID)
@@ -205,10 +263,10 @@ func TestPortalConnectSSO(t *testing.T) {
 	if s, _, final := sso.signInSSO(); s != 200 || final.Path != "/portal/" {
 		t.Fatalf("SSO sign-in after linking: %d %s", s, final)
 	}
-	if s, body, _ := sso.get("/portal/m/" + mem.ID.String()); s != 200 || !strings.Contains(body, "Owner memory") {
+	if s, body := sso.api("/memories/" + mem.ID.String()); s != 200 || !strings.Contains(body, "Owner memory") {
 		t.Errorf("ownership/history lost after linking: %d", s)
 	}
-	if s, _, _ := sso.get("/portal/review/acme"); s != 200 {
+	if s, _ := sso.api("/scope/review?scope=acme"); s != 200 {
 		t.Errorf("owner is not a maintainer after SSO sign-in: %d", s)
 	}
 	// Token sign-in is now closed for this principal: SSO is the way in.
@@ -232,10 +290,10 @@ func TestPortalConnectSSO(t *testing.T) {
 	if s, _, _ := o.signInSSO(); s != 200 {
 		t.Fatalf("second SSO sign-in: %d", s)
 	}
-	o.get("/portal/account")
+	o.loadCSRF()
 	env.idp.loginAs(map[string]any{"sub": "owner-sub", "email": "owner@example.com", "email_verified": true, "auth_time": time.Now().Unix()})
-	s, body, final = o.post("/portal/account/link/corp", nil)
-	if final.Query().Get("err") != "linked_elsewhere" || !strings.Contains(body, "already linked to a different") {
+	s, _, final = o.post("/portal/account/link/corp", nil)
+	if final.Query().Get("err") != "linked_elsewhere" || slices.ContainsFunc(o.identities(), func(i apigen.LinkedIdentity) bool { return i.Subject == "owner-sub" }) {
 		t.Fatalf("conflicting link: %d %s", s, final)
 	}
 	if id, _ := identityOwner(t, env, env.idp.srv.URL, "owner-sub"); id != owner.ID.String() {
@@ -243,7 +301,7 @@ func TestPortalConnectSSO(t *testing.T) {
 	}
 
 	// Link requires CSRF: a forged cross-site POST starts nothing.
-	o.get("/portal/account")
+	o.loadCSRF()
 	form := url.Values{"csrf": {"forged"}}
 	req, _ = http.NewRequest(http.MethodPost, env.url+"/portal/account/link/corp", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

@@ -4,4 +4,8 @@
 !cmd/
 !internal/
 !migrations/
+!api/
+!web/
+web/node_modules/
+internal/webui/dist/
 **/*_test.go

@@ -2,7 +2,7 @@
 
 Status: accepted (stage 05, 2026-10-22). Implements `prompts/05-portal.md` under `review-decisions.md`.
 
-A proposed embedded Vue and Vite UI (`web-ui.md`) would supersede the "no JavaScript" rule for that UI only. This portal, with its sign-in, session and CSRF rules, stays as described here.
+Superseded in part, 2026-11-27, by `web-ui.md`. The portal's pages are now a Vue web UI over a JSON API (`api/openapi.yaml`), so the "no JavaScript" rule and the server-rendered content pages below no longer apply. Sign-in, sessions, CSRF tokens (now also sent as an `X-CSRF-Token` header), the Origin check, the link and image rules for untrusted content, and the configuration all stand as described here. Sign-in itself is still server-rendered without JavaScript.
 
 ## Decision
 

@@ -3,11 +3,12 @@ package security
 import (
 	"context"
 	"net/http"
-	"strings"
+	"slices"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/memory"
 	portalpkg "vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/portal/apigen"
 )
 
 func TestPortalOverrides(t *testing.T) {
@@ -36,36 +37,40 @@ func TestPortalOverrides(t *testing.T) {
 		mine.ID, org.ID, model); err != nil {
 		t.Fatal(err)
 	}
-	inherited := func(b *pbrowser, scope string) resp { return b.get(pbase + "/s/" + scope + "?tab=inherited") }
-	has := func(r resp, title string) bool { return strings.Contains(strings.Join(titles(r.Body), "|"), title) }
+	id := mine.ID.String()
+	inherited := func(b *pbrowser, scope string, kv ...string) apigen.ScopePage {
+		t.Helper()
+		return b.scopePage(scope, kv...)
+	}
+	hasInh := func(pg apigen.ScopePage, title string) bool { return slices.Contains(inheritedTitles(pg), title) }
 
 	writer := w.browser(url, w.paymentsWriter)
-	page := writer.get(pbase + "/m/" + mine.ID.String())
-	if !page.has("Similar memories in other scopes") || !page.has("Mark as overriding") {
-		t.Fatal("the conflict is not shown with a Mark as overriding action to a writer")
-	}
-	if r := w.browser(url, w.paymentsReader).get(pbase + "/m/" + mine.ID.String()); r.has("Mark as overriding") {
-		t.Error("a reader is offered Mark as overriding")
+	page := writer.memoryPage(id)
+	if len(page.Conflicts) != 1 || page.Conflicts[0].Other.Id != org.ID || !page.Conflicts[0].CanMark {
+		t.Fatalf("the conflict is not offered to a writer as Mark as overriding: %+v", page.Conflicts)
 	}
 	reader := w.browser(url, w.paymentsReader)
-	if r := reader.post(pbase+"/m/"+mine.ID.String()+"/override", form(map[string]string{"revision": "1", "overridden": org.ID.String()})); r.Status != http.StatusForbidden {
-		t.Errorf("reader override: %d", r.Status)
+	for _, c := range reader.memoryPage(id).Conflicts {
+		if c.CanMark {
+			t.Error("a reader is offered Mark as overriding")
+		}
 	}
+	r := reader.api(http.MethodPost, "/memories/"+id+"/override", map[string]any{"revision": 1, "overridden": org.ID.String()})
+	wantAPIError(t, "reader override", r, http.StatusForbidden, apigen.ErrorErrorForbidden)
 
-	// An inherited memory nothing overrides carries no "Overridden" note.
-	if r := inherited(reader, proj); r.has("Overridden at") || r.has("hidden because") {
-		t.Fatal("a plain inherited memory is labeled overridden")
+	// An inherited memory nothing overrides carries no override note.
+	if pg := inherited(reader, proj); len(pg.Overrides) != 0 || pg.Hidden != 0 || !hasInh(pg, "Use Postgres 16") {
+		t.Fatalf("a plain inherited memory is marked overridden: overrides=%d hidden=%d", len(pg.Overrides), pg.Hidden)
 	}
 	// Drafting the link hides nothing and shows the proposal.
-	r := writer.post(pbase+"/m/"+mine.ID.String()+"/override", form(map[string]string{"revision": "1", "overridden": org.ID.String()}))
-	if r.Status != http.StatusSeeOther || !strings.Contains(r.Header.Get("Location"), "ok=override") {
-		t.Fatalf("mark override: %d %s", r.Status, r.Body)
+	if res := writer.action("/memories/"+id+"/override", map[string]any{"revision": 1, "overridden": org.ID.String()}); res.Outcome != apigen.ActionResultOutcomeOverride {
+		t.Fatalf("mark override: %+v", res)
 	}
-	if !has(inherited(reader, proj), "Use Postgres 16") {
+	if pg := inherited(reader, proj); !hasInh(pg, "Use Postgres 16") || pg.Hidden != 0 {
 		t.Error("a draft override hid the inherited memory")
 	}
-	if p := writer.get(pbase + "/m/" + mine.ID.String()); !p.has("Proposed override, not in effect") {
-		t.Error("the proposal is not labeled")
+	if p := writer.memoryPage(id); p.Memory.OverrideStatus != "proposed" || !slices.Contains(p.Memory.Overrides, org.ID) {
+		t.Errorf("the proposal is not labeled: status %q overrides %v", p.Memory.OverrideStatus, p.Memory.Overrides)
 	}
 
 	// The maintainer approves the exact revision: now it takes effect here and below.
@@ -74,27 +79,26 @@ func TestPortalOverrides(t *testing.T) {
 	if cur.Revision != 2 {
 		t.Fatalf("revision = %d", cur.Revision)
 	}
-	if r := maint.post(pbase+"/m/"+mine.ID.String()+"/approve", form(revisionField(cur))); r.Status != http.StatusSeeOther {
-		t.Fatalf("approve: %d", r.Status)
-	}
+	maint.action("/memories/"+id+"/approve", approveBody(cur))
 	inh := inherited(reader, proj)
-	if has(inh, "Use Postgres 16") || !inh.has("hidden because an approved memory in a lower scope overrides") {
-		t.Errorf("approved override does not collapse the inherited memory: %v", titles(inh.Body))
+	if hasInh(inh, "Use Postgres 16") || inh.Hidden != 1 || len(inh.Overrides) != 1 ||
+		inh.Overrides[0].Overridden.Id != org.ID || inh.Overrides[0].By.Id != mine.ID {
+		t.Errorf("approved override does not collapse the inherited memory: %v hidden=%d overrides=%+v", inheritedTitles(inh), inh.Hidden, inh.Overrides)
 	}
-	if shown := reader.get(pbase + "/s/" + proj + "?tab=inherited&overridden=1"); !has(shown, "Use Postgres 16") || strings.Count(shown.Body, "Overridden at") != 1 {
+	if shown := inherited(reader, proj, "overridden", "true"); !hasInh(shown, "Use Postgres 16") || len(shown.Overrides) != 1 || shown.Hidden != 0 {
 		t.Error("the toggle does not reveal the overridden memory")
 	}
 	// A filter that hides the overriding memory must not resurrect the overridden one.
-	if f := reader.get(pbase + "/s/" + proj + "?tab=inherited&kind=decision"); has(f, "Use Postgres 16") {
+	if f := inherited(reader, proj, "kind", "decision"); hasInh(f, "Use Postgres 16") {
 		t.Error("filtering out the overriding memory un-collapsed the overridden one")
 	}
-	if own := reader.get(pbase + "/s/" + proj); !own.has("Overrides 1 inherited memory here: lowest scope wins") {
-		t.Error("the overriding memory lacks its note")
+	if p := reader.memoryPage(id); p.Memory.OverrideStatus != "approved" || len(p.Overrides) != 1 || p.Overrides[0].Id != org.ID {
+		t.Errorf("the overriding memory lacks its note: %q %+v", p.Memory.OverrideStatus, p.Overrides)
 	}
-	if !has(inherited(w.browser(url, w.billingWriter), "acme/platform/billing"), "Use Postgres 16") {
+	if !hasInh(inherited(w.browser(url, w.billingWriter), "acme/platform/billing"), "Use Postgres 16") {
 		t.Error("a sibling project lost the inherited memory")
 	}
-	if org := w.browser(url, w.owner).get(pbase + "/s/acme"); !has(org, "Use Postgres 16") {
+	if pg := w.browser(url, w.owner).scopePage("acme"); !slices.Contains(ownTitles(pg), "Use Postgres 16") {
 		t.Error("the organization's view changed")
 	}
 
@@ -102,20 +106,19 @@ func TestPortalOverrides(t *testing.T) {
 	if _, err := w.svc.Update(ctx, w.paymentsWriter, memory.UpdateInput{ID: mine.ID, ExpectedRevision: 2, Scope: proj, Content: ptr("Payments runs Postgres 17.1.")}); err != nil {
 		t.Fatal(err)
 	}
-	if !has(inherited(reader, proj), "Use Postgres 16") {
+	if !hasInh(inherited(reader, proj), "Use Postgres 16") {
 		t.Error("an updated override still hides the inherited memory")
 	}
 	// Re-approve, then archive: archival disables it too.
-	cur = w.get(w.owner, mine.ID)
-	maint.post(pbase+"/m/"+mine.ID.String()+"/approve", form(revisionField(cur)))
-	if has(inherited(reader, proj), "Use Postgres 16") {
+	maint.action("/memories/"+id+"/approve", approveBody(w.get(w.owner, mine.ID)))
+	if hasInh(inherited(reader, proj), "Use Postgres 16") {
 		t.Fatal("re-approval did not restore the override")
 	}
 	cur = w.get(w.owner, mine.ID)
-	if r := maint.post(pbase+"/m/"+mine.ID.String()+"/archive", form(map[string]string{"state_version": i64(cur.StateVersion), "reason": "obsolete"})); r.Status != http.StatusSeeOther {
-		t.Fatalf("archive: %d", r.Status)
+	if res := maint.action("/memories/"+id+"/archive", map[string]any{"state_version": cur.StateVersion, "reason": "obsolete"}); res.Outcome != apigen.ActionResultOutcomeArchived {
+		t.Fatalf("archive: %+v", res)
 	}
-	if !has(inherited(reader, proj), "Use Postgres 16") {
+	if !hasInh(inherited(reader, proj), "Use Postgres 16") {
 		t.Error("an archived override still hides the inherited memory")
 	}
 }
@@ -132,16 +135,20 @@ func TestPortalScopePageLimitsAreSeparate(t *testing.T) {
 		}
 	}
 	b := w.browser(url, w.paymentsReader)
-	own := b.get(pbase + "/s/acme/platform/payments")
-	if got := titles(own.Body); len(got) != 1 || got[0] != titleFor("acme/platform/payments") || own.has("Showing the most recent") {
-		t.Errorf("own tab: %v", got)
+	pg := b.scopePage("acme/platform/payments")
+	if got := ownTitles(pg); len(got) != 1 || got[0] != titleFor("acme/platform/payments") || pg.OwnCount != "1" {
+		t.Errorf("own: %v (count %q)", got, pg.OwnCount)
 	}
-	inh := b.get(pbase + "/s/acme/platform/payments?tab=inherited")
-	if got := len(titles(inh.Body)); got != memory.MaxLimit || !inh.has("most recent 50 inherited") {
-		t.Errorf("inherited tab lists %d (want exactly the limit)", got)
+	if got := len(inheritedTitles(pg)); got != memory.MaxLimit || pg.Limit != memory.MaxLimit || pg.InheritedCount != intStr(int64(memory.MaxLimit))+"+" {
+		t.Errorf("inherited lists %d (count %q, limit %d), want exactly the limit, marked truncated", got, pg.InheritedCount, pg.Limit)
 	}
-	// The navigator indents with classes, which the CSP allows (no style attributes).
-	if home := w.browser(url, w.owner).get(pbase + "/"); home.has(`style="`) || !home.has(`class="depth-`) {
-		t.Errorf("navigator uses inline styles")
+	// The navigator gives depth as data (the UI indents with classes).
+	tree := decode[apigen.ScopeTree](t, w.browser(url, w.owner).apiGet("/scopes"))
+	indent := map[string]int{}
+	for _, sc := range tree.Scopes {
+		indent[sc.Path] = sc.Indent
+	}
+	if indent["acme"] != 0 || indent["acme/platform"] != 1 || indent["acme/platform/payments"] != 2 || len(indent) != 6 {
+		t.Errorf("navigator indents: %v", indent)
 	}
 }

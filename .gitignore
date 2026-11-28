@@ -13,3 +13,7 @@ coverage.*
 e2e/node_modules/
 e2e/test-results/
 e2e/playwright-report/
+
+# Web UI (web/): built into internal/webui/dist by make build-ui
+web/node_modules/
+internal/webui/dist/

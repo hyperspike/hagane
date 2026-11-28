@@ -220,13 +220,17 @@ func (r *runner) scenario(name string) (func(context.Context, int, *rand.Rand) e
 		return r.search, true
 	case "write":
 		return r.write, true
+	// The portal scenarios call the web UI's JSON API (api/openapi.yaml),
+	// which is what a page view costs the server now.
 	case "portal_home":
-		return r.portalGet(func(u User, _ *rand.Rand, _ int) string { return "/portal/" }), true
+		return r.portalGet(func(u User, _ *rand.Rand, _ int) string { return "/portal/api/v1/scopes" }), true
 	case "portal_scope":
-		return r.portalGet(func(u User, _ *rand.Rand, _ int) string { return "/portal/s/" + u.Scope }), true
+		return r.portalGet(func(u User, _ *rand.Rand, _ int) string {
+			return "/portal/api/v1/scope/memories?" + url.Values{"scope": {u.Scope}}.Encode()
+		}), true
 	case "portal_search":
 		return r.portalGet(func(u User, rng *rand.Rand, _ int) string {
-			return "/portal/search?" + url.Values{"scope": {u.Scope}, "q": {words(rng, 2)}}.Encode()
+			return "/portal/api/v1/search?" + url.Values{"scope": {u.Scope}, "q": {words(rng, 2)}}.Encode()
 		}), true
 	case "portal_memory":
 		return r.portalGet(func(u User, rng *rand.Rand, i int) string {
@@ -234,16 +238,16 @@ func (r *runner) scenario(name string) (func(context.Context, int, *rand.Rand) e
 			ids := r.seen[i]
 			r.mu.Unlock()
 			if len(ids) == 0 {
-				return "/portal/s/" + u.Scope
+				return "/portal/api/v1/scope/memories?" + url.Values{"scope": {u.Scope}}.Encode()
 			}
-			return "/portal/m/" + ids[rng.IntN(len(ids))]
+			return "/portal/api/v1/memories/" + ids[rng.IntN(len(ids))]
 		}), true
 	case "portal_review":
 		return r.portalGet(func(u User, _ *rand.Rand, _ int) string {
 			if !u.Maintain {
-				return "/portal/s/" + u.Scope
+				return "/portal/api/v1/scope/memories?" + url.Values{"scope": {u.Scope}}.Encode()
 			}
-			return "/portal/review/" + u.Scope
+			return "/portal/api/v1/scope/review?" + url.Values{"scope": {u.Scope}}.Encode()
 		}), true
 	}
 	return nil, false

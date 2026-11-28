@@ -1,9 +1,11 @@
-// Package portal is the Codeboard web portal: server-rendered HTML for
-// browsing, searching and reviewing memories across the scope tree. It is an
-// adapter over internal/memory and internal/search, like the MCP adapter:
-// every request runs in the signed-in principal's transaction (so row-level
-// security decides what exists), and the portal never reads tables itself
-// except its own session tables. See docs/decisions/portal.md.
+// Package portal is the Codeboard web portal: the Vue web UI
+// (internal/webui), the JSON API it calls (api/openapi.yaml, mounted at
+// <base>/api/v1), and the server-rendered sign-in pages. It is an adapter
+// over internal/memory, internal/search and internal/codegraph, like the
+// MCP adapter: every request runs in the signed-in principal's transaction
+// (so row-level security decides what exists), and the portal never reads
+// tables itself except its own session tables. See docs/decisions/portal.md
+// and docs/decisions/web-ui.md.
 package portal
 
 import (
@@ -20,11 +22,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
@@ -82,6 +84,9 @@ type Config struct {
 	//   "all": with SSO, any human without a linked identity (discouraged).
 	//   "off": never.
 	TokenSignIn string
+	// ExportMaxNodes bounds graph exports (codegraph.DefaultExportMaxNodes
+	// when zero).
+	ExportMaxNodes int
 }
 
 // Validate rejects settings that would otherwise silently fall back.
@@ -103,6 +108,7 @@ type Options struct {
 	Pool          *pgxpool.Pool
 	Memory        *memory.Service
 	Search        *search.Service
+	Graphs        *codegraph.Service // nil: no graph endpoints
 	Identities    *auth.Identities
 	PATs          *auth.PATs
 	Failures      *auth.FailureAuditor
@@ -126,6 +132,9 @@ type Portal struct {
 	loginLim *ratelimit.Limiter
 	log      *slog.Logger
 	csp      string
+	spaCSP   string
+	spa      *spa
+	api      http.Handler
 }
 
 // New builds the portal.
@@ -184,10 +193,15 @@ func New(o Options) (*Portal, error) {
 		p.origin = u.Scheme + "://" + u.Host
 		p.secure = u.Scheme == "https"
 	}
-	p.csp = p.buildCSP()
+	p.csp, p.spaCSP = p.buildCSP(), p.buildSPACSP()
 	if err := p.parseTemplates(); err != nil {
 		return nil, err
 	}
+	ui, err := newSPA(p.base)
+	if err != nil {
+		return nil, err
+	}
+	p.spa, p.api = ui, p.apiHandler()
 	return p, nil
 }
 
@@ -235,34 +249,18 @@ func (p *Portal) Register(mux *http.ServeMux) {
 	h("POST "+b+"/login/token", p.loginToken)
 	h("POST "+b+"/login/sso/{provider}", p.loginSSO)
 	h("POST "+b+"/logout", p.authed(p.logout))
-	h("GET "+b+"/account", p.authed(p.account))
 	h("POST "+b+"/account/link/{provider}", p.authed(p.linkSSO))
-	h("GET "+b+"/search", p.authed(p.searchPage))
-	h("GET "+b+"/s/{path...}", p.authed(p.scopePage))
-	h("GET "+b+"/members/{path...}", p.authed(p.membersPage))
-	h("GET "+b+"/audit/{path...}", p.authed(p.auditPage))
-	h("GET "+b+"/review/{path...}", p.authed(p.reviewPage))
-	h("GET "+b+"/m/{id}", p.authed(p.memoryPage))
-	h("POST "+b+"/m/{id}/approve", p.authed(p.approve))
-	h("POST "+b+"/m/{id}/reject", p.authed(p.reject))
-	h("POST "+b+"/m/{id}/archive", p.authed(p.archive))
-	h("POST "+b+"/m/{id}/supersede", p.authed(p.supersede))
-	h("POST "+b+"/m/{id}/promote", p.authed(p.promote))
-	h("POST "+b+"/m/{id}/override", p.authed(p.markOverride))
-	h("GET "+b+"/promotions/{id}", p.authed(p.promotionPage))
-	h("POST "+b+"/promotions/{id}/accept", p.authed(p.promotionAccept))
-	h("POST "+b+"/promotions/{id}/reject", p.authed(p.promotionReject))
-	h("POST "+b+"/promotions/{id}/cancel", p.authed(p.promotionCancel))
-	if b == "" {
-		h("GET /{$}", p.authed(p.home))
-	} else {
-		h("GET "+b+"/{$}", p.authed(p.home))
-		h("GET "+b, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, b+"/", http.StatusFound) })
+	// By method, so these patterns are more specific than the UI's "GET /".
+	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+		mux.Handle(m+" "+b+APIPrefix+"/", p.api)
 	}
 	if b != "" {
-		// Unknown paths under the base path get the same page as hidden ones.
-		h(b+"/", func(w http.ResponseWriter, r *http.Request) { p.notFound(w, r) })
+		h("GET "+b, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, b+"/", http.StatusFound) })
 	}
+	// Everything else under the base path: the web UI for GET, and the same
+	// not-found page as hidden things for any other method.
+	h("GET "+b+"/", p.serveSPA)
+	h(b+"/", func(w http.ResponseWriter, r *http.Request) { p.notFound(w, r) })
 }
 
 // --- request plumbing ----------------------------------------------------
@@ -438,12 +436,4 @@ type req struct {
 	w    http.ResponseWriter
 	sess Session
 	p    memory.Principal
-}
-
-func (q *req) uuidParam(name string) (uuid.UUID, error) {
-	id, err := uuid.Parse(q.r.PathValue(name))
-	if err != nil {
-		return uuid.Nil, memory.ErrNotFound
-	}
-	return id, nil
 }

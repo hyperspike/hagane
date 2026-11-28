@@ -1,0 +1,359 @@
+package portal
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"slices"
+	"strings"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/codegraph/export"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/portal/apigen"
+)
+
+// The code graph endpoints are thin adapters over codegraph.Service, which
+// runs every read in the caller's read-only transaction under row-level
+// security, exactly as the MCP graph tools do.
+
+func (s *apiServer) graphs() (*codegraph.Service, error) {
+	if s.p.o.Graphs == nil {
+		return nil, apiErr(http.StatusNotFound, apigen.ErrorErrorNotFound, "This server has no code graph.")
+	}
+	return s.p.o.Graphs, nil
+}
+
+func gref(scope, repo, ref string) codegraph.GraphRef {
+	return codegraph.GraphRef{Scope: scope, Repo: repo, Ref: ref}
+}
+
+func (s *apiServer) ListGraphs(ctx context.Context, _ apigen.ListGraphsRequestObject) (apigen.ListGraphsResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	pr := principal(ctx)
+	scopes, err := s.p.o.Memory.BrowsableScopes(ctx, pr)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(scopes, func(a, b memory.Scope) int { return strings.Compare(a.Path, b.Path) })
+	out := apigen.ListGraphs200JSONResponse{Scopes: []apigen.ScopeGraphs{}}
+	for _, sc := range scopes {
+		list, err := gs.ListGraphs(ctx, pr, sc.ID.String())
+		if err != nil {
+			if errors.Is(err, memory.ErrNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		if len(list) > 0 {
+			out.Scopes = append(out.Scopes, apigen.ScopeGraphs{Scope: scopeOut(sc), Graphs: list})
+		}
+	}
+	return out, nil
+}
+
+func (s *apiServer) GetGraphReport(ctx context.Context, rq apigen.GetGraphReportRequestObject) (apigen.GetGraphReportResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, r, err := gs.GraphReport(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref))
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphReport200JSONResponse{Graph: g, Report: r}, nil
+}
+
+// markdownReport is GRAPH_REPORT.md as an attachment.
+type markdownReport struct {
+	body, filename string
+}
+
+func (m markdownReport) VisitGetGraphReportMarkdownResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": m.filename}))
+	w.WriteHeader(http.StatusOK)
+	_, err := io.WriteString(w, m.body)
+	return err
+}
+
+func (s *apiServer) GetGraphReportMarkdown(ctx context.Context, rq apigen.GetGraphReportMarkdownRequestObject) (apigen.GetGraphReportMarkdownResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, r, err := gs.GraphReport(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref))
+	if err != nil {
+		return nil, err
+	}
+	return markdownReport{body: r.Markdown(g), filename: "GRAPH_REPORT.md"}, nil
+}
+
+func (s *apiServer) GetGraphStats(ctx context.Context, rq apigen.GetGraphStatsRequestObject) (apigen.GetGraphStatsResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, st, err := gs.GraphStats(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref))
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphStats200JSONResponse{Graph: g, Stats: st}, nil
+}
+
+func (s *apiServer) GetGraphHubs(ctx context.Context, rq apigen.GetGraphHubsRequestObject) (apigen.GetGraphHubsResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, ns, err := gs.Hubs(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Limit, q.IncludeFiles, false, q.ByDegree)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphHubs200JSONResponse{Graph: g, Nodes: nonNil(ns)}, nil
+}
+
+func (s *apiServer) ListGraphCommunities(ctx context.Context, rq apigen.ListGraphCommunitiesRequestObject) (apigen.ListGraphCommunitiesResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, cs, err := gs.Communities(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.ListGraphCommunities200JSONResponse{Graph: g, Communities: nonNil(cs)}, nil
+}
+
+func (s *apiServer) GetCommunityOverview(ctx context.Context, rq apigen.GetCommunityOverviewRequestObject) (apigen.GetCommunityOverviewResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, ov, err := gs.CommunityOverview(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetCommunityOverview200JSONResponse{Graph: g, Overview: ov}, nil
+}
+
+func (s *apiServer) GetGraphCommunity(ctx context.Context, rq apigen.GetGraphCommunityRequestObject) (apigen.GetGraphCommunityResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, d, err := gs.Community(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Id, q.Node, q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphCommunity200JSONResponse{Graph: g, Community: d}, nil
+}
+
+func (s *apiServer) FindGraphNodes(ctx context.Context, rq apigen.FindGraphNodesRequestObject) (apigen.FindGraphNodesResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q, pr := rq.Params, principal(ctx)
+	ref := gref(q.Scope, q.Repo, q.Ref)
+	if q.Semantic {
+		g, ns, meta, err := gs.SearchNodesOpts(ctx, pr, ref, codegraph.SearchOptions{Query: q.Q, Kinds: q.Kinds, Limit: q.Limit})
+		if err != nil {
+			return nil, err
+		}
+		return apigen.FindGraphNodes200JSONResponse{Graph: g, Nodes: nonNil(ns), Semantic: meta}, nil
+	}
+	g, ns, err := gs.FindNodes(ctx, pr, ref, q.Q, q.Kinds, q.PathPrefix, q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.FindGraphNodes200JSONResponse{Graph: g, Nodes: nonNil(ns)}, nil
+}
+
+func (s *apiServer) GetGraphNode(ctx context.Context, rq apigen.GetGraphNodeRequestObject) (apigen.GetGraphNodeResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, d, err := gs.Node(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Node, q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphNode200JSONResponse{Graph: g, Node: d}, nil
+}
+
+func (s *apiServer) GetGraphSubgraph(ctx context.Context, rq apigen.GetGraphSubgraphRequestObject) (apigen.GetGraphSubgraphResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, sg, err := gs.Traverse(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Node, q.Depth, string(q.Direction), q.Kinds, q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphSubgraph200JSONResponse{Graph: g, Subgraph: sg}, nil
+}
+
+func (s *apiServer) GetGraphPath(ctx context.Context, rq apigen.GetGraphPathRequestObject) (apigen.GetGraphPathResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, path, err := gs.ShortestPath(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.From, q.To, q.MaxDepth, nil, q.Directed)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphPath200JSONResponse{Graph: g, Path: path}, nil
+}
+
+func (s *apiServer) GetGraphAffected(ctx context.Context, rq apigen.GetGraphAffectedRequestObject) (apigen.GetGraphAffectedResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, im, err := gs.Affected(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Node, q.Depth, q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphAffected200JSONResponse{Graph: g, Impact: im}, nil
+}
+
+func (s *apiServer) GetGraphCycles(ctx context.Context, rq apigen.GetGraphCyclesRequestObject) (apigen.GetGraphCyclesResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, cs, total, err := gs.Cycles(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphCycles200JSONResponse{Graph: g, Cycles: nonNil(cs), Total: total}, nil
+}
+
+func (s *apiServer) GetGraphSource(ctx context.Context, rq apigen.GetGraphSourceRequestObject) (apigen.GetGraphSourceResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, src, err := gs.Source(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), codegraph.SourceInput{Node: q.Node, Section: q.Section, Context: q.Context})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphSource200JSONResponse{Graph: g, Source: src}, nil
+}
+
+func (s *apiServer) GetGraphDiff(ctx context.Context, rq apigen.GetGraphDiffRequestObject) (apigen.GetGraphDiffResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q, pr := rq.Params, principal(ctx)
+	var d codegraph.GraphDiff
+	if q.Since != "" {
+		d, err = gs.History(ctx, pr, gref(q.Scope, q.Repo, q.Head), q.Since, q.Limit)
+	} else {
+		d, err = gs.Diff(ctx, pr, q.Scope, q.Repo, q.Base, q.Head, q.Limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphDiff200JSONResponse(d), nil
+}
+
+func (s *apiServer) GetGraphImpact(ctx context.Context, rq apigen.GetGraphImpactRequestObject) (apigen.GetGraphImpactResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	im, err := gs.Impact(ctx, principal(ctx), codegraph.ImpactInput{Scope: q.Scope, Repo: q.Repo, Base: q.Base, Head: q.Head, Depth: q.Depth})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphImpact200JSONResponse(im), nil
+}
+
+// --- export ----------------------------------------------------------------------
+
+// graphExport streams an export when the response is written. Until the
+// graph has been resolved nothing is written, so a missing or hidden graph
+// still answers with the usual JSON error.
+type graphExport struct {
+	s      *apiServer
+	ctx    context.Context
+	ref    codegraph.GraphRef
+	format export.Format
+	opt    codegraph.ExportOptions
+}
+
+// startSink writes the response headers when the export begins.
+type startSink struct {
+	codegraph.ExportSink
+	w         http.ResponseWriter
+	format    export.Format
+	started   bool
+	truncated bool
+}
+
+func (k *startSink) Begin(g codegraph.Graph) error {
+	h := k.w.Header()
+	h.Set("Content-Type", k.format.ContentType())
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": k.format.Filename(g)}))
+	h.Set("Trailer", "X-Codeboard-Truncated")
+	k.w.WriteHeader(http.StatusOK)
+	k.started = true
+	return k.ExportSink.Begin(g)
+}
+
+func (k *startSink) End(truncated bool) error {
+	k.truncated = truncated
+	if err := k.ExportSink.End(truncated); err != nil {
+		return err
+	}
+	k.w.Header().Set("X-Codeboard-Truncated", fmt.Sprint(truncated))
+	return nil
+}
+
+func (e graphExport) VisitExportGraphResponse(w http.ResponseWriter) error {
+	gs, err := e.s.graphs()
+	if err != nil {
+		return err
+	}
+	sink := &startSink{ExportSink: export.New(e.format, w), w: w, format: e.format}
+	_, err = gs.Export(e.ctx, principal(e.ctx), e.ref, e.opt, sink)
+	if err != nil && sink.started {
+		// The status line is out; the body simply ends early.
+		e.s.p.log.Warn("graph export ended early", "err", err, "request_id", memory.RequestID(e.ctx))
+		return nil
+	}
+	return err
+}
+
+func (s *apiServer) ExportGraph(ctx context.Context, rq apigen.ExportGraphRequestObject) (apigen.ExportGraphResponseObject, error) {
+	q := rq.Params
+	f, err := export.ParseFormat(string(q.Format))
+	if err != nil {
+		return nil, &memory.ValidationError{Msg: err.Error()}
+	}
+	return graphExport{s: s, ctx: ctx, ref: gref(q.Scope, q.Repo, q.Ref), format: f,
+		opt: codegraph.ExportOptions{Synthetic: q.Synthetic, MaxNodes: s.p.cfg.ExportMaxNodes}}, nil
+}

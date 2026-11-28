@@ -3,12 +3,12 @@ package security
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 	"vouchersecurity.com/codeboard/internal/memory"
 	portalpkg "vouchersecurity.com/codeboard/internal/portal"
+	"vouchersecurity.com/codeboard/internal/portal/apigen"
 )
 
 func TestClientAttributionIsolationAndHistory(t *testing.T) {
@@ -57,23 +57,37 @@ func TestClientAttributionIsolationAndHistory(t *testing.T) {
 	}
 	base := w.servePortal(portalpkg.Config{})
 	maint := w.browser(base, w.paymentsMaint)
-	page := maint.get(pbase + "/audit/acme/platform/payments?target=" + m.ID.String())
-	if page.Status != 200 || !strings.Contains(page.Body, "second-client") || strings.Contains(page.Body, "<script>client") {
-		t.Fatalf("audit rendering: %d %s", page.Status, page.Body)
+	page := maint.apiGet("/scope/audit?" + scopeQuery("acme/platform/payments", "target", m.ID.String()))
+	log := decode[apigen.AuditLog](t, page)
+	var sawClient bool
+	for _, row := range log.Rows {
+		if row.TargetId != m.ID.String() {
+			t.Errorf("target filter returned %s", row.TargetId)
+		}
+		sawClient = sawClient || strings.Contains(row.Client, "second-client")
 	}
-	page = maint.get(pbase + "/audit/acme/platform/payments?client=" + url.QueryEscape("absent"))
-	if page.Status != 200 || !strings.Contains(page.Body, "No matching audit events") {
-		t.Fatal("UI filter failed")
+	// Client names are data: JSON strings with markup escaped.
+	if page.Status != 200 || !sawClient || strings.Contains(page.Body, "<script>client") {
+		t.Fatalf("audit: %d %s", page.Status, page.Body)
 	}
-	page = maint.get(pbase + "/m/" + m.ID.String())
-	if page.Status != 200 || !strings.Contains(page.Body, "second-client") || strings.Contains(page.Body, "<script>client") || strings.Contains(page.Body, "private-token-reference") {
-		t.Fatalf("provenance rendering: %d %s", page.Status, page.Body)
+	page = maint.apiGet("/scope/audit?" + scopeQuery("acme/platform/payments", "client", "absent"))
+	if page.Status != 200 || len(decode[apigen.AuditLog](t, page).Rows) != 0 {
+		t.Fatal("API filter failed")
+	}
+	page = maint.apiGet("/memories/" + m.ID.String())
+	mp := decode[apigen.MemoryPage](t, page)
+	if mp.Memory.RevisedVia.ClientName != "second-client" || mp.Memory.CreatedVia.ClientName != "<script>client</script>" ||
+		len(mp.Revisions) != 2 || mp.Revisions[1].Attribution.ClientVersion != "2" {
+		t.Fatalf("provenance: created %+v revised %+v", mp.Memory.CreatedVia, mp.Memory.RevisedVia)
+	}
+	if strings.Contains(page.Body, "<script>client") || strings.Contains(page.Body, "private-token-reference") {
+		t.Fatalf("provenance leaked markup or the credential reference: %s", page.Body)
 	}
 	for _, tc := range []struct {
 		p      memory.Principal
 		status int
 	}{{w.paymentsReader, 403}, {w.paymentsWriter, 403}, {w.billingWriter, 404}} {
-		page = w.browser(base, tc.p).get(pbase + "/audit/acme/platform/payments")
+		page = w.browser(base, tc.p).apiGet("/scope/audit?" + scopeQuery("acme/platform/payments"))
 		if page.Status != tc.status {
 			t.Fatalf("audit access: %d want %d", page.Status, tc.status)
 		}

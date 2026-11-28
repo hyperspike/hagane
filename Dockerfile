@@ -5,7 +5,19 @@
 # Base images are pinned by digest. To update, resolve the new digest and
 # replace both the tag comment and the digest (docs/operations/deploy.md):
 #   docker buildx imagetools inspect golang:1.27.3-bookworm --format '{{json .Manifest.Digest}}'
+#   docker buildx imagetools inspect node:26-bookworm-slim --format '{{json .Manifest.Digest}}'
 #   docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot --format '{{json .Manifest.Digest}}'
+
+# The portal web UI (web/), built once for every platform: the output is
+# static files. npm runs no install scripts.
+# node:26-bookworm-slim
+FROM --platform=$BUILDPLATFORM node@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+COPY api ../api
+COPY web ./
+RUN npm run build && npm run check:dist
 
 # golang:1.27.3-bookworm
 FROM --platform=$BUILDPLATFORM golang@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5 AS build
@@ -17,9 +29,10 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY migrations ./migrations
+COPY --from=web /src/internal/webui/dist ./internal/webui/dist
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -buildvcs=false \
+    go build -trimpath -buildvcs=false -tags webui \
       -ldflags "-s -w -X vouchersecurity.com/codeboard/internal/mcp.Version=${VERSION}" \
       -o /out/codeboard ./cmd/codeboard
 

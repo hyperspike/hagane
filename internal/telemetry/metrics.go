@@ -140,6 +140,9 @@ func Route(path, portalBase string) string {
 		return "/oauth"
 	case strings.HasPrefix(path, "/.well-known/"):
 		return "/.well-known"
+	case portalBase != "" && strings.HasPrefix(path, strings.TrimSuffix(portalBase, "/")+"/api/v1/"):
+		// The web UI's API, one label for every operation.
+		return "/portal/api"
 	case portalBase == "/":
 		return "/portal"
 	case portalBase != "" && (path == portalBase || strings.HasPrefix(path, portalBase+"/")):

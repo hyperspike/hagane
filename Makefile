@@ -6,13 +6,17 @@ SQLC_VERSION := v1.31.1
 # out of the server's module graph.
 BUF_VERSION := v1.75.0
 BUF := go run github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
+OAPI_CODEGEN_VERSION := v2.9.0
+OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)
+# The portal's web UI (web/) is embedded with -tags webui once built.
+WEBUI_TAGS := $(if $(wildcard internal/webui/dist/index.html),-tags webui,)
 # checkov runs from a pinned PyPI release with uv; override CHECKOV to use an
 # installed copy.
 CHECKOV_VERSION := 3.4.11
 CHECKOV ?= uvx --from checkov==$(CHECKOV_VERSION) checkov
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint gosec checkov dev-idp-up dev-idp-down
+.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint gosec checkov dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -26,9 +30,15 @@ db-up: ## Start local PostgreSQL 18 + pgvector + pgGraph (builds the image on fi
 db-down: ## Stop local PostgreSQL and delete its data
 	docker compose down -v
 
-build: ## Build bin/codeboard and bin/codeboard-shim
-	go build -o bin/codeboard ./cmd/codeboard
+build: ## Build bin/codeboard (with the web UI when make build-ui has run) and bin/codeboard-shim
+	go build $(WEBUI_TAGS) -o bin/codeboard ./cmd/codeboard
 	go build -o bin/codeboard-shim ./cmd/codeboard-shim
+
+build-ui: ## Build the portal web UI (web/) into internal/webui/dist (needs Node, see web/.nvmrc)
+	cd web && npm ci --ignore-scripts && npm run build && npm run check:dist
+
+web-lint: ## Lint, type-check and unit-test the web UI
+	cd web && npm run lint && npm run typecheck && npm run test
 
 dev-roles: migrate ## Create local login roles cb_app, cb_worker and cb_graph (throwaway passwords from .env.example)
 	CODEBOARD_NEW_LOGIN_PASSWORD=cb-app-dev ./bin/codeboard db create-login --role app --user cb_app || true
@@ -50,11 +60,11 @@ graph-worker: build ## Run code graph maintenance as cb_graph (run make dev-role
 test-security: db-up ## Adversarial security suite only
 	go test -race -count=1 ./integration/security/
 
-test-e2e: db-up ## Portal browser tests in Chromium (first: cd e2e && npm ci && npx playwright install chromium)
-	CODEBOARD_E2E=1 go test -count=1 -v -run TestPortalBrowserEndToEnd ./integration/security/
+test-e2e: db-up build-ui ## Portal browser tests in Chromium with the built UI (first: cd e2e && npm ci && npx playwright install chromium)
+	CODEBOARD_E2E=1 go test -tags webui -count=1 -v -run TestPortalBrowserEndToEnd ./integration/security/
 
-docs-screenshots: db-up ## Capture the synthetic portal walkthrough (same dependencies as test-e2e)
-	CODEBOARD_DOC_SCREENSHOTS=1 go test -count=1 -v -run '^TestPortalDocumentationScreenshots$$' ./integration/security/
+docs-screenshots: db-up build-ui ## Capture the synthetic portal walkthrough (same dependencies as test-e2e)
+	CODEBOARD_DOC_SCREENSHOTS=1 go test -tags webui -count=1 -v -run '^TestPortalDocumentationScreenshots$$' ./integration/security/
 
 test-unit: ## Unit tests only (no database)
 	go test ./internal/... ./cmd/...
@@ -69,16 +79,18 @@ bench-vector: db-up ## Vector index benchmark; CODEBOARD_VECTOR_BENCH=20000,1000
 	CODEBOARD_VECTOR_BENCH=$${CODEBOARD_VECTOR_BENCH:-20000,100000} CODEBOARD_BENCH_OUT=$(CURDIR)/docs/eval/vectorbench-results.json \
 		go test -count=1 -v -timeout 120m ./integration/vectorbench/
 
-generate: ## Regenerate sqlc and protobuf/Connect code
+generate: ## Regenerate sqlc, protobuf/Connect and OpenAPI code (the TypeScript types need web/node_modules)
 	go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
 	$(BUF) generate
+	$(OAPI_CODEGEN) -config api/oapi-codegen.yaml api/openapi.yaml
+	if [ -d web/node_modules ]; then cd web && npm run gen:api; fi
 
 grammars: ## Rebuild the tree-sitter grammar modules (needs clang with wasm32, tree-sitter CLI, node)
 	internal/extract/treesitter/csrc/build.sh
 
 check-generate: generate ## Fail if generated code is stale
-	git diff --exit-code -- internal/postgres/db internal/rpc/gen
-	@untracked="$$(git ls-files --others --exclude-standard -- internal/postgres/db internal/rpc/gen)"; \
+	git diff --exit-code -- internal/postgres/db internal/rpc/gen internal/portal/apigen web/src/api/schema.d.ts
+	@untracked="$$(git ls-files --others --exclude-standard -- internal/postgres/db internal/rpc/gen internal/portal/apigen)"; \
 		test -z "$$untracked" || { echo "generated files not committed:"; echo "$$untracked"; exit 1; }
 
 buf-lint: ## Lint the protobuf schemas

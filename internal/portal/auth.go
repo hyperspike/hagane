@@ -298,32 +298,6 @@ func (p *Portal) logout(w http.ResponseWriter, r *http.Request, q *req) error {
 	return nil
 }
 
-var accountErrors = map[string]string{
-	"linked_elsewhere": "That identity is already linked to a different Codeboard account, so nothing was changed.",
-	"stale":            "Your identity provider did not confirm a fresh sign-in. Try Connect again and enter your credentials when asked.",
-	"failed":           "Connecting SSO failed. Nothing was changed.",
-}
-
-type accountData struct {
-	Identities []auth.LinkedIdentity
-	Providers  []oauth.ProviderInfo
-	Method     string
-	Error      string
-	Kind       string
-}
-
-func (p *Portal) account(w http.ResponseWriter, r *http.Request, q *req) error {
-	ids, err := p.o.Identities.List(r.Context(), q.p.ID)
-	if err != nil {
-		return err
-	}
-	d := accountData{Identities: ids, Method: q.sess.Method, Kind: q.p.Kind, Error: accountErrors[r.URL.Query().Get("err")]}
-	if p.o.SSO != nil && p.o.SSO.Ready() == nil {
-		d.Providers = p.o.SSO.Providers()
-	}
-	return p.show(q, "account.html", "Account", d)
-}
-
 func (p *Portal) linkSSO(w http.ResponseWriter, r *http.Request, q *req) error {
 	if q.p.Kind != "human" {
 		return memory.ErrForbidden

@@ -6,15 +6,19 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
+
+	"vouchersecurity.com/codeboard/internal/portal/apigen"
 )
 
-// Memory content is untrusted data written by agents. The renderer never
-// passes input through: every character is HTML-escaped, and only the
-// elements this file emits can appear in the output (p, h3-h5, ul, ol, li,
-// blockquote, pre, code, em, strong, hr, br, a). There is no raw HTML, no
-// attribute from input other than a vetted href, and images are never
-// loaded: they render as a visible placeholder. Links are limited to an
-// allowlist of schemes and always carry rel="noopener noreferrer nofollow".
+// Memory content is untrusted data written by agents. The renderer parses
+// a small subset of Markdown into a tree of a closed set of elements (p,
+// h3-h5, ul, ol, li, blockquote, pre, code, em, strong, hr, br, a, plus
+// text and an image placeholder). Nothing from the input becomes markup:
+// text stays text, the only attribute is a vetted href, and images are
+// never loaded. Links are limited to an allowlist of schemes. The web UI
+// renders the tree with fixed elements (MemoryText.vue); Markdown
+// serializes the same tree as HTML, which the tests check against hostile
+// input.
 
 type renderer struct {
 	schemes map[string]bool
@@ -54,29 +58,40 @@ func (r *renderer) safeURL(raw string) (string, bool) {
 	return u.String(), true
 }
 
-// Link renders a source URI: an anchor if its scheme is allowed, else text.
-func (r *renderer) Link(raw string) template.HTML {
+// Link describes a source URI: an href only if its scheme is allowed.
+func (r *renderer) Link(raw string) apigen.Link {
 	if raw == "" {
-		return ""
+		return apigen.Link{}
 	}
+	l := apigen.Link{Text: raw}
 	if u, ok := r.safeURL(raw); ok {
-		return template.HTML(`<a href="` + html.EscapeString(u) + `" rel="noopener noreferrer nofollow">` + html.EscapeString(raw) + `</a>`) //nolint:gosec // escaped, scheme allowlisted
+		l.Href = u
 	}
-	return template.HTML(html.EscapeString(raw)) //nolint:gosec // escaped
+	return l
 }
 
-// Markdown renders a small, safe subset of Markdown.
-func (r *renderer) Markdown(src string) template.HTML {
-	if len(src) > 200_000 {
-		src = src[:200_000]
+const maxMarkdown = 200_000
+
+type mdNode = apigen.MdNode
+
+func el(tag apigen.MdNodeTag, children ...mdNode) mdNode {
+	return mdNode{Tag: tag, Children: children}
+}
+
+func textNode(s string) mdNode { return mdNode{Tag: apigen.Text, Text: s} }
+
+// Tree parses src into the element tree. It never returns nil.
+func (r *renderer) Tree(src string) []mdNode {
+	if len(src) > maxMarkdown {
+		src = src[:maxMarkdown]
 	}
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(src, "\n")
-	var b strings.Builder
+	out := []mdNode{}
 	var para []string
 	flush := func() {
 		if len(para) > 0 {
-			b.WriteString("<p>" + r.inline(strings.Join(para, "\n")) + "</p>\n")
+			out = append(out, el(apigen.P, r.inline(strings.Join(para, "\n"))...))
 			para = nil
 		}
 	}
@@ -92,7 +107,7 @@ func (r *renderer) Markdown(src string) template.HTML {
 			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "```"); i++ {
 				code = append(code, lines[i])
 			}
-			b.WriteString("<pre><code>" + html.EscapeString(strings.Join(code, "\n")) + "</code></pre>\n")
+			out = append(out, el(apigen.Pre, mdNode{Tag: apigen.Code, Text: strings.Join(code, "\n")}))
 		case strings.HasPrefix(trim, "#"):
 			flush()
 			n := 0
@@ -100,14 +115,15 @@ func (r *renderer) Markdown(src string) template.HTML {
 				n++
 			}
 			if n <= 6 && n < len(trim) && trim[n] == ' ' {
-				level := min(max(n+2, 3), 5) // page headings are h1/h2
-				b.WriteString("<h" + string(rune('0'+level)) + ">" + r.inline(strings.TrimSpace(trim[n:])) + "</h" + string(rune('0'+level)) + ">\n")
+				// Page headings are h1/h2, so memory headings start at h3.
+				tag := [...]apigen.MdNodeTag{apigen.H3, apigen.H4, apigen.H5}[min(max(n+2, 3), 5)-3]
+				out = append(out, el(tag, r.inline(strings.TrimSpace(trim[n:]))...))
 			} else {
 				para = append(para, line)
 			}
 		case trim == "---" || trim == "***":
 			flush()
-			b.WriteString("<hr>\n")
+			out = append(out, el(apigen.Hr))
 		case strings.HasPrefix(trim, "> "):
 			flush()
 			var q []string
@@ -115,30 +131,33 @@ func (r *renderer) Markdown(src string) template.HTML {
 				q = append(q, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), ">")))
 			}
 			i--
-			b.WriteString("<blockquote><p>" + r.inline(strings.Join(q, "\n")) + "</p></blockquote>\n")
+			out = append(out, el(apigen.Blockquote, el(apigen.P, r.inline(strings.Join(q, "\n"))...)))
 		case isBullet(trim) || isOrdered(trim):
 			flush()
-			tag := "ul"
+			tag := apigen.Ul
 			if isOrdered(trim) {
-				tag = "ol"
+				tag = apigen.Ol
 			}
-			b.WriteString("<" + tag + ">\n")
+			list := el(tag)
 			for ; i < len(lines); i++ {
 				t := strings.TrimSpace(lines[i])
-				if (tag == "ul" && !isBullet(t)) || (tag == "ol" && !isOrdered(t)) {
+				if (tag == apigen.Ul && !isBullet(t)) || (tag == apigen.Ol && !isOrdered(t)) {
 					break
 				}
-				b.WriteString("<li>" + r.inline(listText(t)) + "</li>\n")
+				list.Children = append(list.Children, el(apigen.Li, r.inline(listText(t))...))
 			}
 			i--
-			b.WriteString("</" + tag + ">\n")
+			out = append(out, list)
 		default:
 			para = append(para, line)
 		}
 	}
 	flush()
-	return template.HTML(b.String()) //nolint:gosec // every byte is escaped or emitted by this function
+	return out
 }
+
+// Excerpt is the tree of the first n characters, as cards show it.
+func (r *renderer) Excerpt(src string, n int) []mdNode { return r.Tree(clip(src, n)) }
 
 func isBullet(t string) bool {
 	return len(t) > 2 && (t[0] == '-' || t[0] == '*' || t[0] == '+') && t[1] == ' '
@@ -160,61 +179,74 @@ func listText(t string) string {
 	return strings.TrimSpace(t[i+2:])
 }
 
-// inline renders code spans, links, images (as placeholders), strong and
-// emphasis. Text is escaped as it is copied, never afterwards.
-func (r *renderer) inline(s string) string {
-	var b strings.Builder
+// inline parses code spans, links, images (as placeholders), strong and
+// emphasis. Runs of plain characters become text nodes.
+func (r *renderer) inline(s string) []mdNode {
+	var out []mdNode
+	var text strings.Builder
+	emit := func(n mdNode) {
+		if text.Len() > 0 {
+			out = append(out, textNode(text.String()))
+			text.Reset()
+		}
+		out = append(out, n)
+	}
 	for i := 0; i < len(s); {
 		c := s[i]
 		switch {
 		case c == '`':
 			if j := strings.IndexByte(s[i+1:], '`'); j >= 0 {
-				b.WriteString("<code>" + html.EscapeString(s[i+1:i+1+j]) + "</code>")
+				emit(mdNode{Tag: apigen.Code, Text: s[i+1 : i+1+j]})
 				i += j + 2
 				continue
 			}
 		case c == '!' && i+1 < len(s) && s[i+1] == '[':
-			if text, _, n, ok := parseLink(s[i+1:]); ok {
-				b.WriteString("[image: " + html.EscapeString(text) + "]")
+			if alt, _, n, ok := parseLink(s[i+1:]); ok {
+				emit(mdNode{Tag: apigen.Image, Text: alt})
 				i += 1 + n
 				continue
 			}
 		case c == '[':
-			if text, target, n, ok := parseLink(s[i:]); ok {
+			if label, target, n, ok := parseLink(s[i:]); ok {
 				if u, safe := r.safeURL(target); safe {
-					b.WriteString(`<a href="` + html.EscapeString(u) + `" rel="noopener noreferrer nofollow">` + r.inline(text) + `</a>`)
+					a := el(apigen.A, r.inline(label)...)
+					a.Href = u
+					emit(a)
 				} else {
-					b.WriteString(html.EscapeString(text) + " (" + html.EscapeString(target) + ")")
+					text.WriteString(label + " (" + target + ")")
 				}
 				i += n
 				continue
 			}
 		case c == '*' && strings.HasPrefix(s[i:], "**"):
 			if j := strings.Index(s[i+2:], "**"); j > 0 {
-				b.WriteString("<strong>" + r.inline(s[i+2:i+2+j]) + "</strong>")
+				emit(el(apigen.Strong, r.inline(s[i+2:i+2+j])...))
 				i += j + 4
 				continue
 			}
 		case c == '*' || (c == '_' && (i == 0 || !isWordByte(s[i-1]))):
 			if j := strings.IndexByte(s[i+1:], c); j > 0 && s[i+1] != ' ' {
-				b.WriteString("<em>" + r.inline(s[i+1:i+1+j]) + "</em>")
+				emit(el(apigen.Em, r.inline(s[i+1:i+1+j])...))
 				i += j + 2
 				continue
 			}
 		case c == '\n':
-			b.WriteString("<br>")
+			emit(el(apigen.Br))
 			i++
 			continue
 		}
-		// Copy one rune, escaped.
+		// Copy one rune.
 		j := i + 1
 		for j < len(s) && s[j]&0xC0 == 0x80 {
 			j++
 		}
-		b.WriteString(html.EscapeString(s[i:j]))
+		text.WriteString(s[i:j])
 		i = j
 	}
-	return b.String()
+	if text.Len() > 0 {
+		out = append(out, textNode(text.String()))
+	}
+	return out
 }
 
 // parseLink parses "[text](target)" at the start of s and returns the
@@ -248,4 +280,44 @@ func parseLink(s string) (text, target string, n int, ok bool) {
 
 func isWordByte(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
+}
+
+// Markdown renders src as HTML by serializing its tree: every text is
+// escaped and only the tree's fixed elements are emitted.
+func (r *renderer) Markdown(src string) template.HTML {
+	var b strings.Builder
+	writeHTML(&b, r.Tree(src))
+	return template.HTML(b.String()) //nolint:gosec // every byte is escaped or a fixed element
+}
+
+func writeHTML(b *strings.Builder, nodes []mdNode) {
+	for _, n := range nodes {
+		switch n.Tag {
+		case apigen.Text:
+			b.WriteString(html.EscapeString(n.Text))
+		case apigen.Image:
+			b.WriteString("[image: " + html.EscapeString(n.Text) + "]")
+		case apigen.Hr, apigen.Br:
+			b.WriteString("<" + string(n.Tag) + ">")
+		case apigen.A:
+			b.WriteString(`<a href="` + html.EscapeString(n.Href) + `" rel="noopener noreferrer nofollow">`)
+			writeHTML(b, n.Children)
+			b.WriteString("</a>")
+		case apigen.Code:
+			if n.Text != "" || len(n.Children) == 0 {
+				b.WriteString("<code>" + html.EscapeString(n.Text) + "</code>")
+				continue
+			}
+			fallthrough
+		default:
+			switch n.Tag {
+			case apigen.P, apigen.H3, apigen.H4, apigen.H5, apigen.Ul, apigen.Ol, apigen.Li, apigen.Blockquote, apigen.Pre, apigen.Code, apigen.Em, apigen.Strong:
+				b.WriteString("<" + string(n.Tag) + ">")
+				writeHTML(b, n.Children)
+				b.WriteString("</" + string(n.Tag) + ">")
+			default:
+				writeHTML(b, n.Children)
+			}
+		}
+	}
 }

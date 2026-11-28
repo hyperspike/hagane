@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"vouchersecurity.com/codeboard/internal/client"
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/languages"
@@ -15,7 +16,19 @@ import (
 // tooling and Markdown documentation) passes ingest validation, resolves every edge, and answers graph
 // queries.
 func TestExtractAndIngestThisRepository(t *testing.T) {
-	res, err := extract.Extract(context.Background(), extract.Options{Root: ".."}, languages.All()...)
+	// Leave out what git ignores (the built web UI, node_modules), as a sync
+	// of a commit's tree and codeboard graph extract do.
+	opts := extract.Options{Root: ".."}
+	repo, err := client.OpenRepo("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored, err := repo.Ignored("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Include = func(rel string) bool { return !ignored(rel) }
+	res, err := extract.Extract(context.Background(), opts, languages.All()...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +89,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	// A portal route and the alert on request errors are joined only at the
 	// metric: the route reaches it through its middleware, and the alert
 	// references it.
-	const route, alert = "internal/portal::route:GET /m/{id}", "deploy/helm/codeboard/files/prometheus-rules.yaml::alert:CodeboardHighErrorRate"
+	const route, alert = "internal/portal::route:GET /login", "deploy/helm/codeboard/files/prometheus-rules.yaml::alert:CodeboardHighErrorRate"
 	if _, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, nil, true); err != nil || path.Found {
 		t.Fatalf("a directed path from the route to the alert: %+v %v", path, err)
 	}
