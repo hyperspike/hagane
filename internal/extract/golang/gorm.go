@@ -25,6 +25,7 @@ import (
 var gormPaths = map[string]bool{"gorm.io/gorm": true, "github.com/jinzhu/gorm": true}
 
 type gormState struct {
+	modules  map[string]bool // module directories importing GORM
 	models   map[*types.TypeName]bool
 	explicit map[*types.TypeName]string // TableName's constant
 	naming   map[string]gormNaming      // by module directory
@@ -85,8 +86,8 @@ func corpusStruct(t types.Type) *types.TypeName {
 
 func (e *emitter) gormUnit(u *unit) {
 	if e.gorm == nil {
-		e.gorm = &gormState{models: map[*types.TypeName]bool{}, explicit: map[*types.TypeName]string{},
-			naming: map[string]gormNaming{}}
+		e.gorm = &gormState{modules: map[string]bool{}, models: map[*types.TypeName]bool{},
+			explicit: map[*types.TypeName]string{}, naming: map[string]gormNaming{}}
 	}
 	g, info := e.gorm, u.info
 	mod := e.moduleOf(u.paths[0])
@@ -97,6 +98,7 @@ func (e *emitter) gormUnit(u *unit) {
 		for _, imp := range f.Imports {
 			if p, err := strconv.Unquote(imp.Path.Value); err == nil && (gormPaths[p] || p == "gorm.io/gorm/schema") {
 				usesGorm = true
+				g.modules[mod] = true
 			}
 		}
 	}
@@ -238,7 +240,9 @@ func (e *emitter) gormRefs() ([]extract.Ref, map[string]map[string]any) {
 		add(obj)
 	}
 	for obj := range g.explicit {
-		add(obj) // a TableName method makes a model
+		if !e.xormOwns(obj) {
+			add(obj) // a TableName method makes a model
+		}
 	}
 	slices.SortFunc(ms, func(a, b model) int { return strings.Compare(a.key, b.key) })
 	var refs []extract.Ref

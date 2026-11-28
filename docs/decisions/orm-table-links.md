@@ -63,6 +63,7 @@ Two shapes of repository matter:
 | TypeORM | `@Entity` class | `@Entity("n")`, `@Entity({ name, schema })` | class name snake_cased (`DefaultNamingStrategy`) |
 | Prisma | `model` in `schema.prisma` | `@@map("n")`, `@@schema("s")` | the model name |
 | GORM | struct embedding `gorm.Model`, passed to `AutoMigrate`, `Model(&T{})` or `Table` helpers, or with `gorm:` tags | `TableName()` returning a constant | snake_case, pluralized as `jinzhu/inflection` does |
+| xorm | in a Go module importing xorm: `new(T)`, `&T{}` or `T{}` passed to `Sync`, `Sync2`, `CreateTables`, `CreateTable` or a `RegisterModel` helper (Gitea's and Forgejo's `models/db`), or a struct with an `xorm:"pk"` or `"autoincr"` tag | `TableName()` returning a constant | the module's mapper (`SetMapper`, `SetTableMapper`): `SnakeMapper` by default (`_` before every capital: `UserID` is `user_i_d`), `GonicMapper` (initialisms kept: `user_id`), `SameMapper`, inside `NewPrefixMapper` or `NewSuffixMapper`; never pluralized |
 
 - **Prisma gets an extractor.** `schema.prisma` is a schema language:
   models, fields, enums and relations become nodes (`prisma/schema.prisma
@@ -81,7 +82,7 @@ Two shapes of repository matter:
 
 ## Measured
 
-Six public projects, every model checked against the project's own
+Seven public projects, every model checked against the project's own
 declarations:
 
 | Project | ORM | Models found | Tables right | Notes |
@@ -92,6 +93,7 @@ declarations:
 | full-stack-fastapi-template | SQLModel | 2 of 2 | 2 | |
 | redash | Flask-SQLAlchemy | 19 of 19 | 19 | `Event` matched a demo data source's `events` fixture until test directories were excluded |
 | prisma-examples | Prisma, Drizzle, TypeORM | 151 | 18 linked, all within their own example | 126 links before project scoping, most to other examples' migrations |
+| forgejo | xorm (`GonicMapper`) | 132 outside migrations (plus 61 migration copies); all 127 registered beans | 131 | every one of the 70 `models/fixtures/*.yml` tables named by a model; `Organization` and `shortRelease` map `user` and `release` through `TableName()`; `db.ResourceIndex`, a keyed template for tables named at the call (`issue_index`), stands in for a `resource_index` that does not exist |
 
 None of these keep their schema in SQL beside the models except Prisma's
 migrations, so most models stand in for their tables. Extraction of
