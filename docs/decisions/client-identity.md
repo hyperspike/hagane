@@ -41,7 +41,12 @@ Rules settled while building signals:
 The retirement sweep followed (migration `00017_agent_sweep.sql`,
 `internal/agents/sweep.go`, `integration/security/sweep_test.go`).
 
-Not built yet: todos, and the Helm ingress read timeout for the stream.
+The portal's view of agents and delivery status followed
+(`docs/decisions/web-ui.md`, "Live signals and agent activity"; migration
+`00026_portal_signal_activity.sql`), with the Helm ingress settings for
+long-lived responses (`ingress.streaming`).
+
+Not built yet: todos.
 
 ## Problem
 

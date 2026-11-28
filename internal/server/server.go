@@ -204,7 +204,11 @@ func New(opts Options) *Server {
 			pcfg.PublicURL = opts.PublicURL
 		}
 		popts := portal.Options{ServerVersion: mcp.Version, Config: pcfg, Pool: opts.Pool, Memory: svc, Search: opts.Search,
-			Graphs: graphs, Identities: auth.NewIdentities(opts.Pool), PATs: pats, Failures: failures, Logger: opts.Logger}
+			Graphs: graphs, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
+			Identities: auth.NewIdentities(opts.Pool), PATs: pats, Failures: failures, Logger: opts.Logger}
+		if popts.Config.StreamHeartbeat == 0 {
+			popts.Config.StreamHeartbeat = opts.SignalHeartbeat
+		}
 		if s.sso != nil {
 			popts.SSO = s.sso
 		}

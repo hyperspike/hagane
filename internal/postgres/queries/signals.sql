@@ -61,3 +61,12 @@ JOIN principals p ON p.id = d.principal_id
 LEFT JOIN agents a ON a.id = d.agent_id
 WHERE d.signal_id = @signal_id
 ORDER BY d.delivered_at;
+
+-- name: PortalDeliveries :many
+-- Delivery status of the caller's own agents for a signed-in browser
+-- session (migration 00026): metadata only, never a subject or body.
+SELECT seq::bigint, signal_id::uuid, agent_id::uuid, agent_name::text, agent_serial::text, principal_handle::text,
+       to_session::boolean, target_kind::text, scope_path::text, sender_name::text, sender_handle::text,
+       sender_agent_name::text, sender_agent_serial::text, sender_agent::uuid, delivered_at::timestamptz,
+       acked::boolean, acked_at::timestamptz, expires_at::timestamptz
+FROM cb_portal_deliveries(@after_seq::bigint, @before_seq::bigint, @max_rows::integer);

@@ -24,12 +24,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
+	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/telemetry"
 )
 
@@ -87,6 +89,15 @@ type Config struct {
 	// ExportMaxNodes bounds graph exports (codegraph.DefaultExportMaxNodes
 	// when zero).
 	ExportMaxNodes int
+	// The live activity stream (GET <base>/api/v1/signals/stream):
+	// StreamHeartbeat is its heartbeat and session re-check interval
+	// (default 25 s, under common proxy idle timeouts); StreamLifetime ends
+	// each stream so the browser reconnects (default 10 minutes);
+	// MaxStreamsPerSession bounds the streams one session holds at once
+	// (default 4).
+	StreamHeartbeat      time.Duration
+	StreamLifetime       time.Duration
+	MaxStreamsPerSession int
 }
 
 // Validate rejects settings that would otherwise silently fall back.
@@ -109,6 +120,9 @@ type Options struct {
 	Memory        *memory.Service
 	Search        *search.Service
 	Graphs        *codegraph.Service // nil: no graph endpoints
+	Agents        *agents.Service    // nil: no agent endpoints
+	Signals       *signals.Service   // nil: no delivery status
+	Hub           *signals.Hub       // nil: no live stream
 	Identities    *auth.Identities
 	PATs          *auth.PATs
 	Failures      *auth.FailureAuditor
@@ -135,6 +149,7 @@ type Portal struct {
 	spaCSP   string
 	spa      *spa
 	api      http.Handler
+	streams  *liveStreams
 }
 
 // New builds the portal.
@@ -165,6 +180,15 @@ func New(o Options) (*Portal, error) {
 	if c.AbsoluteTimeout <= 0 {
 		c.AbsoluteTimeout = 12 * time.Hour
 	}
+	if c.StreamHeartbeat <= 0 {
+		c.StreamHeartbeat = 25 * time.Second
+	}
+	if c.StreamLifetime <= 0 {
+		c.StreamLifetime = 10 * time.Minute
+	}
+	if c.MaxStreamsPerSession <= 0 {
+		c.MaxStreamsPerSession = 4
+	}
 	rate, burst := c.RatePerSecond, c.Burst
 	switch {
 	case rate == 0:
@@ -183,7 +207,7 @@ func New(o Options) (*Portal, error) {
 		loginRate = 0
 	}
 	p := &Portal{cfg: c, base: c.BasePath, o: o, log: o.Logger, render: newRenderer(c.SourceSchemes),
-		limiter: ratelimit.New(rate, burst), loginLim: ratelimit.New(loginRate, 10),
+		limiter: ratelimit.New(rate, burst), loginLim: ratelimit.New(loginRate, 10), streams: newLiveStreams(),
 		sess: &sessions{pool: o.Pool, idle: c.IdleTimeout, absolute: c.AbsoluteTimeout, now: o.Now}}
 	if c.PublicURL != "" {
 		u, err := url.Parse(c.PublicURL)

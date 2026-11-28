@@ -316,6 +316,51 @@ func (e SessionInfoAuthMethod) Valid() bool {
 	}
 }
 
+// Defines values for SignalDeliveryToKind.
+const (
+	ToAgent     SignalDeliveryToKind = "agent"
+	ToPrincipal SignalDeliveryToKind = "principal"
+	ToScope     SignalDeliveryToKind = "scope"
+	ToSession   SignalDeliveryToKind = "session"
+)
+
+// Valid indicates whether the value is a known member of the SignalDeliveryToKind enum.
+func (e SignalDeliveryToKind) Valid() bool {
+	switch e {
+	case ToAgent:
+		return true
+	case ToPrincipal:
+		return true
+	case ToScope:
+		return true
+	case ToSession:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StreamEndReason.
+const (
+	EndDraining StreamEndReason = "draining"
+	EndLifetime StreamEndReason = "lifetime"
+	EndSession  StreamEndReason = "session"
+)
+
+// Valid indicates whether the value is a known member of the StreamEndReason enum.
+func (e StreamEndReason) Valid() bool {
+	switch e {
+	case EndDraining:
+		return true
+	case EndLifetime:
+		return true
+	case EndSession:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportGraphParamsFormat.
 const (
 	Canvas   ExportGraphParamsFormat = "canvas"
@@ -417,6 +462,38 @@ type ActionResult struct {
 
 // ActionResultOutcome defines model for ActionResult.Outcome.
 type ActionResultOutcome string
+
+// AgentInfo An agent; names, repositories and branches are untrusted text.
+type AgentInfo struct {
+	Branch string `json:"branch,omitempty,omitzero"`
+
+	// CreatedAt own agents only
+	CreatedAt time.Time `json:"created_at,omitempty,omitzero"`
+	Ephemeral bool      `json:"ephemeral,omitempty,omitzero"`
+
+	// Handle @person/agent-serial
+	Handle       string             `json:"handle"`
+	Id           openapi_types.UUID `json:"id"`
+	LastSeenAt   time.Time          `json:"last_seen_at"`
+	LiveSessions int64              `json:"live_sessions"`
+	Name         string             `json:"name"`
+
+	// Own one of the caller's own agents
+	Own bool `json:"own"`
+
+	// Person the principal's display name
+	Person    string    `json:"person"`
+	Repo      string    `json:"repo,omitempty,omitzero"`
+	RetiredAt time.Time `json:"retired_at,omitempty,omitzero"`
+}
+
+// AgentList defines model for AgentList.
+type AgentList struct {
+	Agents []AgentInfo `json:"agents"`
+
+	// Scope the scope listed, when one was asked for
+	Scope string `json:"scope,omitempty,omitzero"`
+}
 
 // ApproveRequest defines model for ApproveRequest.
 type ApproveRequest struct {
@@ -539,6 +616,16 @@ type CycleHop struct {
 	From string `json:"from"`
 	Line int    `json:"line,omitempty,omitzero"`
 	To   string `json:"to"`
+}
+
+// DeliveryPage defines model for DeliveryPage.
+type DeliveryPage struct {
+	// Cursor the newest seq listed (0 when none); pass it to the stream as after
+	Cursor     int64            `json:"cursor"`
+	Deliveries []SignalDelivery `json:"deliveries"`
+
+	// More older deliveries exist: page back with before
+	More bool `json:"more,omitempty,omitzero"`
 }
 
 // DiffCounts defines model for DiffCounts.
@@ -1214,6 +1301,42 @@ type SessionInfo struct {
 // SessionInfoAuthMethod defines model for SessionInfo.AuthMethod.
 type SessionInfoAuthMethod string
 
+// SignalDelivery One signal delivered to one of the caller's agents. It never
+// carries the subject or body.
+type SignalDelivery struct {
+	AckedAt time.Time `json:"acked_at,omitempty,omitzero"`
+
+	// Agent the recipient agent's handle
+	Agent       string             `json:"agent"`
+	AgentId     openapi_types.UUID `json:"agent_id"`
+	DeliveredAt time.Time          `json:"delivered_at"`
+	ExpiresAt   time.Time          `json:"expires_at"`
+
+	// From Who sent a signal, as the server verified it.
+	From     SignalSender         `json:"from"`
+	Scope    string               `json:"scope"`
+	Seq      int64                `json:"seq"`
+	SignalId openapi_types.UUID   `json:"signal_id"`
+	ToKind   SignalDeliveryToKind `json:"to_kind"`
+
+	// ToSession addressed to one session of the agent
+	ToSession bool `json:"to_session,omitempty,omitzero"`
+}
+
+// SignalDeliveryToKind defines model for SignalDelivery.ToKind.
+type SignalDeliveryToKind string
+
+// SignalSender Who sent a signal, as the server verified it.
+type SignalSender struct {
+	// Agent @person/agent-serial, when an agent sent it
+	Agent   string             `json:"agent,omitempty,omitzero"`
+	AgentId openapi_types.UUID `json:"agent_id,omitempty,omitzero"`
+	Name    string             `json:"name"`
+
+	// Person @handle
+	Person string `json:"person,omitempty,omitzero"`
+}
+
 // Similar defines model for Similar.
 type Similar struct {
 	Other      MemoryRef `json:"other"`
@@ -1225,6 +1348,20 @@ type SourceText = codegraph.SourceText
 
 // Stats defines model for Stats.
 type Stats = codegraph.Stats
+
+// StreamEnd defines model for StreamEnd.
+type StreamEnd struct {
+	// Reason lifetime and draining reconnect; session means sign in again
+	Reason StreamEndReason `json:"reason"`
+}
+
+// StreamEndReason lifetime and draining reconnect; session means sign in again
+type StreamEndReason string
+
+// StreamHeartbeat defines model for StreamHeartbeat.
+type StreamHeartbeat struct {
+	At time.Time `json:"at"`
+}
 
 // Subgraph defines model for Subgraph.
 type Subgraph = codegraph.Subgraph
@@ -1306,6 +1443,18 @@ type ScopeRequired = string
 
 // Action defines model for Action.
 type Action = ActionResult
+
+// ListAgentsParams defines parameters for ListAgents.
+type ListAgentsParams struct {
+	// Scope scope path or id
+	Scope string `form:"scope,omitempty" json:"scope,omitempty,omitzero"`
+
+	// IncludeIdle with scope: also agents idle for more than 7 days
+	IncludeIdle bool `form:"include_idle,omitempty" json:"include_idle,omitempty,omitzero"`
+
+	// IncludeRetired without scope: also retired agents
+	IncludeRetired bool `form:"include_retired,omitempty" json:"include_retired,omitempty,omitzero"`
+}
 
 // GetGraphAffectedParams defines parameters for GetGraphAffected.
 type GetGraphAffectedParams struct {
@@ -1626,6 +1775,22 @@ type SearchMemoriesParams struct {
 // SearchMemoriesParamsMode defines parameters for SearchMemories.
 type SearchMemoriesParamsMode string
 
+// ListSignalDeliveriesParams defines parameters for ListSignalDeliveries.
+type ListSignalDeliveriesParams struct {
+	// Before page back: only deliveries with a smaller seq
+	Before int64 `form:"before,omitempty" json:"before,omitempty,omitzero"`
+	Limit  Limit `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+}
+
+// StreamActivityParams defines parameters for StreamActivity.
+type StreamActivityParams struct {
+	// After replay deliveries after this seq (the cursor of listSignalDeliveries)
+	After int64 `form:"after,omitempty" json:"after,omitempty,omitzero"`
+
+	// LastEventID set by EventSource on reconnect; wins over after
+	LastEventID string `json:"Last-Event-ID,omitempty,omitzero"`
+}
+
 // ApproveMemoryJSONRequestBody defines body for ApproveMemory for application/json ContentType.
 type ApproveMemoryJSONRequestBody = ApproveRequest
 
@@ -1652,6 +1817,9 @@ type ServerInterface interface {
 	// GetAccount Linked SSO identities and the providers that can be connected
 	// (GET /account)
 	GetAccount(w http.ResponseWriter, r *http.Request)
+	// ListAgents The caller's own agents, or the agents present in a scope
+	// (GET /agents)
+	ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams)
 
 	// (GET /graph/affected)
 	GetGraphAffected(w http.ResponseWriter, r *http.Request, params GetGraphAffectedParams)
@@ -1763,6 +1931,12 @@ type ServerInterface interface {
 	// GetSession The signed-in principal and the session's CSRF token
 	// (GET /session)
 	GetSession(w http.ResponseWriter, r *http.Request)
+	// ListSignalDeliveries Delivery status of signals sent to the caller's own agents
+	// (GET /signals/deliveries)
+	ListSignalDeliveries(w http.ResponseWriter, r *http.Request, params ListSignalDeliveriesParams)
+	// StreamActivity Live delivery status and agent activity as Server-Sent Events
+	// (GET /signals/stream)
+	StreamActivity(w http.ResponseWriter, r *http.Request, params StreamActivityParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1779,6 +1953,65 @@ func (siw *ServerInterfaceWrapper) GetAccount(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAccount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgents operation middleware
+func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentsParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_idle" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_idle", r.URL.Query(), &params.IncludeIdle, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_idle"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_idle", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_retired" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_retired", r.URL.Query(), &params.IncludeRetired, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_retired"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_retired", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4100,6 +4333,106 @@ func (siw *ServerInterfaceWrapper) GetSession(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListSignalDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListSignalDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSignalDeliveriesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSignalDeliveries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamActivity operation middleware
+func (siw *ServerInterfaceWrapper) StreamActivity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StreamActivityParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Last-Event-ID" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Last-Event-ID")]; found {
+		var LastEventID string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Last-Event-ID", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Last-Event-ID", valueList[0], &LastEventID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Last-Event-ID", Err: err})
+			return
+		}
+
+		params.LastEventID = LastEventID
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamActivity(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -4222,6 +4555,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/session", wrapper.GetSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/account", wrapper.GetAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents", wrapper.ListAgents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/signals/deliveries", wrapper.ListSignalDeliveries)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/signals/stream", wrapper.StreamActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scopes", wrapper.ListScopes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/memories", wrapper.GetScopePage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/members", wrapper.ListMembers)
@@ -4293,6 +4629,45 @@ type GetAccountdefaultJSONResponse struct {
 }
 
 func (response GetAccountdefaultJSONResponse) VisitGetAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentsRequestObject struct {
+	Params ListAgentsParams
+}
+
+type ListAgentsResponseObject interface {
+	VisitListAgentsResponse(w http.ResponseWriter) error
+}
+
+type ListAgents200JSONResponse AgentList
+
+func (response ListAgents200JSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListAgentsdefaultJSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5866,11 +6241,121 @@ func (response GetSessiondefaultJSONResponse) VisitGetSessionResponse(w http.Res
 	return err
 }
 
+type ListSignalDeliveriesRequestObject struct {
+	Params ListSignalDeliveriesParams
+}
+
+type ListSignalDeliveriesResponseObject interface {
+	VisitListSignalDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type ListSignalDeliveries200JSONResponse DeliveryPage
+
+func (response ListSignalDeliveries200JSONResponse) VisitListSignalDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSignalDeliveriesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListSignalDeliveriesdefaultJSONResponse) VisitListSignalDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamActivityRequestObject struct {
+	Params StreamActivityParams
+}
+
+type StreamActivityResponseObject interface {
+	VisitStreamActivityResponse(w http.ResponseWriter) error
+}
+
+type StreamActivity200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamActivity200TexteventStreamResponse) VisitStreamActivityResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamActivitydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response StreamActivitydefaultJSONResponse) VisitStreamActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAccount Linked SSO identities and the providers that can be connected
 	// (GET /account)
 	GetAccount(ctx context.Context, request GetAccountRequestObject) (GetAccountResponseObject, error)
+	// ListAgents The caller's own agents, or the agents present in a scope
+	// (GET /agents)
+	ListAgents(ctx context.Context, request ListAgentsRequestObject) (ListAgentsResponseObject, error)
 
 	// (GET /graph/affected)
 	GetGraphAffected(ctx context.Context, request GetGraphAffectedRequestObject) (GetGraphAffectedResponseObject, error)
@@ -5982,6 +6467,12 @@ type StrictServerInterface interface {
 	// GetSession The signed-in principal and the session's CSRF token
 	// (GET /session)
 	GetSession(ctx context.Context, request GetSessionRequestObject) (GetSessionResponseObject, error)
+	// ListSignalDeliveries Delivery status of signals sent to the caller's own agents
+	// (GET /signals/deliveries)
+	ListSignalDeliveries(ctx context.Context, request ListSignalDeliveriesRequestObject) (ListSignalDeliveriesResponseObject, error)
+	// StreamActivity Live delivery status and agent activity as Server-Sent Events
+	// (GET /signals/stream)
+	StreamActivity(ctx context.Context, request StreamActivityRequestObject) (StreamActivityResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -6043,6 +6534,32 @@ func (sh *strictHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAccountResponseObject); ok {
 		if err := validResponse.VisitGetAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgents operation middleware
+func (sh *strictHandler) ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams) {
+	var request ListAgentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAgents(ctx, request.(ListAgentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentsResponseObject); ok {
+		if err := validResponse.VisitListAgentsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -7049,6 +7566,58 @@ func (sh *strictHandler) GetSession(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSessionResponseObject); ok {
 		if err := validResponse.VisitGetSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSignalDeliveries operation middleware
+func (sh *strictHandler) ListSignalDeliveries(w http.ResponseWriter, r *http.Request, params ListSignalDeliveriesParams) {
+	var request ListSignalDeliveriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSignalDeliveries(ctx, request.(ListSignalDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSignalDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSignalDeliveriesResponseObject); ok {
+		if err := validResponse.VisitListSignalDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamActivity operation middleware
+func (sh *strictHandler) StreamActivity(w http.ResponseWriter, r *http.Request, params StreamActivityParams) {
+	var request StreamActivityRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamActivity(ctx, request.(StreamActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamActivityResponseObject); ok {
+		if err := validResponse.VisitStreamActivityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

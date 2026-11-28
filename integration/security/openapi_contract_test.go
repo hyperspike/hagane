@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -49,6 +50,10 @@ func loadContract() (*openapi3.T, routers.Router, error) {
 		doc.Servers = openapi3.Servers{{URL: contractServer}}
 		// GRAPH_REPORT.md is text; kin-openapi has no decoder for it.
 		openapi3filter.RegisterBodyDecoder("text/markdown", openapi3filter.PlainBodyDecoder)
+		// The activity stream is Server-Sent Events: the body is text, and
+		// each event's JSON is checked against its schema by
+		// validateEventStream.
+		openapi3filter.RegisterBodyDecoder("text/event-stream", openapi3filter.PlainBodyDecoder)
 		contract.doc = doc
 		contract.router, contract.err = gorillamux.NewRouter(doc)
 	})
@@ -154,6 +159,96 @@ func TestOpenAPIContractCatchesDrift(t *testing.T) {
 		"wrong media type":       {"GET", "/session", 200, http.Header{"Content-Type": {"text/html"}}, good},
 	} {
 		if err := contractError(c.method, c.rel, "", c.status, c.hdr, []byte(c.body)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// eventSchemas names the schema of each activity stream event's data
+// (api/openapi.yaml, streamActivity).
+var eventSchemas = map[string]string{
+	"delivery":  "SignalDelivery",
+	"agents":    "AgentList",
+	"heartbeat": "StreamHeartbeat",
+	"end":       "StreamEnd",
+}
+
+// eventStreamError checks a Server-Sent Events body: only the fields the
+// stream uses, known events, one line of JSON data each that matches the
+// event's schema, numeric ids, and nothing after an end event.
+func eventStreamError(body string) error {
+	doc, _, err := loadContract()
+	if err != nil {
+		return err
+	}
+	ended := false
+	for i, block := range strings.Split(body, "\n\n") {
+		if strings.TrimSpace(block) == "" {
+			continue
+		}
+		if ended {
+			return fmt.Errorf("event %d after end: %q", i, block)
+		}
+		var name, data string
+		for _, line := range strings.Split(block, "\n") {
+			field, value, _ := strings.Cut(line, ": ")
+			switch field {
+			case "retry":
+			case "event":
+				name = value
+			case "id":
+				if _, err := strconv.ParseInt(value, 10, 64); err != nil {
+					return fmt.Errorf("event %d: id %q is not a seq", i, value)
+				}
+			case "data":
+				if data != "" {
+					return fmt.Errorf("event %d: more than one data line", i)
+				}
+				data = value
+			default:
+				return fmt.Errorf("event %d: unexpected line %q", i, line)
+			}
+		}
+		if name == "" {
+			if data != "" {
+				return fmt.Errorf("event %d: data without an event name", i)
+			}
+			continue
+		}
+		schema, ok := eventSchemas[name]
+		if !ok {
+			return fmt.Errorf("event %d: unknown event %q", i, name)
+		}
+		var v any
+		if err := json.Unmarshal([]byte(data), &v); err != nil {
+			return fmt.Errorf("event %d (%s): data is not JSON: %w", i, name, err)
+		}
+		if err := doc.Components.Schemas[schema].Value.VisitJSON(v, openapi3.MultiErrors()); err != nil {
+			return fmt.Errorf("event %d (%s) does not match %s: %w", i, name, schema, err)
+		}
+		ended = name == "end"
+	}
+	return nil
+}
+
+// TestEventStreamContractCatchesDrift: the stream checker rejects what
+// the spec does not allow.
+func TestEventStreamContractCatchesDrift(t *testing.T) {
+	good := "retry: 5000\n\nevent: heartbeat\ndata: {\"at\":\"2026-01-01T00:00:00Z\"}\n\nevent: end\ndata: {\"reason\":\"lifetime\"}\n\n"
+	if err := eventStreamError(good); err != nil {
+		t.Fatalf("a valid stream rejected: %v", err)
+	}
+	for name, body := range map[string]string{
+		"unknown event":    "event: subject\ndata: {}\n\n",
+		"bad end reason":   "event: end\ndata: {\"reason\":\"bored\"}\n\n",
+		"missing field":    "event: delivery\ndata: {\"seq\":1}\n\n",
+		"not json":         "event: heartbeat\ndata: hello\n\n",
+		"text id":          "event: heartbeat\nid: x\ndata: {\"at\":\"2026-01-01T00:00:00Z\"}\n\n",
+		"event after end":  "event: end\ndata: {\"reason\":\"session\"}\n\nevent: heartbeat\ndata: {\"at\":\"2026-01-01T00:00:00Z\"}\n\n",
+		"two data lines":   "event: heartbeat\ndata: {}\ndata: {}\n\n",
+		"unexpected field": "event: heartbeat\nsubject: x\ndata: {\"at\":\"2026-01-01T00:00:00Z\"}\n\n",
+	} {
+		if err := eventStreamError(body); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}

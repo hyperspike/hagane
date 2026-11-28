@@ -293,6 +293,9 @@ func (p *Portal) logout(w http.ResponseWriter, r *http.Request, q *req) error {
 	if err := p.sess.revoke(r.Context(), q.sess.Hash); err != nil {
 		return err
 	}
+	// The session's live streams on this replica end now; those on other
+	// replicas at their next session check.
+	p.streams.endSession(q.sess.Hash)
 	p.clearSessionCookie(w)
 	http.Redirect(w, r, p.base+"/login?ok=signedout", http.StatusSeeOther)
 	return nil

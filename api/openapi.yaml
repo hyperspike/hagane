@@ -54,6 +54,89 @@ paths:
               schema: { $ref: "#/components/schemas/Account" }
         default: { $ref: "#/components/responses/Error" }
 
+  # --- signals and agent activity (docs/decisions/web-ui.md) -------------
+  /agents:
+    get:
+      tags: [activity]
+      operationId: listAgents
+      summary: The caller's own agents, or the agents present in a scope
+      description: |
+        Without scope, the caller's own agents (retired ones too with
+        include_retired). With scope, every agent present in that scope,
+        as the agent_list MCP tool lists them. Agent names, repositories
+        and branches are chosen by people and clients: render them as text.
+      parameters:
+        - { name: scope, in: query, description: "scope path or id", schema: { type: string } }
+        - { name: include_idle, in: query, description: "with scope: also agents idle for more than 7 days", schema: { type: boolean } }
+        - { name: include_retired, in: query, description: "without scope: also retired agents", schema: { type: boolean } }
+      responses:
+        "200":
+          description: The agents, most recently seen first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /signals/deliveries:
+    get:
+      tags: [activity]
+      operationId: listSignalDeliveries
+      summary: Delivery status of signals sent to the caller's own agents
+      description: |
+        Who signalled which of your agents, where and when, and whether the
+        agent acknowledged it, newest first. Never the subject or body: an
+        inbox is private to its agent (docs/decisions/client-identity.md).
+        Needs a signed-in browser session; a bearer token gets 403, because
+        every one of a person's agents holds their token.
+      security:
+        - session: []
+      parameters:
+        - { name: before, in: query, description: "page back: only deliveries with a smaller seq", schema: { type: integer, format: int64 } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of deliveries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliveryPage" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /signals/stream:
+    get:
+      tags: [activity]
+      operationId: streamActivity
+      summary: Live delivery status and agent activity as Server-Sent Events
+      description: |
+        A text/event-stream for EventSource, so a GET with the session
+        cookie and no CSRF token; a bearer token gets 403. Events:
+
+        - `delivery` (data: SignalDelivery). A new delivery carries
+          `id: <seq>`; a changed one (now acknowledged) carries no id.
+        - `agents` (data: AgentList): the caller's own agents, at the start
+          and whenever they change.
+        - `heartbeat` (data: StreamHeartbeat), every 25 s by default.
+        - `end` (data: StreamEnd), then the server closes the stream.
+          After `lifetime` or `draining` the browser reconnects by itself
+          with Last-Event-ID; after `session` the session is over.
+
+        The stream ends after a bounded lifetime (10 minutes by default),
+        when the server drains, and within one heartbeat of the session
+        ending (sign-out, idle or absolute timeout, a disabled principal).
+        An open stream does not extend the session's idle timeout. A
+        session may hold a few streams at once (4 by default); more get 429.
+      security:
+        - session: []
+      parameters:
+        - { name: after, in: query, description: "replay deliveries after this seq (the cursor of listSignalDeliveries)", schema: { type: integer, format: int64 } }
+        - { name: Last-Event-ID, in: header, description: "set by EventSource on reconnect; wins over after", schema: { type: string } }
+      responses:
+        "200":
+          description: The event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
   /scopes:
     get:
       tags: [memories]
@@ -844,6 +927,89 @@ components:
           items: { $ref: "#/components/schemas/Provider" }
         sign_in_method: { type: string }
         kind: { type: string }
+
+    # --- signals and agent activity --------------------------------------
+    AgentInfo:
+      description: An agent; names, repositories and branches are untrusted text.
+      type: object
+      required: [id, handle, name, person, last_seen_at, live_sessions, own]
+      properties:
+        id: { type: string, format: uuid }
+        handle: { type: string, description: "@person/agent-serial" }
+        name: { type: string }
+        person: { type: string, description: "the principal's display name" }
+        repo: { type: string }
+        branch: { type: string }
+        ephemeral: { type: boolean }
+        created_at: { type: string, format: date-time, description: "own agents only" }
+        last_seen_at: { type: string, format: date-time }
+        retired_at: { type: string, format: date-time }
+        live_sessions: { type: integer, format: int64 }
+        own: { type: boolean, description: "one of the caller's own agents" }
+    AgentList:
+      type: object
+      required: [agents]
+      properties:
+        scope: { type: string, description: "the scope listed, when one was asked for" }
+        agents:
+          type: array
+          items: { $ref: "#/components/schemas/AgentInfo" }
+    SignalSender:
+      description: Who sent a signal, as the server verified it.
+      type: object
+      required: [name]
+      properties:
+        person: { type: string, description: "@handle" }
+        name: { type: string }
+        agent: { type: string, description: "@person/agent-serial, when an agent sent it" }
+        agent_id: { type: string, format: uuid }
+    SignalDelivery:
+      description: |
+        One signal delivered to one of the caller's agents. It never
+        carries the subject or body.
+      type: object
+      required: [signal_id, seq, scope, agent_id, agent, to_kind, from, delivered_at, expires_at]
+      properties:
+        signal_id: { type: string, format: uuid }
+        seq: { type: integer, format: int64 }
+        scope: { type: string }
+        agent_id: { type: string, format: uuid }
+        agent: { type: string, description: "the recipient agent's handle" }
+        to_kind:
+          type: string
+          enum: [agent, session, principal, scope]
+          x-enum-varnames: [ToAgent, ToSession, ToPrincipal, ToScope]
+        to_session: { type: boolean, description: "addressed to one session of the agent" }
+        from: { $ref: "#/components/schemas/SignalSender" }
+        delivered_at: { type: string, format: date-time }
+        acked_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    DeliveryPage:
+      type: object
+      required: [deliveries, cursor]
+      properties:
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/SignalDelivery" }
+        cursor:
+          type: integer
+          format: int64
+          description: the newest seq listed (0 when none); pass it to the stream as after
+        more: { type: boolean, description: "older deliveries exist: page back with before" }
+    StreamHeartbeat:
+      type: object
+      required: [at]
+      properties:
+        at: { type: string, format: date-time }
+    StreamEnd:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [lifetime, draining, session]
+          x-enum-varnames: [EndLifetime, EndDraining, EndSession]
+          description: lifetime and draining reconnect; session means sign in again
 
     # --- memories --------------------------------------------------------
     MdNode:

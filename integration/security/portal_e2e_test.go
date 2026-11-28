@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/memory"
@@ -48,13 +49,16 @@ func TestPortalBrowserEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The maintainer opens the XSS memory at the organization, where they only read.
-	url := w.servePortal(portalpkg.Config{})
+	url, _ := w.servePortalLive(portalpkg.Config{})
+	// Signals to the maintainer's agent while the browser runs (activity.spec.ts).
+	agentHandle, activitySecret := w.activityTraffic(time.Second)
 	cmd := exec.Command("npx", "playwright", "test")
 	cmd.Dir = dir
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.Env = append(os.Environ(), "PORTAL_URL="+url, "TOKEN_READER="+w.token(w.paymentsReader), "TOKEN_MAINT="+w.token(w.paymentsMaint),
-		"HIDDEN_ID="+w.mem["acme/platform/billing"].ID.String(), "XSS_ID="+evil.ID.String())
+		"HIDDEN_ID="+w.mem["acme/platform/billing"].ID.String(), "XSS_ID="+evil.ID.String(),
+		"AGENT_HANDLE="+agentHandle, "ACTIVITY_SECRET="+activitySecret)
 	err = cmd.Run()
 	t.Log("\n" + out.String())
 	if err != nil {

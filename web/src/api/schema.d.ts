@@ -39,6 +39,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own agents, or the agents present in a scope
+         * @description Without scope, the caller's own agents (retired ones too with
+         *     include_retired). With scope, every agent present in that scope,
+         *     as the agent_list MCP tool lists them. Agent names, repositories
+         *     and branches are chosen by people and clients: render them as text.
+         */
+        get: operations["listAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signals/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Delivery status of signals sent to the caller's own agents
+         * @description Who signalled which of your agents, where and when, and whether the
+         *     agent acknowledged it, newest first. Never the subject or body: an
+         *     inbox is private to its agent (docs/decisions/client-identity.md).
+         *     Needs a signed-in browser session; a bearer token gets 403, because
+         *     every one of a person's agents holds their token.
+         */
+        get: operations["listSignalDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signals/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live delivery status and agent activity as Server-Sent Events
+         * @description A text/event-stream for EventSource, so a GET with the session
+         *     cookie and no CSRF token; a bearer token gets 403. Events:
+         *
+         *     - `delivery` (data: SignalDelivery). A new delivery carries
+         *       `id: <seq>`; a changed one (now acknowledged) carries no id.
+         *     - `agents` (data: AgentList): the caller's own agents, at the start
+         *       and whenever they change.
+         *     - `heartbeat` (data: StreamHeartbeat), every 25 s by default.
+         *     - `end` (data: StreamEnd), then the server closes the stream.
+         *       After `lifetime` or `draining` the browser reconnects by itself
+         *       with Last-Event-ID; after `session` the session is over.
+         *
+         *     The stream ends after a bounded lifetime (10 minutes by default),
+         *     when the server drains, and within one heartbeat of the session
+         *     ending (sign-out, idle or absolute timeout, a disabled principal).
+         *     An open stream does not extend the session's idle timeout. A
+         *     session may hold a few streams at once (4 by default); more get 429.
+         */
+        get: operations["streamActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scopes": {
         parameters: {
             query?: never;
@@ -676,6 +759,94 @@ export interface components {
             providers: components["schemas"]["Provider"][];
             sign_in_method?: string;
             kind: string;
+        };
+        /** @description An agent; names, repositories and branches are untrusted text. */
+        AgentInfo: {
+            /** Format: uuid */
+            id: string;
+            /** @description @person/agent-serial */
+            handle: string;
+            name: string;
+            /** @description the principal's display name */
+            person: string;
+            repo?: string;
+            branch?: string;
+            ephemeral?: boolean;
+            /**
+             * Format: date-time
+             * @description own agents only
+             */
+            created_at?: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: date-time */
+            retired_at?: string;
+            /** Format: int64 */
+            live_sessions: number;
+            /** @description one of the caller's own agents */
+            own: boolean;
+        };
+        AgentList: {
+            /** @description the scope listed, when one was asked for */
+            scope?: string;
+            agents: components["schemas"]["AgentInfo"][];
+        };
+        /** @description Who sent a signal, as the server verified it. */
+        SignalSender: {
+            /** @description @handle */
+            person?: string;
+            name: string;
+            /** @description @person/agent-serial, when an agent sent it */
+            agent?: string;
+            /** Format: uuid */
+            agent_id?: string;
+        };
+        /**
+         * @description One signal delivered to one of the caller's agents. It never
+         *     carries the subject or body.
+         */
+        SignalDelivery: {
+            /** Format: uuid */
+            signal_id: string;
+            /** Format: int64 */
+            seq: number;
+            scope: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** @description the recipient agent's handle */
+            agent: string;
+            /** @enum {string} */
+            to_kind: "agent" | "session" | "principal" | "scope";
+            /** @description addressed to one session of the agent */
+            to_session?: boolean;
+            from: components["schemas"]["SignalSender"];
+            /** Format: date-time */
+            delivered_at: string;
+            /** Format: date-time */
+            acked_at?: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        DeliveryPage: {
+            deliveries: components["schemas"]["SignalDelivery"][];
+            /**
+             * Format: int64
+             * @description the newest seq listed (0 when none); pass it to the stream as after
+             */
+            cursor: number;
+            /** @description older deliveries exist: page back with before */
+            more?: boolean;
+        };
+        StreamHeartbeat: {
+            /** Format: date-time */
+            at: string;
+        };
+        StreamEnd: {
+            /**
+             * @description lifetime and draining reconnect; session means sign in again
+             * @enum {string}
+             */
+            reason: "lifetime" | "draining" | "session";
         };
         /**
          * @description One element of formatted memory text. The server parses Markdown
@@ -1571,6 +1742,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: {
+                /** @description scope path or id */
+                scope?: string;
+                /** @description with scope: also agents idle for more than 7 days */
+                include_idle?: boolean;
+                /** @description without scope: also retired agents */
+                include_retired?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agents, most recently seen first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSignalDeliveries: {
+        parameters: {
+            query?: {
+                /** @description page back: only deliveries with a smaller seq */
+                before?: number;
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of deliveries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    streamActivity: {
+        parameters: {
+            query?: {
+                /** @description replay deliveries after this seq (the cursor of listSignalDeliveries) */
+                after?: number;
+            };
+            header?: {
+                /** @description set by EventSource on reconnect; wins over after */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             default: components["responses"]["Error"];

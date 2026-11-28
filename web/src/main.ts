@@ -5,6 +5,7 @@ import { installFlash } from './lib/flash'
 import { loadSession } from './api/session'
 import './styles/portal.css'
 import './styles/app.css'
+import './styles/activity.css'
 
 const router = createAppRouter()
 installFlash(router)

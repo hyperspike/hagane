@@ -30,6 +30,27 @@ class IngressTests(unittest.TestCase):
                             for path, kind in routes
                         ))
 
+    def test_streaming_annotations(self):
+        chart = Path(__file__).resolve().parents[1]
+
+        def render(*sets):
+            args = ["helm", "template", "t", str(chart), "-f", str(chart / "ci/full-values.yaml"), "--show-only",
+                    "templates/ingress.yaml", "--set", "ingress.enabled=true"]
+            for s in sets:
+                args += ["--set", s]
+            return subprocess.check_output(args, text=True)
+
+        nginx = render("ingress.className=nginx")
+        self.assertIn('nginx.ingress.kubernetes.io/proxy-buffering: "off"', nginx)
+        self.assertIn('nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"', nginx)
+        # The operator's own value wins.
+        own = render("ingress.className=nginx",
+                     "ingress.annotations.nginx\\.ingress\\.kubernetes\\.io/proxy-read-timeout=7200")
+        self.assertRegex(own, r'proxy-read-timeout: "?7200')
+        self.assertNotIn('proxy-read-timeout: "3600"', own)
+        self.assertNotIn("nginx.ingress.kubernetes.io", render("ingress.className=traefik"))
+        self.assertNotIn("nginx.ingress.kubernetes.io", render("ingress.className=nginx", "ingress.streaming=false"))
+
 
 if __name__ == "__main__":
     unittest.main()

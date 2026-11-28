@@ -343,6 +343,82 @@ func (q *Queries) OwnLiveAgentsByName(ctx context.Context, name string) ([]OwnLi
 	return items, nil
 }
 
+const portalDeliveries = `-- name: PortalDeliveries :many
+SELECT seq::bigint, signal_id::uuid, agent_id::uuid, agent_name::text, agent_serial::text, principal_handle::text,
+       to_session::boolean, target_kind::text, scope_path::text, sender_name::text, sender_handle::text,
+       sender_agent_name::text, sender_agent_serial::text, sender_agent::uuid, delivered_at::timestamptz,
+       acked::boolean, acked_at::timestamptz, expires_at::timestamptz
+FROM cb_portal_deliveries($1::bigint, $2::bigint, $3::integer)
+`
+
+type PortalDeliveriesParams struct {
+	AfterSeq  int64
+	BeforeSeq int64
+	MaxRows   int32
+}
+
+type PortalDeliveriesRow struct {
+	Seq               int64
+	SignalID          uuid.UUID
+	AgentID           uuid.UUID
+	AgentName         string
+	AgentSerial       string
+	PrincipalHandle   string
+	ToSession         bool
+	TargetKind        string
+	ScopePath         string
+	SenderName        string
+	SenderHandle      string
+	SenderAgentName   string
+	SenderAgentSerial string
+	SenderAgent       uuid.UUID
+	DeliveredAt       time.Time
+	Acked             bool
+	AckedAt           time.Time
+	ExpiresAt         time.Time
+}
+
+// Delivery status of the caller's own agents for a signed-in browser
+// session (migration 00026): metadata only, never a subject or body.
+func (q *Queries) PortalDeliveries(ctx context.Context, arg PortalDeliveriesParams) ([]PortalDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, portalDeliveries, arg.AfterSeq, arg.BeforeSeq, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PortalDeliveriesRow
+	for rows.Next() {
+		var i PortalDeliveriesRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.SignalID,
+			&i.AgentID,
+			&i.AgentName,
+			&i.AgentSerial,
+			&i.PrincipalHandle,
+			&i.ToSession,
+			&i.TargetKind,
+			&i.ScopePath,
+			&i.SenderName,
+			&i.SenderHandle,
+			&i.SenderAgentName,
+			&i.SenderAgentSerial,
+			&i.SenderAgent,
+			&i.DeliveredAt,
+			&i.Acked,
+			&i.AckedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const principalByHandle = `-- name: PrincipalByHandle :one
 SELECT id FROM principals WHERE handle = $1 AND disabled_at IS NULL
 `

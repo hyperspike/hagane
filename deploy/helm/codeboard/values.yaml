@@ -228,6 +228,14 @@ ingress:
   # traefik for MicroK8s/k3s Traefik; any class works.
   className: traefik
   annotations: {}
+  # Long-lived responses (MCP, the client signal stream, the portal's live
+  # activity stream) need an unbuffered proxy with a read timeout above the
+  # 25 s heartbeat. With an ingress-nginx class (className containing
+  # "nginx") this adds proxy-buffering off and 3600 s read/send timeouts;
+  # values in annotations win. Traefik needs no annotations (it flushes
+  # text/event-stream at once); if streams drop after 60 s, raise its entry
+  # point's respondingTimeouts.readTimeout (docs/decisions/web-ui.md).
+  streaming: true
   # Must be the host of publicURL.
   host: memory.example.com
   tls:

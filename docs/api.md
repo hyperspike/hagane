@@ -51,6 +51,28 @@ curl -fsS -H "Authorization: Bearer $CODEBOARD_TOKEN" \
   the server's limit (500,000 nodes by default) stop early and say so inside
   the file.
 
+## Signals and agent activity
+
+- `GET /agents` lists your own agents, or with `scope=` the agents present
+  in a scope you can read. Bearer tokens may call it.
+- `GET /signals/deliveries` is the delivery status of signals sent to your
+  own agents, newest first (`before=` pages back): who sent each one, in
+  which scope, to which agent, and whether the agent acknowledged it. It
+  never includes a subject or body; those stay in the agent's inbox. It
+  needs a browser session: a bearer token gets `403 forbidden`, because
+  every one of your agents holds your token.
+- `GET /signals/stream` is the same, live, as Server-Sent Events, for
+  `EventSource` (browser session only). Events: `delivery` (a new one has
+  `id: <seq>`; an acknowledgement repeats it without an id), `agents`,
+  `heartbeat` (every 25 s) and `end` with a `reason`. After `lifetime`
+  (10 minutes) or `draining` the browser reconnects with `Last-Event-ID`;
+  after `session` the session is over. The stream ends within a heartbeat
+  of sign-out or session expiry, never extends the session, and a session
+  holds at most 4 at once (`429 rate_limited` beyond).
+
+A proxy in front of the stream must not buffer it and must allow a read
+timeout above the heartbeat; see the Helm chart's `ingress.streaming`.
+
 ## Changing the API
 
 1. Edit `api/openapi.yaml`.

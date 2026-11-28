@@ -56,8 +56,11 @@ server {
 		proxy_set_header X-Forwarded-Host  $http_host;
 		proxy_set_header Upgrade           $http_upgrade;
 		proxy_set_header Connection        $connection_upgrade;
-		# MCP responses and signal streams (/rpc) stream; signal streams send
-		# a heartbeat every 25 s, so an hour of idle is ample.
+		# MCP responses, the client signal stream (/rpc) and the portal's live
+		# activity stream (Server-Sent Events at /portal/api/v1/signals/stream,
+		# which also sends X-Accel-Buffering: no) stream; both signal streams
+		# send a heartbeat every 25 s, and the portal's ends after 10 minutes
+		# and reconnects, so an hour of idle is ample.
 		proxy_buffering         off;
 		proxy_request_buffering off;
 		proxy_read_timeout      1h;

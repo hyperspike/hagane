@@ -194,6 +194,102 @@ the whole portal moves to the browser, except signing in.
   - Exports stop at `ExportMaxNodes` (default 500,000) and say so in the
     file.
 
+### Live signals and agent activity
+
+Added 2026-11-28. This resolves the streaming open question.
+
+- **What a person sees.** `client-identity.md` keeps inboxes private to the
+  agent: "The portal shows a person their agents, sessions and delivery
+  status (delivered, acknowledged), not other agents' message bodies."
+  - **Agents** (`GET /agents`): your own, with repository, branch, live
+    sessions and last seen; or, with `scope`, the agents present in a scope
+    you can read, as `agent_list` lists them.
+  - **Delivery status** (`GET /signals/deliveries`): for each signal
+    delivered to one of your agents, who sent it, the scope, the agent, how
+    it was addressed, and whether the agent acknowledged it. Never the
+    subject or body.
+  - **No acknowledging from the portal.** An acknowledgement removes the
+    signal from the agent's inbox; doing that for an agent that never read
+    it would hide the signal from the only reader allowed to see it.
+- **How the database decides.** Deliveries' RLS (00016) is unchanged: a
+  principal-only call still sees none. `cb_portal_deliveries` (migration
+  00026) is a `SECURITY DEFINER` function that returns the metadata columns
+  only, and only:
+  - when `cb_auth_method()` is `portal` and no agent acts (`cb_agent()` is
+    null);
+  - for deliveries to the caller's own agents;
+  - in scopes the caller can still read;
+  - of signals from the last 30 days (the longest TTL).
+- **Browser sessions only.** A personal access token is what every one of a
+  person's agents holds, so a bearer request gets 403 on delivery status
+  and the stream. The function refuses the same at the database. Listing
+  agents works with a token.
+- **Server-Sent Events, not polling.** `GET /signals/stream` is a
+  `text/event-stream` for `EventSource`.
+  - **A GET that changes nothing.** `EventSource` sends the cookie
+    same-origin and cannot set headers, so the stream needs no CSRF token.
+    It fits `connect-src 'self'` and needs no other CSP change.
+  - **Why not polling.** Polling would extend the session's idle timeout
+    for as long as a tab is open. It also adds a request per tab every few
+    seconds, and it is never as quick. WebSockets would add an upgrade path
+    through every proxy for one-way data.
+  - **It reuses the signal hub.** A wake-up carries nothing. Every read is
+    the caller's own query in their transaction, so the listening
+    connection never decides visibility.
+  - **Events.**
+    - `delivery`: a new one carries `id: <seq>`. A later acknowledgement
+      repeats it without an id, found by re-reading the newest 50 at each
+      heartbeat.
+    - `agents`: the person's agents, at the start and when they change.
+    - `heartbeat`: every 25 s.
+    - `end`: with a reason, `lifetime`, `draining` or `session`.
+  - **Resuming.** The page lists the newest deliveries and opens the stream
+    with `after=<cursor>`. `EventSource` reconnects with `Last-Event-ID`,
+    which wins over `after`. With no cursor, the stream starts at now.
+- **Bounded and tied to the session.**
+  - **Lifetime.** A stream ends after 10 minutes (`StreamLifetime`), and
+    the browser reconnects, so no connection outlives a deploy or a proxy
+    limit for long. The server lifts its 60 s write timeout for that
+    connection alone, up to the lifetime.
+  - **Drain.** When the server drains (`signals.ErrDraining`), open streams
+    get `end: draining` and new ones 503.
+  - **Session checks.** Every heartbeat, and every wake-up before anything
+    is sent, re-reads the session without touching it. Sign-out on any
+    replica, idle or absolute expiry, or a disabled principal therefore end
+    the stream with `end: session` within a heartbeat. Sign-out on the same
+    replica ends it at once.
+  - **Idle timeout.** Neither the stream nor `EventSource` reconnecting it
+    extends the session's idle timeout. An open tab is not a person.
+  - **Cap.** A session holds at most 4 streams at once
+    (`MaxStreamsPerSession`). The next gets 429 `rate_limited`.
+- **The UI.**
+  - **Activity page** (`/activity`): your agents and the delivery table.
+  - **Navigation.** A live dot shows while the stream is open. After the
+    page has been visited, the stream stays open, and a count shows new
+    deliveries.
+  - **A refused stream** (signed out, the cap, a restart) pauses with a
+    Reconnect button. `end: session` goes to sign-in.
+  - **Text only.** All signal metadata is rendered as text.
+- **What a proxy needs.** No buffering, and a read timeout above the 25 s
+  heartbeat (an hour is ample).
+  - The stream sends `X-Accel-Buffering: no` for nginx.
+  - **Helm.** With an ingress-nginx class, the chart's `ingress.streaming`
+    (default on) adds `proxy-buffering: "off"`,
+    `proxy-request-buffering: "off"` and 3600 s read and send timeouts.
+    Values in `ingress.annotations` win. ingress-nginx's 60 s default read
+    timeout is above the heartbeat, but its buffering is configurable per
+    cluster.
+  - **Traefik** (the chart's default class) needs no annotations. It
+    flushes `text/event-stream` at once, and its entry points have no write
+    timeout by default. Traefik v3's entry point `readTimeout` (60 s by
+    default) is meant for reading the request. If streams drop after 60 s
+    behind Traefik, raise
+    `entryPoints.<name>.transport.respondingTimeouts.readTimeout` in
+    Traefik's own configuration, which the chart does not manage. This was
+    not tested against a live Traefik.
+  - **The LAN proxy** (`deploy/lan`) already had buffering off and 1 h
+    timeouts for `/rpc` streams.
+
 ### Dependencies are few and checked
 
 - **Runtime:** `vue`, `vue-router`, `openapi-fetch`, `graphology`,
@@ -235,15 +331,26 @@ These live in `integration/security/`, as `make test-security` runs them:
 - **RLS on graph endpoints and exports** across tenants.
 - **Fallback boundaries:** the UI never answers for the API or the
   server's other surfaces, and UI responses carry the CSP.
-- **Contract:** every API response validates against the spec.
+- **Contract:** every API response validates against the spec, and every
+  event of the activity stream against its event's schema.
+- **Signals and activity** (`portal_activity_test.go`):
+  - Delivery status reaches only the recipient's own person, through the
+    list and the stream. It is never seen by another reader of the scope,
+    another scope, the sender, another tenant or a cascading owner, and
+    never carries the text.
+  - It follows scope access, and reports acknowledgements live.
+  - Bearer tokens get 403 even beside a cookie.
+  - Under raw SQL, the function answers only a portal call with no agent.
+  - The stream ends at sign-out (here and on another replica), at idle and
+    absolute expiry, for a disabled principal, at its lifetime and on
+    drain.
+  - It never extends the session, and the per-session cap holds.
 
 The Playwright suite (`make test-e2e`) runs against the built UI and fails
 on any `securitypolicyviolation`.
 
 ## Open questions
 
-- **Streaming.** Live signals in the UI need a server stream or polling.
-  Check the Helm ingress defaults for long-lived responses first.
 - **Binary size.** Track what `dist/` adds to the tagged binary.
 - **Very large graphs**: resolved by a layout the graph worker stores
   (`code-graph-layout.md`); the whole-graph view draws up to 100,000

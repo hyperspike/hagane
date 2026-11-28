@@ -12,6 +12,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/m/:id', name: 'memory', component: () => import('./views/MemoryView.vue') },
   { path: '/promotions/:id', name: 'promotion', component: () => import('./views/PromotionView.vue') },
   { path: '/account', name: 'account', component: () => import('./views/AccountView.vue') },
+  { path: '/activity', name: 'activity', component: () => import('./views/ActivityView.vue') },
   { path: '/graphs', name: 'graphs', component: () => import('./views/graph/GraphsView.vue') },
   { path: '/graph/report', name: 'graph-report', component: () => import('./views/graph/ReportView.vue') },
   { path: '/graph/explore', name: 'graph-explore', component: () => import('./views/graph/ExploreView.vue') },

@@ -83,6 +83,14 @@ func (s *sessions) lookup(ctx context.Context, cookie string) (Session, error) {
 	return s.byHash(ctx, hashID(cookie), true)
 }
 
+// peek is lookup without extending the idle timeout.
+func (s *sessions) peek(ctx context.Context, cookie string) (Session, error) {
+	if len(cookie) < 20 || len(cookie) > 128 {
+		return Session{}, ErrNoSession
+	}
+	return s.byHash(ctx, hashID(cookie), false)
+}
+
 func (s *sessions) byHash(ctx context.Context, hash string, touch bool) (Session, error) {
 	var (
 		out  Session

@@ -6,6 +6,7 @@ import { flash } from './lib/flash'
 import { status } from './lib/status'
 import { base } from './lib/base'
 import { qs } from './lib/useAsync'
+import { activity } from './lib/activity'
 import ErrorBanner from './components/ErrorBanner.vue'
 
 const route = useRoute()
@@ -46,6 +47,12 @@ onMounted(() => document.addEventListener('keydown', onKey))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 const logoutAction = `${base}/logout`
+
+const activityLabel = computed(() => {
+  const live = activity.state === 'live' ? ', live' : ''
+  const n = route.name !== 'activity' ? activity.unseen : 0
+  return `Activity${live}${n ? `, ${n} new` : ''}`
+})
 </script>
 
 <template>
@@ -58,6 +65,7 @@ const logoutAction = `${base}/logout`
         <RouterLink to="/">Scopes</RouterLink>
         <RouterLink :to="{ path: '/search', query: scopePath ? { scope: scopePath } : {} }">Search</RouterLink>
         <RouterLink to="/graphs">Graphs</RouterLink>
+        <RouterLink to="/activity" :aria-label="activityLabel"><span class="live-dot" :class="{ on: activity.state === 'live' }" aria-hidden="true"></span>Activity<span v-if="activity.unseen && route.name !== 'activity'" class="nav-count" aria-hidden="true">{{ activity.unseen }}</span></RouterLink>
         <RouterLink to="/account">Account</RouterLink>
       </nav>
       <span class="who">Signed in as <strong>{{ session.info.principal.display_name }}</strong></span>

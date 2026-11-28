@@ -7,7 +7,17 @@ metadata:
   name: {{ $svc }}
   labels:
     {{- include "codeboard.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- /* Long-lived responses: MCP, the client signal stream (/rpc) and the
+         portal's Server-Sent Events (<base>/api/v1/signals/stream) must not
+         be buffered or cut off by a read timeout. ingress-nginx needs
+         annotations for that; Traefik streams and flushes event streams by
+         default. Annotations set in ingress.annotations win. */}}
+  {{- $annotations := dict }}
+  {{- if and .Values.ingress.streaming (contains "nginx" (.Values.ingress.className | default "")) }}
+  {{- $annotations = dict "nginx.ingress.kubernetes.io/proxy-buffering" "off" "nginx.ingress.kubernetes.io/proxy-request-buffering" "off" "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600" "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600" }}
+  {{- end }}
+  {{- $annotations = merge (deepCopy (.Values.ingress.annotations | default dict)) $annotations }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}

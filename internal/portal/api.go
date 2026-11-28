@@ -136,7 +136,13 @@ func (p *Portal) apiAuth(next http.Handler) http.Handler {
 				p.writeAPIError(w, r, apiErr(http.StatusUnauthorized, apigen.ErrorErrorUnauthenticated, "Sign in to continue."))
 				return
 			}
-			sess, err := p.sess.lookup(r.Context(), ck.Value)
+			// A live stream, and EventSource reconnecting it, is not a
+			// person using the portal: it never extends the idle timeout.
+			lookup := p.sess.lookup
+			if r.URL.Path == p.base+APIPrefix+streamPath {
+				lookup = p.sess.peek
+			}
+			sess, err := lookup(r.Context(), ck.Value)
 			if err != nil {
 				if !errors.Is(err, ErrNoSession) {
 					p.log.Error("session lookup", "err", err)
