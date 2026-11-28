@@ -45,9 +45,15 @@ type graphSel struct {
 	scopeRef
 	Repo string `json:"repo,omitempty" jsonschema:"repository name; optional when the scope has one repository"`
 	Ref  string `json:"ref,omitempty" jsonschema:"branch; optional when the repository has one graph or a main/master graph"`
+	// Dependency selects a dependency version's graph in the reference
+	// tier instead (docs/decisions/reference-graphs.md).
+	Dependency string `json:"dependency,omitempty" jsonschema:"a dependency version's graph instead of the scope's, as ecosystem:name@version (e.g. go:github.com/spf13/cobra@v1.8.1, as graph_node's external_uses lists it); scope, repo and ref are then ignored"`
 }
 
 func (g *graphTools) ref(s graphSel) (codegraph.GraphRef, error) {
+	if s.Dependency != "" {
+		return codegraph.GraphRef{Dependency: s.Dependency}, nil
+	}
 	scope, err := g.t.scope(s.scopeRef)
 	return codegraph.GraphRef{Scope: scope, Repo: s.Repo, Ref: s.Ref}, err
 }
@@ -92,15 +98,8 @@ type graphSearchIn struct {
 	inlineSource
 }
 
-// dependencySel selects a dependency version's graph in the reference
-// tier instead of a scope's.
-type dependencySel struct {
-	Dependency string `json:"dependency,omitempty" jsonschema:"a dependency version's graph instead of the scope's, as ecosystem:name@version (e.g. go:github.com/spf13/cobra@v1.8.1, as external_uses lists it); scope, repo and ref are then ignored"`
-}
-
 type graphNodeIn struct {
 	graphSel
-	dependencySel
 	Node  string `json:"node" jsonschema:"node key (as returned by other graph tools) or an unambiguous name"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum neighbours per direction (default 20, max 200)"`
 	inlineSource
@@ -185,7 +184,6 @@ type graphImpactIn struct {
 
 type graphSourceIn struct {
 	graphSel
-	dependencySel
 	Node     string `json:"node" jsonschema:"node key (as other graph tools return it) or an unambiguous name"`
 	Context  int    `json:"context,omitempty" jsonschema:"extra lines before and after (default 0, max 50)"`
 	MaxChars int    `json:"max_chars,omitempty" jsonschema:"most characters returned (default 8000, max 50000)"`
@@ -295,9 +293,6 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_stats", "Count a code graph's files, nodes by kind and edges by kind and provenance."), g.stats)
 }
 
-// graphResult marks a result as untrusted code graph data, like memoryResult.
-func graphResult(v any) *mcp.CallToolResult { return noticeResult(GraphNotice, v) }
-
 // noticeResult marks a result as untrusted content with notice first.
 func noticeResult(notice string, v any) *mcp.CallToolResult {
 	b, err := json.MarshalIndent(v, "", "  ")
@@ -315,31 +310,6 @@ func noticeResult(notice string, v any) *mcp.CallToolResult {
 	}
 }
 
-// runDep is run for tools that may read a dependency graph instead: the
-// notice then also marks the result's third-party text.
-func runDep(g *graphTools, req *mcp.CallToolRequest, sel graphSel, dep dependencySel,
-	fn func(p memory.Principal, ref codegraph.GraphRef) (any, error)) (*mcp.CallToolResult, any, error) {
-	p, err := principalFrom(req.Extra)
-	if err != nil {
-		return errorResult(err), nil, nil
-	}
-	var ref codegraph.GraphRef
-	if dep.Dependency != "" {
-		ref = codegraph.GraphRef{Dependency: dep.Dependency}
-	} else if ref, err = g.ref(sel); err != nil {
-		return errorResult(err), nil, nil
-	}
-	out, err := fn(p, ref)
-	if err != nil {
-		return errorResult(err), nil, nil
-	}
-	notice := GraphNotice
-	if m, ok := out.(map[string]any); ok && (dep.Dependency != "" || m["external_uses"] != nil) {
-		notice += ThirdPartyNotice
-	}
-	return noticeResult(notice, out), nil, nil
-}
-
 // run resolves the caller and graph selector, then calls fn.
 func run(g *graphTools, req *mcp.CallToolRequest, sel graphSel, fn func(p memory.Principal, ref codegraph.GraphRef) (any, error)) (*mcp.CallToolResult, any, error) {
 	p, err := principalFrom(req.Extra)
@@ -354,7 +324,11 @@ func run(g *graphTools, req *mcp.CallToolRequest, sel graphSel, fn func(p memory
 	if err != nil {
 		return errorResult(err), nil, nil
 	}
-	return graphResult(out), nil, nil
+	notice := GraphNotice
+	if m, ok := out.(map[string]any); ok && (sel.Dependency != "" || m["external_uses"] != nil) {
+		notice += ThirdPartyNotice
+	}
+	return noticeResult(notice, out), nil, nil
 }
 
 func (g *graphTools) list(ctx context.Context, req *mcp.CallToolRequest, in graphListIn) (*mcp.CallToolResult, any, error) {
@@ -396,7 +370,7 @@ func (g *graphTools) search(ctx context.Context, req *mcp.CallToolRequest, in gr
 }
 
 func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in graphNodeIn) (*mcp.CallToolResult, any, error) {
-	return runDep(g, req, in.graphSel, in.dependencySel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, d, err := g.graph.Node(ctx, p, ref, in.Node, in.Limit)
 		if err != nil {
 			return nil, err
@@ -536,7 +510,7 @@ func (g *graphTools) impact(ctx context.Context, req *mcp.CallToolRequest, in gr
 }
 
 func (g *graphTools) source(ctx context.Context, req *mcp.CallToolRequest, in graphSourceIn) (*mcp.CallToolResult, any, error) {
-	return runDep(g, req, in.graphSel, in.dependencySel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, src, err := g.graph.Source(ctx, p, ref, codegraph.SourceInput{Node: in.Node, Context: in.Context, MaxChars: in.MaxChars})
 		return map[string]any{"graph": gr, "source": src}, err
 	})
@@ -544,6 +518,9 @@ func (g *graphTools) source(ctx context.Context, req *mcp.CallToolRequest, in gr
 
 func (g *graphTools) grep(ctx context.Context, req *mcp.CallToolRequest, in graphGrepIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		if ref.Dependency != "" {
+			return nil, &memory.ValidationError{Msg: "graph_grep does not search dependency graphs yet; use graph_find or graph_source with dependency"}
+		}
 		gr, res, err := g.graph.Grep(ctx, p, ref, codegraph.GrepInput{Pattern: in.Pattern, Regex: in.Regex,
 			CaseSensitive: in.CaseSensitive, PathPrefix: in.PathPrefix, Limit: in.Limit})
 		return map[string]any{"graph": gr, "result": res}, err

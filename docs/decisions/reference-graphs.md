@@ -144,10 +144,17 @@ source is stored on the server (`source-on-server.md`).
     `third_party`, and results that include a dependency's nodes add a
     notice that their doc comments and source come from upstream authors,
     a prompt-injection channel.
-  - **Not yet:** `graph_neighbors`, `graph_path`, `graph_query` and the
-    other tools (the service accepts `GraphRef.Dependency` everywhere;
-    the MCP parameter is on these two only), and traversal across the
-    link.
+  - **Every graph tool** that takes scope, repo and ref also takes
+    `dependency` (`graph_find`, `graph_search`, `graph_neighbors`,
+    `graph_traverse`, `graph_path`, `graph_query` with snippets,
+    `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`,
+    `graph_cycles`, `graph_stats`), within that dependency's graph, with
+    the third-party notice.
+  - **Not yet:** `graph_grep` (refused: its search checks a role on the
+    graph's scope, which the tier's members-less scopes cannot give), the
+    client's local `doc_section` (it reads the working tree; dependency
+    graphs hold no Markdown anyway), and traversal across the link from
+    tenant code into the dependency.
 
 ### Mapping functions and tests through dependencies
 

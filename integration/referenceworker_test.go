@@ -319,6 +319,27 @@ func TestDependencyGraphTools(t *testing.T) {
 		}
 	}
 
+	// The other graph tools take dependency too.
+	found := decode[[]codegraph.NodeView](t, theirs.ok("graph_find", map[string]any{"dependency": dep, "query": "Execute"})["nodes"])
+	if len(found) == 0 || found[0].Key != ".::Command.Execute" {
+		t.Errorf("graph_find in the dependency: %+v", found)
+	}
+	nb := theirs.ok("graph_neighbors", map[string]any{"dependency": dep, "node": ".::Command", "direction": "out"})
+	if n, _ := nb["notice"].(string); !strings.Contains(n, "THIRD-PARTY") || nb["neighbors"] == nil && nb["outgoing"] == nil {
+		t.Errorf("graph_neighbors in the dependency: %v", nb)
+	}
+	q := theirs.ok("graph_query", map[string]any{"dependency": dep, "query": "how does a command execute", "snippets": true})
+	if r, _ := json.Marshal(q["result"]); !strings.Contains(string(r), "Command.Execute") {
+		t.Errorf("graph_query in the dependency: %s", r)
+	}
+	st := decode[codegraph.Stats](t, theirs.ok("graph_stats", map[string]any{"dependency": dep})["stats"])
+	if len(st.Nodes) == 0 {
+		t.Errorf("graph_stats in the dependency: %+v", st)
+	}
+	if bad, isErr := call(t, theirs.cs, "graph_grep", map[string]any{"dependency": dep, "pattern": "Execute"}); !isErr || errCode(bad) != "invalid_argument" {
+		t.Errorf("graph_grep in a dependency: %v", bad)
+	}
+
 	// A version not fetched says what is there.
 	bad, isErr := call(t, mine.cs, "graph_node", map[string]any{"dependency": "go:github.com/spf13/cobra@v9.9.9", "node": ".::Command"})
 	if msg, _ := bad["error"].(map[string]any)["message"].(string); !isErr || errCode(bad) != "not_found" || !strings.Contains(msg, "v1.8.1") {
