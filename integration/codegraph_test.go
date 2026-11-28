@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -391,6 +392,7 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	ctx := context.Background()
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
 	m := codegraph.NewMaintainer(f.db.Graph)
+	t.Cleanup(m.Close)
 	if st, err := db.New(f.db.Graph).CodeGraphsDueStats(ctx); err != nil || st.Due != 1 || st.OldestSeconds < 0 {
 		t.Fatalf("due stats before the pass: %+v, %v", st, err)
 	}
@@ -402,6 +404,28 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	if res.Graphs != 1 || !res.Maintained || res.NodesUpdate == 0 {
 		t.Fatalf("first pass: %+v", res)
 	}
+	// Maintenance prunes the sync log it folded in. Before, no backend
+	// held a heartbeat, so pgGraph never pruned and the log only grew.
+	// pgGraph also waits until every transaction in the cluster is newer
+	// than the published generation, so the prune may take a later pass.
+	syncLog := func(when string, res codegraph.PassResult) {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); res.SyncLogFloor == 0 && time.Now().Before(deadline); {
+			time.Sleep(100 * time.Millisecond)
+			var err error
+			if res, err = m.RunOnce(ctx); err != nil {
+				t.Fatalf("%s: prune pass: %v", when, err)
+			}
+		}
+		var n int64
+		if err := f.db.Admin.QueryRow(ctx, `SELECT count(*) FROM graph._sync_log`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 || res.SyncLogFloor <= 0 {
+			t.Fatalf("%s: %d sync log rows left, floor %d", when, n, res.SyncLogFloor)
+		}
+	}
+	syncLog("first pass", res)
 	// The graph role reads its backlog for metrics: nothing is due now.
 	if st, err := db.New(f.db.Graph).CodeGraphsDueStats(ctx); err != nil || st.Due != 0 {
 		t.Fatalf("due stats as the graph role: %+v, %v", st, err)
@@ -437,11 +461,20 @@ func TestCodeGraphMaintenanceAfterIngest(t *testing.T) {
 	}
 
 	// The next ingest marks the graph again; traversal stays correct.
+	// A reader traverses (and so replays) between passes; after the next
+	// ingest and prune it still reads the new graph, reloading the
+	// generation maintenance published rather than replaying pruned rows.
+	ids := f.nodeIDs(t, f.writer, r.GraphID)
+	if got := f.reachable(t, f.writer, ids["main.go::main"]); len(got) == 0 {
+		t.Fatalf("reach before the second ingest = %v", got)
+	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Removed: []string{"util.go"}})
-	if res, err := m.RunOnce(ctx); err != nil || res.Graphs != 1 || !res.Maintained {
+	res, err = m.RunOnce(ctx)
+	if err != nil || res.Graphs != 1 || !res.Maintained {
 		t.Fatalf("pass after second ingest: %+v, %v", res, err)
 	}
-	ids := f.nodeIDs(t, f.writer, r.GraphID)
+	syncLog("pass after second ingest", res)
+	ids = f.nodeIDs(t, f.writer, r.GraphID)
 	if got := f.reachable(t, f.writer, ids["main.go::main"]); !slices.Equal(got, []string{"lib.go::Run", "main.go::main"}) {
 		t.Fatalf("reach after maintenance = %v", got)
 	}

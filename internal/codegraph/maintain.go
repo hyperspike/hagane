@@ -27,7 +27,8 @@ import (
 //  2. runs pgGraph's graph.maintenance(), which folds pending changes into
 //     the traversal base. Until it does, every traversal replays the
 //     overlay (seconds per query after a large ingest instead of
-//     milliseconds; see docs/decisions/code-graph-schema.md).
+//     milliseconds; see docs/decisions/code-graph-schema.md);
+//  3. prunes pgGraph's sync log and old projection generations (maintain).
 //
 // Maintenance is retried on every pass until it succeeds, including once at
 // startup, so a crash between steps 1 and 2 is recovered.
@@ -40,9 +41,18 @@ type Maintainer struct {
 	// with the graphs' symbol embeddings (similar.go).
 	Similarity *Similarity
 
-	pending   bool
-	lastPass  atomic.Int64 // unix nanoseconds of the last completed pass
-	lastPrune time.Time
+	pending bool
+	// prunePending means a maintenance has not been followed by a prune.
+	prunePending bool
+	// conn is the connection maintenance and pruning run on, and
+	// connMaintained whether maintenance has run on it (maintain says why).
+	conn           *pgx.Conn
+	connMaintained bool
+	// deferredSince is when maintenance was first deferred since it last
+	// succeeded (zero when it is not deferred).
+	deferredSince time.Time
+	lastPass      atomic.Int64 // unix nanoseconds of the last completed pass
+	lastPrune     time.Time
 	// failed holds the graphs whose last refresh failed, with when they
 	// may be claimed again.
 	failed map[uuid.UUID]backoff
@@ -99,6 +109,16 @@ type PassResult struct {
 	// Deferred means maintenance could not take its locks because writers
 	// were active (SQLSTATE 55P03); it is retried on the next pass.
 	Deferred bool
+	// DeferredFor is how long maintenance has been deferred without a
+	// success, when Deferred.
+	DeferredFor time.Duration
+	// SyncLogFloor is the graph._sync_log id pruned through after
+	// maintenance (0 when pgGraph found no safe floor).
+	SyncLogFloor int64
+	// GenerationFilesDeleted and GenerationBytesDeleted count the obsolete
+	// projection generation files graph.projection_gc() removed.
+	GenerationFilesDeleted int32
+	GenerationBytesDeleted int64
 	// Similarity reports the similarity pass, when configured.
 	Similarity SimilarityResult
 	// ChangesPruned counts change log rows past retention removed.
@@ -116,6 +136,10 @@ type GraphFailure struct {
 	Err     error
 	RetryIn time.Duration
 }
+
+// DeferredWarnAfter is how long maintenance may stay deferred by writers
+// before each pass logs a warning.
+var DeferredWarnAfter = 10 * time.Minute
 
 // BlobGrace is how long an unreferenced source file is kept: a client
 // uploads blobs before the ingest that references them.
@@ -150,19 +174,8 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 		}
 		m.lastPrune = time.Now()
 	}
-	if m.pending {
-		// graph.maintenance() must run outside a transaction holding locks
-		// on the registered tables, so after the refresh has committed.
-		_, err := m.pool.Exec(ctx, "SELECT * FROM graph.maintenance()")
-		var pgErr *pgconn.PgError
-		switch {
-		case err == nil:
-			m.pending, res.Maintained = false, true
-		case errors.As(err, &pgErr) && pgErr.Code == "55P03":
-			res.Deferred = true
-		default:
-			return res, fmt.Errorf("graph maintenance: %w", err)
-		}
+	if err := m.maintain(ctx, &res); err != nil {
+		return res, err
 	}
 	m.lastPass.Store(time.Now().UnixNano())
 	return res, nil
@@ -305,6 +318,99 @@ func (m *Maintainer) recordOutcomes(refreshed []uuid.UUID, failed []GraphFailure
 	}
 }
 
+// maintain runs graph.maintenance() when changes are pending, and prunes
+// what maintenance made obsolete: graph._sync_log rows every reader has
+// replayed, and old projection generations.
+//
+// pgGraph prunes only on positive evidence: the lowest applied_sync_id
+// among unexpired backend heartbeats in graph._sync_watermarks. Backends
+// record one only from graph.status() or graph.sync_health(), which
+// Codeboard's readers never call, so maintenance alone found no heartbeat
+// and the log only grew (24 million rows, 18 GB, in a day on the LAN
+// server). So maintenance runs on a connection the Maintainer keeps, whose
+// backend maintenance leaves at the head of the log; sync_health() there
+// records that position, and projection_gc() prunes through it. A reader
+// that replayed less still holds the floor down while its heartbeat lives;
+// one whose heartbeat expired reloads the generation maintenance published,
+// which starts at the floor, before it replays again.
+//
+// pgGraph also keeps the log until the cluster's oldest transaction is
+// newer than the generation's publication (generation_visibility), so a
+// prune that finds no floor is retried on the next pass. A connection whose
+// backend has not run maintenance never heartbeats: its applied_sync_id is
+// 0, which would block every prune for the heartbeat's five minutes.
+func (m *Maintainer) maintain(ctx context.Context, res *PassResult) error {
+	if !m.pending && !m.prunePending {
+		return nil
+	}
+	conn, err := m.maintConn(ctx)
+	if err != nil {
+		return fmt.Errorf("graph maintenance: %w", err)
+	}
+	if m.pending {
+		_, err = conn.Exec(ctx, "SELECT * FROM graph.maintenance()")
+		var pgErr *pgconn.PgError
+		switch {
+		case errors.As(err, &pgErr) && pgErr.Code == "55P03":
+			// pgGraph locks the registered tables NOWAIT: any open write
+			// transaction defers it.
+			res.Deferred = true
+			if m.deferredSince.IsZero() {
+				m.deferredSince = time.Now()
+			}
+			res.DeferredFor = time.Since(m.deferredSince)
+			return nil
+		case err != nil:
+			m.dropConn()
+			return fmt.Errorf("graph maintenance: %w", err)
+		}
+		m.pending, res.Maintained, m.deferredSince = false, true, time.Time{}
+		m.connMaintained, m.prunePending = true, true
+	}
+	if !m.connMaintained {
+		return nil // a new connection; the next maintenance prunes
+	}
+	var floor *int64
+	if err := conn.QueryRow(ctx, "SELECT sync_log_retention_floor FROM graph.sync_health()").Scan(&floor); err != nil {
+		m.dropConn()
+		return fmt.Errorf("record graph sync watermark: %w", err)
+	}
+	if floor == nil {
+		return nil // retried on the next pass
+	}
+	if err := conn.QueryRow(ctx, "SELECT deleted_files, deleted_bytes FROM graph.projection_gc()").
+		Scan(&res.GenerationFilesDeleted, &res.GenerationBytesDeleted); err != nil {
+		m.dropConn()
+		return fmt.Errorf("prune graph sync log and generations: %w", err)
+	}
+	res.SyncLogFloor, m.prunePending = *floor, false
+	return nil
+}
+
+// maintConn returns the Maintainer's own connection, taking one from the
+// pool for good when it has none.
+func (m *Maintainer) maintConn(ctx context.Context) (*pgx.Conn, error) {
+	if m.conn != nil && !m.conn.IsClosed() {
+		return m.conn, nil
+	}
+	pc, err := m.pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m.conn, m.connMaintained = pc.Hijack(), false
+	return m.conn, nil
+}
+
+func (m *Maintainer) dropConn() {
+	if m.conn != nil {
+		_ = m.conn.Close(context.Background())
+	}
+	m.conn, m.connMaintained = nil, false
+}
+
+// Close closes the Maintainer's own connection. Run closes it on return.
+func (m *Maintainer) Close() { m.dropConn() }
+
 // prune removes change log rows past retention, a batch at a time.
 func (m *Maintainer) prune(ctx context.Context) (int64, error) {
 	q := db.New(m.pool)
@@ -349,6 +455,7 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 	}
 	t := time.NewTicker(interval)
 	defer t.Stop()
+	defer m.Close()
 	for {
 		res, err := m.RunOnce(ctx)
 		if ctx.Err() != nil {
@@ -368,7 +475,14 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 				"community_updates", res.CommunityUpdates, "hub_score_updates", res.HubScoreUpdates,
 				"layout_updates", res.LayoutUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
-				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted)
+				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted,
+				"sync_log_floor", res.SyncLogFloor, "generation_files_deleted", res.GenerationFilesDeleted,
+				"generation_bytes_deleted", res.GenerationBytesDeleted)
+		}
+		// Until maintenance runs, graph._sync_log only grows (by gigabytes a
+		// day under steady ingests) and traversals replay the whole backlog.
+		if err == nil && res.Deferred && res.DeferredFor >= DeferredWarnAfter {
+			logger.Warn("graph maintenance starved by writers", "deferred_for", res.DeferredFor.Round(time.Second).String())
 		}
 		select {
 		case <-ctx.Done():

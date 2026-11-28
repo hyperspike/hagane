@@ -101,6 +101,37 @@ grants) and `00011_code_graph_register.sql` (pgGraph registration).
   A 20-file incremental ingest takes about 100 ms. Readers must not pay
   for the overlay, so something has to run `graph.maintenance()` after
   ingests. `code_graphs.analytics_due` marks graphs that changed.
+- **The sync log must be pruned, and maintenance alone does not do it**
+  (verified against 1.2.1, 2026-11-28).
+  - `graph._sync_log` keeps a full JSON image of every changed node and
+    edge. `maintenance()` folds rows into the base but deletes none.
+  - Rows are deleted only by `maintenance()` and `projection_gc()`, and only
+    through a floor proven by positive evidence: the lowest
+    `applied_sync_id` among unexpired heartbeats in
+    `graph._sync_watermarks`. Heartbeats last five minutes and are written
+    only by `graph.status()` and `graph.sync_health()`, which Codeboard's
+    readers never call. So nothing was ever pruned. On the LAN server the
+    log reached 24 million rows and 18 GB in a day and filled the disk.
+    `projection_gc()` also removed 656 obsolete generation files (9 GB).
+  - The graph worker therefore keeps one connection of its own. Maintenance
+    leaves that backend at the head of the log; `sync_health()` there
+    records the heartbeat, and `projection_gc()` prunes through it
+    (`Maintainer.maintain`).
+  - A connection on which maintenance has not run must never heartbeat.
+    Its `applied_sync_id` is 0, which blocks every prune for five minutes.
+  - pgGraph also keeps rows until the cluster's oldest transaction is
+    newer than the published generation (`generation_visibility`), so the
+    worker retries the prune on later passes.
+  - Readers stay safe. One with a live heartbeat holds the floor down. One
+    whose heartbeat expired reloads the generation maintenance published,
+    which starts at the floor, before replaying (otherwise it would fail
+    with PG022).
+  - Migration 00031 grants the graph role what `projection_gc()` does as
+    the caller: it reads the retention catalog, deletes log rows and moves
+    `graph._graphs.sync_log_pruned_before_id`.
+  - Maintenance takes `SHARE NOWAIT` locks on `code_nodes` and `code_edges`,
+    so any open write defers it (55P03). Under constant ingests it can
+    starve. The worker logs a warning after ten minutes of deferral.
 - **Who can run maintenance (verified against 1.2.1):**
   - pgGraph's per-graph `build` grant is not enough for the `default` graph.
   - A `SECURITY DEFINER` wrapper owned by a superuser also fails with PG002.

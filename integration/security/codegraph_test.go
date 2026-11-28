@@ -560,7 +560,26 @@ func TestGraphRoleIsNarrow(t *testing.T) {
 	if _, err := w.db.Graph.Exec(ctx, `SELECT * FROM graph.maintenance()`); err != nil {
 		t.Fatalf("graph role maintenance: %v", err)
 	}
+	// Pruning pgGraph's sync log (migration 00031) needs its heartbeat and
+	// projection_gc(), which reads pgGraph's retention catalog, deletes log
+	// rows and records the floor as the caller.
+	if _, err := w.db.Graph.Exec(ctx, `SELECT * FROM graph.sync_health()`); err != nil {
+		t.Fatalf("graph role sync_health: %v", err)
+	}
+	if _, err := w.db.Graph.Exec(ctx, `SELECT * FROM graph.projection_gc()`); err != nil {
+		t.Fatalf("graph role projection_gc: %v", err)
+	}
 	for _, stmt := range []string{
+		// In pgGraph's catalog it may delete applied log rows and move the
+		// prune floor, nothing else.
+		`INSERT INTO graph._sync_log (op, table_oid, table_name, pk) VALUES ('I', 0, 'x', 'x')`,
+		`UPDATE graph._sync_log SET pk = pk`,
+		`UPDATE graph._graphs SET owner_role = owner_role`,
+		`UPDATE graph._graphs SET projection_mode = projection_mode`,
+		`DELETE FROM graph._graphs`,
+		`DELETE FROM graph._sync_watermarks`,
+		`DELETE FROM graph._projection_heads`,
+		`DELETE FROM graph._registered_tables`,
 		`UPDATE code_nodes SET name = 'x'`,
 		`UPDATE code_nodes SET graph_id = graph_id`,
 		`UPDATE code_graphs SET head_commit = NULL`,
