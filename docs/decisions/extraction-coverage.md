@@ -1540,18 +1540,24 @@ Implemented by two extractors over one block scanner
   - Resolution, in order, each `extracted`:
     1. The component's own blocks, and the stylesheets its script imports
        (`import './card.css'`; a bundler injects them).
-    2. In a Vite project, the app's global stylesheets: those the entry
-       script of the project's page imports (`index.html` loads
-       `/src/main.ts`, which imports `./styles/app.css`), through aliases
-       and `@import`. Every component of the project is drawn on that
+    2. In a Vite project, the app's global stylesheets: those the static
+       import graph of the project's page's entry script imports
+       (`index.html` loads `/src/main.ts`, which imports
+       `./styles/app.css`, or a module or component that does), through
+       aliases and `@import`. The walk follows `import … from` and
+       `export … from` through local modules and components, with
+       TypeScript's `.js`-for-`.ts` specifiers and directory index files,
+       reading at most 5,000 modules per corpus; dynamic `import()` is not
+       followed, as those styles load later and on some routes only.
+       Every component of the project is drawn on that
        page. With several entry pages, only the stylesheets all of them
        load count. App-global stylesheets see each other too, so
        `var(--accent)` in one resolves to another's `:root`.
     - Otherwise a name unique in the corpus is `inferred`, and two or
       three are `ambiguous`.
     - Only static imports of `.css` and `.scss` count (`?url`, `?raw` and
-      `?inline` give a URL or text), and only the entry module's own
-      imports; a global stylesheet imported further down is matched by
+      `?inline` give a URL or text). Imported components' unscoped
+      `<style>` blocks are global at run time too, but still resolve by
       name.
     - On Codeboard's web UI, every one of `web/src`'s 328 class and
       variable references is `extracted`. Before, there were 494: 380

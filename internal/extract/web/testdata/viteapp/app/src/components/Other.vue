@@ -1,3 +1,3 @@
 <template>
-  <div class="card shared"></div>
+  <div class="card shared deep viajs reexported lazy"></div>
 </template>

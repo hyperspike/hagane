@@ -116,8 +116,8 @@ func TestLocalLinks(t *testing.T) {
 	}
 }
 
-// TestViteAppStylesheets: a Vite app's entry script's stylesheet imports
-// are global to its components, and a component's own script imports
+// TestViteAppStylesheets: the stylesheets a Vite app's entry script's
+// static import graph imports are global to its components, and a component's own script imports
 // load stylesheets for it. Template references come from the component.
 func TestViteAppStylesheets(t *testing.T) {
 	g := extracttest.Run(t, withJS{}, "testdata/viteapp")
@@ -144,7 +144,14 @@ func TestViteAppStylesheets(t *testing.T) {
 		panel + " -references-> app/src/styles/skip.css::.skip":   inf,
 		other + " -references-> app/src/styles/base.css::.card":   ex,
 		other + " -references-> app/src/styles/base.css::.shared": ex,
-		app + " -references-> app/src/styles/base.css::.shared":   ex,
+		// Past the entry: an extensionless import, a .js specifier naming a
+		// .ts file, and a re-export of a directory's index.
+		other + " -references-> app/src/styles/deep.css::.deep":             ex,
+		other + " -references-> app/src/styles/viajs.css::.viajs":           ex,
+		other + " -references-> app/src/styles/reexported.css::.reexported": ex,
+		// A dynamic import() loads later: matched by name only.
+		other + " -references-> app/src/styles/lazy.css::.lazy": inf,
+		app + " -references-> app/src/styles/base.css::.shared": ex,
 		// The page sees what its entry script imports.
 		"app/index.html::#app -references-> app/src/styles/base.css::.shared": ex,
 		// App-global stylesheets share a page: one's var() resolves
