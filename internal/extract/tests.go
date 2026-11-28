@@ -55,8 +55,8 @@ var testStems = []*regexp.Regexp{
 // subjectExts are the extensions a subject may have, by test extension.
 var subjectExts = map[string][]string{
 	".go": {".go"}, ".py": {".py"},
-	".ts": {".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".vue"}, ".tsx": {".tsx", ".ts", ".jsx", ".js"},
-	".js": {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue"}, ".jsx": {".jsx", ".js", ".tsx", ".ts"},
+	".ts": {".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".vue", ".svelte", ".astro"}, ".tsx": {".tsx", ".ts", ".jsx", ".js"},
+	".js": {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".astro"}, ".jsx": {".jsx", ".js", ".tsx", ".ts"},
 	".mjs": {".mjs", ".js"}, ".cjs": {".cjs", ".js"}, ".mts": {".mts", ".ts"}, ".cts": {".cts", ".ts"},
 	".java": {".java", ".kt"}, ".kt": {".kt", ".java"}, ".cs": {".cs"}, ".swift": {".swift"}, ".scala": {".scala"},
 	".groovy": {".groovy", ".java"},

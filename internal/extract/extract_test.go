@@ -112,3 +112,22 @@ func TestSharedFile(t *testing.T) {
 		t.Errorf("different languages: %v", err)
 	}
 }
+
+func TestSkipDir(t *testing.T) {
+	for dir, want := range map[string]bool{
+		".":                         false,
+		".github":                   false,
+		".git":                      true,
+		"_build":                    true,
+		"pkg/_private":              true,
+		"web/src/pages/_components": false, // Astro: beside the routes
+		"src/routes/blog/_parts":    false, // SvelteKit
+		"web/src/pages/.cache":      true,
+		"src/__tests__":             false,
+		"third_party":               true,
+	} {
+		if got := SkipDir(dir); got != want {
+			t.Errorf("SkipDir(%q) = %v, want %v", dir, got, want)
+		}
+	}
+}

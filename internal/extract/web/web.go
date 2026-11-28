@@ -23,6 +23,10 @@
 // $style.btn (or the name a <style module="name"> block gives) references
 // the module's selector.
 //
+// Svelte (.svelte) and Astro (.astro) components are read the same way,
+// with their {...} expressions blanked (markup.go); their styles are
+// scoped unless marked global.
+//
 // In a Vite project (package vite), a path starting with "/" in a page or
 // template resolves from the project's root, then its public directory,
 // rather than from the repository root.
@@ -36,6 +40,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
@@ -88,6 +93,10 @@ func language(name string) string {
 		return "css"
 	case strings.HasSuffix(name, ".vue"):
 		return "vue"
+	case strings.HasSuffix(name, ".svelte"):
+		return "svelte"
+	case strings.HasSuffix(name, ".astro"):
+		return "astro"
 	case strings.HasSuffix(lower, ".scss"):
 		return "scss"
 	}
@@ -124,19 +133,41 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	if len(paths) == 0 {
 		return nil, nil, nil, nil
 	}
+	// Class names Svelte and Astro markup states in expressions, by
+	// path, found while the view is made.
+	var mu sync.Mutex
+	markupClasses := map[string][]markupClass{}
 	docs, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, func(p string) *ts.Language {
 		if l := language(p); l == "css" || l == "scss" {
 			return ts.CSS
 		}
 		return ts.HTML
 	}, func(rel string, src []byte) []byte {
-		if language(rel) == "vue" {
+		switch language(rel) {
+		case "vue":
 			return vueView(src)
+		case "svelte", "astro":
+			dialect := sfc.Svelte
+			if language(rel) == "astro" {
+				dialect = sfc.Astro
+			}
+			view, classes := markupView(src, dialect)
+			mu.Lock()
+			markupClasses[rel] = classes
+			mu.Unlock()
+			return view
 		}
 		return src
 	}, func(rel string, tree *ts.Tree) *doc {
 		d := newDoc(rel, language(rel), tree)
-		if d.lang == "scss" || d.lang == "vue" {
+		mu.Lock()
+		for _, c := range markupClasses[rel] {
+			if cssIdent.MatchString(c.name) {
+				d.uses = append(d.uses, use{src: rel, kind: ".", name: c.name, line: c.line})
+			}
+		}
+		mu.Unlock()
+		if d.lang == "scss" || componentLang(d.lang) {
 			d.sassFile = sassResolver(fsys, rel)
 		}
 		if d.lang == "scss" {
@@ -247,6 +278,8 @@ type doc struct {
 	// walked.
 	scoped    map[string]bool
 	scopedNow bool
+	// globalNow is set inside a :global(...) selector (Svelte, Astro).
+	globalNow bool
 	// modules are the names a Vue template reads CSS module classes
 	// through: "$style", or a <style module="name"> block's name.
 	modules []string
@@ -354,7 +387,16 @@ func (d *doc) page(root ts.Node) {
 				owner = d.tag(tag, n, owner)
 			}
 			if n.Kind() == "style_element" {
-				scoped := d.lang == "vue" && (hasAttr(tag, "scoped") || hasAttr(tag, "module"))
+				// Svelte and Astro styles are scoped unless marked global.
+				var scoped bool
+				switch d.lang {
+				case "vue":
+					scoped = hasAttr(tag, "scoped") || hasAttr(tag, "module")
+				case "svelte":
+					scoped = !hasAttr(tag, "global")
+				case "astro":
+					scoped = !hasAttr(tag, "is:global") && !hasAttr(tag, "is:inline")
+				}
 				sass := strings.EqualFold(attrValue(tag, "lang"), "scss")
 				for _, c := range n.NamedChildren() {
 					if c.Kind() == "raw_text" {
@@ -628,6 +670,21 @@ func (d *doc) rule(r ts.Node, off int, comment ts.Node, src string) string {
 				}
 			}
 		}
+		if n.Kind() == "pseudo_class_selector" && componentLang(d.lang) {
+			for _, c := range n.NamedChildren() {
+				if c.Kind() == "class_name" && c.Text() == "global" {
+					was := d.globalNow
+					d.globalNow = true
+					for _, a := range n.NamedChildren() {
+						if a.Kind() == "arguments" {
+							visit(a)
+						}
+					}
+					d.globalNow = was
+					return
+				}
+			}
+		}
 		if name != "" {
 			key := d.rel + "::" + name
 			if d.node(codegraph.Node{Key: key, Kind: "selector", Name: name, Signature: flatten(sels.Text()),
@@ -752,13 +809,13 @@ func stringValue(n ts.Node) string {
 // markScope records whether a def comes from a <style scoped> block. A
 // name any unscoped block defines is visible to other files.
 func (d *doc) markScope(name string) {
-	if d.lang != "vue" {
+	if !componentLang(d.lang) {
 		return
 	}
 	if d.scoped == nil {
 		d.scoped = map[string]bool{}
 	}
-	if !d.scopedNow {
+	if !d.scopedNow || d.globalNow {
 		d.scoped[name] = false
 	} else if _, seen := d.scoped[name]; !seen {
 		d.scoped[name] = true

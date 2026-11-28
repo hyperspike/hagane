@@ -26,7 +26,7 @@ import (
 
 // Version identifies the extractor in ingests. Bump it whenever output for
 // unchanged source changes, so clients send a full extraction.
-const Version = "codeboard/77"
+const Version = "codeboard/78"
 
 // Options configures an extraction.
 type Options struct {
@@ -183,7 +183,13 @@ func SkipDir(rel string) bool {
 	if base == "__tests__" || base == "__mocks__" {
 		return false
 	}
-	if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+	if strings.HasPrefix(base, ".") {
+		return true
+	}
+	// Under Astro's and SvelteKit's routing directories, an underscore
+	// directory holds code beside the routes (src/pages/_components):
+	// part of the corpus, though not routes.
+	if strings.HasPrefix(base, "_") && !strings.Contains("/"+rel, "/src/pages/") && !strings.Contains("/"+rel, "/src/routes/") {
 		return true
 	}
 	switch base {

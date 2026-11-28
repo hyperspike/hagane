@@ -29,6 +29,10 @@ type sfcFile struct {
 	// ts: some script block has lang="ts" (the TypeScript grammar);
 	// otherwise the TSX grammar, which also parses JavaScript and JSX.
 	ts bool
+	// dialect is set for Svelte and Astro components, whose markup is
+	// the file itself (markup.go); template is then nil.
+	dialect sfc.Dialect
+	markup  *sfc.Markup
 }
 
 // parseSFC finds a component's script blocks and its HTML template: the
@@ -52,6 +56,9 @@ func parseSFC(src []byte) sfcFile {
 // scriptOnly blanks everything but the script blocks' contents, keeping
 // newlines, so the result parses as one program at the file's positions.
 func (c sfcFile) scriptOnly(src []byte) []byte {
+	if c.dialect != 0 {
+		return c.markupView(src)
+	}
 	keep := make([][2]int, len(c.scripts))
 	for i, s := range c.scripts {
 		keep[i] = [2]int{s.Start, s.End}
@@ -122,6 +129,9 @@ func templateExpressions(src []byte, start, end int, out []byte) {
 
 // setup reports whether the component has a <script setup> block.
 func (c sfcFile) setup() bool {
+	if c.dialect != 0 {
+		return true // Svelte and Astro scripts are module scope
+	}
 	for _, s := range c.scripts {
 		if s.Has("setup") {
 			return true
@@ -130,19 +140,56 @@ func (c sfcFile) setup() bool {
 	return false
 }
 
-// templateLines is the template's first and last line (0, -1 if none).
-func (c sfcFile) templateLines(src []byte) (int, int) {
+// templateLines is a function reporting whether a line is the
+// template's: in Vue, within the <template> block; in Svelte and Astro,
+// outside every script.
+func (c sfcFile) templateLines(src []byte) func(line int) bool {
+	if c.dialect != 0 {
+		lines := sfc.Lines(src)
+		var spans [][2]int
+		for _, s := range c.scripts {
+			spans = append(spans, [2]int{lines.Line(s.Start), lines.Line(max(s.End-1, s.Start))})
+		}
+		return func(line int) bool {
+			for _, s := range spans {
+				if line >= s[0] && line <= s[1] {
+					return false
+				}
+			}
+			return true
+		}
+	}
 	if c.template == nil {
-		return 0, -1
+		return func(int) bool { return false }
 	}
 	from := 1 + bytes.Count(src[:c.template.Start], []byte("\n"))
-	return from, from + bytes.Count(src[c.template.Start:c.template.End], []byte("\n"))
+	to := from + bytes.Count(src[c.template.Start:c.template.End], []byte("\n"))
+	return func(line int) bool { return line >= from && line <= to }
 }
 
 // componentName is the name a component file registers under by
 // convention: its base name, with kebab-case turned into PascalCase.
+// SvelteKit's +page.svelte is Page, and Astro's [slug].astro is Slug: a
+// name is cut at "@" (+page@.svelte) and keeps only letters, digits, '-'
+// and '_'.
 func componentName(rel string) string {
-	return pascal(strings.TrimSuffix(path.Base(rel), ".vue"))
+	base := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
+	if isVue(rel) {
+		return pascal(base)
+	}
+	if i := strings.IndexByte(base, '@'); i >= 0 {
+		base = base[:i]
+	}
+	base = strings.Map(func(r rune) rune {
+		if r == '-' || r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, base)
+	if base == "" {
+		return "Component"
+	}
+	return pascal(base)
 }
 
 func pascal(s string) string {
@@ -175,6 +222,10 @@ var builtinComponents = map[string]bool{
 // CartItem), or a dotted namespace tag (<Form.Input>). Plain HTML elements
 // are lowercase without a dash, so they never match.
 func (c sfcFile) templateUses(src []byte, d *resolve.Def) {
+	if c.dialect != 0 {
+		c.markupUses(src, d)
+		return
+	}
 	t := c.template
 	if t == nil {
 		return

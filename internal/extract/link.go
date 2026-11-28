@@ -777,6 +777,8 @@ type routeNode struct {
 	// (base+"/login"): it may sit below segments it does not name.
 	based bool
 	line  int
+	// fileRoute: a SvelteKit or Astro route, named by its file's path.
+	fileRoute bool
 }
 
 // isServerRoute reports whether a node is a server route or an API
@@ -812,6 +814,7 @@ func (l *linker) serverRoutes() []routeNode {
 				if rn, ok := parseRoute(n.QualifiedName); ok {
 					rn.key, rn.operation, rn.line = n.Key, n.Kind == "operation", n.StartLine
 					rn.based = n.Attrs["computed_base"] == true
+					rn.fileRoute = n.Attrs["file_route"] == true
 					l.routes = append(l.routes, rn)
 				}
 			}
@@ -899,6 +902,12 @@ func (l *linker) route(r Ref) {
 		if rn.method != "" && rn.method != method && (rn.method != "GET" || method != "HEAD") {
 			continue
 		}
+		// A file-based catch-all at the root (src/pages/[...slug].astro)
+		// fits any path, and the requests only it fits are mostly to other
+		// hosts (absolute URLs, computed bases).
+		if rn.fileRoute && rn.prefix && len(rn.segs) == 0 {
+			continue
+		}
 		// A route that agrees on no literal segment (/{owner}/{repo} for
 		// /api/nowhere) is too weak a match.
 		s, ok := matchRoute(rn, want)
@@ -926,7 +935,13 @@ func (l *linker) route(r Ref) {
 		}
 	}
 	for _, k := range []bool{false, true} {
-		switch b := best[k]; {
+		b := best[k]
+		if len(b) > 1 {
+			// Equally good routes of several apps in one repository (a
+			// monorepo's examples): those nearest the request.
+			b, _ = l.nearest(r.Src, b)
+		}
+		switch {
 		case len(b) == 1:
 			l.edge(r, b[0], codegraph.ProvenanceInferred, linkUnique)
 		case len(b) > 1 && len(b) <= maxSpanCandidates:

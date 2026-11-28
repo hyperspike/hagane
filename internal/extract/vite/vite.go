@@ -8,7 +8,12 @@
 // generate: path.resolve or path.join from __dirname (or process.cwd()),
 // fileURLToPath(new URL('./x', import.meta.url)), and root-relative strings
 // ('/src'). Anything else, regular-expression finds included, is skipped.
-// See docs/decisions/extraction-coverage.md (Vite front ends).
+//
+// SvelteKit (svelte.config.*) and Astro (astro.config.*) projects are Vite
+// projects too: SvelteKit adds $lib and kit.alias, its static directory
+// and its routes directory; Astro its Vite options and its pages
+// directory. See docs/decisions/extraction-coverage.md (Vite front ends,
+// Svelte and Astro).
 package vite
 
 import (
@@ -24,8 +29,25 @@ import (
 // configNames are the files that make a directory a Vite project.
 var configNames = []string{"vite.config.ts", "vite.config.mts", "vite.config.cts", "vite.config.js", "vite.config.mjs", "vite.config.cjs"}
 
+// kitNames and astroNames are SvelteKit's and Astro's configs. Both
+// frameworks run on Vite, so their directories are Vite projects too.
+var (
+	kitNames   = []string{"svelte.config.js", "svelte.config.mjs", "svelte.config.cjs", "svelte.config.ts"}
+	astroNames = []string{"astro.config.mjs", "astro.config.ts", "astro.config.mts", "astro.config.js", "astro.config.cjs"}
+)
+
 // IsConfig reports whether a file name is a Vite config.
 func IsConfig(name string) bool { return slices.Contains(configNames, name) }
+
+func isProjectConfig(name string) bool {
+	return IsConfig(name) || slices.Contains(kitNames, name) || slices.Contains(astroNames, name)
+}
+
+// Framework values of a Project.
+const (
+	SvelteKit = "sveltekit"
+	Astro     = "astro"
+)
 
 // Project is a Vite project. Paths are clean and repository-relative.
 type Project struct {
@@ -37,6 +59,10 @@ type Project struct {
 	// (build.outDir, relative to Root; Root/dist by default).
 	Config, OutDir string
 	Aliases        []Alias
+	// Framework is SvelteKit or Astro when the directory holds that
+	// framework's config, and Routes its file-routing directory:
+	// kit.files.routes (src/routes by default) or Astro's src/pages.
+	Framework, Routes string
 }
 
 // Alias is a resolve.alias entry with a string find.
@@ -50,8 +76,15 @@ type Alias struct {
 func Projects(fsys fs.FS, opts extract.Options) []Project {
 	var out []Project
 	seen := map[string]bool{}
-	_ = extract.WalkFiles(fsys, opts, IsConfig, func(rel string) error {
+	frameworks := map[string]string{} // directory -> its SvelteKit or Astro config
+	_ = extract.WalkFiles(fsys, opts, isProjectConfig, func(rel string) error {
 		dir := path.Dir(rel)
+		if !IsConfig(path.Base(rel)) {
+			if _, dup := frameworks[dir]; !dup {
+				frameworks[dir] = rel
+			}
+			return nil
+		}
 		if seen[dir] {
 			return nil // one config per directory, the first by name
 		}
@@ -65,6 +98,22 @@ func Projects(fsys fs.FS, opts extract.Options) []Project {
 		out = append(out, p)
 		return nil
 	})
+	for dir, rel := range frameworks {
+		src, err := fs.ReadFile(fsys, rel)
+		if err != nil {
+			continue
+		}
+		i := slices.IndexFunc(out, func(p Project) bool { return p.Dir == dir })
+		if i < 0 {
+			out = append(out, Project{Dir: dir, Root: dir, Public: clean(dir, "public"), OutDir: clean(dir, "dist"), Config: rel})
+			i = len(out) - 1
+		}
+		if slices.Contains(kitNames, path.Base(rel)) {
+			parseKit(&out[i], string(src))
+		} else {
+			parseAstro(&out[i], string(src))
+		}
+	}
 	slices.SortStableFunc(out, func(a, b Project) int {
 		if d := strings.Count(b.Dir, "/") - strings.Count(a.Dir, "/"); d != 0 {
 			return d
@@ -371,4 +420,88 @@ func (p *Project) Resolve(spec string) string {
 		return clean(p.Root, strings.TrimPrefix(spec, "/"))
 	}
 	return ""
+}
+
+var (
+	kitFiles  = regexp.MustCompile(`\bfiles\s*:\s*\{`)
+	kitAlias  = regexp.MustCompile(`\balias\s*:\s*\{`)
+	astroSrc  = regexp.MustCompile(`(?:^|[{,\s])srcDir\s*:\s*(?:'([^']*)'|"([^"]*)")`)
+	kitOption = func(name string) *regexp.Regexp {
+		return regexp.MustCompile(`(?:^|[{,\s])` + name + `\s*:\s*(?:'([^']*)'|"([^"]*)")`)
+	}
+	kitLib, kitRoutes, kitAssets = kitOption("lib"), kitOption("routes"), kitOption("assets")
+)
+
+// parseKit adds a SvelteKit config's paths to its directory's project:
+// the $lib alias (kit.files.lib, src/lib by default) and kit.alias
+// entries with literal targets, which are relative to the project, as
+// SvelteKit reads them; the routes directory; and the static directory,
+// served at the root like Vite's public one; adapter-static writes the
+// build to build/.
+func parseKit(p *Project, src string) {
+	src = stripComments(src)
+	lib, routes, assets := "src/lib", "src/routes", "static"
+	if loc := kitFiles.FindStringIndex(src); loc != nil {
+		if body, ok := balanced(src[loc[1]-1:]); ok {
+			for _, o := range []struct {
+				re *regexp.Regexp
+				v  *string
+			}{{kitLib, &lib}, {kitRoutes, &routes}, {kitAssets, &assets}} {
+				if m := o.re.FindStringSubmatch(body); m != nil {
+					*o.v = m[1] + m[2]
+				}
+			}
+		}
+	}
+	p.Framework, p.Routes = SvelteKit, clean(p.Dir, routes)
+	if p.Config == "" || !IsConfig(path.Base(p.Config)) || p.Public == clean(p.Root, "public") {
+		p.Public = clean(p.Dir, assets)
+	}
+	if p.OutDir == clean(p.Root, "dist") {
+		p.OutDir = clean(p.Dir, "build") // adapter-static's default
+	}
+	var kit []Alias
+	if t := clean(p.Dir, lib); t != "" {
+		kit = append(kit, Alias{Find: "$lib", Target: t})
+	}
+	if loc := kitAlias.FindStringIndex(src); loc != nil {
+		if body, ok := balanced(src[loc[1]-1:]); ok {
+			for _, e := range splitTop(body) {
+				k, v, ok := cutTop(e, ':')
+				if !ok {
+					continue
+				}
+				find := strings.TrimSuffix(unquote(k), "/*")
+				t := ""
+				if s := unquote(v); s != "" && !isIdent(strings.TrimSpace(v)) {
+					t = clean(p.Dir, strings.TrimSuffix(strings.TrimPrefix(s, "./"), "/*"))
+				} else {
+					t = target(p.Dir, p.Root, v)
+				}
+				if find != "" && t != "" {
+					kit = append(kit, Alias{Find: find, Target: t})
+				}
+			}
+		}
+	}
+	// Longer finds first, so $lib/server is not taken by $lib.
+	slices.SortStableFunc(kit, func(a, b Alias) int { return len(b.Find) - len(a.Find) })
+	p.Aliases = append(p.Aliases, kit...)
+}
+
+// parseAstro reads an Astro config: its root, public and output
+// directories and Vite aliases, as for a Vite config (Astro passes its
+// vite option to Vite), and its pages directory (srcDir/pages).
+func parseAstro(p *Project, src string) {
+	a := Parse(p.Dir, src)
+	if p.Config == "" || !IsConfig(path.Base(p.Config)) {
+		cfg := p.Config
+		*p = a
+		p.Config = cfg
+	}
+	srcDir := "src"
+	if m := astroSrc.FindStringSubmatch(stripComments(src)); m != nil {
+		srcDir = strings.TrimPrefix(m[1]+m[2], "./")
+	}
+	p.Framework, p.Routes = Astro, clean(p.Root, path.Join(srcDir, "pages"))
 }

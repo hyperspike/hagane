@@ -37,6 +37,7 @@ Linting and SAST findings are a separate proposal,
 | D-Bus (Rust zbus): an `rpc` node per member of each `#[interface(name = ...)]` impl, implemented by its methods and called by the methods of `#[proxy(interface = ...)]` traits; the generated `XProxy` and `XProxyBlocking` types implement the trait, so a proxy's callers reach the server | done (`internal/extract/rust/dbus.go`) |
 | OpenAPI operations to Go routes and generated servers, and schemas to generated Go and TypeScript types; openapi-fetch requests | done (`internal/extract/golang/openapi.go`, `internal/extract/typescript/schemas.go`, `extract.Link`) |
 | Vue template expressions (event handlers, bindings, directives, `{{ }}`) and options-API members | done (`internal/extract/typescript/vue.go`) |
+| Svelte and Astro components; SvelteKit and Astro file routes (pages, endpoints, layouts, form actions) and the requests that reach them | done (`internal/extract/sfc/markup.go`, `internal/extract/typescript/markup.go`, `fileroutes.go`, `internal/extract/web/markup.go`) |
 | `//go:embed` to embedded files, and to the Vite project whose build output is embedded | done (`internal/extract/golang/embed.go`) |
 | SCSS: `.scss` files and `<style lang="scss">` blocks | done (`internal/extract/web/scss.go`) |
 | vue-router routes and navigations; Go HTTP routes and the client requests that reach them | done (`internal/extract/typescript/routes.go`, `internal/extract/golang/routes.go`) |
@@ -538,8 +539,9 @@ because a page's classes resolve against the stylesheets it loads.
 - **Inline `<style>` blocks** are parsed with the CSS front end after the
   pages, and their selectors and variables belong to the page
   (`site/index.html::.hero`), with lines offset to the page.
-- **Inline `<script>` bodies are not parsed yet.** Their declarations would
-  need the TypeScript front end to accept a fragment with a line offset.
+- **Inline `<script>` bodies are not parsed yet** in HTML pages. Vue,
+  Svelte and Astro components parse theirs in place (see Vue, and Svelte
+  and Astro); pages could do the same.
 - **Template languages are not parsed.**
   - Go `html/template` files (this repository's portal) and Jinja-style
     files still parse as HTML, because their actions are text to the HTML
@@ -550,7 +552,7 @@ because a page's classes resolve against the stylesheets it loads.
     resolve by name (`inferred`), as the portal's do.
   - `{{define}}` / `{{template}}` links between templates are a possible
     later addition.
-  - `.vue` and `.svelte` are out of scope.
+  - `.vue`, `.svelte` and `.astro` components have their own sections.
 - **Not linked yet:** HTML ids to CSS id selectors (`#main` in both).
 
 **Measured** (32-thread x86-64, 8 parse workers):
@@ -1545,6 +1547,166 @@ Implemented by two extractors over one block scanner
     `js/svg.ts::SvgIcon`.
   - Child components resolve: `RepoActionView` → `ActionRunStatus`,
     `DiffFileTree` → `DiffFileTreeItem`.
+
+### Svelte and Astro
+
+Implemented in the same shape as Vue: one markup scanner
+(`internal/extract/sfc/markup.go`) and two extractors that each parse the
+file in place with what they do not read blanked. Both give the file the
+language `svelte` or `astro`, so `extract.Extract` merges them. No new
+grammar is needed.
+
+- **Scanning:** neither format has a `<template>` block; the markup is the
+  file, around `<script>` and `<style>` elements, and in Astro after a
+  frontmatter script between `---` fences. `sfc.ScanMarkup` finds those
+  elements wherever they are, the tags and attribute names, and every
+  `{...}` expression, skipping JavaScript strings, template literals and
+  comments.
+  - Svelte also reads `{...}` inside quoted attribute values
+    (`class="a {b}"`); Astro does not (`x-data="{ open: false }"` is text).
+  - Astro expressions may hold markup (`{items.map(i => <li>...</li>)}`),
+    scanned again as markup, by the usual JSX heuristic: a `<` after an
+    operator, bracket, arrow or `return`.
+  - `<script>` elements with a `src`, or a type that is not a script (JSON-LD), are not
+    code.
+- **Scripts** (TypeScript extractor, `typescript/markup.go`): `<script>`,
+  `<script context="module">` and `<script module>` (Svelte), the
+  frontmatter and `<script>` elements (Astro) parse as one program.
+  Svelte uses the TypeScript grammar when a script has `lang="ts"`, else
+  TSX; Astro always uses TSX, since its expressions are JSX.
+- **Markup expressions** are copied into the parsed view as statements,
+  as Vue's are: `{#if open}` becomes `;    open;`. Svelte's block keywords
+  are left out with the aliases they bind (`{#each list as x}` keeps
+  `list`, `{#await p then v}` keeps `p`, `{@const x = v}` keeps `v`, and
+  `{@html}`, `{@render}`, `{#key}`, `{@debug}`, `{:else if}` keep their
+  argument). Astro expressions are copied whole and parse as JSX. Names
+  the scripts do not bind are strict, as in Vue templates.
+- **Nodes:** the file; a `component` node named for the file
+  (`Cart.svelte::Cart`; SvelteKit's `+page.svelte` is `Page`, Astro's
+  `[slug].astro` is `Slug`), the default export, which script code and
+  markup belong to; the scripts' declarations.
+- **Edges:**
+  - Imports of `.svelte`, `.astro`, `.vue` and `.tsx` components,
+    modules, stylesheets and assets, as for TypeScript.
+  - A PascalCase or dotted tag (`<Cart />`, `<Form.Input>`) references
+    what the name binds, `extracted`; `<svelte:component this={Cart}>` is
+    an expression. Custom elements (with a dash) and Astro's `Fragment`
+    are skipped. Tags inside Astro expressions are JSX, read by the parse.
+  - Svelte directives `use:`, `transition:`, `in:`, `out:` and `animate:`
+    reference the function they name; `on:click={h}` and `bind:x={v}`
+    are expressions.
+- **Aliases:** a `svelte.config.*` adds `$lib` (`kit.files.lib`,
+  `src/lib` by default) and literal `kit.alias` entries (`'$utils/*':
+  'src/utils/*'`, relative to the project, as SvelteKit reads them) to
+  its directory's Vite project; `kit.files.assets` (`static/`) is served
+  at the root. An `astro.config.*` is read as a Vite config (its `vite`
+  aliases, `root`, `publicDir`, `outDir`); Astro's own aliases are
+  tsconfig `paths`, already understood. `$app/*` and `$env/*` are
+  virtual and stay external.
+- **Styles and classes** (web extractor, `web/markup.go`): expressions are
+  blanked for the HTML grammar (`={x}` becomes `="   "`), keeping the tags
+  of markup inside Astro expressions.
+  - `<style>` blocks are **scoped by default**; `<style global>` (Svelte),
+    `<style is:global>` and `is:inline` (Astro), and `:global(.x)`
+    selectors (also in Vue scoped blocks) are visible to other files.
+  - Class uses: static `class` attributes, quoted strings and object keys
+    in `class={...}` and Svelte's `class="a {b ? 'c' : ''}"`, Astro's
+    `class:list={[...]}`, and Svelte's `class:name` directives.
+- **Routes** (`typescript/fileroutes.go`): files under SvelteKit's routes
+  directory (`kit.files.routes`, `src/routes` by default) and Astro's
+  `src/pages` (`srcDir`) are route nodes. Without a config, `+` files
+  under `src/routes` and `.astro` files under `src/pages` still route.
+  - **URLs:** the directory (SvelteKit) or the file path without its
+    extension and `index` (Astro). `[id]` and `[id=matcher]` are `{id}`,
+    a final `[...rest]` is `{rest...}` (a subtree), `[[lang]]` gives two
+    routes (with and without the segment), `(group)` directories are
+    dropped, and a segment mixing text and a parameter (`@[user]`,
+    `[slug].json`) is a parameter. Astro skips `_` files and directories.
+  - **Endpoints** are server routes keyed `<file>::route:<METHOD> <path>`,
+    as in Go and Python, each referencing its handler: SvelteKit
+    `+server.ts` exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`,
+    `OPTIONS`, `HEAD` and `fallback` (any method); Astro `.ts`/`.js`
+    pages export the same and `ALL` (and Astro 1's lower-case `get`,
+    `post`, `del`, `all`).
+  - **Pages:** `GET` from `+page.svelte` (else `+page.ts`), referencing
+    the component and the `load` of `+page.ts` and `+page.server.ts`;
+    `POST` from `+page.server.ts` when it exports `actions`; `GET` for
+    each Astro `.astro` page.
+  - **Layouts:** `+layout.svelte::layout`, kind `route` but not a server
+    route, referencing the layout component and its loads. A page
+    references its nearest layout, and a layout its parent's.
+  - **Form actions:** a Svelte `<form method="POST">` is a request to its
+    `action` path, or, when the action is a query (`?/login`) or absent,
+    to the page it is (or sits beside, as `CommentInput.svelte` beside
+    `article/[slug]/+page.svelte`).
+  - **Requests** (`fetch`, `load({ fetch })`, helpers) link through
+    `extract.Link`'s route matching, so `fetch('/api/items')` in a
+    component reaches `+server.ts::GET` and its flow. Two changes to the
+    matching, which apply to every language:
+    - Equally good routes keep those nearest the request
+      (`extract.Link`'s `nearest`), so the many test apps of a monorepo
+      do not make every request ambiguous.
+    - A file route that is a catch-all at the root (`[...slug].astro`)
+      matches no request: any path fits it, and on astro.build the only
+      requests it took were to other hosts (`http://api.npmjs.org/...`,
+      `${THEMES_API_URL}/api/...`).
+- **Tests:** a `Cart.test.ts` tests `Cart.svelte` or `Cart.astro` by name
+  (`extract.LinkTests`), and its imports and calls of the component are
+  edges as for any module.
+- **Underscore directories** under `src/pages` and `src/routes` are now
+  part of the corpus (`extract.SkipDir`), since Astro colocates
+  components there (`src/pages/_components`); other underscore
+  directories are still skipped.
+- **Not yet:**
+  - `<a href>` and `goto()` navigations to page routes (as vue-router
+    navigations are), and `bind:x` / `class:x` shorthands naming a
+    variable.
+  - Svelte 5 `{#snippet}` declarations, which are not nodes; `{@render
+    s()}` of one is strict and gives no edge.
+  - `:global { ... }` blocks and `:global .x` without parentheses.
+  - Mixed segments match as a bare parameter, so `[path].json` and
+    `[path]` are ambiguous for `/encoding/x.json`.
+  - Astro fixtures fetched by tests through a server chosen at run time
+    (`loadFixture({ root })`) are ambiguous among fixtures with the route.
+  - Layout resets (`+page@.svelte`) are read as plain pages.
+- **Measured** (32-thread x86-64; before is the previous version, which
+  read neither format):
+
+| Corpus | Files | Components | Time | Peak RSS | Nodes | Edges |
+| --- | --- | --- | --- | --- | --- | --- |
+| sveltejs/realworld `df79670` | 54 (29 before) | 24 `.svelte` | 0.09 s | 158 MB | 249 (167) | 553 (192) |
+| sveltejs/kit `eca36e9` | 3,150 (2,109) | 1,039 `.svelte` | 1.9 s (1.6) | 518 MB | 18,134 (14,100) | 31,847 (25,669) |
+| withastro/astro `d5af08b` `examples/` | 342 (215) | 92 `.astro` | 0.5 s | 276 MB | 1,133 (554) | 1,816 (510) |
+| withastro/astro.build `3e4a5fa` | 4,166 | 133 `.astro` | 0.8 s | 265 MB | 4,972 | 1,976 |
+| withastro/astro `d5af08b` (all) | 6,816 (4,998) | 1,667 `.astro`, 81 `.svelte` | 4.0 s (3.4–4.5) | 475 MB | 44,580 (37,407) | 101,794 (91,396) |
+
+  - Warnings: none, except withastro/astro's deliberately invalid
+    `tsconfig-handling/invalid/tsconfig.json` fixture, as before.
+  - Extraction alone (every extractor, in process) takes 3.5 s on all of
+    withastro/astro, as before; its hundreds of fixture configs made
+    `vite.For` a cost until the TypeScript extractor cached it by
+    directory.
+  - **realworld:** 19 routes (17 server routes, 2 layouts) and 17
+    component uses, all `extracted`. It calls an external API through a
+    computed URL, so its requests are its forms: 7 of its 10 `<form
+    method="POST">`s link to their page's actions, `inferred`. The rest
+    are in `$lib` (no page) or a layout.
+  - **sveltejs/kit:** 1,084 routes (983 server routes, 95 layouts); 177
+    request edges, 166 `inferred` and 11 `ambiguous`. A sample of 12 was
+    right (tests' `fetch('/answer.json')`, loads' `fetch('/x.json')`,
+    forms to actions). The ambiguous ones are content negotiation (a
+    `+page.server.js` action and a `+server.js` `POST` on one path,
+    genuinely both), mixed segments (`[dynamic].json` and `[dynamic]`),
+    and apps at equal distance.
+  - **withastro/astro:** 1,308 routes; 622 component uses; 95 request
+    edges (50 `inferred`, 45 `ambiguous`, the latter tests fetching a
+    fixture server chosen at run time). In `examples/`, the ssr example's
+    cart and login requests link; its other requests pass the path as a
+    helper's second argument, which request helpers do not follow.
+  - **astro.build:** 30 routes and 199 component uses; 60 more of its
+    components are read now that `src/pages/_components` is in the corpus
+    (73 `.astro` files before). Its only literal requests are to other
+    hosts and link to nothing.
 
 ### Vite front ends and the Go server
 

@@ -60,6 +60,10 @@ func language(rel string) string {
 		return "typescript"
 	case ".vue":
 		return "vue"
+	case ".svelte":
+		return "svelte"
+	case ".astro":
+		return "astro"
 	}
 	return "javascript"
 }
@@ -76,9 +80,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	fsys := extract.FSOf(opts)
 	var paths, configs []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
-		return isSource(name) || isVue(name) || name == "tsconfig.json" || name == "jsconfig.json" || name == "package.json"
+		return isSource(name) || isComponent(name) || name == "tsconfig.json" || name == "jsconfig.json" || name == "package.json"
 	}, func(rel string) error {
-		if isSource(rel) || isVue(rel) {
+		if isSource(rel) || isComponent(rel) {
 			paths = append(paths, rel)
 		} else {
 			configs = append(configs, rel)
@@ -94,11 +98,15 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	// before it is parsed and to scan its template afterwards.
 	comps := map[string]*component{}
 	for _, rel := range paths {
-		if !isVue(rel) {
+		if !isComponent(rel) {
 			continue
 		}
 		if src, err := fs.ReadFile(fsys, rel); err == nil && len(src) <= ts.MaxSource {
-			comps[rel] = &component{src: src, sfc: parseSFC(src)}
+			if isVue(rel) {
+				comps[rel] = &component{src: src, sfc: parseSFC(src)}
+			} else {
+				comps[rel] = &component{src: src, sfc: parseMarkup(rel, src)}
+			}
 		}
 	}
 	lang := func(rel string) *ts.Language {
@@ -181,12 +189,16 @@ type component struct {
 
 // resolver maps import specifiers to corpus files.
 type resolver struct {
-	fsys     fs.FS
-	vite     []vite.Project // deepest first
-	files    map[string]bool
-	configs  []tsconfig         // by directory, deepest first
-	packages map[string]pkgInfo // package name -> info
-	warnings []string
+	// plusFiles are the base names of SvelteKit route files (+page.svelte,
+	// +server.ts) by directory.
+	plusFiles map[string][]string
+	projects  sync.Map // directory -> *vite.Project (fileroutes.go)
+	fsys      fs.FS
+	vite      []vite.Project // deepest first
+	files     map[string]bool
+	configs   []tsconfig         // by directory, deepest first
+	packages  map[string]pkgInfo // package name -> info
+	warnings  []string
 }
 
 type tsconfig struct {
@@ -206,9 +218,12 @@ type pkgInfo struct {
 }
 
 func newResolver(fsys fs.FS, paths, configs []string) *resolver {
-	r := &resolver{fsys: fsys, files: map[string]bool{}, packages: map[string]pkgInfo{}}
+	r := &resolver{fsys: fsys, files: map[string]bool{}, packages: map[string]pkgInfo{}, plusFiles: map[string][]string{}}
 	for _, p := range paths {
 		r.files[p] = true
+		if b := path.Base(p); strings.HasPrefix(b, "+") {
+			r.plusFiles[path.Dir(p)] = append(r.plusFiles[path.Dir(p)], b)
+		}
 	}
 	for _, c := range configs {
 		b, err := fs.ReadFile(fsys, c)
@@ -311,7 +326,7 @@ func (r *resolver) resolve(from, spec string) string {
 	}
 	// Vite's aliases and root-absolute paths come before tsconfig, as in
 	// Vite itself.
-	if p := vite.For(r.vite, from); p != nil {
+	if p := r.project(from); p != nil {
 		if t := p.Resolve(spec); t != "" {
 			if f := r.file(t); f != "" {
 				return f
@@ -398,7 +413,7 @@ func (r *resolver) asset(from, spec string) string {
 	if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
 		return r.exists(path.Join(path.Dir(from), spec))
 	}
-	if p := vite.For(r.vite, from); p != nil {
+	if p := r.project(from); p != nil {
 		if t := p.Resolve(spec); t != "" {
 			if f := r.exists(t); f != "" {
 				return f
@@ -661,12 +676,12 @@ func (f *file) module() *resolve.Module {
 		// Template expressions name only script bindings or template
 		// locals (v-for aliases, slot props, $event): a name the script
 		// does not bind is never matched elsewhere by name.
-		tFrom, tTo := f.comp.sfc.templateLines(f.comp.src)
+		inTemplate := f.comp.sfc.templateLines(f.comp.src)
 		// An options-API template sees the component instance, not the
 		// script's module scope: its names are the component's members.
 		options := len(f.optionMembers) > 0 && !f.comp.sfc.setup()
 		for _, u := range f.mod.Uses {
-			if u.Line >= tFrom && u.Line <= tTo {
+			if inTemplate(u.Line) {
 				u.Strict = true
 				if options && len(u.Path) > 0 && f.optionMembers[u.Path[0]] {
 					u.Path = append([]string{comp.Name}, u.Path...)
@@ -698,7 +713,9 @@ func (f *file) module() *resolve.Module {
 	f.sqlRefs(root)
 	f.ormModels(root)
 	f.routerNavs(root)
+	f.fileRoutes()
 	if f.comp != nil {
+		f.formRequests()
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)
 	}
 	f.mod.Compact()

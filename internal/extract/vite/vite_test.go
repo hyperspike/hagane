@@ -78,3 +78,28 @@ func TestResolve(t *testing.T) {
 		t.Errorf("For outside: %+v", got)
 	}
 }
+
+func TestFrameworks(t *testing.T) {
+	kit := Project{Dir: "app", Root: "app", Public: "app/public", OutDir: "app/dist", Config: "app/vite.config.ts"}
+	parseKit(&kit, `const config = {
+	kit: {
+		adapter: adapter(),
+		// alias: { $nope: 'x' },
+		alias: { $components: 'src/components', '$utils/*': './src/utils/*', $root: path.resolve(__dirname, 'x') },
+		files: { lib: 'src/library', routes: 'src/pages' }
+	}
+};`)
+	want := Project{Dir: "app", Root: "app", Public: "app/static", OutDir: "app/build", Config: "app/vite.config.ts",
+		Framework: SvelteKit, Routes: "app/src/pages",
+		Aliases: []Alias{{"$components", "app/src/components"}, {"$utils", "app/src/utils"}, {"$root", "app/x"}, {"$lib", "app/src/library"}}}
+	if !reflect.DeepEqual(kit, want) {
+		t.Errorf("kit:\n got %+v\nwant %+v", kit, want)
+	}
+	astro := Project{Dir: "site", Config: "site/astro.config.mjs"}
+	parseAstro(&astro, `export default defineConfig({ srcDir: './app', vite: { resolve: { alias: { '~': '/app' } } } })`)
+	want = Project{Dir: "site", Root: "site", Public: "site/public", OutDir: "site/dist", Config: "site/astro.config.mjs",
+		Framework: Astro, Routes: "site/app/pages", Aliases: []Alias{{"~", "site/app"}}}
+	if !reflect.DeepEqual(astro, want) {
+		t.Errorf("astro:\n got %+v\nwant %+v", astro, want)
+	}
+}
