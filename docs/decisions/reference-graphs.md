@@ -1,6 +1,192 @@
-# Decision: reference graphs for dependencies, as signed OCI bundles
+# Decision: reference graphs for dependencies
 
-Status: proposed, 2026-11-27. Nothing is built.
+Status: accepted in part, 2026-11-27. Nothing is built.
+
+- **Accepted** (first section below): the server fetches the public
+  dependencies that tenants' lockfiles pin, extracts them, and stores
+  their source. Clients fetch private ones. Tenant code links into
+  dependency graphs, and tests are mapped through dependency code.
+- **Still proposed:** the curated catalog, its signed OCI bundles, and
+  C datasets (Linux, glibc). The sections after the first one describe
+  them. The first section overrides them where they differ.
+
+## Accepted: fetch what lockfiles pin, and map through it
+
+Decided with the user on 2026-11-27: fetching is allowed, and dependency
+source is stored on the server (`source-on-server.md`).
+
+### What triggers a fetch
+
+- **Tenants' lockfiles, not a catalog.** Client ingests carry dependency
+  nodes with their pinned versions (`package-manifests.md`). A dependency
+  version is fetched the first time any graph pins it. A version no graph
+  pins any more is pruned after a grace period, like unreferenced blobs.
+- **Only packages that code imports.** A Go module is extracted package by
+  package, only the packages tenant code or an extracted package imports,
+  so the import closure grows on demand. A crate, an npm package and a
+  Maven artifact are extracted whole, since they are one unit. This
+  repository has about 100 Go requires. Extracting whole modules would
+  add more graph than the repository itself.
+
+### Public dependencies: the server fetches them
+
+- **Public means fetched from a public registry with a public checksum.**
+  The client decides, because only it knows its configuration and
+  credentials, and marks each dependency node `registry: public` or
+  `private`:
+  - **Go:** a module not matched by `GOPRIVATE`, `GONOPROXY` or
+    `GONOSUMDB`, whose `go.sum` line the client has.
+  - **Rust:** `source = "registry+https://github.com/rust-lang/crates.io-index"`
+    in `Cargo.lock`.
+  - **npm:** a `resolved` URL on `registry.npmjs.org`, with its
+    `integrity` hash.
+  - **Maven:** Central. **NuGet:** nuget.org.
+
+  A private module's path is never sent to a public proxy, because its
+  name is information too.
+- **A reference worker fetches them.** This is a new runtime role,
+  `codeboard_reference`, in its own deployment so that egress can be
+  limited to it. It fetches from:
+  - the Go module proxy, verified against `sum.golang.org`;
+  - crates.io's static crate archives, verified against the index
+    checksum;
+  - npm tarballs, verified against the registry's integrity hash;
+  - Maven Central `-sources.jar` files, verified against the published
+    SHA-1 or SHA-256;
+  - nuget.org packages, plus the source repository at the SourceLink
+    commit for C#.
+
+  It verifies against the registry's own checksum, not the tenant's, so
+  one tenant cannot plant content that another tenant then reads.
+- **Graphs and source live in the public tier,** once per deployment
+  (see "Two tiers" below). There is one graph per dependency version:
+  repository = `<ecosystem>:<name>`, ref = the version. The source is
+  stored in that tier's `code_blobs`, deduplicated by hash. Every
+  principal can read them, and only `codeboard_reference` writes them.
+- **Configuration:** `CODEBOARD_REFERENCE_REGISTRIES` lists the registry
+  URLs the worker may use, and can point at an internal mirror such as
+  Athens, Artifactory or a crates.io mirror. Leaving it empty turns
+  public fetching off.
+
+### Private dependencies: the client fetches them
+
+- **The client uses its own configuration and credentials.** That means
+  `GOPROXY` and `GOPRIVATE`, `go mod download` semantics read through
+  go-git or HTTP (no `go` binary needed), Cargo registry tokens, `.npmrc`
+  and `settings.xml`. The local caches come first: `GOMODCACHE`,
+  `~/.cargo/registry/src`, `node_modules`, `~/.m2`.
+- **It extracts them where they are, and ingests into the tenant tier:**
+  one graph per dependency version in the organization's dependency
+  scope, deduplicated across the organization's repositories. Source is
+  uploaded under the scope's source mode, like any repository.
+- **Reading follows the scope's rules.** A private dependency's source
+  does not inherit (`source-on-server.md`). Readers need a role on the
+  dependency scope, which an organization can grant to all its members.
+
+### Untrusted archives
+
+- **Fetched archives are untrusted input,** even after their checksum
+  matches. A checksum shows the bytes are what the registry serves, not
+  that they are safe. The worker therefore:
+  - limits each archive (100 MiB) and each file (1 MiB stored);
+  - rejects absolute paths, `..`, symlinks and duplicate entries;
+  - extracts in memory with the client's extractors and ingest limits;
+  - never runs anything: no `build.rs`, npm install scripts, Maven
+    plugins or `go generate`.
+- **Third-party text is marked,** as below: doc comments from dependency
+  code are a prompt-injection channel, so MCP results label them as
+  third-party data.
+- **Secrets:** dependency source goes through the same secret scanner and
+  redaction as tenant uploads. Published packages do ship keys.
+
+### Links from tenant code into dependencies
+
+- **External references,** as in "Links from tenant code into reference
+  graphs" below, in `code_external_refs`. Extractors record calls and
+  type uses of packages outside the corpus instead of dropping them:
+  ecosystem, package, version (from the dependency node) and target key.
+  The worker resolves them once the dependency graph exists. Go and Rust
+  resolve `extracted`, and Java and C# `inferred` through a package index.
+- **Tools follow them.** `graph_node`, `graph_neighbors`, `graph_path`,
+  `graph_source` and `graph_query` step into the dependency graph and
+  label each result with the dependency and version. So "what does
+  `Builder.Complete` do" returns its source.
+
+### Mapping functions and tests through dependencies
+
+Many tests reach tenant code only through a dependency:
+
+- `rootCmd.Execute()` runs the `RunE` of a cobra command;
+- `httptest.NewServer(h)` and `ServeHTTP` reach a handler;
+- a gRPC server reaches its service implementation;
+- `t.Run` reaches its closure;
+- controller-runtime reaches a `Reconcile`.
+
+Today those tests look disconnected from the code they exercise.
+Traversal can't follow them across graphs, because edges never cross
+graphs. Summaries bridge that:
+
+- **Callback summaries.** For each exported function of a dependency
+  graph, the reference worker computes which caller-supplied code it may
+  end up invoking, within the dependency's own call graph:
+  - a function-typed parameter;
+  - a method of an interface-typed parameter or receiver field;
+  - a function-typed field of a struct the caller fills
+    (`cobra.Command.RunE`, `http.Server.Handler`).
+
+  A summary is stored with the dependency version's graph and computed
+  once per version.
+- **Through edges in the tenant graph.** When a tenant graph and the
+  dependency graphs it references are both current, the graph worker
+  applies the summaries to the tenant's external references. A call to
+  `Execute` on a command tree whose commands set `RunE: runServe` gets a
+  `calls` edge from the caller to `runServe`, marked:
+  - `inferred`;
+  - origin `.codeboard/through`;
+  - `attrs.via` naming the dependency function, on a node, since edges
+    have no attributes.
+
+  The edges are recomputed on each ingest of either side, like other
+  derived edges. Because they are ordinary edges inside the tenant graph,
+  `graph_affected`, the test search, `graph_impact`, hub scores and
+  communities use them with no change. Results show "through
+  `cobra.Command.Execute`".
+- **Writing derived edges is a new grant.** The graph worker currently
+  writes analytics columns only. It gets `INSERT` and `DELETE` on
+  `code_edges` for origin `.codeboard/through` only, with adversarial tests
+  that it cannot touch other origins or cross graphs.
+
+### Build order
+
+1. Dependency nodes with pinned versions, checksums and `registry` from
+   manifests and lockfiles (`package-manifests.md`).
+2. External references recorded by the Go extractor, and
+   `code_external_refs` with forced RLS.
+3. The public tier's RLS change and the `codeboard_reference` role, with
+   adversarial tests.
+4. The reference worker for Go: proxy fetch, `sum.golang.org` check,
+   per-package extraction, source storage, and resolving external
+   references.
+5. Go callback summaries and through edges. Measure tests newly reaching
+   tenant code on this repository (cobra, `net/http`, Connect).
+6. The client's private fetch for Go.
+7. Rust, then npm, then Java and C#.
+8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
+   versions joined against external references.
+
+### Open questions for this part
+
+- **Interfaces satisfied implicitly in Go.** A summary that invokes
+  `Handler.ServeHTTP` needs to know which tenant types reach the call as
+  a `Handler`. The extractor's type information is per repository, so
+  the worker matches method sets against the dependency's interface. It
+  may be `inferred` where a value flows through `any`.
+- **Reflection and registration:** `flag`, `encoding/json`, `database/sql`
+  drivers and `init()` registries. Summaries cannot see these, and they
+  stay unmapped.
+- **Size of the public tier:** shared by every tenant, so it grows with
+  the union of their imports. The importers' retention and the
+  per-package extraction keep it bounded, and it needs measuring.
 
 ## Context
 
@@ -40,6 +226,9 @@ operators, and Linux and glibc for C.
 
 ### Bundles are signed OCI artifacts
 
+Still proposed: for a curated catalog and air-gapped deployments. The
+accepted path fetches from registries directly.
+
 - **Content:** a bundle is the extraction output that `Ingest` already
   accepts (the staged-ingest parts), plus a manifest. Media types:
   - `application/vnd.codeboard.graph.manifest.v1+json` for the manifest;
@@ -74,6 +263,8 @@ operators, and Linux and glibc for C.
 
 ### Producing: a daily job that publishes only on new releases
 
+Still proposed, with the catalog. Lockfiles trigger fetches instead.
+
 - **The producer runs daily in the project's CI** and checks each catalog
   entry for new upstream releases:
   - Go modules: the module proxy's version list.
@@ -87,6 +278,9 @@ operators, and Linux and glibc for C.
   extractors as the client.
 
 ### Importing: `codeboard reference sync`
+
+Still proposed, with the catalog. The reference worker fetches and ingests
+public dependencies directly.
 
 - **How it runs:** a CronJob, daily by default, as a new runtime role
   (`codeboard_reference`) for the public tier, or as a tenant principal
