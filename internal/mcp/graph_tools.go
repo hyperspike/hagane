@@ -60,12 +60,19 @@ type graphQueryIn struct {
 	Mode          string   `json:"mode,omitempty" jsonschema:"best (default): expand the most relevant node reached so far; dfs: follow each chain from the best match to full depth, outgoing edges first, to see how one part reaches another"`
 }
 
+// inlineSource asks a listing tool for its nodes' stored text as well.
+type inlineSource struct {
+	IncludeSource bool `json:"include_source,omitempty" jsonschema:"also return each declaration's stored source (as graph_source does), so no second call is needed; where the scope does not store source, or you cannot read it, results come without it and source_note says why"`
+	SourceChars   int  `json:"source_chars,omitempty" jsonschema:"most source characters across all results, spent best match first (default 8000, max 50000)"`
+}
+
 type graphFindIn struct {
 	graphSel
 	Query      string   `json:"query" jsonschema:"name, qualified name or key fragment, case-insensitive"`
 	Kinds      []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, class, file"`
 	PathPrefix string   `json:"path_prefix,omitempty" jsonschema:"only nodes in files under this path, e.g. internal/extract/yaml/: a common name found where you are working"`
 	Limit      int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
+	inlineSource
 }
 
 type graphSearchIn struct {
@@ -74,12 +81,14 @@ type graphSearchIn struct {
 	Kinds       []string `json:"kinds,omitempty" jsonschema:"restrict to node kinds, e.g. function, method, struct, interface"`
 	Limit       int      `json:"limit,omitempty" jsonschema:"maximum results (default 20, max 200)"`
 	IncludeDocs bool     `json:"include_docs,omitempty" jsonschema:"rank Markdown, HTML and CSS sections like code instead of below it"`
+	inlineSource
 }
 
 type graphNodeIn struct {
 	graphSel
 	Node  string `json:"node" jsonschema:"node key (as returned by other graph tools) or an unambiguous name"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum neighbours per direction (default 20, max 200)"`
+	inlineSource
 }
 
 type graphNeighborsIn struct {
@@ -321,7 +330,11 @@ func (g *graphTools) query(ctx context.Context, req *mcp.CallToolRequest, in gra
 func (g *graphTools) find(ctx context.Context, req *mcp.CallToolRequest, in graphFindIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, nodes, err := g.graph.FindNodes(ctx, p, ref, in.Query, in.Kinds, in.PathPrefix, in.Limit)
-		return map[string]any{"graph": gr, "nodes": nodes}, err
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"graph": gr, "nodes": nodes}
+		return out, g.attachSource(ctx, p, ref, gr, in.inlineSource, nodes, false, out)
 	})
 }
 
@@ -329,15 +342,56 @@ func (g *graphTools) search(ctx context.Context, req *mcp.CallToolRequest, in gr
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, nodes, meta, err := g.graph.SearchNodesOpts(ctx, p, ref, codegraph.SearchOptions{Query: in.Query, Kinds: in.Kinds,
 			Limit: in.Limit, IncludeDocs: in.IncludeDocs})
-		return map[string]any{"graph": gr, "nodes": nodes, "meta": meta}, err
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"graph": gr, "nodes": nodes, "meta": meta}
+		return out, g.attachSource(ctx, p, ref, gr, in.inlineSource, nodes, false, out)
 	})
 }
 
 func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in graphNodeIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, d, err := g.graph.Node(ctx, p, ref, in.Node, in.Limit)
-		return map[string]any{"graph": gr, "node": d.Node, "outgoing": d.Out, "incoming": d.In, "groups": d.Groups}, err
+		if err != nil {
+			return nil, err
+		}
+		nodes := []codegraph.NodeView{d.Node}
+		out := map[string]any{"graph": gr, "outgoing": d.Out, "incoming": d.In, "groups": d.Groups}
+		err = g.attachSource(ctx, p, ref, gr, in.inlineSource, nodes, true, out)
+		out["node"] = nodes[0]
+		return out, err
 	})
+}
+
+// attachSource sets each node's Source when asked, and source_note on out
+// when some or all of it could not be served. Files are included only
+// when files is set (graph_node on a file): in a listing, one file would
+// spend the budget meant for its declarations.
+func (g *graphTools) attachSource(ctx context.Context, p memory.Principal, ref codegraph.GraphRef, gr codegraph.Graph,
+	in inlineSource, nodes []codegraph.NodeView, files bool, out map[string]any) error {
+	if !in.IncludeSource || len(nodes) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Kind != "file" || files {
+			keys = append(keys, n.Key)
+		}
+	}
+	src, note, err := g.graph.NodeSources(ctx, p, ref, gr.ID, keys, in.SourceChars)
+	if err != nil {
+		return err
+	}
+	for i := range nodes {
+		if st, ok := src[nodes[i].Key]; ok {
+			nodes[i].Source = &st
+		}
+	}
+	if note != "" {
+		out["source_note"] = note
+	}
+	return nil
 }
 
 func (g *graphTools) neighbors(ctx context.Context, req *mcp.CallToolRequest, in graphNeighborsIn) (*mcp.CallToolResult, any, error) {

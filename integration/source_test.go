@@ -111,6 +111,35 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	if got := text(ok("doc_section", map[string]any{"section": "usage"}), "section"); got != "## Usage\n\nCall New.\n" {
 		t.Errorf("doc_section by title: %q", got)
 	}
+	// include_source returns the text alongside graph_node, graph_find and
+	// graph_search results.
+	inline := func(n any) string {
+		m, _ := n.(map[string]any)
+		src, _ := m["source"].(map[string]any)
+		s, _ := src["text"].(string)
+		return s
+	}
+	if got := inline(ok("graph_node", map[string]any{"node": "cart::New", "include_source": true})["node"]); got != "func New() int { return 1 }\n" {
+		t.Errorf("graph_node include_source: %q", got)
+	}
+	if out := ok("graph_node", map[string]any{"node": "cart::New"}); inline(out["node"]) != "" {
+		t.Errorf("graph_node returned source unasked: %v", out["node"])
+	}
+	// Listings inline declarations, never whole files.
+	for _, n := range ok("graph_find", map[string]any{"query": "cart", "include_source": true})["nodes"].([]any) {
+		if m, _ := n.(map[string]any); m["kind"] == "file" && inline(n) != "" {
+			t.Errorf("graph_find inlined a whole file: %v", m["key"])
+		}
+	}
+	found := ok("graph_find", map[string]any{"query": "New", "kinds": []string{"function"}, "include_source": true})
+	if nodes, _ := found["nodes"].([]any); len(nodes) != 1 || inline(nodes[0]) != "func New() int { return 1 }\n" {
+		t.Errorf("graph_find include_source: %v", found["nodes"])
+	}
+	// A budget too small to start a node leaves it out and says so.
+	if out := ok("graph_find", map[string]any{"query": "New", "include_source": true, "source_chars": 10}); out["source_note"] == nil {
+		t.Errorf("no note for a spent budget: %v", out)
+	}
+
 	// Inherited reading reaches the graph, not the source.
 	if _, err := e.admin.CreateScope(ctx, e.owner.ID, "acme/platform/payments", "team", "sub", "Sub"); err != nil {
 		t.Fatal(err)
@@ -130,6 +159,12 @@ func TestClientSyncUploadsSource(t *testing.T) {
 	}
 	if out, isErr := call(t, csBelow, "graph_source", args); !isErr || errCode(out) != "source_unavailable" {
 		t.Fatalf("inherited reader read source: %v", out)
+	}
+	// include_source does not fail for them: the graph comes back, the text
+	// does not, and the note says why.
+	inArgs := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "node": "cart::New", "include_source": true}
+	if out, isErr := call(t, csBelow, "graph_node", inArgs); isErr || inline(out["node"]) != "" || out["source_note"] == nil {
+		t.Fatalf("inherited reader with include_source: %v", out)
 	}
 	grepArgs := map[string]any{"scope": "acme/platform/payments", "repo": "shop", "pattern": "return 1"}
 	if out, isErr := call(t, csBelow, "graph_grep", grepArgs); !isErr || errCode(out) != "source_unavailable" {

@@ -83,6 +83,9 @@ type NodeView struct {
 	Similarity *float32 `json:"similarity,omitempty"`
 	// Test is set on test declarations (tests.go).
 	Test *TestInfo `json:"test,omitempty"`
+	// Source is the node's stored text, when the caller asked for it
+	// (NodeSources).
+	Source *SourceText `json:"source,omitempty"`
 }
 
 // EdgeView is an edge between two nodes, by key.

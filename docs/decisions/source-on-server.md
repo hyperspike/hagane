@@ -248,6 +248,16 @@ checkout.
      which condition failed (`source_unavailable`).
    - The client's MCP server keeps its local `doc_section`, which reads
      the working tree, and does not forward the server's.
+   - **Inline source.** `graph_node`, `graph_find` and `graph_search`
+     take `include_source` (and `source_chars`, default 8,000, at most
+     50,000, shared by all results best match first), so an agent gets a
+     declaration's text in the call that found it. Listings inline
+     declarations and sections, never whole files; `graph_node` on a file
+     inlines the file. Access is `graph_source`'s, but a refusal is not an
+     error: the results come back without text and `source_note` says
+     why (the mode, inherited access, files never uploaded, the budget).
+     The text is read in a second transaction from the nodes as they are
+     then, so its lines agree with it even if an ingest landed between.
 5. Body embeddings for `graph_search` (`full` and `index`), with chunking
    for long symbols and a model chosen by measurement. **Measured first,
    and not built as planned:** with bge-small, adding bodies lowered

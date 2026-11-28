@@ -66,13 +66,9 @@ func (s *Service) Source(ctx context.Context, p memory.Principal, ref GraphRef, 
 	ctxLines := min(max(in.Context, 0), MaxSourceContext)
 	var out SourceText
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		mode, err := s.Policy.ModeTx(ctx, q, g.scope)
+		err := s.requireFull(ctx, q, g)
 		if err != nil {
 			return err
-		}
-		if mode != sourcepolicy.Full {
-			return &ErrSourceUnavailable{Msg: fmt.Sprintf("%s does not store source (source mode %s; source_policy says why). "+
-				"Read the file from a checkout, or use the client's doc_section.", g.scope.Path, mode)}
 		}
 		var n db.CodeNode
 		whole := false
@@ -90,30 +86,50 @@ func (s *Service) Source(ctx context.Context, p memory.Principal, ref GraphRef, 
 		if n.Kind == "package" {
 			return invalidf("%s is a package and spans files; ask for a file or a declaration", n.Key)
 		}
-		sha, err := q.FileBlobOf(ctx, db.FileBlobOfParams{GraphID: g.ID, FilePath: n.FilePath})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		raw, _ := hex.DecodeString(sha)
-		if len(raw) != 32 {
-			return &ErrSourceUnavailable{Msg: fmt.Sprintf("no stored source for %s: it is not text, is excluded by the client, "+
-				"or was last synced before %s stored source", n.FilePath, g.scope.Path)}
-		}
-		content, err := q.GetCodeBlob(ctx, db.GetCodeBlobParams{ScopeID: g.scope.ID, Sha256: raw})
-		if errors.Is(err, pgx.ErrNoRows) {
-			// RLS hides the row from inherited readers; a missing upload
-			// looks the same, so say both.
-			return &ErrSourceUnavailable{Msg: fmt.Sprintf("the source of %s is not available to you: reading stored source "+
-				"needs a role on %s itself (inherited access does not reach it), or the file has not been uploaded yet",
-				n.FilePath, g.scope.Path)}
-		}
+		content, err := fileContent(ctx, q, g, n.FilePath)
 		if err != nil {
 			return err
 		}
-		out = cut(string(content), n, whole, ctxLines, maxChars)
+		out = cut(content, n, whole, ctxLines, maxChars)
 		return nil
 	})
 	return g, out, err
+}
+
+// requireFull refuses unless the graph's scope stores source in full.
+func (s *Service) requireFull(ctx context.Context, q *db.Queries, g Graph) error {
+	mode, err := s.Policy.ModeTx(ctx, q, g.scope)
+	if err != nil {
+		return err
+	}
+	if mode != sourcepolicy.Full {
+		return &ErrSourceUnavailable{Msg: fmt.Sprintf("%s does not store source (source mode %s; source_policy says why). "+
+			"Read the file from a checkout, or use the client's doc_section.", g.scope.Path, mode)}
+	}
+	return nil
+}
+
+// fileContent is the stored text of a graph file, or ErrSourceUnavailable
+// saying why there is none the caller may read.
+func fileContent(ctx context.Context, q *db.Queries, g Graph, path string) (string, error) {
+	sha, err := q.FileBlobOf(ctx, db.FileBlobOfParams{GraphID: g.ID, FilePath: path})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	raw, _ := hex.DecodeString(sha)
+	if len(raw) != 32 {
+		return "", &ErrSourceUnavailable{Msg: fmt.Sprintf("no stored source for %s: it is not text, is excluded by the client, "+
+			"or was last synced before %s stored source", path, g.scope.Path)}
+	}
+	content, err := q.GetCodeBlob(ctx, db.GetCodeBlobParams{ScopeID: g.scope.ID, Sha256: raw})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// RLS hides the row from inherited readers; a missing upload
+		// looks the same, so say both.
+		return "", &ErrSourceUnavailable{Msg: fmt.Sprintf("the source of %s is not available to you: reading stored source "+
+			"needs a role on %s itself (inherited access does not reach it), or the file has not been uploaded yet",
+			path, g.scope.Path)}
+	}
+	return string(content), err
 }
 
 // resolveSection finds a Markdown section by key, a Markdown file (whole
