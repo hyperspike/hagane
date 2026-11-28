@@ -21,6 +21,8 @@ Status: accepted (stage 04, 2026-10-21)
 
    `serve` and `worker` call `postgres.CheckRuntimeRole` at startup and refuse to run as a superuser, a role with `BYPASSRLS`, an operator, a table owner, or a member of the other runtime role. There is no override and no fallback to `DATABASE_URL`.
 
+   Every runtime process also calls `postgres.CheckSchema` and refuses to start when the database lacks a migration its binary embeds: run `codeboard migrate` first. A database ahead of the binary is accepted, since migrations run before a rolling upgrade. Migration `00027` lets the runtime roles read `version_id` and `is_applied` of goose's version table, and nothing else there. The check compares numbers only: a migration edited after a database applied it goes unnoticed, so never edit a migration a shared database has applied.
+
 2. **Precomputed access** in `scope_access(principal_id, scope_id, org_id, rank, cascade_rank)`:
    - rank 1–3 is the effective role on a scope (direct membership, or a cascading grant on an ancestor);
    - rank 0 marks a scope readable only as inherited (an ancestor of a scope where the principal has a role);

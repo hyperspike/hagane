@@ -126,6 +126,15 @@ person or agent there rather than sharing the owner's. MCP clients connect to
 curl -fsS http://127.0.0.1:9090/readyz         # from the host only
 ```
 
+To upgrade, rerun `./setup.sh`: it rebuilds the image and applies migrations
+before the containers restart. `./compose.sh up -d --build` alone skips the
+migrations, and every Codeboard container then exits at startup with
+"database schema is behind this binary" until you run
+`./compose.sh run --rm -T operator migrate`.
+
+Only `app` publishes its operations port. The workers log to stdout: when the
+graph's analytics stay pending, `./compose.sh logs graph` shows why.
+
 `./compose.sh down -v` deletes the database. Afterwards, `rm .local/bootstrap.txt`
 before rerunning `setup.sh`, so it initializes the new database. The CA is kept.
 

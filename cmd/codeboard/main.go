@@ -184,6 +184,9 @@ func withRuntimePool(ctx context.Context, envKey, role string, tracer pgx.QueryT
 	if err := postgres.CheckRuntimeRole(ctx, pool, role); err != nil {
 		return err
 	}
+	if err := postgres.CheckSchema(ctx, pool); err != nil {
+		return err
+	}
 	return fn(pool)
 }
 
