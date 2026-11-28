@@ -295,6 +295,20 @@ func (s *apiServer) GetGraphSource(ctx context.Context, rq apigen.GetGraphSource
 	return apigen.GetGraphSource200JSONResponse{Graph: g, Source: src}, nil
 }
 
+func (s *apiServer) GrepGraphSource(ctx context.Context, rq apigen.GrepGraphSourceRequestObject) (apigen.GrepGraphSourceResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, res, err := gs.Grep(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), codegraph.GrepInput{
+		Pattern: q.Pattern, Regex: q.Regex, CaseSensitive: q.CaseSensitive, PathPrefix: q.PathPrefix, Limit: q.Limit})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GrepGraphSource200JSONResponse{Graph: g, Result: res}, nil
+}
+
 func (s *apiServer) GetGraphDiff(ctx context.Context, rq apigen.GetGraphDiffRequestObject) (apigen.GetGraphDiffResponseObject, error) {
 	gs, err := s.graphs()
 	if err != nil {

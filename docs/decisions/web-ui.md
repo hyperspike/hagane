@@ -170,6 +170,18 @@ the whole portal moves to the browser, except signing in.
     browser.
   - A table view shows the same nodes and edges, for keyboard and
     screen-reader users.
+- **Code search** (`/graph/search`, added 2026-11-28) covers `graph_find`,
+  `graph_search` and `graph_grep` (`/graph/nodes`, `/graph/grep`).
+  - One box, three modes: names (exact, prefix and substring, then
+    typo-tolerant), meaning (symbol embeddings) and text (stored source,
+    literal or RE2, optionally case-sensitive, under a path).
+  - One repository at a chosen branch, or every repository of a scope at
+    its default branch. The page asks each repository in turn, at most 10;
+    there is no scope-wide endpoint. Each repository's error, such as a
+    scope that stores no source, shows in its own section.
+  - Results link to the node's page.
+  - On graph pages the top search box searches code in that graph's scope
+    and repository; elsewhere it searches memories, as before.
 - **Node, diff and impact views** cover `graph_node`, `graph_affected`,
   `graph_source`, `graph_diff` and `graph_impact`.
   - The pull request view compares a synced head branch's graph with its

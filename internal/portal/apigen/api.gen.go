@@ -740,6 +740,12 @@ type GraphList struct {
 	Scopes []ScopeGraphs `json:"scopes"`
 }
 
+// GrepMatch defines model for GrepMatch.
+type GrepMatch = codegraph.GrepMatch
+
+// GrepResult defines model for GrepResult.
+type GrepResult = codegraph.GrepResult
+
 // Group defines model for Group.
 type Group struct {
 	Key           string        `json:"key"`
@@ -1569,6 +1575,24 @@ type ExportGraphParams struct {
 // ExportGraphParamsFormat defines parameters for ExportGraph.
 type ExportGraphParamsFormat string
 
+// GrepGraphSourceParams defines parameters for GrepGraphSource.
+type GrepGraphSourceParams struct {
+	Scope GraphScope `form:"scope" json:"scope"`
+
+	// Repo optional when the scope has one repository
+	Repo GraphRepo `form:"repo,omitempty" json:"repo,omitempty,omitzero"`
+
+	// Ref branch; optional when the repository has one graph or a main/master graph
+	Ref     GraphBranch `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+	Limit   Limit       `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+	Pattern string      `form:"pattern" json:"pattern"`
+
+	// Regex treat pattern as an RE2 regular expression
+	Regex         bool   `form:"regex,omitempty" json:"regex,omitempty,omitzero"`
+	CaseSensitive bool   `form:"case_sensitive,omitempty" json:"case_sensitive,omitempty,omitzero"`
+	PathPrefix    string `form:"path_prefix,omitempty" json:"path_prefix,omitempty,omitzero"`
+}
+
 // GetGraphHubsParams defines parameters for GetGraphHubs.
 type GetGraphHubsParams struct {
 	Scope GraphScope `form:"scope" json:"scope"`
@@ -1857,6 +1881,9 @@ type ServerInterface interface {
 	// ExportGraph The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki
 	// (GET /graph/export)
 	ExportGraph(w http.ResponseWriter, r *http.Request, params ExportGraphParams)
+	// GrepGraphSource Lines of the stored source matching a literal or a regular expression, when the scope stores source
+	// (GET /graph/grep)
+	GrepGraphSource(w http.ResponseWriter, r *http.Request, params GrepGraphSourceParams)
 
 	// (GET /graph/hubs)
 	GetGraphHubs(w http.ResponseWriter, r *http.Request, params GetGraphHubsParams)
@@ -2626,6 +2653,130 @@ func (siw *ServerInterfaceWrapper) ExportGraph(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportGraph(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GrepGraphSource operation middleware
+func (siw *ServerInterfaceWrapper) GrepGraphSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GrepGraphSourceParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "pattern" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "pattern", r.URL.Query(), &params.Pattern, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pattern"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "regex" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "regex", r.URL.Query(), &params.Regex, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "regex"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "regex", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "case_sensitive" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "case_sensitive", r.URL.Query(), &params.CaseSensitive, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "case_sensitive"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "case_sensitive", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "path_prefix" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path_prefix", r.URL.Query(), &params.PathPrefix, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path_prefix"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path_prefix", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GrepGraphSource(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4625,6 +4776,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/affected", wrapper.GetGraphAffected)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/cycles", wrapper.GetGraphCycles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/source", wrapper.GetGraphSource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/grep", wrapper.GrepGraphSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/diff", wrapper.GetGraphDiff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/impact", wrapper.GetGraphImpact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/export", wrapper.ExportGraph)
@@ -5062,6 +5214,48 @@ type ExportGraphdefaultJSONResponse struct {
 }
 
 func (response ExportGraphdefaultJSONResponse) VisitExportGraphResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrepGraphSourceRequestObject struct {
+	Params GrepGraphSourceParams
+}
+
+type GrepGraphSourceResponseObject interface {
+	VisitGrepGraphSourceResponse(w http.ResponseWriter) error
+}
+
+type GrepGraphSource200JSONResponse struct {
+	Graph  Graph      `json:"graph"`
+	Result GrepResult `json:"result"`
+}
+
+func (response GrepGraphSource200JSONResponse) VisitGrepGraphSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrepGraphSourcedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GrepGraphSourcedefaultJSONResponse) VisitGrepGraphSourceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6450,6 +6644,9 @@ type StrictServerInterface interface {
 	// ExportGraph The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki
 	// (GET /graph/export)
 	ExportGraph(ctx context.Context, request ExportGraphRequestObject) (ExportGraphResponseObject, error)
+	// GrepGraphSource Lines of the stored source matching a literal or a regular expression, when the scope stores source
+	// (GET /graph/grep)
+	GrepGraphSource(ctx context.Context, request GrepGraphSourceRequestObject) (GrepGraphSourceResponseObject, error)
 
 	// (GET /graph/hubs)
 	GetGraphHubs(ctx context.Context, request GetGraphHubsRequestObject) (GetGraphHubsResponseObject, error)
@@ -6818,6 +7015,32 @@ func (sh *strictHandler) ExportGraph(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportGraphResponseObject); ok {
 		if err := validResponse.VisitExportGraphResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GrepGraphSource operation middleware
+func (sh *strictHandler) GrepGraphSource(w http.ResponseWriter, r *http.Request, params GrepGraphSourceParams) {
+	var request GrepGraphSourceRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GrepGraphSource(ctx, request.(GrepGraphSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GrepGraphSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GrepGraphSourceResponseObject); ok {
+		if err := validResponse.VisitGrepGraphSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

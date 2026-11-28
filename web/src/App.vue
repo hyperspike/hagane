@@ -21,15 +21,30 @@ const scopePath = computed(() => {
   return ''
 })
 
+// On graph pages the box searches code in the graph's scope (and
+// repository), elsewhere memories.
+const onGraph = computed(() => route.path.startsWith('/graph'))
+const target = ref<'memories' | 'code'>('memories')
+
 watch(
   () => route.fullPath,
   () => {
-    q.value = route.name === 'search' ? qs(route.query.q) : ''
+    q.value = route.name === 'search' || route.name === 'graph-search' ? qs(route.query.q) : ''
+    target.value = onGraph.value ? 'code' : 'memories'
   },
   { immediate: true },
 )
 
 function search() {
+  if (target.value === 'code') {
+    const query: Record<string, string> = { q: q.value }
+    const scope = onGraph.value ? qs(route.query.scope) : scopePath.value
+    if (scope) query.scope = scope
+    if (onGraph.value && qs(route.query.repo)) query.repo = qs(route.query.repo)
+    if (route.name === 'graph-search' && qs(route.query.mode)) query.mode = qs(route.query.mode)
+    router.push({ path: '/graph/search', query })
+    return
+  }
   const query: Record<string, string> = { q: q.value }
   if (scopePath.value) query.scope = scopePath.value
   router.push({ path: '/search', query })
@@ -74,8 +89,13 @@ const activityLabel = computed(() => {
         <button type="submit">Sign out</button>
       </form>
       <form class="search" role="search" @submit.prevent="search">
-        <label class="sr" for="q">Search memories</label>
-        <input id="q" ref="searchInput" v-model="q" name="q" type="search" placeholder="Search memories" maxlength="500" aria-keyshortcuts="/">
+        <label class="sr" for="q-in">Search in</label>
+        <select id="q-in" v-model="target" class="search-in">
+          <option value="memories">Memories</option>
+          <option value="code">Code</option>
+        </select>
+        <label class="sr" for="q">{{ target === 'code' ? 'Search code' : 'Search memories' }}</label>
+        <input id="q" ref="searchInput" v-model="q" name="q" type="search" :placeholder="target === 'code' ? 'Search code' : 'Search memories'" maxlength="500" aria-keyshortcuts="/">
         <button type="submit">Search</button>
       </form>
     </template>

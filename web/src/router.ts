@@ -15,6 +15,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/activity', name: 'activity', component: () => import('./views/ActivityView.vue') },
   { path: '/graphs', name: 'graphs', component: () => import('./views/graph/GraphsView.vue') },
   { path: '/graph/report', name: 'graph-report', component: () => import('./views/graph/ReportView.vue') },
+  { path: '/graph/search', name: 'graph-search', component: () => import('./views/graph/SearchView.vue') },
   { path: '/graph/explore', name: 'graph-explore', component: () => import('./views/graph/ExploreView.vue') },
   { path: '/graph/node', name: 'graph-node', component: () => import('./views/graph/NodeView.vue') },
   { path: '/graph/diff', name: 'graph-diff', component: () => import('./views/graph/DiffView.vue') },

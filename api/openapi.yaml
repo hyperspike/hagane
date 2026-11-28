@@ -750,6 +750,33 @@ paths:
                   source: { $ref: "#/components/schemas/SourceText" }
         default: { $ref: "#/components/responses/Error" }
 
+  /graph/grep:
+    get:
+      tags: [graph]
+      operationId: grepGraphSource
+      summary: Lines of the stored source matching a literal or a regular expression, when the scope stores source
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+        - { name: pattern, in: query, required: true, schema: { type: string } }
+        - { name: regex, in: query, description: "treat pattern as an RE2 regular expression", schema: { type: boolean } }
+        - { name: case_sensitive, in: query, schema: { type: boolean } }
+        - { name: path_prefix, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Matching lines, each with the declaration it falls in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, result]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  result: { $ref: "#/components/schemas/GrepResult" }
+        default: { $ref: "#/components/responses/Error" }
+
   /graph/diff:
     get:
       tags: [graph]
@@ -2059,6 +2086,28 @@ components:
         text: { type: string }
         truncated: { type: boolean }
         note: { type: string }
+    GrepResult:
+      type: object
+      x-go-type: codegraph.GrepResult
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [matches, files]
+      properties:
+        matches:
+          type: array
+          items: { $ref: "#/components/schemas/GrepMatch" }
+        files: { type: integer }
+        capped: { type: boolean, description: "more lines or files matched than were returned" }
+    GrepMatch:
+      type: object
+      x-go-type: codegraph.GrepMatch
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [file, line, text]
+      properties:
+        file: { type: string }
+        line: { type: integer }
+        text: { type: string }
+        node: { type: string, description: "the smallest declaration containing the line; absent at file level" }
+        node_kind: { type: string }
     DiffCounts:
       type: object
       required: [added, removed, changed]

@@ -27,6 +27,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- A Code search page in the portal (`/graph/search`, linked from each graph page): find declarations by name, tolerating typos, or by meaning, or search lines of stored source by literal or regular expression, in one repository or across every repository of a scope. Results open the node's page. On graph pages the top search box now searches code; elsewhere it still searches memories. The portal API gains `GET /graph/grep`, which runs `graph_grep`'s search under the same rules (`docs/decisions/web-ui.md`).
 - Code lookup measurements (`docs/decisions/code-lookups.md`, phase 0):
   - Every database statement is measured by sqlc name, traced or not: `codeboard_db_query_duration_seconds`, `codeboard_db_query_rows_total` and `codeboard_db_query_errors_total`.
   - Code graph lookups are measured by operation and by the tier that matched (key, exact, prefix, substring, fuzzy and so on): `codeboard_lookup_duration_seconds`. Alongside it, `codeboard_lookup_source_bytes_total` counts the source returned and `codeboard_lookup_blob_fetch_bytes_total` the whole stored files read to produce it.

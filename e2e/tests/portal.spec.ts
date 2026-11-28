@@ -198,6 +198,29 @@ test('the graph report, explorer, impact view and exports work on a synced graph
   expect(body.nodes.map((n: { id: string }) => n.id)).toContain('main.go::helper');
 });
 
+test('code search finds declarations through a typo and opens them, from the top search box', async ({ page }) => {
+  await signIn(page, env('TOKEN_READER'));
+  await page.goto('/portal/graph/report?scope=acme/platform/payments&repo=api&ref=main');
+  // On graph pages the top box searches code in this graph.
+  await expect(page.getByLabel('Search in')).toHaveValue('code');
+  await page.getByRole('searchbox', { name: 'Search code' }).fill('helpr');
+  await page.getByRole('searchbox', { name: 'Search code' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Code search', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/graph\/search\?.*q=helpr/);
+  await page.getByRole('link', { name: 'helper' }).first().click();
+  await expect(page.getByRole('heading', { name: 'helper', level: 1 })).toBeVisible();
+
+  // Every repository of the scope. The seeded graph has no stored source,
+  // so text search finds nothing (or says the scope stores none).
+  await page.goto('/portal/graph/search?scope=acme/platform/payments&q=Run');
+  await expect(page.getByLabel('Repository')).toHaveValue('');
+  await expect(page.getByRole('link', { name: 'Run' }).first()).toBeVisible();
+  await page.getByLabel('Text').check();
+  await page.getByRole('button', { name: 'Search', exact: true }).last().click();
+  await expect(page).toHaveURL(/mode=text/);
+  await expect(page.locator('.search-repo').first()).toContainText(/No lines matched|source/);
+});
+
 test('only maintainers get the drop button, which waits for the repository name', async ({ page }) => {
   await signIn(page, env('TOKEN_READER'));
   await page.goto('/portal/graphs');

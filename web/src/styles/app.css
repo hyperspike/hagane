@@ -54,3 +54,5 @@ caption{text-align:left;font-weight:600;padding:.5rem 0}
 @media(max-width:700px){.two,.formats{grid-template-columns:1fr}.top .search{width:100%}.who{width:100%}}
 button.link{background:none;border:0;padding:0;min-height:0;color:var(--err);text-decoration:underline;font:inherit}button.link:hover{box-shadow:none}
 .drop-confirm{margin-top:.8rem;border-top:1px solid var(--line);padding-top:.8rem}
+.top .search .search-in{width:auto;flex:none}
+.grep-line{white-space:pre-wrap;word-break:break-word}.search-repo table{width:100%}

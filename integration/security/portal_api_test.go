@@ -587,7 +587,7 @@ func TestPortalAPIErrorsNameNothingHidden(t *testing.T) {
 		"/graph/report?scope=" + sp, "/graph/node?scope=" + sp + "&node=main.go::NightjarLaunchCodes",
 		"/graph/nodes?scope=" + sp + "&q=Nightjar", "/graph/source?scope=" + sp + "&node=main.go::NightjarLaunchCodes",
 		"/graph/diff?scope=" + sp + "&head=main", "/graph/impact?scope=" + sp + "&head=main",
-		"/graph/export?scope=" + sp + "&format=json",
+		"/graph/export?scope=" + sp + "&format=json", "/graph/grep?scope=" + sp + "&pattern=Nightjar",
 	}
 	for _, path := range gets {
 		r := b.apiGet(path)
@@ -615,8 +615,16 @@ func TestPortalAPIErrorsNameNothingHidden(t *testing.T) {
 			}
 		}
 	}
+	// Dropping a hidden graph is refused as if it did not exist.
+	r := b.api(http.MethodPost, "/graphs/drop", map[string]any{"scope": sp, "repo": "api"})
+	wantAPIError(t, "POST /graphs/drop", r, http.StatusNotFound, apigen.ErrorErrorNotFound)
+	for _, s := range secrets {
+		if r.has(s) {
+			t.Errorf("POST /graphs/drop: error body names %q", s)
+		}
+	}
 	// A visible scope where the caller lacks the role: 403 that names nothing.
-	r := w.browser(url, w.paymentsReader).apiGet("/scope/audit?scope=acme/platform/payments")
+	r = w.browser(url, w.paymentsReader).apiGet("/scope/audit?scope=acme/platform/payments")
 	wantAPIError(t, "reader audit", r, http.StatusForbidden, apigen.ErrorErrorForbidden)
 	if r.has("payments") || r.has(w.mem["acme/platform/payments"].Title) {
 		t.Errorf("403 names the scope: %s", r.Body)

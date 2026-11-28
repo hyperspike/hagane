@@ -680,6 +680,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graph/grep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lines of the stored source matching a literal or a regular expression, when the scope stores source */
+        get: operations["grepGraphSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graph/diff": {
         parameters: {
             query?: never;
@@ -1612,6 +1629,20 @@ export interface components {
             text: string;
             truncated?: boolean;
             note?: string;
+        };
+        GrepResult: {
+            matches: components["schemas"]["GrepMatch"][];
+            files: number;
+            /** @description more lines or files matched than were returned */
+            capped?: boolean;
+        };
+        GrepMatch: {
+            file: string;
+            line: number;
+            text: string;
+            /** @description the smallest declaration containing the line; absent at file level */
+            node?: string;
+            node_kind?: string;
         };
         DiffCounts: {
             /** Format: int64 */
@@ -2757,6 +2788,42 @@ export interface operations {
                     "application/json": {
                         graph: components["schemas"]["Graph"];
                         source: components["schemas"]["SourceText"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    grepGraphSource: {
+        parameters: {
+            query: {
+                scope: components["parameters"]["GraphScope"];
+                /** @description optional when the scope has one repository */
+                repo?: components["parameters"]["GraphRepo"];
+                /** @description branch; optional when the repository has one graph or a main/master graph */
+                ref?: components["parameters"]["GraphBranch"];
+                limit?: components["parameters"]["Limit"];
+                pattern: string;
+                /** @description treat pattern as an RE2 regular expression */
+                regex?: boolean;
+                case_sensitive?: boolean;
+                path_prefix?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching lines, each with the declaration it falls in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        graph: components["schemas"]["Graph"];
+                        result: components["schemas"]["GrepResult"];
                     };
                 };
             };
