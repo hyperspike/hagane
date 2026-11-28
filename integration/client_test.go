@@ -439,3 +439,103 @@ func TestClientPRImpactThroughProxy(t *testing.T) {
 		t.Fatalf("proxy: %v", err)
 	}
 }
+
+// TestClientForcedSync: force re-sends a commit the server already has,
+// from this machine or a fresh one, but still never overwrites a newer
+// graph; codeboard_sync runs it, for this worktree or another local
+// repository, through the proxy.
+func TestClientForcedSync(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	ctx := context.Background()
+	g := newGitRepo(t)
+	g.write("cart/cart.go", "package cart\n\nfunc New() int { return 1 }\n")
+	c1 := g.commit("first")
+	a := e.syncer(t, g, t.TempDir())
+	mustSync(t, a, "ingested")
+	mustSync(t, a, "up_to_date")
+
+	force := func(s *client.Syncer, want string) client.Outcome {
+		t.Helper()
+		out, err := s.SyncWith(ctx, client.SyncOptions{Force: true})
+		if err != nil || out.Action != want {
+			t.Fatalf("forced sync: %+v %v, want %s", out, err, want)
+		}
+		return out
+	}
+	if out := force(a, "ingested"); !out.Full || out.Commit != c1 || out.Result.FilesChanged == 0 {
+		t.Fatalf("forced sync on the machine that ingested it: %+v %+v", out, out.Result)
+	}
+	// A fresh machine forcing does not adopt the server's graph.
+	if out := force(e.syncer(t, g, t.TempDir()), "ingested"); !out.Full {
+		t.Fatalf("forced sync from a fresh machine: %+v", out)
+	}
+	// Still behind a newer graph: skipped.
+	g.write("cart/more.go", "package cart\n\nfunc More() {}\n")
+	c2 := g.commit("more")
+	mustSync(t, a, "ingested")
+	g.reset(c1)
+	force(e.syncer(t, g, t.TempDir()), "skipped")
+	if !slices.Contains(e.graphKeys(t), "cart::More") {
+		t.Fatal("a forced stale sync overwrote a newer graph")
+	}
+	g.reset(c2)
+
+	// Through the proxy.
+	other := newGitRepo(t)
+	other.write("basket/basket.go", "package basket\n\nfunc Fill() {}\n")
+	other.commit("basket")
+	stateDir := t.TempDir()
+	pctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	serverT, clientT := mcp.NewInMemoryTransports()
+	done := make(chan error, 1)
+	go func() {
+		done <- client.ServeMCP(pctx, client.ProxyOptions{Server: e.url, Token: e.writer, Version: "test", Syncer: a,
+			RepoRoot: g.dir, Transport: serverT,
+			OpenSyncer: func(dir, scope, repo string) (*client.Syncer, error) {
+				r, err := client.OpenRepo(dir)
+				if err != nil {
+					return nil, err
+				}
+				return &client.Syncer{Repo: r, Store: client.StateStore{Dir: stateDir}, Scope: "acme/platform/payments",
+					RepoName: repo, API: &client.API{Base: e.url, Token: e.writer, UserAgent: "codeboard-client/test"}}, nil
+			}})
+	}()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "0"}, nil).Connect(pctx, clientT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	call := func(args map[string]any) (client.SyncReport, bool) {
+		t.Helper()
+		res, err := cs.CallTool(pctx, &mcp.CallToolParams{Name: "codeboard_sync", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rep client.SyncReport
+		_ = json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &rep)
+		return rep, res.IsError
+	}
+	if rep, isErr := call(map[string]any{}); isErr || rep.Outcome.Action != "up_to_date" || rep.Repo != "shop" {
+		t.Fatalf("codeboard_sync of this worktree: %+v", rep)
+	}
+	if rep, isErr := call(map[string]any{"force": true}); isErr || rep.Outcome.Action != "ingested" || !rep.Outcome.Full {
+		t.Fatalf("forced codeboard_sync of this worktree: %+v", rep)
+	}
+	rep, isErr := call(map[string]any{"path": other.dir, "repo": "basket"})
+	if isErr || rep.Outcome.Action != "ingested" || rep.Repo != "basket" || rep.Outcome.Ref != "master" {
+		t.Fatalf("codeboard_sync of another repository: %+v", rep)
+	}
+	var n int
+	if err := e.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_nodes n JOIN code_graphs g ON g.id = n.graph_id
+		JOIN code_repos r ON r.id = g.repo_id WHERE r.name = 'basket' AND n.key = 'basket::Fill'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("basket graph: %d %v", n, err)
+	}
+	if rep, isErr := call(map[string]any{"path": t.TempDir()}); !isErr {
+		t.Fatalf("codeboard_sync outside a repository: %+v", rep)
+	}
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("proxy: %v", err)
+	}
+}

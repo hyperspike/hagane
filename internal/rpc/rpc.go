@@ -47,6 +47,12 @@ const Prefix = "/rpc/"
 // repositories.
 const DefaultMaxIngestBytes = 64 << 20
 
+// ingestDeadline bounds an ingest's read and write in place of the server's
+// own timeouts, which a full ingest of a large repository outlasts: the
+// graph committed but the response was cut off, so the client saw a 502
+// and sent the whole ingest again.
+const ingestDeadline = 15 * time.Minute
+
 // Options configures the RPC handlers.
 type Options struct {
 	Logger *slog.Logger
@@ -115,9 +121,11 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 		procedures: map[string]procedure{
 			codeboardv1connect.GraphServiceIngestProcedure: {
 				tool: "graph_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.IngestLimiter, agent: agentOptional,
+				deadline: ingestDeadline,
 			},
 			codeboardv1connect.GraphServiceStageIngestProcedure: {
 				tool: "graph_stage_ingest", maxBytes: opts.MaxIngestBytes, limiter: opts.StageLimiter, agent: agentOptional,
+				deadline: ingestDeadline,
 			},
 			codeboardv1connect.GraphServiceSourcePolicyProcedure: {
 				tool: "source_policy", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,
@@ -187,6 +195,9 @@ type procedure struct {
 	// stream marks a long-lived server stream: the server's read and
 	// write timeouts are lifted for it once the caller is authenticated.
 	stream bool
+	// deadline, when set, replaces the server's read and write timeouts
+	// for a slow unary call once the caller is authenticated.
+	deadline time.Duration
 }
 
 type middleware struct {
@@ -252,10 +263,11 @@ func (m *middleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, proc.maxBytes)
-	if proc.stream {
-		rc := http.NewResponseController(w)
-		_ = rc.SetWriteDeadline(time.Time{})
-		_ = rc.SetReadDeadline(time.Time{})
+	switch {
+	case proc.stream:
+		setDeadline(w, time.Time{})
+	case proc.deadline > 0:
+		setDeadline(w, time.Now().Add(proc.deadline))
 	}
 
 	a := p.Attribution
@@ -385,4 +397,12 @@ func principal(ctx context.Context) (memory.Principal, error) {
 		return memory.Principal{}, connect.NewError(connect.CodeUnauthenticated, "missing credentials")
 	}
 	return p, nil
+}
+
+// setDeadline replaces the connection's read and write deadlines for this
+// request; the zero time lifts them.
+func setDeadline(w http.ResponseWriter, t time.Time) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(t)
+	_ = rc.SetReadDeadline(t)
 }

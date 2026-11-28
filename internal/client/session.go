@@ -230,6 +230,25 @@ func RunSession(ctx context.Context, c SessionConfig) error {
 	opts := ProxyOptions{Server: server, Token: token, UserAgent: c.UserAgent, Version: c.Version, Logger: logger,
 		HTTPTransport: rt, Identity: identity, Guard: &guard, SessionID: hostSession, Transport: c.Transport,
 		Tools: shared.Tools, RepoRoot: repo.Root, Syncer: syncer,
+		OpenSyncer: func(dir, scopeName, name string) (*Syncer, error) {
+			r, err := OpenRepo(dir)
+			if err != nil {
+				return nil, err
+			}
+			s, err := syncSettings(st, repo, r, scopeName, name)
+			if err != nil {
+				return nil, err
+			}
+			store, err := DefaultStateStore()
+			if err != nil {
+				return nil, err
+			}
+			g, err := DefaultGuard(r.GitDir)
+			if err != nil {
+				return nil, err
+			}
+			return buildSyncer(r, s, getenv, rt, store, &g, identity, c.UserAgent, logger), nil
+		},
 		Defaults: func() map[string]string {
 			d := map[string]string{"scope": scope, "repo": repoName}
 			if h, err := repo.Head(); err == nil && h.Ref != "HEAD" {
@@ -268,4 +287,25 @@ func NewAgentFrom(api *API, server string, repo *Repo, repoName, scope string, g
 		return nil, errors.New("CODEBOARD_AGENT_TOKEN and CODEBOARD_AGENT_EPHEMERAL cannot both be set")
 	}
 	return a, nil
+}
+
+// syncSettings are the settings a codeboard_sync of r runs with in a
+// session of sessionRepo with st: the scope and repository name given, else
+// the session's scope, and the session's repository name for its own
+// worktree or the directory's name for another.
+func syncSettings(st Settings, sessionRepo, r *Repo, scope, name string) (Settings, error) {
+	s := st
+	s.Scope = firstNonEmpty(scope, st.Scope)
+	switch {
+	case name != "":
+		s.Repo = name
+	case r.GitDir == sessionRepo.GitDir:
+		s.Repo = st.Repo
+	default:
+		s.Repo = filepath.Base(r.Root)
+	}
+	if s.Scope == "" {
+		return s, errors.New("scope is required: this session has none")
+	}
+	return s, nil
 }

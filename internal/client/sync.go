@@ -79,7 +79,19 @@ func (s *Syncer) logger() *slog.Logger {
 //     diverged (a teammate's newer push), leave it alone.
 //
 // Detached HEADs are not synced: they would all share one "HEAD" graph.
-func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
+func (s *Syncer) Sync(ctx context.Context) (Outcome, error) { return s.SyncWith(ctx, SyncOptions{}) }
+
+// SyncOptions tunes SyncWith.
+type SyncOptions struct {
+	// Force re-extracts the commit and sends all of it, replacing the
+	// server's graph of the commit even when this machine or another
+	// client already ingested it, and asks the server again which source
+	// files it lacks. It still leaves a newer or diverged graph alone.
+	Force bool
+}
+
+// SyncWith is Sync with o.
+func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err error) {
 	defer func() {
 		out.Time = time.Now()
 		if err != nil {
@@ -110,7 +122,7 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 	if err != nil {
 		return out, err
 	}
-	if st.Head == head.Commit && st.Extractor == extract.Version {
+	if st.Head == head.Commit && st.Extractor == extract.Version && !o.Force {
 		out.Action = "up_to_date"
 		s.recordStatus(head, st.Files)
 		return out, nil
@@ -127,7 +139,10 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 	s.logger().Info("extracted", "commit", head.Commit, "files", len(files), "duration", time.Since(start).String())
 
 	in := codegraph.IngestInput{Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref, Commit: head.Commit, Extractor: extract.Version}
-	if st.Head != "" && st.Extractor == extract.Version {
+	switch {
+	case o.Force:
+		in.Full, in.Files, in.BaseCommit = true, files, st.Head
+	case st.Head != "" && st.Extractor == extract.Version:
 		in.BaseCommit = st.Head
 		for _, f := range files {
 			if st.Files[f.Path] != hashes[f.Path] {
@@ -140,7 +155,7 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 			}
 		}
 		slices.Sort(in.Removed)
-	} else {
+	default:
 		in.Full, in.Files = true, files
 	}
 
@@ -166,7 +181,7 @@ func (s *Syncer) Sync(ctx context.Context) (out Outcome, err error) {
 			return out, err
 		}
 		cur := conflict.CurrentHead
-		if cur == head.Commit && conflict.CurrentExtractor == extract.Version {
+		if cur == head.Commit && conflict.CurrentExtractor == extract.Version && !o.Force {
 			// Another client (another session here, or a teammate) already
 			// ingested this commit with this extractor; extraction is
 			// deterministic, so the server holds exactly these files. Built

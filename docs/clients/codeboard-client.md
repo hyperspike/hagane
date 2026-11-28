@@ -256,6 +256,10 @@ codeboard client install-hooks --shared   # .claude/settings.json, for the team
   push already updated the branch's graph, the client leaves it alone until
   you have fetched past it. `codeboard_sync_status` (an MCP tool) and
   `codeboard client sync` report why.
+- **On demand, from the agent.** The MCP tool `codeboard_sync` syncs now:
+  this worktree, or another local repository given by `path` (named for its
+  directory, or `repo`). `force: true` sends the whole commit again even when
+  the server has it, for example after upgrading the client's extractor.
 - **Source files, only where the scope stores source.** In a scope whose
   source mode is `full` (MCP `source_policy` says which), each sync also
   uploads the extracted text files the server does not have yet, after

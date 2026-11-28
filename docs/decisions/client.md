@@ -68,9 +68,22 @@ A session's `.mcp.json` launches `codeboard client run`; setup is in
     schemas. Calls are forwarded with the user's token, so the server still
     enforces every permission.
   - The proxy fills in `scope`, `repo` and `ref` (the current branch) when the
-    agent leaves them out and the tool declares them.
+    agent leaves them out and the tool declares them. They nest: `repo` only
+    within the default scope, `ref` only for the default repository, so a
+    call naming another repository reaches that repository's own graph.
   - It adds `codeboard_sync_status`, which reports whether the graph has
     caught up with HEAD.
+  - It adds `codeboard_sync`, which syncs now rather than on the next commit:
+    this worktree through its watcher, or another local git repository by
+    `path`, named for its directory unless `repo` says otherwise. In a daemon
+    the sync runs in the daemon, with the session's credentials and agent.
+    `force` re-extracts and sends the whole commit even when the server
+    already has it (after an extractor change, or to re-check which source
+    files the server lacks). It still never overwrites a newer or diverged
+    graph, and it reads only committed files, as every sync does. Pointing
+    it at another repository uploads that repository's graph, and in a
+    `full` source scope its source, so it is not marked read-only and an
+    agent host asks before running it unless the user allows it.
   - It forwards the server's resources too: the memory scope views
     (`memory://scopes/{+scope}/overview|decisions|conventions|recent`).
     For the repository's scope it also lists each view as a concrete

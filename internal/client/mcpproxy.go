@@ -28,8 +28,12 @@ type ProxyOptions struct {
 	// "repo", "ref"), for tools whose input schema declares them. It is
 	// called per tool call, so "ref" follows branch switches.
 	Defaults func() map[string]string
-	// Syncer, when set, backs the codeboard_sync_status tool.
+	// Syncer, when set, backs the codeboard_sync_status tool, and
+	// codeboard_sync for this worktree.
 	Syncer *Syncer
+	// OpenSyncer, when set, adds codeboard_sync, which syncs this or
+	// another local repository on demand (synctool.go).
+	OpenSyncer OpenSyncerFunc
 	// Guard, when set, records each graph tool call for SessionID, which
 	// pauses the agent hooks' nudges (guard.go).
 	Guard     *Guard
@@ -52,7 +56,8 @@ type ProxyOptions struct {
 
 const clientInstructions = "This Codeboard server runs locally beside your session and forwards to the team's Codeboard server. " +
 	"Graph and memory tools default to this repository's scope, repository and current branch when you omit them. " +
-	"codeboard_sync_status reports whether the code graph has caught up with the latest commit."
+	"codeboard_sync_status reports whether the code graph has caught up with the latest commit; " +
+	"codeboard_sync syncs it now, or another local repository, and force re-sends a commit the server already has."
 
 type bearerTransport struct {
 	token, userAgent string
@@ -127,6 +132,9 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 		local.AddTool(&mcp.Tool{Name: "codeboard_sync_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
 			Description: "Report which commit of this repository the shared code graph reflects, and the last sync outcome.",
 			InputSchema: json.RawMessage(`{"type":"object"}`)}, syncStatus(o))
+	}
+	if o.OpenSyncer != nil {
+		registerSyncTool(local, o)
 	}
 	if cached {
 		go func() {
@@ -438,11 +446,7 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 			}
 		}
 		if defaults != nil {
-			for k, v := range defaults() {
-				if _, set := args[k]; !set && v != "" && props[k] {
-					args[k] = v
-				}
-			}
+			fillDefaults(args, defaults(), props)
 		}
 		s, err := remote.get(ctx)
 		if err != nil {
@@ -456,6 +460,38 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 			_ = o.Guard.MarkQueried(o.SessionID) // only pauses hints
 		}
 		return res, nil
+	}
+}
+
+// fillDefaults sets the defaulted arguments args leaves out and the tool
+// declares. The defaults nest: scope, then repo, then ref. A repo is filled
+// only within the default scope and a ref only for the default repo, so a
+// call naming another repository reaches that repository's own graph
+// instead of one at this worktree's branch.
+func fillDefaults(args map[string]any, d map[string]string, props map[string]bool) {
+	same := true // args still address the default scope, repo, ...
+	for _, k := range []string{"scope", "repo", "ref"} {
+		v := d[k]
+		given, set := args[k]
+		if k == "scope" && !set {
+			given, set = args["project"] // the scope's alias
+		}
+		switch {
+		case set:
+			if g, _ := given.(string); g != v {
+				same = false
+			}
+		case same && v != "" && props[k]:
+			args[k] = v
+		}
+	}
+	for k, v := range d {
+		if k == "scope" || k == "repo" || k == "ref" {
+			continue
+		}
+		if _, set := args[k]; !set && v != "" && props[k] {
+			args[k] = v
+		}
 	}
 }
 

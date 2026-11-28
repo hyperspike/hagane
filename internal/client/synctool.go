@@ -1,0 +1,78 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// SyncRequest is a codeboard_sync call.
+type SyncRequest struct {
+	Path  string `json:"path,omitempty" jsonschema:"a directory in a local git repository to sync, absolute or relative to this worktree (default: this worktree)"`
+	Repo  string `json:"repo,omitempty" jsonschema:"repository name on the server (default: this session's for this worktree, else the repository directory's name)"`
+	Scope string `json:"scope,omitempty" jsonschema:"scope that owns the repository's graph (default: this session's)"`
+	Force bool   `json:"force,omitempty" jsonschema:"re-extract and send the whole commit even if the server already has it, and re-check which source files the server lacks"`
+}
+
+// SyncReport is codeboard_sync's result.
+type SyncReport struct {
+	Path    string  `json:"path"`
+	Scope   string  `json:"scope"`
+	Repo    string  `json:"repo"`
+	Outcome Outcome `json:"outcome"`
+}
+
+// OpenSyncerFunc opens a one-off Syncer for the repository containing dir,
+// with scope and repo overriding the session's when set.
+type OpenSyncerFunc func(dir, scope, repo string) (*Syncer, error)
+
+const syncToolDescription = "Sync a local git repository's checked-out commit to the shared code graph now, and upload " +
+	"its source when the scope keeps source. Default: this worktree, through its watcher. path syncs another local " +
+	"repository (its committed files only) under its directory's name, or repo. force sends the whole commit again " +
+	"even when the server already has it, for example after an extractor change; it never overwrites a newer or " +
+	"diverged graph. Large repositories take minutes. The result names the ref to pass to the graph tools."
+
+func registerSyncTool(local *mcp.Server, o ProxyOptions) {
+	mcp.AddTool(local, &mcp.Tool{Name: "codeboard_sync", Description: syncToolDescription,
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), IdempotentHint: true, OpenWorldHint: ptr(false)}},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in SyncRequest) (*mcp.CallToolResult, any, error) {
+			s, err := syncerFor(o, in)
+			if err != nil {
+				return toolError("invalid_argument", err.Error()), nil, nil
+			}
+			out, err := s.SyncWith(ctx, SyncOptions{Force: in.Force})
+			if err != nil {
+				out.Action, out.Reason = "failed", err.Error()
+			}
+			rep := SyncReport{Path: s.Repo.Root, Scope: s.Scope, Repo: s.RepoName, Outcome: out}
+			b, _ := json.MarshalIndent(rep, "", "  ")
+			res := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}, StructuredContent: json.RawMessage(b)}
+			res.IsError = out.Action == "failed"
+			return res, nil, nil
+		})
+}
+
+// syncerFor is the Syncer a codeboard_sync call runs: this session's own
+// (so the sync shares its watcher's state) when the call addresses this
+// worktree as the session does, else a one-off one.
+func syncerFor(o ProxyOptions, in SyncRequest) (*Syncer, error) {
+	dir := in.Path
+	if dir == "" {
+		dir = o.RepoRoot
+	} else if !filepath.IsAbs(dir) && o.RepoRoot != "" {
+		// The daemon's working directory is not the session's.
+		dir = filepath.Join(o.RepoRoot, dir)
+	}
+	if dir == "" {
+		return nil, errors.New("path is required: this session has no worktree")
+	}
+	if s := o.Syncer; s != nil && (in.Scope == "" || in.Scope == s.Scope) && (in.Repo == "" || in.Repo == s.RepoName) {
+		if r, err := OpenRepo(dir); err == nil && r.GitDir == s.Repo.GitDir {
+			return s, nil
+		}
+	}
+	return o.OpenSyncer(dir, in.Scope, in.Repo)
+}
