@@ -63,10 +63,25 @@ source is stored on the server (`source-on-server.md`).
   repository = `<ecosystem>:<name>`, ref = the version. The source is
   stored in that tier's `code_blobs`, deduplicated by hash. Every
   principal can read them, and only `codeboard_reference` writes them.
-- **Configuration:** `CODEBOARD_REFERENCE_REGISTRIES` lists the registry
-  URLs the worker may use, and can point at an internal mirror such as
-  Athens, Artifactory or a crates.io mirror. Leaving it empty turns
-  public fetching off.
+- **Configuration:** fetching from the Go module proxy and crates.io is
+  on by default. npm, Maven Central and nuget.org are off until listed.
+  - `CODEBOARD_REFERENCE_FETCH`: `on` (the default) or `off`. `off` stops
+    all public fetching. Graphs already fetched stay, and tenant code
+    links to them, but no new version is fetched. Helm:
+    `reference.fetch`.
+  - `CODEBOARD_REFERENCE_REGISTRIES`: the registries the worker may use,
+    by ecosystem. The default is
+    `go=https://proxy.golang.org,cargo=https://static.crates.io`, with
+    `sum.golang.org` and the crates.io index as the checksum sources. An
+    entry can name an internal mirror instead (Athens, Artifactory, a
+    crates.io mirror), or add `npm=`, `maven=` or `nuget=`. Leaving an
+    ecosystem out turns it off. An empty list is the same as `off`.
+  - Go's checksum database: `CODEBOARD_REFERENCE_GOSUMDB` (default
+    `sum.golang.org`). It can be set to a mirror's checksum database, or
+    to `off` behind a trusted mirror. With `off`, a module is checked
+    only against the mirror, and is marked so on its graph.
+  - The worker runs only where `codeboard_reference` is deployed. A
+    deployment that never runs it fetches nothing, whatever the settings.
 
 ### Private dependencies: the client fetches them
 
