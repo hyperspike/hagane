@@ -254,8 +254,12 @@ whose records count; the default is what `origin/HEAD` points at, else
 `memories/` (the git mirror's layout) are never imported.
 `CODEBOARD_CLIENT_DECISIONS=off` stops imports for you whatever the
 repository and scope say. A sync imports only records whose file changed.
-After imports are turned on, `codeboard client sync --force` imports
-every record.
+After imports are turned on, an agent can import every record of the
+checked-out commit with the local MCP tool `codeboard_import_decisions`
+(it syncs first and needs no new commit), or you can run
+`codeboard client sync --force`. The tool only imports: when imports are
+off it says why, and turning them on stays with a maintainer, in the
+portal's scope page.
 
 ## Pull requests
 

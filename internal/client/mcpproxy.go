@@ -32,7 +32,8 @@ type ProxyOptions struct {
 	// codeboard_sync for this worktree.
 	Syncer *Syncer
 	// OpenSyncer, when set, adds codeboard_sync, which syncs this or
-	// another local repository on demand (synctool.go).
+	// another local repository on demand, and codeboard_import_decisions,
+	// which imports its decision records now (synctool.go).
 	OpenSyncer OpenSyncerFunc
 	// Guard, when set, records each graph tool call for SessionID, which
 	// pauses the agent hooks' nudges (guard.go).
@@ -57,7 +58,8 @@ type ProxyOptions struct {
 const clientInstructions = "This Codeboard server runs locally beside your session and forwards to the team's Codeboard server. " +
 	"Graph and memory tools default to this repository's scope, repository and current branch when you omit them. " +
 	"codeboard_sync_status reports whether the code graph has caught up with the latest commit; " +
-	"codeboard_sync syncs it now, or another local repository, and force re-sends a commit the server already has. " +
+	"codeboard_sync syncs it now, or another local repository, and force re-sends a commit the server already has; " +
+	"codeboard_import_decisions imports the repository's decision records as memory proposals now. " +
 	"To read committed code, call graph_find with include_source or graph_source rather than shell commands " +
 	"(cat, sed -n, head, tail, wc), and graph_node for a file's declarations, line ranges and callers; " +
 	"the graph holds committed source only, so read files you have changed with your file-reading tool."
@@ -138,6 +140,7 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 	}
 	if o.OpenSyncer != nil {
 		registerSyncTool(local, o)
+		registerImportDecisionsTool(local, o)
 	}
 	if cached {
 		go func() {
