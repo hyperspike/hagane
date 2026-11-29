@@ -75,6 +75,29 @@ const fromLabel: Record<string, string> = {
 }
 const nodeQuery = (key: string) => graphLinkQuery(g.value, { node: key })
 const depQuery = (m: AdvisoryMatch) => graphLinkQuery(g.value, { node: `dep:${m.dependency}` })
+/**
+ * The vulnerable functions an advisory names, by package: Go's are
+ * "dir::Name" in the module (golang.org/x/net/http2), RustSec's qualified
+ * paths (vuln::inner::encode). A function is reached when a reaching use
+ * resolves to it.
+ */
+function affected(m: AdvisoryMatch): { pkg: string; fns: { name: string; reached: boolean }[] }[] {
+  const reached = new Set((m.reaching_uses ?? []).filter((u) => u.direct).map((u) => u.resolves_to))
+  const [eco, dep] = [m.dependency.slice(0, m.dependency.indexOf(':')), m.dependency.slice(m.dependency.indexOf(':') + 1)]
+  const groups = new Map<string, { name: string; reached: boolean }[]>()
+  for (const s of m.vulnerable_symbols ?? []) {
+    const i = s.lastIndexOf('::')
+    let pkg = i < 0 ? '' : s.slice(0, i)
+    const name = i < 0 ? s : s.slice(i + 2)
+    if (eco === 'go') pkg = pkg === '.' || pkg === '' ? dep : `${dep}/${pkg}`
+    const list = groups.get(pkg) ?? []
+    list.push({ name, reached: reached.has(s) })
+    groups.set(pkg, list)
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([pkg, fns]) => ({ pkg, fns: fns.sort((a, b) => Number(b.reached) - Number(a.reached) || a.name.localeCompare(b.name)) }))
+}
 const day = (iso: string) => iso.slice(0, 10)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 </script>
@@ -160,12 +183,21 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
             </li>
           </ul>
         </div>
-        <details v-if="m.vulnerable_symbols?.length || m.scores?.length" class="adv-more">
-          <summary>Details</summary>
-          <p v-if="m.vulnerable_symbols?.length">
-            Vulnerable symbols: <code v-for="(s, i) in m.vulnerable_symbols" :key="s">{{ i ? ', ' : '' }}{{ s }}</code>
-          </p>
-          <p v-if="m.scores?.length">Severity: <code v-for="(s, i) in m.scores" :key="s">{{ i ? '; ' : '' }}{{ s }}</code></p>
+        <details v-if="m.vulnerable_symbols?.length" class="adv-more adv-fns">
+          <summary>{{ plural(m.vulnerable_symbols.length, 'affected function') }}</summary>
+          <div v-for="grp in affected(m)" :key="grp.pkg" class="adv-pkg">
+            <h4 v-if="grp.pkg" class="adv-pkg-name"><code>{{ grp.pkg }}</code> <span class="hint">{{ grp.fns.length }}</span></h4>
+            <ul class="adv-fn-list">
+              <li v-for="fn in grp.fns" :key="fn.name">
+                <code>{{ fn.name }}</code>
+                <span v-if="fn.reached" class="badge sev-high" title="Code here calls or references it directly">reached</span>
+              </li>
+            </ul>
+          </div>
+        </details>
+        <details v-if="m.scores?.length" class="adv-more">
+          <summary>Severity</summary>
+          <p><code v-for="(s, i) in m.scores" :key="s">{{ i ? '; ' : '' }}{{ s }}</code></p>
         </details>
       </article>
     </template>
@@ -276,6 +308,21 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 .adv-more summary {
   cursor: pointer;
   color: var(--muted);
+}
+.adv-pkg-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 0.5rem 0 0.15rem;
+}
+.adv-fn-list {
+  columns: 16rem auto;
+  column-gap: 1.5rem;
+  padding-left: 1.1rem;
+  margin: 0.15rem 0 0.4rem;
+}
+.adv-fn-list li {
+  break-inside: avoid;
+  margin: 0.1rem 0;
 }
 .badge.sev-high,
 .badge.adv-level.reachable {

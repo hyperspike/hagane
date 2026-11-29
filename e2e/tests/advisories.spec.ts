@@ -49,6 +49,13 @@ test('advisories list each match at its level, worst first, and filter by level 
   await expect(first).toContainText('<script>alert(1)</script>');
   await expect(cards.nth(1)).toContainText('GO-2026-0099');
   await expect(cards.nth(1)).toContainText('no code in this graph imports or uses it');
+  // Its affected functions fold out, by package.
+  const fns = cards.nth(1).locator('details.adv-fns');
+  await expect(fns.locator('summary')).toHaveText('3 affected functions');
+  await expect(fns.getByText('Render', { exact: true })).toBeHidden();
+  await fns.locator('summary').click();
+  await expect(fns.locator('.adv-pkg-name')).toHaveText(['example.com/net/html 2', 'example.com/net/http2 1']);
+  await expect(fns.getByText('Transport.RoundTrip', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: /Pinned only 1/ }).click();
   await expect(cards).toHaveCount(1);

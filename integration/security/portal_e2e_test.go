@@ -106,7 +106,8 @@ func seedAdvisories(t *testing.T, w *world, gs *codegraph.Service, scope string)
  "affected":[{"package":{"ecosystem":"Go","name":"example.com/jose"},"ranges":[{"type":"SEMVER","events":[{"introduced":"1.0.0"},{"fixed":"1.5.0"}]}]}],
  "database_specific":{"severity":"HIGH"}}`,
 		"GO-2026-0099.json": `{"id":"GO-2026-0099","modified":"2026-11-03T00:00:00Z","summary":"Quadratic parsing",
- "affected":[{"package":{"ecosystem":"Go","name":"example.com/net"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"0.62.0"}]}]}]}`,
+ "affected":[{"package":{"ecosystem":"Go","name":"example.com/net"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"0.62.0"}]}],
+ "ecosystem_specific":{"imports":[{"path":"example.com/net/html","symbols":["Parse","Render"]},{"path":"example.com/net/http2","symbols":["Transport.RoundTrip"]}]}}]}`,
 	} {
 		f, _ := zw.Create(name)
 		_, _ = f.Write([]byte(body))
