@@ -9,7 +9,9 @@ import (
 
 // RedactionVersion changes whenever the rules, and so Redact's output,
 // change; clients key their cache of redacted hashes by it.
-const RedactionVersion = 1
+//
+// 2: a closing backtick or period no longer stops a value reading as code.
+const RedactionVersion = 2
 
 // Span is the byte range of a detected credential in a text. Like Finding,
 // it never carries the matched text.
