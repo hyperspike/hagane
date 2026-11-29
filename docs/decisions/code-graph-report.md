@@ -179,7 +179,8 @@ How the stored report stays correct:
     `similarity_at` is part of the check: only the edge counts change, but
     those are in the report.
   - **Resolved dependency uses** (`cb_reference_resolve_map`) set
-    `analytics_due` without a new state version. The refresh then replaces
+    `analytics_due` without a new state version, when they can change the
+    graph's through edges (migration 00046). The refresh then replaces
     through edges, degrees and communities, so a refresh deletes the stored
     reports of the graphs it refreshed, in its own transaction. Until it
     runs, the stored report is still served, with `refreshing: true` and

@@ -176,3 +176,41 @@ WHERE e.graph_id = $1 AND e.origin_path = '.codeboard/through' AND e.kind = 'cal
 		t.Error("a calls path from Main to serve without through edges; the test proves nothing")
 	}
 }
+
+// TestResolvedUsesWithoutCallbacks: resolving uses that can give no
+// through edge (plain calls into a dependency that runs no callback, in a
+// graph that hands none over) leaves the graph's analytics current, so
+// its communities, layout and stored report are not recomputed every
+// time the reference worker resolves uses.
+func TestResolvedUsesWithoutCallbacks(t *testing.T) {
+	ctx := context.Background()
+	f := newGraphFixture(t)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+		t.Fatal(err)
+	}
+	lib := writeModule(t, map[string]string{
+		"go.mod": "module example.com/lib\n\ngo 1.21\n",
+		"lib.go": "package lib\n\n// Sum adds.\nfunc Sum(a, b int) int { return a + b }\n",
+	})
+	app := writeModule(t, map[string]string{
+		"go.mod":  "module example.com/app\n\ngo 1.21\n\nrequire example.com/lib v1.0.0\n",
+		"main.go": "package main\n\nimport \"example.com/lib\"\n\nfunc main() { _ = lib.Sum(1, 2) }\n",
+	})
+	out, err := extract.Extract(ctx, extract.Options{Root: app}, languages.All()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: out.Files, Extractor: extract.Version, Repo: "app", Ref: "main"})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w := &reference.Worker{Pool: f.db.Reference, Fetcher: &fakeModules{t: t, dirs: map[string]string{"example.com/lib@v1.0.0": lib}}}
+	pass, err := w.RunOnce(ctx)
+	if err != nil || pass.Resolved == 0 {
+		t.Fatalf("worker: %+v %v", pass, err)
+	}
+	var due bool
+	if err := f.db.Admin.QueryRow(ctx, `SELECT analytics_due FROM code_graphs WHERE id = $1`, r.GraphID).Scan(&due); err != nil || due {
+		t.Errorf("analytics due after resolving plain calls: %v %v", due, err)
+	}
+}

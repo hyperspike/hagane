@@ -362,7 +362,12 @@ graphs. Summaries bridge that:
      origin `.codeboard/through`, and nothing else, plus
      `code_edge_vias` naming the tier function each goes through; clients
      can no longer write edges under that origin. Resolving a use marks
-     its graph due for analytics. Adversarial tests:
+     its graph due for analytics when it can change the graph's through
+     edges: a binds use with its bound function, or a call of a function
+     with a callback summary in a graph with such a binds use (migration
+     00046; before, every resolution did, and while the reference worker
+     caught up, repositories' graphs were refreshed every pass with
+     nothing to change). Adversarial tests:
      `TestCodeCallbackBoundaries`.
    - **Summaries and through edges (built):** after each ingest into the
      tier, the reference worker writes, per exported function or method,
