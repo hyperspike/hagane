@@ -193,6 +193,13 @@ func referenceWorker(ctx context.Context) error {
 			}
 			w.Packages[reference.EcosystemMaven] = f
 		}
+		if cfg.Enabled(reference.EcosystemNuGet) {
+			f, err := reference.NewNuGetFetcher(cfg)
+			if err != nil {
+				return err
+			}
+			w.Packages[reference.EcosystemNuGet] = f
+		}
 		started := time.Now()
 		limit := 5*interval + 10*time.Minute
 		live := func() error {

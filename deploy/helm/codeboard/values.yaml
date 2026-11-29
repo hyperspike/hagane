@@ -149,9 +149,9 @@ reference:
   # on, or off to resolve against graphs already fetched only.
   fetch: "on"
   # Registries per ecosystem; empty uses the default
-  # (go=https://proxy.golang.org,cargo=https://static.crates.io). npm, PyPI
-  # and Maven are off until listed, e.g. adding
-  # ,maven=https://repo1.maven.org/maven2
+  # (go=https://proxy.golang.org,cargo=https://static.crates.io). npm, PyPI,
+  # Maven and NuGet are off until listed, e.g. adding
+  # ,maven=https://repo1.maven.org/maven2,nuget=https://api.nuget.org/v3/index.json
   registries: ""
   # Go checksum database; off only behind a trusted mirror.
   goSumDB: sum.golang.org

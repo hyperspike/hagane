@@ -69,6 +69,11 @@ var pathEcosystems = []pathEcosystem{
 	{eco: EcosystemMaven, sep: ".",
 		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{r.Key} },
 		alias: func(s string) string { return s }},
+	// NuGet: C# keys are file-based, so a declaration answers to its
+	// qualified name ("Newtonsoft.Json.JsonConvert.SerializeObject").
+	{eco: EcosystemNuGet, sep: ".",
+		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{r.QualifiedName} },
+		alias: func(s string) string { return s }},
 }
 
 // runPathEcosystems runs the pass for each path ecosystem with a fetcher,

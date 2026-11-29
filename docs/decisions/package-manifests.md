@@ -366,8 +366,9 @@ extractor cannot read offline, so the reference worker reads them:
     (`J.SerializeObject`) the members after it. A namespace using says
     nothing about which of its types code uses. The version is the
     project's, plain NuGet versions being the one restore picks, unless a
-    lockfile says otherwise. Nothing fetches NuGet packages (they hold
-    assemblies, not source), so these stay unresolved.
+    lockfile says otherwise. The reference worker resolves them in the
+    package's source, fetched through its SourceLink repository
+    (`reference-graphs.md`, "NuGet").
   - **Not linked:** fully qualified names in code, the SDK's own implicit
     usings (`System.*`, which no package provides), and imports through
     properties set outside the repository.

@@ -552,6 +552,36 @@ graphs. Summaries bridge that:
        Kotlin multiplatform artifacts whose root jar holds only common
        sources (the `-jvm` variant a Gradle lockfile names is fetched
        as itself), and overloads, which share a key.
+   - **NuGet, built** (migration 00044; off until
+     `CODEBOARD_REFERENCE_REGISTRIES` lists
+     `nuget=https://api.nuget.org/v3/index.json`):
+     - **Uses:** C# usings link to packages (`package-manifests.md`, "Code
+       to dependency"); type-naming usings and their uses are external
+       references by qualified name.
+     - **Fetching:** packages hold assemblies, so the source comes through
+       SourceLink. The service index gives the package content and
+       registration bases; the registration leaf, the catalog entry, whose
+       `packageHash` (SHA-512) the `.nupkg` must match. The package's
+       `.nuspec` `<repository>` names the repository and the full commit
+       hash; only github.com repositories are fetched, as the codeload
+       tarball of that commit. That tarball has no published checksum, so
+       it is trusted as GitHub's tree at the commit, not checked against
+       the commit's hash: `verified` is `sourcelink`, and `checked_by`
+       names `github.com/owner/repo@commit`. The tarball (at most 200 MB
+       compressed) is read in memory; symlinks and other entries that are
+       not regular files are skipped, as are tests, samples, benchmarks
+       and build output. In a repository of many packages, the directory
+       of `<id>.csproj` (not a `ref/` reference assembly) is what is kept,
+       at most 48 MB of C#.
+     - **Resolution** by qualified name (`Newtonsoft.Json.JsonConvert`),
+       since C# keys are file-based. The graph's packages are its
+       namespaces.
+     - **Measured** (live, 2026-11-29): Newtonsoft.Json 13.0.3, 233 files
+       and 3,204 nodes in 1.3 s; Polly.Core 8.4.0, 174 files, 0.4 s;
+       Microsoft.Extensions.Logging 8.0.0, its 17 files of dotnet/runtime
+       in 3.6 s; Serilog and Dapper under 0.5 s.
+     - **Not fetched:** packages without SourceLink metadata or off
+       GitHub, and source generators' output.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
    versions joined against external references. **Built, 2026-11-28, Go
    only** (`internal/codegraph/upgrade.go`, migration 00036):
