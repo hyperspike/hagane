@@ -112,7 +112,7 @@ func (l *linker) jvmArtifacts() []jvmArtifact {
 			for m := range declared {
 				s := scope[m]
 				switch s {
-				case ScopeManaged, "import", "runtime", ScopeBuild:
+				case ScopeManaged, "import", ScopeParent, "runtime", ScopeBuild:
 					continue // not on the compile classpath
 				}
 				dir := path.Dir(m)
@@ -261,4 +261,10 @@ func stringMap(v any) map[string]string {
 		return out
 	}
 	return nil
+}
+
+// MavenExactVersion reports whether v names one Maven version: not a range
+// ([1.0,2.0)), an uninterpolated property, or LATEST or RELEASE.
+func MavenExactVersion(v string) bool {
+	return v != "" && v != "LATEST" && v != "RELEASE" && !strings.ContainsAny(v, "[](),${} \t") && DependencyName(v)
 }

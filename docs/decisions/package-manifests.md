@@ -58,7 +58,8 @@ their checksum and registry attrs.
     `dev`, `build`, `indirect` (go.mod `// indirect`), `managed` (Maven
     `<dependencyManagement>`, NuGet central `PackageVersion`), `workspace`
     (`[workspace.dependencies]`), Maven `test`, `provided`, `runtime`,
-    `system` and `import`, NuGet `private` (`PrivateAssets="all"`);
+    `system` and `import`, `parent` (a `<parent>` outside the corpus,
+    "BOMs and parents" below), NuGet `private` (`PrivateAssets="all"`);
   - `direct`: some manifest declares it as a normal, dev or build
     dependency. Go `indirect` requires, managed and workspace entries and
     lock-only packages are `direct: false`;
@@ -186,6 +187,43 @@ the two outputs merge.
 - **Measured:** OkHttp 37 projects, 71 project links, 191 Maven
   dependencies from projects; kotest 81, 196 and 155; kotlinx.coroutines
   27, 12 (11 inferred through its `module()` helper) and 84.
+
+### BOMs and parents
+
+Added 2026-11-29 (`internal/reference/mavenbom.go`, `bomworker.go`,
+migration 00041). Many Maven and Gradle builds declare artifacts without
+a version and take it from an imported BOM (`<scope>import</scope>`,
+Gradle `platform()`) or from a parent POM outside the corpus
+(`spring-boot-starter-parent`). Those are published POMs, which the
+extractor cannot read offline, so the reference worker reads them:
+
+- **Extraction:** a `<parent>` that is not a corpus POM is a dependency
+  with scope `parent` and an `inherits` edge from the project. Like
+  `import`, it is not direct and provides no code to link to.
+- **Reading:** for each BOM or parent version some tenant names
+  (`cb_reference_wanted_boms`, which says what, never who), the worker
+  fetches its `.pom` from the Maven repository, verified like a sources
+  jar, and builds its `<dependencyManagement>` as Maven does: through the
+  parent chain, with properties interpolated after inheritance (a child's
+  property applies to its parents' entries), its own entries over the
+  BOMs it imports, and those in declaration order. At most 128 POMs per
+  BOM and 10 levels; POMs are cached between BOMs. Results go to
+  `reference_maven_boms` (public data, written by the reference role, read
+  by authenticated principals), and the fetch state to `reference_fetches`
+  under ecosystem `mavenbom`, with the usual back-off.
+- **Filling:** `cb_reference_bom_fill` gives each Maven use without a
+  version the version managed by the BOM that the nearest manifest
+  containing its file names. It runs before the uses are looked up, so
+  one pass reads the BOM, versions the uses and fetches the jar. A
+  re-ingest clears the version and the next pass fills it again.
+- **Dependency nodes keep `locked` as the build says:** a BOM's version is
+  managed, not locked, and the node's attrs are tenant data. Vulnerability
+  matching joins `reference_maven_boms` the same way.
+- **Measured** (live, Central): junit-bom 5.10.2, 18 managed in 1 POM, 0.1
+  s; jackson-bom 2.17.1, 66 in 3 POMs; spring-boot-starter-parent 3.3.0,
+  1,465 managed in 57 POMs (spring-web 6.1.8), 15 s uncached.
+- **Also:** a Gradle `"g:a:v"` without a lockfile gives its uses that
+  version to fetch, though it does not lock it.
 
 ### Full trees from lockfiles
 

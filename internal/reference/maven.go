@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing/fstest"
 	"time"
 
@@ -43,6 +44,9 @@ const DefaultMavenCentral = "https://repo1.maven.org/maven2"
 type MavenFetcher struct {
 	Repository string
 	HTTP       *http.Client
+
+	mu   sync.Mutex
+	poms map[string]*pomXML // ResolveBOM's POMs, by group:artifact:version
 }
 
 // NewMavenFetcher builds a fetcher from cfg, or an error when Maven
@@ -74,34 +78,9 @@ func (f *MavenFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 		return nil, fmt.Errorf("reference: %q@%q is not a Maven artifact version", name, version)
 	}
 	file := artifact + "-" + version + "-sources.jar"
-	u := f.Repository + "/" + strings.ReplaceAll(group, ".", "/") + "/" + artifact + "/" + version + "/" + file
-	c := &CargoFetcher{HTTP: f.HTTP}
-	data, err := c.get(ctx, u)
+	data, algo, sum, err := f.verified(ctx, group, artifact, version, file)
 	if err != nil {
 		return nil, err
-	}
-	var algo, sum string
-	for _, ck := range mavenChecksums {
-		b, err := c.get(ctx, u+"."+ck.ext)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		h := ck.new()
-		h.Write(data)
-		got := hex.EncodeToString(h.Sum(nil))
-		// The file holds the hex digest, sometimes followed by a file name.
-		fields := strings.Fields(string(b))
-		if len(fields) == 0 || len(fields[0]) != len(got) || !strings.EqualFold(fields[0], got) {
-			return nil, fmt.Errorf("%w: %s does not match its .%s", ErrHashMismatch, file, ck.ext)
-		}
-		algo, sum = ck.ext, got
-		break
-	}
-	if algo == "" {
-		return nil, fmt.Errorf("%w: %s has no checksum file", ErrNotFound, file)
 	}
 	files, err := readZip(data)
 	if err != nil {
@@ -154,6 +133,35 @@ func (f *MavenFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 		m.Packages = []string{name}
 	}
 	return m, nil
+}
+
+// verified downloads file from the version's directory and checks it
+// against the strongest checksum file published beside it.
+func (f *MavenFetcher) verified(ctx context.Context, group, artifact, version, file string) (data []byte, algo, sum string, err error) {
+	u := f.Repository + "/" + strings.ReplaceAll(group, ".", "/") + "/" + artifact + "/" + version + "/" + file
+	c := &CargoFetcher{HTTP: f.HTTP}
+	if data, err = c.get(ctx, u); err != nil {
+		return nil, "", "", err
+	}
+	for _, ck := range mavenChecksums {
+		b, err := c.get(ctx, u+"."+ck.ext)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, "", "", err
+		}
+		h := ck.new()
+		h.Write(data)
+		got := hex.EncodeToString(h.Sum(nil))
+		// The file holds the hex digest, sometimes followed by a file name.
+		fields := strings.Fields(string(b))
+		if len(fields) == 0 || len(fields[0]) != len(got) || !strings.EqualFold(fields[0], got) {
+			return nil, "", "", fmt.Errorf("%w: %s does not match its .%s", ErrHashMismatch, file, ck.ext)
+		}
+		return data, ck.ext, got, nil
+	}
+	return nil, "", "", fmt.Errorf("%w: %s has no checksum file", ErrNotFound, file)
 }
 
 // skipJVM leaves out a sources jar's metadata and any tests or samples it

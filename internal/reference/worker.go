@@ -103,6 +103,10 @@ type Pass struct {
 	Deferred int   `json:"deferred"`
 	Resolved int64 `json:"resolved"` // uses resolved
 	Missed   int64 `json:"missed"`   // uses looked up and not found
+	// BOMs are Maven BOMs and parent POMs read; Versioned the Maven uses
+	// they gave a version (bomworker.go).
+	BOMs      int   `json:"boms"`
+	Versioned int64 `json:"versioned"`
 }
 
 const maxSourceBytes = 1 << 20
@@ -203,6 +207,10 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 		case fetched:
 			pass.Fetched++
 		}
+	}
+	// Maven BOMs first: the versions they give are looked up below.
+	if err := w.runMavenBOMs(ctx, tier, private, &budget, &pass); err != nil {
+		return pass, err
 	}
 	// Ecosystems whose uses resolve by path (pathworker.go).
 	if err := w.runPathEcosystems(ctx, graphs, tier, private, budget, &pass); err != nil {

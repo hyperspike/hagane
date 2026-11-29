@@ -48,6 +48,9 @@ const (
 	ScopeIndirect  = "indirect"
 	ScopeManaged   = "managed"
 	ScopeWorkspace = "workspace"
+	// ScopeParent is a Maven <parent> outside the corpus: it manages
+	// versions, like a BOM (scope "import"), and provides no code.
+	ScopeParent = "parent"
 )
 
 // DependencyKey is the node key of a dependency.
@@ -95,7 +98,7 @@ type depInfo struct {
 // directScope reports whether a declaration in scope makes a direct
 // dependency.
 func directScope(s string) bool {
-	return s != ScopeIndirect && s != ScopeManaged && s != ScopeWorkspace && s != "import"
+	return s != ScopeIndirect && s != ScopeManaged && s != ScopeWorkspace && s != "import" && s != ScopeParent
 }
 
 // dependencyLinks makes the dependency nodes refs declare and the edges
@@ -337,8 +340,14 @@ func (l *linker) external(r Ref, eco, module string, nodes []codegraph.Node, key
 			if eco != EcoGo {
 				// A requirement ("1.0", "^4.17") is not a version: take the
 				// version a lockfile pins that satisfies it. A Maven
-				// version is one, when it is locked.
+				// version is one, when it is locked; unlocked (Gradle
+				// without a lockfile), the version declared is the one to
+				// fetch, though conflict resolution may raise it.
+				req := version
 				version = lockedVersion(n.Attrs, version, eco == EcoMaven)
+				if version == "" && eco == EcoMaven && MavenExactVersion(req) {
+					version = req
+				}
 			}
 			break
 		}

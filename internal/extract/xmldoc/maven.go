@@ -266,6 +266,13 @@ func (d *doc) maven(mc *mavenCorpus) {
 		if c := mc.coords(q); c != "" {
 			d.refs = append(d.refs, extract.Ref{Src: key, Kind: "inherits", Line: p.parent.line, Path: q.rel, Fragment: c})
 		}
+	} else if p.parent.group != "" && p.parent.artifact != "" && extract.MavenExactVersion(p.parent.version) {
+		// A parent outside the corpus (spring-boot-starter-parent) manages
+		// versions as a BOM does; the reference worker reads it
+		// (docs/decisions/package-manifests.md, "BOMs and parents").
+		d.refs = append(d.refs, extract.Ref{Src: key, Kind: "inherits", Line: p.parent.line,
+			Dep: &extract.Dependency{Ecosystem: extract.EcoMaven, Name: p.parent.group + ":" + p.parent.artifact, Manifest: d.rel,
+				Version: p.parent.version, Scope: extract.ScopeParent}})
 	}
 	for _, dep := range p.deps {
 		g, a := mc.interp(p, dep.group), mc.interp(p, dep.artifact)
@@ -296,16 +303,10 @@ func (d *doc) maven(mc *mavenCorpus) {
 		// for this module: it is locked. Managed entries and BOMs pin
 		// nothing on their own.
 		var locked string
-		if !dep.managed && exactMavenVersion(v) {
+		if !dep.managed && extract.MavenExactVersion(v) {
 			locked = v
 		}
 		d.refs = append(d.refs, extract.Ref{Src: key, Kind: "imports", Line: dep.line,
 			Dep: &extract.Dependency{Ecosystem: extract.EcoMaven, Name: c, Manifest: d.rel, Version: v, Scope: scope, Locked: locked}})
 	}
-}
-
-// exactMavenVersion reports whether v names one version: not a range
-// ([1.0,2.0)), an uninterpolated property, or LATEST or RELEASE.
-func exactMavenVersion(v string) bool {
-	return v != "" && v != "LATEST" && v != "RELEASE" && !strings.ContainsAny(v, "[](),${} \t") && extract.DependencyName(v)
 }

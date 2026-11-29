@@ -51,7 +51,7 @@ public class Orders {
     }
 }
 `,
-		"svc/src/test/java/com/shop/svc/OrdersTest.java": "package com.shop.svc;\n\nimport org.slf4j.simple.SimpleLogger;\n\nclass OrdersTest {}\n",
+		"svc/src/test/java/com/shop/svc/OrdersTest.java":  "package com.shop.svc;\n\nimport org.slf4j.simple.SimpleLogger;\n\nclass OrdersTest {}\n",
 		"svc/src/main/java/com/shop/svc/model/Order.java": "package com.shop.svc.model;\n\npublic class Order {}\n",
 		"app/build.gradle.kts": `dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

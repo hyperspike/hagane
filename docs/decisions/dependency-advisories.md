@@ -80,6 +80,9 @@ graph names the same things, so the match can be exact.
    `ComparableVersion` ordering, NuGet's normalized versions. A version we
    cannot parse is reported as `unparsed`, never guessed. This level needs
    no code graph, only the manifests.
+   Maven artifacts whose version a BOM or an external parent manages are
+   matched at the version `reference_maven_boms` gives
+   (`package-manifests.md`, "BOMs and parents"), labelled as managed.
 2. **Imported.** Some tenant file has an external reference into an
    affected package (`code_external_refs`, by ecosystem and package), not
    just a lockfile entry for it. This separates "in `go.sum` because of a
