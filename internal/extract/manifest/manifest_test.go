@@ -192,8 +192,17 @@ func TestMaven(t *testing.T) {
 	if decl["core/pom.xml"] != "2.0.13" || decl["pom.xml"] != "2.0.13" || scope["pom.xml"] != "managed" || s["direct"] != true {
 		t.Errorf("slf4j attrs %v", s)
 	}
-	if j := attrs(t, g, "dep:maven:org.junit.jupiter:junit-jupiter"); j["scope"].(map[string]any)["core/pom.xml"] != "test" {
+	if j := attrs(t, g, "dep:maven:org.junit.jupiter:junit-jupiter"); j["scope"].(map[string]any)["core/pom.xml"] != "test" ||
+		!slices.Equal(toStrings(j["locked"]), []string{"5.10.2"}) {
 		t.Errorf("junit attrs %v", j)
+	}
+	// A version from the parent's <dependencyManagement> is what core
+	// resolves, so it is locked; the managed entry alone locks nothing.
+	if !slices.Equal(toStrings(s["locked"]), []string{"2.0.13"}) {
+		t.Errorf("slf4j locked %v", s["locked"])
+	}
+	if j := attrs(t, g, "dep:maven:com.fasterxml.jackson.core:jackson-databind"); j["locked"] != nil {
+		t.Errorf("a version range was locked: %v", j)
 	}
 }
 
@@ -268,6 +277,21 @@ func TestGradle(t *testing.T) {
 		if !found {
 			t.Errorf("%s scope %v, want %s", dep, a["scope"], want)
 		}
+	}
+	// Lockfiles: gradle.lockfile, and the per-configuration format before
+	// Gradle 6.4. A lock-only artifact gets a node, not direct.
+	if a := attrs(t, g, "dep:maven:com.squareup.okhttp3:okhttp"); !slices.Equal(toStrings(a["locked"]), []string{"4.12.0"}) {
+		t.Errorf("okhttp locked %v", a["locked"])
+	}
+	if a := attrs(t, g, "dep:maven:com.google.guava:failureaccess"); a["direct"] != false ||
+		!slices.Equal(toStrings(a["locked"]), []string{"1.0.2"}) {
+		t.Errorf("failureaccess attrs %v", a)
+	}
+	if a := attrs(t, g, "dep:maven:com.google.guava:guava"); !slices.Equal(toStrings(a["locked"]), []string{"33.2.1-jre"}) {
+		t.Errorf("guava locked %v", a["locked"])
+	}
+	if _, ok := g.Nodes["dep:maven:empty"]; ok {
+		t.Error("the lockfile's empty= line became a dependency")
 	}
 	// The Kotlin extractor's file and the manifest's merge.
 	if g.NodeFile[app] != "app/build.gradle.kts" {

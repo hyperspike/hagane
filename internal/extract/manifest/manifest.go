@@ -1,6 +1,6 @@
 // Package manifest extracts package manifests and lockfiles: go.mod,
-// go.work and go.sum; Cargo.toml and Cargo.lock; Gradle builds and
-// version catalogs (gradle.go); NuGet's
+// go.work and go.sum; Cargo.toml and Cargo.lock; Gradle builds, version
+// catalogs (gradle.go) and lockfiles (gradlelock.go); NuGet's
 // packages.lock.json. Each manifest gets a node for the module or
 // package it declares, which imports the dependencies it declares
 // (extract.Ref.Dep); lockfiles add the pinned versions, checksums and
@@ -54,9 +54,10 @@ type state struct {
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	byName := map[string][]string{}
-	var gradleScripts, gradleCatalogs []string
+	var gradleScripts, gradleCatalogs, gradleLocks []string
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
-		return names[name] || isRequirements(name) || isGradle(name) || strings.HasSuffix(name, ".versions.toml")
+		return names[name] || isRequirements(name) || isGradle(name) || strings.HasSuffix(name, ".versions.toml") ||
+			strings.HasSuffix(name, ".lockfile")
 	}, func(rel string) error {
 		st, err := fs.Stat(fsys, rel)
 		if err != nil || st.Size() > maxFile {
@@ -65,6 +66,10 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		switch base := path.Base(rel); {
 		case isGradle(base):
 			gradleScripts = append(gradleScripts, rel)
+		case strings.HasSuffix(base, ".lockfile"):
+			if isGradleLock(rel) {
+				gradleLocks = append(gradleLocks, rel)
+			}
 		case strings.HasSuffix(base, ".versions.toml"):
 			if gradleCatalogFile.MatchString(rel) {
 				gradleCatalogs = append(gradleCatalogs, rel)
@@ -102,6 +107,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		s.pythonLock(p)
 	}
 	s.gradle(gradleScripts, gradleCatalogs)
+	for _, p := range gradleLocks {
+		s.gradleLock(p)
+	}
 	slices.SortFunc(s.files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	for i := range s.files {
 		sortFile(&s.files[i])

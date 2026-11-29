@@ -291,7 +291,21 @@ func (d *doc) maven(mc *mavenCorpus) {
 		case scope == "compile":
 			scope = ""
 		}
+		// Maven has no lockfile, but a dependency the POM itself lists is
+		// nearest in the tree, so its exact version is the one resolved
+		// for this module: it is locked. Managed entries and BOMs pin
+		// nothing on their own.
+		var locked string
+		if !dep.managed && exactMavenVersion(v) {
+			locked = v
+		}
 		d.refs = append(d.refs, extract.Ref{Src: key, Kind: "imports", Line: dep.line,
-			Dep: &extract.Dependency{Ecosystem: extract.EcoMaven, Name: c, Manifest: d.rel, Version: v, Scope: scope}})
+			Dep: &extract.Dependency{Ecosystem: extract.EcoMaven, Name: c, Manifest: d.rel, Version: v, Scope: scope, Locked: locked}})
 	}
+}
+
+// exactMavenVersion reports whether v names one version: not a range
+// ([1.0,2.0)), an uninterpolated property, or LATEST or RELEASE.
+func exactMavenVersion(v string) bool {
+	return v != "" && v != "LATEST" && v != "RELEASE" && !strings.ContainsAny(v, "[](),${} \t") && extract.DependencyName(v)
 }

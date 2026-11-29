@@ -62,7 +62,15 @@ their checksum and registry attrs.
   - `direct`: some manifest declares it as a normal, dev or build
     dependency. Go `indirect` requires, managed and workspace entries and
     lock-only packages are `direct: false`;
-  - `locked`: the versions the lockfiles pin, sorted;
+  - `locked`: the versions the lockfiles pin, sorted. Maven has no
+    lockfile, so a POM's own `<dependencies>` entry with one exact
+    version (not a range, `LATEST`, `RELEASE` or an uninterpolated
+    property) locks it, including a version taken from a parent's
+    `<dependencyManagement>`: Maven's nearest-wins mediation resolves a
+    module's direct dependencies to the versions it declares. Managed
+    entries and BOMs lock nothing. A Gradle `"g:a:v"` string does not
+    lock, since Gradle resolves conflicts to the highest version; only
+    its lockfiles do;
   - `checksums`: version to checksum, where the lockfile has one: go.sum's
     `h1:` line for the module zip (not the `/go.mod` line), Cargo.lock's
     `checksum`, NuGet's `contentHash`;
@@ -165,9 +173,16 @@ the two outputs merge.
   a version inline or by `version.ref`, are managed dependencies of the
   catalog file. `[bundles]` expand to their libraries. Only
   `libs.versions.toml` is bound to the `libs` accessor.
+- **Lockfiles** (`gradle.lockfile`, `buildscript-gradle.lockfile`,
+  `settings-gradle.lockfile`, and the per-configuration
+  `gradle/dependency-locks/*.lockfile` from before Gradle 6.4): each
+  `group:name:version` line locks that version. Lock-only artifacts get
+  nodes with `direct: false`. Gradle writes no checksums or edges there
+  (`gradle/verification-metadata.xml` has the binary jars' hashes, which
+  do not verify a sources jar), so there are none.
 - **Not read:** plugins (`plugins { }` and `apply plugin`), dependencies
-  added through variables or helper functions, `includeBuild` composite
-  builds, and Gradle's lockfiles (`gradle.lockfile`).
+  added through variables or helper functions, and `includeBuild`
+  composite builds.
 - **Measured:** OkHttp 37 projects, 71 project links, 191 Maven
   dependencies from projects; kotest 81, 196 and 155; kotlinx.coroutines
   27, 12 (11 inferred through its `module()` helper) and 84.
@@ -189,7 +204,8 @@ the two outputs merge.
     available offline.
   - **Maven:** there is no lockfile. Transitive dependencies come from
     each artifact's published POM, which needs the network: only declared
-    dependencies have edges.
+    dependencies have edges, and only direct ones are locked (above).
+  - **Gradle lockfiles** list the resolved tree flat, without edges.
   - **npm:** not yet. The TypeScript extractor would need to link imports
     to packages by name and `exports`, and `package.json` belongs to the
     JSON extractor; it fits here later on the same nodes.
@@ -257,9 +273,10 @@ the two outputs merge.
 
 ## Gaps
 
-- npm lockfiles and `package.json` dependencies (above), Gradle lockfiles, Python
-  (`pyproject.toml`, `uv.lock`, `requirements*.txt`) and Swift Package
-  Manager are not read yet.
+- pnpm and Yarn lockfiles and Swift Package Manager are not read yet.
+- Maven's transitive versions, and Gradle's without a lockfile, are not
+  known, so vulnerability matching (`dependency-advisories.md`) sees only
+  what is locked.
 - Maven `<profiles>` and plugin dependencies, MSBuild conditions,
   `packages.config` and `PackageReference Update` are not read.
 - Rust: a name imported with `use` and then used bare links only through

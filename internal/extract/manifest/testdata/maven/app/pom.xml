@@ -12,5 +12,10 @@
       <artifactId>shop-core</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>[2.15,2.18)</version>
+    </dependency>
   </dependencies>
 </project>
