@@ -231,8 +231,9 @@ tool, migration 00043.
   v0.61.0), pinned: no code here imports those modules. `govulncheck`
   (gopls) reports the same three GO records; the GHSAs are OSV's GitHub
   records for Go, which vuln.go.dev does not carry.
-- **Not built:** a portal page, advisories on `graph_node` of a dependency
-  node, signals for new matches, licences, and private advisory feeds.
+- **Portal:** the Advisories page (`web-ui.md`, "Graph outputs"), over
+  `GET /graph/advisories`.
+- **Not built:** advisories on `graph_node` of a dependency node, signals for new matches, licences, and private advisory feeds.
   Rust symbols match qualified names only, not the re-exported paths
   RustSec often gives.
 

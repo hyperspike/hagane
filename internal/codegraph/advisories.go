@@ -136,7 +136,7 @@ type depVersion struct {
 // Advisories reports the advisories affecting the dependencies of the
 // graph ref selects, as p.
 func (s *Service) Advisories(ctx context.Context, p memory.Principal, ref GraphRef, in AdvisoryInput) (Graph, AdvisoryReport, error) {
-	var out AdvisoryReport
+	out := AdvisoryReport{Matches: []AdvisoryMatch{}}
 	minRank := 1
 	if in.MinLevel != "" {
 		r, ok := levelRank[in.MinLevel]

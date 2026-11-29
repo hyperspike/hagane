@@ -196,6 +196,22 @@ func (s *apiServer) GetGraphReportMarkdown(ctx context.Context, rq apigen.GetGra
 	return markdownReport{body: r.Markdown(g), filename: "GRAPH_REPORT.md", cache: reportCache(r.Tag(), "md", q.IfNoneMatch)}, nil
 }
 
+// GetGraphAdvisories returns the vulnerability advisories affecting the
+// graph's dependencies (docs/decisions/dependency-advisories.md).
+func (s *apiServer) GetGraphAdvisories(ctx context.Context, rq apigen.GetGraphAdvisoriesRequestObject) (apigen.GetGraphAdvisoriesResponseObject, error) {
+	gs, err := s.graphs()
+	if err != nil {
+		return nil, err
+	}
+	q := rq.Params
+	g, rep, err := gs.Advisories(ctx, principal(ctx), gref(q.Scope, q.Repo, q.Ref), codegraph.AdvisoryInput{Advisory: q.Advisory,
+		Dependency: q.Dependency, MinLevel: string(q.MinLevel), Limit: q.Limit})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetGraphAdvisories200JSONResponse{Graph: g, Advisories: rep}, nil
+}
+
 // GetDecisionGraph returns the repository's decision records and the
 // links between them.
 func (s *apiServer) GetDecisionGraph(ctx context.Context, rq apigen.GetDecisionGraphRequestObject) (apigen.GetDecisionGraphResponseObject, error) {

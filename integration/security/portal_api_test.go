@@ -336,6 +336,7 @@ func TestPortalAPIGraphRLS(t *testing.T) {
 		"/graph/report/markdown?" + q("SCOPE", "ref", "main"),
 		"/graph/stats?" + q("SCOPE", "ref", "main"),
 		"/graph/decisions?" + q("SCOPE", "ref", "main"),
+		"/graph/advisories?" + q("SCOPE", "ref", "main"),
 		"/graph/hubs?" + q("SCOPE", "ref", "main"),
 		"/graph/communities?" + q("SCOPE", "ref", "main"),
 		"/graph/communities/overview?" + q("SCOPE", "ref", "main"),

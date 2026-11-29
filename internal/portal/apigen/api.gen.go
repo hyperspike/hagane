@@ -64,6 +64,51 @@ func (e ActionResultOutcome) Valid() bool {
 	}
 }
 
+// Defines values for AdvisoryMatchLevel.
+const (
+	AdvisoryMatchLevelImported  AdvisoryMatchLevel = "imported"
+	AdvisoryMatchLevelPinned    AdvisoryMatchLevel = "pinned"
+	AdvisoryMatchLevelReachable AdvisoryMatchLevel = "reachable"
+)
+
+// Valid indicates whether the value is a known member of the AdvisoryMatchLevel enum.
+func (e AdvisoryMatchLevel) Valid() bool {
+	switch e {
+	case AdvisoryMatchLevelImported:
+		return true
+	case AdvisoryMatchLevelPinned:
+		return true
+	case AdvisoryMatchLevelReachable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdvisoryMatchVersionFrom.
+const (
+	Declared AdvisoryMatchVersionFrom = "declared"
+	Locked   AdvisoryMatchVersionFrom = "locked"
+	Required AdvisoryMatchVersionFrom = "required"
+	Used     AdvisoryMatchVersionFrom = "used"
+)
+
+// Valid indicates whether the value is a known member of the AdvisoryMatchVersionFrom enum.
+func (e AdvisoryMatchVersionFrom) Valid() bool {
+	switch e {
+	case Declared:
+		return true
+	case Locked:
+		return true
+	case Required:
+		return true
+	case Used:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DecisionLinkKind.
 const (
 	References   DecisionLinkKind = "references"
@@ -415,6 +460,27 @@ func (e StreamEndReason) Valid() bool {
 	}
 }
 
+// Defines values for GetGraphAdvisoriesParamsMinLevel.
+const (
+	GetGraphAdvisoriesParamsMinLevelImported  GetGraphAdvisoriesParamsMinLevel = "imported"
+	GetGraphAdvisoriesParamsMinLevelPinned    GetGraphAdvisoriesParamsMinLevel = "pinned"
+	GetGraphAdvisoriesParamsMinLevelReachable GetGraphAdvisoriesParamsMinLevel = "reachable"
+)
+
+// Valid indicates whether the value is a known member of the GetGraphAdvisoriesParamsMinLevel enum.
+func (e GetGraphAdvisoriesParamsMinLevel) Valid() bool {
+	switch e {
+	case GetGraphAdvisoriesParamsMinLevelImported:
+		return true
+	case GetGraphAdvisoriesParamsMinLevelPinned:
+		return true
+	case GetGraphAdvisoriesParamsMinLevelReachable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportGraphParamsFormat.
 const (
 	Canvas   ExportGraphParamsFormat = "canvas"
@@ -516,6 +582,53 @@ type ActionResult struct {
 
 // ActionResultOutcome defines model for ActionResult.Outcome.
 type ActionResultOutcome string
+
+// AdvisoryMatch defines model for AdvisoryMatch.
+type AdvisoryMatch struct {
+	Advisory string   `json:"advisory"`
+	Aliases  []string `json:"aliases,omitzero"`
+
+	// Dependency ecosystem:name
+	Dependency   string             `json:"dependency"`
+	Fixed        string             `json:"fixed,omitempty,omitzero"`
+	Imports      int                `json:"imports,omitempty,omitzero"`
+	Level        AdvisoryMatchLevel `json:"level"`
+	Pending      bool               `json:"pending,omitempty,omitzero"`
+	ReachingUses []AdvisoryReach    `json:"reaching_uses,omitzero"`
+
+	// Scores severity vectors as given (CVSS)
+	Scores []string `json:"scores,omitzero"`
+
+	// Severity the database's own label: LOW, MODERATE, HIGH, CRITICAL
+	Severity          string                   `json:"severity,omitempty,omitzero"`
+	Summary           string                   `json:"summary,omitempty,omitzero"`
+	Unparsed          bool                     `json:"unparsed,omitempty,omitzero"`
+	Url               string                   `json:"url"`
+	Uses              int                      `json:"uses,omitempty,omitzero"`
+	Version           string                   `json:"version"`
+	VersionFrom       AdvisoryMatchVersionFrom `json:"version_from"`
+	VulnerableSymbols []string                 `json:"vulnerable_symbols,omitzero"`
+	WhyNotFurther     string                   `json:"why_not_further,omitempty,omitzero"`
+}
+
+// AdvisoryMatchLevel defines model for AdvisoryMatch.Level.
+type AdvisoryMatchLevel string
+
+// AdvisoryMatchVersionFrom defines model for AdvisoryMatch.VersionFrom.
+type AdvisoryMatchVersionFrom string
+
+// AdvisoryReach defines model for AdvisoryReach.
+type AdvisoryReach struct {
+	Direct     bool   `json:"direct,omitempty,omitzero"`
+	File       string `json:"file"`
+	Line       int    `json:"line,omitempty,omitzero"`
+	Node       string `json:"node"`
+	NodeKind   string `json:"node_kind"`
+	ResolvesTo string `json:"resolves_to"`
+}
+
+// AdvisoryReport defines model for AdvisoryReport.
+type AdvisoryReport = codegraph.AdvisoryReport
 
 // AgentInfo An agent; names, repositories and branches are untrusted text.
 type AgentInfo struct {
@@ -1612,6 +1725,32 @@ type ListAgentsParams struct {
 	IncludeRetired bool `form:"include_retired,omitempty" json:"include_retired,omitempty,omitzero"`
 }
 
+// GetGraphAdvisoriesParams defines parameters for GetGraphAdvisories.
+type GetGraphAdvisoriesParams struct {
+	Scope GraphScope `form:"scope" json:"scope"`
+
+	// Repo optional when the scope has one repository
+	Repo GraphRepo `form:"repo,omitempty" json:"repo,omitempty,omitzero"`
+
+	// Ref branch; optional when the repository has one graph or a main/master graph
+	Ref GraphBranch `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// Advisory only this advisory, by OSV id or alias (CVE-..., GHSA-...)
+	Advisory string `form:"advisory,omitempty" json:"advisory,omitempty,omitzero"`
+
+	// Dependency only this dependency, as ecosystem:name
+	Dependency string `form:"dependency,omitempty" json:"dependency,omitempty,omitzero"`
+
+	// MinLevel pinned (default), imported or reachable
+	MinLevel GetGraphAdvisoriesParamsMinLevel `form:"min_level,omitempty" json:"min_level,omitempty,omitzero"`
+
+	// Limit most matches (default 100, at most 500)
+	Limit int `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+}
+
+// GetGraphAdvisoriesParamsMinLevel defines parameters for GetGraphAdvisories.
+type GetGraphAdvisoriesParamsMinLevel string
+
 // GetGraphAffectedParams defines parameters for GetGraphAffected.
 type GetGraphAffectedParams struct {
 	Scope GraphScope `form:"scope" json:"scope"`
@@ -2026,6 +2165,9 @@ type ServerInterface interface {
 	// ListAgents The caller's own agents, or the agents present in a scope
 	// (GET /agents)
 	ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams)
+	// GetGraphAdvisories Vulnerability advisories affecting the repository's dependencies
+	// (GET /graph/advisories)
+	GetGraphAdvisories(w http.ResponseWriter, r *http.Request, params GetGraphAdvisoriesParams)
 
 	// (GET /graph/affected)
 	GetGraphAffected(w http.ResponseWriter, r *http.Request, params GetGraphAffectedParams)
@@ -2236,6 +2378,117 @@ func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAgents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGraphAdvisories operation middleware
+func (siw *ServerInterfaceWrapper) GetGraphAdvisories(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetGraphAdvisoriesParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "advisory" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "advisory", r.URL.Query(), &params.Advisory, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "advisory"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "advisory", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "dependency" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "dependency", r.URL.Query(), &params.Dependency, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dependency"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dependency", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "min_level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "min_level", r.URL.Query(), &params.MinLevel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "min_level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "min_level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGraphAdvisories(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5132,6 +5385,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report", wrapper.GetGraphReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report/markdown", wrapper.GetGraphReportMarkdown)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/stats", wrapper.GetGraphStats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/advisories", wrapper.GetGraphAdvisories)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/decisions", wrapper.GetDecisionGraph)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/hubs", wrapper.GetGraphHubs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/communities", wrapper.ListGraphCommunities)
@@ -5223,6 +5477,48 @@ type ListAgentsdefaultJSONResponse struct {
 }
 
 func (response ListAgentsdefaultJSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGraphAdvisoriesRequestObject struct {
+	Params GetGraphAdvisoriesParams
+}
+
+type GetGraphAdvisoriesResponseObject interface {
+	VisitGetGraphAdvisoriesResponse(w http.ResponseWriter) error
+}
+
+type GetGraphAdvisories200JSONResponse struct {
+	Advisories AdvisoryReport `json:"advisories"`
+	Graph      Graph          `json:"graph"`
+}
+
+func (response GetGraphAdvisories200JSONResponse) VisitGetGraphAdvisoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGraphAdvisoriesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetGraphAdvisoriesdefaultJSONResponse) VisitGetGraphAdvisoriesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7249,6 +7545,9 @@ type StrictServerInterface interface {
 	// ListAgents The caller's own agents, or the agents present in a scope
 	// (GET /agents)
 	ListAgents(ctx context.Context, request ListAgentsRequestObject) (ListAgentsResponseObject, error)
+	// GetGraphAdvisories Vulnerability advisories affecting the repository's dependencies
+	// (GET /graph/advisories)
+	GetGraphAdvisories(ctx context.Context, request GetGraphAdvisoriesRequestObject) (GetGraphAdvisoriesResponseObject, error)
 
 	// (GET /graph/affected)
 	GetGraphAffected(ctx context.Context, request GetGraphAffectedRequestObject) (GetGraphAffectedResponseObject, error)
@@ -7471,6 +7770,32 @@ func (sh *strictHandler) ListAgents(w http.ResponseWriter, r *http.Request, para
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAgentsResponseObject); ok {
 		if err := validResponse.VisitListAgentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGraphAdvisories operation middleware
+func (sh *strictHandler) GetGraphAdvisories(w http.ResponseWriter, r *http.Request, params GetGraphAdvisoriesParams) {
+	var request GetGraphAdvisoriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetGraphAdvisories(ctx, request.(GetGraphAdvisoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGraphAdvisories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGraphAdvisoriesResponseObject); ok {
+		if err := validResponse.VisitGetGraphAdvisoriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

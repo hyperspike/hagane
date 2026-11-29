@@ -408,7 +408,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules CI and reviewers enforce.
 - Not yet used by more than one real person. The only multi-identity evidence uses synthetic test identities.
 - Embeddings need a reachable Ollama, or an `onnx` build with a local model; without either, search is full-text only.
 - Git mirrors are operator-only. Users browse history through the service.
-- Shared todos, planned in the [architecture](docs/decisions/codeboard-architecture.md#todos), are not built. Advisory matching ([decision](docs/decisions/dependency-advisories.md)) has the `graph_advisories` MCP tool but no portal page yet.
+- Shared todos, planned in the [architecture](docs/decisions/codeboard-architecture.md#todos), are not built. Advisory matching ([decision](docs/decisions/dependency-advisories.md)) has the `graph_advisories` MCP tool and the portal's Advisories page.
 - A graph tracks its branch head; querying a graph as of an older commit is not supported. The reference tier and the client's local graph index are off by default.
 - Measured gaps against the performance targets are listed in the [load-test report](docs/operations/load-test-report.md).
 - No external security review has been done, and none is planned. See [SECURITY.md](SECURITY.md) and the [threat model](docs/security/threat-model.md) for residual risks.

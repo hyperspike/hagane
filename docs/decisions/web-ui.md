@@ -189,6 +189,16 @@ the whole portal moves to the browser, except signing in.
   - The pull request view compares a synced head branch's graph with its
     base. The server stores no pull request metadata (`pr-impact.md`), so it
     lists branches, not pull requests.
+- **Advisories** (`/graph/advisories`, added 2026-11-29) list the OSV
+  advisories `graph_advisories` matches to the repository's dependencies
+  (`dependency-advisories.md`), worst first: a card per advisory and
+  dependency version with its severity, level (reachable, imported,
+  pinned), aliases, the version and where it came from, the fixed
+  version, why it went no further, and for reachable matches the code
+  reaching it, linked to its node. Level buttons and a text box filter in
+  the browser. Advisory summaries are third-party text, shown as text.
+  Tested in `e2e/tests/advisories.spec.ts` (including a summary holding
+  markup) and `integration/portal_advisories_test.go`.
 - **Exports** (`/graph/export`) stream a whole graph inside one read-only
   snapshot (`codegraph.Service.Export`, which pages by key). Writers are in
   `internal/codegraph/export`:

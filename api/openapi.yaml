@@ -541,6 +541,50 @@ paths:
                   stats: { $ref: "#/components/schemas/Stats" }
         default: { $ref: "#/components/responses/Error" }
 
+  /graph/advisories:
+    get:
+      tags: [graph]
+      operationId: getGraphAdvisories
+      summary: Vulnerability advisories affecting the repository's dependencies
+      description: >-
+        OSV advisories (CVE, GHSA, Go and RustSec ids) affecting the versions
+        the graph's dependencies are at, worst first, each at the level it
+        reaches: pinned, imported or reachable
+        (docs/decisions/dependency-advisories.md). Summaries are the
+        advisory databases' text.
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - name: advisory
+          in: query
+          description: only this advisory, by OSV id or alias (CVE-..., GHSA-...)
+          schema: { type: string }
+        - name: dependency
+          in: query
+          description: only this dependency, as ecosystem:name
+          schema: { type: string }
+        - name: min_level
+          in: query
+          description: pinned (default), imported or reachable
+          schema: { type: string, enum: [pinned, imported, reachable] }
+        - name: limit
+          in: query
+          description: most matches (default 100, at most 500)
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Matches, worst first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, advisories]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  advisories: { $ref: "#/components/schemas/AdvisoryReport" }
+        default: { $ref: "#/components/responses/Error" }
+
   /graph/decisions:
     get:
       tags: [graph]
@@ -1953,6 +1997,52 @@ components:
           type: array
           nullable: true
           items: { $ref: "#/components/schemas/EdgeCount" }
+    AdvisoryReport:
+      type: object
+      x-go-type: codegraph.AdvisoryReport
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [matches, dependencies_checked]
+      properties:
+        matches: { type: array, nullable: true, items: { $ref: "#/components/schemas/AdvisoryMatch" } }
+        dependencies_checked: { type: integer }
+        advisories_imported:
+          type: object
+          description: when each ecosystem's advisories were last imported (RFC 3339)
+          additionalProperties: { type: string }
+        note: { type: string }
+        truncated: { type: boolean }
+    AdvisoryMatch:
+      type: object
+      required: [advisory, url, dependency, version, version_from, level]
+      properties:
+        advisory: { type: string }
+        aliases: { type: array, nullable: true, items: { type: string } }
+        summary: { type: string }
+        severity: { type: string, description: "the database's own label: LOW, MODERATE, HIGH, CRITICAL" }
+        scores: { type: array, nullable: true, items: { type: string }, description: severity vectors as given (CVSS) }
+        url: { type: string }
+        dependency: { type: string, description: ecosystem:name }
+        version: { type: string }
+        version_from: { type: string, enum: [locked, required, used, declared] }
+        fixed: { type: string }
+        level: { type: string, enum: [pinned, imported, reachable] }
+        why_not_further: { type: string }
+        imports: { type: integer }
+        uses: { type: integer }
+        vulnerable_symbols: { type: array, nullable: true, items: { type: string } }
+        reaching_uses: { type: array, nullable: true, items: { $ref: "#/components/schemas/AdvisoryReach" } }
+        unparsed: { type: boolean }
+        pending: { type: boolean }
+    AdvisoryReach:
+      type: object
+      required: [node, node_kind, file, resolves_to]
+      properties:
+        node: { type: string }
+        node_kind: { type: string }
+        file: { type: string }
+        line: { type: integer }
+        resolves_to: { type: string }
+        direct: { type: boolean }
     DecisionGraph:
       type: object
       x-go-type: codegraph.DecisionGraph

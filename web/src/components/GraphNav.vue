@@ -13,6 +13,7 @@ const links = [
   { path: '/graph/report', label: 'Report' },
   { path: '/graph/explore', label: 'Explore' },
   { path: '/graph/decisions', label: 'Decisions' },
+  { path: '/graph/advisories', label: 'Advisories' },
   { path: '/graph/search', label: 'Search code' },
   { path: '/graph/diff', label: 'Diff' },
   { path: '/graph/impact', label: 'Pull request impact' },

@@ -544,6 +544,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graph/advisories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vulnerability advisories affecting the repository's dependencies
+         * @description OSV advisories (CVE, GHSA, Go and RustSec ids) affecting the versions the graph's dependencies are at, worst first, each at the level it reaches: pinned, imported or reachable (docs/decisions/dependency-advisories.md). Summaries are the advisory databases' text.
+         */
+        get: operations["getGraphAdvisories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graph/decisions": {
         parameters: {
             query?: never;
@@ -1578,6 +1598,49 @@ export interface components {
                 [key: string]: number;
             } | null;
             edges_by_kind: components["schemas"]["EdgeCount"][] | null;
+        };
+        AdvisoryReport: {
+            matches: components["schemas"]["AdvisoryMatch"][] | null;
+            dependencies_checked: number;
+            /** @description when each ecosystem's advisories were last imported (RFC 3339) */
+            advisories_imported?: {
+                [key: string]: string;
+            };
+            note?: string;
+            truncated?: boolean;
+        };
+        AdvisoryMatch: {
+            advisory: string;
+            aliases?: string[] | null;
+            summary?: string;
+            /** @description the database's own label: LOW, MODERATE, HIGH, CRITICAL */
+            severity?: string;
+            /** @description severity vectors as given (CVSS) */
+            scores?: string[] | null;
+            url: string;
+            /** @description ecosystem:name */
+            dependency: string;
+            version: string;
+            /** @enum {string} */
+            version_from: "locked" | "required" | "used" | "declared";
+            fixed?: string;
+            /** @enum {string} */
+            level: "pinned" | "imported" | "reachable";
+            why_not_further?: string;
+            imports?: number;
+            uses?: number;
+            vulnerable_symbols?: string[] | null;
+            reaching_uses?: components["schemas"]["AdvisoryReach"][] | null;
+            unparsed?: boolean;
+            pending?: boolean;
+        };
+        AdvisoryReach: {
+            node: string;
+            node_kind: string;
+            file: string;
+            line?: number;
+            resolves_to: string;
+            direct?: boolean;
         };
         DecisionGraph: {
             records: components["schemas"]["DecisionRecord"][];
@@ -2643,6 +2706,44 @@ export interface operations {
                     "application/json": {
                         graph: components["schemas"]["Graph"];
                         stats: components["schemas"]["Stats"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getGraphAdvisories: {
+        parameters: {
+            query: {
+                scope: components["parameters"]["GraphScope"];
+                /** @description optional when the scope has one repository */
+                repo?: components["parameters"]["GraphRepo"];
+                /** @description branch; optional when the repository has one graph or a main/master graph */
+                ref?: components["parameters"]["GraphBranch"];
+                /** @description only this advisory, by OSV id or alias (CVE-..., GHSA-...) */
+                advisory?: string;
+                /** @description only this dependency, as ecosystem:name */
+                dependency?: string;
+                /** @description pinned (default), imported or reachable */
+                min_level?: "pinned" | "imported" | "reachable";
+                /** @description most matches (default 100, at most 500) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matches, worst first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        graph: components["schemas"]["Graph"];
+                        advisories: components["schemas"]["AdvisoryReport"];
                     };
                 };
             };
