@@ -33,10 +33,20 @@ const W = 200
 const H = 46
 const retired = new Set(['superseded', 'deprecated', 'rejected'])
 
-const records = computed(() => {
+// Clicking a legend key picks a status: its records are listed below the
+// graph and highlighted in it, or, with onlyStatus, the graph shows only them.
+type Bucket = 'accepted' | 'proposed' | 'retired' | 'none'
+const statusFilter = ref<Bucket | null>(null)
+const onlyStatus = ref(false)
+const buckets: Bucket[] = ['accepted', 'proposed', 'retired', 'none']
+const bucketLabel: Record<Bucket, string> = { accepted: 'Accepted', proposed: 'Proposed', retired: 'Superseded', none: 'No status' }
+
+const base = computed(() => {
   const rs = data.value?.decisions.records ?? []
   return showSuperseded.value ? rs : rs.filter((r) => !retired.has(r.status) && r.memory_status !== 'superseded')
 })
+const matches = (r: DecisionRecord) => !statusFilter.value || bucket(r) === statusFilter.value
+const records = computed(() => (statusFilter.value && onlyStatus.value ? base.value.filter(matches) : base.value))
 const byPath = computed(() => new Map(records.value.map((r) => [r.path, r])))
 const links = computed(() =>
   (data.value?.decisions.links ?? []).filter(
@@ -60,6 +70,11 @@ const near = computed(() => {
   return s
 })
 const touches = (l: DecisionLink) => !focus.value || l.from === focus.value || l.to === focus.value
+const edgeFaint = (l: DecisionLink) => {
+  if (focus.value) return !touches(l)
+  return !!statusFilter.value && !(matches(byPath.value.get(l.from)!) && matches(byPath.value.get(l.to)!))
+}
+const nodeFaint = (id: string) => (near.value ? !near.value.has(id) : !matches(byPath.value.get(id)!))
 
 const sel = computed(() => (selected.value ? byPath.value.get(selected.value) : undefined))
 const buildsOn = computed(() => links.value.filter((l) => l.from === selected.value).map((l) => ({ l, r: byPath.value.get(l.to)! })))
@@ -67,6 +82,10 @@ const builtOnBy = computed(() => links.value.filter((l) => l.to === selected.val
 
 function short(t: string, n = 28) {
   return t.length > n ? t.slice(0, n - 1) + '…' : t
+}
+function bucket(r: DecisionRecord): Bucket {
+  const c = statusClass(r)
+  return c === 'accepted' || c === 'proposed' || c === 'retired' ? c : 'none'
 }
 function statusClass(r: DecisionRecord) {
   if (r.memory_status === 'superseded' || retired.has(r.status)) return 'retired'
@@ -82,10 +101,20 @@ function toggle(path: string) {
 }
 const nodeQuery = (path: string) => graphLinkQuery(g.value, { node: path })
 const counts = computed(() => {
-  const c: Record<string, number> = {}
-  for (const r of records.value) c[statusClass(r)] = (c[statusClass(r)] ?? 0) + 1
+  const c: Record<Bucket, number> = { accepted: 0, proposed: 0, retired: 0, none: 0 }
+  for (const r of base.value) c[bucket(r)]++
   return c
 })
+const filtered = computed(() =>
+  statusFilter.value ? base.value.filter(matches).sort((a, b) => a.title.localeCompare(b.title)) : [],
+)
+function pickStatus(b: Bucket) {
+  statusFilter.value = statusFilter.value === b ? null : b
+}
+function showRecord(path: string) {
+  selected.value = path
+  document.getElementById(`dag-${path}`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+}
 </script>
 
 <template>
@@ -105,15 +134,24 @@ const counts = computed(() => {
       <div class="dag-controls">
         <label><input v-model="inferred" type="checkbox" /> Include links inferred from bare file names</label>
         <label><input v-model="showSuperseded" type="checkbox" /> Show superseded records</label>
-        <span class="dag-legend">
-          <span class="dag-key accepted">accepted {{ counts.accepted ?? 0 }}</span>
-          <span class="dag-key proposed">proposed {{ counts.proposed ?? 0 }}</span>
-          <span class="dag-key retired">superseded {{ counts.retired ?? 0 }}</span>
-          <span class="dag-key none">no status {{ (counts.none ?? 0) + (counts.other ?? 0) }}</span>
+        <span class="dag-legend" role="group" aria-label="Filter by status">
+          <button
+            v-for="b in buckets"
+            :key="b"
+            type="button"
+            :class="['dag-key', b, { active: statusFilter === b }]"
+            :aria-pressed="statusFilter === b"
+            :disabled="!counts[b] && statusFilter !== b"
+            :title="statusFilter === b ? 'Clear the status filter' : `List and highlight ${bucketLabel[b].toLowerCase()} records`"
+            @click="pickStatus(b)"
+          >
+            {{ bucketLabel[b].toLowerCase() }} {{ counts[b] }}
+          </button>
         </span>
+        <label v-if="statusFilter"><input v-model="onlyStatus" type="checkbox" /> Only {{ bucketLabel[statusFilter].toLowerCase() }} records in the graph</label>
       </div>
       <p v-if="data.decisions.truncated" class="badge warn">Only the first records are shown.</p>
-      <div class="dag-scroll">
+      <div v-if="layout.nodes.length" class="dag-scroll">
         <svg
           :width="svgW"
           :height="svgH"
@@ -131,15 +169,16 @@ const counts = computed(() => {
               v-for="(e, i) in layout.edges"
               :key="i"
               :d="edgePath(e)"
-              :class="['dag-edge', e.edge.kind, { back: e.back, faint: !touches(e.edge), weak: e.edge.confidence < 100 }]"
+              :class="['dag-edge', e.edge.kind, { back: e.back, faint: edgeFaint(e.edge), weak: e.edge.confidence < 100 }]"
               marker-end="url(#dag-arrow)"
             />
           </g>
           <g
             v-for="n in layout.nodes"
+            :id="`dag-${n.id}`"
             :key="n.id"
             :transform="`translate(${n.x + PAD},${n.y + PAD})`"
-            :class="['dag-node', statusClass(byPath.get(n.id)!), { faint: near && !near.has(n.id), chosen: selected === n.id }]"
+            :class="['dag-node', statusClass(byPath.get(n.id)!), { faint: nodeFaint(n.id), chosen: selected === n.id }]"
             tabindex="0"
             role="button"
             :aria-pressed="selected === n.id"
@@ -159,6 +198,21 @@ const counts = computed(() => {
           </g>
         </svg>
       </div>
+
+      <section v-if="statusFilter" class="dag-filtered">
+        <h2>
+          {{ bucketLabel[statusFilter] }} records ({{ filtered.length }})
+          <button type="button" class="link" @click="statusFilter = null">clear</button>
+        </h2>
+        <ul v-if="filtered.length" class="dag-isolated">
+          <li v-for="r in filtered" :key="r.path">
+            <a href="#" :aria-current="selected === r.path" @click.prevent="showRecord(r.path)">{{ r.title }}</a>
+            <span class="hint"> · <RouterLink :to="{ path: '/graph/node', query: nodeQuery(r.path) }"><code>{{ r.path.split('/').pop() }}</code></RouterLink></span>
+            <span v-if="statusFilter === 'none' && r.status" class="hint"> ({{ r.status }})</span>
+          </li>
+        </ul>
+        <p v-else class="empty">None.</p>
+      </section>
 
       <section v-if="sel" class="dag-detail" aria-live="polite">
         <h2>{{ sel.title }}</h2>
@@ -234,6 +288,13 @@ const counts = computed(() => {
 .dag-key.accepted { background: var(--okbg); color: var(--ok); }
 .dag-key.proposed { background: var(--warnbg); color: var(--warn); }
 .dag-key.retired { color: var(--muted); text-decoration: line-through; }
+button.dag-key { font: inherit; font-size: 0.85em; min-height: 0; padding: 0.05rem 0.45rem; cursor: pointer; }
+button.dag-key:disabled { cursor: default; opacity: 0.5; }
+button.dag-key.none { background: var(--card); color: var(--fg); }
+button.dag-key.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dag-filtered { margin-top: 1rem; }
+.dag-filtered h2 button.link { font-size: 0.6em; font-weight: normal; margin-left: 0.5rem; color: var(--accent); }
+.dag-filtered a[aria-current='true'] { font-weight: 600; }
 .dag-scroll {
   overflow: auto;
   max-height: 75vh;
