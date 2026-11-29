@@ -51,9 +51,17 @@ POSTGRES_PASSWORD=$(gen)
 CB_APP_PASSWORD=$(gen)
 CB_WORKER_PASSWORD=$(gen)
 CB_GRAPH_PASSWORD=$(gen)
+CB_REFERENCE_PASSWORD=$(gen)
 ENV
   )
   echo "wrote $state/env"
+fi
+# Installs from before the reference worker get its password now and its
+# login below.
+new_reference=
+if ! grep -q '^CB_REFERENCE_PASSWORD=' "$state/env"; then
+  (umask 077; echo "CB_REFERENCE_PASSWORD=$(gen)" >> "$state/env")
+  new_reference=1
 fi
 set -a
 # shellcheck disable=SC1091
@@ -120,7 +128,7 @@ if [[ ! -f $state/bootstrap.txt ]]; then
     dc run --rm -T operator init --org "$CODEBOARD_ORG" --owner "$CODEBOARD_OWNER" > "$state/bootstrap.tmp"
     mv "$state/bootstrap.tmp" "$state/bootstrap.txt"
   )
-  for role in app worker graph; do
+  for role in app worker graph reference; do
     var=CB_${role^^}_PASSWORD
     CODEBOARD_NEW_LOGIN_PASSWORD=${!var} dc run --rm -T -e CODEBOARD_NEW_LOGIN_PASSWORD \
       operator db create-login --role "$role" --user "cb_$role"
@@ -131,7 +139,14 @@ if [[ ! -f $state/bootstrap.txt ]]; then
   dc run --rm -T operator embeddings disable nomic-embed-text
 else
   dc run --rm -T operator migrate
+  if [[ -n $new_reference ]]; then
+    CODEBOARD_NEW_LOGIN_PASSWORD=$CB_REFERENCE_PASSWORD dc run --rm -T -e CODEBOARD_NEW_LOGIN_PASSWORD \
+      operator db create-login --role reference --user cb_reference
+  fi
 fi
+# The public reference tier the reference worker writes; already set up is
+# fine.
+dc run --rm -T operator reference init
 dc up -d --wait
 
 # A renewed certificate on a running proxy: reload it.

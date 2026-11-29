@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/manifest"
 	"vouchersecurity.com/codeboard/internal/extract/python"
 )
 
@@ -142,7 +144,13 @@ func (f *PyPIFetcher) Fetch(ctx context.Context, name, version string) (*GoModul
 		}
 		src[p] = &fstest.MapFile{Data: files[p], Mode: 0o444}
 	}
-	res, err := extract.Extract(ctx, extract.Options{FS: src}, python.Extractor{})
+	// The distribution's own requirements give its imports of other
+	// distributions their dependency nodes, so they are kept as external
+	// references. A wheel or sdist states them only in its metadata.
+	if req := requiresDist(files); len(req) > 0 {
+		src["requirements.txt"] = &fstest.MapFile{Data: req, Mode: 0o444}
+	}
+	res, err := extract.Extract(ctx, extract.Options{FS: src}, python.Extractor{}, manifest.Extractor{})
 	if err != nil {
 		return nil, err
 	}
@@ -154,6 +162,40 @@ func (f *PyPIFetcher) Fetch(ctx context.Context, name, version string) (*GoModul
 		}
 	}
 	return m, nil
+}
+
+// requiresDist is a requirements file of the distribution's Requires-Dist
+// headers (a wheel's *.dist-info/METADATA, an sdist's PKG-INFO), without
+// optional extras' requirements and with environment markers dropped.
+func requiresDist(files map[string][]byte) []byte {
+	var meta []byte
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		dir, base := path.Split(p)
+		if base == "METADATA" && strings.Count(dir, "/") == 1 && strings.HasSuffix(dir, ".dist-info/") || p == "PKG-INFO" {
+			meta = files[p]
+			break
+		}
+	}
+	var out strings.Builder
+	for _, line := range strings.Split(string(meta), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" {
+			break // the headers end; the description follows
+		}
+		req, ok := strings.CutPrefix(line, "Requires-Dist:")
+		if !ok {
+			continue
+		}
+		req, marker, _ := strings.Cut(req, ";")
+		if strings.Contains(marker, "extra") {
+			continue
+		}
+		req = strings.NewReplacer("(", "", ")", "").Replace(strings.TrimSpace(req))
+		if req != "" && !strings.ContainsAny(req, "\n#") {
+			out.WriteString(req + "\n")
+		}
+	}
+	return []byte(out.String())
 }
 
 // skipPython leaves out a distribution's tests, build scripts and

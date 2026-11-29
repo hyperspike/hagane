@@ -16,10 +16,10 @@ import (
 // registry are refused.
 func TestNPMFetcher(t *testing.T) {
 	good := crateArchive(t, "package/", map[string]string{
-		"package.json":     `{"name": "tinyui", "version": "1.0.0", "exports": {".": {"types": "./dist/index.d.ts", "import": "./dist/index.js"}, "./theme": "./dist/theme.js"}}`,
+		"package.json":     `{"name": "tinyui", "version": "1.0.0", "exports": {".": {"types": "./dist/index.d.ts", "import": "./dist/index.js"}, "./theme": "./dist/theme.js"}, "dependencies": {"clsx": "^2.0.0"}}`,
 		"dist/index.js":    "export * from './button.js';\n",
 		"dist/index.d.ts":  "export * from './button';\n",
-		"dist/button.d.ts": "export declare class Button { click(): void }\n",
+		"dist/button.d.ts": "import { ClassValue } from 'clsx';\nexport declare class Button { click(): void }\nexport declare function cn(...inputs: ClassValue[]): string;\n",
 		"dist/button.js":   "export class Button { click() {} }\n",
 		"dist/theme.d.ts":  "export declare const theme: string;\n",
 		"README.md":        "# tinyui\n",
@@ -63,8 +63,10 @@ func TestNPMFetcher(t *testing.T) {
 	var entries []any
 	for _, file := range m.Files {
 		paths[file.Path] = true
-		if file.Path == "package.json" {
-			entries, _ = file.Nodes[0].Attrs["reexports"].([]any)
+		for _, n := range file.Nodes {
+			if file.Path == "package.json" && n.Key == "package.json" {
+				entries, _ = n.Attrs["reexports"].([]any)
+			}
 		}
 	}
 	if !paths["dist/index.d.ts"] || !paths["dist/button.d.ts"] || paths["dist/button.js"] || m.Verified != VerifiedIntegrity {
@@ -80,6 +82,11 @@ func TestNPMFetcher(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Errorf("entries missing: %v (got %v)", want, entries)
+	}
+	// package.json is read, so the package's uses of its dependencies are
+	// kept.
+	if got := usesOf(m, "clsx"); len(got) == 0 || got[0].Target != ".::ClassValue" {
+		t.Errorf("uses of clsx: %+v", got)
 	}
 	if _, err := f.Fetch(ctx, "tinyui", "1.0.1"); !errors.Is(err, ErrHashMismatch) {
 		t.Errorf("integrity mismatch: %v", err)

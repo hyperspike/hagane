@@ -326,7 +326,8 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_advisories", "Vulnerability advisories (OSV: CVEs, GHSAs, Go and RustSec ids) affecting the "+
 		"versions a repository's dependencies are at, worst first, each at the level it reaches: pinned (a locked or "+
 		"declared version is in an affected range), imported (code imports or uses the dependency) or reachable (a use "+
-		"resolves to a vulnerable symbol the advisory names, or to code of the dependency that reaches one), with the fixed "+
+		"resolves to a vulnerable symbol the advisory names, or to code of the dependency that reaches one, directly or "+
+		"through other dependencies, which via lists), with the fixed "+
 		"version, why it went no further, and for reachable the using code as graph_affected keys. Go, Rust, npm, PyPI, "+
 		"Maven and NuGet."), g.advisories)
 }

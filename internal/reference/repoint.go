@@ -26,7 +26,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 	type ver struct{ pkg, version string }
 	var missed []ver
 	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT package, version FROM cb_reference_missed($1)`, pe.eco)
+		rows, err := tx.Query(ctx, `SELECT package, version FROM cb_reference_missed($1)`, pe.Eco)
 		if err != nil {
 			return err
 		}
@@ -46,7 +46,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 			return err
 		}
 		err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
-			rows, err := tx.Query(ctx, `SELECT package, version FROM cb_reference_siblings($1, $2, $3)`, pe.eco, a.pkg, a.version)
+			rows, err := tx.Query(ctx, `SELECT package, version FROM cb_reference_siblings($1, $2, $3)`, pe.Eco, a.pkg, a.version)
 			if err != nil {
 				return err
 			}
@@ -59,7 +59,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 			}
 			var targets []string
 			for _, s := range sibs {
-				g, err := tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{ScopeID: tier.OrgID, Repo: pe.eco + ":" + s.pkg, Ref: s.version})
+				g, err := tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{ScopeID: tier.OrgID, Repo: pe.Eco + ":" + s.pkg, Ref: s.version})
 				if errors.Is(err, pgx.ErrNoRows) || err == nil && g.HeadCommit == "" {
 					continue // not fetched (yet)
 				}
@@ -72,7 +72,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 				}
 				w.repointChecked[key] = true
 				if targets == nil {
-					rows, err := tx.Query(ctx, `SELECT t FROM cb_reference_missed_targets($1, $2, $3) AS t`, pe.eco, a.pkg, a.version)
+					rows, err := tx.Query(ctx, `SELECT t FROM cb_reference_missed_targets($1, $2, $3) AS t`, pe.Eco, a.pkg, a.version)
 					if err != nil {
 						return err
 					}
@@ -105,7 +105,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 				var ts []string
 				var ns []uuid.UUID
 				for _, t := range cand {
-					if id, ok := ix.resolve(t); ok {
+					if id, ok := ix.Resolve(t); ok {
 						ts, ns = append(ts, t), append(ns, id)
 					}
 				}
@@ -113,7 +113,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 					continue
 				}
 				var n int64
-				if err := tx.QueryRow(ctx, `SELECT cb_reference_repoint($1, $2, $3, $4, $5, $6)`, g.ID, pe.eco, a.pkg, a.version, ts, ns).Scan(&n); err != nil {
+				if err := tx.QueryRow(ctx, `SELECT cb_reference_repoint($1, $2, $3, $4, $5, $6)`, g.ID, pe.Eco, a.pkg, a.version, ts, ns).Scan(&n); err != nil {
 					return err
 				}
 				pass.Repointed += n

@@ -35,9 +35,9 @@ func wheel(t *testing.T, files map[string]string) []byte {
 func TestPyPIFetcher(t *testing.T) {
 	whl := wheel(t, map[string]string{
 		"tinyhttp/__init__.py":                   "from .sessions import Session\n",
-		"tinyhttp/sessions.py":                   "class Session:\n    def get(self, url): pass\n",
+		"tinyhttp/sessions.py":                   "import idna\n\nclass Session:\n    def get(self, url): return idna.encode(url)\n",
 		"tinyhttp/tests/test_x.py":               "def test(): pass\n",
-		"tinyhttp-1.0.0.dist-info/METADATA":      "Name: tinyhttp\n",
+		"tinyhttp-1.0.0.dist-info/METADATA":      "Name: tinyhttp\nRequires-Dist: idna (>=2.5)\nRequires-Dist: pytest ; extra == 'test'\n\nRequires-Dist: not-a-header\n",
 		"tinyhttp-1.0.0.dist-info/top_level.txt": "tinyhttp\n",
 	})
 	sum := sha256.Sum256(whl)
@@ -77,6 +77,11 @@ func TestPyPIFetcher(t *testing.T) {
 	paths := map[string]bool{}
 	for _, file := range m.Files {
 		paths[file.Path] = true
+	}
+	// METADATA's requirements are read (not an extra's, nor the
+	// description), so the distribution's uses of idna are kept.
+	if got := usesOf(m, "idna"); len(got) != 1 || got[0].Target != "idna.encode" {
+		t.Errorf("uses of idna: %+v", got)
 	}
 	if !paths["tinyhttp/__init__.py"] || !paths["tinyhttp/sessions.py"] || paths["tinyhttp/tests/test_x.py"] || m.Verified != VerifiedDigest {
 		t.Errorf("extracted %v (%s, from %s)", paths, m.Verified, m.CheckedBy)

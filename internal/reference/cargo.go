@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/manifest"
 	"vouchersecurity.com/codeboard/internal/extract/rust"
 )
 
@@ -103,7 +104,9 @@ func (f *CargoFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 	if _, ok := src["Cargo.toml"]; !ok {
 		return nil, fmt.Errorf("reference: %s@%s has no Cargo.toml", name, version)
 	}
-	res, err := extract.Extract(ctx, extract.Options{FS: src}, rust.Extractor{})
+	// Cargo.toml's dependencies give the crate's uses of other crates
+	// their dependency nodes, so they are kept as external references.
+	res, err := extract.Extract(ctx, extract.Options{FS: src}, rust.Extractor{}, manifest.Extractor{})
 	if err != nil {
 		return nil, err
 	}

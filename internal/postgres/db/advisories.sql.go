@@ -309,6 +309,157 @@ func (q *Queries) NodesReaching(ctx context.Context, arg NodesReachingParams) ([
 	return items, nil
 }
 
+const referenceGraphsAt = `-- name: ReferenceGraphsAt :many
+SELECT g.id, r.name AS repo, g.ref
+FROM (SELECT unnest($1::text[]) AS repo, unnest($2::text[]) AS ref) w
+JOIN code_repos r ON r.name = w.repo
+JOIN code_graphs g ON g.repo_id = r.id AND g.ref = w.ref
+WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL
+`
+
+type ReferenceGraphsAtParams struct {
+	Repos []string
+	Refs  []string
+}
+
+type ReferenceGraphsAtRow struct {
+	ID   uuid.UUID
+	Repo string
+	Ref  string
+}
+
+// The reference tier's graphs of the dependency versions named, as pairs
+// (repos[i] at refs[i]): the versions a graph's dependencies are at.
+func (q *Queries) ReferenceGraphsAt(ctx context.Context, arg ReferenceGraphsAtParams) ([]ReferenceGraphsAtRow, error) {
+	rows, err := q.db.Query(ctx, referenceGraphsAt, arg.Repos, arg.Refs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReferenceGraphsAtRow
+	for rows.Next() {
+		var i ReferenceGraphsAtRow
+		if err := rows.Scan(&i.ID, &i.Repo, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const refsIntoNodes = `-- name: RefsIntoNodes :many
+SELECT x.graph_id, x.src, x.version
+FROM code_external_refs x
+JOIN code_nodes n ON n.graph_id = $1 AND n.key = x.target_key
+WHERE x.graph_id = ANY($2::uuid[]) AND x.ecosystem = $3 AND x.package = $4
+  AND x.kind IN ('calls', 'references') AND n.id = ANY($5::uuid[])
+LIMIT $6
+`
+
+type RefsIntoNodesParams struct {
+	TargetGraph uuid.UUID
+	Graphs      []uuid.UUID
+	Ecosystem   string
+	Package     string
+	Nodes       []uuid.UUID
+	MaxRows     int32
+}
+
+type RefsIntoNodesRow struct {
+	GraphID uuid.UUID
+	Src     uuid.UUID
+	Version string
+}
+
+// Uses, in the dependency graphs named, of a package whose graph at the
+// version the walk is at holds nodes: matched by target key, since a
+// dependency's uses carry the version its own manifest asks for, which
+// need not be the one the asking graph is at (x.version says which).
+func (q *Queries) RefsIntoNodes(ctx context.Context, arg RefsIntoNodesParams) ([]RefsIntoNodesRow, error) {
+	rows, err := q.db.Query(ctx, refsIntoNodes,
+		arg.TargetGraph,
+		arg.Graphs,
+		arg.Ecosystem,
+		arg.Package,
+		arg.Nodes,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RefsIntoNodesRow
+	for rows.Next() {
+		var i RefsIntoNodesRow
+		if err := rows.Scan(&i.GraphID, &i.Src, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const refsOfPackage = `-- name: RefsOfPackage :many
+SELECT x.graph_id, x.src, x.version, x.target_key
+FROM code_external_refs x
+WHERE x.graph_id = ANY($1::uuid[]) AND x.ecosystem = $2 AND x.package = $3
+  AND x.kind IN ('calls', 'references')
+LIMIT $4
+`
+
+type RefsOfPackageParams struct {
+	Graphs    []uuid.UUID
+	Ecosystem string
+	Package   string
+	MaxRows   int32
+}
+
+type RefsOfPackageRow struct {
+	GraphID   uuid.UUID
+	Src       uuid.UUID
+	Version   string
+	TargetKey string
+}
+
+// Calls and references, in the dependency graphs named, of a package,
+// whatever they target: for walks that resolve targets by path, or that
+// ask only whether the package is used.
+func (q *Queries) RefsOfPackage(ctx context.Context, arg RefsOfPackageParams) ([]RefsOfPackageRow, error) {
+	rows, err := q.db.Query(ctx, refsOfPackage,
+		arg.Graphs,
+		arg.Ecosystem,
+		arg.Package,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RefsOfPackageRow
+	for rows.Next() {
+		var i RefsOfPackageRow
+		if err := rows.Scan(
+			&i.GraphID,
+			&i.Src,
+			&i.Version,
+			&i.TargetKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const usesResolvingTo = `-- name: UsesResolvingTo :many
 SELECT x.resolved_node, x.kind, coalesce(x.line, 0)::integer AS line, s.key, s.kind AS node_kind, s.name, s.file_path, s.start_line
 FROM code_external_refs x JOIN code_nodes s ON s.id = x.src

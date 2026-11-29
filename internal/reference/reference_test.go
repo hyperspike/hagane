@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"vouchersecurity.com/codeboard/internal/codegraph"
 
 	"golang.org/x/mod/sumdb"
 	"golang.org/x/mod/sumdb/note"
@@ -145,12 +146,14 @@ func TestFetchSelectsLibraryPackages(t *testing.T) {
 	if m.Verified != VerifiedProxyOnly || !strings.HasPrefix(m.Hash, "h1:") {
 		t.Fatalf("verification: %+v", m)
 	}
-	if !slices.Equal(m.Packages, []string{"example.com/lib/sub"}) || !slices.Equal(m.Missing, []string{"example.com/lib/nope", "other.org/x"}) {
+	// sub imports the module's root package, so it comes too; nothing
+	// imports internal/deep.
+	if !slices.Equal(m.Packages, []string{"example.com/lib", "example.com/lib/sub"}) || !slices.Equal(m.Missing, []string{"example.com/lib/nope", "other.org/x"}) {
 		t.Fatalf("packages %v missing %v", m.Packages, m.Missing)
 	}
 	paths := filePaths(m)
-	if !slices.Contains(paths, "sub/sub.go") || slices.Contains(paths, "lib.go") {
-		t.Fatalf("only sub's files: %v", paths)
+	if !slices.Contains(paths, "sub/sub.go") || !slices.Contains(paths, "lib.go") || slices.Contains(paths, "internal/deep/deep.go") {
+		t.Fatalf("sub's files and those of the package it imports: %v", paths)
 	}
 
 	all, err := f.Fetch(ctx, modPath, modVersion, nil, m.Hash)
@@ -280,4 +283,17 @@ func TestFetchFromTheGoProxy(t *testing.T) {
 	if m.Verified != VerifiedSumDB || execute != 1 {
 		t.Fatalf("cobra: verified %s, Command.Execute nodes %d", m.Verified, execute)
 	}
+}
+
+// usesOf is m's external references into package pkg.
+func usesOf(m *GoModule, pkg string) []codegraph.ExternalRef {
+	var out []codegraph.ExternalRef
+	for _, f := range m.Files {
+		for _, x := range f.ExternalRefs {
+			if x.Package == pkg {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
 }

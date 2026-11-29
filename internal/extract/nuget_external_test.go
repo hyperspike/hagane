@@ -44,6 +44,7 @@ public class Orders
     public string Save(object o)
     {
         Information("saving");
+        var doc = JObject.Parse("{}");
         return J.SerializeObject(o);
     }
 }
@@ -74,6 +75,11 @@ public class Orders
 		orders + " imports nuget Newtonsoft.Json 13.0.3 Newtonsoft.Json.JsonConvert",
 		orders + " imports nuget Serilog 3.1.1 Serilog.Log",
 		"src/App/Orders.cs::Shop.App.Orders.Save calls nuget Newtonsoft.Json 13.0.3 Newtonsoft.Json.JsonConvert.SerializeObject",
+		// A name imported with its whole namespace is a use in each such
+		// namespace a package provides; the reference worker resolves the
+		// one the package declares.
+		"src/App/Orders.cs::Shop.App.Orders.Save calls nuget Newtonsoft.Json 13.0.3 Newtonsoft.Json.Linq.JObject.Parse",
+		"src/App/Orders.cs::Shop.App.Orders.Save calls nuget AWSSDK.S3 3.7.300 Amazon.S3.Model.JObject.Parse",
 	} {
 		if !slices.Contains(got, w) {
 			t.Errorf("missing %q in\n%s", w, strings.Join(got, "\n"))

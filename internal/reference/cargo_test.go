@@ -51,9 +51,9 @@ func crateArchive(t *testing.T, prefix string, files map[string]string, extra ..
 // archive entry outside the crate are refused.
 func TestCargoFetcher(t *testing.T) {
 	good := crateArchive(t, "tinyjson-1.0.0/", map[string]string{
-		"Cargo.toml":   "[package]\nname = \"tinyjson\"\nversion = \"1.0.0\"\n",
+		"Cargo.toml":   "[package]\nname = \"tinyjson\"\nversion = \"1.0.0\"\n\n[dependencies]\nitoa = \"1.0\"\n",
 		"src/lib.rs":   "pub mod value;\npub use crate::value::Value;\n",
-		"src/value.rs": "pub enum Value { Null }\n",
+		"src/value.rs": "pub enum Value { Null }\n\npub fn number(n: u64) -> String { itoa::fmt(n) }\n",
 		"tests/t.rs":   "fn t() {}\n",
 	})
 	evil := crateArchive(t, "evil-1.0.0/", map[string]string{"Cargo.toml": "[package]\nname = \"evil\"\n"},
@@ -99,6 +99,10 @@ func TestCargoFetcher(t *testing.T) {
 	if !paths["src/lib.rs"] || !paths["src/value.rs"] || paths["tests/t.rs"] {
 		t.Errorf("extracted %v (src/ only)", paths)
 	}
+	// Cargo.toml is read, so the crate's uses of its dependencies are kept.
+	if got := usesOf(m, "itoa"); len(got) != 1 || got[0].Target != "fmt" || got[0].Src != "src/value.rs::number" {
+		t.Errorf("uses of itoa: %+v", got)
+	}
 	if _, err := f.Fetch(ctx, "tinyjson", "1.0.1"); !errors.Is(err, ErrHashMismatch) {
 		t.Errorf("checksum mismatch: %v", err)
 	}
@@ -140,11 +144,11 @@ func TestPathIndex(t *testing.T) {
 		"Value::from": "serde_json::value::Value::from", "to_string": "serde_json::ser::to_string",
 		"de::Deserializer": "serde_json::de::de_impl::Deserializer",
 	} {
-		if got, ok := ix.resolve(target); !ok || got != ids[want] {
+		if got, ok := ix.Resolve(target); !ok || got != ids[want] {
 			t.Errorf("%s: %v %v, want %s", target, got, ok, want)
 		}
 	}
-	if _, ok := ix.resolve("nothing"); ok {
+	if _, ok := ix.Resolve("nothing"); ok {
 		t.Error("an unknown path resolved")
 	}
 }

@@ -21,6 +21,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/java"
+	"vouchersecurity.com/codeboard/internal/extract/xmldoc"
 )
 
 // VerifiedChecksum: the archive matched the checksum file the repository
@@ -103,7 +104,18 @@ func (f *MavenFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 		}
 		src[p] = &fstest.MapFile{Data: files[p], Mode: 0o444}
 	}
-	res, err := extract.Extract(ctx, extract.Options{FS: src}, java.Extractor{})
+	// The POM's dependencies give the artifact's imports of other
+	// artifacts their dependency nodes, so they are kept as external
+	// references. A sources jar carries no POM; the one published beside
+	// it is checked as the jar is. An artifact without one keeps its code.
+	pom, _, _, err := f.verified(ctx, group, artifact, version, artifact+"-"+version+".pom")
+	switch {
+	case err == nil && len(pom) <= maxPOMBytes:
+		src["pom.xml"] = &fstest.MapFile{Data: pom, Mode: 0o444}
+	case err != nil && !errors.Is(err, ErrNotFound):
+		return nil, err
+	}
+	res, err := extract.Extract(ctx, extract.Options{FS: src}, java.Extractor{}, xmldoc.Extractor{})
 	if err != nil {
 		return nil, err
 	}

@@ -9,13 +9,21 @@ running Docker Compose with these services:
   It connects as the restricted `cb_app` login.
 - **worker:** the embedding worker, as `cb_worker`.
 - **graph:** the code graph worker, as `cb_graph`.
+- **reference:** the reference worker, as `cb_reference`. It fetches the public
+  dependencies repositories use (Go modules, crates, npm, PyPI, Maven and NuGet
+  packages) into the reference tier, so the graph tools can step into them and
+  advisory matching can reach the `reachable` level, and it imports OSV's
+  advisories once a day. It is the only service that reaches the internet:
+  the public registries, `sum.golang.org` and `osv-vulnerabilities`. Set
+  `CODEBOARD_REFERENCE_FETCH=off` or `CODEBOARD_ADVISORIES=off` in `.local/env`
+  to stop either.
 - **proxy:** nginx, with HTTPS on port 443; port 80 redirects to it. Its
   certificate comes from a small local CA that `setup.sh` creates.
 
-All three Codeboard services run from `codeboard-onnx:local` (`Dockerfile.onnx`).
+All four Codeboard services run from `codeboard-onnx:local` (`Dockerfile.onnx`).
 That image embeds in process with bge-small-en-v1.5, so hybrid search needs no
-Ollama or other model server. Each service loads the model, which takes roughly
-250 MB of memory per service.
+Ollama or other model server. `app`, `worker` and `graph` each load the model,
+which takes roughly 250 MB of memory per service; `reference` embeds nothing.
 
 ## Before you start
 
@@ -119,7 +127,7 @@ person or agent there rather than sharing the owner's. MCP clients connect to
 
 ```bash
 ./compose.sh ps
-./compose.sh logs -f app worker graph
+./compose.sh logs -f app worker graph reference
 ./compose.sh run --rm operator jobs status     # owner credential, one-shot
 ./compose.sh down                              # stop, keep data
 ./setup.sh                                     # start again (or ./compose.sh up -d --wait)

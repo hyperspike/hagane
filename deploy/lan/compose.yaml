@@ -1,6 +1,6 @@
-# Codeboard on a local network: PostgreSQL, serve, the embedding worker and
-# the code graph worker, behind nginx with HTTPS from a local CA that
-# setup.sh creates.
+# Codeboard on a local network: PostgreSQL, serve, the embedding worker, the
+# code graph worker and the reference worker, behind nginx with HTTPS from a
+# local CA that setup.sh creates.
 # Embeddings run in process (ONNX, bge-small-en-v1.5; Dockerfile.onnx).
 #
 # Run ./setup.sh first: it writes .local/env (generated passwords, the
@@ -89,6 +89,19 @@ services:
     command: ["graph", "worker"]
     environment:
       CODEBOARD_GRAPH_DATABASE_URL: postgres://cb_graph:${CB_GRAPH_PASSWORD:?}@postgres:5432/codeboard?sslmode=disable
+
+  # Fetches the public dependencies repositories use into the reference
+  # tier and imports OSV advisories daily (docs/decisions/reference-graphs.md,
+  # dependency-advisories.md). It reaches the public registries, the Go
+  # checksum database and osv-vulnerabilities; CODEBOARD_REFERENCE_FETCH=off
+  # and CODEBOARD_ADVISORIES=off in .local/env turn those off.
+  reference:
+    <<: *codeboard
+    command: ["reference", "worker"]
+    environment:
+      CODEBOARD_REFERENCE_DATABASE_URL: postgres://cb_reference:${CB_REFERENCE_PASSWORD:?}@postgres:5432/codeboard?sslmode=disable
+      CODEBOARD_REFERENCE_FETCH: ${CODEBOARD_REFERENCE_FETCH:-on}
+      CODEBOARD_ADVISORIES: ${CODEBOARD_ADVISORIES:-go,cargo,npm,pypi,maven,nuget}
 
   proxy:
     # nginx:1.30.8-alpine

@@ -58,3 +58,34 @@ LIMIT @max_rows;
 
 -- name: AdvisorySources :many
 SELECT ecosystem, imported_at, records FROM advisory_sources ORDER BY ecosystem;
+
+-- The reference tier's graphs of the dependency versions named, as pairs
+-- (repos[i] at refs[i]): the versions a graph's dependencies are at.
+-- name: ReferenceGraphsAt :many
+SELECT g.id, r.name AS repo, g.ref
+FROM (SELECT unnest(@repos::text[]) AS repo, unnest(@refs::text[]) AS ref) w
+JOIN code_repos r ON r.name = w.repo
+JOIN code_graphs g ON g.repo_id = r.id AND g.ref = w.ref
+WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL;
+
+-- Uses, in the dependency graphs named, of a package whose graph at the
+-- version the walk is at holds nodes: matched by target key, since a
+-- dependency's uses carry the version its own manifest asks for, which
+-- need not be the one the asking graph is at (x.version says which).
+-- name: RefsIntoNodes :many
+SELECT x.graph_id, x.src, x.version
+FROM code_external_refs x
+JOIN code_nodes n ON n.graph_id = @target_graph AND n.key = x.target_key
+WHERE x.graph_id = ANY(@graphs::uuid[]) AND x.ecosystem = @ecosystem AND x.package = @package
+  AND x.kind IN ('calls', 'references') AND n.id = ANY(@nodes::uuid[])
+LIMIT @max_rows;
+
+-- Calls and references, in the dependency graphs named, of a package,
+-- whatever they target: for walks that resolve targets by path, or that
+-- ask only whether the package is used.
+-- name: RefsOfPackage :many
+SELECT x.graph_id, x.src, x.version, x.target_key
+FROM code_external_refs x
+WHERE x.graph_id = ANY(@graphs::uuid[]) AND x.ecosystem = @ecosystem AND x.package = @package
+  AND x.kind IN ('calls', 'references')
+LIMIT @max_rows;

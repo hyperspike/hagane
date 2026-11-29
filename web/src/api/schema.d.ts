@@ -1631,8 +1631,16 @@ export interface components {
             uses?: number;
             vulnerable_symbols?: string[] | null;
             reaching_uses?: components["schemas"]["AdvisoryReach"][] | null;
+            /** @description the dependencies a reachable path goes through, from the one the code uses towards the vulnerable one */
+            via?: components["schemas"]["AdvisoryHop"][] | null;
             unparsed?: boolean;
             pending?: boolean;
+        };
+        AdvisoryHop: {
+            /** @description ecosystem:name@version */
+            dependency: string;
+            /** @enum {string} */
+            provenance: "extracted" | "inferred";
         };
         AdvisoryReach: {
             node: string;

@@ -69,9 +69,18 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	// Namespaces the corpus declares are its own, not a package's, even
 	// where a package of that name exists (a repository of the package).
 	own := map[string]bool{}
+	// names are every name the corpus declares: a use of one is not a
+	// package's type.
+	names := map[string]bool{}
 	for i, f := range raws {
-		if ok[i] && f.m.Package != "" {
+		if !ok[i] {
+			continue
+		}
+		if f.m.Package != "" {
 			own[f.m.Package] = true
+		}
+		for _, d := range f.m.Defs {
+			names[d.Name] = true
 		}
 	}
 	for i, f := range raws {
@@ -82,7 +91,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			}
 			mods = append(mods, f.m)
 			refs = append(refs, f.refs...)
-			refs = append(refs, f.externalRefs(own)...)
+			refs = append(refs, f.externalRefs(own, names)...)
 			for _, fc := range f.efFacts {
 				fc.file = f.rel
 				facts = append(facts, fc)

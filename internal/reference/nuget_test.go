@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
 )
 
@@ -102,7 +103,8 @@ const commit = "0123456789abcdef0123456789abcdef01234567"
 func TestNuGetFetcher(t *testing.T) {
 	spec := func(repo string) string {
 		return `<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>
-<id>Tiny.Json</id><version>1.2.0</version><repository type="git" url="` + repo + `" commit="` + commit + `" /></metadata></package>`
+<id>Tiny.Json</id><version>1.2.0</version><repository type="git" url="` + repo + `" commit="` + commit + `" />
+<dependencies><group targetFramework="net8.0"><dependency id="Tiny.Text" version="[2.1.0, )" /></group></dependencies></metadata></package>`
 	}
 	reg, gh := nugetStandIn(t, map[string]string{
 		"tiny.json@1.2.0": spec("https://github.com/tiny/Tiny.Json.git"),
@@ -111,7 +113,7 @@ func TestNuGetFetcher(t *testing.T) {
 		"tiny.json@1.5.0": spec("https://gitlab.com/tiny/Tiny.Json"),
 	}, map[string]bool{"tiny.json@1.3.0": true}, map[string]map[string]string{
 		"tiny/Tiny.Json/" + commit: {
-			"src/Tiny.Json/JsonConvert.cs":            "namespace Tiny.Json;\n\npublic static class JsonConvert\n{\n    public static string SerializeObject(object o) => \"\";\n}\n",
+			"src/Tiny.Json/JsonConvert.cs":            "using Tiny.Text;\n\nnamespace Tiny.Json;\n\npublic static class JsonConvert\n{\n    public static string SerializeObject(object o) => Escaper.Escape(\"\");\n}\n",
 			"src/Tiny.Json.Tests/JsonConvertTests.cs": "namespace Tiny.Json.Tests;\n\npublic class JsonConvertTests {}\n",
 			"README.md": "# tiny\n",
 			// Another package's project in the same repository is left out.
@@ -129,10 +131,17 @@ func TestNuGetFetcher(t *testing.T) {
 	var paths []string
 	var rows []db.ReferenceGraphIndexRow
 	for _, file := range m.Files {
-		paths = append(paths, file.Path)
+		if strings.HasSuffix(file.Path, ".cs") {
+			paths = append(paths, file.Path)
+		}
 		for _, n := range file.Nodes {
 			rows = append(rows, db.ReferenceGraphIndexRow{Key: n.Key, Kind: n.Kind, QualifiedName: n.QualifiedName})
 		}
+	}
+	// The nuspec's dependencies are read, so the package's uses of them
+	// are kept.
+	if got := usesOf(m, "Tiny.Text"); !slices.ContainsFunc(got, func(x codegraph.ExternalRef) bool { return x.Kind == "calls" }) {
+		t.Errorf("uses of Tiny.Text: %+v", got)
 	}
 	if !slices.Equal(paths, []string{"src/Tiny.Json/JsonConvert.cs"}) {
 		t.Errorf("extracted %v", paths)
@@ -142,13 +151,13 @@ func TestNuGetFetcher(t *testing.T) {
 	}
 	var pe pathEcosystem
 	for _, e := range pathEcosystems {
-		if e.eco == EcosystemNuGet {
+		if e.Eco == EcosystemNuGet {
 			pe = e
 		}
 	}
 	ix := newPathIndex(pe, rows)
 	for _, target := range []string{"Tiny.Json.JsonConvert", "Tiny.Json.JsonConvert.SerializeObject"} {
-		if _, ok := ix.resolve(target); !ok {
+		if _, ok := ix.Resolve(target); !ok {
 			t.Errorf("%s did not resolve", target)
 		}
 	}

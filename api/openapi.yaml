@@ -2031,8 +2031,19 @@ components:
         uses: { type: integer }
         vulnerable_symbols: { type: array, nullable: true, items: { type: string } }
         reaching_uses: { type: array, nullable: true, items: { $ref: "#/components/schemas/AdvisoryReach" } }
+        via:
+          type: array
+          nullable: true
+          description: the dependencies a reachable path goes through, from the one the code uses towards the vulnerable one
+          items: { $ref: "#/components/schemas/AdvisoryHop" }
         unparsed: { type: boolean }
         pending: { type: boolean }
+    AdvisoryHop:
+      type: object
+      required: [dependency, provenance]
+      properties:
+        dependency: { type: string, description: "ecosystem:name@version" }
+        provenance: { type: string, enum: [extracted, inferred] }
     AdvisoryReach:
       type: object
       required: [node, node_kind, file, resolves_to]

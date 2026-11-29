@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/manifest"
 )
 
 // Verification records how a fetched module was checked.
@@ -118,7 +123,13 @@ func (f *GoFetcher) Fetch(ctx context.Context, modPath, version string, packages
 // ExtractModule extracts the packages named (import paths within m.Path;
 // every package when none are) from a module's files, rooted at fsys, into
 // m: Packages, Missing, Files, Warnings and Source. Only library files are
-// read: no _test.go files, testdata or vendor directories.
+// read: no _test.go files, testdata or vendor directories. The packages of
+// the module that the named ones import, directly or not, are extracted
+// with them, so calls between the module's own packages stay in its graph
+// (rest.TransportFor calling transport.New in client-go) and a walk
+// through the dependency can follow them. go.mod is read too, so the
+// module's uses of other modules are external references, at the versions
+// it requires, as a tenant's are.
 func ExtractModule(ctx context.Context, fsys fs.FS, m *GoModule, packages []string) error {
 	dirs, err := packageDirs(fsys, m.Path, packages)
 	if err != nil {
@@ -127,6 +138,11 @@ func ExtractModule(ctx context.Context, fsys fs.FS, m *GoModule, packages []stri
 	for _, p := range packages {
 		if _, ok := dirs[p]; !ok {
 			m.Missing = append(m.Missing, p)
+		}
+	}
+	if len(packages) > 0 && len(dirs) > 0 {
+		if err := importClosure(fsys, m.Path, dirs); err != nil {
+			return err
 		}
 	}
 	include := map[string]bool{}
@@ -143,7 +159,7 @@ func ExtractModule(ctx context.Context, fsys fs.FS, m *GoModule, packages []stri
 			return true
 		}
 		return strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go") && include[path.Dir(rel)]
-	}}, golang.Extractor{})
+	}}, golang.Extractor{}, manifest.Extractor{})
 	if err != nil {
 		return err
 	}
@@ -152,6 +168,58 @@ func ExtractModule(ctx context.Context, fsys fs.FS, m *GoModule, packages []stri
 	for _, f := range m.Files {
 		if b, err := fs.ReadFile(fsys, f.Path); err == nil {
 			m.Source[f.Path] = b
+		}
+	}
+	return nil
+}
+
+// maxClosurePackages caps the packages ExtractModule adds for the named
+// packages' imports within their module.
+const maxClosurePackages = 400
+
+// importClosure adds to dirs (import path -> directory) the module's
+// packages that dirs' packages import, directly or not, up to
+// maxClosurePackages in all. Imports are read from each library file's
+// import block, whatever its build constraints.
+func importClosure(fsys fs.FS, modPath string, dirs map[string]string) error {
+	all, err := packageDirs(fsys, modPath, nil)
+	if err != nil {
+		return err
+	}
+	queue := slices.Sorted(maps.Values(dirs))
+	fset := token.NewFileSet()
+	for len(queue) > 0 && len(dirs) < maxClosurePackages {
+		d := queue[0]
+		queue = queue[1:]
+		entries, err := fs.ReadDir(fsys, d)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			n := e.Name()
+			if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+				continue
+			}
+			src, err := fs.ReadFile(fsys, path.Join(d, n))
+			if err != nil {
+				return err
+			}
+			f, err := parser.ParseFile(fset, n, src, parser.ImportsOnly)
+			if err != nil {
+				continue // the extractor reports it
+			}
+			for _, imp := range f.Imports {
+				ip, err := strconv.Unquote(imp.Path.Value)
+				if err != nil {
+					continue
+				}
+				dir, ok := all[ip]
+				if _, have := dirs[ip]; !ok || have || len(dirs) >= maxClosurePackages {
+					continue
+				}
+				dirs[ip] = dir
+				queue = append(queue, dir)
+			}
 		}
 	}
 	return nil

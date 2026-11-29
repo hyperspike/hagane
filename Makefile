@@ -14,9 +14,14 @@ WEBUI_TAGS := $(if $(wildcard internal/webui/dist/index.html),-tags webui,)
 # installed copy.
 CHECKOV_VERSION := 3.4.11
 CHECKOV ?= uvx --from checkov==$(CHECKOV_VERSION) checkov
+# govulncheck runs with go run so it is built by the toolchain in use: a copy
+# built by an older Go cannot load newer standard library sources.
+GOVULNCHECK_VERSION := v1.10.0
+GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+VULNCHECK_DIR ?= .
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint gosec checkov dev-idp-up dev-idp-down
+.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint gosec vulncheck checkov dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -106,6 +111,9 @@ lint: buf-lint ## go vet, buf lint and golangci-lint (includes gosec)
 
 gosec: ## gosec only, through golangci-lint (rules and exclusions in .golangci.yml)
 	golangci-lint run --enable-only gosec ./...
+
+vulncheck: ## govulncheck with call traces over VULNCHECK_DIR (default: this module); queries vuln.go.dev
+	cd $(VULNCHECK_DIR) && $(GOVULNCHECK) -show traces ./...
 
 # The chart needs values to render, so checkov scans the rendered manifests.
 checkov: ## checkov over the Dockerfiles, GitHub Actions and the rendered Helm chart (needs uv and helm)

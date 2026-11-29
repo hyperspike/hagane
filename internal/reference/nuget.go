@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -25,6 +26,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/csharp"
+	"vouchersecurity.com/codeboard/internal/extract/xmldoc"
 )
 
 // NuGet packages hold compiled assemblies, not source
@@ -195,7 +197,13 @@ func (f *NuGetFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 	if err != nil {
 		return nil, err
 	}
-	res, err := extract.Extract(ctx, extract.Options{FS: src}, csharp.Extractor{})
+	// The nuspec's dependencies give the package's uses of other packages
+	// their dependency nodes, so they are kept as external references:
+	// stated as a project at the root that covers every file kept.
+	if proj := nuspecProject(files); proj != nil {
+		src[name+".nuspec.csproj"] = &fstest.MapFile{Data: proj, Mode: 0o444}
+	}
+	res, err := extract.Extract(ctx, extract.Options{FS: src}, csharp.Extractor{}, xmldoc.Extractor{})
 	if err != nil {
 		return nil, err
 	}
@@ -259,6 +267,64 @@ func nuspecSource(files map[string][]byte) (owner, repo, commit string, err erro
 		return m[1], m[2], commit, nil
 	}
 	return "", "", "", errors.New("the package has no nuspec")
+}
+
+// nuspecProject is an SDK project referencing the packages the nuspec
+// depends on, in any target framework's group, at the versions (ranges)
+// it states; nil when it names none.
+func nuspecProject(files map[string][]byte) []byte {
+	type dep struct {
+		ID      string `xml:"id,attr"`
+		Version string `xml:"version,attr"`
+	}
+	seen := map[string]string{}
+	for p, b := range files {
+		if strings.Contains(p, "/") || !strings.HasSuffix(strings.ToLower(p), ".nuspec") {
+			continue
+		}
+		var spec struct {
+			Metadata struct {
+				Dependencies struct {
+					Deps   []dep `xml:"dependency"`
+					Groups []struct {
+						Deps []dep `xml:"dependency"`
+					} `xml:"group"`
+				} `xml:"dependencies"`
+			} `xml:"metadata"`
+		}
+		dec := xml.NewDecoder(bytes.NewReader(b))
+		dec.Strict = false
+		dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
+		if dec.Decode(&spec) != nil {
+			return nil
+		}
+		all := spec.Metadata.Dependencies.Deps
+		for _, g := range spec.Metadata.Dependencies.Groups {
+			all = append(all, g.Deps...)
+		}
+		for _, d := range all {
+			if id := strings.TrimSpace(d.ID); nugetID.MatchString(id) {
+				if _, ok := seen[id]; !ok || seen[id] == "" {
+					seen[id] = strings.TrimSpace(d.Version)
+				}
+			}
+		}
+		break
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	var out bytes.Buffer
+	out.WriteString("<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n")
+	for _, id := range slices.Sorted(maps.Keys(seen)) {
+		out.WriteString("    <PackageReference Include=\"")
+		_ = xml.EscapeText(&out, []byte(id))
+		out.WriteString("\" Version=\"")
+		_ = xml.EscapeText(&out, []byte(seen[id]))
+		out.WriteString("\" />\n")
+	}
+	out.WriteString("  </ItemGroup>\n</Project>\n")
+	return out.Bytes()
 }
 
 // githubSource fetches the C# of owner/repo at commit. In a repository of

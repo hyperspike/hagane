@@ -19,6 +19,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/jsondoc"
 	"vouchersecurity.com/codeboard/internal/extract/typescript"
 )
 
@@ -146,7 +147,13 @@ func extractNPM(ctx context.Context, name, version, hash string, files map[strin
 		}
 		src[p] = &fstest.MapFile{Data: files[p], Mode: 0o444}
 	}
-	res, err := extract.Extract(ctx, extract.Options{FS: src}, typescript.Extractor{})
+	// package.json's dependencies give the package's imports of other
+	// packages their dependency nodes, so they are kept as external
+	// references.
+	if b, ok := files["package.json"]; ok && len(b) <= maxNPMSource {
+		src["package.json"] = &fstest.MapFile{Data: b, Mode: 0o444}
+	}
+	res, err := extract.Extract(ctx, extract.Options{FS: src}, typescript.Extractor{}, jsondoc.Extractor{})
 	if err != nil {
 		return nil, err
 	}
@@ -171,11 +178,33 @@ func extractNPM(ctx context.Context, name, version, hash string, files map[strin
 		}) {
 			list = append(list, []any{sub + "::*", "file:" + entries[sub] + "::*"})
 		}
-		m.Files = append(m.Files, codegraph.File{Path: "package.json", Language: "json", Nodes: []codegraph.Node{{
-			Key: "package.json", Kind: "file", Name: "package.json", StartLine: 1, EndLine: 1,
-			Attrs: map[string]any{"reexports": list}}}})
+		if !setReexports(m.Files, list) {
+			m.Files = append(m.Files, codegraph.File{Path: "package.json", Language: "json", Nodes: []codegraph.Node{{
+				Key: "package.json", Kind: "file", Name: "package.json", StartLine: 1, EndLine: 1,
+				Attrs: map[string]any{"reexports": list}}}})
+		}
 	}
 	return m, nil
+}
+
+// setReexports puts list on package.json's file node, when the
+// extraction has one.
+func setReexports(files []codegraph.File, list []any) bool {
+	for i := range files {
+		if files[i].Path != "package.json" {
+			continue
+		}
+		for j := range files[i].Nodes {
+			if n := &files[i].Nodes[j]; n.Key == "package.json" && n.Kind == "file" {
+				if n.Attrs == nil {
+					n.Attrs = map[string]any{}
+				}
+				n.Attrs["reexports"] = list
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // npmEntries maps the package's subpaths ("." for the package itself) to

@@ -64,6 +64,24 @@ func (e ActionResultOutcome) Valid() bool {
 	}
 }
 
+// Defines values for AdvisoryHopProvenance.
+const (
+	Extracted AdvisoryHopProvenance = "extracted"
+	Inferred  AdvisoryHopProvenance = "inferred"
+)
+
+// Valid indicates whether the value is a known member of the AdvisoryHopProvenance enum.
+func (e AdvisoryHopProvenance) Valid() bool {
+	switch e {
+	case Extracted:
+		return true
+	case Inferred:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdvisoryMatchLevel.
 const (
 	AdvisoryMatchLevelImported  AdvisoryMatchLevel = "imported"
@@ -583,6 +601,16 @@ type ActionResult struct {
 // ActionResultOutcome defines model for ActionResult.Outcome.
 type ActionResultOutcome string
 
+// AdvisoryHop defines model for AdvisoryHop.
+type AdvisoryHop struct {
+	// Dependency ecosystem:name@version
+	Dependency string                `json:"dependency"`
+	Provenance AdvisoryHopProvenance `json:"provenance"`
+}
+
+// AdvisoryHopProvenance defines model for AdvisoryHop.Provenance.
+type AdvisoryHopProvenance string
+
 // AdvisoryMatch defines model for AdvisoryMatch.
 type AdvisoryMatch struct {
 	Advisory string   `json:"advisory"`
@@ -600,15 +628,18 @@ type AdvisoryMatch struct {
 	Scores []string `json:"scores,omitzero"`
 
 	// Severity the database's own label: LOW, MODERATE, HIGH, CRITICAL
-	Severity          string                   `json:"severity,omitempty,omitzero"`
-	Summary           string                   `json:"summary,omitempty,omitzero"`
-	Unparsed          bool                     `json:"unparsed,omitempty,omitzero"`
-	Url               string                   `json:"url"`
-	Uses              int                      `json:"uses,omitempty,omitzero"`
-	Version           string                   `json:"version"`
-	VersionFrom       AdvisoryMatchVersionFrom `json:"version_from"`
-	VulnerableSymbols []string                 `json:"vulnerable_symbols,omitzero"`
-	WhyNotFurther     string                   `json:"why_not_further,omitempty,omitzero"`
+	Severity    string                   `json:"severity,omitempty,omitzero"`
+	Summary     string                   `json:"summary,omitempty,omitzero"`
+	Unparsed    bool                     `json:"unparsed,omitempty,omitzero"`
+	Url         string                   `json:"url"`
+	Uses        int                      `json:"uses,omitempty,omitzero"`
+	Version     string                   `json:"version"`
+	VersionFrom AdvisoryMatchVersionFrom `json:"version_from"`
+
+	// Via the dependencies a reachable path goes through, from the one the code uses towards the vulnerable one
+	Via               []AdvisoryHop `json:"via,omitzero"`
+	VulnerableSymbols []string      `json:"vulnerable_symbols,omitzero"`
+	WhyNotFurther     string        `json:"why_not_further,omitempty,omitzero"`
 }
 
 // AdvisoryMatchLevel defines model for AdvisoryMatch.Level.

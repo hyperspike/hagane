@@ -146,6 +146,11 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
         <p v-if="m.why_not_further" class="hint adv-why">Not {{ m.level === 'pinned' ? 'imported' : 'reachable' }}: {{ m.why_not_further }}.</p>
         <div v-if="m.reaching_uses?.length">
           <h3 class="adv-sub">Code reaching it</h3>
+          <p v-if="m.via?.length" class="hint adv-via">
+            Through
+            <template v-for="(h, i) in m.via" :key="h.dependency">{{ i ? ' → ' : '' }}<code>{{ h.dependency }}</code><span
+                v-if="h.provenance === 'inferred'" class="hint" title="Its uses were extracted against another version of the next dependency and matched by name"> (inferred)</span></template>
+          </p>
           <ul class="adv-uses">
             <li v-for="u in m.reaching_uses" :key="u.node + u.line">
               <RouterLink :to="{ path: '/graph/node', query: nodeQuery(u.node) }"><code>{{ u.node }}</code></RouterLink>

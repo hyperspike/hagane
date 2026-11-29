@@ -1,7 +1,9 @@
 # Decision: vulnerability advisories on dependency nodes, and reachability
 
 Status: accepted and built, 2026-11-29, with one change from the proposal:
-matches are computed when asked, not stored (see "Built" at the end). It
+matches are computed when asked, not stored (see "Built" at the end).
+Extended the same day to paths through other dependencies ("Through other
+dependencies"). It
 builds on `package-manifests.md` (dependency nodes and their `locked`
 versions), `reference-graphs.md` (dependency graphs, external references,
 through edges) and `pr-impact.md` (`graph_affected`).
@@ -233,7 +235,118 @@ tool, migration 00043.
   records for Go, which vuln.go.dev does not carry.
 - **Portal:** the Advisories page (`web-ui.md`, "Graph outputs"), over
   `GET /graph/advisories`.
+- **Through other dependencies:** see the next section.
 - **Not built:** advisories on `graph_node` of a dependency node, signals for new matches, licences, and private advisory feeds.
   Rust symbols match qualified names only, not the re-exported paths
   RustSec often gives.
 
+## Through other dependencies
+
+2026-11-29. As first built, level 3 needed a use by the graph's own code
+of the vulnerable dependency, so a module only another dependency calls
+stopped at pinned with "a lockfile or manifest entry only". On
+voucher-operator, all five x/net HTTP/2 advisories (GO-2026-6603, -6610,
+-6611, -6612, -6617, x/net below v0.60.0) were pinned that way. With
+x/net held at v0.59.0, `govulncheck` (`make vulncheck`) reports all five
+as called, along
+
+```
+main (cmd/main.go:201) → controller-runtime manager.New → client-go rest.HTTPClientFor
+  → client-go transport.New → apimachinery util/net.SetTransportDefaults
+  → configureHTTP2Transport → x/net/http2.ConfigureTransports
+```
+
+while it finds the gRPC, OpenTelemetry, cel-go, x/mod, x/text and
+x/net/html matches not called. Three changes close the gap.
+
+- **Dependency graphs keep their own uses.** The reference worker
+  extracted a Go module with the Go extractor alone, so go.mod gave no
+  dependency nodes and the linker dropped every use of another module. It
+  now reads go.mod with the manifest extractor too, and a dependency graph
+  records its external references as a tenant's does, each at the version
+  its go.mod requires. A module is also extracted with the packages of
+  the module that the requested ones import, directly or not (at most
+  400), so a walk can follow `rest` into `transport` within client-go.
+  Extractor `codeboard/102`, so existing graphs are extracted again.
+- **Fetched at the tenant's versions.** A dependency's go.mod asks for the
+  minimum version; the build that uses it selects its own (MVS), and the
+  advisory is about that one. `cb_reference_wanted_go_via()` (migration
+  00045) starts from the reference graphs tenants' uses resolve into and
+  adds, for each graph reached, the packages its uses name at the reaching
+  tenant graph's required version, until nothing new is reached; it lists
+  the package directories not yet in that version's graph. Each worker
+  pass goes one dependency further. `cb_reference_wanted_go()` stops
+  wanting the tier's own uses at their go.mod versions, which no build
+  need use.
+- **The walk.** When the graph's own uses do not reach the vulnerable
+  symbols (or it has none, as for a `// indirect` requirement), the match
+  walks back from the nodes of the vulnerable version's graph that reach
+  them: to the uses, in the graphs of the versions the graph's other
+  dependencies are at, whose target keys are those nodes; then to the nodes
+  of those graphs that reach the uses; and so on, at most 6 dependencies,
+  each visited once, at the fewest hops. When a use by the graph's code
+  resolves to one, the match is reachable, with those uses and `via`: the
+  dependencies the path goes through, from the one the code uses towards
+  the vulnerable one. A hop is `extracted` when the dependency's uses were
+  extracted against the version the graph is at and `inferred` when
+  against another version (its go.mod's minimum), matched by key at the
+  graph's version: an API that moved between the two would be missed or,
+  rarely, matched to a namesake. Matches with no path say how many
+  dependency graphs the walk searched.
+
+### Every ecosystem
+
+The same day, for Rust, npm (JavaScript and TypeScript), PyPI, Maven
+(Java and Kotlin) and NuGet (C#). Their fetchers had the same gap as Go's:
+each ran its language's extractor alone, so no dependency graph kept a use
+of another package.
+
+- **Manifests read with the code.** Cargo: the crate's `Cargo.toml`, with
+  the manifest extractor. npm: `package.json`, with jsondoc; the entry
+  points' re-exports go on its file node. PyPI: a wheel or sdist states
+  its requirements only in `*.dist-info/METADATA` or `PKG-INFO`, so its
+  `Requires-Dist` headers become a `requirements.txt`, without extras'
+  and with markers dropped. Maven: a sources jar has no POM, so the `.pom`
+  published beside it is fetched, checked by the strongest checksum file
+  as the jar is, and read with xmldoc. NuGet: the nuspec's dependencies,
+  in any target framework's group, become a root `<id>.nuspec.csproj` of
+  PackageReferences, which covers every file kept.
+- **C# names imported by namespace.** C# external references were only
+  `using static` and alias directives, so `using Tiny.Text;` then
+  `Escaper.Escape()` gave an import of the package and no use, for
+  tenants as for dependencies. A capitalized name the corpus does not
+  declare is now a use in each namespace the file imports whole
+  (`Tiny.Text.Escaper.Escape`). Only the one the package declares
+  resolves, and C# rejects a name two imported namespaces both declare.
+- **Fetched at tenants' versions.** `cb_reference_wanted_via(eco)`
+  (migration 00045) is the path ecosystems' counterpart of the Go one:
+  from the graphs tenants' uses resolve into, the package versions their
+  uses name, at the versions the reaching tenant graph is at (its
+  lockfiles' locked versions, else an exact declared one), not yet in the
+  tier. `cb_reference_wanted(eco)` stops wanting the tier's own uses.
+- **Matched by path.** A dependency's use of the next package resolves
+  through that package's graph index (`PathEcosystems`, moved from the
+  reference worker to `codegraph/pathindex.go`), as the worker resolves
+  tenants' uses: Rust paths and re-exports, npm entry points, Python
+  dotted names and `__init__` re-exports, Java and C# qualified names.
+- **Without symbols.** Only Go and RustSec records name vulnerable
+  symbols. For the others, and when the vulnerable version's graph lacks
+  the symbols, the walk asks only whether the graph's code uses the
+  dependency through others, starting from every use of the package. A
+  path makes a pinned match `imported`, with `via` and the reaching uses,
+  and why it is not reachable ("the advisory names no vulnerable
+  symbols"). So of two packages only a dependency requires, the one whose
+  used code calls it is imported and the other stays pinned.
+
+Tests: `integration/advisories_test.go` (Go) and `advisories_via_test.go`
+(a crate, an npm package, a PyPI distribution, a Maven artifact and a
+NuGet package, each through a middle one).
+
+Limits: method calls on values of dependency types are not external
+references in Go, Java or C# (`reference-graphs.md`), so a path that
+enters a dependency only through a method on a returned value is not
+found. Interface dispatch inside a dependency is followed only where the
+extractor made `calls` or `references` edges. A Maven build without a
+Gradle lockfile has dependency nodes only for the artifacts its POMs
+declare, so a transitive artifact it never declares is not matched at
+all. Kotlin is fetched and resolved as Java is and has no test of its own.

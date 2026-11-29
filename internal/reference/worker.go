@@ -109,6 +109,9 @@ type Pass struct {
 	Deferred int   `json:"deferred"`
 	Resolved int64 `json:"resolved"` // uses resolved
 	Missed   int64 `json:"missed"`   // uses looked up and not found
+	// Via are versions wanted because dependency graphs tenants reach use
+	// them, at the versions those tenants are at.
+	Via int `json:"via"`
 	// BOMs are Maven BOMs and parent POMs read; Versioned the Maven uses
 	// they gave a version (bomworker.go).
 	BOMs      int   `json:"boms"`
@@ -155,6 +158,33 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 				continue
 			}
 			wanted = append(wanted, wantedVersion{Package: mod, Version: g.Ref})
+		}
+		return err
+	}); err != nil {
+		return pass, err
+	}
+	// Packages the dependency graphs tenants reach use in turn, at the
+	// versions those tenants require (migration 00045), so advisory
+	// matching can walk from tenant code through one dependency into
+	// another (docs/decisions/dependency-advisories.md).
+	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT package, version, dirs FROM cb_reference_wanted_go_via()`)
+		if err != nil {
+			return err
+		}
+		via, err := pgx.CollectRows(rows, pgx.RowToStructByPos[viaVersion])
+		for _, v := range via {
+			pass.Via++
+			i := slices.IndexFunc(wanted, func(x wantedVersion) bool { return x.Package == v.Package && x.Version == v.Version })
+			if i < 0 {
+				wanted = append(wanted, wantedVersion{Package: v.Package, Version: v.Version, Dirs: v.Dirs})
+				continue
+			}
+			for _, d := range v.Dirs {
+				if !slices.Contains(wanted[i].Dirs, d) {
+					wanted[i].Dirs = append(wanted[i].Dirs, d)
+				}
+			}
 		}
 		return err
 	}); err != nil {
@@ -231,6 +261,13 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 		return pass, err
 	}
 	return pass, nil
+}
+
+// viaVersion is a Go version dependency graphs use in turn, with the
+// package directories not yet fetched (migration 00045).
+type viaVersion struct {
+	Package, Version string
+	Dirs             []string
 }
 
 // wantedVersion is a Go dependency version with uses to look up, and the
