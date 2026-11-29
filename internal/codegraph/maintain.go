@@ -28,7 +28,9 @@ import (
 //     the traversal base. Until it does, every traversal replays the
 //     overlay (seconds per query after a large ingest instead of
 //     milliseconds; see docs/decisions/code-graph-schema.md);
-//  3. prunes pgGraph's sync log and old projection generations (maintain).
+//  3. stores the report of each graph whose analytics are current and whose
+//     stored report is missing or stale (report_store.go);
+//  4. prunes pgGraph's sync log and old projection generations (maintain).
 //
 // Maintenance is retried on every pass until it succeeds, including once at
 // startup, so a crash between steps 1 and 2 is recovered.
@@ -69,6 +71,9 @@ type Maintainer struct {
 	// failed holds the graphs whose last refresh failed, with when they
 	// may be claimed again.
 	failed map[uuid.UUID]backoff
+	// reportFailed holds the graphs whose last report build failed, with
+	// when it is tried again.
+	reportFailed map[uuid.UUID]time.Time
 }
 
 // backoff is when a failed graph is next claimed, and the wait that led
@@ -95,7 +100,8 @@ const (
 
 // NewMaintainer returns a maintainer on a codeboard_graph pool.
 func NewMaintainer(pool *pgxpool.Pool) *Maintainer {
-	return &Maintainer{pool: pool, Batch: 50, pending: true, failed: map[uuid.UUID]backoff{}}
+	return &Maintainer{pool: pool, Batch: 50, pending: true, failed: map[uuid.UUID]backoff{},
+		reportFailed: map[uuid.UUID]time.Time{}}
 }
 
 // LastPass is when the last pass completed (zero before the first).
@@ -149,6 +155,10 @@ type PassResult struct {
 	// Failed lists the graphs whose analytics refresh failed. They stay due
 	// and are claimed again after RetryIn.
 	Failed []GraphFailure
+	// Reports counts the graph reports stored; ReportFailures lists the
+	// graphs whose report failed to build, tried again after RetryIn.
+	Reports        int
+	ReportFailures []GraphFailure
 }
 
 // GraphFailure is one graph whose analytics refresh failed in a pass.
@@ -185,6 +195,9 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 		if res.Similarity.Added+res.Similarity.Removed > 0 {
 			m.markPending()
 		}
+	}
+	if err := m.refreshReports(ctx, &res); err != nil {
+		return res, err
 	}
 	if time.Since(m.lastPrune) >= pruneEvery {
 		if res.ChangesPruned, err = m.prune(ctx); err != nil {
@@ -242,6 +255,11 @@ func (m *Maintainer) refresh(ctx context.Context, res *PassResult) (ids []uuid.U
 	}
 	if len(ids) > 0 {
 		if err := db.New(tx).ClearCodeGraphsDue(ctx, ids); err != nil {
+			return nil, err
+		}
+		// Their stored reports describe the analytics just replaced;
+		// refreshReports stores new ones later in the pass.
+		if err := db.New(tx).DeleteCodeGraphReports(ctx, ids); err != nil {
 			return nil, err
 		}
 	}
@@ -518,17 +536,21 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 			for _, f := range res.Failed {
 				logger.Error("graph analytics refresh", "graph", f.Graph, "err", f.Err, "retry_in", f.RetryIn.String())
 			}
+			for _, f := range res.ReportFailures {
+				logger.Error("graph report", "graph", f.Graph, "err", f.Err, "retry_in", f.RetryIn.String())
+			}
 		}
 		switch {
 		case err != nil:
 			logger.Error("graph maintenance pass", "err", err)
 		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0 ||
-			res.BlobsDeleted > 0:
+			res.BlobsDeleted > 0 || res.Reports > 0:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
 				"community_updates", res.CommunityUpdates, "hub_score_updates", res.HubScoreUpdates,
 				"layout_updates", res.LayoutUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
 				"similarity_graphs", res.Similarity.Graphs, "similarity_added", res.Similarity.Added,
 				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted,
+				"reports", res.Reports,
 				"held", res.Held, "pending_sync_rows", res.PendingSyncRows,
 				"sync_log_floor", res.SyncLogFloor, "generation_files_deleted", res.GenerationFilesDeleted,
 				"generation_bytes_deleted", res.GenerationBytesDeleted)

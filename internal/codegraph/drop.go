@@ -64,8 +64,12 @@ func (s *Service) DropGraphs(ctx context.Context, p memory.Principal, scope, rep
 			if err != nil {
 				return memory.MapDBError(err)
 			}
-			// After clearing: the database deletes the layout of an empty graph only.
+			// After clearing: the database deletes the layout and the stored
+			// report of an empty graph only.
 			if _, err := q.DropCodeGraphLayout(ctx, g.ID); err != nil {
+				return memory.MapDBError(err)
+			}
+			if _, err := q.DropCodeGraphReport(ctx, g.ID); err != nil {
 				return memory.MapDBError(err)
 			}
 			res.Refs = append(res.Refs, g.Ref)

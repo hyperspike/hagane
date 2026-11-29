@@ -202,6 +202,17 @@ type CodeGraphLayout struct {
 	UpdatedAt time.Time
 }
 
+type CodeGraphReport struct {
+	GraphID      uuid.UUID
+	OrgID        uuid.UUID
+	ScopeID      uuid.UUID
+	Format       int32
+	StateVersion int64
+	SimilarityAt *time.Time
+	Report       []byte
+	BuiltAt      time.Time
+}
+
 type CodeIngestPart struct {
 	UploadID    uuid.UUID
 	N           int32

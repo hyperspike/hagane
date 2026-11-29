@@ -4,12 +4,15 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"path"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"vouchersecurity.com/codeboard/internal/memory"
@@ -51,6 +54,8 @@ type Report struct {
 	ImportCycles int           `json:"import_cycles"`
 	Cycles       []ImportCycle `json:"cycles"`
 	Questions    []Question    `json:"questions"`
+
+	tag string // Tag
 }
 
 // Surprise is an edge between two communities that are otherwise barely
@@ -91,9 +96,60 @@ type Question struct {
 // GraphReport builds a graph's report. Communities, hubs and surprises are
 // empty until the graph worker has processed the graph
 // (Graph.AnalyticsPending).
+//
+// The graph worker stores each graph's report once its analytics are
+// current (report_store.go); GraphReport returns that stored report while it
+// still describes the graph, and otherwise builds one. Report.Tag says which.
 func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Report, error) {
 	var r Report
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		if !g.AnalyticsPending {
+			sctx, sp := span(ctx, "graph.report_snapshot")
+			row, err := q.CodeGraphReportSnapshot(sctx, db.CodeGraphReportSnapshotParams{GraphID: g.ID, Format: reportFormat})
+			sp.End()
+			switch {
+			case err == nil:
+				// A row that does not decode (it never should) is rebuilt.
+				if json.Unmarshal(row.Report, &r) == nil {
+					r.tag = reportTag(g.ID, row.StateVersion, row.BuiltAt)
+					return nil
+				}
+				r = Report{}
+			case !errors.Is(err, pgx.ErrNoRows):
+				return err
+			}
+		}
+		var err error
+		r, err = buildReport(ctx, q, g.ID)
+		return err
+	})
+	return g, r, err
+}
+
+// reportFormat versions stored reports (code_graph_reports.format). Bump it
+// with any change to what a report holds or how it is computed, so a stored
+// report would differ from a fresh one: readers then ignore the stored
+// reports, and the graph worker rebuilds them.
+const reportFormat = 1
+
+// Tag identifies a stored report's contents, for an HTTP ETag: the same tag
+// means the same report. It is empty for a report built per request (the
+// graph's analytics are pending, or the worker has not stored it yet),
+// which is not tagged because the graph can change under it without a new
+// state version (similarity edges, resolved dependency uses).
+func (r Report) Tag() string { return r.tag }
+
+func reportTag(graph uuid.UUID, stateVersion int64, builtAt time.Time) string {
+	return fmt.Sprintf("%s.%d.%d.%d", graph, reportFormat, stateVersion, builtAt.UnixMicro())
+}
+
+// buildReport builds graph's report from its nodes and edges.
+func buildReport(ctx context.Context, q *db.Queries, graph uuid.UUID) (Report, error) {
+	ctx, sp := span(ctx, "graph.report_build")
+	defer sp.End()
+	var r Report
+	g := Graph{ID: graph}
+	err := func() error {
 		var err error
 		if r.Stats, err = graphStats(ctx, q, g); err != nil {
 			return err
@@ -124,13 +180,13 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 		r.ImportCycles, r.Cycles = len(cycles), cycles[:min(reportCycles, len(cycles))]
 		r.Questions = questions(r)
 		return nil
-	})
+	}()
 	r.Hubs = nonNilSlice(r.Hubs)
 	r.Communities = nonNilSlice(r.Communities)
 	r.Surprises = nonNilSlice(r.Surprises)
 	r.Cycles = nonNilSlice(r.Cycles)
 	r.Questions = nonNilSlice(r.Questions)
-	return g, r, err
+	return r, err
 }
 
 func nonNilSlice[T any](s []T) []T {

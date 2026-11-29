@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/oapi-codegen/runtime"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/codegraph/export"
@@ -89,15 +92,90 @@ func (s *apiServer) GetGraphReport(ctx context.Context, rq apigen.GetGraphReport
 	if err != nil {
 		return nil, err
 	}
-	return apigen.GetGraphReport200JSONResponse{Graph: g, Report: r}, nil
+	out := jsonReport{cache: reportCache(r.Tag(), "json", q.IfNoneMatch)}
+	out.resp.Body.Graph, out.resp.Body.Report = g, r
+	return out, nil
+}
+
+// reportCaching is how a graph report may be cached. The graph worker's
+// stored report has a tag (codegraph.Report.Tag): it is sent with an ETag
+// and Cache-Control "private, no-cache", so a browser keeps it and
+// revalidates it on each use, and an If-None-Match naming it gets 304. The
+// response is only reached once the caller's access to the graph has been
+// checked, so a 304 says nothing a 200 would not. A report built per
+// request has no tag and keeps the portal's default no-store.
+type reportCaching struct {
+	etag        string
+	notModified bool
+}
+
+// reportCache returns the caching of a report with tag in variant, one of
+// its representations.
+func reportCache(tag, variant, ifNoneMatch string) reportCaching {
+	if tag == "" {
+		return reportCaching{}
+	}
+	c := reportCaching{etag: `W/"` + tag + "." + variant + `"`}
+	c.notModified = etagMatch(ifNoneMatch, c.etag)
+	return c
+}
+
+// etagMatch is If-None-Match's weak comparison (RFC 9110, 13.1.2).
+func etagMatch(header, etag string) bool {
+	want := strings.TrimPrefix(etag, "W/")
+	for t := range strings.SplitSeq(header, ",") {
+		t = strings.TrimSpace(t)
+		if t == "*" || strings.TrimPrefix(t, "W/") == want {
+			return true
+		}
+	}
+	return false
+}
+
+// write sets the caching headers and reports whether the response is 304,
+// which it has then written.
+func (c reportCaching) write(w http.ResponseWriter) (done bool) {
+	if c.etag == "" {
+		return false
+	}
+	w.Header().Set("ETag", c.etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if c.notModified {
+		w.WriteHeader(http.StatusNotModified)
+	}
+	return c.notModified
+}
+
+// jsonReport is the report as JSON, with its caching headers.
+type jsonReport struct {
+	resp  apigen.GetGraphReport200JSONResponse // its Body; the headers are cache's
+	cache reportCaching
+}
+
+func (j jsonReport) VisitGetGraphReportResponse(w http.ResponseWriter) error {
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, j.resp.Body); err != nil {
+		return err
+	}
+	if j.cache.write(w) {
+		return nil
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 // markdownReport is GRAPH_REPORT.md as an attachment.
 type markdownReport struct {
 	body, filename string
+	cache          reportCaching
 }
 
 func (m markdownReport) VisitGetGraphReportMarkdownResponse(w http.ResponseWriter) error {
+	if m.cache.write(w) {
+		return nil
+	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": m.filename}))
 	w.WriteHeader(http.StatusOK)
@@ -115,7 +193,7 @@ func (s *apiServer) GetGraphReportMarkdown(ctx context.Context, rq apigen.GetGra
 	if err != nil {
 		return nil, err
 	}
-	return markdownReport{body: r.Markdown(g), filename: "GRAPH_REPORT.md"}, nil
+	return markdownReport{body: r.Markdown(g), filename: "GRAPH_REPORT.md", cache: reportCache(r.Tag(), "md", q.IfNoneMatch)}, nil
 }
 
 // GetDecisionGraph returns the repository's decision records and the

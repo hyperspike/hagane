@@ -92,6 +92,14 @@ func (b *pbrowser) do(req *http.Request) resp {
 	return resp{r.StatusCode, string(body), r.Header}
 }
 
+// storedReport says whether r is a stored graph report, the one API
+// response a browser may keep: privately, revalidated by its ETag on each use
+// (docs/decisions/code-graph-report.md, "Stored reports and caching").
+func storedReport(path string, r *http.Response) bool {
+	return (path == "/graph/report" || path == "/graph/report/markdown") && r.Header.Get("ETag") != "" &&
+		(r.StatusCode == http.StatusOK || r.StatusCode == http.StatusNotModified)
+}
+
 // checkAPIResponse applies the checks every API response must pass: the
 // contract, JSON (or a declared download), and the API's security headers.
 func (b *pbrowser) checkAPIResponse(req *http.Request, r *http.Response, body []byte) {
@@ -99,7 +107,11 @@ func (b *pbrowser) checkAPIResponse(req *http.Request, r *http.Response, body []
 	if csp := r.Header.Get("Content-Security-Policy"); csp != apiCSP {
 		b.t.Errorf("%s %s: CSP %q, want %q", req.Method, req.URL.Path, csp, apiCSP)
 	}
-	for h, want := range map[string]string{"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Cache-Control": "no-store"} {
+	cache := "no-store"
+	if storedReport(strings.TrimPrefix(req.URL.Path, b.apiRoot()), r) {
+		cache = "private, no-cache"
+	}
+	for h, want := range map[string]string{"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Cache-Control": cache} {
 		if got := r.Header.Get(h); got != want {
 			b.t.Errorf("%s %s: %s = %q, want %q", req.Method, req.URL.Path, h, got, want)
 		}

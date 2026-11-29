@@ -63,11 +63,12 @@ call before it reads files.
       whichever community their neighbours pull them into, and repeat what
       the importing declarations' own edges already say. With them, most
       surprises were `x.go imports pkg`.
-- **Computed when read.**
+- **Computed from the worker's analytics.**
   - Hubs and communities come from the worker's columns.
   - Surprises need two aggregate queries over the graph's edges, plus one
     to fetch the candidate edges.
-  - No migration was needed.
+  - At first it was computed on every read, with no migration. Since
+    2026-11-29 the worker stores it (see "Stored reports and caching").
 
 ## Writing GRAPH_REPORT.md into the repository
 
@@ -131,6 +132,100 @@ lives on the server, so the client fetches it and writes it.
   behind; most repositories will list it in `.gitignore`. Untracked or
   ignored, it never reaches the graph, which is extracted from commits.
 
+## Stored reports and caching
+
+Added 2026-11-29. Code: `internal/codegraph/report_store.go`,
+`internal/portal/api_graph.go`; migration `00039_code_graph_reports.sql`.
+
+A report was rebuilt on every request. Each build ran graph stats, a hub
+query fetching ten times the rows it keeps, community summaries,
+surprises (community strengths, pairs, the edges between candidate pairs
+and a second round of summaries) and every package file and import edge
+for the cycle search. The portal's report page rebuilt it on each visit,
+and the Markdown download, `graph_report` and `GraphService/Report` each
+built it again. Yet a report changes only when the graph does, and the
+graph changes only through an ingest or the graph worker.
+
+Two caches were considered:
+
+1. **Store the report when the worker finishes a graph** (chosen). A
+   pass stores the report of every graph whose analytics are current and
+   whose stored report is missing or stale, in table `code_graph_reports`,
+   one row per graph. Every reader (portal, MCP, RPC) goes through
+   `Service.GraphReport` and reads that row. The cost is paid once per
+   index run, not once per viewer, it survives restarts, and all replicas
+   share it.
+2. **An in-process memo** keyed by graph, state version, pending flag and
+   build. It needs no migration and is about 50 lines, but each replica
+   pays the cost again after every restart and holds its own copy. Each
+   memo also needs its own invalidation for the changes that do not bump
+   the state version (below), which would repeat what the table's
+   staleness check does once. Rejected.
+
+How the stored report stays correct:
+
+- **When a row is served.** `code_graph_reports` records what it was
+  built from: `state_version`, `similarity_at` and `format`. A row is
+  served only while the graph still has the same `state_version` and
+  `similarity_at`, its analytics are not due, and `format` equals
+  `codegraph.reportFormat`. Otherwise the report is built per request, as
+  before, until the worker stores a new one. A served report can therefore
+  never be staler than a freshly built one: either it is one, or it is not
+  used.
+- **What changes a graph, and what that does to its stored report:**
+  - **An ingest** bumps `state_version` and sets `analytics_due`.
+  - **Similarity edges** are written later, once the graph's embeddings
+    settle, without a new state version. They are the reason
+    `similarity_at` is part of the check: only the edge counts change, but
+    those are in the report.
+  - **Resolved dependency uses** (`cb_reference_resolve_map`) set
+    `analytics_due` without a new state version. The refresh then replaces
+    through edges, degrees and communities, so a refresh deletes the stored
+    reports of the graphs it refreshed, in its own transaction.
+  - **A report format change** (anything that would make a fresh report
+    differ from a stored one) bumps `reportFormat`. Readers ignore the old
+    rows, and the worker rebuilds them over its next passes. The constant
+    is bumped by hand.
+  - **A drop** deletes the stored report with the graph's layout
+    (`cb_drop_code_graph_report`, same conditions as the layout's). The
+    report names the graph's declarations and files, so it must not
+    outlive them.
+- **Building it.** The worker builds each report in a repeatable-read
+  transaction, reading the graph's state and its nodes and edges from one
+  snapshot. It takes no lock, so an ingest is never held up. An ingest
+  committed meanwhile leaves the new row stale, and the next pass after
+  that ingest's analytics rebuilds it. At most 10 reports are built per
+  pass, newest graphs first. A graph whose report fails is logged and
+  skipped for `RetryMax` (15 minutes).
+- **Access is unchanged.** The row is read in the caller's transaction,
+  after the graph itself resolved under RLS. It is readable with the graph
+  (scope access, or the reference tier) and written only by the graph
+  role, which cannot file it under another scope. The content does not
+  depend on the reader: a graph's nodes and edges all share the graph's
+  scope, so anyone who can read the graph sees the same report.
+
+Browser caching rides on the stored report:
+
+- **ETag and revalidation.** A stored report has a tag (graph, format,
+  state version and build time). `GET /graph/report` and
+  `/graph/report/markdown` send it as a weak ETag, with a suffix per
+  representation, and `Cache-Control: private, no-cache`. The browser
+  keeps the body and revalidates on every use with `If-None-Match`. While
+  the report is unchanged the server answers 304 with no body after one
+  indexed row read. The report page needs no code for this: `fetch` does
+  it.
+- **Why not `max-age`.** Any expiry would keep showing a report after the
+  graph changed. Revalidation costs one round trip and is never stale.
+- **Why `private`.** Reports are authenticated. A shared cache must not
+  keep them.
+- **The 304 comes after the access check,** so it tells a caller nothing
+  a 200 would not. An `If-None-Match` from someone who cannot read the
+  graph (even `*`) gets the same 404 as without it.
+- **A report built per request** (analytics pending, not stored yet, or
+  stale) has no ETag and keeps the portal's default `no-store`. Nothing
+  ties its contents to a version: similarity edges and resolved uses
+  change them without a new state version.
+
 ## Measured
 
 On this repository: 207 files, 6,176 nodes, 30,363 edges. Ingest took
@@ -144,9 +239,14 @@ The top surprises were real links between subsystems, for example:
 
 ## Consequences
 
-- **Cost grows with edges.** The pair query scans the whole graph's edges
-  on every report. If reports on graphs of a million edges get slow,
-  store pair counts in the worker.
+- **Cost grows with edges.** The pair query scans the whole graph's
+  edges on every build. Since reports are stored, that is once per index
+  run in the worker, plus a build per request only while a graph's
+  report is pending or stale.
+- **`reportFormat` is bumped by hand.** A change to the report that
+  forgets it leaves stored reports in the old shape until each graph's
+  next ingest. `TestCodeGraphReportStored` checks that a stored report
+  equals a fresh one for the fixture, not for every change.
 - **Surprises depend on communities,** so they inherit their limits. On a
   single-cluster repository, the "communities" are files, and surprises
   are links between files.

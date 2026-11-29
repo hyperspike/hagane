@@ -492,6 +492,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description The graph worker stores each graph's report once its analytics are
+         *     current. A stored report carries an ETag and `Cache-Control: private,
+         *     no-cache`, so a browser revalidates it with If-None-Match and gets 304
+         *     while it is unchanged; a report built per request (analytics
+         *     pending, or not stored yet) carries neither.
+         */
         get: operations["getGraphReport"];
         put?: never;
         post?: never;
@@ -508,7 +515,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The graph report as GRAPH_REPORT.md, to commit to the repository */
+        /**
+         * The graph report as GRAPH_REPORT.md, to commit to the repository
+         * @description Cached as getGraphReport is, under its own ETag.
+         */
         get: operations["getGraphReportMarkdown"];
         put?: never;
         post?: never;
@@ -1896,6 +1906,8 @@ export interface components {
         ScopeRequired: string;
         MemoryID: string;
         PromotionID: string;
+        /** @description ETags of a stored report the client holds; a match gets 304 */
+        IfNoneMatch: string;
         GraphScope: string;
         /** @description optional when the scope has one repository */
         GraphRepo: string;
@@ -1906,7 +1918,12 @@ export interface components {
         Limit: number;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Identifies a stored report; absent on a report built per request */
+        ETag: string;
+        /** @description `private, no-cache` with an ETag (revalidate each use), else `no-store` */
+        CacheControl: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2526,7 +2543,10 @@ export interface operations {
                 /** @description branch; optional when the repository has one graph or a main/master graph */
                 ref?: components["parameters"]["GraphBranch"];
             };
-            header?: never;
+            header?: {
+                /** @description ETags of a stored report the client holds; a match gets 304 */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2535,6 +2555,8 @@ export interface operations {
             /** @description The graph report */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2543,6 +2565,15 @@ export interface operations {
                         report: components["schemas"]["Report"];
                     };
                 };
+            };
+            /** @description The stored report is unchanged since the ETag given */
+            304: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };
@@ -2556,7 +2587,10 @@ export interface operations {
                 /** @description branch; optional when the repository has one graph or a main/master graph */
                 ref?: components["parameters"]["GraphBranch"];
             };
-            header?: never;
+            header?: {
+                /** @description ETags of a stored report the client holds; a match gets 304 */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2565,11 +2599,22 @@ export interface operations {
             /** @description Markdown, as an attachment */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
                     [name: string]: unknown;
                 };
                 content: {
                     "text/markdown": string;
                 };
+            };
+            /** @description The stored report is unchanged since the ETag given */
+            304: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

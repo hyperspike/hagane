@@ -1579,6 +1579,9 @@ type GraphRepo = string
 // GraphScope defines model for GraphScope.
 type GraphScope = string
 
+// IfNoneMatch defines model for IfNoneMatch.
+type IfNoneMatch = string
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -1837,6 +1840,9 @@ type GetGraphReportParams struct {
 
 	// Ref branch; optional when the repository has one graph or a main/master graph
 	Ref GraphBranch `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// IfNoneMatch ETags of a stored report the client holds; a match gets 304
+	IfNoneMatch IfNoneMatch `json:"If-None-Match,omitempty,omitzero"`
 }
 
 // GetGraphReportMarkdownParams defines parameters for GetGraphReportMarkdown.
@@ -1848,6 +1854,9 @@ type GetGraphReportMarkdownParams struct {
 
 	// Ref branch; optional when the repository has one graph or a main/master graph
 	Ref GraphBranch `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// IfNoneMatch ETags of a stored report the client holds; a match gets 304
+	IfNoneMatch IfNoneMatch `json:"If-None-Match,omitempty,omitzero"`
 }
 
 // GetGraphSourceParams defines parameters for GetGraphSource.
@@ -3650,6 +3659,27 @@ func (siw *ServerInterfaceWrapper) GetGraphReport(w http.ResponseWriter, r *http
 		return
 	}
 
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetGraphReport(w, r, params)
 	}))
@@ -3707,6 +3737,27 @@ func (siw *ServerInterfaceWrapper) GetGraphReportMarkdown(w http.ResponseWriter,
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
 		}
 		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -5878,21 +5929,71 @@ type GetGraphReportResponseObject interface {
 	VisitGetGraphReportResponse(w http.ResponseWriter) error
 }
 
+type GetGraphReport200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
 type GetGraphReport200JSONResponse struct {
-	Graph  Graph  `json:"graph"`
-	Report Report `json:"report"`
+	Body struct {
+		Graph  Graph  `json:"graph"`
+		Report Report `json:"report"`
+	}
+	Headers GetGraphReport200ResponseHeaders
 }
 
 func (response GetGraphReport200JSONResponse) VisitGetGraphReportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type GetGraphReport304ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetGraphReport304Response struct {
+	Headers GetGraphReport304ResponseHeaders
+}
+
+func (response GetGraphReport304Response) VisitGetGraphReportResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
 }
 
 type GetGraphReportdefaultJSONResponse struct {
@@ -5920,8 +6021,14 @@ type GetGraphReportMarkdownResponseObject interface {
 	VisitGetGraphReportMarkdownResponse(w http.ResponseWriter) error
 }
 
+type GetGraphReportMarkdown200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
 type GetGraphReportMarkdown200TextmarkdownResponse struct {
 	Body          io.Reader
+	Headers       GetGraphReportMarkdown200ResponseHeaders
 	ContentLength int64
 }
 
@@ -5931,6 +6038,20 @@ func (response GetGraphReportMarkdown200TextmarkdownResponse) VisitGetGraphRepor
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
 	w.WriteHeader(200)
 
 	if closer, ok := response.Body.(io.ReadCloser); ok {
@@ -5938,6 +6059,34 @@ func (response GetGraphReportMarkdown200TextmarkdownResponse) VisitGetGraphRepor
 	}
 	_, err := io.Copy(w, response.Body)
 	return err
+}
+
+type GetGraphReportMarkdown304ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetGraphReportMarkdown304Response struct {
+	Headers GetGraphReportMarkdown304ResponseHeaders
+}
+
+func (response GetGraphReportMarkdown304Response) VisitGetGraphReportMarkdownResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
 }
 
 type GetGraphReportMarkdowndefaultJSONResponse struct {
