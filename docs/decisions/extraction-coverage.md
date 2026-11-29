@@ -53,6 +53,7 @@ Linting and SAST findings are a separate proposal,
 | Zig (with `build.zig` modules and `build.zig.zon` path dependencies) | done (`internal/extract/zig`) |
 | Lua (with LuaRocks rockspec modules and busted tests) | done (`internal/extract/lua`) |
 | Perl, PowerShell | planned |
+| Kotlin (with Gradle Kotlin DSL modules), R, Julia | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Manual pages: mdoc(7), with `.Xr` cross references, C functions and headers, environment variables and program commands; man(7) pages indexed by name for `.Xr` | done (`internal/extract/mandoc`) |
 | Manual pages in man(7) (`.TH`, `.SH`): sections and `name(section)` references | planned |
@@ -128,6 +129,9 @@ This repository shows the gap. It has 100 Markdown files, and
 | Vue | `.vue` | a block scanner (`internal/extract/sfc`); scripts parsed in place by the TypeScript grammars, template and styles by the HTML and CSS ones | `vue` |
 | Zig | `.zig`, `.zon` | tree-sitter-zig 1.1.2 (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
+| Kotlin | `.kt`, `.kts` | tree-sitter-kotlin (`fwcd`, MIT; see Kotlin) | `kotlin` |
+| R | `.R`, `.r`, `{r}` chunks in `.Rmd` and `.qmd`; extensionless files with an `Rscript` shebang | tree-sitter-r 1.3.0 (`r-lib`, MIT) | `r` |
+| Julia | `.jl`; extensionless files with a `julia` shebang; `Project.toml` | tree-sitter-julia 0.25.0 (MIT) | `julia` |
 | Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
 | Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `Containerfile` | BuildKit's `frontend/dockerfile/parser` v0.33.0 (pure Go, Apache-2.0) | `dockerfile` |
 | Make | `Makefile`, `makefile`, `GNUmakefile`, `*.mk`, `Kbuild` | hand-written line scanner | `make` |
@@ -1085,6 +1089,97 @@ file-based (`src/Cart.cs::Shop.Cart.Add`). `using` plus the project's
 namespaces resolve types; `partial` classes merge by qualified name with a
 `defines`-style edge per part. `.csproj` `ProjectReference` is already
 planned under XML.
+
+### Kotlin
+
+Planned 2026-11-29, from `graphify-parity.md`. It is the largest language
+gap: Android and server-side JVM code, and the gRPC and Connect links
+below are blocked on it.
+
+- **Grammar:** fwcd/tree-sitter-kotlin (MIT, C scanner). Its main branch
+  (0.4.0 in its metadata, untagged since 0.3.8 in August 2024) is tested
+  against JetBrains' parser fixtures: 399 of 438 parse cleanly. It would
+  be pinned by pseudo-version, as Swift is. The
+  `tree-sitter-grammars/tree-sitter-kotlin` v1.1.0 (January 2025) is the
+  tagged alternative. Both are measured on the corpora below before one
+  is chosen (Open questions). `.kts` scripts parse with the same grammar.
+- **Keys share Java's scheme** (`com.shop.Cart.add`, constructors
+  `<init>`), because Kotlin's packages are Java's packages and mixed
+  repositories call both ways. Java and Kotlin modules go through one
+  `resolve.Resolve` call, so a Kotlin call to a Java method (and back) is
+  `extracted` like a same-language call. Packages are the same `package`
+  nodes (`com.shop.*`) whichever language declares them.
+- **Kinds:**
+  - `class` (also `data`, `sealed`, `value`, `annotation` and `enum`
+    classes, with `enum_member`s), `interface`, and `object` for `object`
+    declarations and companion objects. A companion's members are keyed
+    under the class (`Cart.empty`), as Kotlin code calls them.
+  - `function`: top-level functions, keyed by package
+    (`com.shop.cartTotal`). `@file:JvmName` and the default `CartKt`
+    facade class are recorded as attributes, so Java callers of
+    `CartKt.cartTotal` resolve to the same node.
+  - `method`, and `field` for properties, including the `val` and `var`
+    parameters of a primary constructor.
+  - Extension functions (`fun Cart.total()`) are functions with a
+    `receiver` attribute, keyed in their own package
+    (`com.shop.ext.total`). A call `cart.total()` resolves through the
+    receiver's stated type to the extension the file imports, else to
+    one in the same package.
+  - `typealias` is a `type` that `references` its target.
+- **Imports:** `import a.b.C`, `import a.b.*` and `import a.b.C as D`
+  bind as in Java. Top-level functions and properties import by name.
+  The default imports (`kotlin.*`, `kotlin.collections.*` and so on) are
+  external.
+- **Inheritance:** the supertype list (`class A : B(), I`) gives
+  `inherits` to classes and `implements` to interfaces. A call to a
+  supertype is told apart by its constructor parentheses where the
+  declaration is not in the corpus. `override` methods take part in
+  `indirect_call` dispatch as Java's do.
+- **Resolution** reuses Java's: implicit `this`, stated types of
+  parameters, properties and return values, `val x = T()` typed by `T`,
+  `this.x`, `super.m()` and callable references (`::f`, `Cart::add`).
+  Scope functions (`apply`, `with`, `run`, `let`, `also`) make their
+  receiver or argument the implicit `this` or `it` inside the lambda,
+  since most Kotlin code calls through them. Smart casts and inferred
+  lambda types are not attempted.
+- **Summaries:** KDoc (`/** */`) up to its first block tag.
+- **Cross-language links,** each reusing the Java rule where one exists:
+  - HTTP routes: Spring, JAX-RS and Micronaut annotations as in Java.
+    Ktor's routing DSL (`routing { route("/api") { get("/pets/{id}") {
+    } } }`) gives route nodes with nested prefixes, and the enclosing
+    function is the handler. Clients are Spring's (as in Java), Ktor's
+    `client.get("...")`, and Retrofit's `@GET("pets/{id}")` interface
+    methods (added for Java at the same time).
+  - gRPC: grpc-kotlin's generated `XGrpcKt.XCoroutineImplBase` overrides
+    implement the rpc, and `XCoroutineStub` calls call it.
+    Connect-Kotlin clients follow the Connect naming rules. This
+    unblocks the line under "gRPC and protobuf across languages".
+  - Environment variables (`System.getenv("X")`), SQL in string literals
+    (and string templates without their `${}` parts), and Exposed tables
+    and JPA entities to their tables once Java's JPA support lands
+    (`orm-table-links.md`).
+- **Tests:** JUnit 4 and 5 (`@Test`, `@ParameterizedTest`, `@BeforeEach`
+  as setup) as in Java, frameworks `junit5` and `junit4` from the
+  imports; kotest specs (`FunSpec` with
+  `test("...")`, `StringSpec` with `"..." { }`, `DescribeSpec` and the
+  other styles), framework `kotest`. `test_id` is
+  `com.shop.CartTest.adds items` for Gradle's `--tests`. Files under
+  `src/test/kotlin` and `src/androidTest` are test files.
+- **Gradle Kotlin DSL:** `settings.gradle.kts` `include(":app",
+  ":core")` gives a `module` node per project, which `contains` its
+  directory. `build.gradle.kts` `implementation(project(":core"))` is
+  `depends_on` between modules. Groovy `settings.gradle` and
+  `build.gradle` are read by the same line rules (`include`, `project(`)
+  without parsing Groovy. Maven coordinates go to the manifest
+  extractor, if it gains Gradle.
+- **Out of scope for now:** Android resources and `AndroidManifest.xml`
+  activities (XML is extracted generally), Kotlin Multiplatform
+  `expect` and `actual` pairing (each side is a node; linking them is a
+  follow-up), and compiler plugins (kapt, KSP) beyond marking generated
+  files.
+- **Measure** on a Ktor sample, OkHttp (Kotlin with Java callers),
+  kotlinx.coroutines, and one Spring Boot Kotlin service, and report the
+  module's size.
 
 ### Swift
 
@@ -2288,6 +2383,157 @@ The plan as accepted:
   `const cart = @import("cart.zig")`) are `extracted`; other names resolve
   within the file, then by unique name (`inferred`).
 - **Summaries:** `///` doc comments; `//!` is the file's summary.
+
+### R
+
+Planned 2026-11-29, from `graphify-parity.md`.
+
+- **Grammar:** r-lib/tree-sitter-r v1.3.0 (MIT, C scanner, June 2026). Its
+  one documented deviation is that `]]` is a single token. R 4.1's native
+  pipe `|>` and `\(x)` lambdas are checked in the measurement corpora.
+- **Files:** `.R`, `.r` and extensionless files with an `Rscript`
+  shebang. R Markdown and Quarto (`.Rmd`, `.qmd`) are Markdown whose
+  `{r}` chunks are parsed as R in place (as Vue scripts are), under the
+  document's file node.
+- **A package is a directory with a `DESCRIPTION` file.** It gives a
+  `package` node named by its `Package:` field, which `contains` the files
+  under `R/`. `Imports:` and `Depends:` are `depends_on` to other corpus
+  packages; the rest are external. Code outside a package (scripts and
+  analyses) is keyed by file.
+- **Keys** are package-qualified (`dplyr::filter`) inside a package and
+  file-based outside one (`analysis/clean.R::load_data`). R has one
+  namespace per package, so this matches how R code names things.
+- **Nodes:**
+  - `function`: `name <- function(...)`, `name = function`, and
+    `name <- \(x)` at the top level.
+  - S3 methods are functions named `generic.class` that a `NAMESPACE`
+    `S3method(generic, class)` declares, or a roxygen `@method` or
+    `@export` tag marks. They also get a `method` relation to the class.
+    A generic is a function whose body calls `UseMethod("generic")`.
+  - S4: `setClass("Cart", ...)` is a `class` with its `contains` parent
+    as `inherits`; `setGeneric("total", ...)` is a function, and
+    `setMethod("total", "Cart", ...)` a `method` of that class.
+  - R6 and Reference Classes: `Cart <- R6Class("Cart", public = list(add
+    = function() ...), inherit = Base)` is a `class` with `method`s and
+    `inherits`. `setRefClass` likewise.
+  - Top-level constants (literal assignments).
+- **Imports:** `NAMESPACE` `import(pkg)` and `importFrom(pkg, f)` bind
+  names for the whole package. In scripts, `library(pkg)` and
+  `require(pkg)` bind a package's exports. `pkg::f` and `pkg:::f`
+  resolve directly (`extracted`). `source("helpers.R")` is `imports` to
+  the file, relative to the sourcing file, then to the repository root.
+- **Calls:**
+  - Names are lexically scoped: function locals, then the package or
+    file, then imported packages. Calls by name within a package are
+    `extracted`; calls to a name several imported packages export are
+    `ambiguous`.
+  - A call to an S3 generic gets `indirect_call` to each corpus method
+    of it (`print` to `print.cart`), like the dispatch other languages
+    have. S4 generics reach their `setMethod`s the same way.
+  - R6 `self$add()` resolves within the class, and `Cart$new()` calls
+    its `initialize` as a constructor.
+  - `do.call("f", ...)`, `match.fun("f")` and `get("f")` with a literal
+    name are `inferred` calls.
+  - Non-standard evaluation (dplyr column names, formulas) is not
+    resolved: bare names inside `filter()` are data, not calls.
+- **Summaries:** roxygen2 blocks (`#'`) above a function, up to the first
+  tag. The title line is the summary. `@export` marks exports, along with
+  `NAMESPACE` `export()` and `exportPattern()`.
+- **Cross-language links:**
+  - Environment variables: `Sys.getenv("X")` reads and `Sys.setenv(X =
+    ...)` writes.
+  - SQL in code: DBI's `dbGetQuery`, `dbExecute` and `dbSendQuery`
+    string arguments, and `glue_sql`.
+  - HTTP routes: plumber's `#* @get /pets/<id>` annotations above a
+    function (`<id>` becomes `{id}`), with `@plumber` router functions.
+    httr and httr2 requests (`GET("...")`, `request("...")`) reach them
+    by URL, as other clients do.
+  - C, C++ and Fortran: `.Call("C_name", ...)` and `.External` with a
+    native routine named in `useDynLib` link to the C function of that
+    name in `src/`. Rcpp's `// [[Rcpp::export]]` functions are called by
+    their R name.
+  - Shiny: `input$x` and `output$y` are not linked across files in this
+    round.
+- **Tests:** testthat. `test_that("adds items", { ... })` in
+  `tests/testthat/test-*.R` is a test case (framework `testthat`, `test_id`
+  the file plus the description). `setup-*.R` and `helper-*.R` files are
+  setup. `tests` edges follow testthat's convention (`test-cart.R` tests
+  `R/cart.R`) as well as the calls. tinytest `expect_*` files are
+  framework `tinytest`.
+- **Measure** on dplyr, ggplot2 (S3 and ggproto), data.table (R with C)
+  and plumber.
+
+### Julia
+
+Planned 2026-11-29, from `graphify-parity.md`.
+
+- **Grammar:** tree-sitter/tree-sitter-julia v0.25.0 (MIT, C scanner,
+  November 2025). Its README lists no known gaps; macro-heavy code and
+  string macros are checked during measurement.
+- **Files:** `.jl`, extensionless files with a `julia` shebang, and
+  `Project.toml`, read the way the manifest extractor reads
+  `Cargo.toml` (`internal/extract/manifest/cargo.go`).
+- **Modules, not files, are the namespace.** `include("cart.jl")` pastes
+  a file into the module that includes it, so declarations are keyed by
+  the module path (`Shop.Orders.Cart`), and the file node `contains` its
+  declarations as usual. An `include` is `imports` from the including
+  file to the included one. A file that no corpus file includes, outside
+  a package's `src/`, is a script keyed by file.
+- **A package** is a directory with a `Project.toml` that has a `name`.
+  It gives a `package` node, whose `src/<Name>.jl` defines its top
+  module. `[deps]` entries are `depends_on` to corpus packages and
+  external otherwise. `[extensions]` and `ext/` package extensions are
+  modules that `depends_on` their trigger packages.
+- **Nodes:**
+  - `module` (also `baremodule`).
+  - `struct` (`mutable struct` too) with `field`s, and `abstract type`
+    and `primitive type` as `type`s. `struct A <: B` is `inherits`.
+  - Functions: Julia functions are generic, and each `function f(x::Cart)`
+    or short form `f(x::Cart) = ...` adds a method to `f`. A `function`
+    node per name per module (`Shop.total`) stands for the generic. Each
+    definition is a `method` node under it, keyed by its signature's
+    argument types (`Shop.total(::Cart,::Int)`), so the key survives
+    edits to the body. A method of another module's function
+    (`Base.show(io::IO, c::Cart)`) is a method of that function, which is
+    external when the module is not in the corpus.
+  - `macro` definitions are `macro` nodes. `const` bindings are
+    `constant`s.
+- **Imports:** `using M`, `using M: f, g`, `import M.f`, and relative
+  `using ..Sibling` bind names. `export` and `public` mark a module's
+  interface.
+- **Calls:**
+  - A call `f(x)` is a `calls` edge to the generic `f` (`extracted` when
+    the name resolves). The generic has `indirect_call` to each corpus
+    method. When the arguments' types are stated or constructed in the
+    caller (`total(Cart(), 1)`), the edge also goes to the method whose
+    signature matches by arity and declared types, `inferred`. Full
+    dispatch (type parameters, `Union`s, specificity) is not computed.
+  - `T(...)` calls a struct's constructors: its inner constructors, the
+    outer methods named like it, and the default constructor.
+  - `x.f` is a field reference when `x`'s type is known, not a call.
+  - `@m` and `@m(...)` reference the macro. Code a macro generates is not
+    expanded, so `@kwdef`-style and DSL macros (JuMP's `@variable`) give
+    no extra nodes.
+- **Summaries:** docstrings, the string literal directly above a
+  definition (`"""..."""`). The first paragraph is the summary.
+- **Cross-language links:**
+  - Environment variables: `ENV["X"]`, `get(ENV, "X", ...)` and
+    `haskey(ENV, "X")` read; assignment to `ENV["X"]` writes.
+  - C: `ccall((:name, lib), ...)` and `@ccall lib.name(...)::T` call the C
+    function `name` when the corpus has one.
+  - HTTP routes: HTTP.jl `HTTP.register!(router, "GET", "/pets/{id}",
+    h)`, Oxygen's `@get "/pets/{id}" function ... end`, and Genie's
+    `route("/pets/:id", h)`. HTTP.jl requests (`HTTP.get("...")`) reach
+    them by URL.
+- **Tests:** the standard library's `Test`. A top-level `@testset
+  "name"` is a test case (framework `julia-test`), nested `@testset`s are
+  cases under it, and `test/runtests.jl` is the runner, as setup.
+  `Pkg.test()` cannot select one testset, so `test_id` is the testset
+  name and the run command is the package's whole suite. TestItems'
+  `@testitem "name"` can be run alone and is framework `testitems`.
+- **Measure** on DataFrames.jl, Flux.jl, JuMP.jl (heavy macros) and
+  Genie.jl, and check how many calls resolve to one method versus only
+  the generic.
 
 ### PowerShell
 
@@ -3695,8 +3941,9 @@ service, methods named after the rpc).
   implementations.
 - **Order:** `google.api.http`, Python, TypeScript/JavaScript, Java and
   C#, C++, Rust, then Swift and Twirp.
-- **Blocked:** Kotlin (grpc-kotlin, Connect-Kotlin), Dart, Ruby and PHP
-  have no Codeboard extractor. Kotlin is the largest of these gaps.
+- **Blocked:** Dart, Ruby and PHP have no Codeboard extractor. Kotlin
+  (grpc-kotlin, Connect-Kotlin) is planned with its extractor (see
+  Kotlin).
 
 #### google.api.http (done)
 
@@ -4493,7 +4740,10 @@ change with its source; `generated_from` says which source.
 
 ## Order
 
-Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
+Reordered 2026-11-27, after C, C++, Make and Kconfig landed. On
+2026-11-29 Kotlin, R and Julia were added (18 to 20). Kotlin goes next,
+ahead of Perl and PowerShell, because it unblocks the gRPC and Connect
+links and reuses the Java resolver. R and Julia follow it.
 
 1. ~~Cross-language linking pass and Markdown.~~ Done.
 2. ~~HTML and CSS.~~ Done.
@@ -4533,6 +4783,12 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
 15. ~~CUE, Rego and Cedar.~~ Done.
 16. ~~**NASM,** for the `extern` links into C.~~ Done, with MASM.
 17. **PDF,** after the library question is settled.
+18. **Kotlin,** with Java in one resolver pass, then Ktor, Retrofit,
+    grpc-kotlin, kotest and the Gradle Kotlin DSL.
+19. **R,** with `DESCRIPTION` and `NAMESPACE`, S3, S4 and R6, testthat and
+    plumber.
+20. **Julia,** with modules across `include`, generic functions and their
+    methods, `Project.toml` and `@testset`.
 
 ## Rejected alternatives
 
@@ -4554,6 +4810,16 @@ Reordered 2026-11-27, after C, C++, Make and Kconfig landed.
   should be settled once for code and documents. Until then, headings and
   first paragraphs carry `graph_search`, and long-form knowledge belongs in
   memories.
+- **Kotlin grammar.** fwcd's main branch (JetBrains fixture tests, untagged
+  since 0.3.8) or `tree-sitter-grammars` v1.1.0 (tagged January 2025).
+  Both are parsed over the Kotlin corpora, and the one with fewer ERROR
+  nodes and a smaller module wins. Kotlin grammars are large, so the
+  module's size decides as much as accuracy does.
+- **Julia method keys.** Signature keys (`total(::Cart,::Int)`) change
+  when a parameter's type changes, which drops the node's history. The
+  alternative, the generic's key with an ordinal, changes when methods
+  are reordered. Measure which happens more often in the corpora's
+  history before building.
 - **PDF library.** Candidates are pdfcpu (Apache-2.0) and smaller readers.
   Requirements: pure Go, outline and Info/XMP access, recovers from
   malformed files, and deterministic. To be decided by a spike on a corpus

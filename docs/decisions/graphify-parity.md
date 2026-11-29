@@ -1,14 +1,21 @@
 # Decision: feature parity with graphify
 
-Status: proposed, 2026-11-26; updated 2026-11-27 (three times). Compared against
+Status: proposed, 2026-11-26; updated 2026-11-27 (three times) and 2026-11-29. Compared against
 graphify's `v8` branch (README, `ARCHITECTURE.md`, `docs/how-it-works.md`
 and `graphify/serve.py`, read 2026-11-26). graphify (`Graphify-Labs/graphify`, Apache-2.0) is the
 reference model for the code graph (`codeboard-architecture.md`). This
 records where Codeboard matches it and where it falls short. Which file
 types to extract, and in what order, is `extraction-coverage.md`.
 
-graphify's benchmark claims (for example 71.5x fewer tokens on a 52-file
-corpus) come from its `BENCHMARKS.md`, which was not checked.
+graphify's `BENCHMARKS.md` (v8, last updated 2026-07-05, read 2026-11-29)
+does not contain the 71.5x fewer tokens on a 52-file corpus figure quoted
+elsewhere; its source is unchecked. Its code benchmark has a coding agent
+answer six graded questions about ERPNext (about 1M lines) with and
+without one graphify tool. With graphify the agent covers 82.0% of the gold
+key facts. A grep-and-read baseline covers 70.8%. The run uses about 140K
+tokens per query, and the document does not say how tokens were counted
+or how many runs were made. Codeboard has no comparable measurement yet;
+`token-benchmark.md` plans one.
 
 ## At parity or ahead
 
@@ -27,7 +34,7 @@ corpus) come from its `BENCHMARKS.md`, which was not checked.
 | Pull requests | None | `pr_list`, `pr_impact` and `pr_triage` in the client, `graph_impact` on the server (`pr-impact.md`) |
 | Semantic search | None | `graph_search` over symbol embeddings (`code-embeddings.md`) |
 | Incremental updates | SHA-256 file cache, `graphify watch`, git hooks | Client watches `.git` and sends per-commit diffs, with conflict handling (`client.md`), from one per-user daemon serving every session (`client-daemon.md`) |
-| Deployment | One user, local `graphify-out/` | Multi-tenant server with forced RLS, one graph per branch, shared memory; source stays on the client unless a scope stores it (`source-on-server.md`, accepted, not yet built) |
+| Deployment | One user, local `graphify-out/` | Multi-tenant server with forced RLS, one graph per branch, shared memory; scopes in `full` mode store source on the server and `off` scopes send none (`source-on-server.md`; built except body embeddings, hunk-level pull request impact and `index` uploads) |
 
 ## Gaps
 
@@ -35,21 +42,32 @@ Roughly in order of size.
 
 1. **Language breadth.** Codeboard extracts Go, Python,
    TypeScript/JavaScript, Rust, Swift, C, C++, Java, C#, Zig, Lua, Bash, Vue,
+   Svelte, Astro,
    Go assembly, x86 assembly (NASM, MASM), Markdown, HTML, CSS, SCSS, SQL,
    Prisma, GraphQL, Terraform, Protocol Buffers, ASN.1, CUE, Rego, Cedar,
    JSON, XML (with SVG and draw.io), Graphviz, Mermaid, Make, Kconfig,
    CMake, Just, Dockerfiles, environment files and YAML (OpenAPI, Actions,
-   Compose, Kubernetes, kustomize, Helm). `extraction-coverage.md` still
-   plans Perl, PowerShell, PDF and raster images. Unplanned
-   from graphify's list: Kotlin, Ruby, PHP, Elixir, OCaml, Julia, R,
-   Dart, Svelte, Solidity, COBOL and others.
+   Compose, Kubernetes, kustomize, Helm), plus mdoc manual pages and
+   package manifests and lockfiles. `extraction-coverage.md` still
+   plans raster images, Perl, PowerShell and PDF, in that order (PDF waits
+   on choosing a library). Kotlin, R and Julia were planned on
+   2026-11-29, with Kotlin next because it unblocks grpc-kotlin and
+   Connect-Kotlin links. Unplanned from graphify's list: Ruby, PHP,
+   Elixir, OCaml, Dart, Solidity, COBOL and others. Ruby, PHP and Dart
+   are what RPC linking still lists as blocked.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and
    images to an LLM, and transcribes video and audio locally
    (faster-whisper). Codeboard extracts structure only (headings, links,
    diagram nodes, image dimensions), with no model, because document
    bodies count as source (`extraction-coverage.md`). That is deliberate;
-   the gap is depth of meaning, not a bug. Storing source on the server
-   (`source-on-server.md`) is accepted but not built.
+   the gap is depth of meaning, not a bug. Source on the server
+   (`source-on-server.md`) is now built for `full` scopes, so a
+   model-backed pass over document bodies is possible there. Body
+   embeddings and sending Markdown and PDF section bodies are still open.
+3. **Measured savings.** graphify publishes a benchmark; Codeboard has a
+   retrieval evaluation for memory (`docs/eval/retrieval-report.md`) but
+   nothing that measures what the code graph saves an agent in tokens or
+   gains in answer quality. `token-benchmark.md` plans one.
 
 Closed since the first comparison: outputs (the portal's report, graph
 view with the whole graph at a stored layout, and diff and impact views;
@@ -82,3 +100,5 @@ Languages follow `extraction-coverage.md`. For the other gaps:
 4. ~~A portal graph view (`web-ui.md`).~~ Done, with exports, a whole-graph
    view and `GRAPH_REPORT.md` in the repository.
 5. ~~Instructions for other assistants, hub scores and hyperedges.~~ Done.
+6. A token and answer-quality benchmark against a grep-and-read baseline
+   and graphify (`token-benchmark.md`).
