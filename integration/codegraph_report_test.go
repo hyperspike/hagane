@@ -16,8 +16,9 @@ import (
 // TestCodeGraphReportStored: the graph worker stores the report once a
 // graph's analytics are current, readers get it while it still describes
 // the graph, and whatever changes the graph (an ingest, similarity edges,
-// analytics due again, a new report format, a drop) stops it being served
-// until the worker stores a new one.
+// a new report format, a drop) stops it being served until the worker
+// stores a new one. Analytics due again with the same state serve it
+// marked refreshing.
 func TestCodeGraphReportStored(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
@@ -76,23 +77,33 @@ func TestCodeGraphReportStored(t *testing.T) {
 		t.Fatalf("rebuilt report tag %q (was %q)", tag, stored.Tag())
 	}
 
-	// Similarity edges and resolved dependency uses change the graph
-	// without a new state version.
-	for _, change := range []string{
-		`UPDATE code_graphs SET similarity_at = now() WHERE id = $1`,
-		`UPDATE code_graphs SET analytics_due = true WHERE id = $1`,
-	} {
-		exec(change)
-		if _, r := report(); r.Tag() != "" {
-			t.Errorf("after %s: stale report served", change)
-		}
-		pass(1)
-		_, r := report()
-		if r.Tag() == "" || r.Tag() == tag {
-			t.Errorf("after %s: tag %q (was %q)", change, r.Tag(), tag)
-		}
-		tag = r.Tag()
+	// Similarity edges change the graph without a new state version: the
+	// stored report is not served until the worker stores a new one.
+	exec(`UPDATE code_graphs SET similarity_at = now() WHERE id = $1`)
+	if _, r := report(); r.Tag() != "" {
+		t.Error("after new similarity edges: stale report served")
 	}
+	pass(1)
+	if _, r = report(); r.Tag() == "" || r.Tag() == tag || r.Refreshing {
+		t.Errorf("after new similarity edges: tag %q (was %q), refreshing %v", r.Tag(), tag, r.Refreshing)
+	}
+	tag = r.Tag()
+
+	// Resolved dependency uses make analytics due again, with the same
+	// state: the stored report is still served, marked refreshing and
+	// tagged apart, until the worker refreshes the analytics and stores a
+	// new one.
+	exec(`UPDATE code_graphs SET analytics_due = true WHERE id = $1`)
+	g, r = report()
+	if !g.AnalyticsPending || !r.Refreshing || r.Tag() == "" || r.Tag() == tag || len(r.Communities) == 0 {
+		t.Errorf("while analytics are due again: pending %v, refreshing %v, tag %q (was %q), %d communities",
+			g.AnalyticsPending, r.Refreshing, r.Tag(), tag, len(r.Communities))
+	}
+	pass(1)
+	if _, r = report(); r.Tag() == "" || r.Tag() == tag || r.Refreshing {
+		t.Errorf("after the refresh: tag %q (was %q), refreshing %v", r.Tag(), tag, r.Refreshing)
+	}
+	tag = r.Tag()
 
 	// An ingest.
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Full: true, Files: communityRepo()})

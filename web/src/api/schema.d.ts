@@ -1820,6 +1820,8 @@ export interface components {
             import_cycles: number;
             cycles: components["schemas"]["ImportCycle"][] | null;
             questions: components["schemas"]["Question"][] | null;
+            /** @description the stored report of the graph's state, served while the graph worker refreshes analytics due again without a new ingest (resolved dependency uses); hubs and communities may change once it has */
+            refreshing?: boolean;
         };
         FileImpact: {
             path: string;

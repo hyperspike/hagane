@@ -1,12 +1,14 @@
 -- Stored graph reports (migration 00039, report.go).
 
--- The graph's stored report, when it still describes the graph (app role,
--- RLS decides visibility).
+-- The graph's stored report, when it was built from the graph's state
+-- (app role, RLS decides visibility). Analytics due again with the same
+-- state (resolved dependency uses) do not stop it being served: refreshing
+-- says the graph worker has yet to refresh them.
 -- name: CodeGraphReportSnapshot :one
-SELECT r.report, r.state_version, r.built_at
+SELECT r.report, r.state_version, r.built_at, g.analytics_due AS refreshing
 FROM code_graph_reports r JOIN code_graphs g ON g.id = r.graph_id
 WHERE r.graph_id = @graph_id AND r.format = @format AND r.state_version = g.state_version
-  AND r.similarity_at IS NOT DISTINCT FROM g.similarity_at AND NOT g.analytics_due;
+  AND r.similarity_at IS NOT DISTINCT FROM g.similarity_at;
 
 -- Graphs whose report is missing or stale and whose analytics are current
 -- (graph role): repositories' graphs before the reference tier's, which

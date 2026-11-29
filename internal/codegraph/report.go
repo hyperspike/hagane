@@ -54,6 +54,11 @@ type Report struct {
 	ImportCycles int           `json:"import_cycles"`
 	Cycles       []ImportCycle `json:"cycles"`
 	Questions    []Question    `json:"questions"`
+	// Refreshing: this is the stored report of the graph's current state,
+	// served while the graph worker refreshes its analytics, due again
+	// without a new ingest (resolved dependency uses). Its hubs and
+	// communities may change once it has.
+	Refreshing bool `json:"refreshing,omitempty"`
 
 	tag string // Tag
 }
@@ -99,27 +104,27 @@ type Question struct {
 //
 // The graph worker stores each graph's report once its analytics are
 // current (report_store.go); GraphReport returns that stored report while it
-// still describes the graph, and otherwise builds one. Report.Tag says which.
+// was built from the graph's state, also while analytics are due again
+// without a new ingest (Report.Refreshing), and otherwise builds one.
+// Report.Tag says which.
 func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Report, error) {
 	var r Report
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		if !g.AnalyticsPending {
-			sctx, sp := span(ctx, "graph.report_snapshot")
-			row, err := q.CodeGraphReportSnapshot(sctx, db.CodeGraphReportSnapshotParams{GraphID: g.ID, Format: reportFormat})
-			sp.End()
-			switch {
-			case err == nil:
-				// A row that does not decode (it never should) is rebuilt.
-				if json.Unmarshal(row.Report, &r) == nil {
-					r.tag = reportTag(g.ID, row.StateVersion, row.BuiltAt)
-					return nil
-				}
-				r = Report{}
-			case !errors.Is(err, pgx.ErrNoRows):
-				return err
+		sctx, sp := span(ctx, "graph.report_snapshot")
+		row, err := q.CodeGraphReportSnapshot(sctx, db.CodeGraphReportSnapshotParams{GraphID: g.ID, Format: reportFormat})
+		sp.End()
+		switch {
+		case err == nil:
+			// A row that does not decode (it never should) is rebuilt.
+			if json.Unmarshal(row.Report, &r) == nil {
+				r.Refreshing = row.Refreshing
+				r.tag = reportTag(g.ID, row.StateVersion, row.BuiltAt, row.Refreshing)
+				return nil
 			}
+			r = Report{}
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
 		}
-		var err error
 		r, err = buildReport(ctx, q, g.ID)
 		return err
 	})
@@ -139,8 +144,13 @@ const reportFormat = 1
 // state version (similarity edges, resolved dependency uses).
 func (r Report) Tag() string { return r.tag }
 
-func reportTag(graph uuid.UUID, stateVersion int64, builtAt time.Time) string {
-	return fmt.Sprintf("%s.%d.%d.%d", graph, reportFormat, stateVersion, builtAt.UnixMicro())
+// reportTag differs for a refreshing report, whose body says so.
+func reportTag(graph uuid.UUID, stateVersion int64, builtAt time.Time, refreshing bool) string {
+	t := fmt.Sprintf("%s.%d.%d.%d", graph, reportFormat, stateVersion, builtAt.UnixMicro())
+	if refreshing {
+		t += ".refreshing"
+	}
+	return t
 }
 
 // buildReport builds graph's report from its nodes and edges.

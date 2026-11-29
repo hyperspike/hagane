@@ -34,6 +34,9 @@ const argText = (a: Record<string, unknown> | null) => (a ? JSON.stringify(a) : 
   <Loading :loading="loading" />
   <ErrorBanner :error="error" />
   <template v-if="r && data">
+    <p v-if="r.refreshing" class="notice">
+      This report was stored before the latest dependency resolutions; the graph worker is refreshing its hubs and communities.
+    </p>
     <p><a :href="markdownURL" download="GRAPH_REPORT.md">Download GRAPH_REPORT.md</a> <span class="hint">to commit it to the repository.</span></p>
     <h2>Size</h2>
     <p>{{ r.stats.files }} files, {{ totalNodes }} nodes, {{ (r.stats.edges_by_kind ?? []).reduce((s, e) => s + e.edges, 0) }} edges.</p>

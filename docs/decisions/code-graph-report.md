@@ -167,11 +167,11 @@ How the stored report stays correct:
 - **When a row is served.** `code_graph_reports` records what it was
   built from: `state_version`, `similarity_at` and `format`. A row is
   served only while the graph still has the same `state_version` and
-  `similarity_at`, its analytics are not due, and `format` equals
-  `codegraph.reportFormat`. Otherwise the report is built per request, as
-  before, until the worker stores a new one. A served report can therefore
-  never be staler than a freshly built one: either it is one, or it is not
-  used.
+  `similarity_at`, and `format` equals `codegraph.reportFormat`. Otherwise
+  the report is built per request, as before, until the worker stores a
+  new one. A served report is therefore one built from the graph's current
+  state, with one exception, below: analytics due again without a new
+  ingest.
 - **What changes a graph, and what that does to its stored report:**
   - **An ingest** bumps `state_version` and sets `analytics_due`.
   - **Similarity edges** are written later, once the graph's embeddings
@@ -181,7 +181,14 @@ How the stored report stays correct:
   - **Resolved dependency uses** (`cb_reference_resolve_map`) set
     `analytics_due` without a new state version. The refresh then replaces
     through edges, degrees and communities, so a refresh deletes the stored
-    reports of the graphs it refreshed, in its own transaction.
+    reports of the graphs it refreshed, in its own transaction. Until it
+    runs, the stored report is still served, with `refreshing: true` and
+    an ETag of its own, and the portal says the hubs and communities are
+    being refreshed. (Changed 2026-11-29: before, analytics due also
+    stopped it being served. Once the reference worker ran, it resolved
+    uses every pass while catching up, and repositories' reports were
+    built on every request for hours.) A report built per request would
+    show the same analytics, since only the refresh replaces them.
   - **A report format change** (anything that would make a fresh report
     differ from a stored one) bumps `reportFormat`. Readers ignore the old
     rows, and the worker rebuilds them over its next passes. The constant
@@ -195,7 +202,7 @@ How the stored report stays correct:
   snapshot. It takes no lock, so an ingest is never held up. An ingest
   committed meanwhile leaves the new row stale, and the next pass after
   that ingest's analytics rebuilds it. At most 10 reports are built per
-  pass, newest graphs first. A graph whose report fails is logged and
+  pass: repositories' graphs before the reference tier's, then newest first. A graph whose report fails is logged and
   skipped for `RetryMax` (15 minutes).
 - **Access is unchanged.** The row is read in the caller's transaction,
   after the graph itself resolved under RLS. It is readable with the graph

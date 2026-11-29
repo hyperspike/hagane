@@ -2301,6 +2301,9 @@ components:
           type: array
           nullable: true
           items: { $ref: "#/components/schemas/Question" }
+        refreshing:
+          type: boolean
+          description: the stored report of the graph's state, served while the graph worker refreshes analytics due again without a new ingest (resolved dependency uses); hubs and communities may change once it has
     FileImpact:
       type: object
       required: [path, nodes]
