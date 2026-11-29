@@ -42,13 +42,16 @@ func isKotlin(name string) bool {
 type kfile struct {
 	rel, pkg string
 	r        *raw
+	// classes are the types whose annotations shape their methods'
+	// routes (http.go).
+	classes map[*resolve.Def]*webClass
 }
 
 func parseKotlin(rel string, tree *ts.Tree) *raw {
 	src := tree.Source()
 	r := &raw{mod: &resolve.Module{Path: rel, Language: "kotlin", Lines: lineCount(src), ImplicitSelf: true,
 		Test: isTest(rel) || ktIsTestFile(rel), Generated: extract.IsGenerated(src)}}
-	f := &kfile{rel: rel, r: r}
+	f := &kfile{rel: rel, r: r, classes: map[*resolve.Def]*webClass{}}
 	root := tree.Root()
 	for _, c := range root.NamedChildren() {
 		switch c.Kind() {
@@ -72,6 +75,8 @@ func parseKotlin(rel string, tree *ts.Tree) *raw {
 	for _, c := range root.NamedChildren() {
 		f.decl(c, nil)
 	}
+	f.ktRequests(root)
+	f.grpc(root)
 	// Script files (build.gradle.kts, *.main.kts) run their top-level
 	// statements.
 	for _, c := range root.NamedChildren() {
@@ -321,6 +326,11 @@ func (f *kfile) classDecl(n ts.Node, parent *resolve.Def, kind string) {
 	if d == nil {
 		return
 	}
+	anns := ktAnnotationsOf(n)
+	if w := webClassFrom(anns); w != nil {
+		f.classes[d] = w
+	}
+	f.r.typeSchema(anns, d)
 	var ctor *resolve.Def
 	ctorOf := func() *resolve.Def {
 		if ctor == nil {
@@ -495,6 +505,9 @@ func (f *kfile) function(n ts.Node, parent *resolve.Def) {
 		}
 	}
 	f.testFunction(n, d)
+	f.r.annotatedRoutes(ktAnnotationsOf(n), d, f.classes[parent])
+	f.r.generatedAPI(d, ktModifier(n, "override"))
+	f.ktorRoutes(body, d)
 }
 
 func (f *kfile) property(n ts.Node, parent *resolve.Def) {

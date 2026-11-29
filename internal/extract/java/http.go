@@ -26,8 +26,9 @@ import (
 //
 // Client interfaces declare requests rather than routes: Spring Cloud
 // OpenFeign's @FeignClient (with its path), Spring's HTTP interfaces
-// (@GetExchange under @HttpExchange) and Micronaut's @Client. Calls are
-// requests too:
+// (@GetExchange under @HttpExchange), Micronaut's @Client and Retrofit's
+// @GET("pets/{id}") (a verb with a path, which JAX-RS's never has). Calls
+// are requests too:
 //
 //   - RestTemplate: getForObject, getForEntity, postForObject,
 //     postForEntity, postForLocation, put, patchForObject, delete and
@@ -64,12 +65,15 @@ type webClass struct {
 	server   bool   // Micronaut @Controller
 }
 
-// annotation is a parsed annotation: its simple name and its arguments.
+// annotation is a parsed annotation, Java's or Kotlin's: its simple name
+// and its arguments.
 type annotation struct {
 	name  string
 	value []ts.Node            // the positional value (or values of an array)
 	pairs map[string][]ts.Node // named arguments
 	line  int
+	// str reads a constant string value in the annotation's language.
+	str func(ts.Node) (string, bool)
 }
 
 func annotationsOf(n ts.Node) []annotation {
@@ -80,7 +84,7 @@ func annotationsOf(n ts.Node) []annotation {
 		}
 		name := a.ChildByField("name").Text()
 		name = name[strings.LastIndexByte(name, '.')+1:]
-		an := annotation{name: name, pairs: map[string][]ts.Node{}, line: a.StartLine()}
+		an := annotation{name: name, pairs: map[string][]ts.Node{}, line: a.StartLine(), str: javaString}
 		for _, arg := range a.ChildByField("arguments").NamedChildren() {
 			if arg.Kind() == "element_value_pair" {
 				an.pairs[arg.ChildByField("key").Text()] = values(arg.ChildByField("value"))
@@ -113,7 +117,7 @@ func (a annotation) strings(keys ...string) ([]string, bool) {
 		}
 		var out []string
 		for _, v := range vs {
-			if s, ok := javaString(v); ok {
+			if s, ok := a.str(v); ok {
 				out = append(out, s)
 			}
 		}
@@ -141,10 +145,13 @@ func javaString(n ts.Node) (string, bool) {
 }
 
 // webClassOf reads a type's annotations.
-func webClassOf(n ts.Node) *webClass {
+func webClassOf(n ts.Node) *webClass { return webClassFrom(annotationsOf(n)) }
+
+// webClassFrom reads a type's annotations, Java's or Kotlin's.
+func webClassFrom(anns []annotation) *webClass {
 	w := &webClass{}
 	found := false
-	for _, a := range annotationsOf(n) {
+	for _, a := range anns {
 		switch a.name {
 		case "RequestMapping", "HttpExchange":
 			if ps, ok := a.strings("value", "path", "url"); ok && len(ps) > 0 {
@@ -181,7 +188,14 @@ func webClassOf(n ts.Node) *webClass {
 // methodRoutes records the routes (or, in a client, the requests) a
 // method's annotations declare.
 func (f *file) methodRoutes(n ts.Node, d *resolve.Def, cls *webClass) {
-	anns := annotationsOf(n)
+	f.r.annotatedRoutes(annotationsOf(n), d, cls)
+}
+
+// annotatedRoutes records the routes (or, in a client, the requests) a
+// method's annotations declare, in Java or Kotlin. Retrofit's @GET("x")
+// and the other verbs with a path, and @HTTP(method, path), are requests
+// relative to the client's base URL; JAX-RS's take no argument.
+func (r *raw) annotatedRoutes(anns []annotation, d *resolve.Def, cls *webClass) {
 	type mapping struct {
 		methods, paths []string
 		line           int
@@ -212,6 +226,26 @@ func (f *file) methodRoutes(n ts.Node, d *resolve.Def, cls *webClass) {
 			jaxMethods, jaxLine = append(jaxMethods, verb), a.line
 			continue
 		}
+		if verb, ok := jaxrsVerbs[a.name]; ok || a.name == "HTTP" {
+			// Retrofit.
+			paths, _ := a.strings("value", "path")
+			if a.name == "HTTP" {
+				ms, _ := a.strings("method")
+				if len(ms) != 1 {
+					continue
+				}
+				verb = strings.ToUpper(ms[0])
+			}
+			for _, p := range paths {
+				if !strings.Contains(p, "://") {
+					p = "/" + strings.TrimPrefix(p, "/")
+				}
+				if rp := extract.RequestPath(routePath(p)); rp != "" {
+					r.refs = append(r.refs, extract.Ref{Src: d.Key, Kind: "calls", Line: a.line, Route: verb + " " + rp})
+				}
+			}
+			continue
+		}
 		if verb, ok := micronautVerbs[a.name]; ok {
 			paths, _ := a.strings("value", "uri")
 			if len(paths) == 0 {
@@ -231,7 +265,7 @@ func (f *file) methodRoutes(n ts.Node, d *resolve.Def, cls *webClass) {
 				key = "nickname"
 			}
 			if ids, ok := a.strings(key); ok && len(ids) == 1 && ids[0] != "" {
-				f.r.refs = append(f.r.refs, extract.Ref{Src: d.Key, Kind: "implements", Line: a.line, NodeKind: "operation", Name: ids[0]})
+				r.refs = append(r.refs, extract.Ref{Src: d.Key, Kind: "implements", Line: a.line, NodeKind: "operation", Name: ids[0]})
 			}
 		}
 	}
@@ -256,11 +290,11 @@ func (f *file) methodRoutes(n ts.Node, d *resolve.Def, cls *webClass) {
 							if method == "" {
 								method = "GET"
 							}
-							f.r.refs = append(f.r.refs, extract.Ref{Src: d.Key, Kind: "calls", Line: m.line, Route: method + " " + rp})
+							r.refs = append(r.refs, extract.Ref{Src: d.Key, Kind: "calls", Line: m.line, Route: method + " " + rp})
 						}
 						continue
 					}
-					f.route(d, method, full, m.line)
+					r.route(d, method, full, m.line)
 				}
 			}
 		}
@@ -272,13 +306,18 @@ func (f *file) methodRoutes(n ts.Node, d *resolve.Def, cls *webClass) {
 // not in the repository) to the operation the method is named after:
 // openapi-generator names each interface method by its operationId.
 func (f *file) generatedAPI(n ts.Node, d *resolve.Def) {
+	f.r.generatedAPI(d, hasAnnotation(n, "Override"))
+}
+
+func (r *raw) generatedAPI(d *resolve.Def, override bool) {
 	cls := d.Parent
-	if cls == nil || !hasAnnotation(n, "Override") {
+	if cls == nil || !override {
 		return
 	}
 	for _, b := range cls.Bases {
-		if b.Kind == "implements" && strings.HasSuffix(b.Path[len(b.Path)-1], "Api") {
-			f.r.refs = append(f.r.refs, extract.Ref{Src: d.Key, Kind: "implements", Line: d.StartLine,
+		// Kotlin leaves a bare supertype's kind to the resolver.
+		if (b.Kind == "implements" || b.Kind == "") && strings.HasSuffix(b.Path[len(b.Path)-1], "Api") {
+			r.refs = append(r.refs, extract.Ref{Src: d.Key, Kind: "implements", Line: d.StartLine,
 				NodeKind: "operation", Name: d.Name, Inferred: true})
 			return
 		}
@@ -295,10 +334,10 @@ func hasAnnotation(n ts.Node, name string) bool {
 }
 
 // route declares a route node in d's class that references d.
-func (f *file) route(handler *resolve.Def, method, p string, line int) {
+func (r *raw) route(handler *resolve.Def, method, p string, line int) {
 	qual := strings.TrimSpace(method + " " + p)
-	key := f.rel + "::route:" + qual
-	for _, d := range f.r.mod.Defs {
+	key := r.mod.Path + "::route:" + qual
+	for _, d := range r.mod.Defs {
 		if d.Key == key {
 			return
 		}
@@ -306,22 +345,24 @@ func (f *file) route(handler *resolve.Def, method, p string, line int) {
 	d := &resolve.Def{Key: key, Kind: "route", Name: qual, Qualified: qual, Signature: qual, StartLine: line, EndLine: line,
 		Parent: handler.Parent}
 	d.AddUse(resolve.Use{Path: []string{handler.Name}, Line: line})
-	f.r.mod.Defs = append(f.r.mod.Defs, d)
+	r.mod.Defs = append(r.mod.Defs, d)
 }
 
 // typeSchema links a model class to its OpenAPI schema.
-func (f *file) typeSchema(n ts.Node, d *resolve.Def) {
-	for _, a := range annotationsOf(n) {
+func (f *file) typeSchema(n ts.Node, d *resolve.Def) { f.r.typeSchema(annotationsOf(n), d) }
+
+func (r *raw) typeSchema(anns []annotation, d *resolve.Def) {
+	for _, a := range anns {
 		switch a.name {
 		case "Schema", "ApiModel":
 			names, _ := a.strings("name", "value")
 			if len(names) == 1 && names[0] != "" && !strings.Contains(names[0], " ") {
-				f.r.refs = append(f.r.refs, extract.Ref{Src: d.Key, Kind: "references", Line: a.line, NodeKind: "schema", Name: names[0]})
+				r.refs = append(r.refs, extract.Ref{Src: d.Key, Kind: "references", Line: a.line, NodeKind: "schema", Name: names[0]})
 				return
 			}
 		case "Generated":
 			if gen, _ := a.strings("value"); len(gen) > 0 && openAPIGenerate.MatchString(gen[0]) {
-				f.r.refs = append(f.r.refs, extract.Ref{Src: d.Key, Kind: "references", Line: a.line, NodeKind: "schema", Name: d.Name, Inferred: true})
+				r.refs = append(r.refs, extract.Ref{Src: d.Key, Kind: "references", Line: a.line, NodeKind: "schema", Name: d.Name, Inferred: true})
 				return
 			}
 		}

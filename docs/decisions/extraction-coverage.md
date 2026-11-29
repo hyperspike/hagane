@@ -53,8 +53,8 @@ Linting and SAST findings are a separate proposal,
 | Zig (with `build.zig` modules and `build.zig.zon` path dependencies) | done (`internal/extract/zig`) |
 | Lua (with LuaRocks rockspec modules and busted tests) | done (`internal/extract/lua`) |
 | Perl, PowerShell | planned |
-| Kotlin: declarations, imports, calls with Java in one resolver pass, JUnit tests | done (`internal/extract/java/kotlin.go`) |
-| Kotlin routes, gRPC, kotest and Gradle modules; R; Julia | planned |
+| Kotlin: declarations, imports, calls with Java in one resolver pass, JUnit tests; Spring and Ktor routes, Ktor and Retrofit requests; grpc-kotlin, grpc-java and Connect-Kotlin rpc links | done (`internal/extract/java/kotlin.go`, `kotlin_http.go`, `kotlin_grpc.go`) |
+| Kotlin kotest and Gradle modules; R; Julia | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Manual pages: mdoc(7), with `.Xr` cross references, C functions and headers, environment variables and program commands; man(7) pages indexed by name for `.Xr` | done (`internal/extract/mandoc`) |
 | Manual pages in man(7) (`.TH`, `.SH`): sections and `name(section)` references | planned |
@@ -1093,10 +1093,10 @@ planned under XML.
 
 ### Kotlin
 
-Planned 2026-11-29, from `graphify-parity.md`; the language itself is
-implemented in `internal/extract/java/kotlin.go`, inside the Java
-extractor, so that both languages resolve in one pass (as Flex and Bison
-live in `cfamily`). Routes, gRPC, kotest and Gradle are still planned
+Planned 2026-11-29, from `graphify-parity.md`, and implemented in
+`internal/extract/java/kotlin.go`, `kotlin_http.go` and `kotlin_grpc.go`,
+inside the Java extractor, so that both languages resolve in one pass (as
+Flex and Bison live in `cfamily`). kotest and Gradle are still planned
 (below).
 
 - **Grammar:** fwcd/tree-sitter-kotlin at its main branch
@@ -1169,6 +1169,42 @@ live in `cfamily`). Routes, gRPC, kotest and Gradle are still planned
   `*Spec`. JUnit 4 and 5 and TestNG annotations mark test and setup
   functions as in Java, with the framework from the imports. `test_id`
   is `com.shop.CartTest#adds items`, the name without backticks.
+- **HTTP** (`kotlin_http.go`):
+  - Annotations are read into Java's form, so Spring, JAX-RS and
+    Micronaut routes, Feign, Spring HTTP interface and Micronaut
+    clients, and OpenAPI operation and schema links work as in Java
+    (`[...]` and `arrayOf(...)` are arrays).
+  - Retrofit's `@GET("pets/{id}")` and the other verbs with a path, and
+    `@HTTP(method, path)`, are requests relative to the base URL, in
+    Kotlin and Java alike. JAX-RS's verbs take no argument, so the two
+    are told apart.
+  - Ktor's routing DSL: `get`, `post`, `put`, `patch`, `delete`, `head`
+    and `options` with a path, or with none inside a `route("/p") { }`,
+    and a trailing lambda are routes, under the `route` blocks around
+    them. They count inside `routing { }`, `authenticate { }` and
+    `rateLimit { }`, and anywhere in an extension of `Route`, `Routing`
+    or `Application`. A route node belongs to the function that declares
+    it, and the calls in its lambda are the route's own. Routes mounted
+    by calling another `Route` extension inside a `route` block do not
+    take that block's prefix yet.
+  - Ktor's client: `client.get("url")` and the other verbs with a URL
+    first, and `client.request("url") { method = HttpMethod.Post }`, are
+    requests. A string template's computed parts are `*`, and a leading
+    base URL (`$baseUrl/...`) is dropped.
+  - On ktor-samples, 114 routes, and 149 requests (mostly tests'
+    `client.get`) linked to them; on spring-petclinic-kotlin, 18 routes.
+- **gRPC and Connect** (`kotlin_grpc.go`): a class extending grpc-kotlin's
+  `PetServiceGrpcKt.PetServiceCoroutineImplBase` (or grpc-java's
+  `PetServiceImplBase`) implements the rpcs its methods are named after.
+  A property, constructor parameter or local holding a stub calls the rpc
+  of each method called on it, through `withDeadlineAfter(...)` and the
+  other `with...` builders. Stubs are grpc-kotlin's
+  `PetServiceCoroutineStub(channel)`, grpc-java's
+  `PetServiceGrpc.newBlockingStub(channel)` and the like, and values of
+  the `...CoroutineStub`, `...BlockingStub` and `...FutureStub` types.
+  In files that import Connect-Kotlin (`com.connectrpc`), so are
+  `PetServiceClient(client)` and values of `PetServiceClient` or
+  `PetServiceClientInterface`. The links find the rpc by name, inferred.
 - **Measured** (Kotlin files only; Java extractor run alone):
 
   | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Warnings |
@@ -1190,20 +1226,12 @@ Still planned:
 
 - **`@file:JvmName` and `CartKt` facades,** so Java callers of
   `CartKt.checkout` reach the top-level function.
-- **Cross-language links,** each reusing the Java rule where one exists:
-  - HTTP routes: Spring, JAX-RS and Micronaut annotations as in Java.
-    Ktor's routing DSL (`routing { route("/api") { get("/pets/{id}") {
-    } } }`) gives route nodes with nested prefixes, and the enclosing
-    function is the handler. Clients are Spring's (as in Java), Ktor's
-    `client.get("...")`, and Retrofit's `@GET("pets/{id}")` interface
-    methods (added for Java at the same time).
-  - gRPC: grpc-kotlin's generated `XGrpcKt.XCoroutineImplBase` overrides
-    implement the rpc, and `XCoroutineStub` calls call it.
-    Connect-Kotlin clients follow the Connect naming rules. This
-    unblocks the line under "gRPC and protobuf across languages".
-  - SQL in string literals (and string templates without their `${}`
-    parts), and Exposed tables and JPA entities to their tables once
-    Java's JPA support lands (`orm-table-links.md`).
+- **Ktor route prefixes across functions:** `route("/api") {
+  petRoutes() }` should prefix the routes `fun Route.petRoutes()`
+  declares, as axum's `.nest` does in Rust.
+- **SQL in string literals** (and string templates without their `${}`
+  parts), and Exposed tables and JPA entities to their tables once
+  Java's JPA support lands (`orm-table-links.md`).
 - **kotest** specs (`FunSpec` with `test("...")`, `StringSpec` with
   `"..." { }`, `DescribeSpec` and the other styles), framework `kotest`.
 - **Gradle Kotlin DSL:** `settings.gradle.kts` `include(":app",
@@ -3697,7 +3725,7 @@ the operations and schemas it links:
 | | Server routes | Client requests | OpenAPI anchors (exact) | Schemas ↔ types |
 | --- | --- | --- | --- | --- |
 | Python | FastAPI `@app.get("/x/{id}")`, `APIRouter(prefix=)` and `include_router(prefix=)`; Flask `@app.route("/x/<int:id>", methods=)`, blueprints and `register_blueprint(url_prefix=)`; Django `path()` and `include()` | `requests`, `httpx`, sessions and clients (`TestClient` too) | connexion's dotted `operationId` (`app.api.pets.get_pet`) | pydantic models by name; datamodel-codegen output |
-| Java | Spring `@GetMapping`, `@RequestMapping` with a class prefix; JAX-RS `@Path` and `@GET`; Micronaut `@Get` | RestTemplate, WebClient `.uri()`, Feign `@FeignClient` mappings | openapi-generator Spring interfaces: `@Operation(operationId =)` with `@RequestMapping(value =)` | `@Schema(name =)`, generated models |
+| Java | Spring `@GetMapping`, `@RequestMapping` with a class prefix; JAX-RS `@Path` and `@GET`; Micronaut `@Get` | RestTemplate, WebClient `.uri()`, Feign `@FeignClient` mappings, Retrofit `@GET("x")` | openapi-generator Spring interfaces: `@Operation(operationId =)` with `@RequestMapping(value =)` | `@Schema(name =)`, generated models |
 | C# | ASP.NET Core `[Route("api/[controller]")]` and `[HttpGet("{id}")]`, with the `[controller]` and `[action]` tokens; minimal APIs `MapGet`, `MapGroup` | `HttpClient` `GetAsync`, `GetFromJsonAsync`, `PostAsJsonAsync`; Refit `[Get("/x")]` | NSwag and openapi-generator controllers | NSwag and NJsonSchema DTOs |
 | Rust | axum `.route("/x", get(h).post(h2))` and `.nest`; actix-web `#[get("/x")]`, `web::scope` and `web::resource`; Rocket `#[get("/x/<id>")]` | `reqwest` (`client.get(url)`, `reqwest::get`) | utoipa `#[utoipa::path(get, path = "/x")]`, poem-openapi `#[oai(path, method)]` | utoipa `#[derive(ToSchema)]`, progenitor output |
 
@@ -3978,9 +4006,8 @@ service, methods named after the rpc).
   implementations.
 - **Order:** `google.api.http`, Python, TypeScript/JavaScript, Java and
   C#, C++, Rust, then Swift and Twirp.
-- **Blocked:** Dart, Ruby and PHP have no Codeboard extractor. Kotlin
-  is extracted, and its grpc-kotlin and Connect-Kotlin links are next
-  (see Kotlin).
+- **Kotlin:** grpc-kotlin, grpc-java and Connect-Kotlin (see Kotlin).
+- **Blocked:** Dart, Ruby and PHP have no Codeboard extractor.
 
 #### google.api.http (done)
 
@@ -4820,8 +4847,8 @@ links and reuses the Java resolver. R and Julia follow it.
 15. ~~CUE, Rego and Cedar.~~ Done.
 16. ~~**NASM,** for the `extern` links into C.~~ Done, with MASM.
 17. **PDF,** after the library question is settled.
-18. ~~**Kotlin,** with Java in one resolver pass,~~ done; **then Ktor,
-    Retrofit, grpc-kotlin, kotest and the Gradle Kotlin DSL.**
+18. ~~**Kotlin,** with Java in one resolver pass, then Ktor, Retrofit and
+    grpc-kotlin,~~ done; **then kotest and the Gradle Kotlin DSL.**
 19. **R,** with `DESCRIPTION` and `NAMESPACE`, S3, S4 and R6, testthat and
     plumber.
 20. **Julia,** with modules across `include`, generic functions and their
