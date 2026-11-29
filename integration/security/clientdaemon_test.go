@@ -3,6 +3,7 @@ package security
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -145,6 +146,52 @@ func TestClientDaemonBoundsThePreamble(t *testing.T) {
 	// The daemon still serves others.
 	if _, err := shim.Control(shim.Config{Paths: paths}, "status", false); err != nil {
 		t.Fatalf("after an oversized preamble: %v", err)
+	}
+}
+
+// Hooks (docs/decisions/hook-guard-daemon.md) are answered only for this
+// user, never change the daemon's lifecycle, and answer nothing for a
+// payload that names no usable worktree.
+func TestClientDaemonHooks(t *testing.T) {
+	other := os.Getuid() + 1
+	refusing, _ := runDaemon(t, func(*net.UnixConn) (int, error) { return other, nil })
+	if out, err := shim.Hook(refusing, shim.Build{}, shim.HookOpGuard, []byte(`{}`), true, time.Second); err == nil {
+		t.Fatalf("another user's hook got an answer: %q", out)
+	}
+
+	paths, _ := runDaemon(t, nil)
+	notRepo := t.TempDir()
+	for name, payload := range map[string]string{
+		"relative cwd": `{"session_id":"s","cwd":"etc","tool_name":"Bash","tool_input":{"command":"cat passwd"}}`,
+		"no cwd":       `{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/etc/passwd"}}`,
+		"not a repo":   `{"session_id":"s","cwd":"` + notRepo + `","tool_name":"Bash","tool_input":{"command":"cat x"}}`,
+		"traversal":    `{"session_id":"s","cwd":"` + notRepo + `/../../..","tool_name":"Read","tool_input":{"file_path":"../../etc/passwd"}}`,
+	} {
+		out, err := shim.Hook(paths, shim.Build{}, shim.HookOpGuard, []byte(payload), true, 2*time.Second)
+		if err != nil || out != "" {
+			t.Errorf("%s: %q, %v", name, out, err)
+		}
+	}
+	if _, err := shim.Hook(paths, shim.Build{}, "exec", []byte(`{}`), false, time.Second); err == nil {
+		t.Error("an unknown hook was answered")
+	}
+
+	// A hook from a newer build neither drains the daemon nor counts as a
+	// session.
+	newer := shim.Build{Version: "test", Exe: "/elsewhere/codeboard", ModTime: time.Now().UnixNano()}
+	if _, err := shim.Hook(paths, newer, shim.HookOpGuard, []byte(`{}`), false, time.Second); err != nil {
+		t.Fatalf("hook from a newer build: %v", err)
+	}
+	raw, err := shim.Control(shim.Config{Paths: paths}, "status", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st client.DaemonStatus
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Draining || len(st.Sessions) != 0 {
+		t.Fatalf("after hooks: draining %v, sessions %d", st.Draining, len(st.Sessions))
 	}
 }
 

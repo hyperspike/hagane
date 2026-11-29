@@ -64,6 +64,10 @@ the first read. Codeboard does the same through its client.
   (`~/.cache/codeboard/sessions/<worktree>/guard/`); the hook reads that
   and per-session marker files, removed after a day. Any error means no
   output: the hook never fails the agent host.
+  - Since 2026-11-29 the hook command is `codeboard-shim hook-guard`, and
+    the client daemon answers it from a warm cache of the same state
+    ([hook-guard-daemon.md](hook-guard-daemon.md)), falling back to
+    `codeboard client hook-guard` when no daemon is running.
 - **`codeboard client install-hooks`** merges the entries into
   `.claude/settings.local.json` by default, since that file is personal
   and not committed; `--shared` writes `.claude/settings.json` for the

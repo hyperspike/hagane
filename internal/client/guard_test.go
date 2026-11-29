@@ -368,6 +368,17 @@ func TestMergeHooks(t *testing.T) {
 	if _, err := MergeHooks([]byte(`[1]`), h); err == nil {
 		t.Error("accepted a non-object settings file")
 	}
+	// The shim form replaces the binary form and is itself replaced, either
+	// way round, so each tool call runs one guard.
+	viaShim, _ := MergeHooks(withSignals, HookSettings{Command: "/usr/bin/codeboard", Shim: "'/opt/my tools/codeboard-shim'", Strict: true})
+	if s := string(viaShim); !strings.Contains(s, `"'/opt/my tools/codeboard-shim' hook-guard --strict"`) ||
+		strings.Contains(s, "client hook-guard") || strings.Count(s, "hook-guard") != 2 {
+		t.Errorf("shim hooks:\n%s", s)
+	}
+	back, _ := MergeHooks(viaShim, h)
+	if s := string(back); strings.Contains(s, "codeboard-shim") || strings.Count(s, "hook-guard") != 2 {
+		t.Errorf("binary hooks after the shim's:\n%s", s)
+	}
 }
 
 func TestInstallHooks(t *testing.T) {

@@ -172,14 +172,32 @@ func (r *Repo) Unchanged(rel string) bool {
 	if err != nil {
 		return false
 	}
-	c, err := r.git.CommitObject(ref.Hash())
+	b, ok := r.commitBlob(ref.Hash(), rel)
+	return ok && r.matchesBlob(rel, b)
+}
+
+// blobInfo is a regular file's blob in a commit.
+type blobInfo struct {
+	size int64
+	hash plumbing.Hash
+}
+
+// commitBlob is rel's blob in commit, if it is a regular file there.
+func (r *Repo) commitBlob(commit plumbing.Hash, rel string) (blobInfo, bool) {
+	c, err := r.git.CommitObject(commit)
 	if err != nil {
-		return false
+		return blobInfo{}, false
 	}
 	f, err := c.File(rel)
 	if err != nil || !f.Mode.IsFile() {
-		return false
+		return blobInfo{}, false
 	}
+	return blobInfo{size: f.Size, hash: f.Hash}, true
+}
+
+// matchesBlob reports whether the working tree's copy of rel is a regular
+// file with exactly b's content.
+func (r *Repo) matchesBlob(rel string, b blobInfo) bool {
 	root, err := os.OpenRoot(r.Root)
 	if err != nil {
 		return false
@@ -187,11 +205,11 @@ func (r *Repo) Unchanged(rel string) bool {
 	defer func() { _ = root.Close() }()
 	name := filepath.FromSlash(rel)
 	fi, err := root.Lstat(name)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() != f.Size {
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != b.size {
 		return false
 	}
-	b, err := root.ReadFile(name)
-	return err == nil && plumbing.ComputeHash(plumbing.BlobObject, b) == f.Hash
+	data, err := root.ReadFile(name)
+	return err == nil && plumbing.ComputeHash(plumbing.BlobObject, data) == b.hash
 }
 
 // IsAncestor reports whether ancestor is commit or one of its ancestors.

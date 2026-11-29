@@ -156,12 +156,24 @@ type GuardOptions struct {
 	Root string
 	Head Head
 	Now  time.Time
+	// Status, when set, is the graph status to decide with instead of the
+	// one saved in the guard directory, and InGraph whether a repository
+	// file is in it (default: a scan of Status.Files). The client daemon
+	// keeps both in memory (guardcache.go).
+	Status  *GraphStatus
+	InGraph func(rel string) bool
 }
 
 // Decide returns the hook's stdout for one tool call, or "" to let it
 // proceed silently.
 func (g Guard) Decide(in GuardInput, o GuardOptions) string {
-	st, ok := g.Status()
+	var st GraphStatus
+	ok := false
+	if o.Status != nil {
+		st, ok = *o.Status, o.Status.Commit != ""
+	} else {
+		st, ok = g.Status()
+	}
 	if !ok || in.SessionID == "" {
 		return ""
 	}
@@ -180,7 +192,10 @@ func (g Guard) Decide(in GuardInput, o GuardOptions) string {
 		return hookContext("SessionStart", graphIntro(st, o.Head)+" Prefer graph_query, graph_find and graph_node "+
 			"over reading or searching files one by one.")
 	}
-	inGraph := func(rel string) bool { return slices.Contains(st.Files, rel) }
+	inGraph := o.InGraph
+	if inGraph == nil {
+		inGraph = func(rel string) bool { return slices.Contains(st.Files, rel) }
+	}
 	act, ok := classify(in, o.Root, inGraph)
 	if !ok {
 		return ""

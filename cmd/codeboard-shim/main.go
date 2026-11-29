@@ -25,16 +25,24 @@ import (
 )
 
 const usage = `usage: codeboard-shim [--server URL] [--scope PATH] [--repo NAME] [--codeboard PATH] [DIR]
+       codeboard-shim hook-guard [--strict] [--codeboard PATH]
 
 Serves the Codeboard tools for the git repository containing DIR (default .)
 through this user's client daemon: 'codeboard client run', shared by every
 session. The daemon is the codeboard binary next to this one, or on PATH
 (--codeboard or CODEBOARD_BIN to choose another). CODEBOARD_CLIENT_DAEMON=off
-runs 'codeboard client run' directly.`
+runs 'codeboard client run' directly.
+
+'hook-guard' is Claude Code's hook command: the daemon answers it as
+'codeboard client hook-guard' would, without starting a process of that
+binary.`
 
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
+	if len(args) > 0 && args[0] == "hook-guard" {
+		return hookGuard(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	}
 	fs := flag.NewFlagSet("codeboard-shim", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), usage) }
 	server := fs.String("server", os.Getenv("CODEBOARD_SERVER"), "Codeboard server URL")

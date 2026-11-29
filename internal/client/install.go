@@ -15,6 +15,10 @@ import (
 type HookSettings struct {
 	// Command runs the codeboard binary, e.g. its absolute path.
 	Command string
+	// Shim, when set, runs codeboard-shim: hook-guard is then "<Shim>
+	// hook-guard", which the client daemon answers
+	// (docs/decisions/hook-guard-daemon.md).
+	Shim string
 	// Strict adds --strict to hook-guard.
 	Strict bool
 	// Signals also adds the UserPromptSubmit hook that shows pending
@@ -27,7 +31,9 @@ func ours(command string, signals bool) bool {
 	if !strings.Contains(command, "codeboard") {
 		return false
 	}
-	return strings.Contains(command, "client hook-guard") || (signals && strings.HasSuffix(strings.TrimSpace(command), "client hook"))
+	return strings.Contains(command, "client hook-guard") ||
+		(strings.Contains(command, "codeboard-shim") && strings.Contains(command, " hook-guard")) ||
+		(signals && strings.HasSuffix(strings.TrimSpace(command), "client hook"))
 }
 
 // MergeHooks returns settings (a Claude Code settings.json, possibly
@@ -84,6 +90,9 @@ func MergeHooks(settings []byte, h HookSettings) ([]byte, error) {
 		}
 	}
 	guard := h.Command + " client hook-guard"
+	if h.Shim != "" {
+		guard = h.Shim + " hook-guard"
+	}
 	if h.Strict {
 		guard += " --strict"
 	}

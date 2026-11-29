@@ -108,6 +108,10 @@ Split the client in two:
   per-worktree files under `~/.cache/codeboard/sessions/<worktree>/` (the
   inbox and the guard status), never the client process. The daemon writes
   the same files.
+  - Amended 2026-11-29 by [hook-guard-daemon.md](hook-guard-daemon.md):
+    `codeboard-shim hook-guard` asks the running daemon first, which keeps
+    the guard's state warm, and falls back to `client hook-guard`. The
+    files stay the record of state.
 - **Starting the daemon: by the first shim, or by a service unit.**
   - If its socket refuses connections, a shim takes an OS lock on
     `daemon.lock` (so two shims cannot both start one), starts

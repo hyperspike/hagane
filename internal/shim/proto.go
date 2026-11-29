@@ -138,10 +138,10 @@ func (b Build) NewerThan(o Build) bool {
 }
 
 // Preamble is the first line a shim sends. A session preamble is followed
-// by MCP; a control preamble by nothing.
+// by MCP; a control or hook preamble by nothing.
 type Preamble struct {
 	Protocol int    `json:"protocol"`
-	Kind     string `json:"kind"` // "session" or "control"
+	Kind     string `json:"kind"` // "session", "control" or "hook"
 	Build    Build  `json:"build"`
 	// Dir is the session's working directory, or the directory a control
 	// operation names (add, remove).
@@ -151,8 +151,14 @@ type Preamble struct {
 	// Env is the shim's SessionEnv variables, flags applied. It may carry
 	// tokens: it stays on this user's socket and in the daemon's memory.
 	Env map[string]string `json:"env,omitempty"`
-	// Op is a control operation: status, list, add, remove or stop.
+	// Op is a control operation (status, list, add, remove or stop) or,
+	// for a hook, the hook (guard).
 	Op string `json:"op,omitempty"`
+	// Hook is the agent host's hook payload, for a hook preamble
+	// (docs/decisions/hook-guard-daemon.md); Strict is hook-guard's
+	// --strict.
+	Hook   json.RawMessage `json:"hook,omitempty"`
+	Strict bool            `json:"strict,omitempty"`
 }
 
 // Reply codes.

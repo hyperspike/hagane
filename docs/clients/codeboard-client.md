@@ -353,6 +353,14 @@ tool call runs the guard twice.
 - **It only reads local files** (what `codeboard client run` last synced)
   and fails open: any problem means it adds nothing. `--signals` also adds
   the signals hook above.
+- **The daemon answers it when it can.** When `codeboard-shim` sits next to
+  `codeboard`, `install-hooks` writes `codeboard-shim hook-guard` as the
+  hook command (unless you pass `--command`). The shim asks the running
+  client daemon, which keeps the repository and graph status warm: about
+  3 ms a tool call instead of 17 ms. With no daemon running it runs
+  `codeboard client hook-guard` itself, so nothing changes but the time.
+  A hook never starts the daemon. See
+  `docs/decisions/hook-guard-daemon.md`.
 
 Other agents (Codex, Cursor, Gemini CLI, OpenCode, Amp, GitHub Copilot and
 others) take no Codeboard hooks but read `AGENTS.md`. Give them the same

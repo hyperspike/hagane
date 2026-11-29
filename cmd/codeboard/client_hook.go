@@ -103,7 +103,11 @@ flags:
              working copy is unchanged from HEAD
   --signals  also add the UserPromptSubmit hook that shows pending signals
   --command  how hooks run codeboard (default: this binary's absolute path;
-             use "codeboard" in shared settings if it is on everyone's PATH)
+             use "codeboard" in shared settings if it is on everyone's PATH).
+             Without it, when codeboard-shim is next to this binary, the
+             guard runs as "codeboard-shim hook-guard": the client daemon
+             answers it, and it runs "codeboard client hook-guard" itself
+             when no daemon is running
   --dry-run  print the merged settings instead of writing them
 
 Earlier Codeboard hooks are replaced; other hooks and settings are kept.
@@ -127,12 +131,19 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 	if *user && fs.NArg() > 0 {
 		return fmt.Errorf("--user writes your user settings; it takes no directory")
 	}
+	shimCmd := ""
 	if *command == "" {
 		exe, err := os.Executable()
 		if err != nil {
 			return err
 		}
 		*command = shellQuote(exe)
+		// The shim beside this binary has the daemon answer hook-guard,
+		// without starting this binary per tool call.
+		sh := filepath.Join(filepath.Dir(exe), "codeboard-shim")
+		if fi, err := os.Stat(sh); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			shimCmd = shellQuote(sh)
+		}
 	}
 	var path string
 	if *user {
@@ -156,7 +167,7 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 		}
 		path = filepath.Join(repo.Root, ".claude", name)
 	}
-	h := client.HookSettings{Command: *command, Strict: *strict, Signals: *signals}
+	h := client.HookSettings{Command: *command, Shim: shimCmd, Strict: *strict, Signals: *signals}
 	if *dry {
 		old, err := client.ReadSettings(path)
 		if err != nil {

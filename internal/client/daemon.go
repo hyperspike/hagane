@@ -2,6 +2,7 @@ package client
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,6 +58,7 @@ type Daemon struct {
 	started   time.Time
 	shared    *Shared
 	stopc     chan string
+	guards    *guardCache
 }
 
 // SessionStatus describes one shim's session.
@@ -122,7 +124,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		unlock()
 		return err
 	}
-	d.config, d.pins, d.sessions = cfg, map[string]func(){}, map[int64]*SessionStatus{}
+	d.config, d.pins, d.sessions, d.guards = cfg, map[string]func(){}, map[int64]*SessionStatus{}, newGuardCache()
 	d.started, d.idleSince, d.stopc = time.Now(), time.Now(), make(chan string, 1)
 
 	// The run lock is ours, so a socket left behind is stale.
@@ -270,6 +272,8 @@ func (d *Daemon) serve(ctx context.Context, c *net.UnixConn) {
 		d.session(ctx, c, br, p, reply)
 	case "control":
 		d.control(c, p, reply)
+	case shim.KindHook:
+		d.hook(c, p, reply)
 	default:
 		reply.Code, reply.Error = shim.ReplyInvalid, fmt.Sprintf("unknown kind %q", p.Kind)
 		_ = shim.WriteLine(c, reply)
@@ -387,6 +391,35 @@ func (d *Daemon) control(c *net.UnixConn, p shim.Preamble, reply shim.Reply) {
 	if err == nil && p.Op == "stop" {
 		d.stop("stop")
 	}
+}
+
+// hook answers one agent-host hook call (docs/decisions/hook-guard-daemon.md).
+// It neither compares builds nor counts as a session, so a hook never
+// drains the daemon or keeps it from idling out. A panic is answered as an
+// error, so the hook runs in process and the daemon's sessions go on.
+func (d *Daemon) hook(c *net.UnixConn, p shim.Preamble, reply shim.Reply) {
+	defer func() {
+		if r := recover(); r != nil {
+			d.logger().Error("hook panicked", "op", p.Op, "panic", r)
+			reply.OK, reply.Code, reply.Error = false, "", fmt.Sprint("hook failed: ", r)
+			_ = shim.WriteLine(c, reply)
+		}
+	}()
+	if p.Op != shim.HookOpGuard {
+		reply.Code, reply.Error = shim.ReplyInvalid, fmt.Sprintf("unknown hook %q", p.Op)
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	d.mu.Lock()
+	if d.guards == nil {
+		d.guards = newGuardCache()
+	}
+	guards := d.guards
+	d.mu.Unlock()
+	in := ReadGuardInput(bytes.NewReader(p.Hook))
+	reply.OK = true
+	reply.Result, _ = json.Marshal(shim.HookResult{Output: guards.Decide(in, p.Strict)})
+	_ = shim.WriteLine(c, reply)
 }
 
 func (d *Daemon) op(p shim.Preamble) (any, string, error) {
