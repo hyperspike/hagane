@@ -1,6 +1,7 @@
 package client
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -18,6 +19,29 @@ func TestLocalGraphOn(t *testing.T) {
 	env := func(v string) Getenv { return func(string) string { return v } }
 	if localGraphOn(env("")) || localGraphOn(env("off")) || !localGraphOn(env(" ON ")) || localGraphOn(nil) {
 		t.Fatal("CODEBOARD_CLIENT_LOCAL_GRAPH is on only when set to on")
+	}
+}
+
+// A daemon session reads its settings through the shim's preamble and the
+// daemon's defaults, not its own environment: the flag must survive both.
+func TestDaemonSessionTurnsLocalGraphOn(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	repo := emptyRepo(t)
+	s := Settings{Server: "https://cb", Scope: "acme/x", Repo: "x"}
+	build := func(getenv Getenv) *Syncer {
+		return buildSyncer(repo, s, getenv, nil, StateStore{}, nil, nil, "test", slog.New(slog.DiscardHandler))
+	}
+	fromShim := LayerEnv(FilterEnv(map[string]string{localGraphEnv: "on"}), nil)
+	if build(fromShim).Local == nil {
+		t.Error("the shim's CODEBOARD_CLIENT_LOCAL_GRAPH=on did not reach the session")
+	}
+	fromDaemon := LayerEnv(FilterEnv(map[string]string{}), map[string]string{localGraphEnv: "on"})
+	if build(fromDaemon).Local == nil {
+		t.Error("the daemon's CODEBOARD_CLIENT_LOCAL_GRAPH=on default did not reach the session")
+	}
+	shimOff := LayerEnv(FilterEnv(map[string]string{localGraphEnv: "off"}), map[string]string{localGraphEnv: "on"})
+	if build(shimOff).Local != nil {
+		t.Error("the daemon's default overrode the shim's CODEBOARD_CLIENT_LOCAL_GRAPH=off")
 	}
 }
 

@@ -23,7 +23,7 @@ var SessionEnv = shim.SessionEnv
 // variables, the host's session id) never comes from another session.
 var defaultable = []string{
 	"CODEBOARD_SERVER", "CODEBOARD_SCOPE", "CODEBOARD_TOKEN", "CODEBOARD_CA_FILE", "CODEBOARD_CLIENT_SOURCE", "CODEBOARD_CLIENT_REPORT", "CODEBOARD_CLIENT_DECISIONS",
-	"GH_TOKEN", "GITHUB_TOKEN", "GITHUB_API_URL",
+	localGraphEnv, "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_API_URL",
 }
 
 // CaptureEnv is the SessionEnv variables set in this process's environment.
