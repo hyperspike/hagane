@@ -473,8 +473,10 @@ graphs. Summaries bridge that:
        its path for packages without `exports`, are re-exports on a
        `package.json` node: `.::*` is `file:index.d.ts::*`.
      - **Not yet:** CommonJS exports (`module.exports = {...}`), wildcard
-       export subpaths, `@types/*` packages for untyped ones, pnpm and
-       Yarn lockfiles, workspaces' own packages (they are the corpus).
+       export subpaths, `@types/*` packages for untyped ones, and
+       workspaces' own packages (they are the corpus). pnpm and Yarn
+       lockfiles are read since extractor `codeboard/97`
+       (`package-manifests.md`).
    - **Python, built** (extractor `codeboard/89`; off until
      `CODEBOARD_REFERENCE_REGISTRIES` lists `pypi=https://pypi.org`, like
      npm):

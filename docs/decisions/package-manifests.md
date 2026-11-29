@@ -206,9 +206,25 @@ the two outputs merge.
     each artifact's published POM, which needs the network: only declared
     dependencies have edges, and only direct ones are locked (above).
   - **Gradle lockfiles** list the resolved tree flat, without edges.
-  - **npm:** not yet. The TypeScript extractor would need to link imports
-    to packages by name and `exports`, and `package.json` belongs to the
-    JSON extractor; it fits here later on the same nodes.
+  - **npm:** `package-lock.json` (`reference-graphs.md`, npm), and, added
+    2026-11-29 (`internal/extract/manifest/npmlocks.go`):
+    - **`pnpm-lock.yaml`,** lockfileVersion 5 (`/name/version_peers`), 6
+      (`/name@version(peers)`) and 9 (`name@version`, dependencies under
+      `snapshots`), every YAML document of it: pnpm 10 and later write
+      pnpm's own lockfile as a first document. Each package's integrity
+      is its checksum. pnpm records no registry for registry packages, so
+      `registry` stays unset unless a tarball URL says.
+    - **`yarn.lock`,** Yarn 1's format (integrity and `resolved`, public
+      for registry.yarnpkg.com and registry.npmjs.org) and Yarn 2+'s
+      YAML (`resolution: name@npm:version`). Yarn 2's `checksum` hashes
+      its cache zip, not the registry tarball, so it is not kept.
+      Aliases (`alias@npm:real@^1`) lock the real package.
+    - Workspace, `file:`, `link:`, `portal:`, git, tarball and `patch:`
+      packages are not registry versions and are left out.
+    - **Measured:** sveltekit (pnpm 9, two documents) 577 npm nodes, 575
+      locked, 1,008 lock edges, and 3,402 of 3,610 external references
+      with a version (none before); memos' `web/` 325 nodes, all locked,
+      481 edges, every one of 14,489 references versioned.
 - **Lock-only packages** get nodes with `direct: false`, so "direct
   dependencies of this module" is the module's `imports` edges, or the
   dependency nodes with `direct: true`.
@@ -314,7 +330,7 @@ the two outputs merge.
 
 ## Gaps
 
-- pnpm and Yarn lockfiles and Swift Package Manager are not read yet.
+- Swift Package Manager is not read yet.
 - Maven's transitive versions, and Gradle's without a lockfile, are not
   known, so vulnerability matching (`dependency-advisories.md`) sees only
   what is locked.

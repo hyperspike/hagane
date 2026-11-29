@@ -1,6 +1,7 @@
 // Package manifest extracts package manifests and lockfiles: go.mod,
 // go.work and go.sum; Cargo.toml and Cargo.lock; Gradle builds, version
-// catalogs (gradle.go) and lockfiles (gradlelock.go); NuGet's
+// catalogs (gradle.go) and lockfiles (gradlelock.go); pnpm and Yarn
+// lockfiles (npmlocks.go); NuGet's
 // packages.lock.json. Each manifest gets a node for the module or
 // package it declares, which imports the dependencies it declares
 // (extract.Ref.Dep); lockfiles add the pinned versions, checksums and
@@ -41,7 +42,7 @@ func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegra
 const maxFile = 16 << 20
 
 var names = map[string]bool{"go.mod": true, "go.work": true, "go.sum": true, "Cargo.toml": true, "Cargo.lock": true,
-	"packages.lock.json": true, "package-lock.json": true, "pyproject.toml": true, "uv.lock": true, "poetry.lock": true}
+	"packages.lock.json": true, "package-lock.json": true, "pnpm-lock.yaml": true, "yarn.lock": true, "pyproject.toml": true, "uv.lock": true, "poetry.lock": true}
 
 type state struct {
 	fsys     fs.FS
@@ -92,6 +93,12 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	for _, p := range byName["package-lock.json"] {
 		s.npmLock(p)
+	}
+	for _, p := range byName["pnpm-lock.yaml"] {
+		s.pnpmLock(p)
+	}
+	for _, p := range byName["yarn.lock"] {
+		s.yarnLock(p)
 	}
 	for _, name := range slices.Sorted(maps.Keys(byName)) {
 		if isRequirements(name) {
