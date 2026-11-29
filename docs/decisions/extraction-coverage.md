@@ -44,6 +44,7 @@ Linting and SAST findings are a separate proposal,
 | Go routes registered through local helpers and under computed bases; the middleware each route is served through | done (`internal/extract/golang/routes.go`, `internal/extract/golang/middleware.go`) |
 | Make (with Kbuild), Kconfig (with defconfigs and C's `CONFIG_` symbols) | done (`internal/extract/makefile`, `internal/extract/kconfig`) |
 | Bash | done (`internal/extract/bash`) |
+| Flex and Bison (and lex and yacc) | done (`internal/extract/cfamily/lexyacc.go`, `lexyacc_link.go`) |
 | Just, Dockerfile | done (`internal/extract/just`, `internal/extract/dockerfile`) |
 | CMake | done (`internal/extract/cmake`) |
 | Go assembly | done (`internal/extract/goasm`) |
@@ -103,6 +104,8 @@ This repository shows the gap. It has 100 Markdown files, and
 | --- | --- | --- | --- |
 | C | `.c`, `.h` | tree-sitter-c 0.24.2 (WebAssembly) | `c` |
 | C++ | `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`, `.ipp`; `.h` (see below) | tree-sitter-cpp 0.23.4 | `cpp` |
+| Flex | `.l`, `.lex`; `.ll`, `.lpp`, `.lxx`, `.l++` as C++; only with a `%%` line | section scanner, C through tree-sitter-c or -cpp (see Flex and Bison) | `flex` |
+| Bison (and yacc) | `.y`; `.yy`, `.ypp`, `.yxx`, `.y++` as C++; only with a `%%` line | section scanner, C through tree-sitter-c or -cpp | `bison` |
 | Bash | `.sh`, `.bash`; extensionless files with an `sh`/`bash` shebang | tree-sitter-bash 0.25.1 | `bash` |
 | Perl | `.pl`, `.pm`, `.t`; extensionless files with a `perl` shebang | tree-sitter-perl (community) | `perl` |
 | CSS | `.css` | tree-sitter-css | `css` |
@@ -495,6 +498,70 @@ The plan as accepted:
 - **Summaries:** the comment block directly above a declaration (`/** */`,
   `///`, or a plain `//` / `/* */` block), cleaned with
   `resolve.CleanComment`. Rationale markers work as everywhere else.
+
+### Flex and Bison
+
+Implemented in `internal/extract/cfamily/lexyacc.go` and `lexyacc_link.go`,
+inside the C and C++ extractor, since a grammar file is mostly C with a
+grammar around it. lex, yacc and byacc files are read the same way.
+
+- **A C view.** A scanner splits the file at its `%%` lines and builds a
+  copy of the same length and lines: the prologue (`%{ %}`, `%code`,
+  `%top`), Flex's indented lines, actions and the epilogue are kept;
+  directives, patterns and rule syntax are blanked; `$$`, `$1`, `$<t>2`,
+  `$name` and `@1` become identifiers (`__`, `_1`); Flex's bare
+  `BEGIN NAME;` loses the `BEGIN`. tree-sitter-c (or -cpp) parses the view
+  as any C file, macros masked as usual. An action is a top-level
+  compound statement (or, unbraced in Flex, a top-level statement), which
+  tree-sitter-c accepts, so no wrapper text is needed and positions stay
+  the file's.
+- **Bison nodes:** each rule (`rule`, keyed `parser.y::expr`, its first
+  alternative as signature, the comment above it as summary), each
+  `%token` (`token`; a symbol only `%left`/`%right`/`%nonassoc`/
+  `%precedence` names is one unless a rule defines it), and the parser
+  function, `yyparse` (`%define api.prefix` or `%name-prefix` renames it),
+  spanning the rules section. A rule `references` the rules and tokens on
+  its right-hand sides, a token also by its `"alias"`, and `%prec`'s
+  token; `yyparse` references the start symbol (`%start`, else the first
+  rule). Named references (`expr[left]`) are not symbols, nor is
+  `error`.
+- **Flex nodes:** the scanner function, `yylex` (`%option prefix`
+  renames it), spanning the rules section; start conditions
+  (`start_condition`, `%s` and `%x`); named definitions (`pattern`).
+  `yylex` references the start conditions and definitions its rules use
+  (`<COMMENT>`, `{NUM}`, `BEGIN(COMMENT)`); a definition references the
+  definitions it uses.
+- **Actions belong to their rule** (Flex: to `yylex`): their calls and
+  references are the rule's, resolved as C through the grammar's
+  includes. `%printer`, `%destructor` and `%initial-action` code is the
+  file's. Locals declared in actions are not nodes.
+- **The lexer reaches the parser's tokens** through the header Bison
+  writes. When the corpus does not hold it, an include of
+  `parser.tab.h`, `.tab.hh`, `parser.h`, `parser.hh`, `y.tab.h`, a name
+  `%defines`/`%header`/`api.header.include` gives, or a header in the
+  grammar's directory named after it with a suffix such as `-bison` or
+  `.yacc` (perf's `expr-bison.h`, `bpf_exp.yacc.h`) `imports` the
+  grammar, inferred. `return NUMBER;` in an action then references the
+  Bison token, and `yylex`'s prototype in the grammar gets `defines` from
+  the Flex `yylex`. C that includes the header calls `yyparse`.
+- **`yyparse` calls `yylex`**: the Flex file with the same prefix, in the
+  grammar's directory when there are several, inferred.
+- **Generated parsers and scanners** (Bison's, byacc's, Flex's, by their
+  banners) are generated, and `generated_from` the grammar their `#line`
+  directives name, else, by name, the one beside them (`parser.tab.c`,
+  `parser.tab.h`, `lexer.lex.c`, `y.tab.c`, `lex.yy.c`), inferred.
+- **LLVM IR** shares `.ll`: a file without a `%%` line is neither, and is
+  skipped.
+- **Measured** on 10 Bison and 10 Flex files from Linux 7.3.6 (kconfig,
+  dtc, genksyms, perf, bpf_exp, aic7xxx's assembler): 253 rules, 274
+  tokens, 18 start conditions and 56 definitions; 487 calls from actions
+  and C; every lexer reaches its parser's tokens (261 references), and
+  the kernel's built `.tab.c`, `.tab.h` and `.lex.c` files link to their
+  grammars. The remaining tree-sitter errors in the C views are the
+  unexpanded macros plain C has (`__maybe_unused`, `PRINTF(1, 2)`).
+- **Not done:** C++ parsers' qualified token names (`yy::parser::token::
+  NUMBER`, `parser::make_NUMBER`) do not resolve to tokens, `%union`
+  members are not fields, and Flex patterns are not nodes.
 
 ### Bash
 

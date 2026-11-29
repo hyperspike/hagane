@@ -59,10 +59,18 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 func extractAll(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
+	grammars := map[string]*grammar{}
 	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
 		e := path.Ext(name)
-		return cExt[e] || cppExt[e] || e == ".h"
+		return cExt[e] || cppExt[e] || e == ".h" || grammarExt[e]
 	}, func(rel string) error {
+		if grammarExt[path.Ext(rel)] {
+			src, err := fs.ReadFile(fsys, rel)
+			if err != nil || len(src) > ts.MaxSource || !isGrammar(rel, src) {
+				return nil // LLVM IR (.ll), or not Flex or Bison
+			}
+			grammars[rel] = scanGrammar(rel, src)
+		}
 		paths = append(paths, rel)
 		return nil
 	}); err != nil {
@@ -71,14 +79,18 @@ func extractAll(ctx context.Context, opts extract.Options) ([]codegraph.File, []
 	if len(paths) == 0 {
 		return nil, nil, nil, nil
 	}
-	cpp := languages(fsys, paths)
+	cpp := languages(fsys, paths, grammars)
 	raws, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, func(p string) *ts.Language {
 		if cpp[p] {
 			return ts.CPP
 		}
 		return ts.C
-	}, func(_ string, src []byte) []byte { return maskMacros(src) },
-		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree, cpp[rel]) })
+	}, func(p string, src []byte) []byte {
+		if g := grammars[p]; g != nil && len(g.view) == len(src) {
+			return maskMacros(g.view)
+		}
+		return maskMacros(src)
+	}, func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree, cpp[rel], grammars[rel]) })
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -95,10 +107,14 @@ func extractAll(ctx context.Context, opts extract.Options) ([]codegraph.File, []
 		parsed[i] = r.mod.Path
 	}
 	idx := newIndex(parsed)
+	headers := grammarHeaders(grammars, parsed)
 	mods := make([]*resolve.Module, 0, len(files))
 	for _, r := range files {
 		for _, inc := range r.includes {
 			targets, prov, conf := idx.resolve(r.mod.Path, inc)
+			if len(targets) == 0 {
+				targets, prov, conf = headers.resolve(r.mod.Path, inc)
+			}
 			for _, t := range targets {
 				if t == r.mod.Path {
 					continue
@@ -108,8 +124,10 @@ func extractAll(ctx context.Context, opts extract.Options) ([]codegraph.File, []
 					Confidence: conf, Line: inc.line})
 			}
 		}
+		r.edges = append(r.edges, generatedFrom(r, idx, grammars)...)
 		mods = append(mods, r.mod)
 	}
+	lexerEdges(files, grammars)
 	out, w := resolve.Resolve(mods)
 	return addEdges(out, files), refs, append(warnings, w...), nil
 }
@@ -124,7 +142,7 @@ var (
 // includes is C++ when its directory has C++ sources and no C sources, or
 // the corpus has no C sources at all. Every rule reads only paths and file
 // contents.
-func languages(fsys fs.FS, paths []string) map[string]bool {
+func languages(fsys fs.FS, paths []string, grammars map[string]*grammar) map[string]bool {
 	cpp := map[string]bool{}
 	hasC, hasCPP := map[string]bool{}, map[string]bool{}
 	anyC := false
@@ -133,7 +151,10 @@ func languages(fsys fs.FS, paths []string) map[string]bool {
 	syntax := map[string]bool{}
 	for _, p := range paths {
 		e := path.Ext(p)
-		switch {
+		switch g := grammars[p]; {
+		case g != nil && g.cpp:
+			cpp[p] = true
+		case g != nil:
 		case cExt[e]:
 			hasC[path.Dir(p)], anyC = true, true
 		case cppExt[e]:
@@ -169,7 +190,9 @@ func languages(fsys fs.FS, paths []string) map[string]bool {
 	}
 	for _, p := range paths {
 		switch e := path.Ext(p); {
-		case cExt[e]:
+		case grammars[p] != nil && cpp[p]:
+			spread(p, fromCPP)
+		case cExt[e], grammars[p] != nil:
 			spread(p, fromC)
 		case cppExt[e]:
 			spread(p, fromCPP)
@@ -286,6 +309,12 @@ type raw struct {
 	includes []include
 	edges    []codegraph.Edge
 	refs     []extract.Ref // CONFIG_ symbols, for the Kconfig extractor
+	// genFrom are the grammar files a Bison or Flex output's #line
+	// directives name.
+	genFrom []include
+	// output is "bison" or "flex" for a parser or scanner one of them
+	// wrote.
+	output string
 }
 
 type include struct {
@@ -301,6 +330,10 @@ type file struct {
 	r     *raw
 	byKey map[string]*resolve.Def
 	alias map[string][]string // using a::B: B -> [a B]
+	// gram is the Flex or Bison grammar this file is, with the declaration
+	// each of its actions belongs to.
+	gram   *grammar
+	owners []*resolve.Def
 }
 
 // scope is where a declaration sits.
@@ -310,17 +343,32 @@ type scope struct {
 	private bool         // anonymous namespace
 }
 
-func parseFile(rel string, tree *ts.Tree, cpp bool) *raw {
+func parseFile(rel string, tree *ts.Tree, cpp bool, g *grammar) *raw {
 	lang := "c"
-	if cpp {
+	switch {
+	case g != nil && g.flex:
+		lang = "flex"
+	case g != nil:
+		lang = "bison"
+	case cpp:
 		lang = "cpp"
 	}
 	src := tree.Source()
 	r := &raw{mod: &resolve.Module{Path: rel, Language: lang, Lines: lineCount(src), Generated: extract.IsGenerated(src), IncludeScope: true, ImplicitSelf: cpp,
 		Test: isTest(rel)}}
 	f := &file{rel: rel, cpp: cpp, r: r, byKey: map[string]*resolve.Def{}, alias: map[string][]string{}}
+	if g != nil {
+		f.grammarDefs(g)
+	} else {
+		if r.genFrom, r.output = grammarOutput(src); r.output != "" {
+			r.mod.Generated = true
+		}
+	}
 	root := tree.Root()
 	f.items(root, scope{})
+	if g != nil {
+		f.grammarUses()
+	}
 	var configs []config
 	root.Walk(func(n ts.Node) bool {
 		switch n.Kind() {
@@ -395,6 +443,10 @@ func (f *file) items(n ts.Node, sc scope) {
 }
 
 func (f *file) item(n ts.Node, sc scope) {
+	if d, ok := f.actionOwner(n); ok {
+		f.uses(n, d, locals(n))
+		return
+	}
 	switch n.Kind() {
 	case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_else", "preproc_elifdef":
 		skip := n.Kind() == "preproc_if" && isZero(n.ChildByField("condition"))
