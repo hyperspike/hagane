@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "codeboard client hook-guard",
+            "command": "/home/dan/.bin/codeboard-shim hook-guard",
             "timeout": 10,
             "type": "command"
           }
@@ -16,7 +16,7 @@
       {
         "hooks": [
           {
-            "command": "codeboard client hook-guard",
+            "command": "/home/dan/.bin/codeboard-shim hook-guard",
             "timeout": 10,
             "type": "command"
           }
