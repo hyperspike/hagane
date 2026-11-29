@@ -3,10 +3,14 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/reference"
 )
 
 // TestCodeGraphReportStored: the graph worker stores the report once a
@@ -110,4 +114,33 @@ func TestCodeGraphReportStored(t *testing.T) {
 		t.Errorf("reports after the drop: %d %v", n, err)
 	}
 	pass(0) // a dropped graph gets none
+}
+
+// TestCodeGraphReportRepositoriesFirst: while the reference worker ingests
+// dependency graphs faster than the graph worker stores reports, a
+// repository's graph still gets its report in the next pass. The queue
+// once took the most recently changed graphs first, and the dependency
+// graphs, always newer, filled every batch.
+func TestCodeGraphReportRepositoriesFirst(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
+	deps := codegraph.NewService(f.db.Reference, nil)
+	for i := range 12 { // more than a pass stores
+		if _, err := deps.IngestReference(ctx, tier.PrincipalID, tier.OrgID, codegraph.IngestInput{Scope: tier.OrgID.String(),
+			Repo: fmt.Sprintf("go:example.com/m%d", i), Ref: "v1.0.0", Commit: strings.Repeat(fmt.Sprintf("%x", i%16), 40),
+			Full: true, Extractor: extract.Version, Files: communityRepo()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}); err != nil || r.Tag() == "" {
+		t.Errorf("the repository's report was not stored in the first pass: tag %q, %v", r.Tag(), err)
+	}
 }

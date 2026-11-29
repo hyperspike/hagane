@@ -9,8 +9,10 @@ WHERE r.graph_id = @graph_id AND r.format = @format AND r.state_version = g.stat
   AND r.similarity_at IS NOT DISTINCT FROM g.similarity_at AND NOT g.analytics_due;
 
 -- Graphs whose report is missing or stale and whose analytics are current
--- (graph role), most recently changed first. @skip holds graphs whose
--- last build failed and are backing off.
+-- (graph role): repositories' graphs before the reference tier's, which
+-- the reference worker ingests by the dozen while it catches up and which
+-- would otherwise fill every batch; then most recently changed first.
+-- @skip holds graphs whose last build failed and are backing off.
 -- name: StaleCodeGraphReports :many
 SELECT g.id
 FROM code_graphs g LEFT JOIN code_graph_reports r ON r.graph_id = g.id
@@ -18,7 +20,7 @@ WHERE NOT g.analytics_due AND g.head_commit IS NOT NULL
   AND NOT (g.id = ANY(coalesce(@skip::uuid[], '{}')))
   AND (r.graph_id IS NULL OR r.format <> @format OR r.state_version <> g.state_version
        OR r.similarity_at IS DISTINCT FROM g.similarity_at)
-ORDER BY g.updated_at DESC, g.id
+ORDER BY (g.org_id IS NOT DISTINCT FROM cb_reference_org()), g.updated_at DESC, g.id
 LIMIT @max_rows;
 
 -- What a report is built from, read in the building transaction (graph role).
