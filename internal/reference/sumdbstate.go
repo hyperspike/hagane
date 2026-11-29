@@ -38,12 +38,13 @@ func (s DBTreeState) Read(name string) ([]byte, error) {
 }
 
 // Swap implements TreeState: new replaces old only if old is still the
-// stored value (nil: nothing stored).
+// stored value (empty: nothing stored). sumdb's client passes back what
+// ReadConfig gave it, which is empty, not nil, before the first write.
 func (s DBTreeState) Swap(name string, old, new []byte) error {
 	return postgres.WithTx(s.ctx(), s.Pool, uuid.Nil, func(tx postgres.Tx) error {
 		var n int64
 		var err error
-		if old == nil {
+		if len(old) == 0 {
 			n, err = tx.Q.InsertSumDBState(s.ctx(), db.InsertSumDBStateParams{Name: name, Value: bytes.Clone(new)})
 		} else {
 			n, err = tx.Q.SwapSumDBState(s.ctx(), db.SwapSumDBStateParams{Name: name, Old: old, New: bytes.Clone(new)})

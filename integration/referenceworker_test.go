@@ -210,14 +210,18 @@ WHERE n.org_id = $1 AND n.key = 'cobra.go'`, tier.OrgID).Scan(&source)
 }
 
 // TestReferenceSumDBState: the signed tree is swapped only from the value
-// read, so two workers cannot roll it back.
+// read, so two workers cannot roll it back, and the first write, from the
+// empty value read, inserts it.
 func TestReferenceSumDBState(t *testing.T) {
 	f := newGraphFixture(t)
 	st := reference.DBTreeState{Pool: f.db.Reference}
 	if v, err := st.Read("sum.golang.org/latest"); err != nil || v != nil {
 		t.Fatalf("empty read: %q %v", v, err)
 	}
-	if err := st.Swap("sum.golang.org/latest", nil, []byte("tree 1")); err != nil {
+	// sumdb's client passes back what ReadConfig gave it: an empty value,
+	// not nil, before the first write. That must insert; an update of no
+	// row was a write conflict the client retried forever.
+	if err := st.Swap("sum.golang.org/latest", []byte{}, []byte("tree 1")); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Swap("sum.golang.org/latest", nil, []byte("tree 0")); err == nil {
