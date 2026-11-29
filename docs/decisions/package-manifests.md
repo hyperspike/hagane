@@ -226,11 +226,52 @@ the two outputs merge.
   `use`, `references` from the innermost declaration for a path in
   code. `workspace = true` renames come from
   the workspace root.
-- **Java and C#:** not linked. A Java package or C# namespace does not
-  name its artifact or package (`org.slf4j` is in several artifacts, and
-  `Microsoft.Extensions.*` in dozens), so an exact link needs an index of
-  each artifact's packages, which only the fetched artifact provides.
-  The reference worker can add that index.
+- **Java and Kotlin** (added 2026-11-29, `internal/extract/jvmdeps.go`,
+  `internal/extract/java/external.go`): a package does not name its
+  artifact (`org.slf4j` is in slf4j-api and slf4j-simple), so the link is
+  `inferred`. An import from a package no corpus file declares is a ref
+  `jvm:<package>`, and the linker picks the Maven artifact among those
+  on the file's compile classpath:
+  - **Candidates:** artifacts declared by a manifest whose directory
+    contains the file (a Maven parent, a Gradle root), and lock-only
+    artifacts from Gradle lockfiles. Managed entries, BOMs, `runtime` and
+    `build` (buildscript) declarations are not on the compile classpath,
+    and `test` ones only for test sources (a directory under `src/` with
+    "test" in its name).
+  - **Match:** an artifact provides the packages under its groupId, and
+    under a table of roots for the well-known artifacts whose packages
+    differ (`com.google.guava:guava` is `com.google.common`, OkHttp is
+    `okhttp3`, kotlinx is `kotlinx`, `commons-io` is
+    `org.apache.commons.io`). The longest root wins; among artifacts tied
+    on it, the one with more of its artifactId's words in the package's
+    remaining segments (log4j-core for `org.apache.logging.log4j.core`),
+    then, for the root package itself, the only `-api` artifact (log4j-api
+    for `org.apache.logging.log4j`).
+  - **Edges:** one winner gets an `imports` edge from the file, `inferred`
+    (confidence 60); a tie gets an `ambiguous` edge to each (at most 3).
+  - **External references,** for a single winner only: each imported
+    class or member by qualified name (`org.slf4j.Logger`, a static
+    import's `org.junit.jupiter.api.Assertions.assertEquals`), and each
+    use of the bound name in code with the members after it, up to the
+    first call result (`org.slf4j.LoggerFactory.getLogger`; Kotlin
+    `import a.B as C` binds `C`). Java's and Kotlin's keys are
+    package-qualified, so these are the keys the artifact's own graph
+    would have. The version is the nearest manifest's, when it is locked.
+  - **Not linked:** star imports' classes (the edge alone), fully
+    qualified names in code, calls on values of dependency types,
+    Kotlin's default imports (`kotlin.*`), and artifacts reached only
+    transitively in a build without a lockfile (Spring Boot starters:
+    `org.springframework.web` is in spring-web, which no POM names).
+    Exact links need each artifact's package index, which only the
+    fetched artifact provides; the reference worker can add it.
+  - **Measured** on apache/maven-resolver (54aa1d6): 517 imports edges
+    from 381 files, 488 inferred and 29 ambiguous (Bouncy Castle's
+    `bcprov` and `bcpg` share `org.bouncycastle`), and 5,478 external
+    references to 40 artifacts. 1,333 have a version; the rest are
+    BOM-managed (junit-bom, jetty-bom), whose versions need the BOM.
+- **C#:** not linked. A namespace does not name its package
+  (`Microsoft.Extensions.*` is in dozens), and NuGet ids rarely prefix
+  their namespaces the way Maven groupIds do.
 
 ### Analytics
 

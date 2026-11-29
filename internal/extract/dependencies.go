@@ -288,6 +288,10 @@ func (l *linker) dependency(r Ref) {
 			name = c
 		}
 	}
+	if eco == EcoJVM {
+		l.jvmDependency(r, name)
+		return
+	}
 	for {
 		k := DependencyKey(eco, name)
 		if fi, ok := l.keyFile[k]; ok && l.files[fi].Path == DependencyPath {
@@ -332,8 +336,9 @@ func (l *linker) external(r Ref, eco, module string, nodes []codegraph.Node, key
 			version = requiredVersion(n.Attrs, src)
 			if eco != EcoGo {
 				// A requirement ("1.0", "^4.17") is not a version: take the
-				// version a lockfile pins that satisfies it.
-				version = lockedVersion(n.Attrs, version)
+				// version a lockfile pins that satisfies it. A Maven
+				// version is one, when it is locked.
+				version = lockedVersion(n.Attrs, version, eco == EcoMaven)
 			}
 			break
 		}
@@ -405,8 +410,9 @@ func compareExternalRefs(a, b codegraph.ExternalRef) int {
 // lockedVersion is the locked version (attrs.locked) that the requirement
 // req admits, by its leading numbers as Cargo's and npm's caret ranges
 // read them (1.2 admits 1.x.y; 0.3 admits 0.3.y); the only locked version
-// when there is one; else "".
-func lockedVersion(attrs map[string]any, req string) string {
+// when there is one; else "". With exact, a locked version equal to req is
+// it.
+func lockedVersion(attrs map[string]any, req string, exact bool) string {
 	var locked []string
 	switch l := attrs["locked"].(type) {
 	case []string:
@@ -420,6 +426,9 @@ func lockedVersion(attrs map[string]any, req string) string {
 	}
 	if len(locked) == 1 {
 		return locked[0]
+	}
+	if exact && slices.Contains(locked, req) {
+		return req
 	}
 	want := leadingParts(req)
 	if len(want) == 0 {

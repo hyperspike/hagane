@@ -164,7 +164,7 @@ func (f *kfile) importHeader(n ts.Node) {
 		local = alias
 	}
 	f.r.mod.Imports = append(f.r.mod.Imports, &resolve.Import{Line: line, Package: pkg, Local: local, Names: rest})
-	f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, names: rest})
+	f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, names: rest, alias: alias})
 }
 
 func (f *kfile) keyOf(member string) string {

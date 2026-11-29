@@ -84,6 +84,10 @@ graph names the same things, so the match can be exact.
    affected package (`code_external_refs`, by ecosystem and package), not
    just a lockfile entry for it. This separates "in `go.sum` because of a
    transitive requirement" from "our code imports it".
+   For Java and Kotlin the import names a package, not the artifact, so
+   this level is `inferred` there, and an `ambiguous` import edge (two
+   artifacts sharing a package root) counts for each artifact, labelled
+   as such (`package-manifests.md`, "Code to dependency").
 3. **Reachable.** The advisory names symbols, and a resolved external
    reference targets one of them, or targets a node in the dependency's
    graph from which one of them is reachable over `calls` edges within

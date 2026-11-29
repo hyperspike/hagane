@@ -518,6 +518,13 @@ graphs. Summaries bridge that:
        (the wheel's `top_level.txt` names them, but tenants' code is
        extracted before any wheel is seen), `Pipfile.lock`, re-exports
        outside `__init__.py`, and `__all__`.
+   - **Java and Kotlin, extraction only** (extractor `codeboard/96`):
+     imports from packages outside the corpus link to the Maven artifact
+     that most likely provides them, `inferred`, with external
+     references by qualified name (`package-manifests.md`, "Code to
+     dependency"). Nothing is fetched yet, so they stay unresolved; a
+     Maven Central `-sources.jar` fetcher would resolve them by key and
+     could correct the artifact from its package index.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
    versions joined against external references. **Built, 2026-11-28, Go
    only** (`internal/codegraph/upgrade.go`, migration 00036):

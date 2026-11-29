@@ -84,7 +84,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		}
 	}
 	out, w := resolve.Resolve(mods)
-	return addPackages(out, files), refs, append(warnings, w...), nil
+	out, ext := addPackages(out, files)
+	return out, append(refs, ext...), append(warnings, w...), nil
 }
 
 // raw is a parsed file.
@@ -102,11 +103,14 @@ type rawImport struct {
 	pkg      string
 	names    []string // empty for a package wildcard
 	wildcard bool
+	// alias is a Kotlin `import a.B as C`'s C.
+	alias string
 }
 
 // addPackages adds a package node per package, in its first file, with
-// its files and each file's imports.
-func addPackages(files []codegraph.File, raws []*raw) []codegraph.File {
+// its files and each file's imports. Imports from packages outside the
+// corpus become dependency refs (external.go).
+func addPackages(files []codegraph.File, raws []*raw) ([]codegraph.File, []extract.Ref) {
 	idx := map[string]int{}
 	keys := map[string]bool{}
 	for i, f := range files {
@@ -176,6 +180,10 @@ func addPackages(files []codegraph.File, raws []*raw) []codegraph.File {
 			}
 		}
 	}
+	var ext []extract.Ref
+	for _, r := range raws {
+		ext = append(ext, externalRefs(r, byPkg, keys)...)
+	}
 	for i := range touched {
 		f := &files[i]
 		slices.SortFunc(f.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
@@ -189,7 +197,7 @@ func addPackages(files []codegraph.File, raws []*raw) []codegraph.File {
 			return strings.Compare(a.Kind, b.Kind)
 		})
 	}
-	return files
+	return files, ext
 }
 
 // file is the parser state for one file.

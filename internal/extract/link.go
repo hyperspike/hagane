@@ -155,7 +155,9 @@ type Ref struct {
 	// code imports, "ecosystem:name" ("go:github.com/spf13/cobra/doc",
 	// "cargo:serde"): it links to that dependency's node or, for Go, to
 	// the dependency whose module path is the longest prefix, extracted.
-	// Without a declared dependency, no edge.
+	// "jvm:<package>" is a Java or Kotlin package, linked to the Maven
+	// artifact providing it (jvmdeps.go). Without a declared dependency, no
+	// edge.
 	Dependency string
 	// Symbol, with Dependency, makes an external reference instead of an
 	// edge: a use of Symbol ("Command", "Command.RunE") in that package,
@@ -354,6 +356,9 @@ type linker struct {
 	commands *commandIndex
 	// depCanon maps lower-cased NuGet ids to their node's spelling.
 	depCanon map[string]string
+	// jvm lists the Maven dependencies as JVM package providers, built
+	// on the first "jvm:" ref (jvmdeps.go).
+	jvm *[]jvmArtifact
 }
 
 func (l *linker) resolve(r Ref) {
