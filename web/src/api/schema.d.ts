@@ -1608,6 +1608,28 @@ export interface components {
             };
             note?: string;
             truncated?: boolean;
+            /** @description by ecosystem:name, where the graph's code imports and uses the dependencies matches count imports or uses of (at most 50 of each) */
+            usage?: {
+                [key: string]: components["schemas"]["DependencyUsage"];
+            };
+        };
+        DependencyUsage: {
+            imports: components["schemas"]["AdvisorySite"][];
+            uses: components["schemas"]["AdvisorySite"][];
+        };
+        AdvisorySite: {
+            node: string;
+            node_kind: string;
+            file: string;
+            line?: number;
+            /** @description a use's kind: calls, references or binds */
+            use?: string;
+            /** @description the symbol a use names */
+            target?: string;
+            /** @description the dependency version a use is of */
+            version?: string;
+            /** @description the dependency graph's node a use resolved to */
+            resolves_to?: string;
         };
         AdvisoryMatch: {
             advisory: string;

@@ -47,6 +47,14 @@ test('advisories list each match at its level, worst first, and filter by level 
   await expect(first).toContainText('CVE-2026-2222');
   await expect(first).toContainText('fixed in 1.5.0');
   await expect(first).toContainText('<script>alert(1)</script>');
+  // Its import and use counts open on where the code imports and uses it.
+  await first.getByRole('button', { name: '1 import' }).click();
+  await expect(first.locator('.adv-sites')).toContainText('main.go:3');
+  await first.getByRole('button', { name: '1 use' }).click();
+  await expect(first.locator('.adv-sites')).toContainText('calls .::Sign @v1.4.1 (unresolved)');
+  await expect(first.locator('.adv-sites').getByRole('link', { name: 'main.go::main' })).toBeVisible();
+  await first.getByRole('button', { name: '1 use' }).click();
+  await expect(first.locator('.adv-sites')).toHaveCount(0);
   await expect(cards.nth(1)).toContainText('GO-2026-0099');
   await expect(cards.nth(1)).toContainText('no code in this graph imports or uses it');
   // Its affected functions fold out, by package.

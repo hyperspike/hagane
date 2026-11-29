@@ -89,3 +89,24 @@ FROM code_external_refs x
 WHERE x.graph_id = ANY(@graphs::uuid[]) AND x.ecosystem = @ecosystem AND x.package = @package
   AND x.kind IN ('calls', 'references')
 LIMIT @max_rows;
+
+-- The code importing a dependency node, as CodeImportsOfDependencies
+-- counts it: the importing node and where.
+-- name: CodeImportSitesOfDependency :many
+SELECT s.key, s.kind, s.file_path, coalesce(e.line, s.start_line, 0)::integer AS line
+FROM code_edges e JOIN code_nodes s ON s.id = e.src
+WHERE e.graph_id = @graph_id AND e.dst = @dep AND s.kind <> 'dependency'
+  AND NOT (s.attrs ? 'manifest') AND coalesce(s.language, '') = ANY(@languages::text[])
+ORDER BY s.file_path, line, s.key
+LIMIT @max_rows;
+
+-- A graph's external references into one package, any version: the
+-- using node, where, the target and what it resolved to.
+-- name: UseSitesOfPackage :many
+SELECT s.key, s.kind AS node_kind, s.file_path, coalesce(x.line, 0)::integer AS line, x.kind, x.version, x.target_key,
+       r.key AS resolved_key
+FROM code_external_refs x JOIN code_nodes s ON s.id = x.src
+LEFT JOIN code_nodes r ON r.id = x.resolved_node
+WHERE x.graph_id = @graph_id AND x.ecosystem = @ecosystem AND x.package = @package
+ORDER BY s.file_path, x.line, s.key
+LIMIT @max_rows;

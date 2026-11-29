@@ -142,6 +142,61 @@ func (q *Queries) AdvisorySymbolNodes(ctx context.Context, arg AdvisorySymbolNod
 	return items, nil
 }
 
+const codeImportSitesOfDependency = `-- name: CodeImportSitesOfDependency :many
+SELECT s.key, s.kind, s.file_path, coalesce(e.line, s.start_line, 0)::integer AS line
+FROM code_edges e JOIN code_nodes s ON s.id = e.src
+WHERE e.graph_id = $1 AND e.dst = $2 AND s.kind <> 'dependency'
+  AND NOT (s.attrs ? 'manifest') AND coalesce(s.language, '') = ANY($3::text[])
+ORDER BY s.file_path, line, s.key
+LIMIT $4
+`
+
+type CodeImportSitesOfDependencyParams struct {
+	GraphID   uuid.UUID
+	Dep       uuid.UUID
+	Languages []string
+	MaxRows   int32
+}
+
+type CodeImportSitesOfDependencyRow struct {
+	Key      string
+	Kind     string
+	FilePath string
+	Line     int32
+}
+
+// The code importing a dependency node, as CodeImportsOfDependencies
+// counts it: the importing node and where.
+func (q *Queries) CodeImportSitesOfDependency(ctx context.Context, arg CodeImportSitesOfDependencyParams) ([]CodeImportSitesOfDependencyRow, error) {
+	rows, err := q.db.Query(ctx, codeImportSitesOfDependency,
+		arg.GraphID,
+		arg.Dep,
+		arg.Languages,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeImportSitesOfDependencyRow
+	for rows.Next() {
+		var i CodeImportSitesOfDependencyRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.FilePath,
+			&i.Line,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeImportsOfDependencies = `-- name: CodeImportsOfDependencies :many
 SELECT e.dst, count(*)::bigint AS imports
 FROM code_edges e JOIN code_nodes s ON s.id = e.src
@@ -449,6 +504,70 @@ func (q *Queries) RefsOfPackage(ctx context.Context, arg RefsOfPackageParams) ([
 			&i.Src,
 			&i.Version,
 			&i.TargetKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const useSitesOfPackage = `-- name: UseSitesOfPackage :many
+SELECT s.key, s.kind AS node_kind, s.file_path, coalesce(x.line, 0)::integer AS line, x.kind, x.version, x.target_key,
+       r.key AS resolved_key
+FROM code_external_refs x JOIN code_nodes s ON s.id = x.src
+LEFT JOIN code_nodes r ON r.id = x.resolved_node
+WHERE x.graph_id = $1 AND x.ecosystem = $2 AND x.package = $3
+ORDER BY s.file_path, x.line, s.key
+LIMIT $4
+`
+
+type UseSitesOfPackageParams struct {
+	GraphID   uuid.UUID
+	Ecosystem string
+	Package   string
+	MaxRows   int32
+}
+
+type UseSitesOfPackageRow struct {
+	Key         string
+	NodeKind    string
+	FilePath    string
+	Line        int32
+	Kind        string
+	Version     string
+	TargetKey   string
+	ResolvedKey *string
+}
+
+// A graph's external references into one package, any version: the
+// using node, where, the target and what it resolved to.
+func (q *Queries) UseSitesOfPackage(ctx context.Context, arg UseSitesOfPackageParams) ([]UseSitesOfPackageRow, error) {
+	rows, err := q.db.Query(ctx, useSitesOfPackage,
+		arg.GraphID,
+		arg.Ecosystem,
+		arg.Package,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UseSitesOfPackageRow
+	for rows.Next() {
+		var i UseSitesOfPackageRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.NodeKind,
+			&i.FilePath,
+			&i.Line,
+			&i.Kind,
+			&i.Version,
+			&i.TargetKey,
+			&i.ResolvedKey,
 		); err != nil {
 			return nil, err
 		}

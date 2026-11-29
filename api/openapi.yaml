@@ -2011,6 +2011,28 @@ components:
           additionalProperties: { type: string }
         note: { type: string }
         truncated: { type: boolean }
+        usage:
+          type: object
+          description: by ecosystem:name, where the graph's code imports and uses the dependencies matches count imports or uses of (at most 50 of each)
+          additionalProperties: { $ref: "#/components/schemas/DependencyUsage" }
+    DependencyUsage:
+      type: object
+      required: [imports, uses]
+      properties:
+        imports: { type: array, items: { $ref: "#/components/schemas/AdvisorySite" } }
+        uses: { type: array, items: { $ref: "#/components/schemas/AdvisorySite" } }
+    AdvisorySite:
+      type: object
+      required: [node, node_kind, file]
+      properties:
+        node: { type: string }
+        node_kind: { type: string }
+        file: { type: string }
+        line: { type: integer }
+        use: { type: string, description: "a use's kind: calls, references or binds" }
+        target: { type: string, description: the symbol a use names }
+        version: { type: string, description: the dependency version a use is of }
+        resolves_to: { type: string, description: the dependency graph's node a use resolved to }
     AdvisoryMatch:
       type: object
       required: [advisory, url, dependency, version, version_from, level]

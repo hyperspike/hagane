@@ -124,7 +124,9 @@ func seedAdvisories(t *testing.T, w *world, gs *codegraph.Service, scope string)
 		{Path: "main.go", Language: "go", Nodes: []codegraph.Node{{Key: "main.go", Kind: "file", Name: "main.go"},
 			{Key: "main.go::main", Kind: "function", Name: "main", StartLine: 5, EndLine: 7}},
 			Edges: []codegraph.Edge{{Src: "main.go", Dst: "main.go::main", Kind: "contains", Provenance: "extracted", Confidence: 100},
-				{Src: "main.go", Dst: "dep:go:example.com/jose", Kind: "imports", Provenance: "extracted", Confidence: 100, Line: 3}}},
+				{Src: "main.go", Dst: "dep:go:example.com/jose", Kind: "imports", Provenance: "extracted", Confidence: 100, Line: 3}},
+			ExternalRefs: []codegraph.ExternalRef{{Src: "main.go::main", Kind: "calls", Ecosystem: "go", Package: "example.com/jose",
+				Version: "v1.4.1", Target: ".::Sign", Line: 6}}},
 		{Path: ".codeboard/dependencies", Nodes: []codegraph.Node{dep("example.com/jose", "v1.4.1"), dep("example.com/net", "v0.61.0")}},
 	}
 	if _, err := gs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "app", Ref: "deps", Commit: strings.Repeat("e", 40),

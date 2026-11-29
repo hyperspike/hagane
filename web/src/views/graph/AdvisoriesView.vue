@@ -5,7 +5,7 @@
 // the advisory databases' text, shown as text.
 import { computed, ref } from 'vue'
 import { api, call } from '@/api/client'
-import type { AdvisoryMatch } from '@/api/types'
+import type { AdvisoryMatch, AdvisorySite } from '@/api/types'
 import { useAsync } from '@/lib/useAsync'
 import { useTitle } from '@/lib/title'
 import { useGraphRef, graphQuery, graphLinkQuery, where } from '@/lib/graph'
@@ -98,6 +98,18 @@ function affected(m: AdvisoryMatch): { pkg: string; fns: { name: string; reached
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([pkg, fns]) => ({ pkg, fns: fns.sort((a, b) => Number(b.reached) - Number(a.reached) || a.name.localeCompare(b.name)) }))
 }
+// Which card's imports or uses list is open, by card key.
+type Sites = 'imports' | 'uses'
+const openSites = ref<Record<string, Sites | undefined>>({})
+const cardKey = (m: AdvisoryMatch) => m.advisory + m.dependency + m.version
+function toggleSites(m: AdvisoryMatch, which: Sites) {
+  const k = cardKey(m)
+  openSites.value = { ...openSites.value, [k]: openSites.value[k] === which ? undefined : which }
+}
+function sites(m: AdvisoryMatch): AdvisorySite[] {
+  const which = openSites.value[cardKey(m)]
+  return which ? (data.value?.advisories.usage?.[m.dependency]?.[which] ?? []) : []
+}
 const day = (iso: string) => iso.slice(0, 10)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 </script>
@@ -145,7 +157,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
       <p v-if="data.advisories.truncated" class="badge warn">Only the first 500 matches are shown.</p>
       <p v-if="!shown.length" class="empty">No match fits the filter.</p>
 
-      <article v-for="m in shown" :key="m.advisory + m.dependency + m.version" :class="['card', 'adv', m.level]">
+      <article v-for="m in shown" :key="cardKey(m)" :class="['card', 'adv', m.level]">
         <header class="adv-head">
           <span v-if="m.severity" :class="['badge', sevClass(m)]">{{ m.severity.toLowerCase() }}</span>
           <span :class="['badge', 'adv-level', m.level]" :title="levelHelp[m.level]">{{ m.level }}</span>
@@ -163,9 +175,36 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
           <span v-else class="hint">no fixed version listed</span>
           <template v-if="m.imports || m.uses">
             <span class="adv-sep" aria-hidden="true">·</span>
-            <span class="hint">{{ plural(m.imports ?? 0, 'import') }}, {{ plural(m.uses ?? 0, 'use') }}</span>
+            <button
+              type="button"
+              class="adv-count"
+              :aria-expanded="openSites[cardKey(m)] === 'imports'"
+              :disabled="!m.imports"
+              @click="toggleSites(m, 'imports')"
+            >{{ plural(m.imports ?? 0, 'import') }}</button>,
+            <button
+              type="button"
+              class="adv-count"
+              :aria-expanded="openSites[cardKey(m)] === 'uses'"
+              :disabled="!m.uses"
+              @click="toggleSites(m, 'uses')"
+            >{{ plural(m.uses ?? 0, 'use') }}</button>
           </template>
         </p>
+        <div v-if="openSites[cardKey(m)]" class="adv-sites">
+          <ul class="adv-uses">
+            <li v-for="(u, i) in sites(m)" :key="u.node + u.line + i">
+              <RouterLink :to="{ path: '/graph/node', query: nodeQuery(u.node) }"><code>{{ u.node }}</code></RouterLink>
+              <span class="hint"> {{ where(u.file, u.line) }}</span>
+              <template v-if="u.target">
+                <span class="hint"> {{ u.use }}</span> <code>{{ u.target }}</code>
+                <span v-if="u.version" class="hint"> @{{ u.version }}</span>
+                <span v-if="!u.resolves_to" class="hint" title="Not found in the dependency's graph (not fetched yet, or not there)"> (unresolved)</span>
+              </template>
+            </li>
+          </ul>
+          <p v-if="sites(m).length >= 50" class="hint small">The first 50 are shown.</p>
+        </div>
         <p v-if="m.why_not_further" class="hint adv-why">Not {{ m.level === 'pinned' ? 'imported' : 'reachable' }}: {{ m.why_not_further }}.</p>
         <div v-if="m.reaching_uses?.length">
           <h3 class="adv-sub">Code reaching it</h3>
@@ -308,6 +347,29 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 .adv-more summary {
   cursor: pointer;
   color: var(--muted);
+}
+.adv-count {
+  font: inherit;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.adv-count:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+.adv-count[aria-expanded='true'] {
+  font-weight: 650;
+}
+.adv-sites {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
 }
 .adv-pkg-name {
   font-size: 0.9rem;

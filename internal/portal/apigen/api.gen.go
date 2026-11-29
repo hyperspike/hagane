@@ -661,6 +661,26 @@ type AdvisoryReach struct {
 // AdvisoryReport defines model for AdvisoryReport.
 type AdvisoryReport = codegraph.AdvisoryReport
 
+// AdvisorySite defines model for AdvisorySite.
+type AdvisorySite struct {
+	File     string `json:"file"`
+	Line     int    `json:"line,omitempty,omitzero"`
+	Node     string `json:"node"`
+	NodeKind string `json:"node_kind"`
+
+	// ResolvesTo the dependency graph's node a use resolved to
+	ResolvesTo string `json:"resolves_to,omitempty,omitzero"`
+
+	// Target the symbol a use names
+	Target string `json:"target,omitempty,omitzero"`
+
+	// Use a use's kind: calls, references or binds
+	Use string `json:"use,omitempty,omitzero"`
+
+	// Version the dependency version a use is of
+	Version string `json:"version,omitempty,omitzero"`
+}
+
 // AgentInfo An agent; names, repositories and branches are untrusted text.
 type AgentInfo struct {
 	Branch string `json:"branch,omitempty,omitzero"`
@@ -857,6 +877,12 @@ type DeliveryPage struct {
 
 	// More older deliveries exist: page back with before
 	More bool `json:"more,omitempty,omitzero"`
+}
+
+// DependencyUsage defines model for DependencyUsage.
+type DependencyUsage struct {
+	Imports []AdvisorySite `json:"imports"`
+	Uses    []AdvisorySite `json:"uses"`
 }
 
 // DiffCounts defines model for DiffCounts.

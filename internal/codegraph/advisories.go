@@ -46,6 +46,7 @@ const (
 	maxReachDepth      = 8
 	maxReachNodes      = 50_000
 	maxReachUses       = 20
+	maxUsageSites      = 50
 	// maxViaHops bounds the dependencies a path goes through between the
 	// graph's code and the vulnerable dependency.
 	maxViaHops = 6
@@ -86,6 +87,31 @@ type AdvisoryReport struct {
 	Sources      map[string]string `json:"advisories_imported,omitempty"`
 	Note         string            `json:"note,omitempty"`
 	Truncated    bool              `json:"truncated,omitempty"`
+	// Usage is, by ecosystem:name, where the graph's code imports and uses
+	// the dependencies the matches count imports or uses of, at most
+	// maxUsageSites of each.
+	Usage map[string]DependencyUsage `json:"usage,omitempty"`
+}
+
+// DependencyUsage is where a graph's code imports and uses a dependency.
+type DependencyUsage struct {
+	Imports []AdvisorySite `json:"imports"`
+	Uses    []AdvisorySite `json:"uses"`
+}
+
+// AdvisorySite is a node of the graph that imports or uses a dependency.
+type AdvisorySite struct {
+	Node string `json:"node"`
+	Kind string `json:"node_kind"`
+	File string `json:"file"`
+	Line int    `json:"line,omitempty"`
+	// Use, Target, Version and Resolved describe a use: its kind (calls,
+	// references, binds), the symbol it names, the dependency version it
+	// is of, and the dependency graph's node it resolved to.
+	Use      string `json:"use,omitempty"`
+	Target   string `json:"target,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Resolved string `json:"resolves_to,omitempty"`
 }
 
 // AdvisoryMatch is one advisory affecting one version of a dependency.
@@ -345,6 +371,46 @@ func (s *Service) Advisories(ctx context.Context, p memory.Principal, ref GraphR
 					}
 				}
 			}
+		}
+		// Where the graph's code imports and uses each dependency a match
+		// counts imports or uses of, for the counts to open on.
+		for _, d := range checked {
+			k := d.eco + ":" + d.name
+			if _, done := out.Usage[k]; done || !slices.ContainsFunc(out.Matches, func(m AdvisoryMatch) bool {
+				return m.Dep == k && (m.Imports > 0 || m.Uses > 0)
+			}) {
+				continue
+			}
+			u := DependencyUsage{Imports: []AdvisorySite{}, Uses: []AdvisorySite{}}
+			if imports[d.id] > 0 {
+				rows, err := q.CodeImportSitesOfDependency(ctx, db.CodeImportSitesOfDependencyParams{GraphID: g.ID, Dep: d.id,
+					Languages: codeLanguages, MaxRows: maxUsageSites})
+				if err != nil {
+					return err
+				}
+				for _, r := range rows {
+					u.Imports = append(u.Imports, AdvisorySite{Node: r.Key, Kind: r.Kind, File: r.FilePath, Line: int(r.Line)})
+				}
+			}
+			if usesOf[k] > 0 {
+				rows, err := q.UseSitesOfPackage(ctx, db.UseSitesOfPackageParams{GraphID: g.ID, Ecosystem: d.eco, Package: d.name,
+					MaxRows: maxUsageSites})
+				if err != nil {
+					return err
+				}
+				for _, r := range rows {
+					site := AdvisorySite{Node: r.Key, Kind: r.NodeKind, File: r.FilePath, Line: int(r.Line), Use: r.Kind,
+						Target: r.TargetKey, Version: r.Version}
+					if r.ResolvedKey != nil {
+						site.Resolved = *r.ResolvedKey
+					}
+					u.Uses = append(u.Uses, site)
+				}
+			}
+			if out.Usage == nil {
+				out.Usage = map[string]DependencyUsage{}
+			}
+			out.Usage[k] = u
 		}
 		return nil
 	})
