@@ -12,7 +12,9 @@ import Loading from '@/components/Loading.vue'
 
 useTitle(() => 'Code graphs')
 const route = useRoute()
-const { data, error, loading, reload } = useAsync(() => loadGraphList(), () => 'graphs')
+// Always fetched afresh: loadGraphList otherwise keeps the list from the
+// page's first load, so heads synced since would never show here.
+const { data, error, loading, reload } = useAsync(() => loadGraphList(true), () => 'graphs')
 const only = computed(() => qs(route.query.scope))
 const scopes = computed(() => (data.value?.scopes ?? []).filter((s) => !only.value || s.scope.path === only.value))
 const link = (scope: string, repo: string, ref: string, page = 'report') => ({ path: `/graph/${page}`, query: { scope, repo, ref } })
@@ -48,7 +50,6 @@ async function confirmDrop() {
     flash.messages = [{ kind: 'ok', text: `Dropped ${what} of ${r.repo} (${r.nodes_deleted} nodes). A client that syncs it again brings it back.` }]
     flash.keep = false
     drop.value = null
-    await loadGraphList(true)
     await reload()
   } catch (e) {
     dropError.value = e instanceof ApiError ? e : toApiError(e)
