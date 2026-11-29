@@ -331,13 +331,25 @@ extractor cannot read offline, so the reference worker reads them:
   package whose id, ignoring case, is the longest prefix of it, or a root
   from a small table (`AWSSDK.S3` is `Amazon.S3`, `Castle.Core` is
   `Castle`, `protobuf-net` is `ProtoBuf`):
-  - **Candidates:** packages a project or `.props`/`.targets` in a
-    directory containing the file references, and lock-only packages.
-    Central versions (`PackageVersion`) alone reference nothing. When none
-    of those matches, any package the repository references may, at
-    confidence 40: ProjectReferences pass packages on, and
-    `Directory.Build.targets` often imports a `.targets` chosen by a
-    property, which no rule can follow.
+  - **Candidates:** the packages that reach the file's project
+    (`internal/extract/csharp/msbuild.go`). The project is the nearest
+    `.csproj`, `.fsproj` or `.vbproj` above the file, evaluated just
+    enough: the nearest `Directory.Build.props`, the project, and the
+    nearest `Directory.Build.targets`, each with its `<Import>`s in
+    document order. Properties are those set along the way, expanded once
+    where they are set (an unset one is empty), plus
+    `MSBuildThisFileDirectory`, `MSBuildProjectDirectory` and
+    `MSBuildProjectName`. So Polly's `eng/$(ProjectType).targets` resolves
+    by the `ProjectType` each project sets. Conditions are not evaluated.
+    A ProjectReference passes on the files the referenced project reads.
+    Central versions (`PackageVersion`) alone reference nothing; lock-only
+    packages reach every file. When none of those matches, any package the
+    repository references may, at confidence 40.
+  - **Implicit usings:** the `<Using Include="X" />` items the project reads
+    (`Static="true"`, `Alias="A"`, and `Remove`) are usings of each of its
+    files, at line 0.
+  - **The corpus's own namespaces** link to no package, even where one of
+    that name exists (a repository of the package).
   - **Edges:** one winner gets an `inferred` `imports` edge (60, or 40
     repository-wide), ties `ambiguous` edges.
   - **External references** from type-naming usings only: `using static
@@ -348,12 +360,13 @@ extractor cannot read offline, so the reference worker reads them:
     project's, plain NuGet versions being the one restore picks, unless a
     lockfile says otherwise. Nothing fetches NuGet packages (they hold
     assemblies, not source), so these stay unresolved.
-  - **Not linked:** MSBuild `<Using Include="...">` implicit usings, which
-    many test projects use for xunit and Shouldly, and fully qualified
-    names in code.
-  - **Measured** on App-vNext/Polly (b00fab7): 112 edges from 74 of 803
-    C# files, 34 within the file's projects and 78 repository-wide (its
-    test packages come from `eng/Test.targets`), none ambiguous.
+  - **Not linked:** fully qualified names in code, the SDK's own implicit
+    usings (`System.*`, which no package provides), and imports through
+    properties set outside the repository.
+  - **Measured** on App-vNext/Polly (b00fab7): 908 edges from 385 of 803
+    C# files, 892 through the files' own projects, 14 repository-wide and
+    2 ambiguous; extraction 1.1 s. Before implicit usings and project
+    evaluation: 112 edges from 74 files, 78 of them repository-wide.
 
 ### Analytics
 

@@ -65,11 +65,24 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	var refs []extract.Ref
 	var facts []efFact
 	flags := map[string]efFlags{}
+	msb := newMSBuild(fsys, walkMSBuild(fsys, opts))
+	// Namespaces the corpus declares are its own, not a package's, even
+	// where a package of that name exists (a repository of the package).
+	own := map[string]bool{}
+	for i, f := range raws {
+		if ok[i] && f.m.Package != "" {
+			own[f.m.Package] = true
+		}
+	}
 	for i, f := range raws {
 		if ok[i] {
+			if proj := msb.projectOf(f.rel); proj != "" {
+				p := msb.project(proj)
+				f.implicit, f.manifests = p.usings, p.files
+			}
 			mods = append(mods, f.m)
 			refs = append(refs, f.refs...)
-			refs = append(refs, f.externalRefs()...)
+			refs = append(refs, f.externalRefs(own)...)
 			for _, fc := range f.efFacts {
 				fc.file = f.rel
 				facts = append(facts, fc)
@@ -94,8 +107,12 @@ type file struct {
 	// entities (ef.go).
 	efFacts []efFact
 	efFlags efFlags
-	// usings are the file's using directives, for packages (external.go).
-	usings []csUsing
+	// usings are the file's using directives, for packages (external.go);
+	// implicit its project's <Using> items, and manifests the MSBuild
+	// files the project reads (msbuild.go).
+	usings    []csUsing
+	implicit  []csUsing
+	manifests []string
 }
 
 func isTest(rel string) bool {

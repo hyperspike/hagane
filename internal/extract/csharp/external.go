@@ -1,6 +1,7 @@
 package csharp
 
 import (
+	"slices"
 	"strings"
 
 	"vouchersecurity.com/codeboard/internal/extract"
@@ -15,7 +16,9 @@ import (
 // it gives the edge alone. `using static X.Y.T;` and `using A = X.Y.T;`
 // name a type, which is an external reference by qualified name
 // (X.Y.T), and so is each use of an alias in code, with the members after
-// it (A.Parse is X.Y.T.Parse).
+// it (A.Parse is X.Y.T.Parse). A project's <Using> items (msbuild.go) are
+// usings of each of its files, at line 0, and the refs carry the MSBuild
+// files the project reads, whose PackageReferences reach the file.
 
 type csUsing struct {
 	line          int
@@ -24,10 +27,10 @@ type csUsing struct {
 	local         string
 }
 
-func (f *file) externalRefs() []extract.Ref {
+func (f *file) externalRefs(own map[string]bool) []extract.Ref {
 	var out []extract.Ref
 	bound := map[string]string{} // alias -> namespace NUL qualified type
-	for _, u := range f.usings {
+	for _, u := range append(slices.Clone(f.usings), f.implicit...) {
 		ns := strings.Join(u.segs, ".")
 		typed := u.static || u.alias
 		if typed {
@@ -36,11 +39,14 @@ func (f *file) externalRefs() []extract.Ref {
 			}
 			ns = strings.Join(u.segs[:len(u.segs)-1], ".")
 		}
+		if own[ns] {
+			continue
+		}
 		dep := extract.EcoDotNet + ":" + ns
-		out = append(out, extract.Ref{Src: f.rel, Kind: "imports", Line: u.line, Dependency: dep})
+		out = append(out, extract.Ref{Src: f.rel, Kind: "imports", Line: u.line, Dependency: dep, Manifests: f.manifests})
 		if typed {
 			q := strings.Join(u.segs, ".")
-			out = append(out, extract.Ref{Src: f.rel, Kind: "imports", Line: u.line, Dependency: dep, Symbol: q})
+			out = append(out, extract.Ref{Src: f.rel, Kind: "imports", Line: u.line, Dependency: dep, Symbol: q, Manifests: f.manifests})
 			if u.local != "" {
 				bound[u.local] = ns + "\x00" + q
 			}
@@ -70,7 +76,7 @@ func (f *file) externalRefs() []extract.Ref {
 			kind = "calls"
 		}
 		out = append(out, extract.Ref{Src: src, Kind: kind, Line: u.Line, Dependency: extract.EcoDotNet + ":" + ns,
-			Symbol: strings.Join(append([]string{q}, rest...), ".")})
+			Symbol: strings.Join(append([]string{q}, rest...), "."), Manifests: f.manifests})
 	}
 	for _, d := range f.m.Defs {
 		for _, u := range d.Uses {

@@ -89,3 +89,60 @@ public class Orders
 		t.Fatal(err)
 	}
 }
+
+// TestNuGetMSBuildProjects: a test project's packages and <Using> items
+// come from a .targets that Directory.Build.targets imports by a property
+// the project sets, and from a ProjectReference; its files' implicit
+// usings link to them, and src files get none of them.
+func TestNuGetMSBuildProjects(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"Directory.Build.targets": `<Project>
+  <Import Project="$(MsBuildThisFileDirectory)eng/$(ProjectType).targets" Condition="$(ProjectType) != ''" />
+</Project>
+`,
+		"eng/Test.targets": `<Project>
+  <ItemGroup>
+    <Using Include="Shouldly" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Shouldly" Version="4.3.0" />
+    <PackageReference Include="xunit.v3.mtp-v2" Version="3.0.0" />
+  </ItemGroup>
+</Project>
+`,
+		"eng/Library.targets": `<Project><ItemGroup><PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" /></ItemGroup></Project>` + "\n",
+		"src/Lib/Lib.csproj":  `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><ProjectType>Library</ProjectType></PropertyGroup></Project>` + "\n",
+		"src/Lib/Thing.cs":    "using Shouldly;\n\nnamespace Lib;\n\npublic class Thing {}\n",
+		"test/Utils/Utils.csproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
+  <PackageReference Include="NSubstitute" Version="5.1.0" />
+</ItemGroup></Project>
+`,
+		"test/Lib.Tests/Lib.Tests.csproj": `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><ProjectType>Test</ProjectType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Utils\Utils.csproj" />
+    <Using Include="NSubstitute" />
+  </ItemGroup>
+</Project>
+`,
+		"test/Lib.Tests/ThingTests.cs": "namespace Lib.Tests;\n\npublic class ThingTests { [Fact] public void Works() => 1.ShouldBe(1); }\n",
+	})
+	g := extracttest.RunAll(t, root, languages.All()...)
+	const tests = "test/Lib.Tests/ThingTests.cs"
+	g.WantEdges(t, map[string]string{
+		tests + " -imports-> dep:nuget:Shouldly":        codegraph.ProvenanceInferred,
+		tests + " -imports-> dep:nuget:xunit.v3.mtp-v2": codegraph.ProvenanceInferred,
+		tests + " -imports-> dep:nuget:NSubstitute":     codegraph.ProvenanceInferred,
+	})
+	for _, k := range []string{"Shouldly", "xunit.v3.mtp-v2", "NSubstitute"} {
+		if e := g.Edges[tests+" -imports-> dep:nuget:"+k]; e.Confidence != 60 {
+			t.Errorf("%s: confidence %d, want the project's own 60", k, e.Confidence)
+		}
+	}
+	// A library's using of a test package is not its own: only
+	// repository-wide.
+	if e := g.Edges["src/Lib/Thing.cs -imports-> dep:nuget:Shouldly"]; e.Confidence != 40 {
+		t.Errorf("library using Shouldly: %+v", e)
+	}
+}

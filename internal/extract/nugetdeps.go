@@ -53,6 +53,10 @@ var nugetRoots = map[string][]string{
 	"xunit.extensibility.core":         {"Xunit", "Xunit.Sdk"},
 	"xunit.v3":                         {"Xunit"},
 	"xunit.v3.assert":                  {"Xunit"},
+	"xunit.v3.core":                    {"Xunit"},
+	"xunit.v3.mtp-v1":                  {"Xunit"},
+	"xunit.v3.mtp-v2":                  {"Xunit"},
+	"xunit.v3.mtp-off":                 {"Xunit"},
 	"nunit":                            {"NUnit.Framework"},
 	"mstest.testframework":             {"Microsoft.VisualStudio.TestTools.UnitTesting"},
 	"system.reactive":                  {"System.Reactive"},
@@ -62,6 +66,7 @@ var nugetRoots = map[string][]string{
 type nugetPackage struct {
 	key, name string
 	dirs      []string
+	manifests []string // declaring them, as dirs are their directories
 	global    bool
 	roots     []string // lower-cased
 }
@@ -90,6 +95,7 @@ func (l *linker) nugetPackages() []nugetPackage {
 					dir = ""
 				}
 				x.dirs = append(x.dirs, dir)
+				x.manifests = append(x.manifests, m)
 			}
 			if len(declared) == 0 {
 				x.global = true
@@ -112,9 +118,19 @@ func (l *linker) nugetPackages() []nugetPackage {
 	return out
 }
 
-func (x *nugetPackage) covers(src string) bool {
+// covers reports whether x reaches the file src: through manifests, when
+// the ref says which reach it, else by directory.
+func (x *nugetPackage) covers(src string, manifests []string) bool {
 	if x.global {
 		return true
+	}
+	if manifests != nil {
+		for _, m := range x.manifests {
+			if slices.Contains(manifests, m) {
+				return true
+			}
+		}
+		return false
 	}
 	for _, d := range x.dirs {
 		if d == "" || strings.HasPrefix(src, d+"/") {
@@ -143,7 +159,7 @@ func (l *linker) nugetDependency(r Ref, ns string) {
 					n = strings.Count(root, ".") + 1
 				}
 			}
-			if n == 0 || n < bestLen || covered && !x.covers(src) {
+			if n == 0 || n < bestLen || covered && !x.covers(src, r.Manifests) {
 				continue
 			}
 			if n > bestLen {

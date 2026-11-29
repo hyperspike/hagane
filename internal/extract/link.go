@@ -168,6 +168,10 @@ type Ref struct {
 	// Bound, with Symbol and Kind "binds", is the corpus function handed
 	// to the dependency there (codegraph.ExternalRef.Bound).
 	Bound string
+	// Manifests, with Dependency, are the manifests whose dependencies reach
+	// Src, when the extractor knows them better than directories do (a C#
+	// file's project and the MSBuild files it reads).
+	Manifests []string
 }
 
 // Linker is an Extractor whose output includes refs for Extract to resolve.
