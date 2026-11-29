@@ -92,6 +92,9 @@ fun fetch(url: String) {
 		"app/src/main/kotlin/com/shop/app/Client.kt imports maven com.squareup.okhttp3:okhttp 4.12.0 okhttp3.OkHttpClient",
 		"com.shop.app.fetch calls maven com.squareup.okhttp3:okhttp 4.12.0 okhttp3.OkHttpClient",
 		"app/src/main/kotlin/com/shop/app/Client.kt imports maven org.jetbrains.kotlinx:kotlinx-coroutines-core 1.8.1 kotlinx.coroutines.launch",
+		// a tie: against each artifact
+		orders + " imports maven com.acme:gadgets 1.0 com.acme.util.Tool",
+		orders + " imports maven com.acme:widgets 1.0 com.acme.util.Tool",
 		// lock-only: okio-jvm comes with okhttp
 		"app/src/main/kotlin/com/shop/app/Client.kt imports maven com.squareup.okio:okio-jvm 3.6.0 okio.Buffer",
 	} {
@@ -103,8 +106,8 @@ fun fetch(url: String) {
 		if strings.Contains(x, "java.util") || strings.Contains(x, "com.shop.svc.model") {
 			t.Errorf("the JDK or the corpus is no dependency: %q", x)
 		}
-		if strings.Contains(x, "com.acme") || strings.HasPrefix(x, orders) && strings.Contains(x, "slf4j-simple") || strings.Contains(x, "postgresql") {
-			t.Errorf("a tie, a test dependency in main code, or a runtime one: %q", x)
+		if strings.HasPrefix(x, orders) && strings.Contains(x, "slf4j-simple") || strings.Contains(x, "postgresql") {
+			t.Errorf("a test dependency in main code, or a runtime one: %q", x)
 		}
 	}
 	g.WantEdges(t, map[string]string{

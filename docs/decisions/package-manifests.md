@@ -303,7 +303,8 @@ extractor cannot read offline, so the reference worker reads them:
     for `org.apache.logging.log4j`).
   - **Edges:** one winner gets an `imports` edge from the file, `inferred`
     (confidence 60); a tie gets an `ambiguous` edge to each (at most 3).
-  - **External references,** for a single winner only: each imported
+  - **External references,** against the winner, or against each tied
+    artifact: each imported
     class or member by qualified name (`org.slf4j.Logger`, a static
     import's `org.junit.jupiter.api.Assertions.assertEquals`), and each
     use of the bound name in code with the members after it, up to the
@@ -316,8 +317,15 @@ extractor cannot read offline, so the reference worker reads them:
     Kotlin's default imports (`kotlin.*`), and artifacts reached only
     transitively in a build without a lockfile (Spring Boot starters:
     `org.springframework.web` is in spring-web, which no POM names).
-    Exact links need each artifact's package index, which only the
-    fetched artifact provides; the reference worker can add it.
+  - **Correction** (`internal/reference/repoint.go`, migration 00042):
+    the reference worker fetches each artifact with uses, and a fetched
+    graph lists the artifact's Java packages. A use its artifact's graph
+    lacks is tried against the other artifacts the same graphs use: when
+    one has the use's package and the declaration, the use moves to it
+    (package and version), resolved, provenance `inferred`. So a wrong
+    guess, or a tie's wrong half, ends at the right artifact; a tie's use
+    already recorded against the right one stays unresolved on the wrong
+    one. The file's `imports` edge is the tenant's and keeps the guess.
   - **Measured** on apache/maven-resolver (54aa1d6): 517 imports edges
     from 381 files, 488 inferred and 29 ambiguous (Bouncy Castle's
     `bcprov` and `bcpg` share `org.bouncycastle`), and 5,478 external

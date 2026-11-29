@@ -32,9 +32,10 @@ import (
 //
 // A unique winner gets an inferred imports edge, and the file's uses of
 // the imported names become external references by qualified name. Ties
-// get ambiguous edges to each, and no external reference. Only the
-// artifact's own package index (the reference worker) could make this
-// exact.
+// get ambiguous edges to each, and the uses are recorded against each.
+// The reference worker makes it exact from the fetched artifacts'
+// package lists: a use the guessed artifact lacks moves to the one used
+// by the same graph that has it (internal/reference/repoint.go).
 const EcoJVM = "jvm"
 
 // jvmRoots lists package roots that are not under the artifact's groupId,
@@ -241,9 +242,16 @@ func (l *linker) jvmDependency(r Ref, pkg string) {
 			return
 		}
 		l.edge(r, best[0].key, codegraph.ProvenanceInferred, linkUnique)
-	case r.Symbol == "" && len(best) <= maxJVMAmbiguous:
+	case len(best) <= maxJVMAmbiguous:
+		// A use is recorded against each: the reference worker fetches
+		// them all, and only the one that has the declaration resolves it.
 		for _, x := range best {
-			l.edge(r, x.key, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+			if r.Symbol != "" {
+				dfi := l.keyFile[x.key]
+				l.external(r, EcoMaven, x.name, l.files[dfi].Nodes, x.key)
+			} else {
+				l.edge(r, x.key, codegraph.ProvenanceAmbiguous, linkAmbiguous)
+			}
 		}
 	}
 }

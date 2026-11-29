@@ -51,6 +51,9 @@ type Worker struct {
 	MaxFetches int
 
 	lastPass atomic.Int64 // unix nanoseconds
+	// repointChecked are the (version, sibling graph) pairs repointMaven
+	// has checked, so a pass does not check them again.
+	repointChecked map[string]bool
 }
 
 // LastPass is when the last pass completed (zero before the first).
@@ -107,6 +110,9 @@ type Pass struct {
 	// they gave a version (bomworker.go).
 	BOMs      int   `json:"boms"`
 	Versioned int64 `json:"versioned"`
+	// Repointed are Maven uses moved to the artifact that has them
+	// (repoint.go).
+	Repointed int64 `json:"repointed"`
 }
 
 const maxSourceBytes = 1 << 20

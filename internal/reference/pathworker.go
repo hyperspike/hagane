@@ -128,6 +128,11 @@ func (w *Worker) runPathEcosystems(ctx context.Context, graphs *codegraph.Servic
 				pass.Fetched++
 			}
 		}
+		if pe.eco == EcosystemMaven {
+			if err := w.repointMaven(ctx, tier, pe, pass); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
