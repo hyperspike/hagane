@@ -323,9 +323,37 @@ extractor cannot read offline, so the reference worker reads them:
     `bcprov` and `bcpg` share `org.bouncycastle`), and 5,478 external
     references to 40 artifacts. 1,333 have a version; the rest are
     BOM-managed (junit-bom, jetty-bom), whose versions need the BOM.
-- **C#:** not linked. A namespace does not name its package
-  (`Microsoft.Extensions.*` is in dozens), and NuGet ids rarely prefix
-  their namespaces the way Maven groupIds do.
+- **C#** (added 2026-11-29, `internal/extract/nugetdeps.go`,
+  `internal/extract/csharp/external.go`): a using directive names a
+  namespace, not its package, but NuGet ids mostly are the namespace root
+  (`Newtonsoft.Json`, `Microsoft.Extensions.Logging`, `xunit` for `Xunit`),
+  so each using is a ref `dotnet:<namespace>` and the linker picks the
+  package whose id, ignoring case, is the longest prefix of it, or a root
+  from a small table (`AWSSDK.S3` is `Amazon.S3`, `Castle.Core` is
+  `Castle`, `protobuf-net` is `ProtoBuf`):
+  - **Candidates:** packages a project or `.props`/`.targets` in a
+    directory containing the file references, and lock-only packages.
+    Central versions (`PackageVersion`) alone reference nothing. When none
+    of those matches, any package the repository references may, at
+    confidence 40: ProjectReferences pass packages on, and
+    `Directory.Build.targets` often imports a `.targets` chosen by a
+    property, which no rule can follow.
+  - **Edges:** one winner gets an `inferred` `imports` edge (60, or 40
+    repository-wide), ties `ambiguous` edges.
+  - **External references** from type-naming usings only: `using static
+    Serilog.Log;` and `using J = Newtonsoft.Json.JsonConvert;` give
+    `Serilog.Log` and `Newtonsoft.Json.JsonConvert`, and uses of an alias
+    (`J.SerializeObject`) the members after it. A namespace using says
+    nothing about which of its types code uses. The version is the
+    project's, plain NuGet versions being the one restore picks, unless a
+    lockfile says otherwise. Nothing fetches NuGet packages (they hold
+    assemblies, not source), so these stay unresolved.
+  - **Not linked:** MSBuild `<Using Include="...">` implicit usings, which
+    many test projects use for xunit and Shouldly, and fully qualified
+    names in code.
+  - **Measured** on App-vNext/Polly (b00fab7): 112 edges from 74 of 803
+    C# files, 34 within the file's projects and 78 repository-wide (its
+    test packages come from `eng/Test.targets`), none ambiguous.
 
 ### Analytics
 

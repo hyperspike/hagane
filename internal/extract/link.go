@@ -156,8 +156,9 @@ type Ref struct {
 	// "cargo:serde"): it links to that dependency's node or, for Go, to
 	// the dependency whose module path is the longest prefix, extracted.
 	// "jvm:<package>" is a Java or Kotlin package, linked to the Maven
-	// artifact providing it (jvmdeps.go). Without a declared dependency, no
-	// edge.
+	// artifact providing it (jvmdeps.go), and "dotnet:<namespace>" a C#
+	// namespace, linked to the NuGet package (nugetdeps.go). Without a
+	// declared dependency, no edge.
 	Dependency string
 	// Symbol, with Dependency, makes an external reference instead of an
 	// edge: a use of Symbol ("Command", "Command.RunE") in that package,
@@ -359,6 +360,9 @@ type linker struct {
 	// jvm lists the Maven dependencies as JVM package providers, built
 	// on the first "jvm:" ref (jvmdeps.go).
 	jvm *[]jvmArtifact
+	// nuget lists the NuGet dependencies as namespace providers
+	// (nugetdeps.go).
+	nuget *[]nugetPackage
 }
 
 func (l *linker) resolve(r Ref) {

@@ -69,6 +69,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		if ok[i] {
 			mods = append(mods, f.m)
 			refs = append(refs, f.refs...)
+			refs = append(refs, f.externalRefs()...)
 			for _, fc := range f.efFacts {
 				fc.file = f.rel
 				facts = append(facts, fc)
@@ -93,6 +94,8 @@ type file struct {
 	// entities (ef.go).
 	efFacts []efFact
 	efFlags efFlags
+	// usings are the file's using directives, for packages (external.go).
+	usings []csUsing
 }
 
 func isTest(rel string) bool {
@@ -159,8 +162,9 @@ func qualified(n ts.Node) []string {
 }
 
 func (f *file) using(n ts.Node) {
-	if strings.Contains(n.Text(), "static ") {
-		return // static members of a type: not modelled
+	static := false
+	for _, c := range n.Children() {
+		static = static || c.Kind() == "static"
 	}
 	alias := n.ChildByField("name")
 	var target ts.Node
@@ -174,6 +178,13 @@ func (f *file) using(n ts.Node) {
 		return
 	}
 	line := n.StartLine()
+	f.usings = append(f.usings, csUsing{line: line, segs: segs, static: static, alias: !alias.IsNull()})
+	if !alias.IsNull() {
+		f.usings[len(f.usings)-1].local = alias.Text()
+	}
+	if static {
+		return // static members of a type: not modelled
+	}
 	if !alias.IsNull() {
 		// using A = X.Y.Z: most aliases name a type.
 		f.m.Imports = append(f.m.Imports, &resolve.Import{Line: line, Local: alias.Text(),

@@ -295,6 +295,10 @@ func (l *linker) dependency(r Ref) {
 		l.jvmDependency(r, name)
 		return
 	}
+	if eco == EcoDotNet {
+		l.nugetDependency(r, name)
+		return
+	}
 	for {
 		k := DependencyKey(eco, name)
 		if fi, ok := l.keyFile[k]; ok && l.files[fi].Path == DependencyPath {
@@ -344,8 +348,9 @@ func (l *linker) external(r Ref, eco, module string, nodes []codegraph.Node, key
 				// without a lockfile), the version declared is the one to
 				// fetch, though conflict resolution may raise it.
 				req := version
-				version = lockedVersion(n.Attrs, version, eco == EcoMaven)
-				if version == "" && eco == EcoMaven && MavenExactVersion(req) {
+				version = lockedVersion(n.Attrs, version, eco == EcoMaven || eco == EcoNuGet)
+				if version == "" && (eco == EcoMaven || eco == EcoNuGet) && MavenExactVersion(req) {
+					// NuGet restores the lowest version a plain one admits.
 					version = req
 				}
 			}
