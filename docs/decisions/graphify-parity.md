@@ -41,8 +41,8 @@ or how many runs were made. Codeboard has no comparable measurement yet;
 Roughly in order of size.
 
 1. **Language breadth.** Codeboard extracts Go, Python,
-   TypeScript/JavaScript, Rust, Swift, C, C++, Java, C#, Zig, Lua, Bash, Vue,
-   Svelte, Astro,
+   TypeScript/JavaScript, Rust, Swift, C, C++, Java, Kotlin, C#, Zig, Lua,
+   Bash, Vue, Svelte, Astro,
    Go assembly, x86 assembly (NASM, MASM), Markdown, HTML, CSS, SCSS, SQL,
    Prisma, GraphQL, Terraform, Protocol Buffers, ASN.1, CUE, Rego, Cedar,
    JSON, XML (with SVG and draw.io), Graphviz, Mermaid, Make, Kconfig,
@@ -50,9 +50,9 @@ Roughly in order of size.
    Compose, Kubernetes, kustomize, Helm), plus mdoc manual pages and
    package manifests and lockfiles. `extraction-coverage.md` still
    plans raster images, Perl, PowerShell and PDF, in that order (PDF waits
-   on choosing a library). Kotlin, R and Julia were planned on
-   2026-11-29, with Kotlin next because it unblocks grpc-kotlin and
-   Connect-Kotlin links. Unplanned from graphify's list: Ruby, PHP,
+   on choosing a library). Kotlin is extracted, resolved with Java in
+   one pass; its routes, gRPC links, kotest and Gradle modules come next,
+   then R and Julia (planned 2026-11-29). Unplanned from graphify's list: Ruby, PHP,
    Elixir, OCaml, Dart, Solidity, COBOL and others. Ruby, PHP and Dart
    are what RPC linking still lists as blocked.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and

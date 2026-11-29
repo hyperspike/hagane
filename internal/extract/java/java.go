@@ -1,4 +1,5 @@
-// Package java extracts Java code graphs with tree-sitter.
+// Package java extracts Java and Kotlin code graphs with tree-sitter, in
+// one resolver pass so calls between the two languages link (kotlin.go).
 //
 // Keys use the package, as Go's do, because Java's package and directory
 // agree by convention: `com.shop.Cart`, `com.shop.Cart.add`,
@@ -47,7 +48,7 @@ func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegra
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
-	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".java") },
+	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".java") || isKotlin(name) },
 		func(rel string) error {
 			paths = append(paths, rel)
 			return nil
@@ -57,8 +58,18 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	if len(paths) == 0 {
 		return nil, nil, nil, nil
 	}
-	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Java },
-		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree) })
+	lang := func(rel string) *ts.Language {
+		if isKotlin(rel) {
+			return ts.Kotlin
+		}
+		return ts.Java
+	}
+	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, lang, func(rel string, tree *ts.Tree) *raw {
+		if isKotlin(rel) {
+			return parseKotlin(rel, tree)
+		}
+		return parseFile(rel, tree)
+	})
 	if err != nil {
 		return nil, nil, nil, err
 	}

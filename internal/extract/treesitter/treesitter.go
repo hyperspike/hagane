@@ -55,6 +55,7 @@ var (
 	CSharp     = &Language{name: "csharp"}
 	Zig        = &Language{name: "zig"}
 	Lua        = &Language{name: "lua"}
+	Kotlin     = &Language{name: "kotlin"}
 )
 
 // Name is the grammar's name.

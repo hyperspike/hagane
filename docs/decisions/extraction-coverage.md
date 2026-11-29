@@ -53,7 +53,8 @@ Linting and SAST findings are a separate proposal,
 | Zig (with `build.zig` modules and `build.zig.zon` path dependencies) | done (`internal/extract/zig`) |
 | Lua (with LuaRocks rockspec modules and busted tests) | done (`internal/extract/lua`) |
 | Perl, PowerShell | planned |
-| Kotlin (with Gradle Kotlin DSL modules), R, Julia | planned |
+| Kotlin: declarations, imports, calls with Java in one resolver pass, JUnit tests | done (`internal/extract/java/kotlin.go`) |
+| Kotlin routes, gRPC, kotest and Gradle modules; R; Julia | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Manual pages: mdoc(7), with `.Xr` cross references, C functions and headers, environment variables and program commands; man(7) pages indexed by name for `.Xr` | done (`internal/extract/mandoc`) |
 | Manual pages in man(7) (`.TH`, `.SH`): sections and `name(section)` references | planned |
@@ -129,7 +130,7 @@ This repository shows the gap. It has 100 Markdown files, and
 | Vue | `.vue` | a block scanner (`internal/extract/sfc`); scripts parsed in place by the TypeScript grammars, template and styles by the HTML and CSS ones | `vue` |
 | Zig | `.zig`, `.zon` | tree-sitter-zig 1.1.2 (`tree-sitter-grammars`, MIT) | `zig` |
 | PowerShell | `.ps1`, `.psm1`, `.psd1` | tree-sitter-powershell (`airbus-cert`, MIT) | `powershell` |
-| Kotlin | `.kt`, `.kts` | tree-sitter-kotlin (`fwcd`, MIT; see Kotlin) | `kotlin` |
+| Kotlin | `.kt`, `.kts` | tree-sitter-kotlin (`fwcd`, MIT, main branch at 2026-10-31; see Kotlin) | `kotlin` |
 | R | `.R`, `.r`, `{r}` chunks in `.Rmd` and `.qmd`; extensionless files with an `Rscript` shebang | tree-sitter-r 1.3.0 (`r-lib`, MIT) | `r` |
 | Julia | `.jl`; extensionless files with a `julia` shebang; `Project.toml` | tree-sitter-julia 0.25.0 (MIT) | `julia` |
 | Go assembly | `.s` in a directory that holds Go files | hand-written line scanner | `goasm` |
@@ -1092,57 +1093,103 @@ planned under XML.
 
 ### Kotlin
 
-Planned 2026-11-29, from `graphify-parity.md`. It is the largest language
-gap: Android and server-side JVM code, and the gRPC and Connect links
-below are blocked on it.
+Planned 2026-11-29, from `graphify-parity.md`; the language itself is
+implemented in `internal/extract/java/kotlin.go`, inside the Java
+extractor, so that both languages resolve in one pass (as Flex and Bison
+live in `cfamily`). Routes, gRPC, kotest and Gradle are still planned
+(below).
 
-- **Grammar:** fwcd/tree-sitter-kotlin (MIT, C scanner). Its main branch
-  (0.4.0 in its metadata, untagged since 0.3.8 in August 2024) is tested
-  against JetBrains' parser fixtures: 399 of 438 parse cleanly. It would
-  be pinned by pseudo-version, as Swift is. The
-  `tree-sitter-grammars/tree-sitter-kotlin` v1.1.0 (January 2025) is the
-  tagged alternative. Both are measured on the corpora below before one
-  is chosen (Open questions). `.kts` scripts parse with the same grammar.
+- **Grammar:** fwcd/tree-sitter-kotlin at its main branch
+  (`v0.0.0-20261031170920-d6af96d2e23e`, 0.4.0 in its metadata; no release
+  has been tagged since 0.3.8 in August 2024), pinned by pseudo-version as
+  Swift is. It is tested against JetBrains' parser fixtures. Both
+  candidates were parsed over 1,947 `.kt` files of OkHttp,
+  kotlinx.coroutines, ktor-samples and spring-petclinic-kotlin. fwcd's
+  parsed every file without an ERROR or MISSING node, while
+  `tree-sitter-grammars` v1.1.0 left 97.1% to 98.7% of each corpus's
+  files clean. fwcd's module is 6.2 MB to the other's 3.5 MB, and the
+  client binary grows by 6.3 MB. `.kts` scripts parse with the same
+  grammar.
 - **Keys share Java's scheme** (`com.shop.Cart.add`, constructors
-  `<init>`), because Kotlin's packages are Java's packages and mixed
-  repositories call both ways. Java and Kotlin modules go through one
-  `resolve.Resolve` call, so a Kotlin call to a Java method (and back) is
-  `extracted` like a same-language call. Packages are the same `package`
-  nodes (`com.shop.*`) whichever language declares them.
+  `<init>`), because Kotlin's packages are Java's. Java and Kotlin
+  modules go through one `resolve.Resolve` call, so a Kotlin call to a
+  Java method (and back) is `extracted` like a same-language call.
+  Packages are the same `package` nodes (`com.shop.*`) whichever language
+  declares them. Files without a package are keyed by file.
 - **Kinds:**
-  - `class` (also `data`, `sealed`, `value`, `annotation` and `enum`
-    classes, with `enum_member`s), `interface`, and `object` for `object`
-    declarations and companion objects. A companion's members are keyed
-    under the class (`Cart.empty`), as Kotlin code calls them.
-  - `function`: top-level functions, keyed by package
-    (`com.shop.cartTotal`). `@file:JvmName` and the default `CartKt`
-    facade class are recorded as attributes, so Java callers of
-    `CartKt.cartTotal` resolve to the same node.
-  - `method`, and `field` for properties, including the `val` and `var`
-    parameters of a primary constructor.
-  - Extension functions (`fun Cart.total()`) are functions with a
-    `receiver` attribute, keyed in their own package
-    (`com.shop.ext.total`). A call `cart.total()` resolves through the
-    receiver's stated type to the extension the file imports, else to
-    one in the same package.
+  - `class` (also `data`, `sealed`, `value` and `object` declarations),
+    `interface` (also `fun interface` and annotation classes, as Java's
+    annotation types), and `enum` with `enum_member`s. Objects are
+    classes, because the resolver walks a class's members.
+  - A companion object's members are keyed under the class (`Cart.empty`),
+    as Kotlin code calls them. The companion is also a `field` of the
+    class (`Cart.Companion`, or its own name), typed as the class, so
+    Java's `Cart.Companion.empty()` reaches the same method.
+  - `function`: top-level functions, keyed by package (`com.shop.checkout`).
+    Top-level properties are `variable`s, or `constant`s with `const`.
+  - `method`, and `field` for properties, including a primary
+    constructor's `val` and `var` parameters. The primary and secondary
+    constructors and `init` blocks are one `<init>`.
+  - Extension functions and properties (`fun Cart.discount()`) are
+    `method`s and `field`s keyed under their receiver's type name
+    (`com.shop.Cart.discount`), with a `receiver` attribute, and attached
+    to the type when the corpus declares it (`resolve.Def.ImplOf`). So a
+    call through a value of that type reaches the extension, and inside
+    the extension `this` is the receiver.
   - `typealias` is a `type` that `references` its target.
 - **Imports:** `import a.b.C`, `import a.b.*` and `import a.b.C as D`
-  bind as in Java. Top-level functions and properties import by name.
-  The default imports (`kotlin.*`, `kotlin.collections.*` and so on) are
+  bind as in Java. A path with no capitalised segment imports a
+  top-level function or property (`import com.shop.util.format`). The
+  default imports (`kotlin.*`, `kotlin.collections.*` and so on) are
   external.
-- **Inheritance:** the supertype list (`class A : B(), I`) gives
-  `inherits` to classes and `implements` to interfaces. A call to a
-  supertype is told apart by its constructor parentheses where the
-  declaration is not in the corpus. `override` methods take part in
+- **Inheritance:** in the supertype list (`class A : B(), I`), a
+  constructor call is `inherits`, and a bare type is left to the
+  resolver (`implements` when it names an interface). An interface's
+  supertypes are `inherits`. `override` methods take part in
   `indirect_call` dispatch as Java's do.
-- **Resolution** reuses Java's: implicit `this`, stated types of
-  parameters, properties and return values, `val x = T()` typed by `T`,
-  `this.x`, `super.m()` and callable references (`::f`, `Cart::add`).
-  Scope functions (`apply`, `with`, `run`, `let`, `also`) make their
-  receiver or argument the implicit `this` or `it` inside the lambda,
-  since most Kotlin code calls through them. Smart casts and inferred
-  lambda types are not attempted.
+- **Resolution** follows Java's: implicit `this`, stated types of
+  parameters, properties and return values, `this.x`, `super.m()` and
+  callable references (`::f`, `Cart::add`). Kotlin has no `new`, so a
+  call of a capitalised name constructs that type (`val p = Pricer()`),
+  and a local without a stated type carries the path of its initialiser
+  (`val q = pricer.quote(x)` is what `quote` returns). Inside the lambda
+  of `apply`, `run` and `with`, a bare name may also be a member of the
+  receiver (a strict use, which links only when the member exists); in
+  `let`, `also`, `use` and `takeIf`, `it` is the receiver. `apply`,
+  `also` and `takeIf` return their receiver, so calls chain through them.
+  Standard-library names (`listOf`, `map`, `forEach`, `compareAndSet`,
+  Ktor's `respond` and `post`) on receivers of unknown type are not
+  matched to corpus methods by name, unless the file declares or imports
+  a function of that name. Smart casts and inferred lambda parameter
+  types are not attempted.
 - **Summaries:** KDoc (`/** */`) up to its first block tag.
+- **Environment variables:** `System.getenv("X")`.
+- **Tests:** files under `src/test/`, `src/androidTest/` and the
+  multiplatform test source sets, and files named `*Test`, `*Tests` or
+  `*Spec`. JUnit 4 and 5 and TestNG annotations mark test and setup
+  functions as in Java, with the framework from the imports. `test_id`
+  is `com.shop.CartTest#adds items`, the name without backticks.
+- **Measured** (Kotlin files only; Java extractor run alone):
+
+  | Corpus | Files | Time | Nodes | Edges | Calls extracted / inferred / ambiguous | Warnings |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | spring-petclinic-kotlin | 40 | 0.05 s | 275 | 852 | 119 / 7 / 4 | 0 |
+  | ktor-samples | 204 | 0.07 s | 1,276 | 2,881 | 372 / 91 / 16 | 0 |
+  | OkHttp | 621 | 0.50 s | 12,256 | 70,546 | 20,516 / 2,222 / 3,772 | 0 |
+  | kotlinx.coroutines | 1,082 | 0.38 s | 12,111 | 53,252 | 10,547 / 5,700 / 2,113 | 0 |
+
+  OkHttp's ambiguous calls are mostly okio and response methods on values
+  whose type comes from a dependency (`body.string()`), and extension
+  overloads on several receivers (`toRequestBody`). kotlinx.coroutines'
+  inferred calls are mostly `TestBase` members its tests inherit
+  (`runTest`, `expect`, `finish`). In the whole-repository extraction,
+  10 calls in OkHttp and 90 in kotlinx.coroutines go from Kotlin to
+  Java.
+
+Still planned:
+
+- **`@file:JvmName` and `CartKt` facades,** so Java callers of
+  `CartKt.checkout` reach the top-level function.
 - **Cross-language links,** each reusing the Java rule where one exists:
   - HTTP routes: Spring, JAX-RS and Micronaut annotations as in Java.
     Ktor's routing DSL (`routing { route("/api") { get("/pets/{id}") {
@@ -1154,32 +1201,22 @@ below are blocked on it.
     implement the rpc, and `XCoroutineStub` calls call it.
     Connect-Kotlin clients follow the Connect naming rules. This
     unblocks the line under "gRPC and protobuf across languages".
-  - Environment variables (`System.getenv("X")`), SQL in string literals
-    (and string templates without their `${}` parts), and Exposed tables
-    and JPA entities to their tables once Java's JPA support lands
-    (`orm-table-links.md`).
-- **Tests:** JUnit 4 and 5 (`@Test`, `@ParameterizedTest`, `@BeforeEach`
-  as setup) as in Java, frameworks `junit5` and `junit4` from the
-  imports; kotest specs (`FunSpec` with
-  `test("...")`, `StringSpec` with `"..." { }`, `DescribeSpec` and the
-  other styles), framework `kotest`. `test_id` is
-  `com.shop.CartTest.adds items` for Gradle's `--tests`. Files under
-  `src/test/kotlin` and `src/androidTest` are test files.
+  - SQL in string literals (and string templates without their `${}`
+    parts), and Exposed tables and JPA entities to their tables once
+    Java's JPA support lands (`orm-table-links.md`).
+- **kotest** specs (`FunSpec` with `test("...")`, `StringSpec` with
+  `"..." { }`, `DescribeSpec` and the other styles), framework `kotest`.
 - **Gradle Kotlin DSL:** `settings.gradle.kts` `include(":app",
   ":core")` gives a `module` node per project, which `contains` its
   directory. `build.gradle.kts` `implementation(project(":core"))` is
   `depends_on` between modules. Groovy `settings.gradle` and
   `build.gradle` are read by the same line rules (`include`, `project(`)
-  without parsing Groovy. Maven coordinates go to the manifest
-  extractor, if it gains Gradle.
+  without parsing Groovy.
 - **Out of scope for now:** Android resources and `AndroidManifest.xml`
   activities (XML is extracted generally), Kotlin Multiplatform
   `expect` and `actual` pairing (each side is a node; linking them is a
   follow-up), and compiler plugins (kapt, KSP) beyond marking generated
   files.
-- **Measure** on a Ktor sample, OkHttp (Kotlin with Java callers),
-  kotlinx.coroutines, and one Spring Boot Kotlin service, and report the
-  module's size.
 
 ### Swift
 
@@ -3942,8 +3979,8 @@ service, methods named after the rpc).
 - **Order:** `google.api.http`, Python, TypeScript/JavaScript, Java and
   C#, C++, Rust, then Swift and Twirp.
 - **Blocked:** Dart, Ruby and PHP have no Codeboard extractor. Kotlin
-  (grpc-kotlin, Connect-Kotlin) is planned with its extractor (see
-  Kotlin).
+  is extracted, and its grpc-kotlin and Connect-Kotlin links are next
+  (see Kotlin).
 
 #### google.api.http (done)
 
@@ -4783,8 +4820,8 @@ links and reuses the Java resolver. R and Julia follow it.
 15. ~~CUE, Rego and Cedar.~~ Done.
 16. ~~**NASM,** for the `extern` links into C.~~ Done, with MASM.
 17. **PDF,** after the library question is settled.
-18. **Kotlin,** with Java in one resolver pass, then Ktor, Retrofit,
-    grpc-kotlin, kotest and the Gradle Kotlin DSL.
+18. ~~**Kotlin,** with Java in one resolver pass,~~ done; **then Ktor,
+    Retrofit, grpc-kotlin, kotest and the Gradle Kotlin DSL.**
 19. **R,** with `DESCRIPTION` and `NAMESPACE`, S3, S4 and R6, testthat and
     plumber.
 20. **Julia,** with modules across `include`, generic functions and their
@@ -4810,11 +4847,6 @@ links and reuses the Java resolver. R and Julia follow it.
   should be settled once for code and documents. Until then, headings and
   first paragraphs carry `graph_search`, and long-form knowledge belongs in
   memories.
-- **Kotlin grammar.** fwcd's main branch (JetBrains fixture tests, untagged
-  since 0.3.8) or `tree-sitter-grammars` v1.1.0 (tagged January 2025).
-  Both are parsed over the Kotlin corpora, and the one with fewer ERROR
-  nodes and a smaller module wins. Kotlin grammars are large, so the
-  module's size decides as much as accuracy does.
 - **Julia method keys.** Signature keys (`total(::Cart,::Int)`) change
   when a parameter's type changes, which drops the node's history. The
   alternative, the generic's key with an ordinal, changes when methods

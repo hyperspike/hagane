@@ -29,8 +29,11 @@ var (
 )
 
 // testFramework is the test framework the file imports.
-func (f *file) testFramework() string {
-	for _, im := range f.r.imports {
+func (f *file) testFramework() string { return frameworkOf(f.r.imports) }
+
+// frameworkOf is the test framework imports name, "" for none.
+func frameworkOf(imports []rawImport) string {
+	for _, im := range imports {
 		switch {
 		case strings.HasPrefix(im.pkg, "org.junit.jupiter"):
 			return "junit5"
