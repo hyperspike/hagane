@@ -177,6 +177,13 @@ func referenceWorker(ctx context.Context) error {
 			}
 			w.Packages[reference.EcosystemPyPI] = f
 		}
+		if cfg.Enabled(reference.EcosystemMaven) {
+			f, err := reference.NewMavenFetcher(cfg)
+			if err != nil {
+				return err
+			}
+			w.Packages[reference.EcosystemMaven] = f
+		}
 		started := time.Now()
 		limit := 5*interval + 10*time.Minute
 		live := func() error {

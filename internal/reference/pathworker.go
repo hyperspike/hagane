@@ -21,7 +21,7 @@ import (
 // (serde_json::Value). A package is fetched and extracted whole.
 
 // PackageFetcher fetches and extracts one package version whole
-// (CargoFetcher; npm and PyPI's fetchers).
+// (CargoFetcher; npm, PyPI and Maven's fetchers).
 type PackageFetcher interface {
 	Fetch(ctx context.Context, name, version string) (*GoModule, error)
 }
@@ -63,6 +63,11 @@ var pathEcosystems = []pathEcosystem{
 	// package re-exports ("requests.Session", "requests.*").
 	{eco: EcosystemPyPI, sep: ".",
 		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{r.QualifiedName} },
+		alias: func(s string) string { return s }},
+	// Maven: Java's and Kotlin's keys are package-qualified
+	// ("org.slf4j.LoggerFactory.getLogger"), as tenants' uses name them.
+	{eco: EcosystemMaven, sep: ".",
+		paths: func(r db.ReferenceGraphIndexRow) []string { return []string{r.Key} },
 		alias: func(s string) string { return s }},
 }
 

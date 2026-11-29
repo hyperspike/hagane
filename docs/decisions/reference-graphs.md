@@ -518,13 +518,38 @@ graphs. Summaries bridge that:
        (the wheel's `top_level.txt` names them, but tenants' code is
        extracted before any wheel is seen), `Pipfile.lock`, re-exports
        outside `__init__.py`, and `__all__`.
-   - **Java and Kotlin, extraction only** (extractor `codeboard/96`):
-     imports from packages outside the corpus link to the Maven artifact
-     that most likely provides them, `inferred`, with external
-     references by qualified name (`package-manifests.md`, "Code to
-     dependency"). Nothing is fetched yet, so they stay unresolved; a
-     Maven Central `-sources.jar` fetcher would resolve them by key and
-     could correct the artifact from its package index.
+   - **Java and Kotlin, built** (extractor `codeboard/96`, migration
+     00040; off until `CODEBOARD_REFERENCE_REGISTRIES` lists
+     `maven=https://repo1.maven.org/maven2`, like npm and PyPI):
+     - **Uses:** imports from packages outside the corpus link to the
+       Maven artifact that most likely provides them, `inferred`, with
+       external references by qualified name (`package-manifests.md`,
+       "Code to dependency"). The version is the one the nearest POM or
+       Gradle lockfile locks.
+     - **Fetching:** the artifact's `-sources.jar` from the repository
+       layout (`{group as path}/{artifact}/{version}/`), checked against
+       the checksum file beside it: `.sha512`, else `.sha256`, else
+       `.sha1` (`verified` is `checksum`, `checked_by` the algorithm).
+       Central has no checksum database or index, so this guards the
+       transfer, not the publisher; PGP signatures (`.asc`) are not
+       checked, since nothing ties a signing key to a groupId's owner. The
+       jar is read in memory under the archive rules, and its `.java` and
+       `.kt` files but `META-INF` and test or sample directories are
+       extracted with the Java extractor. Nothing is compiled or run. The
+       graph's packages are the Java packages it declares, which is the
+       artifact's package index.
+     - **Resolution:** by node key, which for Java and Kotlin is the
+       package-qualified name (`org.slf4j.LoggerFactory.getLogger`), the
+       name tenants' uses give.
+     - **Measured** (live, 2026-11-29): slf4j-api 2.0.13 (SHA-1, 46
+       files, 0.6 s), Guava 33.2.1-jre (SHA-1, 626 files, 15,652 nodes,
+       1.4 s), kotlinx-coroutines-core-jvm 1.8.1 (SHA-512, 168 files,
+       0.4 s), OkHttp 4.12.0 (SHA-512, 123 files, 0.3 s).
+     - **Not yet:** correcting an inferred artifact from the fetched
+       package index (a use of a package the jar lacks stays unresolved),
+       Kotlin multiplatform artifacts whose root jar holds only common
+       sources (the `-jvm` variant a Gradle lockfile names is fetched
+       as itself), and overloads, which share a key.
 8. Upgrade impact (`graph_upgrade_impact`): the API diff between two
    versions joined against external references. **Built, 2026-11-28, Go
    only** (`internal/codegraph/upgrade.go`, migration 00036):
