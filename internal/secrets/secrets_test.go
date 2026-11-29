@@ -149,6 +149,10 @@ func TestScanCodeIsNotACredential(t *testing.T) {
 		"https://username:password@proxy.com",
 		`AccessToken: "SampleAccessTokenValue"`,
 		`ENV_VAR_AUTH_TOKEN = 'AWS_BEARER_TOKEN_BEDROCK'`,
+		// Code quoted in Markdown: the closing backtick is not the value's.
+		"`ClientSecret: opts.ClientSecret`",
+		"set `password = fallback_getpass(stream)`, then",
+		"`access_token = self.session_token_cache[key]`.",
 	} {
 		if got := Scan(map[string]string{"x": text}); len(got) > 0 {
 			t.Errorf("false positive on %q: %v", text, got)
@@ -161,6 +165,9 @@ func TestScanCodeIsNotACredential(t *testing.T) {
 		`client_secret = '` + pw + `'`,
 		"apiKey: " + pw,
 		"access_token = abc123def456ghi789jkl",
+		// A literal in a Markdown code span is still a literal.
+		"`secret: " + pw + "`",
+		"`DB_PASSWORD=" + pw + "`,",
 	} {
 		if got := Scan(map[string]string{"x": text}); len(got) == 0 {
 			t.Errorf("missed %q", text)

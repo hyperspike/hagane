@@ -179,6 +179,18 @@ func TestSecretScanning(t *testing.T) {
 		t.Fatalf("%d revisions stored a secret", n)
 	}
 	var se *memory.SecretError
+	// Code in a Markdown code span is let through (`ClientSecret:
+	// opts.ClientSecret`), but a literal credential in one is not.
+	for _, content := range []string{"set `DB_PASSWORD=" + "h7Gq2LmZ9xVb4Rt1Nc8K`.", "`client_secret: " + "Zq8vN3kLp2Rt7Wx9`"} {
+		if _, err := w.svc.Create(ctx, w.paymentsWriter, memory.CreateInput{Scope: "acme/platform/payments", Kind: "fact",
+			Title: "t", Content: content}); !errorsAs(err, &se) {
+			t.Errorf("credential in a code span: %v", err)
+		}
+	}
+	if _, err := w.svc.Create(ctx, w.paymentsWriter, memory.CreateInput{Scope: "acme/platform/payments", Kind: "fact",
+		Title: "t", Content: "Pass `ClientSecret: opts.ClientSecret` to the provider."}); err != nil {
+		t.Errorf("code in a code span rejected: %v", err)
+	}
 	if _, err := w.svc.Create(ctx, w.paymentsWriter, memory.CreateInput{Scope: "acme/platform/payments", Kind: "fact",
 		Title: "t", Content: "c", SourceURI: "https://user:" + "s3cr3tP4ssw0rdZ" + "@example.com/x"}); err == nil {
 		t.Fatal("credentials in source_uri accepted")

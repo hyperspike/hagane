@@ -188,7 +188,9 @@ func (r rule) accept(text string, m []int) bool {
 		return false
 	}
 	if r.code && (r.quote == 0 || m[2*r.quote] == m[2*r.quote+1]) {
-		bare := strings.TrimRight(v, ",;)")
+		// Trailing punctuation, and the backtick closing a Markdown code
+		// span (`ClientSecret: opts.ClientSecret`), are not the value's.
+		bare := strings.TrimRight(v, ",;).`")
 		switch {
 		case strings.ContainsAny(bare, "([{"), strings.ContainsAny(bare[:1], "$%@&*"):
 			return false // a call, an index, a variable or a template
