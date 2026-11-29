@@ -15,41 +15,58 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 )
 
-// change is one path a commit changed, compared with its parent:
-// From is set when the path was renamed from From.
+// change is one path a commit changed, compared with its (first)
+// parent: From is set when the path was renamed from From, Added when the
+// parent did not have it.
 type change struct {
-	Path string `json:"p"`
-	From string `json:"f,omitempty"`
+	Path  string `json:"p"`
+	From  string `json:"f,omitempty"`
+	Added bool   `json:"a,omitempty"`
 }
+
+// historyCacheVersion is the cache file's format. Version 2 added the
+// Added flag and merges' entries; a file of another version is rebuilt.
+const historyCacheVersion = 2
 
 // HistoryCache keeps each commit's changed paths, keyed by commit hash, so
 // after the first sync a new commit costs one tree diff. A commit's diff
-// against its parent never changes, so entries never go stale.
+// against its first parent never changes, so entries never go stale.
+// History and Units share it; Save keeps the entries either read.
 type HistoryCache struct {
 	file    string
 	entries map[string][]change
+	keep    map[string]bool
 	dirty   bool
 }
 
-// historyCache opens the cache for one synced ref; a missing or corrupt
-// file starts empty.
+type historyCacheFile struct {
+	Version int                 `json:"v"`
+	Entries map[string][]change `json:"e"`
+}
+
+// historyCache opens the cache for one synced ref; a missing, corrupt or
+// older file starts empty.
 func (s StateStore) historyCache(server, scope, repo, ref string) *HistoryCache {
-	c := &HistoryCache{file: s.path(server, scope, repo, ref) + ".history.json", entries: map[string][]change{}}
+	c := &HistoryCache{file: s.path(server, scope, repo, ref) + ".history.json", entries: map[string][]change{}, keep: map[string]bool{}}
 	if b, err := os.ReadFile(c.file); err == nil {
-		if json.Unmarshal(b, &c.entries) != nil {
-			c.entries = map[string][]change{}
+		var f historyCacheFile
+		if json.Unmarshal(b, &f) == nil && f.Version == historyCacheVersion && f.Entries != nil {
+			c.entries = f.Entries
+		} else {
+			c.dirty = true
 		}
 	}
 	return c
 }
 
-// save keeps only the entries in keep (the current window).
-func (c *HistoryCache) save(keep map[string]bool) error {
+// Save writes the cache, keeping only the entries History and Units read
+// since it was opened (the current windows).
+func (c *HistoryCache) Save() error {
 	if c == nil || c.file == "" {
 		return nil
 	}
 	for h := range c.entries {
-		if !keep[h] {
+		if !c.keep[h] {
 			delete(c.entries, h)
 			c.dirty = true
 		}
@@ -57,7 +74,7 @@ func (c *HistoryCache) save(keep map[string]bool) error {
 	if !c.dirty {
 		return nil
 	}
-	b, err := json.Marshal(c.entries)
+	b, err := json.Marshal(historyCacheFile{Version: historyCacheVersion, Entries: c.entries})
 	if err != nil {
 		return err
 	}
@@ -78,21 +95,14 @@ func (c *HistoryCache) save(keep map[string]bool) error {
 // of a long-lived branch would otherwise be one huge diff hiding every
 // commit on it. Paths are named as they are at commit: renames, as go-git
 // detects them, are followed. Parents missing from a shallow clone end
-// the walk along that line.
+// the walk along that line. The caller saves cache.
 func (r *Repo) History(ctx context.Context, commit string, n int, cache *HistoryCache) ([]extract.Commit, error) {
 	c, err := r.git.CommitObject(plumbing.NewHash(commit))
 	if err != nil {
 		return nil, err
 	}
 	alias := map[string]string{} // older name -> name at commit
-	current := func(p string) string {
-		if q, ok := alias[p]; ok {
-			return q
-		}
-		return p
-	}
 	var out []extract.Commit
-	keep := map[string]bool{}
 	queue := &commitQueue{}
 	seen := map[plumbing.Hash]bool{c.Hash: true}
 	heap.Push(queue, c)
@@ -123,28 +133,88 @@ func (r *Repo) History(ctx context.Context, commit string, n int, cache *History
 		if len(parents) == 1 {
 			parent = parents[0]
 		}
-		h := c.Hash.String()
-		chs, ok := cache.get(h)
-		if !ok {
-			if chs, err = diffParent(ctx, c, parent); err != nil {
-				return nil, fmt.Errorf("diff %s: %w", h, err)
-			}
-			cache.put(h, chs)
-		}
-		keep[h] = true
-		ec := extract.Commit{Hash: h, Paths: make([]string, 0, len(chs))}
-		for _, ch := range chs {
-			ec.Paths = append(ec.Paths, current(ch.Path))
-		}
-		// Older commits name a renamed file by its old name.
-		for _, ch := range chs {
-			if ch.From != "" {
-				alias[ch.From] = current(ch.Path)
-			}
+		ec, err := cache.commit(ctx, c, parent, alias)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, ec)
 	}
-	return out, cache.save(keep)
+	return out, nil
+}
+
+// Units lists up to n commits on commit's first-parent line (commit
+// included), newest first, each diffed against its first parent: a merge
+// is the whole change it merged (doc-history-links.md). Paths are named as
+// at commit. A first parent missing from a shallow clone ends the walk.
+// The caller saves cache.
+func (r *Repo) Units(ctx context.Context, commit string, n int, cache *HistoryCache) ([]extract.Commit, error) {
+	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	if err != nil {
+		return nil, err
+	}
+	alias := map[string]string{}
+	var out []extract.Commit
+	for c != nil && len(out) < n {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var parent *object.Commit
+		if len(c.ParentHashes) > 0 {
+			parent, err = r.git.CommitObject(c.ParentHashes[0])
+			if errors.Is(err, plumbing.ErrObjectNotFound) {
+				break // shallow: the parent is not here
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		ec, err := cache.commit(ctx, c, parent, alias)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ec)
+		c = parent
+	}
+	return out, nil
+}
+
+// commit is cm's diff with parent, from the cache or diffed and cached,
+// with paths named through alias (older name -> name at the walk's
+// start), which it then extends with cm's renames: older commits name a
+// renamed file by its old name.
+func (c *HistoryCache) commit(ctx context.Context, cm, parent *object.Commit, alias map[string]string) (extract.Commit, error) {
+	current := func(p string) string {
+		if q, ok := alias[p]; ok {
+			return q
+		}
+		return p
+	}
+	h := cm.Hash.String()
+	chs, ok := c.get(h)
+	if !ok {
+		var err error
+		if chs, err = diffParent(ctx, cm, parent); err != nil {
+			return extract.Commit{}, fmt.Errorf("diff %s: %w", h, err)
+		}
+		c.put(h, chs)
+	}
+	if c != nil {
+		c.keep[h] = true
+	}
+	ec := extract.Commit{Hash: h, Paths: make([]string, 0, len(chs))}
+	for _, ch := range chs {
+		p := current(ch.Path)
+		ec.Paths = append(ec.Paths, p)
+		if ch.Added {
+			ec.Added = append(ec.Added, p)
+		}
+	}
+	for _, ch := range chs {
+		if ch.From != "" {
+			alias[ch.From] = current(ch.Path)
+		}
+	}
+	return ec, nil
 }
 
 // commitQueue orders commits newest first by committer time, then by hash.
@@ -204,7 +274,9 @@ func diffParent(ctx context.Context, c, parent *object.Commit) ([]change, error)
 		switch {
 		case d.To.Name == "":
 			out = append(out, change{Path: d.From.Name})
-		case d.From.Name != "" && d.From.Name != d.To.Name:
+		case d.From.Name == "":
+			out = append(out, change{Path: d.To.Name, Added: true})
+		case d.From.Name != d.To.Name:
 			out = append(out, change{Path: d.To.Name, From: d.From.Name})
 		default:
 			out = append(out, change{Path: d.To.Name})

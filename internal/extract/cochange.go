@@ -53,11 +53,13 @@ const (
 	coChangeMaxConf   = 90
 )
 
-// Commit is one commit's diff with its parent: the paths it changed, as
-// they are named at the commit being extracted (renames followed).
+// Commit is one commit's diff with its (first) parent: the paths it
+// changed, and of those the ones it added, as they are named at the commit
+// being extracted (renames followed).
 type Commit struct {
 	Hash  string
 	Paths []string
+	Added []string
 }
 
 // lockFiles are left out of pairs: they change with every dependency

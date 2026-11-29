@@ -145,8 +145,9 @@ func graphExtract(ctx context.Context, args []string) error {
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "warning:", w)
 	}
-	// Files that change together, from the history of a git checkout's
-	// HEAD (the working tree's edits are not history).
+	// Files that change together, and documents describing files, from
+	// the history of a git checkout's HEAD (the working tree's edits are
+	// not history).
 	if repoErr == nil {
 		if head, err := repo.Head(); err == nil {
 			commits, err := repo.History(ctx, head.Commit, extract.CoChangeWindow, nil)
@@ -156,6 +157,15 @@ func graphExtract(ctx context.Context, args []string) error {
 				var why string
 				if res.Files, why = extract.CoChange(opts, res.Files, commits); why != "" {
 					fmt.Fprintln(os.Stderr, "no change pairs:", why)
+				}
+			}
+			units, err := repo.Units(ctx, head.Commit, extract.CoChangeWindow, nil)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "warning: history:", err)
+			} else {
+				var why string
+				if res.Files, why = extract.DocLinks(opts, res.Files, units); why != "" {
+					fmt.Fprintln(os.Stderr, "no document links:", why)
 				}
 			}
 		}

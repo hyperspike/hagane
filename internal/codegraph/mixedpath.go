@@ -29,7 +29,7 @@ import (
 // everything in a file, or anything similar or grouped, would be joined.
 
 // mixedSkip are the edge kinds a mixed path does not follow by default.
-var mixedSkip = []string{"contains", "method", "changes_with", "semantically_similar_to", MemberKind}
+var mixedSkip = []string{"contains", "method", "changes_with", "semantically_similar_to", MemberKind, DocumentsKind, DocumentedInKind}
 
 // maxMixedVisited bounds the nodes each side of a mixed search reaches.
 const maxMixedVisited = 20000

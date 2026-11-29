@@ -288,24 +288,43 @@ func (s *Syncer) extractAt(ctx context.Context, head Head) ([]codegraph.File, fs
 	return s.withHistory(ctx, head, fsys, res.Files), fsys, nil
 }
 
-// withHistory adds the files that change together (co-change.md), from
-// the history of head's ancestors. Without them the graph only
-// misses hints, so a failure is logged, not returned.
+// withHistory adds the files that change together (co-change.md) and the
+// documents describing files (doc-history-links.md), from the history of
+// head's ancestors. Without them the graph only misses hints, so a
+// failure is logged, not returned.
 func (s *Syncer) withHistory(ctx context.Context, head Head, fsys fs.FS, files []codegraph.File) []codegraph.File {
 	start := time.Now()
 	cache := s.Store.historyCache(s.API.Base, s.Scope, s.RepoName, head.Ref)
+	defer func() {
+		if err := cache.Save(); err != nil {
+			s.logger().Warn("save history cache", "err", err)
+		}
+	}()
+	opts := extract.Options{Root: s.Repo.Root, FS: fsys}
 	commits, err := s.Repo.History(ctx, head.Commit, extract.CoChangeWindow, cache)
 	if err != nil {
 		s.logger().Warn("read history for change pairs", "err", err)
+	} else {
+		var why string
+		if files, why = extract.CoChange(opts, files, commits); why != "" {
+			s.logger().Info("no change pairs", "commits", len(commits), "reason", why)
+		} else {
+			s.logger().Info("change pairs", "commits", len(commits), "duration", time.Since(start).String())
+		}
+	}
+	start = time.Now()
+	units, err := s.Repo.Units(ctx, head.Commit, extract.CoChangeWindow, cache)
+	if err != nil {
+		s.logger().Warn("read history for document links", "err", err)
 		return files
 	}
-	out, why := extract.CoChange(extract.Options{Root: s.Repo.Root, FS: fsys}, files, commits)
-	if why != "" {
-		s.logger().Info("no change pairs", "commits", len(commits), "reason", why)
+	var why string
+	if files, why = extract.DocLinks(opts, files, units); why != "" {
+		s.logger().Info("no document links", "changes", len(units), "reason", why)
 	} else {
-		s.logger().Info("change pairs", "commits", len(commits), "duration", time.Since(start).String())
+		s.logger().Info("document links", "changes", len(units), "duration", time.Since(start).String())
 	}
-	return out
+	return files
 }
 
 func short(commit string) string {

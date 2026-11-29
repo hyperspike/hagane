@@ -81,6 +81,9 @@ func TestHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
 	want := []extract.Commit{
 		{Hash: c4, Paths: []string{"README.md"}},
 		{Hash: c3, Paths: []string{"core/scan.go"}},
@@ -90,6 +93,16 @@ func TestHistory(t *testing.T) {
 	}
 	if !reflect.DeepEqual(sorted(got), sorted(want)) {
 		t.Fatalf("history:\n%v\nwant:\n%v", got, want)
+	}
+	// Added paths, named as at c4: the scanner added as inspect/scan.go is
+	// core/scan.go; a rename is not an addition.
+	added := map[string][]string{}
+	for _, c := range got {
+		added[c.Hash] = slices.Sorted(slices.Values(c.Added))
+	}
+	if !slices.Equal(added[c1], []string{"core/scan.go", "desktop/scan.rs"}) || len(added[c2]) != 0 || len(added[c3]) != 0 ||
+		!slices.Equal(added[c4], []string{"README.md"}) {
+		t.Fatalf("added: %v", added)
 	}
 
 	// The limit counts commits, newest first.
@@ -108,6 +121,16 @@ func TestHistory(t *testing.T) {
 	got, err = repo.History(context.Background(), c4, 10, again)
 	if err != nil || got[0].Paths[0] != "cached.txt" {
 		t.Fatalf("cached history: %v, %v", got, err)
+	}
+
+	// A cache file of the first format (a bare map, no added flags) is
+	// rebuilt rather than read.
+	if err := os.WriteFile(again.file, []byte(`{"`+c4+`":[{"p":"old.txt"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := store.historyCache("s", "scope", "repo", "main")
+	if len(old.entries) != 0 || !old.dirty {
+		t.Fatalf("old cache read: %v", old.entries)
 	}
 
 	// A side branch merged back: its commit counts, the merge does not.
@@ -138,6 +161,31 @@ func TestHistory(t *testing.T) {
 	if len(got) != 3 || got[0].Hash != main || got[1].Hash != side || got[2].Hash != c4 ||
 		!slices.Equal(got[1].Paths, []string{"desktop/scan.rs"}) {
 		t.Fatalf("history through a merge: %v", got)
+	}
+
+	// Units follow the first parent: the merge is one unit with what it
+	// brought in, the branch's own commit is not one.
+	mcache := store.historyCache("s", "scope", "repo", "merged")
+	units, err := repo.Units(context.Background(), merge.String(), 10, mcache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hashes []string
+	for _, u := range units {
+		hashes = append(hashes, u.Hash)
+	}
+	if !slices.Equal(hashes, []string{merge.String(), main, c4, c3, c2, c1}) ||
+		!slices.Equal(units[0].Paths, []string{"desktop/scan.rs"}) || !slices.Equal(units[1].Added, []string{"docs.md"}) {
+		t.Fatalf("units: %v", units)
+	}
+	if err := mcache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if reopened := store.historyCache("s", "scope", "repo", "merged"); len(reopened.entries) != 6 {
+		t.Fatalf("units cache holds %d commits, want 6", len(reopened.entries))
+	}
+	if two, err := repo.Units(context.Background(), merge.String(), 2, nil); err != nil || len(two) != 2 {
+		t.Fatalf("units limit 2: %v, %v", two, err)
 	}
 }
 

@@ -132,9 +132,9 @@ ORDER BY updated_at LIMIT @batch FOR UPDATE SKIP LOCKED;
 -- name: RefreshCodeNodeDegrees :execrows
 -- Similarity and change-pair edges are left out: degree measures structure.
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+    SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+    SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -152,7 +152,7 @@ SELECT id, community FROM code_nodes WHERE graph_id = @graph_id::uuid ORDER BY k
 
 -- Similarity and change-pair edges are left out: communities are structural.
 -- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member');
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in');
 
 -- Hub scores (hubscore.go): dependency edges, and the nodes of test and
 -- generated code, whose edges are left out.
@@ -450,10 +450,10 @@ ORDER BY count(*) DESC, 1;
 -- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -473,10 +473,10 @@ LIMIT @max_rows;
 -- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -579,6 +579,49 @@ JOIN code_edges e ON e.graph_id = f.graph_id AND e.kind = 'changes_with' AND (e.
 JOIN code_nodes o ON o.id = CASE WHEN e.src = f.id THEN e.dst ELSE e.src END AND o.kind = 'file'
 WHERE f.graph_id = @graph_id::uuid AND f.kind = 'file' AND f.file_path = ANY(@paths::text[])
 ORDER BY 1, 4 DESC, 2;
+
+-- Documents describing the given files, and files the given documents
+-- describe (doc-history-links.md): through a doc_link node (history), or a
+-- references edge from a document's node to a node of the file (named).
+-- asked says which side was among @paths.
+-- name: CodeDocLinks :many
+SELECT f.file_path AS file, d.file_path AS document, coalesce(p.attrs->>'rule', '')::text AS rule,
+       e1.provenance, e1.confidence, 'file'::text AS asked
+FROM code_nodes f
+JOIN code_edges e1 ON e1.graph_id = f.graph_id AND e1.dst = f.id AND e1.kind = 'documents'
+JOIN code_nodes p ON p.id = e1.src AND p.kind = 'doc_link'
+JOIN code_edges e2 ON e2.graph_id = f.graph_id AND e2.src = p.id AND e2.kind = 'documented_in'
+JOIN code_nodes d ON d.id = e2.dst
+WHERE f.graph_id = @graph_id::uuid AND f.kind = 'file' AND f.file_path = ANY(@paths::text[])
+UNION ALL
+SELECT f.file_path, d.file_path, coalesce(p.attrs->>'rule', '')::text, e1.provenance, e1.confidence, 'document'::text
+FROM code_nodes d
+JOIN code_edges e2 ON e2.graph_id = d.graph_id AND e2.dst = d.id AND e2.kind = 'documented_in'
+JOIN code_nodes p ON p.id = e2.src AND p.kind = 'doc_link'
+JOIN code_edges e1 ON e1.graph_id = d.graph_id AND e1.src = p.id AND e1.kind = 'documents'
+JOIN code_nodes f ON f.id = e1.dst
+WHERE d.graph_id = @graph_id::uuid AND d.kind = 'file' AND d.file_path = ANY(@paths::text[])
+UNION ALL
+SELECT t.file_path, s.file_path, 'named'::text,
+       (array_agg(e.provenance ORDER BY e.confidence DESC, e.provenance))[1], max(e.confidence), 'file'::text
+FROM code_nodes t
+JOIN code_edges e ON e.graph_id = t.graph_id AND e.dst = t.id AND e.kind = 'references'
+JOIN code_nodes s ON s.id = e.src AND s.language = ANY('{markdown,mdoc,drawio}'::text[])
+WHERE t.graph_id = @graph_id::uuid AND t.file_path = ANY(@paths::text[])
+  AND coalesce(t.language, '') <> ALL('{markdown,mdoc,drawio}'::text[])
+GROUP BY t.file_path, s.file_path
+UNION ALL
+SELECT t.file_path, s.file_path, 'named'::text,
+       (array_agg(e.provenance ORDER BY e.confidence DESC, e.provenance))[1], max(e.confidence), 'document'::text
+FROM code_nodes s
+JOIN code_edges e ON e.graph_id = s.graph_id AND e.src = s.id AND e.kind = 'references'
+JOIN code_nodes t ON t.id = e.dst AND coalesce(t.language, '') <> ALL('{markdown,mdoc,drawio}'::text[])
+  AND t.kind <> 'dependency'
+WHERE s.graph_id = @graph_id::uuid AND s.file_path = ANY(@paths::text[])
+  AND s.language = ANY('{markdown,mdoc,drawio}'::text[])
+GROUP BY t.file_path, s.file_path
+ORDER BY 6, 1, 5 DESC, 2
+LIMIT 1000;
 
 -- Change impact (graph_impact). Nodes of the given files, and the package
 -- nodes that contain any of those files (Go importers import packages).

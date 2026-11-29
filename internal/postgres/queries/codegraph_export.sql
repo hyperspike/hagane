@@ -29,7 +29,7 @@ JOIN code_nodes b ON b.id = e.dst
 WHERE e.graph_id = @graph_id
   AND a.community = ANY(@communities::integer[]) AND b.community = ANY(@communities::integer[])
   AND a.community <> b.community
-  AND e.kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+  AND e.kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
 GROUP BY a.community, b.community
 ORDER BY edges DESC
 LIMIT @max_rows;
@@ -65,5 +65,5 @@ FROM code_edges e
 JOIN s a ON a.id = e.src
 JOIN s b ON b.id = e.dst
 WHERE e.graph_id = @graph_id AND e.src <> e.dst
-  AND e.kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+  AND e.kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
 LIMIT @max_rows;

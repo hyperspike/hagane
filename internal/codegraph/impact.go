@@ -72,6 +72,10 @@ type ChangeImpact struct {
 	// (co-change.md) but that the change leaves alone: "did you forget the
 	// other side?".
 	ChangesWith []ChangePartner `json:"changes_with"`
+	// Documents are documents describing a changed file that the change
+	// leaves alone (doc-history-links.md): "does it still say what the
+	// code does?".
+	Documents []DocLink `json:"documents"`
 	// Groups are the endpoint flows the change touches, and the change sets
 	// of its files with the members it leaves alone (groups.go).
 	Groups []Group `json:"groups"`
@@ -159,6 +163,12 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 		if n := len(out.ChangesWith); n > 0 {
 			out.Summary += fmt.Sprintf("; %d files that usually change with the changed ones are untouched", n)
 		}
+		if out.Documents, err = docLinks(ctx, q, out.Base.ID, out.Files, touched, false); err != nil {
+			return err
+		}
+		if n := countDocuments(out.Documents); n > 0 {
+			out.Summary += fmt.Sprintf("; %d documents describing changed files are untouched", n)
+		}
 		ids := make([]uuid.UUID, len(seeds))
 		for i, s := range seeds {
 			ids[i] = s.ID
@@ -211,7 +221,7 @@ func changedInBase(ctx context.Context, q *db.Queries, base, head Graph, out *Ch
 	keys := map[string]bool{}
 	files := map[string]bool{}
 	for _, n := range nodes {
-		if n.Kind == ChangePairKind || isGroupKind(n.Kind) {
+		if n.Kind == ChangePairKind || n.Kind == DocLinkKind || isGroupKind(n.Kind) {
 			continue // history or a group moved, not code
 		}
 		files[n.FilePath] = true

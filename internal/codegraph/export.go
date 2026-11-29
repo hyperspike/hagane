@@ -23,8 +23,8 @@ const DefaultExportMaxNodes = 500_000
 // flow and change-set nodes with their member edges. Exports leave them
 // out unless asked, as hubs and communities do.
 var (
-	SyntheticEdgeKinds = []string{SimilarKind, "changes_with", MemberKind}
-	SyntheticNodeKinds = []string{ChangePairKind, FlowKind, ChangeSetKind}
+	SyntheticEdgeKinds = []string{SimilarKind, "changes_with", MemberKind, DocumentsKind, DocumentedInKind}
+	SyntheticNodeKinds = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind}
 )
 
 // ExportOptions selects what an export includes.

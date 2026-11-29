@@ -568,13 +568,98 @@ func (q *Queries) CodeDependentIDs(ctx context.Context, arg CodeDependentIDsPara
 	return items, nil
 }
 
+const codeDocLinks = `-- name: CodeDocLinks :many
+SELECT f.file_path AS file, d.file_path AS document, coalesce(p.attrs->>'rule', '')::text AS rule,
+       e1.provenance, e1.confidence, 'file'::text AS asked
+FROM code_nodes f
+JOIN code_edges e1 ON e1.graph_id = f.graph_id AND e1.dst = f.id AND e1.kind = 'documents'
+JOIN code_nodes p ON p.id = e1.src AND p.kind = 'doc_link'
+JOIN code_edges e2 ON e2.graph_id = f.graph_id AND e2.src = p.id AND e2.kind = 'documented_in'
+JOIN code_nodes d ON d.id = e2.dst
+WHERE f.graph_id = $1::uuid AND f.kind = 'file' AND f.file_path = ANY($2::text[])
+UNION ALL
+SELECT f.file_path, d.file_path, coalesce(p.attrs->>'rule', '')::text, e1.provenance, e1.confidence, 'document'::text
+FROM code_nodes d
+JOIN code_edges e2 ON e2.graph_id = d.graph_id AND e2.dst = d.id AND e2.kind = 'documented_in'
+JOIN code_nodes p ON p.id = e2.src AND p.kind = 'doc_link'
+JOIN code_edges e1 ON e1.graph_id = d.graph_id AND e1.src = p.id AND e1.kind = 'documents'
+JOIN code_nodes f ON f.id = e1.dst
+WHERE d.graph_id = $1::uuid AND d.kind = 'file' AND d.file_path = ANY($2::text[])
+UNION ALL
+SELECT t.file_path, s.file_path, 'named'::text,
+       (array_agg(e.provenance ORDER BY e.confidence DESC, e.provenance))[1], max(e.confidence), 'file'::text
+FROM code_nodes t
+JOIN code_edges e ON e.graph_id = t.graph_id AND e.dst = t.id AND e.kind = 'references'
+JOIN code_nodes s ON s.id = e.src AND s.language = ANY('{markdown,mdoc,drawio}'::text[])
+WHERE t.graph_id = $1::uuid AND t.file_path = ANY($2::text[])
+  AND coalesce(t.language, '') <> ALL('{markdown,mdoc,drawio}'::text[])
+GROUP BY t.file_path, s.file_path
+UNION ALL
+SELECT t.file_path, s.file_path, 'named'::text,
+       (array_agg(e.provenance ORDER BY e.confidence DESC, e.provenance))[1], max(e.confidence), 'document'::text
+FROM code_nodes s
+JOIN code_edges e ON e.graph_id = s.graph_id AND e.src = s.id AND e.kind = 'references'
+JOIN code_nodes t ON t.id = e.dst AND coalesce(t.language, '') <> ALL('{markdown,mdoc,drawio}'::text[])
+  AND t.kind <> 'dependency'
+WHERE s.graph_id = $1::uuid AND s.file_path = ANY($2::text[])
+  AND s.language = ANY('{markdown,mdoc,drawio}'::text[])
+GROUP BY t.file_path, s.file_path
+ORDER BY 6, 1, 5 DESC, 2
+LIMIT 1000
+`
+
+type CodeDocLinksParams struct {
+	GraphID uuid.UUID
+	Paths   []string
+}
+
+type CodeDocLinksRow struct {
+	File       string
+	Document   string
+	Rule       string
+	Provenance string
+	Confidence int16
+	Asked      string
+}
+
+// Documents describing the given files, and files the given documents
+// describe (doc-history-links.md): through a doc_link node (history), or a
+// references edge from a document's node to a node of the file (named).
+// asked says which side was among @paths.
+func (q *Queries) CodeDocLinks(ctx context.Context, arg CodeDocLinksParams) ([]CodeDocLinksRow, error) {
+	rows, err := q.db.Query(ctx, codeDocLinks, arg.GraphID, arg.Paths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeDocLinksRow
+	for rows.Next() {
+		var i CodeDocLinksRow
+		if err := rows.Scan(
+			&i.File,
+			&i.Document,
+			&i.Rule,
+			&i.Provenance,
+			&i.Confidence,
+			&i.Asked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeEdgeDiff = `-- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.src)
@@ -647,10 +732,10 @@ func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]C
 const codeEdgeDiffCounts = `-- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.src)
@@ -878,7 +963,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 }
 
 const codeEdgesForCommunities = `-- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
 `
 
 type CodeEdgesForCommunitiesRow struct {
@@ -3206,9 +3291,9 @@ func (q *Queries) PurgeIngestUploads(ctx context.Context) (int64, error) {
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows
 WITH ends AS (
-    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+    SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
     UNION ALL
-    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member')
+    SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id

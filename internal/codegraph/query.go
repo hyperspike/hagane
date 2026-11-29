@@ -764,6 +764,9 @@ type Impact struct {
 	// ChangesWith are the files that usually change with the node's file
 	// (co-change.md): a change to it may need them too.
 	ChangesWith []ChangePartner `json:"changes_with"`
+	// Documents are the documents describing the node's file, or, for a
+	// document, the files it describes (doc-history-links.md).
+	Documents []DocLink `json:"documents"`
 	// Groups are the flows the node is in and the change sets of its file
 	// (groups.go).
 	Groups []Group `json:"groups"`
@@ -830,6 +833,9 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		if im.ChangesWith, err = changePartners(ctx, q, g.ID, []string{n.FilePath}, nil); err != nil {
 			return err
 		}
+		if im.Documents, err = docLinks(ctx, q, g.ID, []string{n.FilePath}, nil, true); err != nil {
+			return err
+		}
 		if im.Groups, err = groupsOf(ctx, q, g.ID, []uuid.UUID{n.ID}, []string{n.FilePath}, nil); err != nil {
 			return err
 		}
@@ -851,9 +857,9 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 // includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
 // the top ranks.
 func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing, byDegree bool) (Graph, []NodeView, error) {
-	exclude := []string{"file", ChangePairKind, FlowKind, ChangeSetKind, DependencyNodeKind}
+	exclude := []string{"file", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, DependencyNodeKind}
 	if includeFiles {
-		exclude = []string{ChangePairKind, FlowKind, ChangeSetKind, DependencyNodeKind}
+		exclude = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, DependencyNodeKind}
 	}
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	rows := limit

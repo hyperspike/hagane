@@ -1,8 +1,14 @@
 # Decision: documents linked to code by history
 
-Status: proposed, 2026-11-28. Not built. Builds on
-[files that change together](co-change.md), which it shares a history walk and
-a synthetic file with, and on [extraction coverage](extraction-coverage.md).
+Status: accepted, 2026-11-29 (codeboard/90). Proposed 2026-11-28 with a
+second, statistical edit rule; re-measured on six repositories and
+simplified before it was built (see Measurements). Code:
+`internal/extract/doclinks.go`, `internal/client/history.go`
+(`Repo.Units`), `internal/codegraph/doclinks.go`. Query: `CodeDocLinks`.
+Builds on [files that change together](co-change.md), which it shares the
+history cache and a synthetic file with, and on
+[extraction coverage](extraction-coverage.md). The prototype is
+`research/scripts/doclinks.py`.
 
 ## Context
 
@@ -37,31 +43,53 @@ files: Zig, groups, hub scores and hooks.
 
 ## Decision
 
-The client derives `documents` links from the history it already walks for
-change pairs, by two rules. Each rule fits a different way of writing
-documents (see Measurements).
+The client derives `documents` links from which files each change touched
+and added, by two rules. It reads no diffs, no file contents other than
+the documents' own text, and no commit messages.
+
+### Units of history: one per merged change
+
+A unit is one commit on the first-parent line of the synced commit, diffed
+against its first parent (`Repo.Units`). A merge commit is then the whole
+pull request it merged; a squash-merged or rebased history is unchanged,
+since each commit is already one change.
+
+Forgejo merges pull requests, and a release note is usually its own commit
+inside one. Per commit, 50 of the 59 notes created in the window arrived
+with no code; per merged change, 45 of them link to the pull request's
+code (see Measurements).
+
+Change pairs keep their own walk: every non-merge commit, newest first
+(`Repo.History`, `co-change.md`). Both walks share the history cache,
+whose entries are a commit's diff with its first parent either way. The
+window is the newest `CoChangeWindow` (1,000) units.
 
 ### Created with the document
 
-Some documents are written in the commit that builds what they describe:
+Some documents are written in the change that builds what they describe:
 decision records, a spike's README, a pull request's release note.
 
-- **Focused commit:** the commit that added the document touches at most 50
-  files and adds at most 12 linkable files. The document links to each
-  linkable file the commit added.
-- **Bundled commit,** larger than that:
-  - Each added file goes to one document the commit adds or edits, the one
-    whose text names it best. A file name counts 3. A stem counts 2 (`groups`
-    for `groups.go`, `code_layout` for `00025_code_layout.sql`). Otherwise
-    the score is the share of the stem's words the text contains.
+- **Focused change:** the unit that added the document touches at most 50
+  files and adds at most 12 target files. The document links to each target
+  file the unit added.
+- **Bundled change,** larger than that:
+  - Each added target file goes to one document the unit adds or edits,
+    the one whose text names it best. A file name counts 3. A stem counts 2
+    (`groups` for `groups.go`, `code_layout` for `00025_code_layout.sql`).
+    Otherwise the score is the share of the stem's words the text
+    contains.
+  - A file whose stem's words are all common in file names (`test`,
+    `config`, `user`, `service`, `install` and the like, `docLinkStopWords`)
+    scores 0 that way: `install_test.go` is not about a design record that
+    says "install" and "test".
   - A file needs a score of at least 1 and a single best document, or it
     links to none.
   - Documents at the repository root take no bundled links. A root
     `README.md` or `CLAUDE.md` mentions everything, so it would win
     everything.
-  - A bundled commit can give a file to a document it only edits. That is
+  - A bundled change can give a file to a document it only edits. That is
     how `hubscore.go` reaches `code-graph-communities.md`.
-- **Confidence:** 80 for a focused commit, 60 for a bundled one.
+- **Confidence:** 80 for a focused change, 60 for a bundled one.
 
 ### Edited with the document
 
@@ -69,33 +97,41 @@ Some documents are written after the code and then kept up to date with it.
 Voucher's package READMEs and draw.io diagrams were written in one docs-only
 commit, then edited by the feature commits that changed their package.
 
-- **Which documents:** only those in a directory below the root, and only
-  with at least 100 commits counted, as for change pairs.
-- **Candidate files:** files under the document's directory that changed in
-  at least 2 of the commits editing the document. Its creation and commits
-  over 50 files don't count.
-- **Kept if:**
-  - lift ≥ 3: co · N / (n(doc) · n(file)), as in `co-change.md`;
-  - Jaccard ≥ 0.1: co / (n(doc) + n(file) − co).
-- **Limit:** the best 10 by Jaccard per document.
-- **Confidence:** Jaccard in percent, rounded down to a step of 10, between
-  10 and 90.
+- **Which documents:** those in a directory below the root.
+- **Candidates:** target files under the document's directory.
+- **Counted units:** those touching at most 50 files, other than the one
+  that created the document.
+- **Kept if** the document and the file changed together in at least 2
+  counted units, and Jaccard ≥ 0.3: co / (n(doc) + n(file) − co), over
+  counted units.
+- **Confidence:** Jaccard in percent, rounded down to a step of 10, at
+  most 90.
 
-### Never linked
+### Documents and targets
 
-- **Targets:**
+- **Documents** are files whose node has language `markdown`, `mdoc` or
+  `drawio`. HTML pages are left out (an app's `index.html` is code, and on
+  memos it took `theme.ts`), and so is SVG that is not a draw.io diagram
+  (`favicon.svg` took `branding.ts`). Also left out:
+  - documents in fixtures (`testdata/`, `fixtures/` and the like);
+  - repository meta (issue and pull request templates);
+  - convention files that change in most commits (`CHANGELOG.md`,
+    `NEWS.md`, `CHANGES.md`, `HISTORY.md`, `RELEASE_NOTES.md`).
+- **Targets** are corpus files, apart from:
   - documents (links between documents stay with the Markdown extractor);
-  - images (`.png`, `.svg` and the like; a PNG beside a diagram is its
+  - images, data, archives, fonts and media (a PNG beside a diagram is its
     render, not code it describes);
-  - data files (`.jsonl`, `.log`, `.csv`, `.tsv`);
-  - lock files: the `co-change.md` list plus `.terraform.lock.hcl`;
-  - repository meta: `LICENSE`, `NOTICE`, ignore files, `CODEOWNERS`, issue
-    templates;
-  - fixtures (`testdata/`, `fixtures/`).
-- **Sources:** documents in fixtures, and convention files that change in
-  most commits (`CHANGELOG.md`, `NEWS.md` and the like).
-- **Every link** must have lift ≥ 3. That drops a `Makefile` that changes in
-  most commits, which paired with 25 of voucher's documents without it.
+  - files marked generated (`generated`: protoc and sqlc output is where
+    nobody makes the change);
+  - lock files (the `co-change.md` list);
+  - repository meta: licences, ownership files, dotfiles (ignore and
+    attribute files, `.envrc.example`), issue and pull request templates;
+  - fixtures, and files inside a git repository kept as test data
+    (forgejo's `tests/gitea-repositories-meta/user2/lfs.git/objects/`).
+
+  A target no extractor read (forgejo's `.tmpl` templates, voucher's
+  `APKBUILD`s, a systemd unit) gets a bare file node, as a change pair's
+  does.
 - **Already linked:** the server keeps an extracted link from the
   document's text over an inferred one for the same pair, as it keeps a
   `codeboard:mirrors` mark over a history pair.
@@ -107,42 +143,44 @@ commit, so storing these edges under their own files would resend those
 files on every commit.
 
 - **Storage:** each link is a `doc_link` node in `.codeboard/history`, keyed
-  `doclink:<document>|<file>`, with `attrs.rule` (`created` or `edited`) and
-  `attrs.confidence`. It has a `documents` edge to the file node and a
-  `documented_in` edge to the document's file node.
+  `doclink:<document>|<file>`, with `attrs.rule` (`created` or `edited`),
+  `attrs.document`, `attrs.file` and `attrs.confidence`. It has a
+  `documents` edge to the file's node and a `documented_in` edge to the
+  document's file node. A link found by both rules is the creation link.
 - **Provenance:** `inferred`.
-- **Bare file nodes:** a linked file no extractor produced gets one, as a
-  change pair's does.
 - **Not dependencies:** neither kind is in `DependencyKinds`. Degree,
   communities, hub scores, surprising connections, graph diffs and the
-  change log leave them out, as they do `changes_with`.
-- **History cache:** the creation rule needs to know which files a commit
-  added. The client's cache (`<state>.history.json`) records changed paths
-  and renames only. Each change gains an `added` flag. A cache written
-  before that has no flags and is rebuilt once.
+  change log leave them out, as they do `changes_with`. `doc_link` is a
+  synthetic node kind: hubs and the report leave it out.
+- **History cache:** the creation rule needs to know which files a change
+  added. Each cached change gains an `added` flag, and merges get entries
+  (their diff with the first parent). The cache file gains a version; one
+  written before has none and is rebuilt once.
 
 ### Reading them
 
-- **`graph_affected`** on a file lists the documents that describe it
-  (`documented_in`), each with rule and confidence. On a document, it lists
-  the files the document describes.
-- **`graph_impact`** lists, for each changed file, the documents describing
-  it that the change leaves alone: "you changed `mixedpath.go`;
-  `code-graph-paths.md` describes it". Only links from creation, or with a
-  confidence of 30 or more, count there. Weak edit links appear in
-  `graph_affected` only.
+- **`graph_affected`** lists `documents`: on a file's node, the documents
+  that describe that file; on a document's node, the files it describes.
+  Each has its rule (`created`, `edited`, or `named` for a document whose
+  text references the file), provenance and confidence.
+- **`graph_impact`** lists `documents`: for each changed file, the
+  documents describing it that the change leaves alone. "You changed
+  `mixedpath.go`; `code-graph-paths.md` describes it". It counts history
+  links and documents whose text references a node of the file (`named`),
+  since `co-change.md` drops the change pairs that used to give that
+  warning once the document names the code.
 - **`graph_neighbors`** on a document shows the `doc_link` nodes.
 
 ## Measurements
 
-A prototype ran both rules against seven repositories. They were checked
-out locally, and five of them were the ones `co-change.md` was measured on.
-It reads the newest 1,000 non-merge commits with renames followed, as the
-client does. It is deterministic: runs with different hash seeds give
-identical output.
+`research/scripts/doclinks.py` implements the rules over `git log`
+(`--first-parent --simple-edit --stopwords` is the rule as built). It reads
+the newest 1,000 units with renames followed and the documents' text at
+HEAD, as the client does. It is deterministic.
 
-**First, which ranking fits.** For codeboard's 46 documents with history,
-the files each one names were the answer key, which the rankers never saw:
+**First, which ranking fits** (from the proposal). For codeboard's 46
+documents with history, the files each one names were the answer key,
+which the rankers never saw:
 
 | Ranker (commits ≤ 50 files) | P@1 | R@5 | MRR |
 |---|---|---|---|
@@ -151,105 +189,132 @@ the files each one names were the answer key, which the rankers never saw:
 | Jaccard | 0.30 | 0.40 | 0.45 |
 | added with the doc, then size-weighted | 0.39 | 0.55 | 0.53 |
 
-These figures understate precision: many correct files are not named.
-Voucher reversed the order. The creation commit scored worst there (P@1
+Voucher reversed the order: the creation commit scored worst there (P@1
 0.12) and Jaccard best (P@1 0.38). That is why there are two rules.
 
-**The rule as proposed:**
+**The proposal's rules, per commit,** re-run on 2026-11-29. "New" links
+are ones the document's text does not name:
 
-| Repository | Commits | Docs | Docs linked | Links | Created | Bundled | Edited | Already named |
-|---|---|---|---|---|---|---|---|---|
-| codeboard | 216 | 155 | 47 | 192 | 94 | 97 | 1 | 68 |
-| voucher | 243 | 37 | 18 | 108 | 2 | 23 | 83 | 22 |
-| infra | 21 | 13 | 10 | 59 | 38 | 21 | – (under 100 commits) | 13 |
-| business | 155 | 57 | 5 | 5 | 4 | 0 | 1 | 5 |
-| utopia | 993 | 103 | 45 | 162 | 122 | 30 | 10 | 13 |
-| forgejo | 1,000 | 112 | 9 | 16 | 14 | 2 | 0 | 0 |
-| falco | 1,000 | 21 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Repository | Units | Docs | Docs linked | Created (new) | Bundled (new) | Edited (new) |
+|---|---|---|---|---|---|---|
+| codeboard | 261 | 132 | 56 | 135 (79) | 121 (52) | 1 (0) |
+| voucher | 243 | 37 | 16 | 0 | 26 (15) | 92 (48) |
+| forgejo | 1,000 | 112 | 9 | 14 (14) | 2 (2) | 0 |
+| memos | 1,000 | 32 | 21 | 25 (19) | 109 (94) | 30 (13) |
+| owncast | 1,000 | 34 | 2 | 1 (1) | 0 | 5 (2) |
+| falco | 1,000 | 20 | 0 | 0 | 0 | 0 |
 
-**Precision, judged by hand** on random samples of new links (ones the
-document doesn't name), 10 per rule per repository:
+**Precision, judged by hand** on random samples of 12 new links per rule
+per repository:
 
-- **Created with the document:** nearly all right.
-  - Codeboard: `co-change.md` → `client/history.go`, `extract/cochange.go`;
-    `client-attribution.md` → `memory/attribution.go` and its migration.
-  - Utopia: `0026-a-decision-records-why.md` → `a_decision_records_why.rs`
-    and `0038_a_decision_records_why.sql`.
-  - Infra: each benchmark results page → the code written for that run.
-  - Forgejo: each `release-notes/<PR>.md` → that pull request's templates
-    and tests.
+- **Created:** nearly all right everywhere: codeboard about 11 of 12
+  (`client-daemon.md` → `peercred_linux.go`, `hook-guard-daemon.md` →
+  `hook_test.go`), forgejo 12 of 12 (each `release-notes/<PR>.md` → that
+  pull request's templates and tests), memos 12 of 12
+  (`api-abuse-controls.md` → `ratelimit.go`, `clientip.go`).
+- **Bundled:** codeboard 12 of 12 (`web-ui.md` → `router.ts`), voucher 12
+  of 12 (`desktop/README.md` → its crates), memos about 8 of 12. Stem
+  matches were right in every repository. Word-share matches were about 7
+  of 8 on codeboard and 8 of 8 on voucher, but 5 of 8 on memos, where
+  common words did it: `unique-email.md` → `scripts/install_test.go`,
+  `declarative-configuration.md` → `core/user/user_test.go`. Scoring 0 for
+  a stem made only of common words drops 1 link on codeboard, 2 on voucher
+  and 5 on memos, mostly those, and adds none.
+- **Edited, as proposed** (lift ≥ 3, Jaccard ≥ 0.1, best 10, 100 commits):
+  links only on voucher and memos. Voucher's 11 new links at confidence
+  30 or more were about 10 right (`server/README.md` → `leader.go`,
+  `packaging/README.md` → `voucher-charon.initd`); its 37 below 30 about
+  half (`admin/CLAUDE.md` → `SettingsView.vue`). The proposal kept those
+  weak links out of `graph_impact` by a confidence floor of 30.
+- **Edited, as built** (co ≥ 2, Jaccard ≥ 0.3): 23 links on voucher, all
+  that looked right (`server/CLAUDE.md` → `api.go`, `gateway/CLAUDE.md` →
+  `dns.go`, `packaging/README.md` → `APKBUILD`); 14 on memos, about 7 of
+  9 new ones right (`store/migration/README.md` → each new migration;
+  wrong: `docs/design/api-abuse-controls.md` → a sibling project's
+  `docs/design/memo-export/*.schema.json`); 1 on codeboard and owncast's
+  4, right. It needs no commit floor,
+  lift, limit or floor in `graph_impact`: everything it keeps clears 30.
+- **No signal:** falco's proposals and owncast's documents arrive in
+  docs-only changes, and owncast's history is a third bot commits. Zero
+  links is the right answer there.
 
-  The misses were documents inside fixtures (4 of codeboard's 10, 1 of
-  utopia's), now left out as sources.
-- **Bundled:**
-  - Codeboard 10 of 10: the `docs/handoff/0N-*.md` phase records get their
-    phase's code and migration, `code-graph-paths.md` gets `mixedpath.go`.
-  - Voucher 10 of 10: `packaging/README.md` → the `APKBUILD`s,
-    `desktop/macos/README.md` → `Renewer.swift`, `KeychainStore.swift`.
-  - Utopia about 6 of 10: user documentation in `web/src/docs/ingest.md`
-    took weakly related store files.
+**Per merged change:** codeboard, voucher, memos and owncast squash or
+rebase, so their units are their commits and nothing changed. Forgejo went
+from 9 documents and 16 links to 24 and 58 (45 created, 12 bundled, 1
+edited), as precise as before; its bundled links are
+`release-notes/4212.md` → the quota feature's models, routers and
+services.
 
-  Before root documents were left out, voucher's `CLAUDE.md` took
-  `clamd.go` and `VPN.swift`, and utopia's `README.md` took `Members.tsx`
-  and `checks.yml`.
-- **Edited with the document:**
-  - Voucher about 9 of 10: `server/README.md` → `leader.go` (its Raft
-    quorum edit), `server/server.drawio.svg` → `api.go`, `configstore.go`,
-    `gateway/gateway.drawio.svg` → `dns.go`.
-  - Utopia 1 of 8: `web/DESIGN.md` → every page a restyle swept through.
+**The rule as built**, per merged change:
 
-  Requiring Jaccard ≥ 0.2 instead of 0.1 dropped all of voucher's diagram
-  links and kept the `DESIGN.md` ones, so the low threshold stays and
-  confidence carries the difference (DESIGN.md's links score 20).
-- **No signal:** in falco, documents never arrive with code. Business has
-  almost no code; its four links (`finance/model.py` with the three finance
-  documents, a patch with its review) are right.
+| Repository | Docs linked | Links | Created | Bundled | Edited |
+|---|---|---|---|---|---|
+| codeboard | 56 | 256 | 135 | 120 | 1 |
+| voucher | 13 | 47 | 0 | 24 | 23 |
+| forgejo | 23 | 57 | 45 | 12 | 0 |
+| memos | 20 | 143 | 25 | 104 | 14 |
+| owncast | 2 | 5 | 1 | 0 | 4 |
+| falco | 0 | 0 | 0 | 0 | 0 |
 
-The prototype is a Python script over `git log`. It ran in under a second
-on every repository but voucher (9 seconds). The built rule adds no walk:
-it reads the commits the change-pair walk already caches.
+The prototype ran in under 2 seconds on each.
+
+**The extractor** (`codeboard graph extract`) against the prototype, on
+codeboard, voucher, forgejo and memos: every link the extractor makes,
+the prototype makes. The prototype's extra ones are what the target rules
+leave out on purpose: generated files (codeboard's
+`internal/postgres/db/*.sql.go`, memos' `proto/gen/api/*.pb.go`), a
+`.wasm` build output, dotfiles and forgejo's git object fixtures. On
+forgejo, generated files no longer counted toward the 12 added files make
+`release-notes/3334.md`'s change focused rather than bundled.
+
+| Repository | Docs linked | Links | Created (80) | Created (60) | Edited |
+|---|---|---|---|---|---|
+| codeboard | 56 | 250 | 132 | 117 | 1 |
+| voucher | 13 | 47 | 0 | 24 | 23 |
+| forgejo | 21 | 53 | 43 | 10 | 0 |
+| memos | 20 | 140 | 25 | 101 | 14 |
+| owncast | 2 | 5 | 1 | 0 | 4 |
+| falco | 0 | 0 | 0 | 0 | 0 |
 
 ## Consequences
 
 - **Deterministic:** with the same history it gives the same links, as the
   ingest dedupe in `sync.go` requires. Creation links never change once the
-  document exists. Edit links move only when a pair crosses a threshold or
-  a confidence step, so `.codeboard/history` is rarely resent.
+  document exists. Edit links move only when a pair crosses the threshold
+  or a confidence step, so `.codeboard/history` is rarely resent.
 - **Shallow clones** see less history: a document created before the clone's
-  depth has no creation links. The client counts commits as for change
-  pairs, and edit links need 100.
+  depth has no creation links, and the walk stops where parents are
+  missing.
 - **Directory-sized links remain** where a document arrives with a whole
-  component: infra's `docs/restore.md` with `terraform/env/corp`. These are
-  defensible (the runbook restores that environment), but `graph_impact`
-  will name the document for any change there.
-- **Sweeps** like utopia's `DESIGN.md` give weak edit links. They stay out
-  of `graph_impact` by the confidence floor of 30.
-- **Server side:** a node kind, two edge kinds and the new impact sections.
-  No migration: kinds are free-form.
-- **Names in the text come first.** Bare names in prose now resolve
-  (`ShortestPath`, `CodePathEdgesFrom`, `mixedpath.go`, a Rust port's
-  "the Go `inspect` package's scan.go"; `extraction-coverage.md`, "Bare
-  names in prose"). That added about 1,000 links per repository measured,
-  so more of what history finds is "already named". MCP tool names
-  (`graph_path`) still don't resolve.
-- **Change pairs between a document and code** disappear once the
-  document names that code: `co-change.md` leaves out pairs the graph
-  already connects. On utopia, 11 such pairs went, among them `auth.rs`
-  with `docs/design/access-and-audit.md`. Those were the only warnings
-  that a change left a document behind. The `documented_in` section of
-  `graph_impact` restores that warning for every document link, named or
-  inferred, so it should count `references` from documents as well as
-  `doc_link` nodes.
+  component: infra's `docs/restore.md` with `terraform/env/corp`, memos'
+  `multi-spaces.md` with 38 files of that feature. These are defensible,
+  but `graph_impact` will name the document for any change there.
+- **Merge diffs cost one tree diff each** on the first sync, then come from
+  the cache.
+- **Server side:** a node kind, two edge kinds and the `documents`
+  sections. No migration: kinds are free-form.
+- **Names in the text come first.** Bare names in prose resolve
+  (`extraction-coverage.md`, "Bare names in prose"), so much of what
+  history finds is "already named"; the server prefers the extracted link.
+  MCP tool names (`graph_path`) still don't resolve.
 
 ## Alternatives considered
 
+- **The proposal's edit rule** (lift ≥ 3 and Jaccard ≥ 0.1, the best 10
+  per document, 100 counted commits, confidence floor of 30 in
+  `graph_impact`): four thresholds and a floor for links on one
+  repository in six, most of them weak. One Jaccard threshold keeps the
+  good ones.
+- **Per non-merge commit only,** as change pairs walk: misses every
+  document written in its own commit inside a merged pull request.
 - **Every file in the document's commits** (co / n(doc)): the first ranker
   above. Bundled commits make most of it noise.
 - **Widening `changes_with`** for documents: its symmetric ratio is what
   makes change pairs mean "must change together". Documents describe code
   without that obligation, so they get their own kind and rules.
 - **Commit messages:** extractor versions (`codeboard/65`) appear in both
-  commit messages and Status lines. They identify the same commits as the
-  creation rule, with the same bundling, so they add nothing here.
+  commit messages and Status lines here. They identify the same commits as
+  the creation rule, with the same bundling, so they add nothing on this
+  repository. Not measured on repositories without that convention.
 - **An LLM reading documents:** document bodies count as source
   (`extraction-coverage.md`), and history is enough for most of it.

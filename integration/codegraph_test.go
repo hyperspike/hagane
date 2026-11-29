@@ -1239,6 +1239,103 @@ func TestCodeGraphChangePartners(t *testing.T) {
 	}
 }
 
+// TestCodeGraphDocLinks: documents describing files (doc-history-links.md),
+// from history or named in their text, are listed by graph_affected both
+// ways and by graph_impact when the change leaves them alone, but never
+// followed as dependencies or counted as structure.
+func TestCodeGraphDocLinks(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	doc := func(p string, sections ...codegraph.Node) codegraph.File {
+		return codegraph.File{Path: p, Language: "markdown", Nodes: append([]codegraph.Node{{Key: p, Kind: "file", Name: p}}, sections...)}
+	}
+	link := func(d, file, rule string, conf int) (codegraph.Node, []codegraph.Edge) {
+		key := "doclink:" + d + "|" + file
+		return codegraph.Node{Key: key, Kind: codegraph.DocLinkKind, Name: d + " → " + file,
+				Attrs: map[string]any{"document": d, "file": file, "rule": rule, "confidence": conf}},
+			[]codegraph.Edge{
+				{Src: key, Dst: file, Kind: codegraph.DocumentsKind, Provenance: codegraph.ProvenanceInferred, Confidence: conf},
+				{Src: key, Dst: d, Kind: codegraph.DocumentedInKind, Provenance: codegraph.ProvenanceInferred, Confidence: conf},
+			}
+	}
+	// scan.md names Scan in its text and was written with scan.go: the
+	// named link wins. paths.md only shares its history.
+	scanDoc := doc("docs/scan.md", codegraph.Node{Key: "docs/scan.md::scanning", Kind: "section", Name: "Scanning"})
+	scanDoc.Edges = []codegraph.Edge{{Src: "docs/scan.md::scanning", Dst: "inspect/scan.go::Scan", Kind: "references",
+		Provenance: codegraph.ProvenanceExtracted, Confidence: 100, Line: 3}}
+	history := codegraph.File{Path: codegraph.HistoryPath}
+	for _, l := range []struct {
+		d, file, rule string
+		conf          int
+	}{{"docs/scan.md", "inspect/scan.go", "created", 80}, {"docs/paths.md", "inspect/scan.go", "created", 60},
+		{"server/README.md", "server/leader.go", "edited", 30}} {
+		n, es := link(l.d, l.file, l.rule, l.conf)
+		history.Nodes, history.Edges = append(history.Nodes, n), append(history.Edges, es...)
+	}
+	files := []codegraph.File{
+		goFile("main.go", []string{"main"}, map[string]string{"main": "inspect/scan.go::Scan"}),
+		goFile("inspect/scan.go", []string{"Scan"}, nil),
+		goFile("server/leader.go", []string{"Lead"}, nil),
+		scanDoc, doc("docs/paths.md"), doc("server/README.md"), history,
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: files})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	scanDocs := []codegraph.DocLink{
+		{File: "inspect/scan.go", Document: "docs/scan.md", Rule: "named", Provenance: codegraph.ProvenanceExtracted, Confidence: 100},
+		{File: "inspect/scan.go", Document: "docs/paths.md", Rule: "created", Provenance: codegraph.ProvenanceInferred, Confidence: 60},
+	}
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(im.Documents, scanDocs) || !strings.Contains(im.Summary, "2 documents describing changed files are untouched") {
+		t.Fatalf("impact of scan.go: %+v (%s)", im.Documents, im.Summary)
+	}
+	// History links are not dependents: main.go and the section naming
+	// Scan depend on scan.go, paths.md does not.
+	if im.Dependents != 2 {
+		t.Fatalf("dependents %d, want 2", im.Dependents)
+	}
+	// A change that updates a document needs no warning about it, and a
+	// changed document lists nothing it describes.
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go", "docs/paths.md"}}); err != nil ||
+		!slices.Equal(im.Documents, scanDocs[:1]) {
+		t.Fatalf("with paths.md: %+v, %v", im.Documents, err)
+	}
+
+	ref := codegraph.GraphRef{Scope: scope}
+	if _, aff, err := f.graphs.Affected(ctx, f.writer, ref, "inspect/scan.go::Scan", 3, 100); err != nil || !slices.Equal(aff.Documents, scanDocs) {
+		t.Fatalf("affected Scan: %+v, %v", aff.Documents, err)
+	}
+	// On a document: the files it describes.
+	if _, aff, err := f.graphs.Affected(ctx, f.writer, ref, "server/README.md", 3, 100); err != nil ||
+		!slices.Equal(aff.Documents, []codegraph.DocLink{{File: "server/leader.go", Document: "server/README.md", Rule: "edited",
+			Provenance: codegraph.ProvenanceInferred, Confidence: 30}}) {
+		t.Fatalf("affected README: %+v, %v", aff.Documents, err)
+	}
+	if _, aff, err := f.graphs.Affected(ctx, f.writer, ref, "docs/scan.md::scanning", 3, 100); err != nil || !slices.Equal(aff.Documents, scanDocs[:1]) {
+		t.Fatalf("affected scan.md: %+v, %v", aff.Documents, err)
+	}
+
+	// Link nodes are never hubs, and link edges add no degree.
+	_, hubs, err := f.graphs.Hubs(ctx, f.writer, ref, 50, true, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hubs {
+		if h.Kind == codegraph.DocLinkKind {
+			t.Errorf("hub %s", h.Key)
+		}
+		if h.Key == "server/README.md" && h.Degree != 0 { // its only edge is the link's
+			t.Errorf("%s degree %d, want 0", h.Key, h.Degree)
+		}
+	}
+}
+
 // TestCodeGraphImpact: a change's declarations, their dependents (with the
 // tests among them) and communities, from a synced head branch or from a
 // pull request's file list.

@@ -252,13 +252,16 @@ func (g *graphTools) register(s *mcp.Server) {
 		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse). When neither does, "+
 		"it finds a path that turns once at a meet node: converging when both nodes reach it (a route and an alert both reach the "+
 		"metric the route's middleware records), diverging when it reaches both (a common caller); steps whose edge runs backwards "+
-		"are marked reverse. Mixed paths skip contains, method, changes_with, semantically_similar_to and member unless edge_kinds names them."), g.path)
+		"are marked reverse. Mixed paths skip contains, method, changes_with, semantically_similar_to, member, documents and documented_in "+
+		"unless edge_kinds names them."), g.path)
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
 		"calls through interfaces, tests named after it), grouped by file: what a change to it can break. tests lists the affected test "+
 		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
 		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it. "+
 		"changes_with lists files that usually change with the node's file though nothing links them (a port in another language, "+
-		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted). groups lists the node's endpoint flows "+
+		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted). documents lists the documents describing "+
+		"the node's file, or for a document the files it describes: written in the change that added the file (rule created) or kept "+
+		"up to date with it (edited), from git history, or referencing it in their text (named). groups lists the node's endpoint flows "+
 		"and its file's change sets, each with its members by role. monitors lists the alerts, recording rules and dashboard panels on "+
 		"metrics the node records (defines, or reaches within a few hops, as a route through its middleware), each with those metrics. "+
 		"For a metric, alert, recording rule or panel, metric_sources is the code defining the metrics it watches, and tests are the "+
@@ -288,7 +291,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"counts. tests lists the affected test cases, changed ones included, and test_runs the commands that run just those "+
 		"(go test -run, pytest node ids, vitest -t, mvn -Dtest, dotnet test --filter, cargo test --exact, zig test --test-filter). "+
 		"changes_with lists files that usually change with a changed file but that the change leaves alone, from git history or "+
-		"codeboard:mirrors comments: check whether the other side needs the same change. "+
+		"codeboard:mirrors comments: check whether the other side needs the same change. documents lists documents describing a "+
+		"changed file that the change leaves alone (from git history, or naming the file in their text): check they still say what the code does. "+
 		"groups lists the endpoint flows the change touches (callers in other languages included) and the change sets of its files "+
 		"with the members it leaves alone (untouched). monitors lists the alerts, recording rules and dashboard panels on metrics the "+
 		"changed declarations record, which the change may set off or silence. Use it to judge a change's blast radius and which tests to run."), g.impact)
@@ -461,7 +465,7 @@ func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in 
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, im, err := g.graph.Affected(ctx, p, ref, in.Node, in.Depth, in.Limit)
 		return map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
-			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "groups": im.Groups,
+			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "documents": im.Documents, "groups": im.Groups,
 			"metric_sources": im.MetricSources, "monitors": im.Monitors}, err
 	})
 }

@@ -31,15 +31,16 @@ WITH n AS (SELECT m.id FROM code_nodes m WHERE m.graph_id = $1 AND m.file_path =
              UNION SELECT e.id FROM code_edges e JOIN n ON e.dst = n.id)
 SELECT s.key, e.kind, d.key, e.origin_path, e.provenance, coalesce(e.line, 0)
 FROM code_edges e JOIN ids ON ids.id = e.id JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-WHERE e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')`
+WHERE e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')`
 	changeLogAllEdgesSQL = `
 SELECT s.key, e.kind, d.key, e.origin_path, e.provenance, coalesce(e.line, 0)
 FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-WHERE e.graph_id = $1 AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member')`
+WHERE e.graph_id = $1 AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')`
 )
 
 func loggedEdgeKind(kind string) bool {
-	return kind != "contains" && kind != "method" && kind != SimilarKind && kind != ChangesWithKind && kind != MemberKind
+	return kind != "contains" && kind != "method" && kind != SimilarKind && kind != ChangesWithKind && kind != MemberKind &&
+		kind != DocumentsKind && kind != DocumentedInKind
 }
 
 // changeCounts are an ingest's exact change counts.

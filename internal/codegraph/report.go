@@ -35,7 +35,7 @@ const (
 // nodes, which sit in whichever community their neighbours pull them
 // into, and repeat what the importing declarations' own edges say.
 // Similarity edges are heuristic and would crowd out real dependencies.
-var structuralKinds = []string{"contains", "method", "imports", SimilarKind, ChangesWithKind, MemberKind}
+var structuralKinds = []string{"contains", "method", "imports", SimilarKind, ChangesWithKind, MemberKind, DocumentsKind, DocumentedInKind}
 
 // Report is an overview of one graph for an agent starting work in a
 // repository: what it holds, what everything flows through, how it
@@ -101,7 +101,7 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 		// Fields that everything reads, test helpers and generated code (a
 		// sqlc Queries struct) are plumbing, not what a newcomer should look
 		// at first. Generated code can fill the top ranks, hence the margin.
-		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member", ChangePairKind, FlowKind, ChangeSetKind, DependencyNodeKind},
+		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, DependencyNodeKind},
 			MaxRows: reportHubs * 10})
 		if err != nil {
 			return err
