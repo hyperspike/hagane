@@ -450,14 +450,14 @@ func (s *Syncer) decisionURI(links DocumentLinks, ref, p string) string {
 // DefaultBranch is the repository's default branch: what origin/HEAD
 // points at, else main or master when the branch exists, else "".
 func (r *Repo) DefaultBranch() string {
-	if ref, err := r.git.Reference(plumbing.NewRemoteHEADReferenceName("origin"), false); err == nil &&
+	if ref, err := r.git().Reference(plumbing.NewRemoteHEADReferenceName("origin"), false); err == nil &&
 		ref.Type() == plumbing.SymbolicReference {
 		if name := ref.Target(); name.IsRemote() {
 			return strings.TrimPrefix(name.Short(), "origin/")
 		}
 	}
 	for _, b := range []string{"main", "master"} {
-		if _, err := r.git.Reference(plumbing.NewBranchReferenceName(b), false); err == nil {
+		if _, err := r.git().Reference(plumbing.NewBranchReferenceName(b), false); err == nil {
 			return b
 		}
 	}
@@ -467,11 +467,11 @@ func (r *Repo) DefaultBranch() string {
 // Renames maps each path renamed between two commits to its old path, by
 // go-git's rename detection (as co-change uses).
 func (r *Repo) Renames(ctx context.Context, from, to string) (map[string]string, error) {
-	a, err := r.git.CommitObject(plumbing.NewHash(from))
+	a, err := r.git().CommitObject(plumbing.NewHash(from))
 	if err != nil {
 		return nil, err
 	}
-	b, err := r.git.CommitObject(plumbing.NewHash(to))
+	b, err := r.git().CommitObject(plumbing.NewHash(to))
 	if err != nil {
 		return nil, err
 	}

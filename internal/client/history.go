@@ -97,7 +97,7 @@ func (c *HistoryCache) Save() error {
 // detects them, are followed. Parents missing from a shallow clone end
 // the walk along that line. The caller saves cache.
 func (r *Repo) History(ctx context.Context, commit string, n int, cache *HistoryCache) ([]extract.Commit, error) {
-	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	c, err := r.git().CommitObject(plumbing.NewHash(commit))
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (r *Repo) History(ctx context.Context, commit string, n int, cache *History
 		c := heap.Pop(queue).(*object.Commit)
 		var parents []*object.Commit
 		for _, h := range c.ParentHashes {
-			p, err := r.git.CommitObject(h)
+			p, err := r.git().CommitObject(h)
 			if errors.Is(err, plumbing.ErrObjectNotFound) {
 				continue // shallow: the parent is not here
 			}
@@ -148,7 +148,7 @@ func (r *Repo) History(ctx context.Context, commit string, n int, cache *History
 // at commit. A first parent missing from a shallow clone ends the walk.
 // The caller saves cache.
 func (r *Repo) Units(ctx context.Context, commit string, n int, cache *HistoryCache) ([]extract.Commit, error) {
-	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	c, err := r.git().CommitObject(plumbing.NewHash(commit))
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +160,7 @@ func (r *Repo) Units(ctx context.Context, commit string, n int, cache *HistoryCa
 		}
 		var parent *object.Commit
 		if len(c.ParentHashes) > 0 {
-			parent, err = r.git.CommitObject(c.ParentHashes[0])
+			parent, err = r.git().CommitObject(c.ParentHashes[0])
 			if errors.Is(err, plumbing.ErrObjectNotFound) {
 				break // shallow: the parent is not here
 			}

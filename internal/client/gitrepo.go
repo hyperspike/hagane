@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-git/go-git/v5"
@@ -28,10 +29,37 @@ var ErrNoCommits = errors.New("the repository has no commits yet")
 
 // Repo is a local git repository, read with go-git.
 type Repo struct {
-	git *git.Repository
+	// cur is the open repository, replaced by Reopen.
+	cur atomic.Pointer[git.Repository]
 	// Root is the working tree; GitDir the directory holding HEAD (for a
 	// linked worktree, its private git directory).
 	Root, GitDir string
+}
+
+// git is the open repository.
+func (r *Repo) git() *git.Repository { return r.cur.Load() }
+
+// Reopen replaces the open repository with a fresh one. go-git reads the
+// list of packfiles and their indexes once per open repository, so after
+// git repacks (git gc, often run automatically after a commit or pull) the
+// one a long-lived watcher holds reports "object not found" for HEAD, and
+// "packfile not found" for every later commit, until it is reopened.
+// Readers holding the old repository finish with it undisturbed.
+func (r *Repo) Reopen() error {
+	g, err := openGit(r.Root)
+	if err != nil {
+		return err
+	}
+	r.cur.Store(g)
+	return nil
+}
+
+func openGit(dir string) (*git.Repository, error) {
+	g, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
+	if err != nil {
+		return nil, fmt.Errorf("open git repository at %s: %w", dir, err)
+	}
+	return g, nil
 }
 
 // Ignored reports whether git ignores a path relative to dir, a directory
@@ -39,7 +67,7 @@ type Repo struct {
 // working tree holds build output a commit's tree never does (Cargo's
 // target/), so reading it as the sync would read the commit leaves that out.
 func (r *Repo) Ignored(dir string) (func(rel string) bool, error) {
-	wt, err := r.git.Worktree()
+	wt, err := r.git().Worktree()
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +126,9 @@ func excludePatterns(gitDir string) []gitignore.Pattern {
 
 // OpenRepo opens the repository containing dir.
 func OpenRepo(dir string) (*Repo, error) {
-	r, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
+	r, err := openGit(dir)
 	if err != nil {
-		return nil, fmt.Errorf("open git repository at %s: %w", dir, err)
+		return nil, err
 	}
 	wt, err := r.Worktree()
 	if err != nil {
@@ -111,7 +139,9 @@ func OpenRepo(dir string) (*Repo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Repo{git: r, Root: root, GitDir: gitDir}, nil
+	repo := &Repo{Root: root, GitDir: gitDir}
+	repo.cur.Store(r)
+	return repo, nil
 }
 
 // gitDirOf resolves root/.git, following a "gitdir:" file (worktrees and
@@ -149,7 +179,7 @@ type Head struct {
 
 // Head reads HEAD.
 func (r *Repo) Head() (Head, error) {
-	ref, err := r.git.Head()
+	ref, err := r.git().Head()
 	if errors.Is(err, plumbing.ErrReferenceNotFound) {
 		return Head{}, ErrNoCommits
 	}
@@ -168,7 +198,7 @@ func (r *Repo) Head() (Head, error) {
 // HEAD. Any doubt (no such file at HEAD, a symlink, an unreadable file)
 // means false.
 func (r *Repo) Unchanged(rel string) bool {
-	ref, err := r.git.Head()
+	ref, err := r.git().Head()
 	if err != nil {
 		return false
 	}
@@ -184,7 +214,7 @@ type blobInfo struct {
 
 // commitBlob is rel's blob in commit, if it is a regular file there.
 func (r *Repo) commitBlob(commit plumbing.Hash, rel string) (blobInfo, bool) {
-	c, err := r.git.CommitObject(commit)
+	c, err := r.git().CommitObject(commit)
 	if err != nil {
 		return blobInfo{}, false
 	}
@@ -219,14 +249,14 @@ func (r *Repo) IsAncestor(ancestor, commit string) (known, is bool, err error) {
 	if ancestor == commit {
 		return true, true, nil
 	}
-	a, err := r.git.CommitObject(plumbing.NewHash(ancestor))
+	a, err := r.git().CommitObject(plumbing.NewHash(ancestor))
 	if errors.Is(err, plumbing.ErrObjectNotFound) {
 		return false, false, nil
 	}
 	if err != nil {
 		return false, false, err
 	}
-	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	c, err := r.git().CommitObject(plumbing.NewHash(commit))
 	if err != nil {
 		return false, false, err
 	}
@@ -238,7 +268,7 @@ func (r *Repo) IsAncestor(ancestor, commit string) (known, is bool, err error) {
 // committed, never uncommitted edits or ignored files. Symlinks and
 // submodules are left out.
 func (r *Repo) TreeFS(commit string) (fs.FS, error) {
-	c, err := r.git.CommitObject(plumbing.NewHash(commit))
+	c, err := r.git().CommitObject(plumbing.NewHash(commit))
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +304,7 @@ func (r *Repo) TreeFS(commit string) (fs.FS, error) {
 // ReadBlob reads the git blob id, or reports too large (and reads
 // nothing) when it is over max bytes.
 func (r *Repo) ReadBlob(id string, max int64) (b []byte, tooLarge bool, err error) {
-	blob, err := r.git.BlobObject(plumbing.NewHash(id))
+	blob, err := r.git().BlobObject(plumbing.NewHash(id))
 	if err != nil {
 		return nil, false, err
 	}
@@ -385,7 +415,7 @@ func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 
 // RemoteURL is the first URL of a configured remote.
 func (r *Repo) RemoteURL(name string) (string, error) {
-	rem, err := r.git.Remote(name)
+	rem, err := r.git().Remote(name)
 	if err != nil {
 		return "", err
 	}

@@ -156,6 +156,12 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 		return out, nil
 	}
 
+	// A watcher's repository stays open for the session; reopen it so a
+	// repack since the last sync (git gc) cannot wedge every sync from now
+	// on with "object not found".
+	if err := s.Repo.Reopen(); err != nil {
+		return out, err
+	}
 	start := time.Now()
 	files, fsys, err := s.extractAt(ctx, head)
 	if err != nil {
