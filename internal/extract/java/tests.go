@@ -39,6 +39,8 @@ func frameworkOf(imports []rawImport) string {
 			return "junit5"
 		case strings.HasPrefix(im.pkg, "org.testng"):
 			return "testng"
+		case strings.HasPrefix(im.pkg, "io.kotest"):
+			return "kotest"
 		case im.pkg == "org.junit" || strings.HasPrefix(im.pkg, "org.junit."):
 			return "junit4"
 		}

@@ -1,5 +1,6 @@
 // Package manifest extracts package manifests and lockfiles: go.mod,
-// go.work and go.sum; Cargo.toml and Cargo.lock; NuGet's
+// go.work and go.sum; Cargo.toml and Cargo.lock; Gradle builds and
+// version catalogs (gradle.go); NuGet's
 // packages.lock.json. Each manifest gets a node for the module or
 // package it declares, which imports the dependencies it declares
 // (extract.Ref.Dep); lockfiles add the pinned versions, checksums and
@@ -53,9 +54,23 @@ type state struct {
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
 	byName := map[string][]string{}
-	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return names[name] || isRequirements(name) }, func(rel string) error {
-		if st, err := fs.Stat(fsys, rel); err == nil && st.Size() <= maxFile {
-			byName[path.Base(rel)] = append(byName[path.Base(rel)], rel)
+	var gradleScripts, gradleCatalogs []string
+	if err := extract.WalkFiles(fsys, opts, func(name string) bool {
+		return names[name] || isRequirements(name) || isGradle(name) || strings.HasSuffix(name, ".versions.toml")
+	}, func(rel string) error {
+		st, err := fs.Stat(fsys, rel)
+		if err != nil || st.Size() > maxFile {
+			return nil
+		}
+		switch base := path.Base(rel); {
+		case isGradle(base):
+			gradleScripts = append(gradleScripts, rel)
+		case strings.HasSuffix(base, ".versions.toml"):
+			if gradleCatalogFile.MatchString(rel) {
+				gradleCatalogs = append(gradleCatalogs, rel)
+			}
+		default:
+			byName[base] = append(byName[base], rel)
 		}
 		return nil
 	}); err != nil {
@@ -86,6 +101,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	for _, p := range append(slices.Clone(byName["uv.lock"]), byName["poetry.lock"]...) {
 		s.pythonLock(p)
 	}
+	s.gradle(gradleScripts, gradleCatalogs)
 	slices.SortFunc(s.files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	for i := range s.files {
 		sortFile(&s.files[i])

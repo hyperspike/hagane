@@ -2,7 +2,8 @@
 
 Status: accepted, 2026-11-27. Code: `internal/extract/dependencies.go`
 (nodes, linking), `internal/extract/manifest` (go.mod, go.work, go.sum,
-Cargo.toml, Cargo.lock, NuGet `packages.lock.json`),
+Cargo.toml, Cargo.lock, NuGet `packages.lock.json`, and Gradle builds and
+version catalogs in `gradle.go`),
 `internal/extract/xmldoc/maven.go` and `msbuild.go` (pom.xml, MSBuild
 projects and `.props`), the Go and Rust extractors (code to dependency),
 and `internal/codegraph` (analytics leave dependency nodes out).
@@ -127,6 +128,50 @@ their checksum and registry attrs.
     `imports` its nearest `Directory.Build.props` and
     `Directory.Packages.props`, which MSBuild imports implicitly.
 
+### Gradle
+
+Added 2026-11-29 (`internal/extract/manifest/gradle.go`), with Kotlin
+(`extraction-coverage.md`). Settings and build scripts in both DSLs
+(`settings.gradle.kts`, `build.gradle.kts`, `settings.gradle`,
+`build.gradle`) are read by one set of rules over the text, with comments
+blanked, so neither Kotlin nor Groovy is parsed. The Kotlin extractor also
+parses `.kts` scripts as code; both give the file language `kotlin`, so
+the two outputs merge.
+
+- **Projects:** `include(":app", ":core:util")` (or `include ':app'`)
+  in a settings file declares projects, in directories that follow their
+  paths unless `project(":x").projectDir = file("dir")` moves them.
+  `rootProject.name` names the root project. Each project is a `project`
+  node keyed `<build script>::<path>` (`app/build.gradle.kts:::app`), in
+  its build script, or in the settings file when it has none, and the
+  settings file `imports` each one. A build script no settings file
+  declares is a project `:` of its own.
+- **Project dependencies:** a configuration (`implementation`, `api`,
+  `compileOnly`, `testImplementation`, `kapt`, `classpath`, ...) of
+  `project(":core")`, or of a type-safe accessor (`projects.coreUtil`),
+  `imports` that project's node, extracted. Builds often declare projects
+  in code (a helper that calls `include`), which no rule reads; then
+  `project(":x")` links to the only undeclared build script under the
+  settings root in a directory named `x`, inferred (confidence 60).
+- **External dependencies** are Maven dependencies: `"group:name:version"`
+  strings (a `${...}` version is left out), version catalog accessors
+  (`libs.okio`, `libs.bundles.ktor`) and `kotlin("stdlib")`
+  (`org.jetbrains.kotlin:kotlin-stdlib`). `platform(...)` is a BOM (scope
+  `import`). Scopes: `test` for test and androidTest configurations,
+  `provided` for `compileOnly` and annotation processors, `runtime` for
+  `runtimeOnly`, `build` for `classpath`.
+- **Version catalogs** (`gradle/*.versions.toml`): `[libraries]` entries,
+  as `"g:a:v"` strings or tables with `module` or `group` and `name`, and
+  a version inline or by `version.ref`, are managed dependencies of the
+  catalog file. `[bundles]` expand to their libraries. Only
+  `libs.versions.toml` is bound to the `libs` accessor.
+- **Not read:** plugins (`plugins { }` and `apply plugin`), dependencies
+  added through variables or helper functions, `includeBuild` composite
+  builds, and Gradle's lockfiles (`gradle.lockfile`).
+- **Measured:** OkHttp 37 projects, 71 project links, 191 Maven
+  dependencies from projects; kotest 81, 196 and 155; kotlinx.coroutines
+  27, 12 (11 inferred through its `module()` helper) and 84.
+
 ### Full trees from lockfiles
 
 - **Transitive edges:** a dependency node `imports` the dependency nodes
@@ -212,7 +257,7 @@ their checksum and registry attrs.
 
 ## Gaps
 
-- npm lockfiles and `package.json` dependencies (above), Gradle, Python
+- npm lockfiles and `package.json` dependencies (above), Gradle lockfiles, Python
   (`pyproject.toml`, `uv.lock`, `requirements*.txt`) and Swift Package
   Manager are not read yet.
 - Maven `<profiles>` and plugin dependencies, MSBuild conditions,

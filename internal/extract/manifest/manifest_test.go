@@ -9,6 +9,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/java"
 	"vouchersecurity.com/codeboard/internal/extract/manifest"
 	"vouchersecurity.com/codeboard/internal/extract/rust"
 	"vouchersecurity.com/codeboard/internal/extract/xmldoc"
@@ -202,4 +203,74 @@ func toStrings(v any) []string {
 		out = append(out, x.(string))
 	}
 	return out
+}
+
+// TestGradle: settings projects, project and catalog dependencies, Groovy
+// and Kotlin DSL scripts, and a build no settings file covers.
+func TestGradle(t *testing.T) {
+	g := extracttest.RunAll(t, "testdata/gradle", java.Extractor{}, manifest.Extractor{})
+	if len(g.Warnings) > 0 {
+		t.Errorf("warnings: %v", g.Warnings)
+	}
+	const (
+		root  = "build.gradle.kts:::"
+		app   = "app/build.gradle.kts:::app"
+		core  = "core/build.gradle:::core"
+		net   = "libs/net/build.gradle.kts:::libs:net"
+		tools = "tools/build.gradle.kts:::"
+	)
+	for _, k := range []string{root, app, core, net, tools} {
+		if n, ok := g.Nodes[k]; !ok || n.Kind != "project" {
+			t.Errorf("no project node %s", k)
+		}
+	}
+	if n := g.Nodes[root]; n.Name != "shop" {
+		t.Errorf("root project %+v", n)
+	}
+	wantEdges(t, g,
+		"settings.gradle.kts -imports-> "+app,
+		"settings.gradle.kts -imports-> "+core,
+		"settings.gradle.kts -imports-> "+net,
+		app+" -imports-> "+core,                              // project(":core")
+		app+" -imports-> "+net,                               // projects.libs.net
+		app+" -imports-> dep:maven:com.squareup.okio:okio",   // libs.okio
+		app+" -imports-> dep:maven:io.ktor:ktor-client-core", // a bundle
+		app+" -imports-> dep:maven:io.ktor:ktor-client-cio",
+		app+" -imports-> dep:maven:com.squareup.okhttp3:okhttp-bom", // platform()
+		app+" -imports-> dep:maven:com.squareup.okhttp3:okhttp",
+		app+" -imports-> dep:maven:org.jetbrains.kotlin:kotlin-stdlib", // kotlin("stdlib")
+		app+" -imports-> dep:maven:org.junit.jupiter:junit-jupiter",
+		core+" -imports-> dep:maven:com.google.guava:guava", // Groovy
+		core+" -imports-> dep:maven:org.projectlombok:lombok",
+		core+" -imports-> dep:maven:com.squareup.okio:okio",
+		net+" -imports-> dep:maven:org.slf4j:slf4j-simple",
+		net+" -imports-> dep:maven:org.jetbrains.kotlinx:atomicfu", // an interpolated version
+		tools+" -imports-> dep:maven:com.github.ajalt.clikt:clikt",
+		"gradle/libs.versions.toml -imports-> dep:maven:com.squareup.okio:okio",
+	)
+	noEdges(t, g, "settings.gradle.kts -imports-> tools/build.gradle.kts:::")
+	if _, ok := g.Nodes["dep:maven:com.example:commented"]; ok {
+		t.Error("a commented-out dependency was read")
+	}
+	okio := attrs(t, g, "dep:maven:com.squareup.okio:okio")
+	if decl, scope := okio["declared"].(map[string]any), okio["scope"].(map[string]any); decl["app/build.gradle.kts"] != "3.9.0" ||
+		decl["gradle/libs.versions.toml"] != "3.9.0" || scope["gradle/libs.versions.toml"] != "managed" {
+		t.Errorf("okio attrs %v", okio)
+	}
+	for dep, want := range map[string]string{"org.junit.jupiter:junit-jupiter": "test", "org.projectlombok:lombok": "provided",
+		"org.slf4j:slf4j-simple": "runtime", "com.squareup.okhttp3:okhttp-bom": "import"} {
+		a := attrs(t, g, "dep:maven:"+dep)
+		sc, _ := a["scope"].(map[string]any)
+		found := false
+		for _, v := range sc {
+			found = found || v == want
+		}
+		if !found {
+			t.Errorf("%s scope %v, want %s", dep, a["scope"], want)
+		}
+	}
+	// The Kotlin extractor's file and the manifest's merge.
+	if g.NodeFile[app] != "app/build.gradle.kts" {
+		t.Errorf("app project in %s", g.NodeFile[app])
+	}
 }

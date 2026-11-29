@@ -92,6 +92,32 @@ func TestKotlin(t *testing.T) {
 		"com.shop.CartTest.setUp -calls-> com.shop.Cart":                     ex,
 		"scripts/hello.kts -imports-> com.shop.checkout":                     ex,
 	})
+	// kotest: containers and tests under the spec, each with its own calls.
+	spec := "com.shop.CartSpec."
+	g.WantNodes(t, map[string]string{
+		spec + "cart":               "test",
+		spec + "cart.adds items":    "test",
+		spec + "beforeTest":         "test",
+		"com.shop.TotalSpec.totals": "test",
+		"com.shop.CheckoutSpec.a cart.checked out.it is discounted": "test",
+	})
+	if a := g.Nodes[spec+"cart.adds items"].Attrs; a["test_kind"] != "test" || a["test_framework"] != "kotest" ||
+		a["test_id"] != "com.shop.CartSpec -- cart -- adds items" {
+		t.Errorf("kotest test: %+v", a)
+	}
+	if a := g.Nodes[spec+"cart"].Attrs; a["test_kind"] != "suite" {
+		t.Errorf("kotest container: %+v", a)
+	}
+	if a := g.Nodes[spec+"beforeTest"].Attrs; a["test_kind"] != "setup" {
+		t.Errorf("kotest hook: %+v", a)
+	}
+	g.WantEdges(t, map[string]string{
+		spec + "cart.adds items -calls-> com.shop.Cart.add":                                    ex, // the spec's local
+		spec + "beforeTest -calls-> com.shop.Cart.empty":                                       ex,
+		"com.shop.TotalSpec.totals -calls-> com.shop.Cart.total":                               ex,
+		"com.shop.CheckoutSpec.a cart.checked out.it is discounted -calls-> com.shop.checkout": ex,
+		"com.shop.CartSpec -calls-> com.shop.Cart":                                             ex, // the spec's own statements
+	})
 	g.NoEdges(t,
 		// items.add(): a standard-library call on a standard-library type.
 		"com.shop.Cart.add -calls-> com.shop.Cart.add",

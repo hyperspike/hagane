@@ -267,6 +267,22 @@ func testCommand(framework, scope string, ids []string, bench bool) string {
 		return "node --test --test-name-pattern=" + shellQuote(anchored("|", regexp.QuoteMeta)) + " " + shellQuote(scope)
 	case "junit4", "junit5", "testng":
 		return "mvn test -Dtest=" + shellQuote(strings.Join(ids, ","))
+	case "kotest":
+		// Gradle selects specs; a test's id is its spec, then its path
+		// (com.shop.CartSpec -- cart -- adds items). The whole spec runs.
+		var specs []string
+		for _, id := range ids {
+			spec, _, _ := strings.Cut(id, " -- ")
+			spec, _, _ = strings.Cut(spec, "#")
+			if !slices.Contains(specs, spec) {
+				specs = append(specs, spec)
+			}
+		}
+		fs := make([]string, len(specs))
+		for i, s := range specs {
+			fs[i] = "--tests " + shellQuote(s)
+		}
+		return "./gradlew test " + strings.Join(fs, " ")
 	case "xunit", "nunit", "mstest":
 		fs := make([]string, len(ids))
 		for i, id := range ids {

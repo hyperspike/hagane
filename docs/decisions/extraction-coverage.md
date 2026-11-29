@@ -53,8 +53,9 @@ Linting and SAST findings are a separate proposal,
 | Zig (with `build.zig` modules and `build.zig.zon` path dependencies) | done (`internal/extract/zig`) |
 | Lua (with LuaRocks rockspec modules and busted tests) | done (`internal/extract/lua`) |
 | Perl, PowerShell | planned |
-| Kotlin: declarations, imports, calls with Java in one resolver pass, JUnit tests; Spring and Ktor routes, Ktor and Retrofit requests; grpc-kotlin, grpc-java and Connect-Kotlin rpc links | done (`internal/extract/java/kotlin.go`, `kotlin_http.go`, `kotlin_grpc.go`) |
-| Kotlin kotest and Gradle modules; R; Julia | planned |
+| Kotlin: declarations, imports, calls with Java in one resolver pass, JUnit and kotest tests; Spring and Ktor routes, Ktor and Retrofit requests; grpc-kotlin, grpc-java and Connect-Kotlin rpc links | done (`internal/extract/java/kotlin.go`, `kotlin_http.go`, `kotlin_grpc.go`, `kotlin_tests.go`) |
+| Gradle projects, project dependencies, Maven coordinates and version catalogs (Kotlin and Groovy DSL) | done (`internal/extract/manifest/gradle.go`, `package-manifests.md`) |
+| R, Julia | planned |
 | JSON, XML, SVG, draw.io (`.drawio`, `.drawio.svg`, `.drawio.png`, and diagrams saved as `.xml`), SAML 2.0 metadata | done (`internal/extract/jsondoc`, `internal/extract/xmldoc`) |
 | Manual pages: mdoc(7), with `.Xr` cross references, C functions and headers, environment variables and program commands; man(7) pages indexed by name for `.Xr` | done (`internal/extract/mandoc`) |
 | Manual pages in man(7) (`.TH`, `.SH`): sections and `name(section)` references | planned |
@@ -1096,8 +1097,8 @@ planned under XML.
 Planned 2026-11-29, from `graphify-parity.md`, and implemented in
 `internal/extract/java/kotlin.go`, `kotlin_http.go` and `kotlin_grpc.go`,
 inside the Java extractor, so that both languages resolve in one pass (as
-Flex and Bison live in `cfamily`). kotest and Gradle are still planned
-(below).
+Flex and Bison live in `cfamily`). Gradle builds are read by the manifest
+extractor (`package-manifests.md`, "Gradle").
 
 - **Grammar:** fwcd/tree-sitter-kotlin at its main branch
   (`v0.0.0-20261031170920-d6af96d2e23e`, 0.4.0 in its metadata; no release
@@ -1169,6 +1170,28 @@ Flex and Bison live in `cfamily`). kotest and Gradle are still planned
   `*Spec`. JUnit 4 and 5 and TestNG annotations mark test and setup
   functions as in Java, with the framework from the imports. `test_id`
   is `com.shop.CartTest#adds items`, the name without backticks.
+- **kotest** (`kotlin_tests.go`): a class extending `FunSpec`,
+  `StringSpec`, `DescribeSpec`, `ShouldSpec`, `BehaviorSpec`, `WordSpec`,
+  `FreeSpec`, `FeatureSpec` or `ExpectSpec` declares tests in the lambda
+  it passes its superclass, or in `init` blocks.
+  - Containers (`context`, `describe`, `given`/`Given`, `when`/`When`,
+    `and`, `feature`, their `x` forms, FreeSpec's `"x" - { }` and
+    WordSpec's `"x" should { }`) are `test` nodes of kind `suite`.
+  - Tests (`test`, `it`, `should`, `then`, `scenario`, `expect`, and a
+    string with a lambda, `"adds items" { }`) are kind `test`.
+  - Hooks (`beforeTest`, `afterEach`, `beforeSpec` and the like) are
+    kind `setup`.
+
+  Each node is nested under the spec or its container
+  (`com.shop.CartSpec.cart.adds items`), and its lambda's calls are its
+  own; the spec's and containers' locals are visible in the tests inside
+  them. Framework `kotest`, and `test_id` is the spec and the titles
+  joined by ` -- ` (`com.shop.CartSpec -- cart -- adds items`), as kotest
+  prints a test's path. `AnnotationSpec`'s `@Test` functions are marked
+  as JUnit's are, with framework `kotest` from the imports. Affected
+  kotest tests run as `./gradlew test --tests <spec>`, which runs whole
+  specs. On kotest's own repository: 6,315 tests, 1,486 containers and
+  422 hooks.
 - **HTTP** (`kotlin_http.go`):
   - Annotations are read into Java's form, so Spring, JAX-RS and
     Micronaut routes, Feign, Spring HTTP interface and Micronaut
@@ -1232,14 +1255,6 @@ Still planned:
 - **SQL in string literals** (and string templates without their `${}`
   parts), and Exposed tables and JPA entities to their tables once
   Java's JPA support lands (`orm-table-links.md`).
-- **kotest** specs (`FunSpec` with `test("...")`, `StringSpec` with
-  `"..." { }`, `DescribeSpec` and the other styles), framework `kotest`.
-- **Gradle Kotlin DSL:** `settings.gradle.kts` `include(":app",
-  ":core")` gives a `module` node per project, which `contains` its
-  directory. `build.gradle.kts` `implementation(project(":core"))` is
-  `depends_on` between modules. Groovy `settings.gradle` and
-  `build.gradle` are read by the same line rules (`include`, `project(`)
-  without parsing Groovy.
 - **Out of scope for now:** Android resources and `AndroidManifest.xml`
   activities (XML is extracted generally), Kotlin Multiplatform
   `expect` and `actual` pairing (each side is a node; linking them is a
@@ -4847,8 +4862,8 @@ links and reuses the Java resolver. R and Julia follow it.
 15. ~~CUE, Rego and Cedar.~~ Done.
 16. ~~**NASM,** for the `extern` links into C.~~ Done, with MASM.
 17. **PDF,** after the library question is settled.
-18. ~~**Kotlin,** with Java in one resolver pass, then Ktor, Retrofit and
-    grpc-kotlin,~~ done; **then kotest and the Gradle Kotlin DSL.**
+18. ~~**Kotlin,** with Java in one resolver pass, then Ktor, Retrofit,
+    grpc-kotlin, kotest and Gradle.~~ Done.
 19. **R,** with `DESCRIPTION` and `NAMESPACE`, S3, S4 and R6, testthat and
     plumber.
 20. **Julia,** with modules across `include`, generic functions and their

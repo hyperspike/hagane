@@ -400,10 +400,26 @@ func (f *kfile) classDecl(n ts.Node, parent *resolve.Def, kind string) {
 					}
 				}
 			}
+		case "anonymous_initializer":
+			if f.isKotestSpec(d) {
+				f.kotestBlock(c, d, d, nil)
+				continue
+			}
+			f.decl(c, d)
 		default:
 			f.decl(c, d)
 		}
 	}
+}
+
+// isKotestSpec reports whether d extends a kotest spec style.
+func (f *kfile) isKotestSpec(d *resolve.Def) bool {
+	for _, b := range d.Bases {
+		if kotestSpec(b.Path) {
+			return true
+		}
+	}
+	return false
 }
 
 // supertype records one entry of a class's supertype list: a constructor
@@ -415,11 +431,26 @@ func (f *kfile) supertype(n ts.Node, d *resolve.Def, kind string, ctor func() *r
 		switch c.Kind() {
 		case "constructor_invocation":
 			t := c.ChildOfKind("user_type")
-			if p := ktTypePath(t); p != nil {
+			p := ktTypePath(t)
+			if p != nil {
 				d.Bases = append(d.Bases, resolve.Ref{Path: p, Line: t.StartLine(), Kind: "inherits"})
 			}
 			f.typeArgs(t, d)
-			f.uses(c.ChildOfKind("value_arguments"), ctor(), nil, nil)
+			args := c.ChildOfKind("value_arguments")
+			if kotestSpec(p) {
+				// class CartSpec : FunSpec({ test("x") { } })
+				for _, a := range args.NamedChildren() {
+					for _, x := range a.NamedChildren() {
+						if x.Kind() == "lambda_literal" {
+							f.kotestBlock(x, d, d, nil)
+						} else {
+							f.uses(x, ctor(), nil, nil)
+						}
+					}
+				}
+				continue
+			}
+			f.uses(args, ctor(), nil, nil)
 		case "user_type", "explicit_delegation":
 			t := c
 			if c.Kind() == "explicit_delegation" {

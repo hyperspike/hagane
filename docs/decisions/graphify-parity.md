@@ -51,9 +51,8 @@ Roughly in order of size.
    package manifests and lockfiles. `extraction-coverage.md` still
    plans raster images, Perl, PowerShell and PDF, in that order (PDF waits
    on choosing a library). Kotlin is extracted, resolved with Java in
-   one pass, with its routes, requests and rpc links; kotest and Gradle
-   modules come next,
-   then R and Julia (planned 2026-11-29). Unplanned from graphify's list: Ruby, PHP,
+   one pass, with its routes, requests, rpc links and kotest tests, and
+   Gradle builds are read; R and Julia come next (planned 2026-11-29). Unplanned from graphify's list: Ruby, PHP,
    Elixir, OCaml, Dart, Solidity, COBOL and others. Ruby, PHP and Dart
    are what RPC linking still lists as blocked.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and
