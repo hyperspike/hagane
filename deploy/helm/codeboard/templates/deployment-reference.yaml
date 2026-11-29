@@ -57,6 +57,14 @@ spec:
             {{- end }}
             - name: CODEBOARD_REFERENCE_GOSUMDB
               value: {{ .Values.reference.goSumDB | quote }}
+            {{- with .Values.reference.advisories }}
+            - name: CODEBOARD_ADVISORIES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.reference.advisoriesURL }}
+            - name: CODEBOARD_ADVISORIES_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.reference.cargoIndex }}
             - name: CODEBOARD_REFERENCE_CARGO_INDEX
               value: {{ . | quote }}

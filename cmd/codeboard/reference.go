@@ -21,7 +21,9 @@ import (
 
 const referenceUsage = "usage: codeboard reference fetch [-json] [-sum h1:...] module@version [package...]\n" +
 	"       codeboard reference init [-slug public-deps] [-name NAME]\n" +
-	"       codeboard reference worker"
+	"       codeboard reference worker\n" +
+	"       codeboard reference advisories import [-ecosystem eco] file.zip ...\n" +
+	"       codeboard reference advisories fetch eco ..."
 
 func referenceCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -34,6 +36,8 @@ func referenceCmd(ctx context.Context, args []string) error {
 		return referenceInit(ctx, args[1:])
 	case "worker":
 		return referenceWorker(ctx)
+	case "advisories":
+		return referenceAdvisories(ctx, args[1:])
 	}
 	return errors.New(referenceUsage)
 }
@@ -146,6 +150,11 @@ func referenceWorker(ctx context.Context) error {
 	return withRuntimePool(ctx, "CODEBOARD_REFERENCE_DATABASE_URL", postgres.RoleReference, telemetry.PGXTracer{Metrics: metrics}, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "reference")
 		w := &reference.Worker{Pool: pool, Log: logger}
+		if cfg.Fetch {
+			if w.Advisories, err = reference.AdvisoryConfigFromEnv(); err != nil {
+				return err
+			}
+		}
 		if cfg.Enabled(reference.EcosystemGo) {
 			f, err := reference.NewGoFetcher(cfg, reference.DBTreeState{Pool: pool, Ctx: ctx})
 			if err != nil {
@@ -199,5 +208,62 @@ func referenceWorker(ctx context.Context) error {
 		serveOps(ctx, logger, metrics, live, func(ctx context.Context) error { return pool.Ping(ctx) })
 		logger.Info("reference worker started", "interval", interval.String())
 		return w.Run(ctx, interval)
+	})
+}
+
+// referenceAdvisories imports OSV bulk zips into the advisory tables
+// (docs/decisions/dependency-advisories.md): "import" reads files given,
+// for air-gapped installs, and "fetch" downloads ecosystems now, as the
+// worker does daily. It connects like the worker, through
+// CODEBOARD_REFERENCE_DATABASE_URL.
+func referenceAdvisories(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New(referenceUsage)
+	}
+	fs := flag.NewFlagSet("reference advisories "+args[0], flag.ExitOnError)
+	eco := fs.String("ecosystem", "", "the ecosystem the zip is (go, cargo, npm, pypi, maven, nuget), recorded as its source")
+	_ = fs.Parse(args[1:])
+	if fs.NArg() == 0 || args[0] != "import" && args[0] != "fetch" {
+		return errors.New(referenceUsage)
+	}
+	return withRuntimePool(ctx, "CODEBOARD_REFERENCE_DATABASE_URL", postgres.RoleReference, nil, func(pool *pgxpool.Pool) error {
+		tier, err := reference.LoadTier(ctx, pool)
+		if err != nil {
+			return err
+		}
+		for _, arg := range fs.Args() {
+			var res reference.AdvisoryImport
+			if args[0] == "fetch" {
+				a, err := reference.AdvisoryConfigFromEnv()
+				if err != nil {
+					return err
+				}
+				if a == nil {
+					return errors.New("CODEBOARD_ADVISORIES is off")
+				}
+				if res, err = a.Fetch(ctx, pool, tier, arg); err != nil {
+					return err
+				}
+			} else {
+				if *eco == "" {
+					return errors.New("-ecosystem is required with import")
+				}
+				f, err := os.Open(arg)
+				if err != nil {
+					return err
+				}
+				st, err := f.Stat()
+				if err == nil {
+					res, err = reference.ImportAdvisories(ctx, pool, tier, *eco, f, st.Size())
+				}
+				_ = f.Close()
+				if err != nil {
+					return err
+				}
+			}
+			fmt.Printf("%s: %d records, %d skipped%s\n", res.Ecosystem, res.Records, res.Skipped,
+				map[bool]string{true: " (unchanged)"}[res.Unchanged])
+		}
+		return nil
 	})
 }

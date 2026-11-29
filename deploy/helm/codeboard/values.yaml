@@ -158,6 +158,11 @@ reference:
   # The sparse index crates are verified against, for a crates.io mirror;
   # empty uses crates.io's (https://index.crates.io).
   cargoIndex: ""
+  # OSV advisories imported daily: empty for every ecosystem, "off", or a
+  # list such as "go,maven,npm". advisoriesURL is a mirror of OSV's bucket
+  # (https://osv-vulnerabilities.storage.googleapis.com).
+  advisories: ""
+  advisoriesURL: ""
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 1Gi}

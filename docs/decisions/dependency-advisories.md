@@ -1,9 +1,10 @@
 # Decision: vulnerability advisories on dependency nodes, and reachability
 
-Status: proposed, 2026-11-28. Nothing is built. It builds on
-`package-manifests.md` (dependency nodes and their `locked` versions),
-`reference-graphs.md` (dependency graphs, external references, through
-edges) and `pr-impact.md` (`graph_affected`).
+Status: accepted and built, 2026-11-29, with one change from the proposal:
+matches are computed when asked, not stored (see "Built" at the end). It
+builds on `package-manifests.md` (dependency nodes and their `locked`
+versions), `reference-graphs.md` (dependency graphs, external references,
+through edges) and `pr-impact.md` (`graph_affected`).
 
 ## Context
 
@@ -160,3 +161,78 @@ two share their storage decisions, but it can ship on its own.
 - **Matching advisory text to code by embeddings.** It is not exact, and an
   advisory that names no symbols is better reported as level 2 than given
   a guessed level 3.
+
+## Built
+
+2026-11-29. Code: `internal/advisory` (OSV parsing, ranges, version order),
+`internal/reference/advisories.go` (download and import),
+`internal/codegraph/advisories.go` (matching), the `graph_advisories` MCP
+tool, migration 00043.
+
+- **Import.** The reference worker checks one ecosystem per pass, once a
+  day each, with the stored ETag (`If-None-Match`), streams the zip to a
+  temporary file of at most 2 GiB, and reads it entry by entry: only
+  `.json` entries of at most 4 MB, at most 2,000,000. A record replaces the
+  stored one only when its `modified` is newer, with its affected packages.
+  Records that do not validate are skipped and counted. Affected packages
+  of other ecosystems (Debian, ...) and Go's `stdlib` and `toolchain` are
+  dropped. `CODEBOARD_ADVISORIES` (`off`, or a list of `go,cargo,npm,pypi,maven,nuget`;
+  default all) and `CODEBOARD_ADVISORIES_URL` (a mirror of the bucket)
+  configure it. `codeboard reference advisories import -ecosystem eco file.zip`
+  imports downloaded zips for air-gapped installs, and `... fetch eco` runs
+  the download now.
+- **Storage.** `advisories` (id, modified, published, withdrawn, aliases,
+  summary, details, the severity entries as given, the database's own
+  severity label, the raw record) and `advisory_affected` (ecosystem,
+  package as dependency nodes name it, ranges, listed versions, symbols)
+  are public, like `reference_fetches`: the reference role writes them, and
+  every authenticated principal reads them (`integration/security/advisories_test.go`).
+  `advisory_sources` keeps each download's ETag and last import.
+- **Versions** compare per ecosystem (`advisory.Compare`): Go, Cargo and npm
+  by semver (`golang.org/x/mod/semver`, pseudo-versions included), PyPI by
+  PEP 440 (epochs, pre, post, dev and local releases), Maven by a port of
+  `ComparableVersion` (qualifier order alpha < beta < milestone < rc <
+  snapshot < release < sp, trailing nulls dropped, `1.0 == 1.0.0`), NuGet
+  by four-part versions with SemVer 2 pre-releases. A version that does
+  not parse makes the match `unparsed`, reported, never guessed.
+- **Which versions.** Go: the version `go.mod` requires (go.sum also keeps
+  versions no longer used); others: the locked versions, else the versions
+  the graph's uses carry (a BOM's managed version, a Gradle declaration),
+  else an exact declared one. Each match says which (`version_from`).
+- **Matching is computed when read,** not stored in `code_advisory_matches`
+  as proposed: a graph has at most a few hundred dependency nodes, so the
+  match is one indexed query for their advisories, an aggregate of the
+  graph's external references, and an aggregate of the imports into the
+  dependency nodes. That needs no tenant table, no recompute job after each
+  ingest or import, and is never stale. Measured on this repository: 497
+  dependency nodes checked against the 9,869 Go records in 63 ms.
+- **Levels.** Pinned: a version is in an affected range. Imported: code
+  (a file of a code language, not a manifest) imports the dependency node,
+  or the graph has external references to it. Reachable: the advisory names
+  symbols, the dependency's graph for that version has some, and a use
+  resolves to one or to a node that reaches one over `calls` and
+  `references` within the dependency's graph, at most 8 steps (a recursive
+  query, at most 50,000 nodes). The reaching uses come back as graph keys,
+  each with the dependency node it resolves to and whether that is the
+  vulnerable symbol itself. Each match below reachable says why.
+- **Symbols** come from Go records (`ecosystem_specific.imports`, as
+  `dir::Symbol`, the dependency graph's keys) and RustSec ones
+  (`affects.functions`, matched against qualified names). Go reference
+  graphs hold only the packages uses name, so when the vulnerable package
+  is not among them the match asks the reference worker for it (a
+  `reference_requests` row, as upgrade impact does) and says `pending`;
+  the next pass extracts it.
+- **Measured** (live, 2026-11-29). OSV's Go zip (13 MB, 9,869 records, 1,061
+  affected packages naming symbols), Maven (7,268), PyPI (27,087) and
+  crates.io (3,244, 350 naming symbols) parse with nothing skipped; the Go
+  zip imports in 2.9 s. On this repository at 4e89a4c: three GHSAs on
+  go-jose v4.1.4 (imported; they name no symbols), one on chi v5.3.2, and
+  GO-2026-5932 (x/crypto v0.58.0), GO-2026-6860 and GO-2026-6866 (x/net
+  v0.61.0), pinned: no code here imports those modules. `govulncheck`
+  (gopls) reports the same three GO records; the GHSAs are OSV's GitHub
+  records for Go, which vuln.go.dev does not carry.
+- **Not built:** a portal page, advisories on `graph_node` of a dependency
+  node, signals for new matches, licences, and private advisory feeds.
+  Rust symbols match qualified names only, not the re-exported paths
+  RustSec often gives.
+

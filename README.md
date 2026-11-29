@@ -317,7 +317,7 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `memory_search`, `memory_get`, `memory_history`, `memory_recent` | reader |
 | `memory_create`, `memory_update` | writer |
 | `memory_supersede`, `memory_approve` | maintainer |
-| `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_diff`, `graph_impact`, `graph_stats`, `graph_upgrade_impact` | reader (read-only) |
+| `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_diff`, `graph_impact`, `graph_stats`, `graph_upgrade_impact`, `graph_advisories` | reader (read-only) |
 | `graph_source`, `graph_grep`, `doc_section` | reader with a role on the scope itself, where the scope stores source (read-only) |
 | `source_policy` | reader (read-only): a scope's source storage mode and why |
 | `agent_list` | reader (read-only): agents present in a scope |
@@ -408,7 +408,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules CI and reviewers enforce.
 - Not yet used by more than one real person. The only multi-identity evidence uses synthetic test identities.
 - Embeddings need a reachable Ollama, or an `onnx` build with a local model; without either, search is full-text only.
 - Git mirrors are operator-only. Users browse history through the service.
-- Shared todos, planned in the [architecture](docs/decisions/codeboard-architecture.md#todos), are not built. Neither is advisory matching ([proposal](docs/decisions/dependency-advisories.md)).
+- Shared todos, planned in the [architecture](docs/decisions/codeboard-architecture.md#todos), are not built. Advisory matching ([decision](docs/decisions/dependency-advisories.md)) has the `graph_advisories` MCP tool but no portal page yet.
 - A graph tracks its branch head; querying a graph as of an older commit is not supported. The reference tier and the client's local graph index are off by default.
 - Measured gaps against the performance targets are listed in the [load-test report](docs/operations/load-test-report.md).
 - No external security review has been done, and none is planned. See [SECURITY.md](SECURITY.md) and the [threat model](docs/security/threat-model.md) for residual risks.

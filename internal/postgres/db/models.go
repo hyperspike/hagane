@@ -11,6 +11,40 @@ import (
 	pgvector "github.com/pgvector/pgvector-go"
 )
 
+type Advisory struct {
+	ID               string
+	Modified         time.Time
+	Published        *time.Time
+	Withdrawn        *time.Time
+	Aliases          []string
+	Summary          string
+	Details          string
+	Severity         []byte
+	DatabaseSeverity string
+	Raw              []byte
+	ImportedAt       time.Time
+}
+
+type AdvisoryAffected struct {
+	AdvisoryID string
+	Ord        int32
+	Ecosystem  string
+	Package    string
+	Ranges     []byte
+	Versions   []string
+	Symbols    []string
+}
+
+type AdvisorySource struct {
+	Ecosystem  string
+	Etag       *string
+	CheckedAt  *time.Time
+	ImportedAt *time.Time
+	Records    int32
+	Skipped    int32
+	LastError  *string
+}
+
 type Agent struct {
 	ID                  uuid.UUID
 	PrincipalID         uuid.UUID
@@ -587,6 +621,13 @@ type ReferenceFetch struct {
 	LastError     *string
 	NextAttemptAt *time.Time
 	UpdatedAt     time.Time
+}
+
+type ReferenceMavenBom struct {
+	Bom        string
+	BomVersion string
+	Artifact   string
+	Version    string
 }
 
 type ReferenceRequest struct {

@@ -49,6 +49,9 @@ type Worker struct {
 	// MaxFetches bounds the archives fetched in one pass per ecosystem
 	// (default 20).
 	MaxFetches int
+	// Advisories, when set, imports OSV's bulk downloads daily
+	// (advisories.go).
+	Advisories *Advisories
 
 	lastPass atomic.Int64 // unix nanoseconds
 	// repointChecked are the (version, sibling graph) pairs repointMaven
@@ -113,6 +116,8 @@ type Pass struct {
 	// Repointed are Maven uses moved to the artifact that has them
 	// (repoint.go).
 	Repointed int64 `json:"repointed"`
+	// Advisories are OSV records imported (advisories.go).
+	Advisories int `json:"advisories"`
 }
 
 const maxSourceBytes = 1 << 20
@@ -220,6 +225,9 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	}
 	// Ecosystems whose uses resolve by path (pathworker.go).
 	if err := w.runPathEcosystems(ctx, graphs, tier, private, budget, &pass); err != nil {
+		return pass, err
+	}
+	if err := w.runAdvisories(ctx, tier, &pass); err != nil {
 		return pass, err
 	}
 	return pass, nil
