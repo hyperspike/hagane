@@ -134,6 +134,27 @@ Issuing a token for someone else, and creating the organization or its
 owner, stay CLI-only. A browser session must never be able to mint
 credentials for another principal.
 
+### Audit
+
+Admin changes are audited as the acting person, telling the portal apart
+from MCP and CLI changes by the attribution the portal already records.
+Every portal request carries `channel: portal` and `auth_method: portal`
+(`internal/portal/portal.go`), and `memory.InsertAudit` copies the
+request's attribution into each event's `details.attribution`, denials
+included. So no new column is needed. Operator CLI changes have no
+actor and no portal attribution.
+
+- The audit page (`/audit/<scope>`) shows the channel beside each event
+  and gains a filter on it: a new `Channel` field on `AuditFilter`,
+  matching `details->'attribution'->>'channel'` (the existing `Client`
+  filter matches client, application and OAuth client names only). With
+  it a maintainer can list the changes made in the Admin area.
+- Admin handlers must keep that attribution on the context they pass to
+  the service methods; an integration test checks that a grant made
+  through the API is stored with `auth_method = portal`.
+- A change made after a fresh sign-in also records
+  `signed_in_at` in the event's details.
+
 ### Fresh sign-in for sensitive changes
 
 The changes are: granting maintainer, any cascading grant, the source
@@ -190,6 +211,3 @@ login.
   `org_principals` table) or derived (any membership in the organization)?
   Derived is simpler, but it means a person with all grants revoked
   disappears from People and cannot be re-added from the UI.
-- Should audit events from the Admin area carry `auth_method = portal`
-  so they can be told apart from MCP and CLI changes? The column exists
-  for review actions; reusing it seems right.
