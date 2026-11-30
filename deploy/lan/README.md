@@ -20,6 +20,9 @@ running Docker Compose with these services:
 - **proxy:** nginx, with HTTPS on port 443; port 80 redirects to it. Its
   certificate comes from a small local CA that `setup.sh` creates.
 
+The four Go services each run with `GOMAXPROCS=4`, rather than one thread per
+host CPU; set `CODEBOARD_GOMAXPROCS` in `.local/env` to change it.
+
 All four Codeboard services run from `codeboard-onnx:local` (`Dockerfile.onnx`).
 That image embeds in process with bge-small-en-v1.5, so hybrid search needs no
 Ollama or other model server. `app`, `worker` and `graph` each load the model,
