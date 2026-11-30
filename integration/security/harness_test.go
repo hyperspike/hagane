@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -78,6 +79,8 @@ func newWorld(t *testing.T) *world {
 		w.scopes[org.slug] = sc
 		w.grant(org.slug, org.owner, memory.RoleMaintainer, true)
 	}
+	// Every credential acts in one organization (migration 00049).
+	w.owner, w.globexOwner = w.in("acme", w.owner), w.in("globex", w.globexOwner)
 	for _, s := range []struct{ parent, level, slug string }{
 		{"acme", "team", "platform"}, {"acme/platform", "project", "payments"}, {"acme/platform", "project", "billing"},
 		{"acme", "team", "data"}, {"acme/data", "project", "warehouse"}, {"globex", "project", "vault"},
@@ -98,6 +101,7 @@ func newWorld(t *testing.T) *world {
 	w.dataCascade = w.member("Data writer", "acme/data", memory.RoleWriter, true)
 	w.agent = w.principal("CI agent", "service")
 	w.grant("acme/platform/payments", w.agent, memory.RoleMaintainer, false)
+	w.agent = w.in("acme", w.agent)
 	w.nobody = w.principal("Nobody", "human")
 
 	for path, owner := range map[string]memory.Principal{
@@ -123,6 +127,30 @@ func (w *world) principal(name, kind string) memory.Principal {
 	return memory.Principal{ID: p.ID, Kind: p.Kind, DisplayName: p.DisplayName, AuthMethod: memory.AuthPAT}
 }
 
+// join makes p an active member of the organization org (operator path),
+// as the People page or the operator CLI would.
+func (w *world) join(org string, p memory.Principal) {
+	w.t.Helper()
+	if _, err := w.db.Admin.Exec(context.Background(),
+		`INSERT INTO org_members (org_id, principal_id, status, source) SELECT id, $2, 'active', 'manual' FROM scopes WHERE path = $1 AND parent_id IS NULL
+		 ON CONFLICT DO NOTHING`,
+		org, p.ID); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// in returns p acting in the organization org (a root path), as a
+// credential bound to that organization would (migration 00049).
+func (w *world) in(org string, p memory.Principal) memory.Principal {
+	w.t.Helper()
+	var id uuid.UUID
+	if err := w.db.Admin.QueryRow(context.Background(), "SELECT id FROM scopes WHERE path = $1 AND parent_id IS NULL", org).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	p.OrgID = id
+	return p
+}
+
 func (w *world) grant(scope string, p memory.Principal, role memory.Role, cascade bool) {
 	w.t.Helper()
 	if err := w.admin.AddMember(context.Background(), uuid.Nil, scope, p.ID, role, cascade); err != nil {
@@ -134,7 +162,7 @@ func (w *world) member(name, scope string, role memory.Role, cascade bool) memor
 	w.t.Helper()
 	p := w.principal(name, "human")
 	w.grant(scope, p, role, cascade)
-	return p
+	return w.in(strings.SplitN(scope, "/", 2)[0], p)
 }
 
 func portal(p memory.Principal) memory.Principal {
@@ -142,9 +170,22 @@ func portal(p memory.Principal) memory.Principal {
 	return p
 }
 
+// token issues a personal access token in p's organization. A principal
+// in no organization cannot hold one (migration 00049), so one with no
+// organization (w.nobody, a fresh principal) is first made a member of
+// acme without grants: the nearest real attacker, a colleague with no
+// access to the target.
 func (w *world) token(p memory.Principal) string {
 	w.t.Helper()
-	tok, err := auth.NewPATs(w.db.Admin).Issue(context.Background(), p.ID, "test", 0)
+	if p.OrgID == uuid.Nil {
+		w.join("acme", p)
+		p = w.in("acme", p)
+	}
+	org := ""
+	if p.OrgID != uuid.Nil {
+		org = p.OrgID.String()
+	}
+	tok, err := auth.NewPATs(w.db.Admin).IssueFor(context.Background(), p.ID, org, "test", 0)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -226,7 +267,12 @@ func (w *world) asAppMethod(p memory.Principal, method string, fn func(tx pgx.Tx
 	if p.ID != uuid.Nil {
 		principal = p.ID.String()
 	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true)", principal, method); err != nil {
+	org := ""
+	if p.OrgID != uuid.Nil {
+		org = p.OrgID.String()
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true), set_config('app.org_id', $3, true)",
+		principal, method, org); err != nil {
 		w.t.Fatal(err)
 	}
 	return fn(tx)

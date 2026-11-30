@@ -17,15 +17,20 @@ SELECT cb_signal_fan_out(@id::uuid)::integer AS deliveries;
 SELECT id, scope_id, sender_principal, sender_agent, sender_session FROM signals WHERE id = @id;
 
 -- name: PrincipalByHandle :one
-SELECT id FROM principals WHERE handle = @handle AND disabled_at IS NULL;
+-- Handles belong to an organization: an active member's handle there.
+SELECT p.id FROM org_members om JOIN principals p ON p.id = om.principal_id
+WHERE om.org_id = @org_id AND om.handle = @handle AND om.status = 'active' AND p.disabled_at IS NULL;
 
 -- name: LiveAgentsByHandle :many
--- Live agents of a person with a name, among those the caller can see.
-SELECT a.id, a.serial FROM agents a JOIN principals p ON p.id = a.principal_id
-WHERE p.handle = @handle AND a.name = @name AND a.retired_at IS NULL;
+-- Live agents in an organization of a person with a name there, among
+-- those the caller can see.
+SELECT a.id, a.serial FROM agents a
+JOIN org_members om ON om.org_id = a.org_id AND om.principal_id = a.principal_id
+WHERE a.org_id = @org_id AND om.handle = @handle AND a.name = @name AND a.retired_at IS NULL;
 
 -- name: OwnLiveAgentsByName :many
-SELECT id, serial FROM agents WHERE principal_id = cb_principal() AND name = @name AND retired_at IS NULL;
+SELECT id, serial FROM agents
+WHERE principal_id = cb_principal() AND org_id = @org_id AND name = @name AND retired_at IS NULL;
 
 -- name: Inbox :many
 -- The acting agent's deliveries after a cursor, oldest first. A delivery
@@ -34,11 +39,12 @@ SELECT id, serial FROM agents WHERE principal_id = cb_principal() AND name = @na
 SELECT d.seq, d.signal_id, d.session_id, d.delivered_at, d.acked_at,
        s.subject, s.body, s.target_kind, s.reply_to, s.created_at, s.expires_at, sc.path AS scope_path,
        s.sender_principal, s.sender_agent, s.sender_session,
-       sp.handle AS sender_handle, sp.display_name AS sender_name, sa.name AS sender_agent_name, sa.serial AS sender_agent_serial
+       spm.handle AS sender_handle, sp.display_name AS sender_name, sa.name AS sender_agent_name, sa.serial AS sender_agent_serial
 FROM signal_deliveries d
 JOIN signals s ON s.id = d.signal_id
 JOIN scopes sc ON sc.id = s.scope_id
 JOIN principals sp ON sp.id = s.sender_principal
+LEFT JOIN org_members spm ON spm.org_id = s.org_id AND spm.principal_id = s.sender_principal
 LEFT JOIN agents sa ON sa.id = s.sender_agent
 WHERE d.agent_id = cb_agent() AND d.principal_id = cb_principal()
   AND d.seq > @after
@@ -55,9 +61,10 @@ RETURNING signal_id;
 
 -- name: DeliveryStatus :many
 -- For the sender: who received a signal and who acknowledged it.
-SELECT d.agent_id, a.name, a.serial, p.handle, d.delivered_at, d.acked_at
+SELECT d.agent_id, a.name, a.serial, om.handle, d.delivered_at, d.acked_at
 FROM signal_deliveries d
-JOIN principals p ON p.id = d.principal_id
+JOIN signals s ON s.id = d.signal_id
+LEFT JOIN org_members om ON om.org_id = s.org_id AND om.principal_id = d.principal_id
 LEFT JOIN agents a ON a.id = d.agent_id
 WHERE d.signal_id = @signal_id
 ORDER BY d.delivered_at;

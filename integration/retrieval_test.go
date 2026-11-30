@@ -390,7 +390,9 @@ func TestOverridesOnlyFromActiveMemoriesInTheChain(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ve *memory.ValidationError
-	if _, err := tr.svc.Create(ctx, tr.owner, memory.CreateInput{Scope: other.Path, Kind: "convention",
+	inGlobex := tr.owner
+	inGlobex.OrgID = other.ID
+	if _, err := tr.svc.Create(ctx, inGlobex, memory.CreateInput{Scope: other.Path, Kind: "convention",
 		Title: "x", Content: "y", Overrides: []uuid.UUID{org.ID}}); !errors.As(err, &ve) {
 		t.Fatalf("cross-organization override: %v", err)
 	}

@@ -165,6 +165,8 @@ func (p *Portal) apiAuth(next http.Handler) http.Handler {
 				return
 			}
 			pr.AuthMethod = memory.AuthPortal
+			pr.OrgID = p.sessionOrg(r.Context(), sess)
+			sess.OrgID = pr.OrgID
 			if !safe {
 				if err := p.checkOrigin(r); err != nil || !csrfHeaderOK(r, sess.CSRF) {
 					p.log.Warn("csrf rejected", "path", r.URL.Path, "request_id", memory.RequestID(r.Context()))

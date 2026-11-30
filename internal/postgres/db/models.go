@@ -58,6 +58,7 @@ type Agent struct {
 	LastSeenAt          time.Time
 	CredentialRotatedAt *time.Time
 	RetiredAt           *time.Time
+	OrgID               *uuid.UUID
 }
 
 type AgentPresence struct {
@@ -487,6 +488,8 @@ type OauthAuthRequest struct {
 	Idp                 *string
 	AuthTime            *time.Time
 	Done                bool
+	OrgID               *uuid.UUID
+	ChooserHash         *string
 }
 
 type OauthClient struct {
@@ -525,6 +528,18 @@ type OauthRefreshToken struct {
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	CreatedAt time.Time
+	OrgID     uuid.UUID
+}
+
+type OrgMember struct {
+	OrgID       uuid.UUID
+	PrincipalID uuid.UUID
+	Status      string
+	Source      string
+	Handle      *string
+	AddedBy     *uuid.UUID
+	AddedAt     time.Time
+	UpdatedAt   time.Time
 }
 
 type OrgPrivateModule struct {
@@ -553,6 +568,7 @@ type PersonalAccessToken struct {
 	ExpiresAt   time.Time
 	RevokedAt   *time.Time
 	LastUsedAt  *time.Time
+	OrgID       *uuid.UUID
 }
 
 type PortalLoginState struct {
@@ -575,6 +591,7 @@ type PortalSession struct {
 	LastSeenAt  time.Time
 	ExpiresAt   time.Time
 	RevokedAt   *time.Time
+	OrgID       *uuid.UUID
 }
 
 type Principal struct {
@@ -654,6 +671,7 @@ type ReferenceTier struct {
 type ReleasedHandle struct {
 	Handle     string
 	ReleasedAt time.Time
+	OrgID      uuid.UUID
 }
 
 type RevisionOverride struct {
@@ -751,4 +769,9 @@ type SignalDelivery struct {
 	SenderAgent     *uuid.UUID
 	DeliveredAt     time.Time
 	AckedAt         *time.Time
+}
+
+type SingleOrg struct {
+	PrincipalID uuid.UUID
+	OrgID       uuid.UUID
 }

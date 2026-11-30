@@ -39,9 +39,10 @@ func (q *Queries) AckDeliveries(ctx context.Context, ids []uuid.UUID) ([]uuid.UU
 }
 
 const deliveryStatus = `-- name: DeliveryStatus :many
-SELECT d.agent_id, a.name, a.serial, p.handle, d.delivered_at, d.acked_at
+SELECT d.agent_id, a.name, a.serial, om.handle, d.delivered_at, d.acked_at
 FROM signal_deliveries d
-JOIN principals p ON p.id = d.principal_id
+JOIN signals s ON s.id = d.signal_id
+LEFT JOIN org_members om ON om.org_id = s.org_id AND om.principal_id = d.principal_id
 LEFT JOIN agents a ON a.id = d.agent_id
 WHERE d.signal_id = $1
 ORDER BY d.delivered_at
@@ -125,11 +126,12 @@ const inbox = `-- name: Inbox :many
 SELECT d.seq, d.signal_id, d.session_id, d.delivered_at, d.acked_at,
        s.subject, s.body, s.target_kind, s.reply_to, s.created_at, s.expires_at, sc.path AS scope_path,
        s.sender_principal, s.sender_agent, s.sender_session,
-       sp.handle AS sender_handle, sp.display_name AS sender_name, sa.name AS sender_agent_name, sa.serial AS sender_agent_serial
+       spm.handle AS sender_handle, sp.display_name AS sender_name, sa.name AS sender_agent_name, sa.serial AS sender_agent_serial
 FROM signal_deliveries d
 JOIN signals s ON s.id = d.signal_id
 JOIN scopes sc ON sc.id = s.scope_id
 JOIN principals sp ON sp.id = s.sender_principal
+LEFT JOIN org_members spm ON spm.org_id = s.org_id AND spm.principal_id = s.sender_principal
 LEFT JOIN agents sa ON sa.id = s.sender_agent
 WHERE d.agent_id = cb_agent() AND d.principal_id = cb_principal()
   AND d.seq > $1
@@ -279,11 +281,13 @@ func (q *Queries) InsertSignal(ctx context.Context, arg InsertSignalParams) (Ins
 }
 
 const liveAgentsByHandle = `-- name: LiveAgentsByHandle :many
-SELECT a.id, a.serial FROM agents a JOIN principals p ON p.id = a.principal_id
-WHERE p.handle = $1 AND a.name = $2 AND a.retired_at IS NULL
+SELECT a.id, a.serial FROM agents a
+JOIN org_members om ON om.org_id = a.org_id AND om.principal_id = a.principal_id
+WHERE a.org_id = $1 AND om.handle = $2 AND a.name = $3 AND a.retired_at IS NULL
 `
 
 type LiveAgentsByHandleParams struct {
+	OrgID  *uuid.UUID
 	Handle *string
 	Name   string
 }
@@ -293,9 +297,10 @@ type LiveAgentsByHandleRow struct {
 	Serial string
 }
 
-// Live agents of a person with a name, among those the caller can see.
+// Live agents in an organization of a person with a name there, among
+// those the caller can see.
 func (q *Queries) LiveAgentsByHandle(ctx context.Context, arg LiveAgentsByHandleParams) ([]LiveAgentsByHandleRow, error) {
-	rows, err := q.db.Query(ctx, liveAgentsByHandle, arg.Handle, arg.Name)
+	rows, err := q.db.Query(ctx, liveAgentsByHandle, arg.OrgID, arg.Handle, arg.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -315,16 +320,22 @@ func (q *Queries) LiveAgentsByHandle(ctx context.Context, arg LiveAgentsByHandle
 }
 
 const ownLiveAgentsByName = `-- name: OwnLiveAgentsByName :many
-SELECT id, serial FROM agents WHERE principal_id = cb_principal() AND name = $1 AND retired_at IS NULL
+SELECT id, serial FROM agents
+WHERE principal_id = cb_principal() AND org_id = $1 AND name = $2 AND retired_at IS NULL
 `
+
+type OwnLiveAgentsByNameParams struct {
+	OrgID *uuid.UUID
+	Name  string
+}
 
 type OwnLiveAgentsByNameRow struct {
 	ID     uuid.UUID
 	Serial string
 }
 
-func (q *Queries) OwnLiveAgentsByName(ctx context.Context, name string) ([]OwnLiveAgentsByNameRow, error) {
-	rows, err := q.db.Query(ctx, ownLiveAgentsByName, name)
+func (q *Queries) OwnLiveAgentsByName(ctx context.Context, arg OwnLiveAgentsByNameParams) ([]OwnLiveAgentsByNameRow, error) {
+	rows, err := q.db.Query(ctx, ownLiveAgentsByName, arg.OrgID, arg.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -420,11 +431,18 @@ func (q *Queries) PortalDeliveries(ctx context.Context, arg PortalDeliveriesPara
 }
 
 const principalByHandle = `-- name: PrincipalByHandle :one
-SELECT id FROM principals WHERE handle = $1 AND disabled_at IS NULL
+SELECT p.id FROM org_members om JOIN principals p ON p.id = om.principal_id
+WHERE om.org_id = $1 AND om.handle = $2 AND om.status = 'active' AND p.disabled_at IS NULL
 `
 
-func (q *Queries) PrincipalByHandle(ctx context.Context, handle *string) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, principalByHandle, handle)
+type PrincipalByHandleParams struct {
+	OrgID  uuid.UUID
+	Handle *string
+}
+
+// Handles belong to an organization: an active member's handle there.
+func (q *Queries) PrincipalByHandle(ctx context.Context, arg PrincipalByHandleParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, principalByHandle, arg.OrgID, arg.Handle)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

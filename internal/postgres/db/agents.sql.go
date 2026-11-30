@@ -35,16 +35,23 @@ func (q *Queries) AgentStats(ctx context.Context) ([]byte, error) {
 	return result, err
 }
 
-const claimPrincipalHandle = `-- name: ClaimPrincipalHandle :one
+const claimMemberHandle = `-- name: ClaimMemberHandle :one
 
-SELECT cb_claim_principal_handle($1::text)::text AS handle
+SELECT cb_claim_member_handle($1::uuid, $2::text)::text AS handle
 `
+
+type ClaimMemberHandleParams struct {
+	OrgID uuid.UUID
+	Base  string
+}
 
 // Agents, sessions and presence (docs/decisions/client-identity.md). Every
 // query runs as the acting principal, and the agent writes also as the
 // acting agent (app.agent_id); RLS enforces both.
-func (q *Queries) ClaimPrincipalHandle(ctx context.Context, base string) (string, error) {
-	row := q.db.QueryRow(ctx, claimPrincipalHandle, base)
+// The acting principal's handle in an organization it is an active member
+// of, claimed from base when it has none there.
+func (q *Queries) ClaimMemberHandle(ctx context.Context, arg ClaimMemberHandleParams) (string, error) {
+	row := q.db.QueryRow(ctx, claimMemberHandle, arg.OrgID, arg.Base)
 	var handle string
 	err := row.Scan(&handle)
 	return handle, err
@@ -86,15 +93,17 @@ func (q *Queries) EndAgentSession(ctx context.Context, arg EndAgentSessionParams
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT a.id, a.principal_id, a.name, a.serial, a.ephemeral, a.repo, a.branch, a.created_at, a.last_seen_at,
-       a.retired_at, p.handle AS principal_handle, p.display_name AS principal_name
+SELECT a.id, a.principal_id, a.org_id, a.name, a.serial, a.ephemeral, a.repo, a.branch, a.created_at, a.last_seen_at,
+       a.retired_at, om.handle AS principal_handle, p.display_name AS principal_name
 FROM agents a JOIN principals p ON p.id = a.principal_id
+LEFT JOIN org_members om ON om.org_id = a.org_id AND om.principal_id = a.principal_id
 WHERE a.id = $1
 `
 
 type GetAgentRow struct {
 	ID              uuid.UUID
 	PrincipalID     uuid.UUID
+	OrgID           *uuid.UUID
 	Name            string
 	Serial          string
 	Ephemeral       bool
@@ -107,12 +116,14 @@ type GetAgentRow struct {
 	PrincipalName   string
 }
 
+// The person part of the handle is read in the agent's organization.
 func (q *Queries) GetAgent(ctx context.Context, id uuid.UUID) (GetAgentRow, error) {
 	row := q.db.QueryRow(ctx, getAgent, id)
 	var i GetAgentRow
 	err := row.Scan(
 		&i.ID,
 		&i.PrincipalID,
+		&i.OrgID,
 		&i.Name,
 		&i.Serial,
 		&i.Ephemeral,
@@ -153,13 +164,14 @@ func (q *Queries) GetAgentSession(ctx context.Context, id uuid.UUID) (GetAgentSe
 }
 
 const insertAgent = `-- name: InsertAgent :one
-INSERT INTO agents (principal_id, name, credential_hash, ephemeral, repo, branch)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, principal_id, name, serial, ephemeral, repo, branch, created_at, last_seen_at, retired_at
+INSERT INTO agents (principal_id, org_id, name, credential_hash, ephemeral, repo, branch)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, principal_id, org_id, name, serial, ephemeral, repo, branch, created_at, last_seen_at, retired_at
 `
 
 type InsertAgentParams struct {
 	PrincipalID    uuid.UUID
+	OrgID          *uuid.UUID
 	Name           string
 	CredentialHash []byte
 	Ephemeral      bool
@@ -170,6 +182,7 @@ type InsertAgentParams struct {
 type InsertAgentRow struct {
 	ID          uuid.UUID
 	PrincipalID uuid.UUID
+	OrgID       *uuid.UUID
 	Name        string
 	Serial      string
 	Ephemeral   bool
@@ -183,6 +196,7 @@ type InsertAgentRow struct {
 func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) (InsertAgentRow, error) {
 	row := q.db.QueryRow(ctx, insertAgent,
 		arg.PrincipalID,
+		arg.OrgID,
 		arg.Name,
 		arg.CredentialHash,
 		arg.Ephemeral,
@@ -193,6 +207,7 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) (Inser
 	err := row.Scan(
 		&i.ID,
 		&i.PrincipalID,
+		&i.OrgID,
 		&i.Name,
 		&i.Serial,
 		&i.Ephemeral,
@@ -220,13 +235,14 @@ func (q *Queries) LastRetiredWithName(ctx context.Context, name string) (time.Ti
 }
 
 const listAgentsInScope = `-- name: ListAgentsInScope :many
-SELECT a.id, a.principal_id, a.name, a.serial, a.repo, a.branch, a.last_seen_at, p.handle AS principal_handle,
+SELECT a.id, a.principal_id, a.name, a.serial, a.repo, a.branch, a.last_seen_at, om.handle AS principal_handle,
        p.display_name AS principal_name,
        (SELECT count(*) FROM agent_sessions s WHERE s.agent_id = a.id AND s.ended_at IS NULL
             AND s.last_seen_at > now() - make_interval(secs => $1::double precision))::bigint AS live_sessions
 FROM agent_presence ap
 JOIN agents a ON a.id = ap.agent_id
 JOIN principals p ON p.id = a.principal_id
+LEFT JOIN org_members om ON om.org_id = ap.org_id AND om.principal_id = a.principal_id
 WHERE ap.scope_id = $2 AND a.retired_at IS NULL
   AND ($3::boolean OR a.last_seen_at > now() - make_interval(secs => $4::double precision))
 ORDER BY a.last_seen_at DESC
@@ -294,10 +310,12 @@ func (q *Queries) ListAgentsInScope(ctx context.Context, arg ListAgentsInScopePa
 }
 
 const listOwnAgents = `-- name: ListOwnAgents :many
-SELECT a.id, a.name, a.serial, a.ephemeral, a.repo, a.branch, a.created_at, a.last_seen_at, a.retired_at,
+SELECT a.id, a.org_id, a.name, a.serial, a.ephemeral, a.repo, a.branch, a.created_at, a.last_seen_at, a.retired_at,
+       om.handle AS principal_handle,
        (SELECT count(*) FROM agent_sessions s WHERE s.agent_id = a.id AND s.ended_at IS NULL
             AND s.last_seen_at > now() - make_interval(secs => $1::double precision))::bigint AS live_sessions
 FROM agents a
+LEFT JOIN org_members om ON om.org_id = a.org_id AND om.principal_id = a.principal_id
 WHERE a.principal_id = cb_principal() AND ($2::boolean OR a.retired_at IS NULL)
 ORDER BY a.last_seen_at DESC
 LIMIT $3
@@ -310,16 +328,18 @@ type ListOwnAgentsParams struct {
 }
 
 type ListOwnAgentsRow struct {
-	ID           uuid.UUID
-	Name         string
-	Serial       string
-	Ephemeral    bool
-	Repo         *string
-	Branch       *string
-	CreatedAt    time.Time
-	LastSeenAt   time.Time
-	RetiredAt    *time.Time
-	LiveSessions int64
+	ID              uuid.UUID
+	OrgID           *uuid.UUID
+	Name            string
+	Serial          string
+	Ephemeral       bool
+	Repo            *string
+	Branch          *string
+	CreatedAt       time.Time
+	LastSeenAt      time.Time
+	RetiredAt       *time.Time
+	PrincipalHandle *string
+	LiveSessions    int64
 }
 
 func (q *Queries) ListOwnAgents(ctx context.Context, arg ListOwnAgentsParams) ([]ListOwnAgentsRow, error) {
@@ -333,6 +353,7 @@ func (q *Queries) ListOwnAgents(ctx context.Context, arg ListOwnAgentsParams) ([
 		var i ListOwnAgentsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.OrgID,
 			&i.Name,
 			&i.Serial,
 			&i.Ephemeral,
@@ -341,6 +362,7 @@ func (q *Queries) ListOwnAgents(ctx context.Context, arg ListOwnAgentsParams) ([
 			&i.CreatedAt,
 			&i.LastSeenAt,
 			&i.RetiredAt,
+			&i.PrincipalHandle,
 			&i.LiveSessions,
 		); err != nil {
 			return nil, err

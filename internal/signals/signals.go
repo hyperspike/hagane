@@ -153,7 +153,7 @@ func (s *Service) Send(ctx context.Context, p memory.Principal, in SendInput) (S
 		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
 			return err
 		}
-		kind, target, err := resolve(ctx, tx.Q, p, in.To)
+		kind, target, err := resolve(ctx, tx.Q, p, sc.OrgID, in.To)
 		if err != nil {
 			return err
 		}
@@ -248,8 +248,9 @@ func (s *Service) Ack(ctx context.Context, p memory.Principal, ids []uuid.UUID) 
 
 // resolve turns an address into a target kind and id. Every failure that
 // could tell the caller whether an unseen agent or person exists is
-// ErrNoRecipient.
-func resolve(ctx context.Context, q *db.Queries, p memory.Principal, to string) (string, *uuid.UUID, error) {
+// ErrNoRecipient. Handles and agent names are read in org, the signal's
+// organization.
+func resolve(ctx context.Context, q *db.Queries, p memory.Principal, org uuid.UUID, to string) (string, *uuid.UUID, error) {
 	to = strings.TrimSpace(to)
 	switch to {
 	case "":
@@ -283,7 +284,7 @@ func resolve(ctx context.Context, q *db.Queries, p memory.Principal, to string) 
 	if person, ok := strings.CutPrefix(to, "@"); ok {
 		person, agentPart, hasAgent := strings.Cut(person, "/")
 		if !hasAgent {
-			id, err := q.PrincipalByHandle(ctx, &person)
+			id, err := q.PrincipalByHandle(ctx, db.PrincipalByHandleParams{OrgID: org, Handle: &person})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return "", nil, ErrNoRecipient
 			}
@@ -293,7 +294,7 @@ func resolve(ctx context.Context, q *db.Queries, p memory.Principal, to string) 
 			return "principal", &id, nil
 		}
 		id, err := agentByName(ctx, agentPart, func(name string) ([]candidate, error) {
-			rows, err := q.LiveAgentsByHandle(ctx, db.LiveAgentsByHandleParams{Handle: &person, Name: name})
+			rows, err := q.LiveAgentsByHandle(ctx, db.LiveAgentsByHandleParams{OrgID: &org, Handle: &person, Name: name})
 			out := make([]candidate, 0, len(rows))
 			for _, r := range rows {
 				out = append(out, candidate{r.ID, r.Serial})
@@ -306,7 +307,7 @@ func resolve(ctx context.Context, q *db.Queries, p memory.Principal, to string) 
 		return "agent", &id, nil
 	}
 	id, err := agentByName(ctx, to, func(name string) ([]candidate, error) {
-		rows, err := q.OwnLiveAgentsByName(ctx, name)
+		rows, err := q.OwnLiveAgentsByName(ctx, db.OwnLiveAgentsByNameParams{OrgID: &org, Name: name})
 		out := make([]candidate, 0, len(rows))
 		for _, r := range rows {
 			out = append(out, candidate{r.ID, r.Serial})

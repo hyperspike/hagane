@@ -791,16 +791,17 @@ func tokenCmd(ctx context.Context, args []string) error {
 			principal := fs.String("principal", "", "principal id (required)")
 			name := fs.String("name", "cli", "token name")
 			ttl := fs.Duration("ttl", auth.DefaultTokenTTL, "lifetime, e.g. 720h")
+			org := fs.String("org", "", "organization the token acts in (root path or id); required when the principal belongs to several")
 			_ = fs.Parse(args[1:])
 			pid, err := uuid.Parse(*principal)
 			if err != nil {
 				return errors.New("--principal must be a principal id")
 			}
-			tok, err := pats.Issue(ctx, pid, *name, *ttl)
+			tok, err := pats.IssueFor(ctx, pid, *org, *name, *ttl)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "token %s expires %s (shown once):\n", tok.ID, tok.ExpiresAt.Format(time.RFC3339))
+			fmt.Fprintf(os.Stderr, "token %s for organization %s expires %s (shown once):\n", tok.ID, tok.OrgID, tok.ExpiresAt.Format(time.RFC3339))
 			fmt.Println(tok.Secret)
 		case "list":
 			fs := flag.NewFlagSet("token list", flag.ExitOnError)
@@ -815,13 +816,17 @@ func tokenCmd(ctx context.Context, args []string) error {
 				return err
 			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-			fmt.Fprintln(w, "ID\tNAME\tPREFIX\tEXPIRES\tREVOKED")
+			fmt.Fprintln(w, "ID\tORG\tNAME\tPREFIX\tEXPIRES\tREVOKED")
 			for _, t := range rows {
 				revoked := "-"
 				if t.RevokedAt != nil {
 					revoked = t.RevokedAt.Format(time.RFC3339)
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s…\t%s\t%s\n", t.ID, t.Name, t.TokenPrefix, t.ExpiresAt.Format(time.RFC3339), revoked)
+				org := "-"
+				if t.OrgID != nil {
+					org = t.OrgID.String()
+				}
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s…\t%s\t%s\n", t.ID, org, t.Name, t.TokenPrefix, t.ExpiresAt.Format(time.RFC3339), revoked)
 			}
 			return w.Flush()
 		case "revoke":

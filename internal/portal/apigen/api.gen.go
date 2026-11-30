@@ -376,6 +376,27 @@ func (e NeighborDirection) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationInfoStatus.
+const (
+	Active    OrganizationInfoStatus = "active"
+	Pending   OrganizationInfoStatus = "pending"
+	Suspended OrganizationInfoStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationInfoStatus enum.
+func (e OrganizationInfoStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Pending:
+		return true
+	case Suspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PrincipalInfoKind.
 const (
 	Human   PrincipalInfoKind = "human"
@@ -1296,6 +1317,21 @@ type NoteRequest struct {
 	Note string `json:"note,omitempty,omitzero"`
 }
 
+// OrganizationInfo defines model for OrganizationInfo.
+type OrganizationInfo struct {
+	// Handle the person's handle in this organization, if set
+	Handle string             `json:"handle,omitempty,omitzero"`
+	Id     openapi_types.UUID `json:"id"`
+	Name   string             `json:"name"`
+
+	// Path the organization's root scope path
+	Path   string                 `json:"path"`
+	Status OrganizationInfoStatus `json:"status"`
+}
+
+// OrganizationInfoStatus defines model for OrganizationInfo.Status.
+type OrganizationInfoStatus string
+
 // Override defines model for Override.
 type Override struct {
 	// By A memory as listings show it, with the first 400 characters formatted.
@@ -1616,9 +1652,15 @@ type SessionInfo struct {
 	BasePath string `json:"base_path"`
 
 	// Csrf the session's CSRF token; keep it in memory only
-	Csrf          string        `json:"csrf,omitempty,omitzero"`
-	Principal     PrincipalInfo `json:"principal"`
-	ServerVersion string        `json:"server_version,omitempty,omitzero"`
+	Csrf string `json:"csrf,omitempty,omitzero"`
+
+	// Organization the organization this session or token acts in; absent until one is chosen
+	Organization OrganizationInfo `json:"organization,omitempty,omitzero"`
+
+	// Organizations the organizations the principal belongs to, any status (sessions only)
+	Organizations []OrganizationInfo `json:"organizations,omitempty,omitzero"`
+	Principal     PrincipalInfo      `json:"principal"`
+	ServerVersion string             `json:"server_version,omitempty,omitzero"`
 
 	// SignInMethod token or sso, for a session
 	SignInMethod string `json:"sign_in_method,omitempty,omitzero"`
@@ -1723,6 +1765,12 @@ type Surprise struct {
 	Score      float64    `json:"score"`
 	Src        ReportNode `json:"src"`
 	Why        string     `json:"why"`
+}
+
+// SwitchOrganizationRequest defines model for SwitchOrganizationRequest.
+type SwitchOrganizationRequest struct {
+	// Organization root scope path or id
+	Organization string `json:"organization"`
 }
 
 // TestCase defines model for TestCase.
@@ -2227,6 +2275,9 @@ type AcceptPromotionJSONRequestBody = NoteRequest
 // SetDocImportsJSONRequestBody defines body for SetDocImports for application/json ContentType.
 type SetDocImportsJSONRequestBody = DocImportsRequest
 
+// SwitchOrganizationJSONRequestBody defines body for SwitchOrganization for application/json ContentType.
+type SwitchOrganizationJSONRequestBody = SwitchOrganizationRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetAccount Linked SSO identities and the providers that can be connected
@@ -2370,6 +2421,9 @@ type ServerInterface interface {
 	// GetSession The signed-in principal and the session's CSRF token
 	// (GET /session)
 	GetSession(w http.ResponseWriter, r *http.Request)
+	// SwitchOrganization Make another of the caller's organizations the session's current one
+	// (POST /session/organization)
+	SwitchOrganization(w http.ResponseWriter, r *http.Request)
 	// ListSignalDeliveries Delivery status of signals sent to the caller's own agents
 	// (GET /signals/deliveries)
 	ListSignalDeliveries(w http.ResponseWriter, r *http.Request, params ListSignalDeliveriesParams)
@@ -5222,6 +5276,20 @@ func (siw *ServerInterfaceWrapper) GetSession(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// SwitchOrganization operation middleware
+func (siw *ServerInterfaceWrapper) SwitchOrganization(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SwitchOrganization(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSignalDeliveries operation middleware
 func (siw *ServerInterfaceWrapper) ListSignalDeliveries(w http.ResponseWriter, r *http.Request) {
 
@@ -5443,6 +5511,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/session", wrapper.GetSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/session/organization", wrapper.SwitchOrganization)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/account", wrapper.GetAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents", wrapper.ListAgents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/signals/deliveries", wrapper.ListSignalDeliveries)
@@ -7557,6 +7626,45 @@ func (response GetSessiondefaultJSONResponse) VisitGetSessionResponse(w http.Res
 	return err
 }
 
+type SwitchOrganizationRequestObject struct {
+	Body *SwitchOrganizationJSONRequestBody
+}
+
+type SwitchOrganizationResponseObject interface {
+	VisitSwitchOrganizationResponse(w http.ResponseWriter) error
+}
+
+type SwitchOrganization200JSONResponse SessionInfo
+
+func (response SwitchOrganization200JSONResponse) VisitSwitchOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SwitchOrganizationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SwitchOrganizationdefaultJSONResponse) VisitSwitchOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSignalDeliveriesRequestObject struct {
 	Params ListSignalDeliveriesParams
 }
@@ -7807,6 +7915,9 @@ type StrictServerInterface interface {
 	// GetSession The signed-in principal and the session's CSRF token
 	// (GET /session)
 	GetSession(ctx context.Context, request GetSessionRequestObject) (GetSessionResponseObject, error)
+	// SwitchOrganization Make another of the caller's organizations the session's current one
+	// (POST /session/organization)
+	SwitchOrganization(ctx context.Context, request SwitchOrganizationRequestObject) (SwitchOrganizationResponseObject, error)
 	// ListSignalDeliveries Delivery status of signals sent to the caller's own agents
 	// (GET /signals/deliveries)
 	ListSignalDeliveries(ctx context.Context, request ListSignalDeliveriesRequestObject) (ListSignalDeliveriesResponseObject, error)
@@ -9129,6 +9240,37 @@ func (sh *strictHandler) GetSession(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSessionResponseObject); ok {
 		if err := validResponse.VisitGetSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SwitchOrganization operation middleware
+func (sh *strictHandler) SwitchOrganization(w http.ResponseWriter, r *http.Request) {
+	var request SwitchOrganizationRequestObject
+
+	var body SwitchOrganizationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SwitchOrganization(ctx, request.(SwitchOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SwitchOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SwitchOrganizationResponseObject); ok {
+		if err := validResponse.VisitSwitchOrganizationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

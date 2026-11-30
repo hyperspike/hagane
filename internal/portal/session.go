@@ -41,6 +41,9 @@ type Session struct {
 	CSRF      string
 	Method    string
 	Created   time.Time
+	// OrgID is the organization the session currently acts in, or
+	// uuid.Nil before one is chosen (docs/decisions/portal-admin.md).
+	OrgID uuid.UUID
 }
 
 type sessions struct {
@@ -64,12 +67,13 @@ func hashID(id string) string {
 }
 
 // create starts a session and returns the cookie value.
-func (s *sessions) create(ctx context.Context, principal uuid.UUID, method string) (cookie string, sess Session, err error) {
+// org is the organization it starts in, or uuid.Nil to choose later.
+func (s *sessions) create(ctx context.Context, principal uuid.UUID, method string, org uuid.UUID) (cookie string, sess Session, err error) {
 	cookie = randomToken(32)
-	sess = Session{Hash: hashID(cookie), Principal: principal, CSRF: randomToken(24), Method: method, Created: s.now()}
+	sess = Session{Hash: hashID(cookie), Principal: principal, CSRF: randomToken(24), Method: method, Created: s.now(), OrgID: org}
 	err = postgres.WithTx(ctx, s.pool, uuid.Nil, func(tx postgres.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO portal_sessions (id_hash, principal_id, csrf_token, method, created_at, last_seen_at, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $5, $6)`, sess.Hash, principal, sess.CSRF, method, sess.Created, sess.Created.Add(s.absolute))
+		_, err := tx.Exec(ctx, `INSERT INTO portal_sessions (id_hash, principal_id, csrf_token, method, created_at, last_seen_at, expires_at, org_id)
+			VALUES ($1, $2, $3, $4, $5, $5, $6, $7)`, sess.Hash, principal, sess.CSRF, method, sess.Created, sess.Created.Add(s.absolute), nullUUID(org))
 		return err
 	})
 	return cookie, sess, err
@@ -99,9 +103,13 @@ func (s *sessions) byHash(ctx context.Context, hash string, touch bool) (Session
 	)
 	now := s.now()
 	err := postgres.WithTx(ctx, s.pool, uuid.Nil, func(tx postgres.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT principal_id, csrf_token, method, created_at, last_seen_at, expires_at
+		var org *uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT principal_id, csrf_token, method, created_at, last_seen_at, expires_at, org_id
 			FROM portal_sessions WHERE id_hash = $1 AND revoked_at IS NULL`, hash).
-			Scan(&out.Principal, &out.CSRF, &out.Method, &out.Created, &last, &exp)
+			Scan(&out.Principal, &out.CSRF, &out.Method, &out.Created, &last, &exp, &org)
+		if org != nil {
+			out.OrgID = *org
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoSession
 		}
@@ -121,6 +129,22 @@ func (s *sessions) byHash(ctx context.Context, hash string, touch bool) (Session
 		return Session{}, err
 	}
 	return out, nil
+}
+
+// setOrg records the organization a session acts in. The caller has
+// checked that the principal is an active member of it.
+func (s *sessions) setOrg(ctx context.Context, hash string, org uuid.UUID) error {
+	return postgres.WithTx(ctx, s.pool, uuid.Nil, func(tx postgres.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE portal_sessions SET org_id = $2 WHERE id_hash = $1 AND revoked_at IS NULL`, hash, nullUUID(org))
+		return err
+	})
+}
+
+func nullUUID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
 }
 
 // revoke ends a session server-side.

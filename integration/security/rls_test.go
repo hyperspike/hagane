@@ -23,7 +23,7 @@ import (
 var nonTenantTables = []string{
 	"goose_db_version", "principals", "principal_identities", "personal_access_tokens", "embedding_models",
 	"oauth_clients", "oauth_auth_requests", "oauth_codes", "oauth_refresh_tokens", "oauth_pending_logins",
-	"portal_sessions", "portal_login_states", "mirror_settings", "released_handles",
+	"portal_sessions", "portal_login_states", "mirror_settings",
 	// One deployment-wide row (00021), like mirror_settings.
 	"code_change_log_settings",
 }
@@ -50,7 +50,10 @@ ORDER BY c.relname`)
 		}
 		seen++
 		if slices.Contains(nonTenantTables, name) {
-			if tenantCols && name != "principal_identities" && name != "personal_access_tokens" && name != "portal_sessions" {
+			// Credentials carry the organization they act in (00049); the
+			// column binds the credential, it does not make it tenant data.
+			if tenantCols && !slices.Contains([]string{"principal_identities", "personal_access_tokens", "portal_sessions",
+				"oauth_auth_requests", "oauth_refresh_tokens"}, name) {
 				t.Errorf("%s is listed as non-tenant but has tenant columns", name)
 			}
 			continue

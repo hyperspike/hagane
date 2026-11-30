@@ -22,6 +22,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/google/uuid"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 
 	"vouchersecurity.com/codeboard/internal/auth"
@@ -265,6 +266,21 @@ func TestLoadConfigRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+// testOrg is the organization the test sign-ins act in.
+var testOrg = uuid.MustParse("6f1c0de0-0000-4000-8000-000000000001")
+
+// TestSignInWithoutOrganizationGetsNoTokens: tokens act in one
+// organization (docs/decisions/portal-admin.md), so a sign-in that never
+// chose one, such as one still waiting at the chooser, gets none.
+func TestSignInWithoutOrganizationGetsNoTokens(t *testing.T) {
+	cfg := &Config{AccessTokenTTL: Duration(time.Minute), RefreshTokenTTL: Duration(time.Hour), Issuer: testIssuer}
+	s := newStore(cfg, nil, nil, newMemState(time.Now))
+	a := &authRequest{clientID: "c", subject: "p", resource: testResource, scopes: []string{"memory", "offline_access"}}
+	if _, _, _, err := s.CreateAccessAndRefreshTokens(context.Background(), a, ""); err == nil {
+		t.Fatal("tokens issued without an organization")
+	}
+}
+
 func TestRefreshRotationAndReuse(t *testing.T) {
 	cfg := &Config{AccessTokenTTL: Duration(time.Minute), RefreshTokenTTL: Duration(time.Hour), Issuer: testIssuer}
 	now := time.Now()
@@ -272,7 +288,7 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	s := newStore(cfg, nil, nil, newMemState(clock))
 	s.now = clock
 	ctx := context.Background()
-	a := &authRequest{clientID: "c", subject: "p", resource: testResource, scopes: []string{"memory", "offline_access"}}
+	a := &authRequest{clientID: "c", subject: "p", org: testOrg, resource: testResource, scopes: []string{"memory", "offline_access"}}
 	_, rt1, _, err := s.CreateAccessAndRefreshTokens(ctx, a, "")
 	if err != nil {
 		t.Fatal(err)
@@ -280,6 +296,10 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	req, err := s.TokenRequestByRefreshToken(ctx, rt1)
 	if err != nil || req.GetAudience()[0] != testResource {
 		t.Fatalf("refresh lookup: %v", err)
+	}
+	// A refreshed token acts in the sign-in's organization.
+	if claims, _ := s.GetPrivateClaimsFromRequest(ctx, req, nil); claims["org"] != testOrg.String() {
+		t.Fatalf("refreshed token organization: %v", claims["org"])
 	}
 	_, rt2, _, err := s.CreateAccessAndRefreshTokens(ctx, req, rt1)
 	if err != nil || rt2 == rt1 {
@@ -435,7 +455,7 @@ func TestRefreshConcurrentReuse(t *testing.T) {
 	cfg := &Config{AccessTokenTTL: Duration(time.Minute), RefreshTokenTTL: Duration(time.Hour), Issuer: testIssuer}
 	s := newStore(cfg, nil, nil, newMemState(time.Now))
 	ctx := context.Background()
-	a := &authRequest{clientID: "c", subject: "p", resource: testResource, scopes: []string{"memory", "offline_access"}}
+	a := &authRequest{clientID: "c", subject: "p", org: testOrg, resource: testResource, scopes: []string{"memory", "offline_access"}}
 	_, rt1, _, err := s.CreateAccessAndRefreshTokens(ctx, a, "")
 	if err != nil {
 		t.Fatal(err)
@@ -509,7 +529,7 @@ func TestRevokeRefreshToken(t *testing.T) {
 	s.Register(mux)
 	ctx := context.Background()
 	issue := func() string {
-		a := &authRequest{clientID: "tmc_a", subject: "p", resource: testResource, scopes: []string{"memory", "offline_access"}}
+		a := &authRequest{clientID: "tmc_a", subject: "p", org: testOrg, resource: testResource, scopes: []string{"memory", "offline_access"}}
 		_, rt, _, err := s.store.CreateAccessAndRefreshTokens(ctx, a, "")
 		if err != nil {
 			t.Fatal(err)

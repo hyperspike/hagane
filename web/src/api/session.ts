@@ -31,3 +31,11 @@ export function csrfToken(): string {
 }
 
 setCsrfSource(async () => (await loadSession()).csrf)
+
+// Makes another organization the session's current one. Every request
+// acts in one organization, so the page reloads to show its data.
+export async function switchOrganization(organization: string): Promise<void> {
+  const info = await call(api.POST('/session/organization', { body: { organization } }))
+  session.info = info
+  window.location.reload()
+}

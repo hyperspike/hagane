@@ -30,8 +30,12 @@ func (w *world) asAppCommit(p memory.Principal, fn func(tx pgx.Tx) error) error 
 		w.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true)",
-		p.ID.String(), p.AuthMethod); err != nil {
+	org := ""
+	if p.OrgID != uuid.Nil {
+		org = p.OrgID.String()
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true), set_config('app.org_id', $3, true)",
+		p.ID.String(), p.AuthMethod, org); err != nil {
 		w.t.Fatal(err)
 	}
 	if err := fn(tx); err != nil {

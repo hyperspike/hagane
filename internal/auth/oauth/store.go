@@ -50,6 +50,11 @@ type authRequest struct {
 	idp      string
 	authTime time.Time
 	done     bool
+	// org is the organization the tokens act in (docs/decisions/
+	// portal-admin.md). chooserHash is set while a person in several
+	// organizations picks one.
+	org         uuid.UUID
+	chooserHash string
 }
 
 func (a *authRequest) GetID() string                         { return a.id }
@@ -75,6 +80,7 @@ type refreshToken struct {
 	clientID string
 	subject  string
 	idp      string
+	org      uuid.UUID
 	scopes   []string
 	resource string
 	authTime time.Time
@@ -178,9 +184,10 @@ func (s *store) DeleteAuthRequest(ctx context.Context, id string) error {
 	return s.state.deleteRequest(ctx, id)
 }
 
-// complete records the upstream login result on a pending request.
-func (s *store) complete(ctx context.Context, id, subject, idp string, at time.Time) error {
-	return s.state.completeRequest(ctx, id, subject, idp, at)
+// complete records the upstream login result on a pending request, in
+// the organization the tokens will act in.
+func (s *store) complete(ctx context.Context, id, subject, idp string, org uuid.UUID, at time.Time) error {
+	return s.state.completeRequest(ctx, id, subject, idp, org, at)
 }
 
 func (s *store) CreateAccessToken(context.Context, op.TokenRequest) (string, time.Time, error) {
@@ -191,7 +198,10 @@ func (s *store) CreateAccessAndRefreshTokens(ctx context.Context, req op.TokenRe
 	var next refreshToken
 	switch r := req.(type) {
 	case *authRequest:
-		next = refreshToken{family: uuid.NewString(), clientID: r.clientID, subject: r.subject, idp: r.idp,
+		if r.org == uuid.Nil {
+			return "", "", time.Time{}, errors.New("sign-in has no organization")
+		}
+		next = refreshToken{family: uuid.NewString(), clientID: r.clientID, subject: r.subject, idp: r.idp, org: r.org,
 			scopes: r.scopes, resource: r.resource, authTime: r.authTime,
 			expires: s.now().Add(time.Duration(s.cfg.RefreshTokenTTL))}
 	case *refreshToken:
@@ -336,11 +346,12 @@ func (s *store) GetPrivateClaimsFromRequest(_ context.Context, req op.TokenReque
 	claims := map[string]any{"token_use": tokenUseAccess, "scope": strings.Join(slices.DeleteFunc(slices.Clone(req.GetScopes()), func(sc string) bool {
 		return sc == oidc.ScopeOpenID || sc == oidc.ScopeOfflineAccess
 	}), " ")}
+	// org binds the token to one organization; the verifier requires it.
 	switch r := req.(type) {
 	case *authRequest:
-		claims["idp"] = r.idp
+		claims["idp"], claims["org"] = r.idp, r.org.String()
 	case *refreshToken:
-		claims["idp"] = r.idp
+		claims["idp"], claims["org"] = r.idp, r.org.String()
 	}
 	return claims, nil
 }

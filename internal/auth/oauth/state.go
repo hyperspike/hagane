@@ -24,7 +24,11 @@ import (
 type stateStore interface {
 	putRequest(ctx context.Context, a *authRequest) error
 	getRequest(ctx context.Context, id string) (*authRequest, error)
-	completeRequest(ctx context.Context, id, subject, idp string, at time.Time) error
+	// completeRequest finishes the login in an organization.
+	completeRequest(ctx context.Context, id, subject, idp string, org uuid.UUID, at time.Time) error
+	// awaitOrg records the login of a person who must choose an
+	// organization; chooserHash binds the choice to their browser.
+	awaitOrg(ctx context.Context, id, subject, idp, chooserHash string, at time.Time) error
 	deleteRequest(ctx context.Context, id string) error
 
 	saveCode(ctx context.Context, codeHash, requestID string) error
@@ -119,14 +123,25 @@ func (m *memState) getRequest(_ context.Context, id string) (*authRequest, error
 	return &cp, nil
 }
 
-func (m *memState) completeRequest(_ context.Context, id, subject, idp string, at time.Time) error {
+func (m *memState) completeRequest(_ context.Context, id, subject, idp string, org uuid.UUID, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	a, ok := m.requests[id]
-	if !ok || a.done || m.now().Sub(a.created) > authRequestTTL {
+	if !ok || a.done || m.now().Sub(a.created) > authRequestTTL || (a.subject != "" && a.subject != subject) {
 		return errNotFound
 	}
-	a.subject, a.idp, a.authTime, a.done = subject, idp, at, true
+	a.subject, a.idp, a.authTime, a.org, a.chooserHash, a.done = subject, idp, at, org, "", true
+	return nil
+}
+
+func (m *memState) awaitOrg(_ context.Context, id, subject, idp, chooserHash string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a, ok := m.requests[id]
+	if !ok || a.done || a.subject != "" || m.now().Sub(a.created) > authRequestTTL {
+		return errNotFound
+	}
+	a.subject, a.idp, a.authTime, a.chooserHash = subject, idp, at, chooserHash
 	return nil
 }
 
@@ -340,19 +355,40 @@ func (p *pgState) getRequest(ctx context.Context, id string) (*authRequest, erro
 		if r.AuthTime != nil {
 			out.authTime = *r.AuthTime
 		}
+		if r.OrgID != nil {
+			out.org = *r.OrgID
+		}
+		if r.ChooserHash != nil {
+			out.chooserHash = *r.ChooserHash
+		}
 		return nil
 	})
 	return out, err
 }
 
-func (p *pgState) completeRequest(ctx context.Context, id, subject, idp string, at time.Time) error {
+func (p *pgState) completeRequest(ctx context.Context, id, subject, idp string, org uuid.UUID, at time.Time) error {
 	rid, err := uuid.Parse(id)
 	if err != nil {
 		return errNotFound
 	}
 	return p.tx(ctx, func(q *db.Queries) error {
 		n, err := q.OAuthCompleteAuthRequest(ctx, db.OAuthCompleteAuthRequestParams{
-			ID: rid, Subject: &subject, Idp: &idp, AuthTime: &at, Since: p.now().Add(-authRequestTTL)})
+			ID: rid, Subject: &subject, Idp: &idp, AuthTime: &at, OrgID: &org, Since: p.now().Add(-authRequestTTL)})
+		if err == nil && n == 0 {
+			return errNotFound
+		}
+		return err
+	})
+}
+
+func (p *pgState) awaitOrg(ctx context.Context, id, subject, idp, chooserHash string, at time.Time) error {
+	rid, err := uuid.Parse(id)
+	if err != nil {
+		return errNotFound
+	}
+	return p.tx(ctx, func(q *db.Queries) error {
+		n, err := q.OAuthAwaitOrgChoice(ctx, db.OAuthAwaitOrgChoiceParams{
+			ID: rid, Subject: &subject, Idp: &idp, AuthTime: &at, ChooserHash: &chooserHash, Since: p.now().Add(-authRequestTTL)})
 		if err == nil && n == 0 {
 			return errNotFound
 		}
@@ -389,7 +425,7 @@ func (p *pgState) takeCode(ctx context.Context, codeHash string) (string, error)
 }
 
 func toRefresh(r db.OauthRefreshToken) *refreshToken {
-	out := &refreshToken{family: r.Family.String(), clientID: r.ClientID, subject: r.Subject, idp: r.Idp,
+	out := &refreshToken{family: r.Family.String(), clientID: r.ClientID, subject: r.Subject, idp: r.Idp, org: r.OrgID,
 		scopes: r.Scopes, resource: r.Resource, authTime: r.AuthTime, expires: r.ExpiresAt}
 	if r.UsedAt != nil {
 		out.usedAt = *r.UsedAt
@@ -404,7 +440,7 @@ func (p *pgState) putRefresh(ctx context.Context, hash string, r *refreshToken) 
 	}
 	return p.tx(ctx, func(q *db.Queries) error {
 		return q.OAuthInsertRefreshToken(ctx, db.OAuthInsertRefreshTokenParams{
-			TokenHash: hash, Family: fam, ClientID: r.clientID, Subject: r.subject, Idp: r.idp, Scopes: r.scopes,
+			TokenHash: hash, Family: fam, ClientID: r.clientID, Subject: r.subject, Idp: r.idp, OrgID: r.org, Scopes: r.scopes,
 			Resource: r.resource, AuthTime: r.authTime, ExpiresAt: r.expires,
 		})
 	})

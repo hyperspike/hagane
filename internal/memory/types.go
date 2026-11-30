@@ -39,10 +39,14 @@ type Principal struct {
 	// agent only to isolate agent-private data.
 	AgentID   uuid.UUID `json:"-"`
 	SessionID uuid.UUID `json:"-"`
+	// OrgID is the organization the credential acts in (docs/decisions/
+	// portal-admin.md, "Credentials belong to one organization"); uuid.Nil
+	// when the caller is not bound to one.
+	OrgID uuid.UUID `json:"-"`
 }
 
 func (p Principal) actor() postgres.Actor {
-	return postgres.Actor{ID: p.ID, AuthMethod: p.AuthMethod, AgentID: p.AgentID}
+	return postgres.Actor{ID: p.ID, AuthMethod: p.AuthMethod, AgentID: p.AgentID, OrgID: p.OrgID}
 }
 
 // browserReview reports whether p may complete a review: a human principal

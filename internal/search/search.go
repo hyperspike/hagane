@@ -259,7 +259,7 @@ func (s *Service) Search(ctx context.Context, p memory.Principal, in Input) (Res
 	retrievers := len(meta.Retrievers)
 
 	var out []Result
-	err = postgres.WithReadTx(ctx, s.pool, p.ID, func(tx postgres.Tx) error {
+	err = postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		vs, err := memory.VisibleScopesTx(ctx, tx.Q, p, in.Scope)
 		if err != nil {
 			return err

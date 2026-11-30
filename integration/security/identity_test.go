@@ -81,7 +81,7 @@ func TestIdPGroupRoleSync(t *testing.T) {
 	if role("acme/platform/payments") != "writer/idp" || role("acme/platform/billing") != "reader/manual" || role("acme/data") != "" {
 		t.Fatalf("after sync: payments %q billing %q data %q", role("acme/platform/payments"), role("acme/platform/billing"), role("acme/data"))
 	}
-	if _, err := w.svc.Create(ctx, bob, memory.CreateInput{Scope: "acme/platform/payments", Kind: "fact", Title: "t", Content: "c"}); err != nil {
+	if _, err := w.svc.Create(ctx, w.in("acme", bob), memory.CreateInput{Scope: "acme/platform/payments", Kind: "fact", Title: "t", Content: "c"}); err != nil {
 		t.Fatalf("synced writer cannot write: %v", err)
 	}
 	sync() // left every group

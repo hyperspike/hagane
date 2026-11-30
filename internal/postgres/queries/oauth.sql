@@ -20,8 +20,17 @@ SELECT count(*)::integer FROM oauth_auth_requests WHERE created_at > @since;
 SELECT * FROM oauth_auth_requests WHERE id = @id AND created_at > @since;
 
 -- name: OAuthCompleteAuthRequest :execrows
-UPDATE oauth_auth_requests SET subject = @subject, idp = @idp, auth_time = @auth_time, done = true
-WHERE id = @id AND NOT done AND created_at > @since;
+-- Completes a request in an organization. A request waiting for the
+-- person to choose one completes only for the subject that signed in.
+UPDATE oauth_auth_requests SET subject = @subject, idp = @idp, auth_time = @auth_time, org_id = @org_id,
+    chooser_hash = NULL, done = true
+WHERE id = @id AND NOT done AND created_at > @since AND (subject IS NULL OR subject = @subject);
+
+-- name: OAuthAwaitOrgChoice :execrows
+-- Records the upstream login of a person in several organizations, who
+-- picks one next in the browser that holds the chooser cookie.
+UPDATE oauth_auth_requests SET subject = @subject, idp = @idp, auth_time = @auth_time, chooser_hash = @chooser_hash
+WHERE id = @id AND NOT done AND subject IS NULL AND created_at > @since;
 
 -- name: OAuthDeleteAuthRequest :exec
 DELETE FROM oauth_auth_requests WHERE id = $1;
@@ -34,8 +43,8 @@ INSERT INTO oauth_codes (code_hash, request_id) VALUES ($1, $2);
 DELETE FROM oauth_codes WHERE code_hash = $1 RETURNING request_id;
 
 -- name: OAuthInsertRefreshToken :exec
-INSERT INTO oauth_refresh_tokens (token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at)
-VALUES (@token_hash, @family, @client_id, @subject, @idp, @scopes, @resource, @auth_time, @expires_at);
+INSERT INTO oauth_refresh_tokens (token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at, org_id)
+VALUES (@token_hash, @family, @client_id, @subject, @idp, @scopes, @resource, @auth_time, @expires_at, @org_id);
 
 -- name: OAuthGetRefreshToken :one
 SELECT * FROM oauth_refresh_tokens WHERE token_hash = $1;

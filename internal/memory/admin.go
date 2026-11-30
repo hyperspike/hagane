@@ -116,8 +116,14 @@ func (s *Service) GrantMember(ctx context.Context, p Principal, scopeRef string,
 				return err
 			}
 		}
-		if _, err := tx.Q.GetPrincipal(ctx, principal); err != nil {
-			return mapDBError(err)
+		// Grants require membership (migration 00048): only people in the
+		// organization can be granted a role in it. The foreign key on
+		// scope_members enforces it again.
+		if _, err := tx.Q.GetOrgMember(ctx, db.GetOrgMemberParams{OrgID: sc.OrgID, PrincipalID: principal}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotOrgMember
+			}
+			return err
 		}
 		grantedBy := p.ID
 		if _, err := tx.Q.UpsertScopeMember(ctx, db.UpsertScopeMemberParams{

@@ -4,6 +4,7 @@ html,body{overflow-x:hidden}
 main{width:100%;flex:1}
 main:focus{outline:none}
 .who{font-size:.9rem;color:var(--muted)}
+.org-switch,.org-name{font-size:.9rem;color:var(--muted);display:inline-flex;gap:.4rem;align-items:center}.org-switch select{font:inherit}
 .logout{margin:0}.logout button{min-height:2.2rem;padding:.3rem .8rem;font-size:.85rem}
 .top nav a[aria-current=page],.top nav a.router-link-exact-active{font-weight:700;text-decoration:underline}
 .tabs a[aria-current=page]{border-color:var(--line);border-bottom-color:var(--bg);font-weight:600;margin-bottom:-1px;background:var(--bg);color:var(--accent)}

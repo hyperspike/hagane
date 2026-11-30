@@ -271,24 +271,35 @@ func TestAgentTablesUnderRawSQL(t *testing.T) {
 	refused("revive a retired agent", w.paymentsWriter, uuid.Nil, "UPDATE agents SET retired_at = NULL WHERE id = $1", a.id)
 
 	// Handles: the app role cannot set them directly, the claim function
-	// sets only the caller's, and a set or released handle is final.
-	refused("set a handle directly", w.paymentsWriter, uuid.Nil, "UPDATE principals SET handle = 'ceo' WHERE id = $1", w.paymentsWriter.ID)
+	// sets only the caller's, and a set or released handle is final. They
+	// belong to the organization (org_members, migration 00048).
+	acme := w.scopes["acme"].OrgID
+	refused("set a handle directly", w.paymentsWriter, uuid.Nil,
+		"UPDATE org_members SET handle = 'ceo' WHERE principal_id = $1", w.paymentsWriter.ID)
+	refused("set the old global handle", w.paymentsWriter, uuid.Nil,
+		"UPDATE principals SET handle = 'ceo' WHERE id = $1", w.paymentsWriter.ID)
 	var handle string
 	if err := w.asApp(w.paymentsReader, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "SELECT cb_claim_principal_handle('payments-writer')").Scan(&handle)
+		return tx.QueryRow(ctx, "SELECT cb_claim_member_handle($1, 'payments-writer')", acme).Scan(&handle)
 	}); err != nil || handle != "payments-writer-2" {
 		t.Errorf("claiming a taken handle: %q, %v", handle, err)
 	}
-	if _, err := w.db.Admin.Exec(ctx, "UPDATE principals SET handle = 'renamed' WHERE id = $1", w.paymentsWriter.ID); err != nil {
+	refused("claim a handle in an organization of which the caller is not a member", w.paymentsReader, uuid.Nil,
+		"SELECT cb_claim_member_handle($1, 'intruder')", w.scopes["globex"].OrgID)
+	// Even the owner, a cascading maintainer of the root, cannot change a
+	// handle once set; only the operator can, which releases it.
+	refused("owner changes a set handle", w.owner, uuid.Nil,
+		"UPDATE org_members SET handle = 'renamed' WHERE org_id = $1 AND principal_id = $2", acme, w.paymentsWriter.ID)
+	if _, err := w.db.Admin.Exec(ctx, "UPDATE org_members SET handle = 'renamed' WHERE org_id = $1 AND principal_id = $2", acme, w.paymentsWriter.ID); err != nil {
 		t.Fatalf("operator release: %v", err)
 	}
-	if _, err := w.db.Admin.Exec(ctx, "UPDATE principals SET handle = 'payments-writer' WHERE id = $1", w.billingWriter.ID); err == nil {
+	if _, err := w.db.Admin.Exec(ctx, "UPDATE org_members SET handle = 'payments-writer' WHERE org_id = $1 AND principal_id = $2", acme, w.billingWriter.ID); err == nil {
 		t.Error("a released handle was reissued")
 	}
-	if _, err := w.db.Admin.Exec(ctx, "UPDATE principals SET handle = 'Dan' WHERE id = $1", w.nobody.ID); err == nil {
+	if _, err := w.db.Admin.Exec(ctx, "UPDATE org_members SET handle = 'Dan' WHERE org_id = $1 AND principal_id = $2", acme, w.billingWriter.ID); err == nil {
 		t.Error("a mixed-case handle was accepted")
 	}
-	if _, err := w.db.Admin.Exec(ctx, "UPDATE principals SET handle = 'dаn' WHERE id = $1", w.nobody.ID); err == nil {
+	if _, err := w.db.Admin.Exec(ctx, "UPDATE org_members SET handle = 'dаn' WHERE org_id = $1 AND principal_id = $2", acme, w.billingWriter.ID); err == nil {
 		t.Error("a non-ASCII handle was accepted")
 	}
 }

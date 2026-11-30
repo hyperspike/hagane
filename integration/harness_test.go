@@ -65,6 +65,8 @@ func newTree(t *testing.T) *tree {
 	if err := admin.AddMember(ctx, uuid.Nil, "acme", owner.ID, memory.RoleMaintainer, true); err != nil {
 		t.Fatal(err)
 	}
+	// Every credential acts in one organization (migration 00049).
+	owner.OrgID = org.ID
 	// The fake embedder stands in for the default model so the migration's
 	// registry row and HNSW index are exercised as in production.
 	fake := embeddings.NewFake("nomic-embed-text", 768)
@@ -132,6 +134,10 @@ func (tr *tree) member(t *testing.T, name, scope string, role memory.Role, casca
 	t.Helper()
 	p := newPrincipal(t, tr.db.Admin, name)
 	if err := tr.admin.AddMember(context.Background(), uuid.Nil, scope, p.ID, role, cascade); err != nil {
+		t.Fatal(err)
+	}
+	// Acting in the scope's organization (migration 00049).
+	if err := tr.db.Admin.QueryRow(context.Background(), "SELECT org_id FROM scopes WHERE path = $1", scope).Scan(&p.OrgID); err != nil {
 		t.Fatal(err)
 	}
 	return p

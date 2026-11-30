@@ -18,7 +18,9 @@ import (
 const (
 	csrfCookie  = "cb_oauth_csrf"
 	loginCookie = "cb_oauth_login"
-	loginTTL    = 10 * time.Minute
+	// orgCookie binds the organization choice to the browser that signed in.
+	orgCookie = "cb_oauth_org"
+	loginTTL  = 10 * time.Minute
 )
 
 // pendingLogin is an upstream login in flight, keyed by the hash of its
@@ -235,8 +237,138 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Tokens act in one organization (docs/decisions/portal-admin.md,
+	// "Credentials belong to one organization"): the person's only one, or
+	// the one they choose next in this browser.
+	orgs, err := s.identities.ActiveMemberships(r.Context(), p.ID)
+	if err != nil {
+		s.logger.Error("organizations", "err", err)
+		s.finishWithError(w, r, a, "server_error", "sign-in failed")
+		return
+	}
+	if len(orgs) == 0 {
+		s.auditSignIn(r, uuid.Nil, id.Issuer, "no_organization")
+		s.finishWithError(w, r, a, "access_denied", "your account is not an active member of any organization")
+		return
+	}
 	s.auditSignIn(r, p.ID, id.Issuer, "ok")
-	if err := s.store.complete(r.Context(), a.id, p.ID.String(), id.Issuer, s.now()); err != nil {
+	if len(orgs) > 1 {
+		chooser := randomString(24)
+		if err := s.store.state.awaitOrg(r.Context(), a.id, p.ID.String(), id.Issuer, hashToken(chooser), s.now()); err != nil {
+			http.Error(w, "This sign-in request has expired. Start again from your application.", http.StatusBadRequest)
+			return
+		}
+		http.SetCookie(w, s.cookie(orgCookie, chooser, pathOrganization))
+		http.Redirect(w, r, pathOrganization+"?authRequestID="+url.QueryEscape(a.id), http.StatusFound)
+		return
+	}
+	if err := s.store.complete(r.Context(), a.id, p.ID.String(), id.Issuer, orgs[0].OrgID, s.now()); err != nil {
+		http.Error(w, "This sign-in request has expired. Start again from your application.", http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, op.AuthCallbackURL(s.provider)(r.Context(), a.id), http.StatusFound)
+}
+
+var orgPage = template.Must(template.New("org").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose an organization · Codeboard</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;box-sizing:border-box;max-width:40rem;margin:5rem auto;padding:2.5rem;border:1px solid #d4dfe4;border-radius:18px;box-shadow:0 12px 48px #172b3510;color:#172b35;background:#f5f7fa}
+h1{font-size:1.8rem;line-height:1.2;letter-spacing:-.04em} .brand{font-weight:750;color:#086b5b;letter-spacing:-.03em}
+button{font:inherit;display:block;width:100%;text-align:left;min-height:44px;padding:.5rem 1rem;margin:.5rem 0 0;border-radius:9px;border:1px solid #888;background:#f5f5f7;cursor:pointer}
+button.primary{background:#086b5b;color:#fff;border-color:#086b5b} button:focus-visible{outline:3px solid #086b5b;outline-offset:3px} small{opacity:.8}
+@media(max-width:600px){body{margin:1rem;padding:1.5rem}}
+@media (prefers-color-scheme: dark){body{background:#111;color:#eee}.brand{color:#76dcc5}button{background:#222;color:#eee}}
+</style></head><body>
+<p class="brand">Codeboard / Connect an agent</p>
+<h1>Choose an organization</h1>
+<p>You belong to several organizations. The application will act only in the one you choose; connect it again to use another.</p>
+<form method="post" action="{{.Action}}">
+<input type="hidden" name="authRequestID" value="{{.AuthRequestID}}">
+{{range .Orgs}}<button class="primary" type="submit" name="org" value="{{.OrgID}}">{{.Name}} <small>{{.Path}}</small></button>{{end}}
+<button type="submit" name="deny" value="1">Cancel</button>
+</form>
+</body></html>`))
+
+type orgData struct {
+	Action, AuthRequestID string
+	Orgs                  []auth.Membership
+}
+
+// chosenRequest returns the request waiting for an organization choice in
+// this browser, and its subject's active organizations.
+func (s *Server) chosenRequest(r *http.Request, id string) (*authRequest, []auth.Membership, bool) {
+	a, err := s.store.request(r.Context(), id)
+	if err != nil || a.done || a.subject == "" || a.chooserHash == "" {
+		return nil, nil, false
+	}
+	ck, err := r.Cookie(orgCookie)
+	if err != nil || subtle.ConstantTimeCompare([]byte(hashToken(ck.Value)), []byte(a.chooserHash)) != 1 {
+		return nil, nil, false
+	}
+	pid, err := uuid.Parse(a.subject)
+	if err != nil {
+		return nil, nil, false
+	}
+	orgs, err := s.identities.ActiveMemberships(r.Context(), pid)
+	if err != nil {
+		s.logger.Error("organizations", "err", err)
+		return nil, nil, false
+	}
+	return a, orgs, true
+}
+
+// chooseOrg shows the organizations a person in several can connect the
+// application to. Only the browser that completed the upstream login (it
+// holds orgCookie) sees or answers it.
+func (s *Server) chooseOrg(w http.ResponseWriter, r *http.Request) {
+	s.securityHeaders(w)
+	id := r.URL.Query().Get("authRequestID")
+	a, orgs, ok := s.chosenRequest(r, id)
+	if !ok {
+		http.Error(w, "This sign-in is unknown, expired, or was started in another browser. Start again from your application.", http.StatusBadRequest)
+		return
+	}
+	_ = orgPage.Execute(w, orgData{Action: pathOrganization, AuthRequestID: a.id, Orgs: orgs})
+}
+
+// orgChosen completes the sign-in in the chosen organization, which must
+// still be one the person is an active member of.
+func (s *Server) orgChosen(w http.ResponseWriter, r *http.Request) {
+	s.securityHeaders(w)
+	if o := r.Header.Get("Origin"); o != "" && o != s.cfg.Issuer {
+		http.Error(w, "cross-origin form submission", http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	a, orgs, ok := s.chosenRequest(r, r.PostForm.Get("authRequestID"))
+	if !ok {
+		http.Error(w, "This sign-in is unknown, expired, or was started in another browser. Start again from your application.", http.StatusBadRequest)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: orgCookie, Path: pathOrganization, MaxAge: -1, HttpOnly: true, //nolint:gosec // G124: clearing the cookie
+		Secure: strings.HasPrefix(s.cfg.Issuer, "https://"), SameSite: http.SameSiteLaxMode})
+	if r.PostForm.Get("deny") != "" {
+		s.finishWithError(w, r, a, "access_denied", "the user cancelled the sign-in")
+		return
+	}
+	chosen, err := uuid.Parse(r.PostForm.Get("org"))
+	if err != nil {
+		http.Error(w, "Choose an organization.", http.StatusBadRequest)
+		return
+	}
+	member := false
+	for _, o := range orgs {
+		member = member || o.OrgID == chosen
+	}
+	if !member {
+		http.Error(w, "You are not an active member of that organization.", http.StatusForbidden)
+		return
+	}
+	if err := s.store.complete(r.Context(), a.id, a.subject, a.idp, chosen, a.authTime); err != nil {
 		http.Error(w, "This sign-in request has expired. Start again from your application.", http.StatusBadRequest)
 		return
 	}

@@ -224,6 +224,11 @@ func TestNonCascadingGrantsAndAdministration(t *testing.T) {
 	if err := w.svc.GrantMember(ctx, w.teamMaintainer, "acme/platform", w.nobody.ID, memory.RoleReader, true); !is(err, memory.ErrForbidden) {
 		t.Fatalf("maintainer granted a cascading role: %v", err)
 	}
+	// Grants require organization membership.
+	if err := w.svc.GrantMember(ctx, w.teamMaintainer, "acme/platform", w.nobody.ID, memory.RoleReader, false); !is(err, memory.ErrNotOrgMember) {
+		t.Fatalf("granted a role to a non-member: %v", err)
+	}
+	w.join("acme", w.nobody)
 	if err := w.svc.GrantMember(ctx, w.teamMaintainer, "acme/platform/payments", w.nobody.ID, memory.RoleReader, false); !is(err, memory.ErrNotFound) {
 		t.Fatalf("maintainer granted on an invisible child: %v", err)
 	}
@@ -253,6 +258,7 @@ func TestRevocationIsImmediate(t *testing.T) {
 	url := w.serve()
 	alice := w.principal("Alice", "human")
 	tok := w.token(alice)
+	w.join("acme", alice)
 	if err := w.svc.GrantMember(ctx, w.paymentsMaint, "acme/platform/payments", alice.ID, memory.RoleWriter, false); err != nil {
 		t.Fatal(err)
 	}

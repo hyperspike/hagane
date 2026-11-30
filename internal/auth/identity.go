@@ -356,3 +356,52 @@ func (s *Identities) List(ctx context.Context, principal uuid.UUID) ([]LinkedIde
 	})
 	return out, err
 }
+
+// Membership is one organization a principal belongs to.
+type Membership struct {
+	OrgID  uuid.UUID
+	Path   string
+	Name   string
+	Status string
+}
+
+// Memberships lists the organizations principal belongs to, any status.
+func (s *Identities) Memberships(ctx context.Context, principal uuid.UUID) ([]Membership, error) {
+	var out []Membership
+	err := postgres.WithReadTx(ctx, s.pool, principal, func(tx postgres.Tx) error {
+		rows, err := tx.Q.MyOrgs(ctx)
+		for _, r := range rows {
+			out = append(out, Membership{OrgID: r.OrgID, Path: r.Path, Name: r.Name, Status: r.Status})
+		}
+		return err
+	})
+	return out, err
+}
+
+// ActiveMemberships is Memberships limited to active ones.
+func (s *Identities) ActiveMemberships(ctx context.Context, principal uuid.UUID) ([]Membership, error) {
+	all, err := s.Memberships(ctx, principal)
+	out := all[:0]
+	for _, m := range all {
+		if m.Status == "active" {
+			out = append(out, m)
+		}
+	}
+	return out, err
+}
+
+// RequireActiveMember returns ErrInvalidCredential unless principal is an
+// active member of org: a credential stops working while its owner is
+// suspended or removed there.
+func (s *Identities) RequireActiveMember(ctx context.Context, principal, org uuid.UUID) error {
+	ms, err := s.ActiveMemberships(ctx, principal)
+	if err != nil {
+		return err
+	}
+	for _, m := range ms {
+		if m.OrgID == org {
+			return nil
+		}
+	}
+	return ErrInvalidCredential
+}

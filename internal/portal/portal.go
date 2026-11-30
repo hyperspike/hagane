@@ -378,6 +378,8 @@ func (p *Portal) authed(next func(http.ResponseWriter, *http.Request, *req) erro
 			return
 		}
 		pr.AuthMethod = memory.AuthPortal
+		pr.OrgID = p.sessionOrg(r.Context(), sess)
+		sess.OrgID = pr.OrgID
 		r = r.WithContext(memory.WithAttribution(r.Context(), memory.Attribution{Channel: "portal", AuthMethod: memory.AuthPortal, RequestID: memory.RequestID(r.Context()), ServerVersion: p.o.ServerVersion, TraceID: telemetry.TraceID(r.Context())}))
 		rq := &req{r: r, w: w, sess: sess, p: pr}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {

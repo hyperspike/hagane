@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -48,10 +49,56 @@ func (s *apiServer) GetSession(ctx context.Context, _ apigen.GetSessionRequestOb
 	}
 	if c.bearer {
 		out.AuthMethod = apigen.Bearer
-	} else {
-		out.Csrf, out.SignInMethod = c.sess.CSRF, c.sess.Method
+		if c.p.OrgID != uuid.Nil {
+			if orgs, err := s.p.myOrgs(ctx, c.p.ID); err == nil {
+				for _, o := range orgs {
+					if o.ID == c.p.OrgID {
+						info := orgInfo(o)
+						out.Organization = info
+					}
+				}
+			}
+		}
+		return out, nil
+	}
+	out.Csrf, out.SignInMethod = c.sess.CSRF, c.sess.Method
+	orgs, err := s.p.myOrgs(ctx, c.p.ID)
+	if err != nil {
+		return nil, err
+	}
+	out.Organizations = []apigen.OrganizationInfo{}
+	for _, o := range orgs {
+		info := orgInfo(o)
+		out.Organizations = append(out.Organizations, info)
+		if o.ID == c.p.OrgID {
+			out.Organization = info
+		}
 	}
 	return out, nil
+}
+
+func orgInfo(o Org) apigen.OrganizationInfo {
+	return apigen.OrganizationInfo{Id: o.ID, Path: o.Path, Name: o.Name, Status: apigen.OrganizationInfoStatus(o.Status), Handle: o.Handle}
+}
+
+func (s *apiServer) SwitchOrganization(ctx context.Context, req apigen.SwitchOrganizationRequestObject) (apigen.SwitchOrganizationResponseObject, error) {
+	c := callerFrom(ctx)
+	if c.bearer {
+		return nil, apiErr(http.StatusBadRequest, apigen.ErrorErrorInvalid, "A token acts in its own organization; sign in to the portal to switch.")
+	}
+	if req.Body == nil || req.Body.Organization == "" {
+		return nil, apiErr(http.StatusBadRequest, apigen.ErrorErrorInvalid, "organization is required")
+	}
+	o, err := s.p.switchOrg(ctx, c.sess, req.Body.Organization)
+	if err != nil {
+		return nil, err
+	}
+	c.p.OrgID, c.sess.OrgID = o.ID, o.ID
+	res, err := s.GetSession(context.WithValue(ctx, callerKey{}, c), apigen.GetSessionRequestObject{})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.SwitchOrganization200JSONResponse(res.(apigen.GetSession200JSONResponse)), nil
 }
 
 func (s *apiServer) GetAccount(ctx context.Context, _ apigen.GetAccountRequestObject) (apigen.GetAccountResponseObject, error) {

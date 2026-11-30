@@ -77,7 +77,7 @@ func Init(ctx context.Context, pool *pgxpool.Pool, opts InitOptions) (InitResult
 		}); err != nil {
 			return err
 		}
-		tok, err := IssueInTx(ctx, tx.Q, owner.ID, "init", opts.TokenTTL, time.Now())
+		tok, err := IssueInTx(ctx, tx.Q, owner.ID, root.ID, "init", opts.TokenTTL, time.Now())
 		if err != nil {
 			return err
 		}

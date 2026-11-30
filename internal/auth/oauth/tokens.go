@@ -58,6 +58,8 @@ type accessClaims struct {
 	Scope     string   `json:"scope"`
 	ClientID  string   `json:"client_id"`
 	TokenUse  string   `json:"token_use"`
+	// Org is the organization the token acts in.
+	Org string `json:"org"`
 }
 
 // audience accepts the string and array forms of "aud".
@@ -129,11 +131,21 @@ func (v *AccessTokens) Authenticate(ctx context.Context, raw string) (memory.Pri
 	if err != nil {
 		return memory.Principal{}, time.Time{}, auth.ErrInvalidCredential
 	}
+	// Every access token acts in one organization, and only while its
+	// owner is an active member there.
+	org, err := uuid.Parse(c.Org)
+	if err != nil || org == uuid.Nil {
+		return memory.Principal{}, time.Time{}, auth.ErrInvalidCredential
+	}
 	p, err := v.identities.Principal(ctx, id)
 	if err != nil {
 		return memory.Principal{}, time.Time{}, err
 	}
+	if err := v.identities.RequireActiveMember(ctx, id, org); err != nil {
+		return memory.Principal{}, time.Time{}, err
+	}
 	p.AuthMethod = "oauth"
+	p.OrgID = org
 	p.Attribution = memory.Attribution{AuthMethod: "oauth", OAuthClientID: c.ClientID}
 	if v.clients != nil && c.ClientID != "" {
 		if client, err := v.clients.get(ctx, c.ClientID); err == nil {

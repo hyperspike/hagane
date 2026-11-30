@@ -1,6 +1,9 @@
 # Decision: administration in the portal
 
-Status: proposed, 2026-11-30. Nothing below is built. It would supersede
+Status: accepted, 2026-11-30, and being built in the order of "Open
+questions" below. Built so far: `org_members` with handles (migration
+`00048`) and organization-bound credentials (migration `00049`). It
+supersedes
 the "Not in v1: … member or scope administration" line of
 [portal.md](portal.md#what-the-portal-can-and-cannot-do-v1) and builds on
 [web-ui.md](web-ui.md). Sign-in, sessions, CSRF tokens, the Origin check
@@ -396,3 +399,71 @@ login.
 
 None outstanding. Implementation order: `org_members` (with handles),
 then organization-bound credentials, then phase 1, then phase 2.
+
+## Implementation notes
+
+- **`org_members` (migration `00048`).**
+  - `cb_refresh_scope_access` counts only grants of `active` members, and a
+    trigger on `org_members` recomputes access when a status changes, so
+    suspension and its lifting take effect on the next transaction.
+  - Grants made by the operator (CLI, bootstrap) or by a definer function
+    add the membership they need (`source` `manual`, `agent` for a service
+    principal, `idp` for group sync). Grants made through RLS do not:
+    `GrantMember` refuses a non-member with `ErrNotOrgMember`, and the
+    foreign key refuses a direct insert.
+  - A new organization's owner gets an `init` row from a trigger on
+    `org_settings`.
+  - IdP group sync creates the membership for each mapped organization and
+    claims a pending one. It leaves a suspended one suspended: an
+    administrator's suspension outranks group membership.
+  - `released_handles` is tenant data now (RLS: members read their
+    organization's). Handles released before the migration were global, so
+    each stays released in every organization.
+  - Agents gained `org_id`: the organization the agent's scopes are in, or
+    its principal's only one. Agents spanning several organizations, or
+    with none to choose, were retired. A new agent's organization is its
+    credential's (next step), else its scopes', else the principal's only
+    one. Its handle is claimed in that organization
+    (`cb_claim_member_handle`).
+  - `principals.handle` and the function that wrote it are gone from use; a
+    later migration drops the column.
+- **Organization-bound credentials (migration `00049`).**
+  - The transaction carries the acting organization (`app.org_id`, read by
+    `cb_org()`), set by `postgres.WithActorTx` from `Principal.OrgID`.
+    `cb_org_ok(org)` is true only for that organization; a request with an
+    auth method but no organization reaches nothing. Internal work with no
+    auth method (workers, IdP group sync) is not bound.
+  - The `scope_access` select policy applies `cb_org_ok`, which binds every
+    access predicate that reads it. Own-row policies that bypass it
+    (`agents`, `agent_presence`, `signal_deliveries`) and the definer
+    functions that check access themselves gained the same check; the
+    migration edits each stored definition and fails if the expected text
+    is missing.
+  - Personal access tokens carry `org_id`, required while live.
+    `codeboard token create --org` names it (root path or id); it is
+    required when the principal belongs to several organizations. A token
+    stops working while its owner is not an active member there.
+  - OAuth: the sign-in picks the organization. A person in one gets it; a
+    person in several picks one on `/oauth/organization`, bound to the
+    browser that signed in by a cookie whose hash is stored on the request;
+    a person in none is refused (`access_denied`, audited as
+    `no_organization`). The refresh token stores the organization, the
+    access token carries it as the `org` claim, and the verifier refuses a
+    token without one or whose owner is no longer an active member.
+  - Agents: a new agent's organization is its credential's
+    (`agents.org_id`); its credential does not attach to the same person
+    acting in another organization, and it registers presence only in its
+    organization's scopes. Signals fan out only to agents in the signal's
+    organization.
+  - Portal sessions store their current organization
+    (`portal_sessions.org_id`): a token sign-in starts in the token's, an
+    SSO sign-in in the person's only one, else none until they choose.
+    `POST /api/v1/session/organization` switches among the person's active
+    memberships, and `GET /session` lists them. A session whose
+    organization is suspended falls back to the only remaining one, or
+    none.
+  - Existing credentials got their principal's only active organization;
+    those of principals in several or none were revoked (and audited) or,
+    for OAuth refresh tokens, deleted. On the LAN install, before landing:
+    two organizations, no principal in more than one, so nothing was
+    revoked.

@@ -272,14 +272,21 @@ Agents have human-friendly handles of the form `@<person>/<agent>-<serial>`,
 for example `@dan/codeboard-9f3a1c2e`. The serial plays the role of a gpg key
 id: a short fingerprint that tells apart agents whose names look the same.
 
-- **Person:** a new `principals.handle`.
-  - It is unique across the organization and immutable once set.
+- **Person:** `org_members.handle`, the person's handle in one
+  organization (migration `00048`; it was `principals.handle` until
+  [portal-admin.md](portal-admin.md#organizations-and-people)).
+  - It is unique across the organization and immutable once set. The same
+    handle can belong to different people in different organizations.
+  - An agent works in one organization (`agents.org_id`), and its handle is
+    read there; a handle never resolves in an organization where its person
+    is not a member.
   - It is lowercase ASCII `[a-z0-9-]`, 2–32 characters.
   - It is proposed at provisioning from the IdP username (or the email local
     part), and an administrator can set it. A collision gets a numeric
     suffix, never a silent merge.
-  - A released handle is never reissued, so an old address can never reach a
-    new person.
+  - A released handle is never reissued in its organization, so an old
+    address can never reach a new person there. Removing a member releases
+    their handle.
 - **Agent:** the agent's name, restricted to the same alphabet, 1–32
   characters. It is unique among the principal's live agents.
 - **Serial:** the first 8 hex characters of SHA-256 over the agent's
@@ -388,6 +395,8 @@ The following goes in a new migration, written with the signals work:
 
 - `principals.handle`: unique and immutable once set. A
   `released_handles` table keeps released handles from being reissued.
+  Migration `00048` moved handles to `org_members.handle` and gave
+  `released_handles` an `org_id`; `principals.handle` is no longer written.
 - `agents`: `id`, `principal_id`, `name`, `serial`, `credential_hash`,
   `ephemeral`, `repo`, `branch`, `created_at`, `last_seen_at`,
   `retired_at`.

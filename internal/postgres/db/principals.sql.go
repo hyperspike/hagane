@@ -12,6 +12,39 @@ import (
 	"github.com/google/uuid"
 )
 
+const activeOrgsOfPrincipal = `-- name: ActiveOrgsOfPrincipal :many
+SELECT om.org_id, s.path FROM org_members om JOIN scopes s ON s.id = om.org_id
+WHERE om.principal_id = $1 AND om.status = 'active'
+ORDER BY s.path
+`
+
+type ActiveOrgsOfPrincipalRow struct {
+	OrgID uuid.UUID
+	Path  string
+}
+
+// Operator path (token issuance): the organizations a principal is an
+// active member of.
+func (q *Queries) ActiveOrgsOfPrincipal(ctx context.Context, principalID uuid.UUID) ([]ActiveOrgsOfPrincipalRow, error) {
+	rows, err := q.db.Query(ctx, activeOrgsOfPrincipal, principalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActiveOrgsOfPrincipalRow
+	for rows.Next() {
+		var i ActiveOrgsOfPrincipalRow
+		if err := rows.Scan(&i.OrgID, &i.Path); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createPrincipal = `-- name: CreatePrincipal :one
 INSERT INTO principals (kind, display_name) VALUES ($1, $2) RETURNING id, kind, display_name, created_at, disabled_at, handle
 `
@@ -130,13 +163,14 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 }
 
 const insertPersonalAccessToken = `-- name: InsertPersonalAccessToken :one
-INSERT INTO personal_access_tokens (principal_id, name, token_prefix, token_hash, expires_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, principal_id, name, token_prefix, created_at, expires_at
+INSERT INTO personal_access_tokens (principal_id, org_id, name, token_prefix, token_hash, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, principal_id, org_id, name, token_prefix, created_at, expires_at
 `
 
 type InsertPersonalAccessTokenParams struct {
 	PrincipalID uuid.UUID
+	OrgID       *uuid.UUID
 	Name        string
 	TokenPrefix string
 	TokenHash   []byte
@@ -146,6 +180,7 @@ type InsertPersonalAccessTokenParams struct {
 type InsertPersonalAccessTokenRow struct {
 	ID          uuid.UUID
 	PrincipalID uuid.UUID
+	OrgID       *uuid.UUID
 	Name        string
 	TokenPrefix string
 	CreatedAt   time.Time
@@ -155,6 +190,7 @@ type InsertPersonalAccessTokenRow struct {
 func (q *Queries) InsertPersonalAccessToken(ctx context.Context, arg InsertPersonalAccessTokenParams) (InsertPersonalAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, insertPersonalAccessToken,
 		arg.PrincipalID,
+		arg.OrgID,
 		arg.Name,
 		arg.TokenPrefix,
 		arg.TokenHash,
@@ -164,6 +200,7 @@ func (q *Queries) InsertPersonalAccessToken(ctx context.Context, arg InsertPerso
 	err := row.Scan(
 		&i.ID,
 		&i.PrincipalID,
+		&i.OrgID,
 		&i.Name,
 		&i.TokenPrefix,
 		&i.CreatedAt,
@@ -193,7 +230,7 @@ func (q *Queries) InsertPrincipalIdentity(ctx context.Context, arg InsertPrincip
 }
 
 const listPersonalAccessTokens = `-- name: ListPersonalAccessTokens :many
-SELECT id, principal_id, name, token_prefix, created_at, expires_at, revoked_at, last_used_at
+SELECT id, principal_id, org_id, name, token_prefix, created_at, expires_at, revoked_at, last_used_at
 FROM personal_access_tokens
 WHERE principal_id = $1
 ORDER BY created_at
@@ -202,6 +239,7 @@ ORDER BY created_at
 type ListPersonalAccessTokensRow struct {
 	ID          uuid.UUID
 	PrincipalID uuid.UUID
+	OrgID       *uuid.UUID
 	Name        string
 	TokenPrefix string
 	CreatedAt   time.Time
@@ -222,6 +260,7 @@ func (q *Queries) ListPersonalAccessTokens(ctx context.Context, principalID uuid
 		if err := rows.Scan(
 			&i.ID,
 			&i.PrincipalID,
+			&i.OrgID,
 			&i.Name,
 			&i.TokenPrefix,
 			&i.CreatedAt,
@@ -300,7 +339,7 @@ func (q *Queries) ListPrincipals(ctx context.Context) ([]Principal, error) {
 }
 
 const lookupPersonalAccessToken = `-- name: LookupPersonalAccessToken :one
-SELECT t.id, t.name, t.principal_id, t.expires_at, t.revoked_at, p.kind, p.display_name, p.disabled_at
+SELECT t.id, t.name, t.principal_id, t.org_id, t.expires_at, t.revoked_at, p.kind, p.display_name, p.disabled_at
 FROM personal_access_tokens t
 JOIN principals p ON p.id = t.principal_id
 WHERE t.token_hash = $1
@@ -310,6 +349,7 @@ type LookupPersonalAccessTokenRow struct {
 	ID          uuid.UUID
 	Name        string
 	PrincipalID uuid.UUID
+	OrgID       *uuid.UUID
 	ExpiresAt   time.Time
 	RevokedAt   *time.Time
 	Kind        string
@@ -317,6 +357,8 @@ type LookupPersonalAccessTokenRow struct {
 	DisabledAt  *time.Time
 }
 
+// The caller then checks the owner's membership in t.org_id with
+// OwnOrgMemberStatus, as the owner: org_members is tenant data.
 func (q *Queries) LookupPersonalAccessToken(ctx context.Context, tokenHash []byte) (LookupPersonalAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, lookupPersonalAccessToken, tokenHash)
 	var i LookupPersonalAccessTokenRow
@@ -324,6 +366,7 @@ func (q *Queries) LookupPersonalAccessToken(ctx context.Context, tokenHash []byt
 		&i.ID,
 		&i.Name,
 		&i.PrincipalID,
+		&i.OrgID,
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Kind,

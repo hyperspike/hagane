@@ -165,9 +165,15 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 				reattachedIdle = time.Since(before.LastSeenAt)
 			}
 		} else {
-			// A first agent gives the principal a handle if it has none.
-			if _, err := tx.Q.ClaimPrincipalHandle(ctx, NormalizeName(p.DisplayName)); err != nil {
+			org, err := agentOrg(ctx, tx.Q, p, in.Scopes)
+			if err != nil {
 				return err
+			}
+			// A first agent in an organization gives the principal a
+			// handle there if it has none.
+			if _, err := tx.Q.ClaimMemberHandle(ctx, db.ClaimMemberHandleParams{OrgID: org,
+				Base: NormalizeName(p.DisplayName)}); err != nil {
+				return memory.MapDBError(err)
 			}
 			name, err := freeName(ctx, tx.Q, p.ID, firstNonEmpty(in.Name, in.Repo, "agent"))
 			if err != nil {
@@ -180,7 +186,7 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 			if err != nil {
 				return err
 			}
-			row, err := tx.Q.InsertAgent(ctx, db.InsertAgentParams{PrincipalID: p.ID, Name: name, CredentialHash: hash,
+			row, err := tx.Q.InsertAgent(ctx, db.InsertAgentParams{PrincipalID: p.ID, OrgID: &org, Name: name, CredentialHash: hash,
 				Ephemeral: in.Ephemeral, Repo: repo, Branch: branch})
 			if err != nil {
 				return mapError(err)
@@ -195,8 +201,12 @@ func (s *Service) Register(ctx context.Context, p memory.Principal, in RegisterI
 				return err
 			}
 		}
+		org, err := tx.Q.GetAgent(ctx, agentID)
+		if err != nil {
+			return err
+		}
 		for _, ref := range in.Scopes {
-			if err := presence(ctx, tx.Q, p, agentID, ref); err != nil {
+			if err := presence(ctx, tx.Q, p, agentID, org.OrgID, ref); err != nil {
 				return err
 			}
 		}
@@ -407,17 +417,13 @@ func (s *Service) Retire(ctx context.Context, p memory.Principal, agentID uuid.U
 func (s *Service) ListOwn(ctx context.Context, p memory.Principal, includeRetired bool) ([]Agent, error) {
 	var out []Agent
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
-		handle, err := ownHandle(ctx, tx.Q, p.ID)
-		if err != nil {
-			return err
-		}
 		rows, err := tx.Q.ListOwnAgents(ctx, db.ListOwnAgentsParams{SessionTtlSeconds: SessionTTL.Seconds(),
 			IncludeRetired: includeRetired, MaxRows: maxList})
 		if err != nil {
 			return err
 		}
 		for _, r := range rows {
-			out = append(out, Agent{ID: r.ID, Name: r.Name, Serial: r.Serial, PrincipalHandle: handle,
+			out = append(out, Agent{ID: r.ID, Name: r.Name, Serial: r.Serial, PrincipalHandle: deref(r.PrincipalHandle),
 				PrincipalName: p.DisplayName, Repo: deref(r.Repo), Branch: deref(r.Branch), Ephemeral: r.Ephemeral,
 				CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt, RetiredAt: r.RetiredAt, LiveSessions: r.LiveSessions,
 				principalID: p.ID})
@@ -512,12 +518,44 @@ func get(ctx context.Context, q *db.Queries, id uuid.UUID) (Agent, error) {
 		CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt, RetiredAt: r.RetiredAt, principalID: r.PrincipalID}, nil
 }
 
-func ownHandle(ctx context.Context, q *db.Queries, principal uuid.UUID) (string, error) {
-	p, err := q.GetPrincipal(ctx, principal)
-	if err != nil {
-		return "", err
+// agentOrg chooses a new agent's organization: the credential's, else
+// the one organization of the scopes it registers in, else the
+// principal's only active membership.
+func agentOrg(ctx context.Context, q *db.Queries, p memory.Principal, scopes []string) (uuid.UUID, error) {
+	if p.OrgID != uuid.Nil {
+		return p.OrgID, nil
 	}
-	return deref(p.Handle), nil
+	org := uuid.Nil
+	for _, ref := range scopes {
+		sc, err := memory.ResolveScopeTx(ctx, q, ref)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if org != uuid.Nil && sc.OrgID != org {
+			return uuid.Nil, &memory.ValidationError{Msg: "an agent works in one organization; its scopes span several"}
+		}
+		org = sc.OrgID
+	}
+	if org != uuid.Nil {
+		return org, nil
+	}
+	rows, err := q.ListOwnOrgMemberships(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	for _, r := range rows {
+		if r.Status != "active" {
+			continue
+		}
+		if org != uuid.Nil {
+			return uuid.Nil, &memory.ValidationError{Msg: "you belong to several organizations; register with a scope to choose one"}
+		}
+		org = r.OrgID
+	}
+	if org == uuid.Nil {
+		return uuid.Nil, memory.ErrForbidden
+	}
+	return org, nil
 }
 
 // actAsAgent sets app.agent_id for the rest of the transaction, once the
@@ -527,10 +565,14 @@ func actAsAgent(ctx context.Context, tx postgres.Tx, id uuid.UUID) error {
 	return err
 }
 
-func presence(ctx context.Context, q *db.Queries, p memory.Principal, agentID uuid.UUID, ref string) error {
+func presence(ctx context.Context, q *db.Queries, p memory.Principal, agentID uuid.UUID, org *uuid.UUID, ref string) error {
 	sc, err := memory.ResolveScopeTx(ctx, q, ref)
 	if err != nil {
 		return err
+	}
+	// An agent works in one organization; its handle is read there.
+	if org == nil || sc.OrgID != *org {
+		return &memory.ValidationError{Msg: fmt.Sprintf("scope %s is not in the agent's organization", ref)}
 	}
 	if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleReader); err != nil {
 		return err

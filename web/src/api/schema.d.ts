@@ -22,6 +22,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/session/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make another of the caller's organizations the session's current one
+         * @description A portal session acts in one organization at a time
+         *     (docs/decisions/portal-admin.md, "Credentials belong to one
+         *     organization"); every request reaches only that organization's
+         *     scopes. The caller must be an active member of it (404 otherwise).
+         *     Bearer callers act in their token's organization and cannot switch.
+         */
+        post: operations["switchOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -911,6 +935,25 @@ export interface components {
             /** @description the portal base path, "" at the root */
             base_path: string;
             server_version?: string;
+            /** @description the organization this session or token acts in; absent until one is chosen */
+            organization?: components["schemas"]["OrganizationInfo"];
+            /** @description the organizations the principal belongs to, any status (sessions only) */
+            organizations?: components["schemas"]["OrganizationInfo"][];
+        };
+        OrganizationInfo: {
+            /** Format: uuid */
+            id: string;
+            /** @description the organization's root scope path */
+            path: string;
+            name: string;
+            /** @enum {string} */
+            status: "pending" | "active" | "suspended";
+            /** @description the person's handle in this organization, if set */
+            handle?: string;
+        };
+        SwitchOrganizationRequest: {
+            /** @description root scope path or id */
+            organization: string;
         };
         LinkedIdentity: {
             issuer: string;
@@ -2070,6 +2113,31 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    switchOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description The session, now in that organization */
             200: {
                 headers: {
                     [name: string]: unknown;

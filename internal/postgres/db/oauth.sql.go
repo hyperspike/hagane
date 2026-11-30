@@ -12,24 +12,60 @@ import (
 	"github.com/google/uuid"
 )
 
+const oAuthAwaitOrgChoice = `-- name: OAuthAwaitOrgChoice :execrows
+UPDATE oauth_auth_requests SET subject = $1, idp = $2, auth_time = $3, chooser_hash = $4
+WHERE id = $5 AND NOT done AND subject IS NULL AND created_at > $6
+`
+
+type OAuthAwaitOrgChoiceParams struct {
+	Subject     *string
+	Idp         *string
+	AuthTime    *time.Time
+	ChooserHash *string
+	ID          uuid.UUID
+	Since       time.Time
+}
+
+// Records the upstream login of a person in several organizations, who
+// picks one next in the browser that holds the chooser cookie.
+func (q *Queries) OAuthAwaitOrgChoice(ctx context.Context, arg OAuthAwaitOrgChoiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, oAuthAwaitOrgChoice,
+		arg.Subject,
+		arg.Idp,
+		arg.AuthTime,
+		arg.ChooserHash,
+		arg.ID,
+		arg.Since,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const oAuthCompleteAuthRequest = `-- name: OAuthCompleteAuthRequest :execrows
-UPDATE oauth_auth_requests SET subject = $1, idp = $2, auth_time = $3, done = true
-WHERE id = $4 AND NOT done AND created_at > $5
+UPDATE oauth_auth_requests SET subject = $1, idp = $2, auth_time = $3, org_id = $4,
+    chooser_hash = NULL, done = true
+WHERE id = $5 AND NOT done AND created_at > $6 AND (subject IS NULL OR subject = $1)
 `
 
 type OAuthCompleteAuthRequestParams struct {
 	Subject  *string
 	Idp      *string
 	AuthTime *time.Time
+	OrgID    *uuid.UUID
 	ID       uuid.UUID
 	Since    time.Time
 }
 
+// Completes a request in an organization. A request waiting for the
+// person to choose one completes only for the subject that signed in.
 func (q *Queries) OAuthCompleteAuthRequest(ctx context.Context, arg OAuthCompleteAuthRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, oAuthCompleteAuthRequest,
 		arg.Subject,
 		arg.Idp,
 		arg.AuthTime,
+		arg.OrgID,
 		arg.ID,
 		arg.Since,
 	)
@@ -82,7 +118,7 @@ func (q *Queries) OAuthDeleteAuthRequest(ctx context.Context, id uuid.UUID) erro
 }
 
 const oAuthGetAuthRequest = `-- name: OAuthGetAuthRequest :one
-SELECT id, client_id, redirect_uri, scopes, state, nonce, response_type, response_mode, code_challenge, code_challenge_method, resource, created_at, subject, idp, auth_time, done FROM oauth_auth_requests WHERE id = $1 AND created_at > $2
+SELECT id, client_id, redirect_uri, scopes, state, nonce, response_type, response_mode, code_challenge, code_challenge_method, resource, created_at, subject, idp, auth_time, done, org_id, chooser_hash FROM oauth_auth_requests WHERE id = $1 AND created_at > $2
 `
 
 type OAuthGetAuthRequestParams struct {
@@ -110,6 +146,8 @@ func (q *Queries) OAuthGetAuthRequest(ctx context.Context, arg OAuthGetAuthReque
 		&i.Idp,
 		&i.AuthTime,
 		&i.Done,
+		&i.OrgID,
+		&i.ChooserHash,
 	)
 	return i, err
 }
@@ -132,7 +170,7 @@ func (q *Queries) OAuthGetClient(ctx context.Context, id string) (OauthClient, e
 }
 
 const oAuthGetRefreshToken = `-- name: OAuthGetRefreshToken :one
-SELECT token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at, used_at, created_at FROM oauth_refresh_tokens WHERE token_hash = $1
+SELECT token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at, used_at, created_at, org_id FROM oauth_refresh_tokens WHERE token_hash = $1
 `
 
 func (q *Queries) OAuthGetRefreshToken(ctx context.Context, tokenHash string) (OauthRefreshToken, error) {
@@ -150,6 +188,7 @@ func (q *Queries) OAuthGetRefreshToken(ctx context.Context, tokenHash string) (O
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.CreatedAt,
+		&i.OrgID,
 	)
 	return i, err
 }
@@ -258,8 +297,8 @@ func (q *Queries) OAuthInsertPendingLogin(ctx context.Context, arg OAuthInsertPe
 }
 
 const oAuthInsertRefreshToken = `-- name: OAuthInsertRefreshToken :exec
-INSERT INTO oauth_refresh_tokens (token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO oauth_refresh_tokens (token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at, org_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type OAuthInsertRefreshTokenParams struct {
@@ -272,6 +311,7 @@ type OAuthInsertRefreshTokenParams struct {
 	Resource  string
 	AuthTime  time.Time
 	ExpiresAt time.Time
+	OrgID     uuid.UUID
 }
 
 func (q *Queries) OAuthInsertRefreshToken(ctx context.Context, arg OAuthInsertRefreshTokenParams) error {
@@ -285,6 +325,7 @@ func (q *Queries) OAuthInsertRefreshToken(ctx context.Context, arg OAuthInsertRe
 		arg.Resource,
 		arg.AuthTime,
 		arg.ExpiresAt,
+		arg.OrgID,
 	)
 	return err
 }
@@ -360,7 +401,7 @@ func (q *Queries) OAuthTakePendingLogin(ctx context.Context, stateHash string) (
 const oAuthUseRefreshToken = `-- name: OAuthUseRefreshToken :one
 UPDATE oauth_refresh_tokens SET used_at = $1
 WHERE token_hash = $2 AND used_at IS NULL AND expires_at > $1
-RETURNING token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at, used_at, created_at
+RETURNING token_hash, family, client_id, subject, idp, scopes, resource, auth_time, expires_at, used_at, created_at, org_id
 `
 
 type OAuthUseRefreshTokenParams struct {
@@ -385,6 +426,7 @@ func (q *Queries) OAuthUseRefreshToken(ctx context.Context, arg OAuthUseRefreshT
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.CreatedAt,
+		&i.OrgID,
 	)
 	return i, err
 }

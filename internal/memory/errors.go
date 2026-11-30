@@ -62,6 +62,11 @@ func invalidf(format string, args ...any) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, args...)}
 }
 
+// ErrNotOrgMember means a grant names a principal that is not a member of
+// the scope's organization. Grants require membership (docs/decisions/
+// portal-admin.md); the person is added to the organization first.
+var ErrNotOrgMember error = &ValidationError{Msg: "the principal is not a member of this organization; add them to it first"}
+
 // ConflictError is returned when an expected revision or state version does
 // not match the current one (optimistic concurrency).
 type ConflictError struct {

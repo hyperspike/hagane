@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { session, csrfToken } from './api/session'
+import { session, csrfToken, switchOrganization } from './api/session'
 import { flash } from './lib/flash'
 import { status } from './lib/status'
 import { base } from './lib/base'
@@ -64,6 +64,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 const logoutAction = `${base}/logout`
 
+// A session acts in one organization at a time; people in several switch
+// here (docs/decisions/portal-admin.md).
+const activeOrgs = computed(() => (session.info?.organizations ?? []).filter((o) => o.status === 'active'))
+const currentOrg = computed(() => session.info?.organization?.path ?? '')
+function onOrgChange(e: Event) {
+  const v = (e.target as HTMLSelectElement).value
+  if (v && v !== currentOrg.value) void switchOrganization(v)
+}
+
 const activityLabel = computed(() => {
   const live = activity.state === 'live' ? ', live' : ''
   const n = route.name !== 'activity' ? activity.unseen : 0
@@ -88,6 +97,14 @@ const activityLabel = computed(() => {
         <RouterLink to="/account">Account</RouterLink>
       </nav>
       <span class="who">Signed in as <strong>{{ session.info.principal.display_name }}</strong></span>
+      <span v-if="activeOrgs.length > 1" class="org-switch">
+        <label for="org-in">Organization</label>
+        <select id="org-in" :value="currentOrg" @change="onOrgChange">
+          <option v-if="!currentOrg" value="" disabled>Choose…</option>
+          <option v-for="o in activeOrgs" :key="o.id" :value="o.path">{{ o.name }}</option>
+        </select>
+      </span>
+      <span v-else-if="session.info.organization" class="org-name">{{ session.info.organization.name }}</span>
       <form v-if="session.info.auth_method === 'session'" class="logout" method="post" :action="logoutAction">
         <input type="hidden" name="csrf" :value="csrfToken()">
         <button type="submit">Sign out</button>
@@ -107,6 +124,9 @@ const activityLabel = computed(() => {
   <main id="main" tabindex="-1">
     <p v-for="(m, i) in flash.messages" :key="i" class="flash" :class="m.kind" :role="m.kind === 'err' ? 'alert' : 'status'">{{ m.text }}</p>
     <ErrorBanner v-if="session.error && session.error.code !== 'unauthenticated'" :error="session.error" />
+    <p v-if="session.info && session.info.auth_method === 'session' && !session.info.organization" class="flash err" role="alert">
+      {{ activeOrgs.length ? 'Choose an organization above to see its scopes.' : 'You are not an active member of any organization. Ask an owner to add you.' }}
+    </p>
     <RouterView />
   </main>
   <footer>

@@ -133,6 +133,23 @@ func (f *fakeIdP) loginAs(claims map[string]any) {
 }
 
 // ssoEnv is a Codeboard server with SSO pointing at a fake IdP.
+// preMember pre-creates the person behind the IdP subject sub as a member
+// of acme with no grants, claimed at sign-in by subject (docs/decisions/
+// portal-admin.md, "Adding someone who has never signed in"). OAuth
+// tokens act in one organization, so a person in none cannot connect.
+func (env *ssoEnv) preMember(t *testing.T, sub, name string) {
+	t.Helper()
+	ctx := context.Background()
+	p := newPrincipal(t, env.tr.db.Admin, name)
+	if err := auth.NewIdentities(env.tr.db.Admin).Link(ctx, p.ID, auth.ExternalIdentity{Issuer: env.idp.srv.URL, Subject: sub}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.tr.db.Admin.Exec(ctx, "INSERT INTO org_members (org_id, principal_id, status, source) VALUES ($1, $2, 'active', 'manual')",
+		env.tr.org.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type ssoEnv struct {
 	url, configPath, secretPath string
 	idp                         *fakeIdP
@@ -386,6 +403,20 @@ func TestOAuthProvisionedUserHasNoRoles(t *testing.T) {
 	env := newSSOEnv(t, nil)
 	env.waitReady(t)
 	env.idp.loginAs(map[string]any{"sub": "bob-sub", "email": "bob@example.com", "email_verified": true, "name": "Bob"})
+	// Provisioned into no organization: the sign-in is refused, since its
+	// tokens would act nowhere.
+	if _, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect))); err == nil || !strings.Contains(err.Error(), "not an active member of any organization") {
+		t.Fatalf("a person in no organization connected: %v", err)
+	}
+	// Added to the organization without grants: connects, sees nothing.
+	var bob uuid.UUID
+	if err := env.tr.db.Admin.QueryRow(context.Background(), "SELECT principal_id FROM principal_identities WHERE subject = 'bob-sub'").Scan(&bob); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.tr.db.Admin.Exec(context.Background(), "INSERT INTO org_members (org_id, principal_id, status, source) VALUES ($1, $2, 'active', 'manual')",
+		env.tr.org.ID, bob); err != nil {
+		t.Fatal(err)
+	}
 	cs, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect)))
 	if err != nil {
 		t.Fatalf("connect: %v", err)
@@ -414,8 +445,10 @@ func TestOAuthEmailNeverLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.idp.loginAs(map[string]any{"sub": "impostor", "email": "carol@example.com", "email_verified": true})
-	if _, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect))); err != nil {
-		t.Fatal(err)
+	// The impostor is provisioned as a new principal in no organization,
+	// so the sign-in itself is refused; carol's grants are never reached.
+	if _, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect))); err == nil || !strings.Contains(err.Error(), "not an active member of any organization") {
+		t.Fatalf("impostor sign-in: %v", err)
 	}
 	p, _, err := ids.Resolve(ctx, auth.ExternalIdentity{Issuer: env.idp.srv.URL, Subject: "impostor"}, false)
 	if err != nil || p.ID == carol.ID {
@@ -591,6 +624,7 @@ func TestCIMDRegistration(t *testing.T) {
 
 	env := newSSOEnv(t, nil)
 	env.waitReady(t)
+	env.preMember(t, "dana", "Dana")
 	env.idp.loginAs(map[string]any{"sub": "dana", "email": "dana@example.com", "email_verified": true})
 	// The registered redirect has no port; the client listens on one
 	// (RFC 8252 section 7.3), as Codex does.
@@ -652,6 +686,7 @@ func TestOAuthGroupGate(t *testing.T) {
 	if _, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect))); err == nil || !strings.Contains(err.Error(), "access_denied") {
 		t.Fatalf("user outside allowed groups signed in: %v", err)
 	}
+	env.preMember(t, "member", "Member")
 	env.idp.loginAs(map[string]any{"sub": "member", "groups": []string{"other", "cb-users"}})
 	cs, err := env.connectOAuth(t, dcrConfig(newBrowser(t, clientRedirect)))
 	if err != nil {

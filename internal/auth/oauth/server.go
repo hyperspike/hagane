@@ -30,6 +30,9 @@ const (
 	pathRevoke    = "/oauth/revoke"
 	pathLogin     = "/oauth/login"
 	pathCallback  = "/oauth/callback/"
+	// pathOrganization is where a person in several organizations picks
+	// the one an application's tokens act in.
+	pathOrganization = "/oauth/organization"
 
 	// ProtectedResourcePath is the RFC 9728 metadata URL for /mcp (path
 	// insertion); the root form is served too.
@@ -205,6 +208,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("GET "+pathLogin, s.limit(http.HandlerFunc(s.consent)))
 	mux.Handle("POST "+pathLogin, s.limit(s.withIssuer(http.HandlerFunc(s.approve))))
 	mux.Handle("GET "+pathCallback+"{provider}", s.limit(s.withIssuer(http.HandlerFunc(s.callback))))
+	mux.Handle("GET "+pathOrganization, s.limit(http.HandlerFunc(s.chooseOrg)))
+	mux.Handle("POST "+pathOrganization, s.limit(s.withIssuer(http.HandlerFunc(s.orgChosen))))
 	mux.Handle(pathAuthorize, s.limit(s.withIssuer(s.withResource(s.provider))))
 	mux.Handle(pathToken, s.limit(s.withResource(s.provider)))
 	// Remaining op endpoints: authorize callback, JWKS, revocation,

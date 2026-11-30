@@ -79,11 +79,13 @@ func (p *Portal) preAuthOK(r *http.Request) bool {
 func (p *Portal) clientKey(r *http.Request) string { return auth.ClientAddr(r.Context()) }
 
 // startSession replaces any session the browser presented with a new one.
-func (p *Portal) startSession(w http.ResponseWriter, r *http.Request, principal uuid.UUID, method string) error {
+// org is the organization the session starts in (a token sign-in's
+// token's), or uuid.Nil to take the person's only one or let them choose.
+func (p *Portal) startSession(w http.ResponseWriter, r *http.Request, principal uuid.UUID, method string, org uuid.UUID) error {
 	if ck, err := r.Cookie(p.cookieName()); err == nil {
 		_ = p.sess.revoke(r.Context(), hashID(ck.Value))
 	}
-	cookie, _, err := p.sess.create(r.Context(), principal, method)
+	cookie, _, err := p.sess.create(r.Context(), principal, method, org)
 	if err != nil {
 		return err
 	}
@@ -144,7 +146,7 @@ func (p *Portal) loginToken(w http.ResponseWriter, r *http.Request) {
 		deny("token_signin_closed", "Token sign-in is not available for this account. Use single sign-on, or ask the owner.")
 		return
 	}
-	if err := p.startSession(w, r, pr.ID, methodToken); err != nil {
+	if err := p.startSession(w, r, pr.ID, methodToken, pr.OrgID); err != nil {
 		p.fail(w, r, err)
 		return
 	}
@@ -243,7 +245,7 @@ func (p *Portal) UpstreamCallback(w http.ResponseWriter, r *http.Request, provid
 		p.renderLogin(w, r, http.StatusForbidden, "Your account is not enabled for this Codeboard deployment.")
 		return
 	}
-	if err := p.startSession(w, r, res.Principal.ID, methodSSO); err != nil {
+	if err := p.startSession(w, r, res.Principal.ID, methodSSO, uuid.Nil); err != nil {
 		p.fail(w, r, err)
 		return
 	}

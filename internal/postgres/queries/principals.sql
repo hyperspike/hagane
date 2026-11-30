@@ -8,12 +8,14 @@ SELECT * FROM principals WHERE id = $1;
 SELECT * FROM principals ORDER BY created_at;
 
 -- name: InsertPersonalAccessToken :one
-INSERT INTO personal_access_tokens (principal_id, name, token_prefix, token_hash, expires_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, principal_id, name, token_prefix, created_at, expires_at;
+INSERT INTO personal_access_tokens (principal_id, org_id, name, token_prefix, token_hash, expires_at)
+VALUES (@principal_id, @org_id, @name, @token_prefix, @token_hash, @expires_at)
+RETURNING id, principal_id, org_id, name, token_prefix, created_at, expires_at;
 
 -- name: LookupPersonalAccessToken :one
-SELECT t.id, t.name, t.principal_id, t.expires_at, t.revoked_at, p.kind, p.display_name, p.disabled_at
+-- The caller then checks the owner's membership in t.org_id with
+-- OwnOrgMemberStatus, as the owner: org_members is tenant data.
+SELECT t.id, t.name, t.principal_id, t.org_id, t.expires_at, t.revoked_at, p.kind, p.display_name, p.disabled_at
 FROM personal_access_tokens t
 JOIN principals p ON p.id = t.principal_id
 WHERE t.token_hash = $1;
@@ -27,7 +29,7 @@ UPDATE personal_access_tokens SET revoked_at = now()
 WHERE id = $1 AND revoked_at IS NULL;
 
 -- name: ListPersonalAccessTokens :many
-SELECT id, principal_id, name, token_prefix, created_at, expires_at, revoked_at, last_used_at
+SELECT id, principal_id, org_id, name, token_prefix, created_at, expires_at, revoked_at, last_used_at
 FROM personal_access_tokens
 WHERE principal_id = $1
 ORDER BY created_at;
@@ -56,3 +58,10 @@ ON CONFLICT (issuer, subject) DO NOTHING;
 
 -- name: ListPrincipalIdentities :many
 SELECT * FROM principal_identities WHERE principal_id = $1 ORDER BY created_at;
+
+-- name: ActiveOrgsOfPrincipal :many
+-- Operator path (token issuance): the organizations a principal is an
+-- active member of.
+SELECT om.org_id, s.path FROM org_members om JOIN scopes s ON s.id = om.org_id
+WHERE om.principal_id = $1 AND om.status = 'active'
+ORDER BY s.path;
