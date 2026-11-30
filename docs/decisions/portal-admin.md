@@ -111,8 +111,9 @@ through:
 | Column | Meaning |
 | --- | --- |
 | `org_id`, `principal_id` | primary key; `org_id` references the organization root |
-| `status` | `active` or `suspended` |
-| `source` | `init`, `manual`, `idp`, or `agent` (service principals) |
+| `status` | `pending` (pre-created, not yet claimed), `active` or `suspended` |
+| `source` | `init`, `manual`, `idp`, `scim` (later) or `agent` (service principals) |
+| `handle` | the person's handle in this organization (see below) |
 | `added_by`, `added_at`, `updated_at` | provenance |
 
 - **From the organization's side** the owner lists, adds, suspends and
@@ -132,6 +133,35 @@ through:
   transaction like a revoke, and lifting it restores the grants
   unchanged. `principals.disabled_at` stays as the operator's global
   switch.
+- **Handles belong to the organization.** `org_members.handle` replaces
+  `principals.handle`, unique per organization and immutable once set,
+  as [client-identity.md](client-identity.md) already describes. An agent
+  already works inside one organization's scopes, so its handle
+  (`@dan/codeboard-9f3a1c2e`) is read in that organization: `agent_list`
+  and signal addresses resolve the person's part through `org_members`.
+  `released_handles` gains `org_id`, so a handle released in one
+  organization is never reissued there but is unaffected elsewhere. The
+  migration copies each principal's handle into every `org_members` row
+  it has, where it cannot collide because it is unique today. It then
+  stops writing `principals.handle` and drops it in a later migration,
+  once nothing reads it.
+- **Credentials belong to one organization.** Personal access tokens,
+  agent credentials (`agents` gains `org_id`) and OAuth access tokens for
+  MCP clients each carry an `org_id`. A request authenticated with one
+  acts only in that organization: the organization is set in the
+  transaction (`app.org`), and the access predicates behind row-level
+  security match it against `scope_access.org_id`. This is enforced in
+  the database as well as in Go. A token stops working while its owner is
+  suspended in that organization, and a leaked token exposes one tenant,
+  not every organization the person belongs to.
+  - Portal sessions are not tied to one organization: the person switches
+    between theirs, and each request carries the chosen one.
+  - The migration assigns each existing credential its principal's only
+    organization. A credential whose principal belongs to several is
+    revoked and audited, and its owner issues a new one; check the count
+    on the LAN install before landing it.
+  - `codeboard token create` gains `--org`, required when the principal
+    belongs to more than one organization.
 - **IdP provisioning** creates or reactivates the `org_members` row
   (`source = 'idp'`) before syncing group grants. The SSO allow rules
   still decide who may sign in at all.
@@ -205,16 +235,54 @@ before it gets a page. None of them reuses the operator paths.
 
 | Page | Replaces CLI | Needs |
 | --- | --- | --- |
-| People | `principal create/list/disable/enable` | add, suspend and remove through `org_members` (above), never touching the global principal; "add" creates a principal only when the person has none, and otherwise links the existing one (invitation flow to be designed) |
-| Handles | none yet | [client-identity.md](client-identity.md) says "an administrator can set" a person's handle, but no path does today; set-once (handles are immutable), with the same format and collision rules as provisioning |
+| People | `principal create/list/disable/enable` | add, suspend and remove through `org_members` (above), never touching the global principal; adding someone who has never signed in pre-creates them (below) |
+| Handles | none yet | set a member's `org_members.handle` once, as [client-identity.md](client-identity.md) says an administrator can; same format and collision rules as provisioning |
 | Identities | `principal identities/link-identity/unlink-identity` | owner-only unlink; linking stays the person's own Connect SSO flow, never done for someone else |
 | Group mappings | `idp-groups` | CRUD on IdP group → (scope, role, cascade) as the owner, with a preview of whom it would affect |
 | Organization | `scope config` (levels, max depth) | `ConfigureOrg` as a principal; it already refuses changes that would invalidate existing scopes |
-| Tokens | `token create/list/revoke` | each person manages **their own** tokens on `/account`; the owner can list and revoke (never issue) others' tokens |
+| Tokens | `token create/list/revoke` | each person manages **their own** tokens on `/account`, each issued for one organization; the owner can list and revoke (never issue) the organization's tokens |
 
 Issuing a token for someone else, and creating the organization or its
 owner, stay CLI-only. A browser session must never be able to mint
 credentials for another principal.
+
+#### Adding someone who has never signed in
+
+The owner pre-creates the person: a principal, an `org_members` row
+(`status = 'pending'`, alongside `active` and `suspended`), any grants
+and an optional handle. The grants take effect only once the row is
+active. A pending person is claimed at their first SSO sign-in, which
+must be bound to that principal by something other than email:
+
+- **The owner knows the IdP subject** (for example from the IdP's admin
+  console, or later from SCIM). They enter issuer and subject. The
+  person's first sign-in with that `(issuer, subject)` signs in as the
+  pre-created principal and activates the membership. This uses the
+  existing mapping from issuer and subject to principal.
+- **Otherwise, a claim link.** The owner gets a single-use link, valid
+  for 7 days, stored hashed, and hands it over out of band. Opening it
+  starts an SSO sign-in with `prompt=login`. The returned identity is
+  linked to the pre-created principal, and the membership is activated,
+  under the same rules as Connect SSO: the identity must be fresh and
+  not linked elsewhere. If the person already has a principal, through
+  another organization, the claim joins that principal instead and the
+  placeholder is discarded, so one person never ends up with two
+  accounts.
+
+Pending rows expire with their claim link and are listed on People with
+a "resend" action. Creation, claim and expiry are audited.
+
+#### SCIM, later
+
+SCIM 2.0 provisioning is planned but not part of this proposal. The model
+above is chosen to fit it:
+
+- SCIM Users map to principals plus `org_members` (`source = 'scim'`),
+  with the IdP's identifier becoming the pre-created identity.
+- `active: false` maps to `suspended`, and delete maps to removal.
+- SCIM Groups map to the IdP group mappings.
+- The SCIM endpoint authenticates with an organization-bound credential
+  like any other, so a SCIM client can touch only its own organization.
 
 ### Audit
 
@@ -292,25 +360,39 @@ login.
   organization's `org_members` rows. A maintainer of a non-root scope
   cannot add, suspend or remove organization members, and nobody but the
   operator can change the owner's row.
+- A token, agent credential or OAuth token issued for one organization
+  reads and writes nothing in another organization the same person
+  belongs to, through the API, MCP or Connect-RPC. This must hold even
+  when Go's check is bypassed, by a direct query with `app.org` set.
+  It stops working while its owner is suspended in its organization.
+- A claim link works once, expires, cannot be used by a different
+  browser, and cannot claim an identity already linked to another
+  principal. A pending member has no access before the claim. Nobody
+  is matched to a pre-created principal by email.
+- Handles: the same handle can exist in two organizations; a released
+  handle is refused in its organization only; an agent handle does not
+  resolve in an organization where its person is not a member.
 - The consolidated subtree reads never return a scope, member or setting
   outside what the viewer administers, such as a sibling branch, or the
   children of a scope where the viewer's maintainer grant does not
   cascade.
 
+## Settled in review
+
+- A cascading maintainer administers every scope under their grant, from
+  one consolidated Admin area.
+- Organization membership is explicit (`org_members`), separating
+  accounts from tenants.
+- Handles belong to the organization; agent handles are read in their
+  organization.
+- People who have never signed in are pre-created and claimed by IdP
+  subject or a claim link, never by email. SCIM comes later.
+- Every credential is bound to one organization, enforced in the
+  database.
+- Admin changes are told apart in the audit log by the portal's existing
+  attribution.
+
 ## Open questions
 
-- **Where handles live.** They are global today (`principals.handle
-  UNIQUE`) and appear in agent handles (`@dan/codeboard-9f3a1c2e`).
-  Moving them to `org_members` matches "unique across the organization"
-  and the separation of accounts and tenants, but it makes an agent's
-  handle depend on the organization it works in, which affects signals
-  and `agent_list`. The choice is between moving them and amending
-  `client-identity.md` to say "unique across the instance".
-- **Inviting someone without a principal.** Phase 2's People page needs a
-  way to add a person who has never signed in. The options are a
-  pre-created principal claimed at first SSO sign-in, which must be
-  matched by issuer and subject, never email, or an invitation link.
-- **Tokens and organizations.** Personal access tokens belong to a
-  principal and work in every organization the person belongs to. Should
-  a token be limited to one organization, so that suspension there or a
-  leaked token is contained?
+None outstanding. Implementation order: `org_members` (with handles),
+then organization-bound credentials, then phase 1, then phase 2.
