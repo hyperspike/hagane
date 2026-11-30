@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -60,7 +61,7 @@ const (
 //
 //	CODEBOARD_ONNX_MODEL_DIR             directory with model.onnx and vocab.txt (required)
 //	CODEBOARD_ONNXRUNTIME_LIB            onnxruntime shared library (default: loader search path)
-//	CODEBOARD_ONNX_THREADS               intra-op threads (default: onnxruntime's choice)
+//	CODEBOARD_ONNX_THREADS               intra-op threads (default GOMAXPROCS)
 //	CODEBOARD_ONNX_CONCURRENCY           simultaneous inference calls (default 1)
 //	CODEBOARD_ONNX_POOLING               cls | mean (model default; required for unknown models)
 //	CODEBOARD_ONNX_MAX_TOKENS            input truncation in tokens (model default, else 512)
@@ -161,6 +162,11 @@ func (s *embeddingSettings) loadLocal() error {
 		if *dst, err = envInt(key, *dst); err != nil {
 			return err
 		}
+	}
+	// onnxruntime's own default is a thread per physical core, which
+	// GOMAXPROCS does not limit: the cgo threads are not Go's.
+	if c.Threads == 0 {
+		c.Threads = runtime.GOMAXPROCS(0)
 	}
 	if c.Pooling == "" {
 		return fmt.Errorf("model %s has no built-in ONNX settings; set CODEBOARD_ONNX_POOLING", s.model.Name)

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -70,6 +71,22 @@ func TestEmbeddingSettingsONNXDefaults(t *testing.T) {
 	if s.local.Pooling != embeddings.PoolCLS || !s.local.Lowercase || s.local.MaxTokens != 512 ||
 		s.local.Threads != 4 || s.local.ModelDir != dir {
 		t.Fatalf("local = %+v", s.local)
+	}
+}
+
+// Unset, the intra-op threads follow GOMAXPROCS rather than onnxruntime's
+// thread per physical core, which GOMAXPROCS does not limit.
+func TestEmbeddingSettingsONNXThreadsFollowGOMAXPROCS(t *testing.T) {
+	clearEmbeddingEnv(t)
+	t.Setenv("CODEBOARD_EMBEDDING_PROVIDER", "onnx")
+	t.Setenv("CODEBOARD_ONNX_MODEL_DIR", modelDir(t))
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(3))
+	s, err := loadEmbeddingSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.local.Threads != 3 {
+		t.Fatalf("threads = %d, want GOMAXPROCS 3", s.local.Threads)
 	}
 }
 

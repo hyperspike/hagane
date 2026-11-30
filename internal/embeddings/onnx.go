@@ -120,6 +120,14 @@ func NewLocal(m Model, cfg LocalConfig) (*Local, error) {
 			return nil, err
 		}
 	}
+	// Idle pool threads would otherwise busy-wait for the next operator,
+	// keeping every intra-op thread at 100% between batches. Embedding is
+	// background throughput work, so the small latency cost is worth it.
+	for _, key := range []string{"session.intra_op.allow_spinning", "session.inter_op.allow_spinning"} {
+		if err := opts.AddSessionConfigEntry(key, "0"); err != nil {
+			return nil, err
+		}
+	}
 	l.sess, err = ort.NewDynamicAdvancedSession(path, l.inputs, []string{output}, opts)
 	if err != nil {
 		return nil, fmt.Errorf("load onnx model: %w", err)

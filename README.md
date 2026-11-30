@@ -239,7 +239,7 @@ Set them for both `serve` and the worker. Settings, threads and measurements: [l
 | `CODEBOARD_OLLAMA_URL` | unset (full-text only) | serve, worker |
 | `CODEBOARD_EMBEDDING_MODEL` | `nomic-embed-text` (`bge-small-en-v1.5` with `onnx`) | serve, worker |
 | `CODEBOARD_ONNX_MODEL_DIR`, `CODEBOARD_ONNXRUNTIME_LIB` | none; the model directory and onnxruntime library (`onnx` only) | serve, worker |
-| `CODEBOARD_ONNX_THREADS`, `_CONCURRENCY`, `_POOLING`, `_MAX_TOKENS`, `_LOWERCASE` | onnxruntime default, `1`, then the model's defaults | serve, worker |
+| `CODEBOARD_ONNX_THREADS`, `_CONCURRENCY`, `_POOLING`, `_MAX_TOKENS`, `_LOWERCASE` | `GOMAXPROCS`, `1`, then the model's defaults | serve, worker |
 | `CODEBOARD_EMBEDDING_DIMENSIONS` | from the model's defaults | serve, worker |
 | `CODEBOARD_EMBEDDING_QUERY_PREFIX`, `CODEBOARD_EMBEDDING_DOCUMENT_PREFIX` | from the model's defaults | serve, worker |
 | `CODEBOARD_VECTOR_MIN_SIMILARITY` | from the model's defaults | serve |
