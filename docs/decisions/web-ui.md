@@ -189,6 +189,15 @@ the whole portal moves to the browser, except signing in.
   - The pull request view compares a synced head branch's graph with its
     base. The server stores no pull request metadata (`pr-impact.md`), so it
     lists branches, not pull requests.
+- **Fetching dependencies** (added 2026-11-30): each repository on the
+  Code graphs page has a "Fetch dependencies" switch, off by default, over
+  `POST /graphs/fetch-dependencies` (`reference-graphs.md`, "What triggers
+  a fetch"). Maintainers of the scope get the switch; other viewers see
+  whether the repository's dependencies are fetched. The setting is the
+  repository's, so each branch's `Graph` carries the same
+  `fetch_dependencies`. Tested in `e2e/tests/portal.spec.ts`,
+  `integration/fetchdependencies_test.go` and
+  `integration/security/fetchdependencies_test.go`.
 - **Advisories** (`/graph/advisories`, added 2026-11-29) list the OSV
   advisories `graph_advisories` matches to the repository's dependencies
   (`dependency-advisories.md`), worst first: a card per advisory and

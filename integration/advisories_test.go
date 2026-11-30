@@ -72,6 +72,7 @@ func TestAdvisories(t *testing.T) {
 	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: out.Files, Extractor: extract.Version, Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Fetcher: &fakeModules{t: t, dirs: map[string]string{"example.com/lib@v1.4.1": lib}}}
+	fetchDependencies(t, f.db)
 	if pass, err := w.RunOnce(ctx); err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
@@ -89,6 +90,7 @@ func TestAdvisories(t *testing.T) {
 	if err != nil || len(rep.Matches) != 1 || !rep.Matches[0].Pending || rep.Matches[0].Level != codegraph.LevelImported {
 		t.Fatalf("before the package is fetched: %+v %v", rep.Matches, err)
 	}
+	fetchDependencies(t, f.db)
 	if pass, err := w.RunOnce(ctx); err != nil || pass.Fetched != 1 {
 		t.Fatalf("second worker pass: %+v %v", pass, err)
 	}
@@ -175,6 +177,7 @@ func TestAdvisoriesThroughDependencies(t *testing.T) {
 	}}
 	w := &reference.Worker{Pool: f.db.Reference, Fetcher: fetcher}
 	for i := range 3 {
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}

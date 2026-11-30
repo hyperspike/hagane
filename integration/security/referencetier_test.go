@@ -201,7 +201,14 @@ INSERT INTO idp_group_mappings (org_id, issuer, group_name, scope_id, role) VALU
 			t.Errorf("reference role ran %s", q)
 		}
 	}
+	// Wanted only from repositories that fetch dependencies (00047).
 	var wanted string
+	if err := w.db.Reference.QueryRow(ctx, `SELECT count(*)::text FROM cb_reference_wanted_go()`).Scan(&wanted); err != nil || wanted != "0" {
+		t.Fatalf("reference role's wanted versions with fetching off: %q %v", wanted, err)
+	}
+	if _, err := w.db.Admin.Exec(ctx, `UPDATE code_repos SET fetch_dependencies = true WHERE org_id IS DISTINCT FROM cb_reference_org()`); err != nil {
+		t.Fatal(err)
+	}
 	if err := w.db.Reference.QueryRow(ctx, `SELECT package || '@' || version || ' ' || array_to_string(dirs, ',') || ' ' || uses FROM cb_reference_wanted_go()`).Scan(&wanted); err != nil ||
 		wanted != "github.com/spf13/cobra@v1.8.1 . 1" {
 		t.Fatalf("reference role's wanted versions: %q %v", wanted, err)

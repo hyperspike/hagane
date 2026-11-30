@@ -1448,6 +1448,9 @@ type RejectRequest struct {
 	StateVersion int64  `json:"state_version"`
 }
 
+// RepoSettings defines model for RepoSettings.
+type RepoSettings = codegraph.RepoSettings
+
 // Report defines model for Report.
 type Report = codegraph.Report
 
@@ -1502,7 +1505,7 @@ type Scope struct {
 
 // ScopeGraphs defines model for ScopeGraphs.
 type ScopeGraphs struct {
-	// CanDrop the caller maintains the scope, so may drop its graphs
+	// CanDrop the caller maintains the scope, so may drop its graphs and change its repositories' settings
 	CanDrop bool    `json:"can_drop"`
 	Graphs  []Graph `json:"graphs"`
 	Scope   Scope   `json:"scope"`
@@ -1623,6 +1626,13 @@ type SessionInfo struct {
 
 // SessionInfoAuthMethod defines model for SessionInfo.AuthMethod.
 type SessionInfoAuthMethod string
+
+// SetFetchDependenciesRequest defines model for SetFetchDependenciesRequest.
+type SetFetchDependenciesRequest struct {
+	FetchDependencies bool   `json:"fetch_dependencies"`
+	Repo              string `json:"repo"`
+	Scope             string `json:"scope"`
+}
 
 // SignalDelivery One signal delivered to one of the caller's agents. It never
 // carries the subject or body.
@@ -2190,6 +2200,9 @@ type StreamActivityParams struct {
 // DropGraphsJSONRequestBody defines body for DropGraphs for application/json ContentType.
 type DropGraphsJSONRequestBody = DropGraphsRequest
 
+// SetFetchDependenciesJSONRequestBody defines body for SetFetchDependencies for application/json ContentType.
+type SetFetchDependenciesJSONRequestBody = SetFetchDependenciesRequest
+
 // ApproveMemoryJSONRequestBody defines body for ApproveMemory for application/json ContentType.
 type ApproveMemoryJSONRequestBody = ApproveRequest
 
@@ -2291,6 +2304,9 @@ type ServerInterface interface {
 	// DropGraphs Drop a repository's graph at one branch, or at every branch
 	// (POST /graphs/drop)
 	DropGraphs(w http.ResponseWriter, r *http.Request)
+	// SetFetchDependencies Turn fetching a repository's dependencies on or off
+	// (POST /graphs/fetch-dependencies)
+	SetFetchDependencies(w http.ResponseWriter, r *http.Request)
 
 	// (GET /memories/{id})
 	GetMemory(w http.ResponseWriter, r *http.Request, id MemoryID, params GetMemoryParams)
@@ -4390,6 +4406,20 @@ func (siw *ServerInterfaceWrapper) DropGraphs(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// SetFetchDependencies operation middleware
+func (siw *ServerInterfaceWrapper) SetFetchDependencies(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFetchDependencies(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMemory operation middleware
 func (siw *ServerInterfaceWrapper) GetMemory(w http.ResponseWriter, r *http.Request) {
 
@@ -5439,6 +5469,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/promotions/{id}/cancel", wrapper.CancelPromotion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graphs", wrapper.ListGraphs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/graphs/drop", wrapper.DropGraphs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/graphs/fetch-dependencies", wrapper.SetFetchDependencies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report", wrapper.GetGraphReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/report/markdown", wrapper.GetGraphReportMarkdown)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/graph/stats", wrapper.GetGraphStats)
@@ -6662,6 +6693,45 @@ func (response DropGraphsdefaultJSONResponse) VisitDropGraphsResponse(w http.Res
 	return err
 }
 
+type SetFetchDependenciesRequestObject struct {
+	Body *SetFetchDependenciesJSONRequestBody
+}
+
+type SetFetchDependenciesResponseObject interface {
+	VisitSetFetchDependenciesResponse(w http.ResponseWriter) error
+}
+
+type SetFetchDependencies200JSONResponse RepoSettings
+
+func (response SetFetchDependencies200JSONResponse) VisitSetFetchDependenciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFetchDependenciesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetFetchDependenciesdefaultJSONResponse) VisitSetFetchDependenciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMemoryRequestObject struct {
 	Id     MemoryID `json:"id"`
 	Params GetMemoryParams
@@ -7671,6 +7741,9 @@ type StrictServerInterface interface {
 	// DropGraphs Drop a repository's graph at one branch, or at every branch
 	// (POST /graphs/drop)
 	DropGraphs(ctx context.Context, request DropGraphsRequestObject) (DropGraphsResponseObject, error)
+	// SetFetchDependencies Turn fetching a repository's dependencies on or off
+	// (POST /graphs/fetch-dependencies)
+	SetFetchDependencies(ctx context.Context, request SetFetchDependenciesRequestObject) (SetFetchDependenciesResponseObject, error)
 
 	// (GET /memories/{id})
 	GetMemory(ctx context.Context, request GetMemoryRequestObject) (GetMemoryResponseObject, error)
@@ -8428,6 +8501,37 @@ func (sh *strictHandler) DropGraphs(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DropGraphsResponseObject); ok {
 		if err := validResponse.VisitDropGraphsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFetchDependencies operation middleware
+func (sh *strictHandler) SetFetchDependencies(w http.ResponseWriter, r *http.Request) {
+	var request SetFetchDependenciesRequestObject
+
+	var body SetFetchDependenciesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetFetchDependencies(ctx, request.(SetFetchDependenciesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFetchDependencies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFetchDependenciesResponseObject); ok {
+		if err := validResponse.VisitSetFetchDependenciesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

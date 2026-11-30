@@ -10,7 +10,8 @@ running Docker Compose with these services:
 - **worker:** the embedding worker, as `cb_worker`.
 - **graph:** the code graph worker, as `cb_graph`.
 - **reference:** the reference worker, as `cb_reference`. It fetches the public
-  dependencies repositories use (Go modules, crates, npm, PyPI, Maven and NuGet
+  dependencies of the repositories that turn on "Fetch dependencies" on the
+  portal's Code graphs page (off by default; Go modules, crates, npm, PyPI, Maven and NuGet
   packages) into the reference tier, so the graph tools can step into them and
   advisory matching can reach the `reachable` level, and it imports OSV's
   advisories once a day. It is the only service that reaches the internet:

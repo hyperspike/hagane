@@ -57,6 +57,31 @@ async function confirmDrop() {
     busy.value = false
   }
 }
+
+// Fetching dependencies is a repository setting (every branch carries it).
+// Maintainers toggle it; the page then lists the graphs again.
+const fetching = ref('')
+const fetchError = ref<{ key: string; error: ApiError } | null>(null)
+const repoKey = (scope: string, repo: string) => `${scope}\n${repo}`
+const fetchesDeps = (graphs: { fetch_dependencies?: boolean }[]) => graphs.some((g) => g.fetch_dependencies)
+async function setFetch(scope: string, repo: string, on: boolean) {
+  const key = repoKey(scope, repo)
+  if (fetching.value) return
+  fetching.value = key
+  fetchError.value = null
+  try {
+    await call(api.POST('/graphs/fetch-dependencies', { body: { scope, repo, fetch_dependencies: on } }))
+    flash.messages = [{ kind: 'ok', text: on
+      ? `Fetching the dependencies of ${repo}. The reference worker picks them up on its next pass.`
+      : `Stopped fetching the dependencies of ${repo}. Those already fetched stay.` }]
+    flash.keep = false
+    await reload()
+  } catch (e) {
+    fetchError.value = { key, error: e instanceof ApiError ? e : toApiError(e) }
+  } finally {
+    fetching.value = ''
+  }
+}
 </script>
 
 <template>
@@ -71,6 +96,21 @@ async function confirmDrop() {
       <h2><RouterLink :to="`/s/${s.scope.path}`">{{ s.scope.name }}</RouterLink> <code class="path">{{ s.scope.path }}</code></h2>
       <div v-for="[repo, graphs] in reposOf(data, s.scope.path)" :key="repo" class="card">
         <h3><code>{{ repo }}</code></h3>
+        <p class="deps">
+          <label v-if="s.can_drop" class="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              :checked="fetchesDeps(graphs)"
+              :disabled="fetching === repoKey(s.scope.path, repo)"
+              @change="setFetch(s.scope.path, repo, ($event.target as HTMLInputElement).checked)"
+            >
+            Fetch dependencies
+          </label>
+          <span v-else>Dependencies {{ fetchesDeps(graphs) ? 'fetched' : 'not fetched' }}</span>
+          <span class="hint">The reference worker fetches the code of the dependencies this repository uses, so uses resolve into it and advisories can be traced through it.</span>
+        </p>
+        <ErrorBanner v-if="fetchError && fetchError.key === repoKey(s.scope.path, repo)" :error="fetchError.error" />
         <table>
           <thead><tr><th scope="col">Branch</th><th scope="col">Commit</th><th scope="col">Updated</th><th scope="col"><span class="sr">Pages</span></th></tr></thead>
           <tbody>
@@ -111,3 +151,9 @@ async function confirmDrop() {
     </section>
   </template>
 </template>
+
+<style scoped>
+.deps { display: flex; flex-direction: column; gap: 0.25rem; margin: 0 0 0.75rem; }
+.deps .switch { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+.deps .hint { font-size: 0.9em; }
+</style>

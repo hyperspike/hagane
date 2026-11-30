@@ -472,6 +472,8 @@ const staleReferenceGraphs = `-- name: StaleReferenceGraphs :many
 SELECT r.name AS repo, g.ref
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL AND g.extractor IS DISTINCT FROM $1::text
+  -- Not while no repository fetches dependencies (migration 00047).
+  AND cb_reference_fetching()
 ORDER BY r.name, g.ref
 LIMIT $2
 `

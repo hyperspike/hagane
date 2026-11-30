@@ -21,9 +21,22 @@ source is stored on the server (`source-on-server.md`).
 
 ### What triggers a fetch
 
+- **Only for repositories that ask** (decided with the user on
+  2026-11-30; migration `00047`). Fetching is a repository setting,
+  `code_repos.fetch_dependencies`, off for every repository until a
+  maintainer of its scope turns it on: the switch on the portal's Code
+  graphs page, or `POST /graphs/fetch-dependencies`. The worker's wanted
+  lists (`cb_reference_wanted*`) read only those repositories' graphs, and
+  without any it does not re-extract the tier's graphs for a new
+  extractor either. Before, every repository's dependencies were fetched,
+  and those dependencies' own dependencies, and each graph was embedded:
+  on the LAN stack one install queued 250 dependency graphs, over 480,000
+  nodes, ahead of its own repositories. Turning it off stops new fetches
+  only. The graphs already fetched stay, and any repository's uses still
+  resolve into them, whichever repository's turn fetched them.
 - **Tenants' lockfiles, not a catalog.** Client ingests carry dependency
   nodes with their pinned versions (`package-manifests.md`). A dependency
-  version is fetched the first time any graph pins it. A version no graph
+  version is fetched the first time a graph that fetches dependencies pins it. A version no graph
   pins any more is pruned after a grace period, like unreferenced blobs.
 - **Only packages that code imports.** A Go module is extracted package by
   package, only the packages tenant code or an extracted package imports,

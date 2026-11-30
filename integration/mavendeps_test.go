@@ -83,6 +83,7 @@ public class App {
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: res.Files, Extractor: extract.Version, Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemMaven: &reference.MavenFetcher{Repository: url}}}
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
@@ -180,6 +181,7 @@ func TestMavenBOMVersions(t *testing.T) {
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: res.Files, Extractor: extract.Version, Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemMaven: &reference.MavenFetcher{Repository: url}}}
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.BOMs != 1 || pass.Versioned == 0 || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
@@ -198,6 +200,7 @@ func TestMavenBOMVersions(t *testing.T) {
 		t.Errorf("Logger.info not resolved at the BOM's version: %+v", d.ExternalUses)
 	}
 	// A second pass reads nothing again.
+	fetchDependencies(t, f.db)
 	if pass, err := w.RunOnce(ctx); err != nil || pass.BOMs != 0 || pass.Failed != 0 {
 		t.Errorf("second pass: %+v %v", pass, err)
 	}
@@ -255,6 +258,7 @@ public class App {
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: res.Files, Extractor: extract.Version, Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemMaven: &reference.MavenFetcher{Repository: url}}}
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.Fetched != 2 || pass.Repointed == 0 {
 		t.Fatalf("worker: %+v %v", pass, err)

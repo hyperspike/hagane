@@ -116,6 +116,7 @@ func TestAdvisoriesThroughCrates(t *testing.T) {
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemCargo: &reference.CargoFetcher{Static: url, Index: url}}}
 	for i := range 3 {
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
@@ -183,6 +184,7 @@ func TestAdvisoriesThroughPackages(t *testing.T) {
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemNPM: &reference.NPMFetcher{Registry: url}}}
 	for i := range 3 {
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
@@ -284,6 +286,7 @@ func TestAdvisoriesThroughDistributions(t *testing.T) {
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemPyPI: &reference.PyPIFetcher{Registry: srv.URL}}}
 	for i := range 3 {
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
@@ -340,6 +343,7 @@ func TestAdvisoriesThroughArtifacts(t *testing.T) {
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemMaven: &reference.MavenFetcher{Repository: srv.URL}}}
 	for i := range 3 {
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
@@ -413,6 +417,7 @@ func TestAdvisoriesThroughNuGet(t *testing.T) {
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemNuGet: &reference.NuGetFetcher{Index: reg.URL + "/v3/index.json", GitHub: gh.URL}}}
 	for i := range 3 {
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}

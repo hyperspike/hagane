@@ -19,6 +19,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/reference"
+	"vouchersecurity.com/codeboard/internal/testdb"
 )
 
 // fakeModules serves module versions from local directories, extracted as
@@ -102,6 +103,7 @@ func TestReferenceWorker(t *testing.T) {
 	}
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{main}})
 
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +169,7 @@ WHERE n.org_id = $1 AND n.key = 'cobra.go'`, tier.OrgID).Scan(&source)
 	// Nothing new: no fetch, the missed use is not looked up again, the
 	// failed module waits out its back-off.
 	fake.calls = nil
+	fetchDependencies(t, f.db)
 	pass, err = w.RunOnce(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +184,7 @@ WHERE n.org_id = $1 AND n.key = 'cobra.go'`, tier.OrgID).Scan(&source)
 	main.ExternalRefs = append(main.ExternalRefs, use(".::Gen", "github.com/spf13/cobra", "v1.8.1"))
 	main.ExternalRefs[len(main.ExternalRefs)-1].Target = "zsh::Gen"
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Files: []codegraph.File{main}})
+	fetchDependencies(t, f.db)
 	pass, err = w.RunOnce(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -262,6 +266,7 @@ func TestDependencyGraphTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := &reference.Worker{Pool: e.db.Reference, Fetcher: &fakeModules{t: t, dirs: map[string]string{"github.com/spf13/cobra@v1.8.1": cobra}}}
+	fetchDependencies(t, e.db)
 	if pass, err := w.RunOnce(ctx); err != nil || pass.Resolved != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
@@ -376,4 +381,15 @@ func decode[T any](t *testing.T, v any) T {
 		t.Fatalf("decode %T: %v", out, err)
 	}
 	return out
+}
+
+// fetchDependencies turns fetching dependencies on for every repository
+// the tests have ingested so far (migration 00047: off by default), as a
+// maintainer would for each.
+func fetchDependencies(t *testing.T, d *testdb.DB) {
+	t.Helper()
+	if _, err := d.Admin.Exec(context.Background(),
+		`UPDATE code_repos SET fetch_dependencies = true WHERE org_id IS DISTINCT FROM cb_reference_org()`); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -92,6 +92,7 @@ func TestRustDependencies(t *testing.T) {
 		Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemCargo: &reference.CargoFetcher{Static: url, Index: url}}}
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.Fetched != 1 || pass.Resolved != 3 || pass.Missed != 1 {
 		t.Fatalf("worker: %+v %v (want 3 resolved: the import of Value, Value::from, to_string; missing() missed)", pass, err)

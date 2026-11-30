@@ -80,6 +80,7 @@ def fetch(url):
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: res.Files, Extractor: extract.Version, Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Packages: map[string]reference.PackageFetcher{
 		reference.EcosystemPyPI: &reference.PyPIFetcher{Registry: url}}}
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)

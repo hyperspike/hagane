@@ -463,6 +463,32 @@ paths:
               schema: { $ref: "#/components/schemas/DropGraphsResult" }
         default: { $ref: "#/components/responses/Error" }
 
+  /graphs/fetch-dependencies:
+    post:
+      tags: [graph]
+      operationId: setFetchDependencies
+      summary: Turn fetching a repository's dependencies on or off
+      description: |
+        Whether the reference worker fetches the graphs of the dependencies
+        a repository uses, and of the dependencies those use in turn, so
+        uses resolve into dependency code and advisories can be traced to
+        it. Off for every repository until a maintainer turns it on. Turning
+        it off stops new fetches; the dependency graphs already fetched stay,
+        and the repository's uses still resolve into them. Needs maintainer
+        on the scope that owns the repository.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetFetchDependenciesRequest" }
+      responses:
+        "200":
+          description: The repository's setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
   /graph/report:
     get:
       tags: [graph]
@@ -1780,6 +1806,9 @@ components:
         state_version: { type: integer, format: int64 }
         analytics_pending: { type: boolean }
         updated_at: { type: string, format: date-time }
+        fetch_dependencies:
+          type: boolean
+          description: the reference worker fetches the repository's dependencies (a repository setting, the same on each branch)
     ScopeGraphs:
       type: object
       required: [scope, graphs, can_drop]
@@ -1790,7 +1819,7 @@ components:
           items: { $ref: "#/components/schemas/Graph" }
         can_drop:
           type: boolean
-          description: the caller maintains the scope, so may drop its graphs
+          description: the caller maintains the scope, so may drop its graphs and change its repositories' settings
     DropGraphsRequest:
       type: object
       required: [scope, repo]
@@ -1800,6 +1829,21 @@ components:
         ref:
           type: string
           description: the branch to drop; omitted or empty drops every branch of the repository
+    SetFetchDependenciesRequest:
+      type: object
+      required: [scope, repo, fetch_dependencies]
+      properties:
+        scope: { type: string }
+        repo: { type: string }
+        fetch_dependencies: { type: boolean }
+    RepoSettings:
+      type: object
+      x-go-type: codegraph.RepoSettings
+      x-go-type-import: { path: vouchersecurity.com/codeboard/internal/codegraph }
+      required: [repo, fetch_dependencies]
+      properties:
+        repo: { type: string }
+        fetch_dependencies: { type: boolean }
     DropGraphsResult:
       type: object
       x-go-type: codegraph.DropResult

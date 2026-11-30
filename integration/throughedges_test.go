@@ -86,6 +86,7 @@ func TestNew(t *testing.T) { New(impl{}) }
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: res.Files, Extractor: extract.Version,
 		Repo: "app", Ref: "main"})
 	w := &reference.Worker{Pool: f.db.Reference, Fetcher: fake}
+	fetchDependencies(t, f.db)
 	if pass, err := w.RunOnce(ctx); err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
@@ -205,6 +206,7 @@ func TestResolvedUsesWithoutCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := &reference.Worker{Pool: f.db.Reference, Fetcher: &fakeModules{t: t, dirs: map[string]string{"example.com/lib@v1.0.0": lib}}}
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.Resolved == 0 {
 		t.Fatalf("worker: %+v %v", pass, err)

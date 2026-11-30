@@ -59,6 +59,10 @@ type Graph struct {
 	// the graph worker yet: degrees may lag and traversal may be slower.
 	AnalyticsPending bool      `json:"analytics_pending,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// FetchDependencies says the reference worker fetches the graphs of the
+	// dependencies the repository uses (a setting of the repository, so
+	// the same on each of its branches; repo.go).
+	FetchDependencies bool `json:"fetch_dependencies,omitempty"`
 	// Dependency is set on a dependency version's graph in the reference
 	// tier ("go:github.com/spf13/cobra@v1.8.1"); ThirdParty says its names,
 	// signatures and doc comments come from the dependency's authors.
@@ -181,7 +185,8 @@ func (s *Service) ListGraphs(ctx context.Context, p memory.Principal, scope stri
 
 func graphView(r db.ListCodeGraphsInScopeRow) Graph {
 	return Graph{ID: r.ID, Repo: r.Repo, Ref: r.Ref, HeadCommit: deref(r.HeadCommit), Extractor: deref(r.Extractor),
-		StateVersion: r.StateVersion, AnalyticsPending: r.AnalyticsDue, UpdatedAt: r.UpdatedAt}
+		StateVersion: r.StateVersion, AnalyticsPending: r.AnalyticsDue, UpdatedAt: r.UpdatedAt,
+		FetchDependencies: r.FetchDependencies}
 }
 
 func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, error) {

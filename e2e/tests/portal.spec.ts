@@ -243,3 +243,25 @@ test('only maintainers get the drop button, which waits for the repository name'
   await expect(page.getByText('Drop the main graph of api?')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Drop every branch of api' })).toBeVisible();
 });
+
+test('maintainers switch fetching a repository\'s dependencies, off by default', async ({ page }) => {
+  const api = page.locator('.card', { has: page.getByRole('heading', { name: 'api', exact: true }) });
+  await signIn(page, env('TOKEN_READER'));
+  await page.goto('/portal/graphs');
+  await expect(api.getByText('Dependencies not fetched')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Fetch dependencies' })).toHaveCount(0);
+
+  await signIn(page, env('TOKEN_MAINT'));
+  await page.goto('/portal/graphs');
+  const toggle = api.getByRole('switch', { name: 'Fetch dependencies' });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(page.getByText('Fetching the dependencies of api.')).toBeVisible();
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  // Back off: the other tests share the seeded repository.
+  await toggle.uncheck();
+  await expect(page.getByText('Stopped fetching the dependencies of api.')).toBeVisible();
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+});

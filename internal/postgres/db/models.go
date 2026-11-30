@@ -310,12 +310,13 @@ type CodeNodeEmbedding struct {
 }
 
 type CodeRepo struct {
-	ID        uuid.UUID
-	OrgID     uuid.UUID
-	ScopeID   uuid.UUID
-	Name      string
-	CreatedBy uuid.UUID
-	CreatedAt time.Time
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	ScopeID           uuid.UUID
+	Name              string
+	CreatedBy         uuid.UUID
+	CreatedAt         time.Time
+	FetchDependencies bool
 }
 
 type ConflictCandidate struct {

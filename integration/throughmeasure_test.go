@@ -63,6 +63,7 @@ func TestMeasureThroughEdges(t *testing.T) {
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version, Commit: c1, Full: true, Files: res.Files})
 	w := &reference.Worker{Pool: f.db.Reference, Fetcher: modCacheFetcher{cache}, MaxFetches: 200}
 	start := time.Now()
+	fetchDependencies(t, f.db)
 	pass, err := w.RunOnce(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +175,7 @@ func TestMeasureUpgradeImpact(t *testing.T) {
 	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version, Commit: c1, Full: true, Files: res.Files})
 	w := &reference.Worker{Pool: f.db.Reference, Fetcher: modCacheFetcher{cache}, MaxFetches: 200}
+	fetchDependencies(t, f.db)
 	if _, err := w.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +187,7 @@ func TestMeasureUpgradeImpact(t *testing.T) {
 			t.Fatalf("%s: first call %+v %v", pair, up, err)
 		}
 		start := time.Now()
+		fetchDependencies(t, f.db)
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatal(err)
 		}

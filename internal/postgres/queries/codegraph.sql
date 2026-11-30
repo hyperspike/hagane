@@ -202,10 +202,18 @@ UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);
 -- A graph with no head commit has nothing in it: it was dropped (or its
 -- first ingest is still running), so it is not listed.
 -- name: ListCodeGraphsInScope :many
-SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
+SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at,
+       r.fetch_dependencies
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE g.scope_id = @scope_id AND g.head_commit IS NOT NULL
 ORDER BY r.name, g.ref;
+
+-- Whether the reference worker fetches the repository's dependencies
+-- (migration 00047; repo.go). Maintainers only, by RLS and the service.
+-- name: SetCodeRepoFetchDependencies :one
+UPDATE code_repos SET fetch_dependencies = @fetch_dependencies::boolean
+WHERE scope_id = @scope_id AND name = @repo
+RETURNING id;
 
 -- Dropping graphs (drop.go). Locks the repository's listed graphs, or the
 -- one at @ref, as an ingest locks its graph, so a drop and an ingest of the

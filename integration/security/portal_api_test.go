@@ -625,6 +625,14 @@ func TestPortalAPIErrorsNameNothingHidden(t *testing.T) {
 			t.Errorf("POST /graphs/drop: error body names %q", s)
 		}
 	}
+	// So is turning on fetching a hidden repository's dependencies.
+	r = b.api(http.MethodPost, "/graphs/fetch-dependencies", map[string]any{"scope": sp, "repo": "api", "fetch_dependencies": true})
+	wantAPIError(t, "POST /graphs/fetch-dependencies", r, http.StatusNotFound, apigen.ErrorErrorNotFound)
+	for _, s := range secrets {
+		if r.has(s) {
+			t.Errorf("POST /graphs/fetch-dependencies: error body names %q", s)
+		}
+	}
 	// A visible scope where the caller lacks the role: 403 that names nothing.
 	r = w.browser(url, w.paymentsReader).apiGet("/scope/audit?scope=acme/platform/payments")
 	wantAPIError(t, "reader audit", r, http.StatusForbidden, apigen.ErrorErrorForbidden)

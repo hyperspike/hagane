@@ -2687,7 +2687,7 @@ func (q *Queries) GetCodeNodeByKey(ctx context.Context, arg GetCodeNodeByKeyPara
 }
 
 const getCodeRepo = `-- name: GetCodeRepo :one
-SELECT id, org_id, scope_id, name, created_by, created_at FROM code_repos WHERE scope_id = $1 AND name = $2
+SELECT id, org_id, scope_id, name, created_by, created_at, fetch_dependencies FROM code_repos WHERE scope_id = $1 AND name = $2
 `
 
 type GetCodeRepoParams struct {
@@ -2705,6 +2705,7 @@ func (q *Queries) GetCodeRepo(ctx context.Context, arg GetCodeRepoParams) (CodeR
 		&i.Name,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.FetchDependencies,
 	)
 	return i, err
 }
@@ -3058,21 +3059,23 @@ func (q *Queries) InsertSimilarityEdges(ctx context.Context, arg InsertSimilarit
 
 const listCodeGraphsInScope = `-- name: ListCodeGraphsInScope :many
 
-SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at
+SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at,
+       r.fetch_dependencies
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE g.scope_id = $1 AND g.head_commit IS NOT NULL
 ORDER BY r.name, g.ref
 `
 
 type ListCodeGraphsInScopeRow struct {
-	ID           uuid.UUID
-	Repo         string
-	Ref          string
-	HeadCommit   *string
-	Extractor    *string
-	StateVersion int64
-	AnalyticsDue bool
-	UpdatedAt    time.Time
+	ID                uuid.UUID
+	Repo              string
+	Ref               string
+	HeadCommit        *string
+	Extractor         *string
+	StateVersion      int64
+	AnalyticsDue      bool
+	UpdatedAt         time.Time
+	FetchDependencies bool
 }
 
 // Reads (app role, RLS decides visibility).
@@ -3096,6 +3099,7 @@ func (q *Queries) ListCodeGraphsInScope(ctx context.Context, scopeID uuid.UUID) 
 			&i.StateVersion,
 			&i.AnalyticsDue,
 			&i.UpdatedAt,
+			&i.FetchDependencies,
 		); err != nil {
 			return nil, err
 		}
@@ -3368,6 +3372,27 @@ func (q *Queries) SetCodeNodeHubScores(ctx context.Context, arg SetCodeNodeHubSc
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setCodeRepoFetchDependencies = `-- name: SetCodeRepoFetchDependencies :one
+UPDATE code_repos SET fetch_dependencies = $1::boolean
+WHERE scope_id = $2 AND name = $3
+RETURNING id
+`
+
+type SetCodeRepoFetchDependenciesParams struct {
+	FetchDependencies bool
+	ScopeID           uuid.UUID
+	Repo              string
+}
+
+// Whether the reference worker fetches the repository's dependencies
+// (migration 00047; repo.go). Maintainers only, by RLS and the service.
+func (q *Queries) SetCodeRepoFetchDependencies(ctx context.Context, arg SetCodeRepoFetchDependenciesParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, setCodeRepoFetchDependencies, arg.FetchDependencies, arg.ScopeID, arg.Repo)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const similarityCandidates = `-- name: SimilarityCandidates :many

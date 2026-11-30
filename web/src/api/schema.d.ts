@@ -485,6 +485,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graphs/fetch-dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn fetching a repository's dependencies on or off
+         * @description Whether the reference worker fetches the graphs of the dependencies
+         *     a repository uses, and of the dependencies those use in turn, so
+         *     uses resolve into dependency code and advisories can be traced to
+         *     it. Off for every repository until a maintainer turns it on. Turning
+         *     it off stops new fetches; the dependency graphs already fetched stay,
+         *     and the repository's uses still resolve into them. Needs maintainer
+         *     on the scope that owns the repository.
+         */
+        post: operations["setFetchDependencies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graph/report": {
         parameters: {
             query?: never;
@@ -1462,11 +1488,13 @@ export interface components {
             analytics_pending?: boolean;
             /** Format: date-time */
             updated_at: string;
+            /** @description the reference worker fetches the repository's dependencies (a repository setting, the same on each branch) */
+            fetch_dependencies?: boolean;
         };
         ScopeGraphs: {
             scope: components["schemas"]["Scope"];
             graphs: components["schemas"]["Graph"][];
-            /** @description the caller maintains the scope, so may drop its graphs */
+            /** @description the caller maintains the scope, so may drop its graphs and change its repositories' settings */
             can_drop: boolean;
         };
         DropGraphsRequest: {
@@ -1474,6 +1502,15 @@ export interface components {
             repo: string;
             /** @description the branch to drop; omitted or empty drops every branch of the repository */
             ref?: string;
+        };
+        SetFetchDependenciesRequest: {
+            scope: string;
+            repo: string;
+            fetch_dependencies: boolean;
+        };
+        RepoSettings: {
+            repo: string;
+            fetch_dependencies: boolean;
         };
         DropGraphsResult: {
             repo: string;
@@ -2624,6 +2661,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DropGraphsResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setFetchDependencies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFetchDependenciesRequest"];
+            };
+        };
+        responses: {
+            /** @description The repository's setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSettings"];
                 };
             };
             default: components["responses"]["Error"];

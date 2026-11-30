@@ -61,6 +61,7 @@ func Haunt() { _ = lib.Ghost }
 		t.Fatal(err)
 	}
 	w := &reference.Worker{Pool: e.db.Reference, Fetcher: fake}
+	fetchDependencies(t, e.db)
 	if _, err := w.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +81,7 @@ func Haunt() { _ = lib.Ghost }
 	if !up.Pending || !strings.Contains(up.Note, "v1.1.0") || len(up.From) != 1 || up.From[0] != "v1.0.0" {
 		t.Fatalf("before the fetch: %+v", up)
 	}
+	fetchDependencies(t, e.db)
 	if pass, err := w.RunOnce(ctx); err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker serving the request: %+v %v", pass, err)
 	}
