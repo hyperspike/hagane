@@ -55,19 +55,100 @@ the work that is still operator-only.
 
 ### Where it lives
 
-- **Routes.** `/admin/<scope>` with tabs: Members, Scopes, Policy,
-  Repositories, Agents. `/admin` redirects to the first scope the viewer
-  maintains. The existing `/members/<scope>` stays as a link target and
-  points to the Members tab when the viewer can edit.
-- **Visibility.** The tabs show only when the viewer is a maintainer, and
-  hiding them is a convenience only: every API call is checked on the
-  server by the methods above. `GET /session` gains a `maintains: [scope
-  path]` list (scopes with a direct or cascading maintainer grant) so the
-  UI can decide what to show without probing.
+- **One admin area per administered subtree, not tabs on every scope.**
+  A cascading maintainer can administer every scope under their grant,
+  and the UI lets them, but it does not repeat a set of admin tabs on
+  each of those scopes. Instead `/admin/<scope>` opens at the top of what
+  the viewer administers and shows the whole subtree at once:
+  - **Members** is one matrix of people × scopes. Each cell shows the
+    direct role, or the role inherited by cascade with the scope it comes
+    from, and whether it is manual or IdP-sourced. Grants and revokes are
+    made on a cell. A person's row answers "where does their access come
+    from" without visiting each scope.
+  - **Policy** is one table of scopes × settings (source mode, doc
+    imports), each with its effective value, so an inherited mode or a
+    ceiling capping it is visible in one place.
+  - **Scopes**, **Repositories** and **Agents** are likewise single lists
+    over the subtree, each row naming its scope.
+  - A scope tree on the side narrows any tab to one branch.
+- **Routes.** `/admin` opens the highest scope the viewer administers.
+  A viewer whose cascading grants sit in separate branches gets a chooser.
+  `/admin/<scope>` narrows to a branch. The existing `/members/<scope>`
+  stays as a link target and points to the narrowed Members tab when the
+  viewer can edit.
+- **Visibility.** The Admin link shows only to maintainers, and hiding it
+  is a convenience only: every API call is checked on the server by the
+  methods above. `GET /session` gains a `maintains: [scope path]` list
+  (the scopes with a direct or cascading maintainer grant) so the UI can
+  decide what to show without probing. A maintainer of one scope without
+  cascade sees that scope alone, with the same tabs.
+- **Subtree reads.** The consolidated views need list endpoints over a
+  subtree, such as `GET /admin/members?root=<scope>`, rather than one call
+  per scope. They are new read methods that use `scope_closure` and run as
+  the viewer under row-level security, so a scope the viewer cannot
+  administer never appears in them.
 - **API.** New paths in `api/openapi.yaml` under `/admin/...`. Generated
   code is regenerated and committed as usual (`make generate`,
   `make check-generate`). Each change is a `POST` with the CSRF header and
   the Origin check, the same as approve and reject.
+
+### Organizations and people
+
+A principal is an account. An organization is a tenant. Neither should
+be defined by the other. Today a principal is global (`principals`, with
+no organization), and the only link from a person to an organization is
+being granted a scope in it (`scope_members`, `scope_access`). That
+conflates "belongs to the organization" with "has access to some scope",
+and it puts organization-level facts on the global account:
+`principals.disabled_at` disables someone everywhere, and
+`principals.handle` is unique across the whole instance even though
+[client-identity.md](client-identity.md) says it is unique across the
+organization.
+
+Add an explicit membership relation, `org_members`, that both sides read
+through:
+
+| Column | Meaning |
+| --- | --- |
+| `org_id`, `principal_id` | primary key; `org_id` references the organization root |
+| `status` | `active` or `suspended` |
+| `source` | `init`, `manual`, `idp`, or `agent` (service principals) |
+| `added_by`, `added_at`, `updated_at` | provenance |
+
+- **From the organization's side** the owner lists, adds, suspends and
+  removes people. This is the People page and the phase 1 picker, which
+  needs nothing beyond this relation.
+- **From the person's side** `/account` lists the organizations they
+  belong to and lets them switch. Their account-level data (display name,
+  identities, their own tokens) stays on the principal and is the same in
+  every organization.
+- **Grants require membership.** `scope_members` gets a foreign key
+  `(org_id, principal_id)` to `org_members`, so a person cannot hold a
+  grant in an organization they don't belong to. Removing someone from
+  the organization deletes their grants there in the same transaction,
+  and both are audited.
+- **Suspension is per organization.** `scope_access` is maintained with
+  suspended members left out, so suspension takes effect on the next
+  transaction like a revoke, and lifting it restores the grants
+  unchanged. `principals.disabled_at` stays as the operator's global
+  switch.
+- **IdP provisioning** creates or reactivates the `org_members` row
+  (`source = 'idp'`) before syncing group grants. The SSO allow rules
+  still decide who may sign in at all.
+- **It is a tenant table**, with row-level security enabled and forced.
+  Members of an organization can read its member list: the picker needs
+  this, and it holds only the people they could already see through
+  grants and history. Only a cascading maintainer of the organization
+  root can write it, and not the owner's own row, which stays
+  operator-only like the owner's root grant.
+- **Migration** (forward-only): backfill one row per distinct
+  `(org_id, principal_id)` in `scope_members`, plus each organization's
+  owner (`source = 'init'`) and the principals behind its agents, then
+  add the foreign key.
+
+This lands at the start of phase 1, because the picker and the lockout
+guard both need it, rather than deriving membership from grants first and
+replacing that later.
 
 ### Phase 1: wrap what exists
 
@@ -91,11 +172,12 @@ the work that is still operator-only.
      `internal/memory/admin.go`, not just a UI check.
 2. **Choosing whom to add.** Principals are global, not tenant-owned
    (`migrations/00003`: protected by privileges, not RLS), so the picker
-   must not list every principal in the instance. It lists **principals
-   who already have any membership in the same organization**, searched by
-   display name or handle, through a new query that joins `scope_access`
-   on the organization. People with no membership yet are added in phase 2
-   (invite or create), or by the owner through the operator CLI meanwhile.
+   must not list every principal in the instance. It lists **active
+   members of the organization** from `org_members` (see "Organizations
+   and people"), searched by display name or handle. A person keeps their
+   organization membership after their last grant is revoked, so they can
+   be granted again. People who are not members yet are added in phase 2
+   (People), or by the owner through the operator CLI meanwhile.
    Service principals (agents) show with their kind and are allowed, as
    they are in the CLI.
 3. **Child scopes** (`POST /admin/scopes`). Create a child with a level,
@@ -123,7 +205,7 @@ before it gets a page. None of them reuses the operator paths.
 
 | Page | Replaces CLI | Needs |
 | --- | --- | --- |
-| People | `principal create/list/disable/enable` | an org-membership relation for principals (today principals are global), so an owner can list and disable people in their organization without seeing other tenants' principals |
+| People | `principal create/list/disable/enable` | add, suspend and remove through `org_members` (above), never touching the global principal; "add" creates a principal only when the person has none, and otherwise links the existing one (invitation flow to be designed) |
 | Handles | none yet | [client-identity.md](client-identity.md) says "an administrator can set" a person's handle, but no path does today; set-once (handles are immutable), with the same format and collision rules as provisioning |
 | Identities | `principal identities/link-identity/unlink-identity` | owner-only unlink; linking stays the person's own Connect SSO flow, never done for someone else |
 | Group mappings | `idp-groups` | CRUD on IdP group → (scope, role, cascade) as the owner, with a preview of whom it would affect |
@@ -200,14 +282,35 @@ login.
 - A sensitive change with an old `signed_in_at` gets `reauth_required`
   and changes nothing.
 - Editing an IdP-sourced membership is refused.
+- A grant to a principal with no `org_members` row in that organization
+  fails on the foreign key, both through the API and in a direct insert
+  as `codeboard_app`.
+- A suspended member's next transaction has no access in that
+  organization and keeps access in any other organization they belong
+  to. Lifting the suspension restores the same grants.
+- A member of one organization cannot read or write another
+  organization's `org_members` rows. A maintainer of a non-root scope
+  cannot add, suspend or remove organization members, and nobody but the
+  operator can change the owner's row.
+- The consolidated subtree reads never return a scope, member or setting
+  outside what the viewer administers, such as a sibling branch, or the
+  children of a scope where the viewer's maintainer grant does not
+  cascade.
 
 ## Open questions
 
-- Should a cascading maintainer of the organization see every scope's
-  admin tabs, or only scopes where they hold a direct grant? This proposal
-  says every scope covered by the cascade, which matches what the service
-  methods already allow.
-- Should phase 2's org membership for principals be explicit (an
-  `org_principals` table) or derived (any membership in the organization)?
-  Derived is simpler, but it means a person with all grants revoked
-  disappears from People and cannot be re-added from the UI.
+- **Where handles live.** They are global today (`principals.handle
+  UNIQUE`) and appear in agent handles (`@dan/codeboard-9f3a1c2e`).
+  Moving them to `org_members` matches "unique across the organization"
+  and the separation of accounts and tenants, but it makes an agent's
+  handle depend on the organization it works in, which affects signals
+  and `agent_list`. The choice is between moving them and amending
+  `client-identity.md` to say "unique across the instance".
+- **Inviting someone without a principal.** Phase 2's People page needs a
+  way to add a person who has never signed in. The options are a
+  pre-created principal claimed at first SSO sign-in, which must be
+  matched by issuer and subject, never email, or an invitation link.
+- **Tokens and organizations.** Personal access tokens belong to a
+  principal and work in every organization the person belongs to. Should
+  a token be limited to one organization, so that suspension there or a
+  leaked token is contained?
