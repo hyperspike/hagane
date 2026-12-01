@@ -222,3 +222,80 @@ func TestFetchDependenciesPathEcosystems(t *testing.T) {
 		t.Fatalf("wanted with fetching on: %v", got)
 	}
 }
+
+// TestFetchDependenciesOffStillResolvesLater: a repository that does not
+// fetch dependencies resolves its uses into graphs the tier already has,
+// even when no repository that fetches still waits on them. Migration
+// 00047 promised this ("Uses still resolve into the dependency graphs
+// already fetched"), but the wanted lists read only fetching repositories'
+// unresolved uses, so a graph ingested (or fully re-ingested, as an
+// extractor change forces) after the version was fetched never resolved:
+// on the LAN stack, codeboard's 5,968 uses at codeboard/103, with
+// connectrpc.com/connect/v2@v2.0.2 in the tier, and none of its through
+// edges.
+func TestFetchDependenciesOffStillResolvesLater(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	const scope = "acme/platform/payments"
+	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeModules{t: t, dirs: map[string]string{
+		"example.com/shared@v1.0.0": writeModule(t, map[string]string{
+			"go.mod": "module example.com/shared\n\ngo 1.21\n",
+			"lib.go": "package shared\n\n// Do does it.\nfunc Do() {}\n",
+		}),
+	}}
+	w := &reference.Worker{Pool: f.db.Reference, Fetcher: fake}
+	ingest := func(repo, base, commit string) codegraph.IngestResult {
+		main := goFile("main.go", []string{"main"}, nil)
+		main.ExternalRefs = []codegraph.ExternalRef{{Src: "main.go::main", Kind: "calls",
+			Ecosystem: "go", Package: "example.com/shared", Version: "v1.0.0", Target: ".::Do", Line: 3}}
+		return f.ingest(t, f.writer, codegraph.IngestInput{Repo: repo, Ref: "main", Extractor: "codeboard/1",
+			BaseCommit: base, Commit: commit, Full: true, Files: []codegraph.File{main}})
+	}
+	resolved := func(graph codegraph.IngestResult) int {
+		t.Helper()
+		var n int
+		if err := postgres.WithActorReadTx(ctx, f.pool, f.writer.Actor(), func(tx postgres.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FROM code_external_refs
+WHERE graph_id = $1 AND resolved_node IS NOT NULL`, graph.GraphID).Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// One repository fetches example.com/shared@v1.0.0, then stops.
+	ingest("on", "", c1)
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "on", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.calls) != 1 {
+		t.Fatalf("fetches %v, want example.com/shared once", fake.calls)
+	}
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "on", false); err != nil {
+		t.Fatal(err)
+	}
+
+	// A repository synced later, and the first one re-ingested in full,
+	// resolve into the graph already fetched, without fetching again.
+	late := ingest("late", "", c1)
+	again := ingest("on", c1, c2)
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolved(late); got != 1 {
+		t.Errorf("late repository resolved %d uses, want 1", got)
+	}
+	if got := resolved(again); got != 1 {
+		t.Errorf("re-ingested repository resolved %d uses, want 1", got)
+	}
+	if len(fake.calls) != 1 {
+		t.Errorf("fetches %v: a repository that does not fetch fetched", fake.calls)
+	}
+}

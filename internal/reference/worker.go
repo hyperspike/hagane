@@ -84,9 +84,10 @@ func (w *Worker) Run(ctx context.Context, interval time.Duration) error {
 			w.logger().Error("reference pass failed", "err", err)
 		default:
 			w.lastPass.Store(time.Now().UnixNano())
-			if pass.Versions > 0 {
-				w.logger().Info("reference pass", "versions", pass.Versions, "fetched", pass.Fetched, "failed", pass.Failed,
-					"private", pass.Private, "deferred", pass.Deferred, "resolved", pass.Resolved, "missed", pass.Missed)
+			if pass.Versions > 0 || pass.ResolveOnly > 0 {
+				w.logger().Info("reference pass", "versions", pass.Versions, "resolve_only", pass.ResolveOnly,
+					"fetched", pass.Fetched, "failed", pass.Failed, "private", pass.Private, "deferred", pass.Deferred,
+					"resolved", pass.Resolved, "missed", pass.Missed)
 			}
 		}
 		select {
@@ -100,8 +101,11 @@ func (w *Worker) Run(ctx context.Context, interval time.Duration) error {
 // Pass reports one pass.
 type Pass struct {
 	Versions int `json:"versions"` // dependency versions with uses to look up
-	Fetched  int `json:"fetched"`  // archives fetched and ingested
-	Failed   int `json:"failed"`
+	// ResolveOnly are versions resolved into graphs the tier already has,
+	// for repositories that do not fetch dependencies (migration 00050).
+	ResolveOnly int `json:"resolve_only"`
+	Fetched     int `json:"fetched"` // archives fetched and ingested
+	Failed      int `json:"failed"`
 	// Private are versions skipped because an organization lists the
 	// module as private; Deferred those waiting out a failure's back-off
 	// or this pass's fetch budget.
@@ -249,6 +253,33 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 			pass.Fetched++
 		}
 	}
+	// Uses still unresolved whose versions the tier has, whichever
+	// repository's turn fetched them: resolved, never fetched (00050).
+	var resolvable []wantedVersion
+	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT package, version, dirs, uses FROM cb_reference_resolvable_go()`)
+		if err != nil {
+			return err
+		}
+		resolvable, err = pgx.CollectRows(rows, pgx.RowToStructByPos[wantedVersion])
+		return err
+	}); err != nil {
+		return pass, err
+	}
+	for _, v := range resolvable {
+		if err := ctx.Err(); err != nil {
+			return pass, err
+		}
+		if private.Private(v.Package) {
+			continue
+		}
+		v.ResolveOnly = true
+		pass.ResolveOnly++
+		if _, _, err := w.version(ctx, graphs, tier, v, &goBudget, &pass); err != nil {
+			pass.Failed++
+			w.logger().Warn("reference resolve failed", "module", v.Package, "version", v.Version, "err", err)
+		}
+	}
 	// Maven BOMs first: the versions they give are looked up below.
 	if err := w.runMavenBOMs(ctx, tier, private, &budget, &pass); err != nil {
 		return pass, err
@@ -276,6 +307,9 @@ type wantedVersion struct {
 	Package, Version string
 	Dirs             []string
 	Uses             int64
+	// ResolveOnly resolves uses into the graph the tier has, as it is:
+	// nothing is fetched or re-extracted (cb_reference_resolvable_go).
+	ResolveOnly bool `db:"-"`
 }
 
 // version brings one dependency version's graph up to the packages its
@@ -330,7 +364,7 @@ func (w *Worker) version(ctx context.Context, graphs *codegraph.Service, tier Ti
 			need = append(need, ip)
 		}
 	}
-	if len(need) > 0 || stale && len(have) > 0 {
+	if (len(need) > 0 || stale && len(have) > 0) && !v.ResolveOnly {
 		if state != nil && state.Status == "failed" && state.NextAttemptAt != nil && time.Now().Before(*state.NextAttemptAt) {
 			return false, true, nil
 		}

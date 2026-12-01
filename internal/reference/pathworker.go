@@ -109,6 +109,39 @@ func (w *Worker) runPathEcosystems(ctx context.Context, graphs *codegraph.Servic
 				pass.Fetched++
 			}
 		}
+		// Uses still unresolved whose versions the tier has: resolved,
+		// never fetched (migration 00050).
+		var resolvable []wantedVersion
+		if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT package, version, uses FROM cb_reference_resolvable($1)`, pe.Eco)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				v := wantedVersion{ResolveOnly: true}
+				if err := rows.Scan(&v.Package, &v.Version, &v.Uses); err != nil {
+					return err
+				}
+				resolvable = append(resolvable, v)
+			}
+			return rows.Err()
+		}); err != nil {
+			return err
+		}
+		for _, v := range resolvable {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if private.Private(v.Package) {
+				continue
+			}
+			pass.ResolveOnly++
+			if _, _, err := w.pathVersion(ctx, graphs, tier, pe, fetcher, v, &b, pass); err != nil {
+				pass.Failed++
+				w.logger().Warn("reference resolve failed", "ecosystem", pe.Eco, "package", v.Package, "version", v.Version, "err", err)
+			}
+		}
 		if pe.Eco == EcosystemMaven {
 			if err := w.repointMaven(ctx, tier, pe, pass); err != nil {
 				return err
@@ -154,7 +187,7 @@ func (w *Worker) pathVersion(ctx context.Context, graphs *codegraph.Service, tie
 	if err != nil {
 		return false, false, err
 	}
-	if graph.HeadCommit == "" || graph.Extractor != extract.Version {
+	if (graph.HeadCommit == "" || graph.Extractor != extract.Version) && !v.ResolveOnly {
 		if state != nil && state.Status == "failed" && state.NextAttemptAt != nil && time.Now().Before(*state.NextAttemptAt) {
 			return false, true, nil
 		}

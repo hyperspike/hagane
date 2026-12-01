@@ -213,7 +213,7 @@ INSERT INTO idp_group_mappings (org_id, issuer, group_name, scope_id, role) VALU
 		wanted != "github.com/spf13/cobra@v1.8.1 . 1" {
 		t.Fatalf("reference role's wanted versions: %q %v", wanted, err)
 	}
-	for _, fn := range []string{`SELECT cb_reference_wanted_go()`, `SELECT * FROM cb_reference_wanted_go_via()`, `SELECT cb_resolved_changes_through($1, 'calls', NULL, NULL)`, `SELECT cb_reference_resolve($1, 'go', 'm', 'v1')`, `SELECT cb_reference_mark('go', 'm', 'v1', true)`} {
+	for _, fn := range []string{`SELECT cb_reference_wanted_go()`, `SELECT * FROM cb_reference_wanted_go_via()`, `SELECT * FROM cb_reference_resolvable_go()`, `SELECT * FROM cb_reference_resolvable('npm')`, `SELECT cb_resolved_changes_through($1, 'calls', NULL, NULL)`, `SELECT cb_reference_resolve($1, 'go', 'm', 'v1')`, `SELECT cb_reference_mark('go', 'm', 'v1', true)`} {
 		args := []any{}
 		if strings.Contains(fn, "$1") {
 			args = append(args, pub.graph)

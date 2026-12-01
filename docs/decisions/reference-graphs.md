@@ -33,7 +33,13 @@ source is stored on the server (`source-on-server.md`).
   on the LAN stack one install queued 250 dependency graphs, over 480,000
   nodes, ahead of its own repositories. Turning it off stops new fetches
   only. The graphs already fetched stay, and any repository's uses still
-  resolve into them, whichever repository's turn fetched them.
+  resolve into them, whichever repository's turn fetched them: the worker
+  lists those through `cb_reference_resolvable*` (migration `00050`) and
+  resolves them without fetching or re-extracting. Until `00050` the
+  wanted lists were the only route to resolution, so a use ingested after
+  its version was fetched never resolved, and a full re-ingest (forced by
+  every extractor change) left a repository with no resolved uses and no
+  through edges.
 - **Tenants' lockfiles, not a catalog.** Client ingests carry dependency
   nodes with their pinned versions (`package-manifests.md`). A dependency
   version is fetched the first time a graph that fetches dependencies pins it. A version no graph
