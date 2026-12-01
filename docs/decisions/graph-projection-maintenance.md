@@ -1,11 +1,11 @@
 # Decision: graph reads that do not wait for maintenance, and a projection without the dependency tier
 
 Status: accepted, 2026-12-01, in two parts. Part 1 (reads from the last
-built projection, with a staleness flag) is built: migration `00053`. Part 2 (the
-dependency tier in its own projection) is proposed: it starts with the
-experiment below. It follows `graph-reader-functions.md`, which removed
-pgGraph's per-query RLS cost. The measurements are in
-`research/perf/graph-queries-2026-12-01.md`.
+built projection, with a staleness flag) is built: migration `00053`. Part
+2 (the dependency tier in its own projection) is measured and planned: the
+tables are partitioned by organization (below), not yet built. It follows
+`graph-reader-functions.md`, which removed pgGraph's per-query RLS cost.
+The measurements are in `research/perf/graph-queries-2026-12-01.md`.
 
 ## Problem
 
@@ -130,18 +130,91 @@ engine when the graph changes. Dependency tools (`graph_node` with a
 `dependency`, upgrade impact) would need their own connection pool, or
 pooled connections would reload a graph on every switch.
 
-**The experiment that decides it**, on the `codeboard_perf` copy:
+### Measured (2026-12-01, `research/scripts/tier_projection.sh`)
 
-1. Copy the tier's rows into separate tables and register them as a
-   named graph `reference`; delete them from `code_nodes` and
-   `code_edges`.
-2. Time `graph.maintenance()` for the default graph with 1,000 and
-   20,000 pending rows, against the 90 s it takes now.
-3. Time `select_graph` switches on one backend.
-4. If maintenance falls as expected, write the migration plan
-   (separate tables, the reference worker's writes, the external
-   reference foreign key and the separate pool) as the next step of this
-   record.
+On the `codeboard_perf` copy, with the tier's rows moved into their own
+tables and registered as a named graph `reference`
+(`research/perf/tier-projection-2026-12-01.txt`):
+
+| | Full projection (today) | Default graph without the tier | Tier as named graph |
+| --- | --- | --- | --- |
+| Size | 1.22 M nodes, 4.40 M edges | 267 k, 913 k | 954 k, 3.49 M |
+| Build | not timed | 17 s | 63 s |
+| `graph.maintenance()`, 1,000 pending | 94 s, 89 s | 18 s, 20 s | not applicable |
+| `graph.maintenance()`, 20,000 pending | not timed | 17 s | not applicable |
+| First read in a backend (load) | 3 to 5 s | 0.45 s | 2.1 s |
+| Warm read | 12 to 19 ms | 4 ms | 8 ms |
+
+Default maintenance stays at 15 s with the tier graph registered, even
+when only the tier has changed: it does not rebuild the tier. The tier
+graph is maintained separately, with `graph.maintenance_graph('reference')`
+(63 s), and only the reference worker changes it. Fetching is off by
+default.
+
+Switching a backend between the graphs costs `select_graph` (20 to 60 ms)
+and then a reload of the graph switched to: 2.1 s for the tier, 0.38 s
+back to the default. Dependency reads therefore need their own
+connections.
+
+### Which tables: partitions, not separate tables
+
+A survey of the code (2026-12-01) found that the tier has no code path of
+its own:
+
+- Ingest, graph-worker analytics, the embedding and similarity workers,
+  and every MCP graph tool that takes `dependency` run on tier graphs
+  through the same queries as tenant graphs: about 75 of the 93 queries on
+  `code_nodes` and `code_edges`, in about 35 Go files.
+- Five foreign keys point from tenant rows at tier nodes:
+  `code_external_refs.resolved_node`, `code_callback_summaries.func_node`
+  and `slot_node`, `code_edge_vias.via_node`, and the embeddings key.
+
+Separate tables would split every one of those paths in two.
+**Partitioning `code_nodes` and `code_edges` by `org_id`**, with one
+partition for the reference organization and the default partition for
+everything else, leaves every query on the parent tables as it is.
+
+Checked with pgGraph 1.2.1, on small partitioned tables in the copy:
+
+- Each partition registers as a source of its own named graph. pgGraph
+  installs its sync triggers on the partitions.
+- A row inserted through the parent is routed to its partition and lands
+  in that partition's sync log.
+- A traversal of each graph sees only its own partition.
+  `maintenance_graph` maintains one graph alone.
+
+What partitioning costs:
+
+- **Primary keys.** Postgres requires the partition key in every unique
+  constraint on the parent, so `code_nodes` becomes `PRIMARY KEY (id,
+  org_id)`. Each partition can still have `UNIQUE (id)`, which pgGraph's
+  single-column endpoints and per-partition foreign keys need.
+- **Foreign keys.** Those from `code_edges` stay within a partition: an
+  edge never leaves its graph, so it never leaves its tier. They move to
+  the partitions. Those from other tables reference `(id, org_id)` on the
+  parent, or the reference partition directly where a trigger already
+  forces a tier node (`resolved_node`, `via_node`).
+- **The reader functions.** `cb_graph_traverse` and
+  `cb_graph_shortest_path` name the tenant partition for tenant graphs.
+  For a dependency graph they select the `reference` graph, on a
+  connection pool kept for dependency reads.
+- **The migration rewrites both tables:** 1.3 GB and 1.8 GB on the LAN
+  stack, with their indexes and foreign keys. It needs a maintenance
+  window. Graph ingests and reads stop while it runs. Memory itself is
+  unaffected.
+- **The reference organization must exist** before the partition can name
+  it. `reference.InitTier` creates it, so the migration creates the
+  partition when the tier exists, and `InitTier` creates it otherwise.
+
+### Next
+
+1. A migration on the copy: partition both tables, move the foreign keys,
+   register two graphs. Time it, and run the full test suite against it.
+2. The reader functions and a dependency-read pool in `internal/codegraph`.
+3. The graph worker maintains `default` on its schedule and `reference`
+   after reference-worker ingests. The projection watermark (Part 1)
+   becomes per graph.
+4. A maintenance window on the LAN.
 
 ## Consequences
 

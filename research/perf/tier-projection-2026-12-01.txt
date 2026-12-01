@@ -1,0 +1,46 @@
+sizes: nodes 1221048 edges 4404459
+1. full projection, maintenance with 1000 pending: 94058 ms
+   again: 88757 ms
+2. moving the tier to reference_nodes / reference_edges
+   default build: 17288 ms; sizes: nodes 267174 edges 913379 / tier nodes 953874 edges 3491080
+3. tenant-only projection, maintenance with 1000 pending: 18036 ms
+   again: 19740 ms
+   with 20000 pending: 17010 ms
+4. the tier as named graph 'reference'
+(35b257dd-0226-a302-2cbf-33757be5bfae,reference,10,10,,public,user,hot,shared,csr_readonly,"2026-12-01 14:52:42.488278+00","2026-12-01 14:52:42.488278+00")
+
+
+   reference build: 63035 ms
+default|global
+reference|user
+Time: 0.148 ms
+@default-read
+Time: 0.040 ms
+Time: 0.262 ms
+Time: 452.353 ms
+Time: 1.309 ms
+@default-read-warm
+Time: 0.028 ms
+Time: 0.053 ms
+Time: 4.285 ms
+Time: 0.032 ms
+@select-reference
+Time: 20.744 ms
+@reference-read
+Time: 0.028 ms
+Time: 0.047 ms
+Time: 2118.780 ms (00:02.119)
+Time: 15.578 ms
+@reference-read-warm
+Time: 0.027 ms
+Time: 0.053 ms
+Time: 8.175 ms
+Time: 0.032 ms
+@select-default
+Time: 60.409 ms
+@default-read-after-switch
+Time: 0.031 ms
+Time: 0.353 ms
+Time: 379.186 ms
+Time: 2.823 ms
+exit 0
