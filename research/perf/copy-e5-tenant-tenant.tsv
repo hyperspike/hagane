@@ -1,0 +1,6 @@
+# graph bd25e520-5b09-4a73-8151-946103cd856e at 1b7e694e4cbe38101a5e729d80ae60b1f1718623, timeout 60000 ms, settings default, pgGraph 1.2.1
+case	mode	cold_ms	warm_ms	rows	error
+traverse_small	owner	907	1004		Invalid filter condition: explicit tenant arguments are not accepted for tenant_column-registered graphs while graph.enforce_tenant_scope is on; set the trusted session tenant via graph.tenant_setting instead of passing tenant as a query argument
+traverse_small	app	1102	880		Invalid filter condition: explicit tenant arguments are not accepted for tenant_column-registered graphs while graph.enforce_tenant_scope is on; set the trusted session tenant via graph.tenant_setting instead of passing tenant as a query argument
+traverse_hub	owner	826	852		Invalid filter condition: explicit tenant arguments are not accepted for tenant_column-registered graphs while graph.enforce_tenant_scope is on; set the trusted session tenant via graph.tenant_setting instead of passing tenant as a query argument
+traverse_hub	app	935	871		Invalid filter condition: explicit tenant arguments are not accepted for tenant_column-registered graphs while graph.enforce_tenant_scope is on; set the trusted session tenant via graph.tenant_setting instead of passing tenant as a query argument

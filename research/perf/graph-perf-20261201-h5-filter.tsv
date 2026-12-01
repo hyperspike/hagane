@@ -1,0 +1,6 @@
+# graph bd25e520-5b09-4a73-8151-946103cd856e at 1b7e694e4cbe38101a5e729d80ae60b1f1718623, timeout 60000 ms, pgGraph 1.2.1
+case	mode	cold_ms	warm_ms	rows	error
+traverse_small_filtered	owner	0	0		
+traverse_small_filtered	app	0	0		syntax error at or near "$"
+traverse_small	owner	8919	7619		Another graph maintenance operation or registered source transaction is active
+traverse_small	app	8190	5186		Another graph maintenance operation or registered source transaction is active

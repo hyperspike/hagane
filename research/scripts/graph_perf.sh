@@ -11,7 +11,10 @@
 # client_connection_check_interval are all 0 there, and nginx allows the
 # upstream an hour, so nothing stops such a query.
 #
-# Each case runs twice, in a transaction that is rolled back:
+# Each case runs twice in one session, in read-only transactions that
+# commit, as the server's reads do. (A graph pgGraph loads inside a
+# transaction that rolls back is discarded, so rolling back would make
+# every run pay the 3 to 5 s load again.) The two modes:
 #   owner  as the superuser, so RLS does not apply (pgGraph's own cost);
 #   app    as cb_app with app.principal_id, app.org_id and app.auth_method
 #          set, as postgres.WithActorTx does (pgGraph plus RLS visibility).
@@ -21,21 +24,26 @@
 #
 # Usage: research/scripts/graph_perf.sh [case ...]
 #   cases: path_neg path_pos path_imports_neg traverse_hub traverse_small
-#   env:   PGCONTAINER (codeboard-lan-postgres-1), GRAPH (codeboard main),
+#          traverse_small_filtered traverse_hub_filtered
+#   env:   PGCONTAINER (codeboard-lan-postgres-1), PGDATABASE (codeboard), GRAPH (codeboard main),
 #          PRINCIPAL, TIMEOUT_MS (60000), EXPLAIN=1 for EXPLAIN ANALYZE,
 #          OUT (research/perf/graph-perf-<UTC timestamp>.tsv)
 set -euo pipefail
 
 PGCONTAINER=${PGCONTAINER:-codeboard-lan-postgres-1}
+PGDATABASE=${PGDATABASE:-codeboard}
 GRAPH=${GRAPH:-bd25e520-5b09-4a73-8151-946103cd856e}
 PRINCIPAL=${PRINCIPAL:-}
 TIMEOUT_MS=${TIMEOUT_MS:-60000}
 EXPLAIN=${EXPLAIN:-0}
+# SETTINGS: extra settings for each run, as 'name=value;name=value'
+# (e.g. graph.query_freshness=off), to attribute a cost to one of them.
+SETTINGS=${SETTINGS:-}
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 OUT=${OUT:-$ROOT/research/perf/graph-perf-$(date -u +%Y%m%dT%H%M%SZ).tsv}
 DEP_KINDS='{calls,invokes,indirect_call,imports,imports_deferred,imports_from,inherits,mixes_in,references,re_exports,tests,generated_from,middleware}'
 
-psql_() { docker exec -i "$PGCONTAINER" psql -U codeboard -d codeboard -v ON_ERROR_STOP=1 -qAt "$@"; }
+psql_() { docker exec -i "$PGCONTAINER" psql -U codeboard -d "$PGDATABASE" -v ON_ERROR_STOP=1 -qAt "$@"; }
 
 node_id() {
 	psql_ -c "SELECT id FROM code_nodes WHERE graph_id = '$GRAPH' AND key = '$1'"
@@ -69,6 +77,12 @@ case_sql() {
 		SQL[path_imports_neg]=$(printf "$sp" "$memory" "$mcp" '{imports}')         # file->package edges only
 		SQL[traverse_hub]=$(printf "$tr" "$file" 3 101)                             # 294-degree struct
 		SQL[traverse_small]=$(printf "$tr" "$link" 1 101)
+		# The same, told to stay in this graph: graph_id is a registered
+		# filter column (migration 00011), which traverseSQL never passes.
+		local filter="graph.eq('graph_id', '$GRAPH'::text)" trf
+		trf=${tr/NULL::jsonb/$filter}
+		SQL[traverse_small_filtered]=$(printf "$trf" "$link" 1 101)
+		SQL[traverse_hub_filtered]=$(printf "$trf" "$file" 3 101)
 	}
 }
 case_sql
@@ -85,20 +99,25 @@ SELECT set_config('app.principal_id', '$PRINCIPAL', true), set_config('app.org_i
 	if [[ $EXPLAIN == 1 ]]; then
 		q="EXPLAIN (ANALYZE, BUFFERS) $q"
 	fi
+	local extra="" kv
+	IFS=';' read -ra kv <<<"$SETTINGS"
+	for kv in "${kv[@]}"; do
+		[[ -n $kv ]] && extra+="SET LOCAL ${kv%%=*} = '${kv#*=}';"$'\n'
+	done
 	local script="\\timing on" phase
 	for phase in cold warm; do
 		script+="
-BEGIN;
+BEGIN READ ONLY;
 SET LOCAL statement_timeout = $TIMEOUT_MS;
 SET LOCAL graph.operation_timeout_ms = $TIMEOUT_MS;
-$setup
+$extra$setup
 \\echo @$phase
 $q;
 \\echo @end
-ROLLBACK;"
+COMMIT;"
 	done
 	local out
-	out=$(docker exec -i "$PGCONTAINER" psql -U codeboard -d codeboard -qAt 2>&1 <<<"$script" || true)
+	out=$(docker exec -i "$PGCONTAINER" psql -U codeboard -d "$PGDATABASE" -qAt 2>&1 <<<"$script" || true)
 	if [[ $EXPLAIN == 1 ]]; then
 		printf '%s\n' "$out" >"${OUT%.tsv}-$name-$mode.plan"
 	fi
@@ -120,8 +139,8 @@ cases=("$@")
 ((${#cases[@]})) || cases=(path_pos traverse_small path_imports_neg traverse_hub path_neg)
 mkdir -p "$(dirname "$OUT")"
 {
-	printf '# graph %s at %s, timeout %s ms, pgGraph %s\n' "$GRAPH" \
-		"$(psql_ -c "SELECT head_commit FROM code_graphs WHERE id = '$GRAPH'")" "$TIMEOUT_MS" \
+	printf '# graph %s at %s, timeout %s ms, settings %s, pgGraph %s\n' "$GRAPH" \
+		"$(psql_ -c "SELECT head_commit FROM code_graphs WHERE id = '$GRAPH'")" "$TIMEOUT_MS" "${SETTINGS:-default}" \
 		"$(psql_ -c "SELECT extversion FROM pg_extension WHERE extname = 'graph'")"
 	printf 'case\tmode\tcold_ms\twarm_ms\trows\terror\n'
 } >"$OUT"
