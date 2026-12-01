@@ -542,15 +542,13 @@ func (s *Service) Traverse(ctx context.Context, p memory.Principal, ref GraphRef
 	return g, sg, err
 }
 
-// traverseSQL calls pgGraph's traverse with every argument given its exact
-// declared type, so no other overload can be a better match (see
-// docs/decisions/code-graph-schema.md).
+// traverseSQL runs pgGraph's traverse through cb_graph_traverse
+// (migration 00051, docs/decisions/graph-reader-functions.md), which checks
+// the caller's access to the graph and keeps the search inside it, without
+// pgGraph's per-query RLS enforcement. Every argument has its exact type.
 const traverseSQL = `
-SELECT t.node_id::uuid, t.depth, t.capped
-FROM graph.traverse('public.code_nodes'::regclass::oid, $1::text, $2::integer, $3::text[], $4::text,
-                    NULL::oid[], NULL::jsonb, NULL::text, 'bfs'::text, 'node_global'::text,
-                    true, false, $5::integer, 0::integer, 100000::integer, 100000::integer) t
-ORDER BY t.depth`
+SELECT node_id, depth, capped
+FROM cb_graph_traverse($1::uuid, $2::uuid, $3::integer, $4::text[], $5::text, $6::integer)`
 
 func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, root db.CodeNode, depth int, direction string, kinds []string, limit int) (Subgraph, error) {
 	sg := Subgraph{Root: nodeView(root, true)}
@@ -574,7 +572,7 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 	depths := map[uuid.UUID]int{}
 	var order []uuid.UUID
 	for _, dir := range dirs {
-		capped, err := traverseInto(ctx, tx, root.ID, depth, edgeTypes, dir, limit+1, depths, &order)
+		capped, err := traverseInto(ctx, tx, graph, root.ID, depth, edgeTypes, dir, limit+1, depths, &order)
 		if err != nil {
 			return sg, err
 		}
@@ -622,9 +620,9 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 
 // traverseInto runs one pgGraph traversal from root and records each node
 // reached at its smallest depth, appending nodes not seen before to order.
-func traverseInto(ctx context.Context, tx pgx.Tx, root uuid.UUID, depth int, edgeTypes []string, direction string, limit int,
+func traverseInto(ctx context.Context, tx pgx.Tx, graph, root uuid.UUID, depth int, edgeTypes []string, direction string, limit int,
 	depths map[uuid.UUID]int, order *[]uuid.UUID) (capped bool, err error) {
-	rows, err := tx.Query(ctx, traverseSQL, root.String(), depth, edgeTypes, direction, limit)
+	rows, err := tx.Query(ctx, traverseSQL, graph, root, depth, edgeTypes, direction, limit)
 	if err != nil {
 		return false, err
 	}
@@ -673,19 +671,18 @@ type Path struct {
 	Limited bool `json:"limited,omitempty"`
 }
 
-// pgGraph's edge-type overload treats a NULL list as "no edge types", so
-// unrestricted paths use the overload without one.
+// The shortest path runs through cb_graph_shortest_path (migration 00051),
+// which checks access, keeps the search in the graph and returns no path
+// that leaves it. pgGraph's edge-type overload treats a NULL list as "no
+// edge types", so the function takes NULL for every kind and uses the
+// overload without one.
 const (
 	shortestPathSQL = `
-SELECT p.node_id::uuid, coalesce(p.edge_label, '')
-FROM graph.shortest_path('public.code_nodes'::regclass::oid, $1::text, 'public.code_nodes'::regclass::oid, $2::text,
-                         $3::integer, false) p
-ORDER BY p.step`
+SELECT node_id, edge_label
+FROM cb_graph_shortest_path($1::uuid, $2::uuid, $3::uuid, $4::integer, NULL::text[])`
 	shortestPathKindsSQL = `
-SELECT p.node_id::uuid, coalesce(p.edge_label, '')
-FROM graph.shortest_path('public.code_nodes'::regclass::oid, $1::text, 'public.code_nodes'::regclass::oid, $2::text,
-                         $3::integer, false, $4::text[]) p
-ORDER BY p.step`
+SELECT node_id, edge_label
+FROM cb_graph_shortest_path($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::text[])`
 )
 
 // ShortestPath finds the shortest directed path from one node to another
@@ -714,7 +711,7 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 			name     string
 			src, dst db.CodeNode
 		}{{"forward", a, b}, {"reverse", b, a}} {
-			args := []any{dir.src.ID.String(), dir.dst.ID.String(), depth}
+			args := []any{g.ID, dir.src.ID, dir.dst.ID, depth}
 			query := shortestPathSQL
 			if len(edgeTypes) > 0 {
 				query, args = shortestPathKindsSQL, append(args, edgeTypes)

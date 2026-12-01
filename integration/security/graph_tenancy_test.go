@@ -16,8 +16,8 @@ import (
 	"vouchersecurity.com/codeboard/internal/testdb"
 )
 
-// These are the adversarial tests of a proposed design, not of code that
-// exists yet: they set the design up in their own database and attack it.
+// Adversarial tests of the graph reader functions (migration 00051,
+// docs/decisions/graph-reader-functions.md).
 //
 // research/perf/graph-queries-2026-12-01.md found that pgGraph answers a
 // loaded graph in milliseconds when the reading role bypasses RLS, but
@@ -36,110 +36,11 @@ import (
 // code_nodes.graph_id then keeps the search inside that graph. The app
 // role never bypasses RLS and cannot become the owner.
 
-// registerTenanted is migration 00011's registration with graph_id as the
-// tenant column of code_nodes. Run one statement at a time: pgGraph
-// refuses to build in the transaction that changed its registration.
-var registerTenanted = []string{
-	`DROP EXTENSION graph CASCADE`,
-	`CREATE EXTENSION graph`,
-	`SELECT graph.add_table(
-    table_name    := 'public.code_nodes'::regclass,
-    id_column     := 'id',
-    columns       := ARRAY['name', 'qualified_name', 'kind', 'file_path'],
-    tenant_column := 'graph_id')`,
-	`SELECT graph.add_filter_column('public.code_nodes'::regclass, 'graph_id', 'uuid')`,
-	`SELECT graph.add_filter_column('public.code_nodes'::regclass, 'kind', 'text')`,
-	`SELECT graph.add_edge(
-    from_table    := 'public.code_edges'::regclass,
-    from_column   := 'src',
-    to_table      := 'public.code_nodes'::regclass,
-    to_column     := 'dst',
-    label         := 'related',
-    bidirectional := false,
-    weight_column := 'confidence',
-    label_column  := 'kind')`,
-	`SELECT 1 FROM graph.build()`,
-	`GRANT USAGE ON SCHEMA graph TO codeboard_app, codeboard_worker`,
-	`GRANT SELECT ON graph._graphs, graph._sync_log, graph._sync_buffer TO codeboard_app, codeboard_worker`,
-	`SELECT 1 FROM graph.grant_graph('default', 'codeboard_app', 'read')`,
-	`SELECT 1 FROM graph.grant_graph('default', 'codeboard_worker', 'read')`,
-}
-
-// readerFunctions are the proposed functions; %[1]s is the owner role.
-const readerFunctions = `
-CREATE FUNCTION cb_graph_readable(graph uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-    SELECT cb_principal() IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.code_graphs g
-        WHERE g.id = graph
-          AND (g.scope_id IN (SELECT a.scope_id FROM public.scope_access a
-                              WHERE a.principal_id = cb_principal() AND cb_org_ok(a.org_id))
-               OR g.org_id = cb_reference_org()))
-$$;
-
-CREATE FUNCTION cb_graph_traverse(graph uuid, seed uuid, max_depth integer, edge_types text[], direction text, max_rows integer)
-RETURNS TABLE (node_id uuid, depth integer, capped boolean)
-LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, public, pg_temp
-SET graph.tenant_setting = 'app.graph_tenant'
-SET graph.enforce_tenant_scope = on
-SET graph.enabled = on
-AS $$
-BEGIN
-    IF NOT cb_graph_readable(graph) THEN
-        RAISE EXCEPTION 'code graph not found' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-    PERFORM set_config('app.graph_tenant', graph::text, true);
-    RETURN QUERY
-        SELECT t.node_id::uuid, t.depth, t.capped
-        FROM graph.traverse('public.code_nodes'::regclass::oid, seed::text, max_depth, edge_types, direction,
-                            NULL::oid[], NULL::jsonb, NULL::text, 'bfs'::text, 'node_global'::text,
-                            true, false, max_rows, 0::integer, 100000::integer, 100000::integer) t
-        JOIN public.code_nodes n ON n.id = t.node_id::uuid AND n.graph_id = graph;
-END
-$$;
-
-CREATE FUNCTION cb_graph_shortest_path(graph uuid, src uuid, dst uuid, max_depth integer)
-RETURNS TABLE (node_id uuid, edge_label text, step integer)
-LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, public, pg_temp
-SET graph.tenant_setting = 'app.graph_tenant'
-SET graph.enforce_tenant_scope = on
-SET graph.enabled = on
-AS $$
-BEGIN
-    IF NOT cb_graph_readable(graph) THEN
-        RAISE EXCEPTION 'code graph not found' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-    PERFORM set_config('app.graph_tenant', graph::text, true);
-    -- pgGraph 1.2.1 does not apply tenancy to shortest_path (unlike
-    -- traverse), so a path that leaves the graph anywhere is no path.
-    RETURN QUERY
-        WITH p AS (
-            SELECT sp.node_id::uuid AS node_id, coalesce(sp.edge_label, '') AS edge_label, sp.step::integer AS step
-            FROM graph.shortest_path('public.code_nodes'::regclass::oid, src::text, 'public.code_nodes'::regclass::oid, dst::text,
-                                     max_depth, false) sp)
-        SELECT p.node_id, p.edge_label, p.step FROM p
-        WHERE NOT EXISTS (SELECT 1 FROM p q LEFT JOIN public.code_nodes n ON n.id = q.node_id AND n.graph_id = graph
-                          WHERE n.id IS NULL);
-END
-$$;
-
-ALTER FUNCTION cb_graph_readable(uuid) OWNER TO %[1]s;
-ALTER FUNCTION cb_graph_traverse(uuid, uuid, integer, text[], text, integer) OWNER TO %[1]s;
-ALTER FUNCTION cb_graph_shortest_path(uuid, uuid, uuid, integer) OWNER TO %[1]s;
-REVOKE EXECUTE ON FUNCTION cb_graph_readable(uuid), cb_graph_traverse(uuid, uuid, integer, text[], text, integer),
-    cb_graph_shortest_path(uuid, uuid, uuid, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION cb_graph_traverse(uuid, uuid, integer, text[], text, integer),
-    cb_graph_shortest_path(uuid, uuid, uuid, integer) TO codeboard_app;`
-
-// readerWorld is a world with two tenants' graphs, an edge planted from
-// one into the other, a tenanted pgGraph registration and the reader
-// functions.
+// readerWorld is a world with two tenants' graphs and an edge planted from
+// one into the other.
 type readerWorld struct {
 	*world
 	billing, vault codeGraph
-	role           string               // the functions' owner role
 	keys           map[uuid.UUID]string // node id -> "graph:key"
 }
 
@@ -172,33 +73,6 @@ VALUES ('%s', '%s', '%s', '%s', '%s', 'calls', 'extracted', 100, 'main.go')`,
 		sc.OrgID, sc.ID, rw.billing.graph, rw.billing.nodes["c"], rw.vault.nodes["x"]))
 	admin(`ALTER TABLE code_edges ENABLE TRIGGER code_edges_same_graph`)
 
-	for _, q := range registerTenanted {
-		admin(q)
-	}
-
-	// Roles are cluster-wide; this one is named after the test database
-	// and dropped with it.
-	rw.role = "cb_test_graph_reader_" + strings.TrimPrefix(w.db.Name, "codeboard_test_")
-	rw.role = strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
-			return r
-		}
-		return '_'
-	}, strings.ToLower(rw.role))
-	if len(rw.role) > 63 {
-		rw.role = rw.role[:63]
-	}
-	admin(fmt.Sprintf(`CREATE ROLE %s NOLOGIN BYPASSRLS`, rw.role))
-	t.Cleanup(func() {
-		_, _ = w.db.Admin.Exec(context.Background(), fmt.Sprintf(`DROP OWNED BY %s`, rw.role))
-		_, _ = w.db.Admin.Exec(context.Background(), fmt.Sprintf(`DROP ROLE IF EXISTS %s`, rw.role))
-	})
-	admin(fmt.Sprintf(`GRANT SELECT ON code_graphs, code_nodes, code_edges, scope_access TO %s`, rw.role))
-	admin(fmt.Sprintf(`GRANT EXECUTE ON FUNCTION cb_principal(), cb_org_ok(uuid), cb_reference_org() TO %s`, rw.role))
-	admin(fmt.Sprintf(`GRANT USAGE ON SCHEMA graph TO %s`, rw.role))
-	admin(fmt.Sprintf(`GRANT SELECT ON graph._graphs, graph._sync_log, graph._sync_buffer TO %s`, rw.role))
-	admin(fmt.Sprintf(`SELECT 1 FROM graph.grant_graph('default', '%s', 'read')`, rw.role))
-	admin(fmt.Sprintf(readerFunctions, rw.role))
 	return rw
 }
 
@@ -260,10 +134,13 @@ func (rw *readerWorld) pathLen(p memory.Principal, graph, src, dst uuid.UUID) (i
 	var n int
 	err := rw.call(p, nil, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(),
-			`SELECT count(*) FROM cb_graph_shortest_path($1, $2, $3, 12)`, graph, src, dst).Scan(&n)
+			`SELECT count(*) FROM cb_graph_shortest_path($1, $2, $3, 12, NULL)`, graph, src, dst).Scan(&n)
 	})
 	return n, err
 }
+
+// readerRole owns the reader functions (migration 00051).
+const readerRole = "codeboard_graph_reader"
 
 func refused(err error) bool {
 	var pgErr *pgconn.PgError
@@ -397,8 +274,8 @@ func TestGraphReaderOwnerIsOutOfReach(t *testing.T) {
 	rw := newReaderWorld(t)
 	ctx := context.Background()
 	for _, q := range []string{
-		fmt.Sprintf(`SET LOCAL ROLE %s`, rw.role),
-		fmt.Sprintf(`SET LOCAL SESSION AUTHORIZATION %s`, rw.role),
+		fmt.Sprintf(`SET LOCAL ROLE %s`, readerRole),
+		fmt.Sprintf(`SET LOCAL SESSION AUTHORIZATION %s`, readerRole),
 		`CREATE OR REPLACE FUNCTION cb_graph_readable(graph uuid) RETURNS boolean LANGUAGE sql AS 'SELECT true'`,
 		fmt.Sprintf(`ALTER ROLE %s BYPASSRLS`, testdb.AppUser),
 	} {
@@ -452,5 +329,58 @@ func TestPgGraphShortestPathIgnoresTenancy(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM graph.shortest_path('public.code_nodes'::regclass::oid, $1::text, 'public.code_nodes'::regclass::oid, $2::text, 12, false)`); n != 2 {
 		t.Errorf("shortest_path c->x under billing's tenant has %d nodes; pgGraph applied tenancy (want the 2-node path it returned in 1.2.1)", n)
+	}
+}
+
+// TestGraphReaderPrivileges: the owner role is exactly what the design
+// says (no login, no superuser, BYPASSRLS), it owns the three functions,
+// and only the app role may execute the two traversal functions; nobody
+// else, PUBLIC included, may execute any of them.
+func TestGraphReaderPrivileges(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	var login, super, bypass, createRole, createDB bool
+	if err := w.db.Admin.QueryRow(ctx, `SELECT rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = $1`,
+		readerRole).Scan(&login, &super, &bypass, &createRole, &createDB); err != nil {
+		t.Fatal(err)
+	}
+	if login || super || !bypass || createRole || createDB {
+		t.Errorf("%s: login %v superuser %v bypassrls %v createrole %v createdb %v; want only bypassrls", readerRole, login, super, bypass, createRole, createDB)
+	}
+	rows, err := w.db.Admin.Query(ctx, `
+SELECT p.proname, pg_get_userbyid(p.proowner), p.prosecdef,
+       coalesce((SELECT array_agg(CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END ORDER BY 1)
+                 FROM aclexplode(p.proacl) a WHERE a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner), '{}')
+FROM pg_proc p WHERE p.proname IN ('cb_graph_readable', 'cb_graph_traverse', 'cb_graph_shortest_path') ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for rows.Next() {
+		var name, owner string
+		var definer bool
+		var exec []string
+		if err := rows.Scan(&name, &owner, &definer, &exec); err != nil {
+			t.Fatal(err)
+		}
+		got[name] = fmt.Sprintf("%s definer=%v exec=%v", owner, definer, exec)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"cb_graph_readable":      readerRole + " definer=true exec=[]",
+		"cb_graph_shortest_path": readerRole + " definer=true exec=[codeboard_app]",
+		"cb_graph_traverse":      readerRole + " definer=true exec=[codeboard_app]",
+	}
+	for name, w := range want {
+		if got[name] != w {
+			t.Errorf("%s: %q, want %q", name, got[name], w)
+		}
+	}
+	// The app's login role must not be a member of the owner role.
+	var member bool
+	if err := w.db.Admin.QueryRow(ctx, `SELECT pg_has_role($1, $2, 'MEMBER')`, testdb.AppUser, readerRole).Scan(&member); err != nil || member {
+		t.Errorf("%s is a member of %s (%v)", testdb.AppUser, readerRole, err)
 	}
 }

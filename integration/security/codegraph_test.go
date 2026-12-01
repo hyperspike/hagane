@@ -2,12 +2,14 @@ package security
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vouchersecurity.com/codeboard/internal/memory"
@@ -101,14 +103,18 @@ VALUES ($1, $2, $3, $4, $5, 'calls', 'extracted', 100, 'main.go')`, org, scope, 
 	return err
 }
 
-// traverse returns the node keys p reaches from seed through pgGraph.
+// traverse returns the node keys p reaches from seed through pgGraph, by
+// way of cb_graph_traverse (migration 00051), as codegraph does. The seed's
+// graph is looked up as the admin: a caller who cannot read it is refused
+// by the function, which counts as reaching nothing.
 func (w *world) traverse(p memory.Principal, seed uuid.UUID) []string {
 	w.t.Helper()
 	var keys []string
+	graph := w.graphOf(seed)
 	err := w.asApp(p, func(tx pgx.Tx) error {
 		rows, err := tx.Query(context.Background(), `
-SELECT n.key FROM graph.traverse('public.code_nodes'::regclass, $1::text, max_depth := 10) t
-JOIN code_nodes n ON n.id = t.node_id::uuid`, seed.String())
+SELECT n.key FROM cb_graph_traverse($1, $2, 10, NULL, 'out', 1000) t
+JOIN code_nodes n ON n.id = t.node_id`, graph, seed)
 		if err != nil {
 			return err
 		}
@@ -116,18 +122,45 @@ JOIN code_nodes n ON n.id = t.node_id::uuid`, seed.String())
 		return err
 	})
 	if err != nil {
+		if isRefused(err) {
+			return nil
+		}
 		w.t.Fatalf("traverse as %s: %v", p.DisplayName, err)
 	}
 	slices.Sort(keys)
 	return keys
 }
 
+// graphOf is the graph of node, read as the admin.
+func (w *world) graphOf(node uuid.UUID) uuid.UUID {
+	w.t.Helper()
+	var g uuid.UUID
+	if err := w.db.Admin.QueryRow(context.Background(), `SELECT graph_id FROM code_nodes WHERE id = $1`, node).Scan(&g); err != nil {
+		w.t.Fatal(err)
+	}
+	return g
+}
+
+// isRefused reports insufficient_privilege, which the reader functions
+// raise for a graph the caller cannot read.
+func isRefused(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "42501"
+}
+
 // pathLen returns the number of steps pgGraph's shortest path has for p
 // (0 when p sees no path).
 func (w *world) pathLen(p memory.Principal, from, to uuid.UUID) int {
 	w.t.Helper()
-	return w.count(p, `SELECT count(*) FROM graph.shortest_path('public.code_nodes'::regclass, $1::text, 'public.code_nodes'::regclass, $2::text)`,
-		from.String(), to.String())
+	var n int
+	err := w.asApp(p, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT count(*) FROM cb_graph_shortest_path($1, $2, $3, 20, NULL)`,
+			w.graphOf(from), from, to).Scan(&n)
+	})
+	if err != nil && !isRefused(err) {
+		w.t.Fatalf("shortest path as %s: %v", p.DisplayName, err)
+	}
+	return n
 }
 
 // TestCodeGraphTraversalFollowsScopeAccess: pgGraph topology reads apply the
@@ -172,8 +205,15 @@ func TestCodeGraphTraversalFollowsScopeAccess(t *testing.T) {
 	if n := w.pathLen(w.paymentsWriter, billing.nodes["a"], billing.nodes["c"]); n != 0 {
 		t.Errorf("payments writer found a %d-step path in billing's graph", n)
 	}
-	if n := w.count(w.globexOwner, `SELECT count(*) FROM graph.search('name', 'a', 'public.code_nodes'::regclass, 'exact')`); n != 0 {
-		t.Errorf("globex owner found %d billing nodes through graph.search", n)
+	// graph.search is not wrapped: with code_nodes tenanted (migration
+	// 00051), a call without a tenant is refused, and with one RLS still
+	// applies to the app role. Either way, nothing of billing.
+	var found int
+	err := w.asApp(w.globexOwner, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT count(*) FROM graph.search('name', 'a', 'public.code_nodes'::regclass, 'exact')`).Scan(&found)
+	})
+	if err == nil && found != 0 {
+		t.Errorf("globex owner found %d billing nodes through graph.search", found)
 	}
 }
 

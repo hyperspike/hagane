@@ -122,14 +122,15 @@ JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst WHERE e.grap
 	return out
 }
 
-// reachable lists the keys pgGraph reaches from seed along outgoing edges.
+// reachable lists the keys pgGraph reaches from seed along outgoing edges,
+// through cb_graph_traverse (migration 00051), as codegraph does.
 func (f *graphFixture) reachable(t *testing.T, p memory.Principal, seed uuid.UUID) []string {
 	t.Helper()
 	var out []string
 	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
 		rows, err := tx.Query(context.Background(), `
-SELECT n.key FROM graph.traverse('public.code_nodes'::regclass, $1::text, max_depth := 10, direction := 'out') t
-JOIN code_nodes n ON n.id = t.node_id::uuid`, seed.String())
+SELECT n.key FROM cb_graph_traverse((SELECT graph_id FROM code_nodes WHERE id = $1), $1, 10, NULL, 'out', 1000) t
+JOIN code_nodes n ON n.id = t.node_id`, seed)
 		if err != nil {
 			return err
 		}

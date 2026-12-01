@@ -49,10 +49,6 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		}
 	}
 	f := newGraphFixture(t)
-	// This checks answers on a real graph, not their speed: a directed
-	// path that does not exist searches until pgGraph's limits, which under
-	// -race and a shared test database can pass codegraph.DefaultQueryTimeout.
-	f.graphs.QueryTimeout = -1
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version,
 		Commit: c1, Full: true, Files: res.Files})
 	if r.EdgesUnresolved != 0 || r.FieldsRedacted != 0 || r.NodesWritten < 1000 {
@@ -117,12 +113,16 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 
 	// A portal route and the alert on request errors are joined only at the
 	// metric: the route reaches it through its middleware, and the alert
-	// references it.
+	// references it. Along code edges, that is: through containment and
+	// methods there is a directed 12-hop path by way of the decision record
+	// that names the alert (code-graph-monitors.md), which pgGraph finds
+	// once nothing cuts the search short (migration 00051).
 	const route, alert = "internal/portal::route:GET /login", "deploy/helm/codeboard/files/prometheus-rules.yaml::alert:CodeboardHighErrorRate"
-	if _, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, nil, true); err != nil || path.Found {
+	codeKinds := []string{"calls", "invokes", "indirect_call", "middleware", "defines", "references"}
+	if _, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, codeKinds, true); err != nil || path.Found {
 		t.Fatalf("a directed path from the route to the alert: %+v %v", path, err)
 	}
-	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, nil, false)
+	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, codeKinds, false)
 	if err != nil || !path.Found || path.Direction != "converging" || path.Meet != "metric:codeboard_http_requests_total" {
 		t.Fatalf("route to alert: %+v %v", path, err)
 	}
@@ -181,10 +181,12 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		t.Fatalf("validate records no metric: %+v %v", onValidate.Monitors, err)
 	}
 
-	// The test's forward search runs into the engine's per-query memory
-	// limit; that is reported, and the path that turns at the metric is
-	// still found.
-	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, sampleTest, alert, 0, nil, false)
+	// The test reaches the alert, along code edges, only by turning at the
+	// metric. (Before migration 00051 the forward search ran into pgGraph's
+	// per-query memory limit under RLS; through the reader functions it
+	// completes, and with containment it finds a directed path by way of
+	// a document, as from the route above.)
+	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, sampleTest, alert, 0, codeKinds, false)
 	if err != nil || !path.Found || path.Meet != "metric:codeboard_http_requests_total" {
 		t.Fatalf("test to alert: %+v %v", path, err)
 	}

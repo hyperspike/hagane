@@ -1,7 +1,9 @@
 # Decision: graph traversal through reader functions
 
-Status: proposed, 2026-12-01. Nothing in the server uses it yet. The
-adversarial tests exist and pass against a prototype:
+Status: accepted, 2026-12-01. Built in migration `00051`
+(`cb_graph_readable`, `cb_graph_traverse`, `cb_graph_shortest_path`, owned
+by `codeboard_graph_reader`); `internal/codegraph` traverses and finds
+paths only through them. Adversarial tests:
 `integration/security/graph_tenancy_test.go`. The measurements behind it
 are in `research/perf/graph-queries-2026-12-01.md`.
 
@@ -115,14 +117,33 @@ tests, and functions that do not pin the settings fail three.
   (3 to 5 s per backend) and query memory (`shortest_path` without RLS
   needed 97 MB on the full copy, over pgGraph's 64 MB).
 
-## To build
+## As built
 
-1. A migration: the owner role, the tenanted registration, the functions
-   (traversal with the arguments `traverseSQL` passes; shortest path with
-   edge kinds, as `shortestPathKindsSQL` has) and the grants.
-2. `internal/codegraph`: `traverseInto`, `directedPath` and every other
-   `graph.*` call go through the functions.
-3. Move the prototype from the test into the migration, keep the tests,
-   and add principals for every access path `scope_access` has.
-4. Measure on the LAN, and drop the `QueryTimeout` opt-out from
-   `TestExtractAndIngestThisRepository` if its negative path becomes fast.
+- **Migration `00051`** re-registers `code_nodes` in place
+  (`remove_edge`, `remove_table`, `add_table` with the tenant column,
+  `add_edge`, `build`), so the grants on the default graph stay. It
+  creates the owner role, or, where migrations run as a non-superuser,
+  checks the one a superuser created (`docs/operations/deploy.md`), and
+  refuses a role with any attribute but `BYPASSRLS`.
+- **`cb_graph_shortest_path` takes edge kinds** (`NULL` for all), as
+  `shortestPathKindsSQL` did, and returns its steps in order.
+- **`internal/codegraph`:** `traverseSQL` and the shortest-path queries
+  call the functions with the graph `read` resolved. No code calls
+  `graph.traverse` or `graph.shortest_path` directly; `graph.search`,
+  which nothing in the server calls, is refused without a tenant.
+- **Tests:** `graph_tenancy_test.go` attacks the migration's functions;
+  `TestGraphReaderPrivileges` pins the role's attributes, the functions'
+  owner and that only `codeboard_app` may execute the two traversal
+  functions. The older traversal tests (`TestCodeGraphTraversalFollowsScopeAccess`
+  and the integration fixture's `reachable`) go through the functions.
+- **Upgrade order:** once `00051` has run, a server that still calls
+  pgGraph directly gets refusals for traversals and paths until it is
+  upgraded.
+
+- **`TestExtractAndIngestThisRepository`** runs in about 32 s, down from
+  128 to 355 s, without the `QueryTimeout` opt-out it needed. Its "no
+  directed path" checks now name code edge kinds: once nothing cut the
+  search short, pgGraph found a real 12-hop path through containment and
+  a decision record that names the alert.
+
+Still to do: measure on the LAN after deploying.
