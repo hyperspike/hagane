@@ -519,6 +519,10 @@ type Subgraph struct {
 	Edges []EdgeView `json:"edges"`
 	// Capped means the traversal or the output hit a limit.
 	Capped bool `json:"capped,omitempty"`
+	// Stale means the graph has changed since pgGraph last rebuilt its
+	// projection, which reads use (migration 00053): code changed in the
+	// last few minutes may be missing until the graph worker maintains it.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Traverse walks the graph from a node with pgGraph, up to depth hops in
@@ -577,6 +581,9 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 			return sg, err
 		}
 		sg.Capped = sg.Capped || capped
+	}
+	if sg.Stale, err = graphStale(ctx, tx, graph); err != nil {
+		return sg, err
 	}
 	// Nearest first, so a limit keeps the closest nodes of either side.
 	slices.SortStableFunc(order, func(a, b uuid.UUID) int { return depths[a] - depths[b] })
@@ -664,6 +671,11 @@ type Path struct {
 	Direction string     `json:"direction,omitempty"`
 	Meet      string     `json:"meet,omitempty"`
 	Steps     []PathStep `json:"steps,omitempty"`
+	// Stale means the graph has changed since pgGraph last rebuilt its
+	// projection, which paths are searched in (migration 00053): code
+	// changed in the last few minutes may be missing until the graph worker
+	// maintains it.
+	Stale bool `json:"stale,omitempty"`
 	// Limited means a directed search hit the graph engine's per-query
 	// memory limit (graph.query_memory_mb) and was given up: a path that
 	// way may exist. The other direction and the path that turns once are
@@ -705,6 +717,11 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 			return err
 		}
 		depth := clamp(maxDepth, MaxPathDepth, MaxPathDepth)
+		stale, err := graphStale(ctx, tx, g.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { path.Stale = stale }()
 		limited := false
 		defer func() { path.Limited = limited }()
 		for _, dir := range []struct {
@@ -775,6 +792,14 @@ func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref Grap
 	return g, path, err
 }
 
+// graphStale reports whether graph has changed since the projection that
+// reads use was built (cb_graph_stale, migration 00053).
+func graphStale(ctx context.Context, tx pgx.Tx, graph uuid.UUID) (bool, error) {
+	var stale bool
+	err := tx.QueryRow(ctx, `SELECT cb_graph_stale($1::uuid)`, graph).Scan(&stale)
+	return stale, err
+}
+
 // errQueryLimit is a graph query given up at the engine's resource limit.
 var errQueryLimit = errors.New("graph query resource limit")
 
@@ -817,7 +842,12 @@ func directedPath(ctx context.Context, tx pgx.Tx, query string, args []any) (ids
 
 // Impact lists what depends on a node, transitively.
 type Impact struct {
-	Node       NodeView     `json:"node"`
+	Node NodeView `json:"node"`
+	// Stale means the graph has changed since pgGraph last rebuilt its
+	// projection, which dependents come from (migration 00053): code
+	// changed in the last few minutes may be missing until the graph
+	// worker maintains it.
+	Stale      bool         `json:"stale,omitempty"`
 	Dependents []NodeView   `json:"dependents"`
 	Files      []FileImpact `json:"files"`
 	// Tests are the affected test cases (at most 200, nearest first),
@@ -868,7 +898,7 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		if err != nil {
 			return err
 		}
-		im.Node, im.Capped = sg.Root, sg.Capped
+		im.Node, im.Capped, im.Stale = sg.Root, sg.Capped, sg.Stale
 		files := map[string]int{}
 		for _, v := range sg.Nodes {
 			if v.Key == n.Key {

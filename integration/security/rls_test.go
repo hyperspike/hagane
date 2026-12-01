@@ -26,6 +26,8 @@ var nonTenantTables = []string{
 	"portal_sessions", "portal_login_states", "mirror_settings",
 	// One deployment-wide row (00021), like mirror_settings.
 	"code_change_log_settings",
+	// One deployment-wide row (00053): how far pgGraph's projection reaches.
+	"code_graph_projection",
 }
 
 // TestEveryTenantTableHasForcedRLS enumerates every table in the schema.

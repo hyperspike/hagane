@@ -257,14 +257,18 @@ func (g *graphTools) register(s *mcp.Server) {
 		"to read it. On a dependency's node, used_by lists the code in your scopes that uses it."), g.node)
 	mcp.AddTool(s, add("graph_neighbors", "List a node's direct neighbours: out = what it calls, imports or inherits; in = what calls, imports or inherits it. "+
 		"Each edge says whether it was extracted from the source or inferred."), g.neighbors)
+	// staleNote is for the tools that read pgGraph's projection, which is
+	// rebuilt minutes after an ingest (migration 00053).
+	const staleNote = "stale: true means the graph changed in the last few minutes and the answer may not include that code yet; " +
+		"retry shortly for it."
 	mcp.AddTool(s, add("graph_traverse", "Return the subgraph around a node: nodes within depth hops (nearest first) and the edges among them. "+
-		"Query this instead of reading many files to see how a component is wired."), g.traverse)
+		"Query this instead of reading many files to see how a component is wired. "+staleNote), g.traverse)
 	mcp.AddTool(s, add("graph_path", "Find the shortest chain of edges connecting two nodes, e.g. how a handler reaches a database call. "+
 		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse). When neither does, "+
 		"it finds a path that turns once at a meet node: converging when both nodes reach it (a route and an alert both reach the "+
 		"metric the route's middleware records), diverging when it reaches both (a common caller); steps whose edge runs backwards "+
 		"are marked reverse. Mixed paths skip contains, method, changes_with, semantically_similar_to, member, documents and documented_in "+
-		"unless edge_kinds names them."), g.path)
+		"unless edge_kinds names them. "+staleNote), g.path)
 	mcp.AddTool(s, add("graph_affected", "List everything that transitively depends on a node (callers, importers, subclasses, references, "+
 		"calls through interfaces, tests named after it), grouped by file: what a change to it can break. tests lists the affected test "+
 		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
@@ -277,7 +281,7 @@ func (g *graphTools) register(s *mcp.Server) {
 		"metrics the node records (defines, or reaches within a few hops, as a route through its middleware), each with those metrics. "+
 		"For a metric, alert, recording rule or panel, metric_sources is the code defining the metrics it watches, and tests are the "+
 		"tests of that code, those asserting on the metric's name first. For a package dependency (dep:go:..., dep:cargo:...), the "+
-		"dependents are the dependencies pulling it in, the manifests declaring them and the code importing them."), g.affected)
+		"dependents are the dependencies pulling it in, the manifests declaring them and the code importing them. "+staleNote), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the components everything flows through, by hub_score: PageRank over dependency edges "+
 		"(calls, references, imports, ...), so a node ranks high when code that matters depends on it, 1 being average. "+
 		"by_degree ranks by edge count instead (graphify's god nodes). Test and generated code is left out unless include_plumbing."), g.hubs)

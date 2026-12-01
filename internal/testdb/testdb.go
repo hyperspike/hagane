@@ -110,6 +110,13 @@ func NewDB(t testing.TB) *DB {
 	if err := postgres.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	// Graph reads apply pending changes before reading, so a test can query
+	// right after an ingest without a graph worker maintaining the
+	// projection (migration 00053). Tests of the production path, which
+	// reads the last built projection, set it back to off themselves.
+	if _, err := pool.Exec(ctx, "ALTER DATABASE "+name+" SET codeboard.graph_freshness = 'apply_pending_sync'"); err != nil {
+		t.Fatalf("set graph freshness: %v", err)
+	}
 	ensureLoginRoles(t, admin)
 
 	connect := func(user string, tracer pgx.QueryTracer) *pgxpool.Pool {

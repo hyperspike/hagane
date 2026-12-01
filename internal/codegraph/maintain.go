@@ -426,6 +426,15 @@ func (m *Maintainer) maintain(ctx context.Context, res *PassResult) error {
 		}
 		m.pending, res.Maintained, m.deferredSince, m.pendingSince = false, true, time.Time{}, time.Time{}
 		m.connMaintained, m.prunePending = true, true
+		// Record how far the projection now reaches, which reads use to
+		// say whether a graph changed since (cb_graph_stale, migration
+		// 00053). Maintenance leaves this backend at the head of what it
+		// folded.
+		if _, err := conn.Exec(ctx, `UPDATE code_graph_projection
+SET sync_watermark = (SELECT applied_sync_id FROM graph.sync_health()), maintained_at = now()`); err != nil {
+			m.dropConn()
+			return fmt.Errorf("record graph projection watermark: %w", err)
+		}
 	}
 	if !m.connMaintained {
 		return nil // a new connection; the next maintenance prunes

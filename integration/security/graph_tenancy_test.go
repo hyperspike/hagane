@@ -351,7 +351,7 @@ func TestGraphReaderPrivileges(t *testing.T) {
 SELECT p.proname, pg_get_userbyid(p.proowner), p.prosecdef,
        coalesce((SELECT array_agg(CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END ORDER BY 1)
                  FROM aclexplode(p.proacl) a WHERE a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner), '{}')
-FROM pg_proc p WHERE p.proname IN ('cb_graph_readable', 'cb_graph_traverse', 'cb_graph_shortest_path') ORDER BY 1`)
+FROM pg_proc p WHERE p.proname IN ('cb_graph_readable', 'cb_graph_traverse', 'cb_graph_shortest_path', 'cb_graph_stale') ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,21 +372,25 @@ FROM pg_proc p WHERE p.proname IN ('cb_graph_readable', 'cb_graph_traverse', 'cb
 		"cb_graph_readable":      readerRole + " definer=true exec=[]",
 		"cb_graph_shortest_path": readerRole + " definer=true exec=[codeboard_app]",
 		"cb_graph_traverse":      readerRole + " definer=true exec=[codeboard_app]",
+		"cb_graph_stale":         readerRole + " definer=true exec=[codeboard_app]",
 	}
 	for name, w := range want {
 		if got[name] != w {
 			t.Errorf("%s: %q, want %q", name, got[name], w)
 		}
 	}
-	// Each function pins pgGraph's tenancy settings, and the shortest path
-	// its query memory (00052): what the caller sets cannot change them.
-	var config []string
-	if err := w.db.Admin.QueryRow(ctx, `SELECT coalesce(proconfig, '{}') FROM pg_proc WHERE proname = 'cb_graph_shortest_path'`).Scan(&config); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"graph.tenant_setting=app.graph_tenant", "graph.enforce_tenant_scope=on", "graph.enabled=on", "graph.query_memory_mb=256"} {
-		if !slices.Contains(config, want) {
-			t.Errorf("cb_graph_shortest_path settings %v lack %s", config, want)
+	// Each reader pins pgGraph's tenancy settings and reads the last built
+	// projection (00053); the shortest path also pins its query memory
+	// (00052). What the caller sets cannot change them.
+	for fn, extra := range map[string][]string{"cb_graph_traverse": nil, "cb_graph_shortest_path": {"graph.query_memory_mb=256"}} {
+		var config []string
+		if err := w.db.Admin.QueryRow(ctx, `SELECT coalesce(proconfig, '{}') FROM pg_proc WHERE proname = $1`, fn).Scan(&config); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range append([]string{"graph.tenant_setting=app.graph_tenant", "graph.enforce_tenant_scope=on", "graph.enabled=on", "graph.query_freshness=off"}, extra...) {
+			if !slices.Contains(config, want) {
+				t.Errorf("%s settings %v lack %s", fn, config, want)
+			}
 		}
 	}
 	// The app's login role must not be a member of the owner role.
