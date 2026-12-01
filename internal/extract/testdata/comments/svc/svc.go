@@ -9,3 +9,8 @@ func Store() {
 
 /* Block comment naming README.md. */
 func Other() {}
+
+// Keys names nodes by key: `py/tool.py::run`, docs/arch.md::storage, and
+// (`docs/flow.drawio::nowhere`), which is no node, so no edge, not even to
+// its file. tool.py::run has no directory and names nothing.
+func Keys() {}

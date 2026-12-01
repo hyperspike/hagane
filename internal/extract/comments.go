@@ -250,10 +250,19 @@ func commentPass(opts Options, files []codegraph.File) []Ref {
 			}
 			for _, m := range mentions(c.text) {
 				target, ok := resolveMention(f.Path, m.path, exist)
-				if !ok || target == f.Path {
+				if !ok || (target == f.Path && m.key == "") {
 					continue
 				}
 				line := c.start + m.line
+				if m.key != "" {
+					// A full key (api/openapi.yaml::/components/schemas/User)
+					// names a declaration: it resolves exactly, as a
+					// document's code span does, or not at all. It never
+					// falls back to its file.
+					refs = append(refs, Ref{Src: commentOwner(f, c, line), Kind: "references", Line: line,
+						Span: target + "::" + m.key})
+					continue
+				}
 				refs = append(refs, Ref{Src: commentOwner(f, c, line), Kind: "references", Line: line, Path: target,
 					Fragment: m.frag})
 			}
@@ -287,23 +296,40 @@ func innermostAt(f *codegraph.File, line int) string {
 
 type mention struct {
 	path, frag string
-	line       int // within the comment, from 0
+	// key is what follows "::" when the path is the start of a node key
+	// (`src/cart.rs::Cart.add`); the mention then names that node, not
+	// the file.
+	key  string
+	line int // within the comment, from 0
 }
+
+// keyEnd ends the node key after a mentioned path's "::".
+const keyEnd = " \t\r\n`\"')]"
 
 func mentions(text string) []mention {
 	var out []mention
 	seen := map[string]bool{}
 	for _, m := range mentionRe.FindAllStringSubmatchIndex(text, -1) {
 		p := strings.TrimRight(text[m[2]:m[3]], ".,:;!?")
-		frag := ""
+		frag, key := "", ""
 		if m[4] >= 0 {
 			frag = strings.TrimRight(text[m[4]+1:m[5]], ".,:;!?")
+		} else if rest, ok := strings.CutPrefix(text[m[3]:], "::"); ok && m[3]-m[2] == len(p) {
+			// The path's characters stop at the colon, so without this a
+			// key would be read as its file alone.
+			if i := strings.IndexAny(rest, keyEnd); i >= 0 {
+				rest = rest[:i]
+			}
+			if key = strings.TrimRight(rest, ".,:;!?"); key == "" {
+				continue // "path::" with nothing after it names no node
+			}
 		}
-		if p == "" || seen[p+"#"+frag] || strings.Contains(p, "//") || strings.HasPrefix(p, "/") {
+		id := p + "#" + frag + "::" + key
+		if p == "" || seen[id] || strings.Contains(p, "//") || strings.HasPrefix(p, "/") {
 			continue
 		}
-		seen[p+"#"+frag] = true
-		out = append(out, mention{path: p, frag: frag, line: strings.Count(text[:m[2]], "\n")})
+		seen[id] = true
+		out = append(out, mention{path: p, frag: frag, key: key, line: strings.Count(text[:m[2]], "\n")})
 	}
 	return out
 }
@@ -318,8 +344,8 @@ func codeFileRefs(f *codegraph.File, c commentText, exist func(string) bool) []R
 	lines := strings.Split(c.text, "\n")
 	for _, m := range codeFileRe.FindAllStringSubmatchIndex(c.text, -1) {
 		name := c.text[m[2]:m[3]]
-		if seen[name] || name == path.Base(f.Path) {
-			continue
+		if seen[name] || name == path.Base(f.Path) || strings.HasPrefix(c.text[m[3]:], "::") {
+			continue // a key without its directory (cart.rs::Cart) names no file
 		}
 		seen[name] = true
 		at := strings.Count(c.text[:m[2]], "\n")

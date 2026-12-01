@@ -26,7 +26,16 @@ func TestCommentLinks(t *testing.T) {
 		"py/tool.py::x -references-> svc":                ex, // a package directory, from a trailing comment
 		"py/tool.py::run -references-> docs/flow.drawio": ex,
 		"svc/README.md -references-> svc":                inf,
+		// A full key names its node, not its file.
+		"svc::Keys -references-> py/tool.py::run":       ex,
+		"svc::Keys -references-> docs/arch.md::storage": ex,
 	})
+	// A key naming no node falls back to nothing: not to its file, which
+	// would join the comment to a file it only used as an example.
+	g.NoEdges(t,
+		"svc::Keys -references-> py/tool.py",
+		"svc::Keys -references-> docs/arch.md",
+		"svc::Keys -references-> docs/flow.drawio")
 	for k, e := range g.Edges {
 		if e.Kind != "references" {
 			continue
