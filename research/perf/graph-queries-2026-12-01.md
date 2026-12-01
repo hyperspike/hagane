@@ -82,6 +82,23 @@ during one they were refused. `lan-before-00051.tsv` is a run taken
 during maintenance, where every query was refused.
 `docs/decisions/graph-projection-maintenance.md` takes those two up.
 
+### On the LAN after migration 00053
+
+Reads use the last built projection. Measured in three rounds while
+`graph.maintenance()` was running (`lan-after-00053-r1..3.tsv`), where
+before the deploy every read was refused or took up to 46 s
+(`lan-before-00053.tsv`):
+
+| Case | Warm | Cold (graph load, competing with maintenance) |
+| --- | --- | --- |
+| Small traverse | 14 to 21 ms | 3.2 to 5.8 s |
+| Hub traverse, depth 3 | 24 to 40 ms | 3.2 to 6.2 s |
+| Path that exists | 7 to 14 ms | 3.2 to 6.6 s |
+| Path that does not exist | 6 to 12 ms (one 6.2 s, a reload) | 3.8 to 5.3 s |
+
+The graph worker recorded the projection's watermark after its first
+maintenance, and `graph_affected` through MCP answered without `stale`.
+
 ### What follows
 
 - **Do access control in codeboard, and let tenancy bound the search.**
