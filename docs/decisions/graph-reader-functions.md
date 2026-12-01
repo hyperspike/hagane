@@ -146,4 +146,11 @@ tests, and functions that do not pin the settings fail three.
   search short, pgGraph found a real 12-hop path through containment and
   a decision record that names the alert.
 
+- **Migration `00052`** gives `cb_graph_shortest_path` 256 MB of pgGraph
+  query memory (`graph.query_memory_mb`, default 64). pgGraph's path search
+  reserves memory for the whole projection, not the path: on the LAN's
+  1.2 M nodes every search wanted about 97 MB, so after `00051` each one
+  failed at once. Under RLS the same searches had returned, slowly.
+  `TestGraphReaderPrivileges` checks the function's settings.
+
 Still to do: measure on the LAN after deploying.

@@ -378,6 +378,17 @@ FROM pg_proc p WHERE p.proname IN ('cb_graph_readable', 'cb_graph_traverse', 'cb
 			t.Errorf("%s: %q, want %q", name, got[name], w)
 		}
 	}
+	// Each function pins pgGraph's tenancy settings, and the shortest path
+	// its query memory (00052): what the caller sets cannot change them.
+	var config []string
+	if err := w.db.Admin.QueryRow(ctx, `SELECT coalesce(proconfig, '{}') FROM pg_proc WHERE proname = 'cb_graph_shortest_path'`).Scan(&config); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"graph.tenant_setting=app.graph_tenant", "graph.enforce_tenant_scope=on", "graph.enabled=on", "graph.query_memory_mb=256"} {
+		if !slices.Contains(config, want) {
+			t.Errorf("cb_graph_shortest_path settings %v lack %s", config, want)
+		}
+	}
 	// The app's login role must not be a member of the owner role.
 	var member bool
 	if err := w.db.Admin.QueryRow(ctx, `SELECT pg_has_role($1, $2, 'MEMBER')`, testdb.AppUser, readerRole).Scan(&member); err != nil || member {
