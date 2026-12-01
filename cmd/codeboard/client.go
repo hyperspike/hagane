@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
-	"vouchersecurity.com/codeboard/internal/mcp"
 	"vouchersecurity.com/codeboard/internal/shim"
+	"vouchersecurity.com/codeboard/internal/version"
 )
 
 const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp|report [flags] [DIR]
@@ -137,7 +137,7 @@ func clientCmd(ctx context.Context, args []string) error {
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
-		Mode: mode, Logger: logger, UserAgent: userAgent(), Version: mcp.Version}
+		Mode: mode, Logger: logger, UserAgent: userAgent(), Version: version.Version}
 
 	switch mode {
 	case "sync":
@@ -179,7 +179,7 @@ func sessionFlags(fs *flag.FlagSet) (server, scope, repo *string) {
 	return server, scope, repo
 }
 
-func userAgent() string { return "codeboard-client/" + mcp.Version }
+func userAgent() string { return "codeboard-client/" + version.Version }
 
 // shimEnv is this process's session settings with the flags applied.
 func shimEnv(server, scope, repo string) map[string]string {
@@ -201,7 +201,7 @@ func shimConfig(dir string, env map[string]string) (shim.Config, error) {
 	if err != nil {
 		return shim.Config{}, err
 	}
-	return shim.Config{Paths: paths, Build: shim.CurrentBuild(mcp.Version), Dir: abs, Env: env,
+	return shim.Config{Paths: paths, Build: shim.CurrentBuild(version.Version), Dir: abs, Env: env,
 		DaemonArgs: []string{"client", "daemon", "--log", paths.Log}}, nil
 }
 
@@ -259,8 +259,8 @@ func clientDaemonCmd(ctx context.Context, args []string) error {
 	} else {
 		*logPath = ""
 	}
-	d := &client.Daemon{Paths: paths, Linger: *linger, Supervised: *supervised, Build: shim.CurrentBuild(mcp.Version),
-		Version: mcp.Version, UserAgent: userAgent(), Logger: slog.New(slog.NewTextHandler(out, nil)),
+	d := &client.Daemon{Paths: paths, Linger: *linger, Supervised: *supervised, Build: shim.CurrentBuild(version.Version),
+		Version: version.Version, UserAgent: userAgent(), Logger: slog.New(slog.NewTextHandler(out, nil)),
 		Env: client.CaptureEnv(), LogPath: *logPath}
 	err = d.Run(ctx)
 	if errors.Is(err, client.ErrDaemonRunning) {

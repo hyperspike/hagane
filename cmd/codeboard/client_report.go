@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
-	"vouchersecurity.com/codeboard/internal/mcp"
+	"vouchersecurity.com/codeboard/internal/version"
 )
 
 const clientReportUsage = `usage: codeboard client report [-o FILE|-] [--wait D] [--force] [--server URL] [--scope PATH] [--repo NAME] [DIR]
@@ -47,7 +47,7 @@ func clientReportCmd(ctx context.Context, args []string, stdout, stderr io.Write
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
-		Mode: client.ModeWatch, Logger: logger, UserAgent: userAgent(), Version: mcp.Version}
+		Mode: client.ModeWatch, Logger: logger, UserAgent: userAgent(), Version: version.Version}
 	st, repo, err := client.ResolveSettings(cfg)
 	if err != nil {
 		return err

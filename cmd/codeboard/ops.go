@@ -16,16 +16,16 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/embeddings"
 	"vouchersecurity.com/codeboard/internal/jobs"
-	"vouchersecurity.com/codeboard/internal/mcp"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
 	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/version"
 )
 
 // startTelemetry sets up tracing (exported only when an OTLP endpoint is
 // configured) and the metrics registry for one process. The returned stop
 // flushes traces.
 func startTelemetry(ctx context.Context, component string, logger *slog.Logger) (*telemetry.Metrics, func(), error) {
-	shutdown, err := telemetry.SetupTracing(ctx, "codeboard-"+component, mcp.Version, logger)
+	shutdown, err := telemetry.SetupTracing(ctx, "codeboard-"+component, version.Version, logger)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -34,7 +34,7 @@ func startTelemetry(ctx context.Context, component string, logger *slog.Logger) 
 		defer cancel()
 		_ = shutdown(c)
 	}
-	return telemetry.New(component, mcp.Version), stop, nil
+	return telemetry.New(component, version.Version), stop, nil
 }
 
 // serveOps runs the operations listener (CODEBOARD_METRICS_LISTEN,

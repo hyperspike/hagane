@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"vouchersecurity.com/codeboard/internal/client"
-	"vouchersecurity.com/codeboard/internal/mcp"
 	codeboardv1 "vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1"
+	"vouchersecurity.com/codeboard/internal/version"
 )
 
 const clientAgentsUsage = `usage: codeboard client agents COMMAND [flags]
@@ -57,7 +57,7 @@ func clientAgentsCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("CODEBOARD_CA_FILE: %w", err)
 	}
-	api := &client.API{Base: *server, Token: token, UserAgent: "codeboard-client/" + mcp.Version,
+	api := &client.API{Base: *server, Token: token, UserAgent: "codeboard-client/" + version.Version,
 		HTTP: &http.Client{Timeout: 5 * time.Minute, Transport: rt}}
 
 	switch cmd {

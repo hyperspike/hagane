@@ -30,10 +30,8 @@ import (
 	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/version"
 )
-
-// Version is reported as the server version.
-var Version = "0.1.0-dev"
 
 const principalKey = "codeboard_principal"
 
@@ -259,7 +257,7 @@ func credentialKind(token string) string {
 
 // NewServer builds the MCP server with all tools and resources registered.
 func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "codeboard", Title: "Codeboard", Version: Version},
+	s := mcp.NewServer(&mcp.Implementation{Name: "codeboard", Title: "Codeboard", Version: version.Version},
 		&mcp.ServerOptions{Instructions: instructions, Logger: opts.Logger})
 	t := &tools{svc: svc, search: srch, defaultScope: opts.DefaultScope}
 	t.register(s)
@@ -324,7 +322,7 @@ func observeTools(o ToolObserver, logger *slog.Logger) mcp.Middleware {
 				}
 				a.Channel = "mcp"
 				a.Tool = tool
-				a.ServerVersion = Version
+				a.ServerVersion = version.Version
 				a.ProtocolVersion = r.ProtocolVersion()
 				a.RequestID = memory.RequestID(ctx)
 				a.TraceID = telemetry.TraceID(ctx)

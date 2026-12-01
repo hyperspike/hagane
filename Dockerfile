@@ -33,7 +33,7 @@ COPY --from=web /src/internal/webui/dist ./internal/webui/dist
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -buildvcs=false -tags webui \
-      -ldflags "-s -w -X vouchersecurity.com/codeboard/internal/mcp.Version=${VERSION}" \
+      -ldflags "-s -w -X vouchersecurity.com/codeboard/internal/version.Version=${VERSION}" \
       -o /out/codeboard ./cmd/codeboard
 
 # gcr.io/distroless/static-debian12:nonroot (no shell, no package manager,

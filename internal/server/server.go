@@ -35,6 +35,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/sourcestore"
 	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/version"
 )
 
 // Options configures the server.
@@ -187,7 +188,7 @@ func New(opts Options) *Server {
 		// a minute per session, with room for many sessions.
 		AgentLimiter:    ratelimit.New(2, 60),
 		StreamHeartbeat: opts.SignalHeartbeat,
-		ServerVersion:   mcp.Version,
+		ServerVersion:   version.Version,
 		// Read per call: the portal is built below.
 		PortalPath: func() (string, bool) {
 			if s.portal == nil {
@@ -211,7 +212,7 @@ func New(opts Options) *Server {
 		if pcfg.PublicURL == "" {
 			pcfg.PublicURL = opts.PublicURL
 		}
-		popts := portal.Options{ServerVersion: mcp.Version, Config: pcfg, Pool: opts.Pool, Memory: svc, Search: opts.Search,
+		popts := portal.Options{ServerVersion: version.Version, Config: pcfg, Pool: opts.Pool, Memory: svc, Search: opts.Search,
 			Graphs: graphs, Source: sourcePolicy, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
 			Identities: auth.NewIdentities(opts.Pool), PATs: pats, Failures: failures, Logger: opts.Logger}
 		if popts.Config.StreamHeartbeat == 0 {

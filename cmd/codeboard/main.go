@@ -30,7 +30,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vouchersecurity.com/codeboard/internal/auth"
-	"vouchersecurity.com/codeboard/internal/mcp"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal"
 	"vouchersecurity.com/codeboard/internal/postgres"
@@ -39,6 +38,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/server"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/version"
 )
 
 const usage = `usage: codeboard <command> [flags]
@@ -92,7 +92,7 @@ func main() {
 }
 
 func run(ctx context.Context, cmd string, args []string) error {
-	ctx = memory.WithAttribution(ctx, memory.Attribution{Channel: "cli", ServerVersion: mcp.Version})
+	ctx = memory.WithAttribution(ctx, memory.Attribution{Channel: "cli", ServerVersion: version.Version})
 	switch cmd {
 	case "serve":
 		return serve(ctx, args)
@@ -141,7 +141,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	case "healthcheck":
 		return healthcheck(ctx, args)
 	case "version":
-		fmt.Println(mcp.Version)
+		fmt.Println(version.Version)
 		return nil
 	case "help", "-h", "--help":
 		fmt.Println(usage)
