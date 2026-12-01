@@ -63,6 +63,25 @@ What they show:
    `shortest_path` without RLS fails `graph.query_memory_mb` (64 MB) even
    for a two-hop path. Without the tier it does not.
 
+### On the LAN after migrations 00051 and 00052
+
+Through the reader functions as `cb_app`, measured right after a
+maintenance run (`lan-after-00052.tsv`; `lan-after-00051.tsv` has the
+query-memory failures that 00052 fixed):
+
+| Case | Before (warm) | After (warm) |
+| --- | --- | --- |
+| Small traverse | about 21 s | 12 ms |
+| Hub traverse, depth 3 | more than 60 s | 19 ms |
+| Path that exists | 6 to 9 s | 4 ms |
+| Path that does not exist | more than 60 s | 5 ms |
+
+A cold backend still loads the graph in about 4.5 s. Between maintenance
+runs, reads replayed the pending sync log at about 60 ms a row, and
+during one they were refused. `lan-before-00051.tsv` is a run taken
+during maintenance, where every query was refused.
+`docs/decisions/graph-projection-maintenance.md` takes those two up.
+
 ### What follows
 
 - **Do access control in codeboard, and let tenancy bound the search.**

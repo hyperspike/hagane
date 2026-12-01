@@ -25,9 +25,12 @@
 # Usage: research/scripts/graph_perf.sh [case ...]
 #   cases: path_neg path_pos path_imports_neg traverse_hub traverse_small
 #          traverse_small_filtered traverse_hub_filtered
+#          fn_traverse_small fn_traverse_hub fn_path_pos fn_path_neg
+#          (through the reader functions of migration 00051; MODES=app)
 #   env:   PGCONTAINER (codeboard-lan-postgres-1), PGDATABASE (codeboard), GRAPH (codeboard main),
 #          PRINCIPAL, TIMEOUT_MS (60000), EXPLAIN=1 for EXPLAIN ANALYZE,
-#          OUT (research/perf/graph-perf-<UTC timestamp>.tsv)
+#          OUT (research/perf/graph-perf-<UTC timestamp>.tsv), MODES
+#          ("owner app")
 set -euo pipefail
 
 PGCONTAINER=${PGCONTAINER:-codeboard-lan-postgres-1}
@@ -82,6 +85,15 @@ case_sql() {
 		local filter="graph.eq('graph_id', '$GRAPH'::text)" trf
 		trf=${tr/NULL::jsonb/$filter}
 		SQL[traverse_small_filtered]=$(printf "$trf" "$link" 1 101)
+		# Through the reader functions (migration 00051), as the server
+		# calls them since then. Run these in app mode: the owner (a
+		# superuser) passes their access check only through identity.
+		local fn_tr="SELECT count(*) FROM cb_graph_traverse('$GRAPH', '%s', %d, '$kinds'::text[], 'in', %d)"
+		local fn_sp="SELECT count(*) FROM cb_graph_shortest_path('$GRAPH', '%s', '%s', 12, %s)"
+		SQL[fn_traverse_small]=$(printf "$fn_tr" "$link" 1 101)
+		SQL[fn_traverse_hub]=$(printf "$fn_tr" "$file" 3 101)
+		SQL[fn_path_pos]=$(printf "$fn_sp" "$mcp" "$memory" "'{contains,imports}'::text[]")
+		SQL[fn_path_neg]=$(printf "$fn_sp" "$memory" "$mcp" "'{contains,imports}'::text[]")
 		SQL[traverse_hub_filtered]=$(printf "$trf" "$file" 3 101)
 	}
 }
@@ -146,7 +158,7 @@ mkdir -p "$(dirname "$OUT")"
 } >"$OUT"
 for c in "${cases[@]}"; do
 	[[ -n ${SQL[$c]:-} ]] || { echo "unknown case $c" >&2; exit 2; }
-	for mode in owner app; do
+	for mode in ${MODES:-owner app}; do
 		line=$(run "$mode" "$c")
 		printf '%s\t%s\t%s\n' "$c" "$mode" "$line" | tee -a "$OUT"
 	done
