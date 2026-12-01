@@ -3,6 +3,7 @@ package codegraph
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,6 +25,9 @@ type Service struct {
 	Policy *sourcepolicy.Service
 	// Observer, when set, receives lookup measurements (observe.go).
 	Observer LookupObserver
+	// QueryTimeout bounds each graph read: zero is DefaultQueryTimeout,
+	// negative is no limit.
+	QueryTimeout time.Duration
 }
 
 // NewService returns a code graph service on the app pool. mem records

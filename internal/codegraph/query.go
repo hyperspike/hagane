@@ -153,7 +153,23 @@ func (e *AmbiguousError) Error() string {
 // read runs fn in a read-only snapshot as p and resolves the graph first.
 func (s *Service) read(ctx context.Context, p memory.Principal, ref GraphRef, fn func(q *db.Queries, tx pgx.Tx, g Graph) error) (Graph, error) {
 	var g Graph
+	limit := s.queryTimeout()
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		if limit > 0 {
+			// The context bounds the whole read (pgx cancels the running
+			// query when it ends); these bound each statement in the
+			// server, and pgGraph's own work, should the cancel not
+			// arrive. Grep lowers statement_timeout further.
+			ms := fmt.Sprint(limit.Milliseconds())
+			if _, err := tx.Exec(ctx, `SELECT set_config('statement_timeout', $1, true), set_config('graph.operation_timeout_ms', $1, true)`, ms); err != nil {
+				return err
+			}
+		}
 		var err error
 		rctx, sp := span(ctx, "graph.resolve_graph")
 		g, err = resolveGraph(rctx, tx.Q, ref)
@@ -163,7 +179,53 @@ func (s *Service) read(ctx context.Context, p memory.Principal, ref GraphRef, fn
 		}
 		return fn(tx.Q, tx.Tx, g)
 	})
+	switch {
+	case limit > 0 && isTimeout(ctx, err):
+		err = fmt.Errorf("%w (%s): narrow the question, with a smaller depth, fewer edge kinds or a lower limit", ErrQueryTimeout, limit)
+	case isBusy(err):
+		err = fmt.Errorf("%w: %w", ErrGraphBusy, err)
+	}
 	return g, err
+}
+
+// DefaultQueryTimeout bounds one graph read when Service.QueryTimeout is
+// zero. On 2026-12-01 a graph_path that found no path and a graph_affected
+// on a hub each kept a database backend busy for about 30 minutes after
+// the agent had given up, because nothing bounded them in the server.
+const DefaultQueryTimeout = 60 * time.Second
+
+// ErrQueryTimeout is a graph read that ran past its time limit.
+var ErrQueryTimeout = errors.New("graph query took too long")
+
+// ErrGraphBusy is a graph read pgGraph refused while it maintains the
+// projection (graph.maintenance, after an ingest): worth retrying shortly.
+var ErrGraphBusy = errors.New("the code graph is being updated; try again in a minute")
+
+func (s *Service) queryTimeout() time.Duration {
+	if s.QueryTimeout == 0 {
+		return DefaultQueryTimeout
+	}
+	return s.QueryTimeout
+}
+
+// isTimeout reports whether err is a read stopped by its time limit: the
+// context's deadline or the server's statement_timeout (57014).
+func isTimeout(ctx context.Context, err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "57014"
+}
+
+// isBusy reports whether pgGraph refused a query because maintenance or a
+// source transaction holds the projection (55P03, lock_not_available).
+func isBusy(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
 }
 
 // ListGraphs lists the repository graphs owned by a scope.

@@ -49,6 +49,10 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		}
 	}
 	f := newGraphFixture(t)
+	// This checks answers on a real graph, not their speed: a directed
+	// path that does not exist searches until pgGraph's limits, which under
+	// -race and a shared test database can pass codegraph.DefaultQueryTimeout.
+	f.graphs.QueryTimeout = -1
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version,
 		Commit: c1, Full: true, Files: res.Files})
 	if r.EdgesUnresolved != 0 || r.FieldsRedacted != 0 || r.NodesWritten < 1000 {
