@@ -1,0 +1,217 @@
+# Decision: architecture rules checked against the code graph
+
+Status: proposed, 2026-12-01. Nothing is built. It reuses the module
+graph behind `graph_cycles` (`code-graph-cycles-and-diff.md`), sits beside
+[findings](code-graph-findings.md) and [pull request impact](pr-impact.md),
+and proposes MCP prompts so that agents and people ask these questions
+without having to know the tools.
+
+## Problem
+
+Repositories state their layering in prose, and an agent reads it as
+advice. This one says the same rule in five places:
+
+- `AGENTS.md`: "Keep `internal/memory` independent of `internal/mcp`."
+- `CONTRIBUTING.md`: "`internal/memory` must not import `internal/mcp`."
+- The `internal/memory` package comment: "It must not depend on any
+  transport adapter (MCP, HTTP)."
+- The `internal/mcp` package comment: "It depends on internal/memory,
+  never the reverse."
+- `docs/handoff/01-foundation.md` and `docs/release-checklist.md`, which
+  point at the test.
+
+Two such rules are enforced, each by a test written for that one rule:
+
+- `internal/memory/imports_test.go` runs `go list -deps` and forbids
+  `internal/mcp` and the MCP SDK.
+- `internal/mirror/noexec_test.go` parses every Go file and forbids
+  `os/exec` outside an exemption list.
+
+That works, but every rule costs a bespoke test. The tests are Go only.
+They run in CI, after the agent has finished. An agent learns a rule
+exists when it breaks it.
+
+The graph already holds the answer, but asking for it is unreliable.
+Measured on 2026-12-01 at `54d5c5d`:
+
+| Call | Result | Truth (`go list`) |
+| --- | --- | --- |
+| `graph_path` `internal/memory` → `internal/mcp`, `edge_kinds: [imports]`, directed | not found | no path: correct, by accident |
+| `graph_path` `internal/mcp` → `internal/memory`, same | **not found** | `internal/mcp/server.go` imports it |
+| `graph_path` `internal/mcp` → `internal/memory`, `[contains, imports]` | found in two hops | correct |
+| `graph_path` `internal/memory` → `internal/mcp`, `[contains, imports]` | still running after 120 s; a concurrent call got a 502 | no path |
+
+`imports` edges run from a file to a package, and a package reaches its
+files through `contains`, so a package-to-package question needs both
+edge kinds. Asked with `imports` alone, every rule appears to hold. Asked
+correctly, a rule that holds, which is the usual case, is the most
+expensive query `graph_path` can get: it has to exhaust the search before
+it can say "not found". An agent checking a rule this way gets either a
+false pass or a timeout. (The backend ran on for 27 minutes after the
+call gave up; `research/perf/graph-queries-2026-12-01.md` has why, and why
+even short paths are slow under RLS.)
+
+## What exists to build on
+
+- **The module graph.** `importCycles` (`internal/codegraph/cycles.go`)
+  folds files into their packages with `CodePackageFiles`, reads
+  `CodeImportEdges`, and leaves out test code, Rust and dependency nodes.
+  This repository has 3,008 import edges. A reachability check per rule
+  over that graph costs microseconds, not a recursive SQL search.
+- **Dependency nodes.** Imports of modules outside the repository resolve
+  to nodes such as `dep:go:github.com/modelcontextprotocol/go-sdk`. Only
+  `internal/client` and `internal/mcp` import it today (`go list`).
+- **Standard library imports are not in the graph.** `os/exec` has no
+  node, so `TestNoProcessExecution` cannot be expressed as a rule yet.
+- **Repository configuration.** `.codeboard/config` holds `key = value`
+  lines (`repoConfigValue`, read from the commit, inside the root only).
+  `codeboard:mirrors` (`co-change.md`) is the precedent for authors marking
+  intent in the repository rather than on the server.
+
+## Proposal
+
+### Rules live in the repository
+
+The rules go in a file, `.codeboard/rules`, one rule per line. It is
+versioned with the code it governs, reviewed in pull requests, and the
+same on every branch that has it. A trailing comment is the rule's
+reason, and it is shown with every violation.
+
+```
+# .codeboard/rules
+forbid internal/memory -> internal/mcp            # AGENTS.md: the engine has no transport
+forbid internal/memory -> dep:go:github.com/modelcontextprotocol/*
+allow  dep:go:github.com/modelcontextprotocol/* <- internal/mcp internal/client
+acyclic internal/**
+```
+
+There are three kinds of rule:
+
+- **`forbid A -> B`:** no module matching `A` reaches a module matching
+  `B` through imports, directly or transitively. `forbid direct A -> B`
+  checks direct imports only.
+- **`allow B <- A1 A2 ...`:** only the listed modules may import `B`
+  directly.
+- **`acyclic A`:** no import cycle among the modules matching `A`. This
+  makes `graph_cycles` enforceable for part of a repository.
+
+Patterns are globs over module keys: a Go package, another language's
+file, or `dep:ecosystem:name`. They match what `graph_cycles` already
+treats as modules. Test code is left out, as it is for cycles, unless a
+rule says `with tests`.
+
+A line that does not parse, or a pattern that matches no module, is
+itself reported. A rule about a package that has been renamed should
+fail loudly, not pass forever.
+
+### The extractor records them; the server evaluates them
+
+The client reads `.codeboard/rules` from the commit, like
+`.codeboard/config`, and adds one `rule` node per line to that file's
+graph, with its line and reason. Rules are therefore deterministic from
+repository content and versioned with the extractor. The server
+evaluates them on read, over the module graph `importCycles` builds,
+because the server needs the whole graph and the client may have sent an
+incremental ingest.
+
+Rules are nodes, but findings are not (`code-graph-findings.md`), because
+rules are few and fixed. `graph_node` and documents can name them, and a
+rule node adds negligible weight to communities. Violations are not
+stored: they are computed on each read, and they change with every
+commit.
+
+A violation names the rule and gives one shortest chain of imports from
+`A` to `B`, with the file and line of each import, the same shape as
+`ImportCycle.Path`.
+
+### Surfaces
+
+- **`graph_rules`:** each rule with its status (holds, violated or
+  invalid) and, for a violation, its chain. It takes `ref`, so it can be
+  run on a branch.
+- **`graph_report`:** a rules line (held, violated, invalid), with the
+  violations listed before the hubs. A violated rule is more urgent than
+  a surprise.
+- **`graph_diff` and `pr_impact`:** violations introduced and fixed
+  between two branches. The rule that a pull request breaks is a better
+  review comment than its blast radius.
+- **`graph_node`:** for a module, the rules that name it, so an agent
+  about to add an import sees the boundary first.
+- **A signal on introduction.** When a sync makes a rule fail that held
+  on the previous ingest of that branch, the agent whose session synced
+  it (`client-attribution.md`) gets a signal naming the rule, the chain
+  and the reason. That is the fastest feedback available: seconds after
+  the commit, while the change is fresh, not in CI.
+- **`codeboard client rules check`:** evaluates the rules over the
+  client's own extraction of the working tree, without the server. It
+  exits non-zero on a violation, for CI and pre-commit hooks. This needs
+  the evaluation to be a pure function over the module edges, shared by
+  client and server.
+
+The bespoke tests can stay. Once the rules are built, the
+`internal/memory` test becomes two lines in `.codeboard/rules`, and the
+test can be retired or kept as a cross-check.
+
+## MCP prompts: asking the questions
+
+The rules, and most of what the graph can answer, are only used by
+people who already know the tool names. `graph_report` already ends with
+suggested questions, each with the tool call that answers it, and
+`hook-guard` already adds a hint before shell reads. The next step is a
+set of **MCP prompts** that package the common questions. Claude Code
+lists a server's prompts as `/mcp__codeboard__<name>` commands, and other
+MCP clients list them in their own ways, so one implementation reaches
+every client.
+
+| Prompt | Arguments | Tools it directs the agent to |
+| --- | --- | --- |
+| `before-change` | node or file | `graph_affected` (dependents, tests, monitors, `changes_with`, documents), `graph_rules` for its module |
+| `review-branch` | branch | `graph_diff`, rules introduced or fixed, new surprising connections, `pr_impact` |
+| `orient` | none | `graph_report`, then the two largest communities |
+| `check-rules` | ref (optional) | `graph_rules`; for each violation, `graph_node` at the import |
+| `upgrade` | dependency, version | `graph_advisories`, `graph_upgrade_impact`, then `graph_affected` on the use sites for the tests |
+| `why-linked` | two nodes | `graph_path` with the edge kinds that answer it (`contains` and `imports` for packages) |
+
+The prompts carry the knowledge that the measurements above show agents
+lack, such as which edge kinds a package question needs. They are served
+by `internal/mcp` and versioned with the server. The client's MCP proxy
+(`internal/client/mcpproxy.go`) reconciles tools, resources and resource
+templates from the server today, but not prompts, so it needs the same
+reconciliation for prompts.
+
+A shipped Claude Code skill (`SKILL.md`) is the alternative. It would
+work only in Claude Code and would need installing and updating per
+repository. The skills stage of the roadmap
+(`docs/roadmap/experience-loop/prompts/04-skills.md`) packages approved
+memories for that path. These prompts are product behaviour, not team
+knowledge, so they belong in the server.
+
+## Alternatives considered
+
+- **Tell agents to use `graph_path`.** Without a tool, the measurements
+  show false passes and timeouts, and nothing is recorded or reported.
+- **Rules on the server, edited in the portal.** This makes rules
+  per-scope rather than per-commit, so a branch cannot change a rule
+  together with the code it governs, and nothing is reviewed in the pull
+  request.
+- **Existing tools** (go-arch-lint, depguard, import-linter,
+  dependency-cruiser). They are good and specific to one language. A
+  repository can keep using them. Codeboard's rules are for agents that
+  have no CI in the loop, and for boundaries that cross languages and
+  dependencies.
+
+## Open questions
+
+- **Standard library imports.** Recording them (as `dep:go:std/os/exec`,
+  say) would let `TestNoProcessExecution` become a rule. How many edges
+  would that add?
+- **Rules beyond imports.** For example, "no route reaches
+  `internal/postgres/db` without passing `internal/memory`". That is a
+  path constraint over calls, closer to findings' "graph rules", and much
+  more expensive. Imports first.
+- **Exemptions.** `noexec_test.go` has an exemption list. Is
+  `allow`-style listing enough, or does `forbid` need `except`?
+- **Rule nodes from prose.** Could the five prose statements of this
+  repository's rule be proposed as rules automatically? Probably not: the
+  phrasing varies too much. A prompt that asks the agent to draft
+  `.codeboard/rules` from `AGENTS.md` is cheaper and reviewed.
