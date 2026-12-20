@@ -1,0 +1,5 @@
+/bin/
+/book/
+node_modules/
+dist/
+.env
