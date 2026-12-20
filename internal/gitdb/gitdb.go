@@ -642,13 +642,17 @@ func (g *Git) GetUser(ctx context.Context, name string) (User, error) {
 }
 
 // SyncPrincipals creates the users and bots gitdb doesn't know yet and
-// records their gitdb ids, so the AuthzProvider can name them. pool must be
-// able to write principals (the migrator's). It returns how many it synced.
-func (g *Git) SyncPrincipals(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+// records their gitdb ids, so the AuthzProvider can name them. With an
+// issuer (Hagane's URL, as gitdb trusts it) it also links each one's
+// subject, its principal id, so the git tokens Hagane signs authenticate
+// it. pool must be able to write principals (the migrator's). It returns
+// how many it changed.
+func (g *Git) SyncPrincipals(ctx context.Context, pool *pgxpool.Pool, issuer string) (int, error) {
 	q := db.New(pool)
 	n := 0
+	var after uuid.UUID
 	for {
-		batch, err := q.UnsyncedPrincipals(ctx, 100)
+		batch, err := q.UnsyncedPrincipals(ctx, db.UnsyncedPrincipalsParams{Issuer: issuer, After: after, Lim: 100})
 		if err != nil {
 			return n, err
 		}
@@ -656,19 +660,79 @@ func (g *Git) SyncPrincipals(ctx context.Context, pool *pgxpool.Pool) (int, erro
 			return n, nil
 		}
 		for _, p := range batch {
-			u, err := g.CreateUser(ctx, p.Login)
-			if err != nil {
-				return n, fmt.Errorf("gitdb: sync %s: %w", p.Login, err)
+			after = p.ID
+			name := strings.ToLower(p.Login)
+			if p.GitdbID == 0 {
+				u, err := g.CreateUser(ctx, p.Login)
+				if err != nil {
+					return n, fmt.Errorf("gitdb: sync %s: %w", p.Login, err)
+				}
+				if u.Disabled {
+					// A gitdb admin disabled it: that may be deliberate, so the
+					// sync doesn't undo it. Hagane still names it.
+					slog.Warn("gitdb: synced user is disabled in gitdb", "login", p.Login, "gitdb_id", u.ID)
+				}
+				if err := q.SetPrincipalGitdbID(ctx, db.SetPrincipalGitdbIDParams{ID: p.ID, GitdbID: u.ID}); err != nil {
+					return n, err
+				}
+				name = u.Name
 			}
-			if u.Disabled {
-				// A gitdb admin disabled it: that may be deliberate, so the
-				// sync doesn't undo it. Hagane still names it.
-				slog.Warn("gitdb: synced user is disabled in gitdb", "login", p.Login, "gitdb_id", u.ID)
-			}
-			if err := q.SetPrincipalGitdbID(ctx, db.SetPrincipalGitdbIDParams{ID: p.ID, GitdbID: u.ID}); err != nil {
-				return n, err
+			if issuer != "" {
+				if err := g.LinkIdentity(ctx, name, issuer, p.ID.String()); err != nil {
+					return n, fmt.Errorf("gitdb: link %s: %w", p.Login, err)
+				}
+				if err := q.SetPrincipalGitdbIssuer(ctx, db.SetPrincipalGitdbIssuerParams{ID: p.ID, Issuer: issuer}); err != nil {
+					return n, err
+				}
 			}
 			n++
 		}
 	}
+}
+
+// LinkIdentity links issuer's subject to the gitdb user, so that issuer's
+// user tokens for subject authenticate it. Linking again is a no-op.
+func (g *Git) LinkIdentity(ctx context.Context, user, issuer, subject string) error {
+	_, err := g.c.Admin.LinkIdentity(ctx, &adminv1.LinkIdentityRequest{User: user, Issuer: issuer, Subject: subject})
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
+// UnlinkIdentity removes the link; the subject's tokens stop working at once.
+func (g *Git) UnlinkIdentity(ctx context.Context, issuer, subject string) error {
+	_, err := g.c.Admin.UnlinkIdentity(ctx, &adminv1.UnlinkIdentityRequest{Issuer: issuer, Subject: subject})
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
+// ErrNotTrusted is CheckIssuer's answer when gitdb doesn't accept Hagane's
+// tokens.
+var ErrNotTrusted = errors.New("gitdb doesn't trust Hagane's tokens")
+
+// CheckIssuer says whether gitdb trusts issuer's user tokens for audience.
+func (g *Git) CheckIssuer(ctx context.Context, issuer, audience string) error {
+	r, err := g.c.Admin.GetIssuer(ctx, &adminv1.GetIssuerRequest{Issuer: issuer})
+	if status.Code(err) == codes.NotFound {
+		return fmt.Errorf("%w: run gitdb issuer add --oidc %s --audience %s --user-tokens", ErrNotTrusted, issuer, audience)
+	}
+	if err != nil {
+		return statusError(err)
+	}
+	is := r.GetIssuer()
+	switch {
+	case is.GetDisabled():
+		return fmt.Errorf("%w: the issuer is disabled in gitdb", ErrNotTrusted)
+	case !is.GetUserTokens():
+		return fmt.Errorf("%w: the issuer lacks --user-tokens", ErrNotTrusted)
+	case is.GetAudience() != audience:
+		return fmt.Errorf("%w: gitdb expects audience %q, Hagane signs for %q", ErrNotTrusted, is.GetAudience(), audience)
+	case is.GetAutoProvision():
+		// Unlinking would let the next token provision a fresh user.
+		slog.Warn("gitdb: Hagane's issuer has auto_provision on; Hagane links users itself, so turn it off")
+	}
+	return nil
 }

@@ -64,9 +64,10 @@ Not yet: an API to manage IdPs, client secrets in a secret store (they sit in th
 
 ```sh
 gitdb issuer add --oidc $HAGANE_BASE_URL --audience gitdb --user-tokens
-hagane sync-gitdb-users        # create Hagane's users in gitdb
-gitdb identity link <login> --issuer <id> --subject <principal id>   # per user, until gitdb's admin API links over gRPC
+hagane sync-gitdb-users        # create Hagane's users in gitdb and link them to Hagane's issuer
 ```
+
+Leave `--auto-provision` off: Hagane links users itself, and with it on, the next token for an unlinked subject would make a fresh gitdb user. `hagane serve` checks gitdb's trust at startup and warns if git tokens won't work.
 
 Signing keys live in `signing_keys` (KMS later). `hagane rotate-signing-key` signs with a new key and keeps the previous one published, so rotate no more often than tokens live (8h at most).
 

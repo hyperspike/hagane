@@ -119,7 +119,7 @@ func TestSyncPrincipals(t *testing.T) {
 	// bob exists in gitdb already, as if a sync had created him and then
 	// failed to record his id: the sync recovers it.
 	g.CreateUser(t, "bob", "acme", "read")
-	n, err := a.SyncPrincipals(ctx, d.Super)
+	n, err := a.SyncPrincipals(ctx, d.Super, "")
 	if err != nil || n != 4 {
 		t.Fatalf("synced %d: %v", n, err)
 	}
@@ -138,7 +138,7 @@ func TestSyncPrincipals(t *testing.T) {
 	if agent != nil {
 		t.Error("the agent was synced")
 	}
-	if n, err := a.SyncPrincipals(ctx, d.Super); n != 0 || err != nil {
+	if n, err := a.SyncPrincipals(ctx, d.Super, ""); n != 0 || err != nil {
 		t.Errorf("second sync: %d %v", n, err)
 	}
 }

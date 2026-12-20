@@ -9,7 +9,8 @@
 //	                 published, and the one before it is retired (so rotate
 //	                 no more often than tokens live, 8h at most)
 //	hagane sync-gitdb-users
-//	                 create Hagane's users and bots in gitdb, as the schema owner
+//	                 create Hagane's users and bots in gitdb and link them to
+//	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
 //
 // Configuration is by environment:
 //
@@ -153,10 +154,7 @@ func serve(ctx context.Context, args []string) error {
 	if err := pool.Ping(ctx); err != nil {
 		return err
 	}
-	addr := os.Getenv("HAGANE_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8080"
-	}
+	addr := listenAddr()
 
 	var git server.Git
 	gitdbName := "fake (in memory)"
@@ -170,9 +168,11 @@ func serve(ctx context.Context, args []string) error {
 	} else {
 		git = server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
 	}
-	base := os.Getenv("HAGANE_BASE_URL")
-	if base == "" {
-		base = "http://" + addr
+	base := baseURL(addr)
+	if g, ok := git.(*gitdb.Git); ok {
+		if err := g.CheckIssuer(ctx, base, server.GitdbAudience); err != nil {
+			slog.Warn("git tokens won't work", "err", err)
+		}
 	}
 	is := issuer.New(pool, issuer.Options{URL: base})
 	if err := is.Init(ctx); err != nil {
@@ -273,7 +273,7 @@ func syncUsers(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	n, err := g.SyncPrincipals(ctx, pool)
+	n, err := g.SyncPrincipals(ctx, pool, baseURL(listenAddr()))
 	slog.Info("synced users into gitdb", "count", n)
 	return err
 }
@@ -293,4 +293,19 @@ func rotateKey(ctx context.Context) error {
 	}
 	slog.Info("rotated the signing key; servers pick it up within a minute")
 	return nil
+}
+
+func listenAddr() string {
+	if a := os.Getenv("HAGANE_ADDR"); a != "" {
+		return a
+	}
+	return "127.0.0.1:8080"
+}
+
+// baseURL is Hagane's external URL, which is also the issuer gitdb trusts.
+func baseURL(addr string) string {
+	if b := os.Getenv("HAGANE_BASE_URL"); b != "" {
+		return strings.TrimRight(b, "/")
+	}
+	return "http://" + addr
 }

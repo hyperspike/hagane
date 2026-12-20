@@ -3,11 +3,11 @@ package authz_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -239,11 +239,22 @@ func TestGitTokens(t *testing.T) {
 		"--user-tokens")), &iss); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.git.SyncPrincipals(ctx, st.db.Super); err != nil {
+	_ = iss
+	if err := st.git.CheckIssuer(ctx, st.ts.URL, server.GitdbAudience); err != nil {
+		t.Fatalf("gitdb's trust in Hagane: %v", err)
+	}
+	if err := st.git.CheckIssuer(ctx, st.ts.URL+"/other", server.GitdbAudience); !errors.Is(err, gitdb.ErrNotTrusted) {
+		t.Errorf("an issuer gitdb doesn't know: %v", err)
+	}
+	// Users synced before Hagane issued tokens are then only linked.
+	if _, err := st.git.SyncPrincipals(ctx, st.db.Super, ""); err != nil {
 		t.Fatal(err)
 	}
-	for login, sub := range map[string]string{"alice": fixture.Alice, "bob": fixture.Bob} {
-		st.g.Admin(t, "identity", "link", login, "--issuer", strconv.FormatInt(iss.ID, 10), "--subject", sub)
+	if n, err := st.git.SyncPrincipals(ctx, st.db.Super, st.ts.URL); err != nil || n != 4 {
+		t.Fatalf("link: %d %v", n, err)
+	}
+	if n, err := st.git.SyncPrincipals(ctx, st.db.Super, st.ts.URL); err != nil || n != 0 {
+		t.Errorf("a second sync: %d %v", n, err)
 	}
 
 	alice := st.client(t, fixture.TokenAlice)

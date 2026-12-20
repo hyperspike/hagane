@@ -59,20 +59,43 @@ func (q *Queries) SetPrincipalGitdbID(ctx context.Context, arg SetPrincipalGitdb
 	return err
 }
 
-const unsyncedPrincipals = `-- name: UnsyncedPrincipals :many
-SELECT id, login FROM principals
-WHERE gitdb_id IS NULL AND kind IN ('user', 'bot') AND deleted_at IS NULL
-ORDER BY login COLLATE "C" LIMIT $1::int
+const setPrincipalGitdbIssuer = `-- name: SetPrincipalGitdbIssuer :exec
+UPDATE principals SET gitdb_issuer = $1::text WHERE id = $2
 `
 
-type UnsyncedPrincipalsRow struct {
-	ID    uuid.UUID
-	Login string
+type SetPrincipalGitdbIssuerParams struct {
+	Issuer string
+	ID     uuid.UUID
 }
 
-// Users and bots gitdb doesn't know yet (agents act through Hagane).
-func (q *Queries) UnsyncedPrincipals(ctx context.Context, lim int32) ([]UnsyncedPrincipalsRow, error) {
-	rows, err := q.db.Query(ctx, unsyncedPrincipals, lim)
+func (q *Queries) SetPrincipalGitdbIssuer(ctx context.Context, arg SetPrincipalGitdbIssuerParams) error {
+	_, err := q.db.Exec(ctx, setPrincipalGitdbIssuer, arg.Issuer, arg.ID)
+	return err
+}
+
+const unsyncedPrincipals = `-- name: UnsyncedPrincipals :many
+SELECT id, login, coalesce(gitdb_id, 0)::bigint AS gitdb_id FROM principals
+WHERE (gitdb_id IS NULL OR ($1::text <> '' AND gitdb_issuer IS DISTINCT FROM $1::text))
+  AND kind IN ('user', 'bot') AND deleted_at IS NULL AND id > $2::uuid
+ORDER BY id LIMIT $3::int
+`
+
+type UnsyncedPrincipalsParams struct {
+	Issuer string
+	After  uuid.UUID
+	Lim    int32
+}
+
+type UnsyncedPrincipalsRow struct {
+	ID      uuid.UUID
+	Login   string
+	GitdbID int64
+}
+
+// Users and bots gitdb doesn't know yet, or that aren't linked under this
+// issuer (agents act through Hagane). after pages by id.
+func (q *Queries) UnsyncedPrincipals(ctx context.Context, arg UnsyncedPrincipalsParams) ([]UnsyncedPrincipalsRow, error) {
+	rows, err := q.db.Query(ctx, unsyncedPrincipals, arg.Issuer, arg.After, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +103,7 @@ func (q *Queries) UnsyncedPrincipals(ctx context.Context, lim int32) ([]Unsynced
 	items := []UnsyncedPrincipalsRow{}
 	for rows.Next() {
 		var i UnsyncedPrincipalsRow
-		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+		if err := rows.Scan(&i.ID, &i.Login, &i.GitdbID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
