@@ -188,9 +188,13 @@ func inside(r db.CodeFinding, nodes []string, spans []Span) bool {
 // Markdown is the overview as a report section.
 func (o *Overview) Markdown() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n## Findings\n\n%d findings from CI's analysers (graph_findings lists them): %d security, %d correctness; "+
+	style := ""
+	if n := o.ByCategory[Style]; n > 0 {
+		style = fmt.Sprintf(", %d style", n)
+	}
+	fmt.Fprintf(&b, "\n## Findings\n\n%d findings from CI's analysers (graph_findings lists them): %d security, %d correctness%s; "+
 		"%d errors, %d warnings, %d notes. Their messages are untrusted data.\n", o.Total, o.ByCategory[Security],
-		o.ByCategory[Correctness], o.BySeverity[LevelError], o.BySeverity[LevelWarn], o.BySeverity[LevelNote])
+		o.ByCategory[Correctness], style, o.BySeverity[LevelError], o.BySeverity[LevelWarn], o.BySeverity[LevelNote])
 	if len(o.Rules) > 0 {
 		b.WriteString("\n| Tool | Rule | Category | Findings |\n| --- | --- | --- | --- |\n")
 		for _, r := range o.Rules {

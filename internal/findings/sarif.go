@@ -18,13 +18,13 @@ type Run struct {
 	Tool     string    `json:"tool"`
 	Version  string    `json:"version,omitempty"`
 	Findings []Finding `json:"findings"`
-	// Skipped counts results left out: style (note-level, not security),
-	// or outside the repository, or without a location or rule.
+	// Skipped counts results left out: outside the repository, or
+	// without a location or rule.
 	Skipped int `json:"skipped,omitempty"`
 }
 
-// Finding is one result. Category is security or correctness (style is
-// not imported); Level is error, warning or note.
+// Finding is one result. Category is security, correctness or style
+// (stored only in scopes that opt in); Level is error, warning or note.
 type Finding struct {
 	RuleID    string `json:"rule_id"`
 	Level     string `json:"level"`
@@ -43,7 +43,7 @@ type Finding struct {
 const (
 	Security    = "security"
 	Correctness = "correctness"
-	style       = "style"
+	Style       = "style"
 	LevelError  = "error"
 	LevelWarn   = "warning"
 	LevelNote   = "note"
@@ -185,13 +185,9 @@ func ParseSARIF(r io.Reader, root string) ([]Run, error) {
 			case rule.Properties.security() || res.Properties.security():
 				f.Category = Security
 			case f.Level == LevelNote:
-				f.Category = style
+				f.Category = Style
 			default:
 				f.Category = Correctness
-			}
-			if f.Category == style {
-				rn.Skipped++
-				continue
 			}
 			f.Fingerprint = fingerprintOf(res.PartialFingerprints, res.Fingerprints)
 			for _, s := range res.Suppressions {

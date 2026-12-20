@@ -1023,6 +1023,22 @@ type Finding struct {
 	Rule  string `json:"rule"`
 }
 
+// FindingStyle defines model for FindingStyle.
+type FindingStyle struct {
+	// CanChange the viewer maintains the scope itself
+	CanChange bool   `json:"can_change"`
+	Scope     string `json:"scope"`
+
+	// Style uploads store style findings
+	Style bool `json:"style"`
+}
+
+// FindingStyleRequest defines model for FindingStyleRequest.
+type FindingStyleRequest struct {
+	Enabled bool   `json:"enabled"`
+	Scope   string `json:"scope"`
+}
+
 // Graph defines model for Graph.
 type Graph = codegraph.Graph
 
@@ -2206,6 +2222,12 @@ type GetDocImportsParams struct {
 	Scope ScopeRequired `form:"scope" json:"scope"`
 }
 
+// GetFindingStyleParams defines parameters for GetFindingStyle.
+type GetFindingStyleParams struct {
+	// Scope scope path or id
+	Scope ScopeRequired `form:"scope" json:"scope"`
+}
+
 // ListMembersParams defines parameters for ListMembers.
 type ListMembersParams struct {
 	// Scope scope path or id
@@ -2296,6 +2318,9 @@ type AcceptPromotionJSONRequestBody = NoteRequest
 
 // SetDocImportsJSONRequestBody defines body for SetDocImports for application/json ContentType.
 type SetDocImportsJSONRequestBody = DocImportsRequest
+
+// SetFindingStyleJSONRequestBody defines body for SetFindingStyle for application/json ContentType.
+type SetFindingStyleJSONRequestBody = FindingStyleRequest
 
 // SwitchOrganizationJSONRequestBody defines body for SwitchOrganization for application/json ContentType.
 type SwitchOrganizationJSONRequestBody = SwitchOrganizationRequest
@@ -2425,6 +2450,12 @@ type ServerInterface interface {
 	// SetDocImports Turn decision imports on or off, as a maintainer of the scope itself
 	// (POST /scope/doc-imports)
 	SetDocImports(w http.ResponseWriter, r *http.Request)
+	// GetFindingStyle Whether the scope stores style findings
+	// (GET /scope/finding-style)
+	GetFindingStyle(w http.ResponseWriter, r *http.Request, params GetFindingStyleParams)
+	// SetFindingStyle Turn storing style findings on or off, as a maintainer of the scope itself
+	// (POST /scope/finding-style)
+	SetFindingStyle(w http.ResponseWriter, r *http.Request)
 
 	// (GET /scope/members)
 	ListMembers(w http.ResponseWriter, r *http.Request, params ListMembersParams)
@@ -4995,6 +5026,53 @@ func (siw *ServerInterfaceWrapper) SetDocImports(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetFindingStyle operation middleware
+func (siw *ServerInterfaceWrapper) GetFindingStyle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFindingStyleParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFindingStyle(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFindingStyle operation middleware
+func (siw *ServerInterfaceWrapper) SetFindingStyle(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFindingStyle(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -5545,6 +5623,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/review", wrapper.GetReviewQueue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/doc-imports", wrapper.GetDocImports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope/doc-imports", wrapper.SetDocImports)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope/finding-style", wrapper.GetFindingStyle)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope/finding-style", wrapper.SetFindingStyle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.SearchMemories)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/memories/{id}", wrapper.GetMemory)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/memories/{id}/approve", wrapper.ApproveMemory)
@@ -7416,6 +7496,84 @@ func (response SetDocImportsdefaultJSONResponse) VisitSetDocImportsResponse(w ht
 	return err
 }
 
+type GetFindingStyleRequestObject struct {
+	Params GetFindingStyleParams
+}
+
+type GetFindingStyleResponseObject interface {
+	VisitGetFindingStyleResponse(w http.ResponseWriter) error
+}
+
+type GetFindingStyle200JSONResponse FindingStyle
+
+func (response GetFindingStyle200JSONResponse) VisitGetFindingStyleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingStyledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetFindingStyledefaultJSONResponse) VisitGetFindingStyleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFindingStyleRequestObject struct {
+	Body *SetFindingStyleJSONRequestBody
+}
+
+type SetFindingStyleResponseObject interface {
+	VisitSetFindingStyleResponse(w http.ResponseWriter) error
+}
+
+type SetFindingStyle200JSONResponse FindingStyle
+
+func (response SetFindingStyle200JSONResponse) VisitSetFindingStyleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFindingStyledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetFindingStyledefaultJSONResponse) VisitSetFindingStyleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMembersRequestObject struct {
 	Params ListMembersParams
 }
@@ -7919,6 +8077,12 @@ type StrictServerInterface interface {
 	// SetDocImports Turn decision imports on or off, as a maintainer of the scope itself
 	// (POST /scope/doc-imports)
 	SetDocImports(ctx context.Context, request SetDocImportsRequestObject) (SetDocImportsResponseObject, error)
+	// GetFindingStyle Whether the scope stores style findings
+	// (GET /scope/finding-style)
+	GetFindingStyle(ctx context.Context, request GetFindingStyleRequestObject) (GetFindingStyleResponseObject, error)
+	// SetFindingStyle Turn storing style findings on or off, as a maintainer of the scope itself
+	// (POST /scope/finding-style)
+	SetFindingStyle(ctx context.Context, request SetFindingStyleRequestObject) (SetFindingStyleResponseObject, error)
 
 	// (GET /scope/members)
 	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
@@ -9110,6 +9274,63 @@ func (sh *strictHandler) SetDocImports(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetDocImportsResponseObject); ok {
 		if err := validResponse.VisitSetDocImportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFindingStyle operation middleware
+func (sh *strictHandler) GetFindingStyle(w http.ResponseWriter, r *http.Request, params GetFindingStyleParams) {
+	var request GetFindingStyleRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFindingStyle(ctx, request.(GetFindingStyleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFindingStyle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFindingStyleResponseObject); ok {
+		if err := validResponse.VisitGetFindingStyleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFindingStyle operation middleware
+func (sh *strictHandler) SetFindingStyle(w http.ResponseWriter, r *http.Request) {
+	var request SetFindingStyleRequestObject
+
+	var body SetFindingStyleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetFindingStyle(ctx, request.(SetFindingStyleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFindingStyle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFindingStyleResponseObject); ok {
+		if err := validResponse.VisitSetFindingStyleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

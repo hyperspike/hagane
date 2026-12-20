@@ -256,6 +256,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scope/finding-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the scope stores style findings
+         * @description Uploads of lint and SAST findings for the scope's repositories store
+         *     security and correctness findings; style findings only while this is
+         *     on (docs/decisions/code-graph-findings.md). It is the scope's own
+         *     setting, not inherited.
+         */
+        get: operations["getFindingStyle"];
+        put?: never;
+        /**
+         * Turn storing style findings on or off, as a maintainer of the scope itself
+         * @description Turning it off deletes the scope's stored style findings. Audited.
+         */
+        post: operations["setFindingStyle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -1297,6 +1324,17 @@ export interface components {
             can_change: boolean;
         };
         DocImportsRequest: {
+            scope: string;
+            enabled: boolean;
+        };
+        FindingStyle: {
+            scope: string;
+            /** @description uploads store style findings */
+            style: boolean;
+            /** @description the viewer maintains the scope itself */
+            can_change: boolean;
+        };
+        FindingStyleRequest: {
             scope: string;
             enabled: boolean;
         };
@@ -2446,6 +2484,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocImports"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getFindingStyle: {
+        parameters: {
+            query: {
+                /** @description scope path or id */
+                scope: components["parameters"]["ScopeRequired"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The switch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingStyle"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setFindingStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description The switch after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingStyle"];
                 };
             };
             default: components["responses"]["Error"];

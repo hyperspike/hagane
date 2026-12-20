@@ -228,7 +228,7 @@ func New(opts Options) *Server {
 			pcfg.PublicURL = opts.PublicURL
 		}
 		popts := portal.Options{ServerVersion: version.Version, Config: pcfg, Pool: opts.Pool, Memory: svc, Search: opts.Search,
-			Graphs: graphs, Source: sourcePolicy, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
+			Graphs: graphs, Source: sourcePolicy, Findings: findingSvc, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
 			Identities: auth.NewIdentities(opts.Pool), PATs: pats, Failures: failures, Logger: opts.Logger}
 		if popts.Config.StreamHeartbeat == 0 {
 			popts.Config.StreamHeartbeat = opts.SignalHeartbeat

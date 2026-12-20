@@ -29,7 +29,7 @@ type graphFindingsIn struct {
 	Rule              string `json:"rule,omitempty" jsonschema:"rule id"`
 	Tool              string `json:"tool,omitempty" jsonschema:"tool name, as uploaded (e.g. gosec)"`
 	Severity          string `json:"severity,omitempty" jsonschema:"error, warning or note"`
-	Category          string `json:"category,omitempty" jsonschema:"security or correctness"`
+	Category          string `json:"category,omitempty" jsonschema:"security, correctness or style (stored only where the scope opts in)"`
 	IncludeSuppressed bool   `json:"include_suppressed,omitempty" jsonschema:"also return findings the tool marked suppressed"`
 	Limit             int    `json:"limit,omitempty" jsonschema:"maximum findings (default 50, max 500)"`
 }

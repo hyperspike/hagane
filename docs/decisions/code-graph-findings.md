@@ -4,9 +4,9 @@ Status: accepted in part, 2026-12-20. Built: option 2, SARIF import
 (`internal/findings`, migration 00058): `codeboard client findings upload`,
 the `UploadFindings` RPC, the `code_findings` table, `graph_findings`,
 findings as a todo source (`todos.md`), findings in `graph_node`,
-`graph_affected`, `graph_report` and `graph_diff` for writers, and history
-(migration 00059). Not built: the in-process analysers of option 1, and
-the style opt-in. See "What was built".
+`graph_affected`, `graph_report` and `graph_diff` for writers, history
+(migration 00059) and the style opt-in (migration 00060). Not built: the
+in-process analysers of option 1. See "What was built".
 
 ## Context
 
@@ -130,8 +130,18 @@ repository. Tree-sitter query rules and graph rules come later.
   one-lines messages and caps them at 1,000 characters.
 - **Categories.** A rule or result tagged `security`, a CWE, or carrying
   `security-severity` is security; any other error or warning is
-  correctness. Style is not stored, as proposed, and there is no opt-in
-  yet.
+  correctness; any other note is style.
+- **Style is opt-in** (migration 00060). The client sends style findings;
+  the server stores them only for a scope whose `scope_finding_style` row
+  says so, and otherwise counts them as `style_skipped`. Like decision
+  imports, it is the scope's own setting, not inherited, changed by a
+  maintainer with a role on the scope itself through the portal's JSON
+  API (`/api/scope/finding-style`, a browser session with CSRF, not a
+  bearer token) or by the operator (`codeboard scope findings --scope S
+  --style on|off`), and audited. Agents read findings but cannot turn
+  style on. Turning it off deletes the scope's stored style findings
+  without logging them as fixed. Style findings count towards the 50,000
+  per upload.
 - **Fingerprints.** The tool's `partialFingerprints` (else
   `fingerprints`), every pair in key order, hashed with the tool and rule.
   Without one, the rule, the declaration the finding is in (else its

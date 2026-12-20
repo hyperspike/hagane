@@ -859,6 +859,13 @@ type ScopeDocImport struct {
 	EnabledAt time.Time
 }
 
+type ScopeFindingStyle struct {
+	ScopeID   uuid.UUID
+	OrgID     uuid.UUID
+	EnabledBy *uuid.UUID
+	EnabledAt time.Time
+}
+
 type ScopeMember struct {
 	OrgID       uuid.UUID
 	ScopeID     uuid.UUID

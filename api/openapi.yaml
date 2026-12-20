@@ -283,6 +283,44 @@ paths:
               schema: { $ref: "#/components/schemas/DocImports" }
         default: { $ref: "#/components/responses/Error" }
 
+  /scope/finding-style:
+    get:
+      tags: [review]
+      operationId: getFindingStyle
+      summary: Whether the scope stores style findings
+      description: |
+        Uploads of lint and SAST findings for the scope's repositories store
+        security and correctness findings; style findings only while this is
+        on (docs/decisions/code-graph-findings.md). It is the scope's own
+        setting, not inherited.
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+      responses:
+        "200":
+          description: The switch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingStyle" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [review]
+      operationId: setFindingStyle
+      summary: Turn storing style findings on or off, as a maintainer of the scope itself
+      description: |
+        Turning it off deletes the scope's stored style findings. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FindingStyleRequest" }
+      responses:
+        "200":
+          description: The switch after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingStyle" }
+        default: { $ref: "#/components/responses/Error" }
+
   /search:
     get:
       tags: [memories]
@@ -1571,6 +1609,19 @@ components:
         doc_imports: { type: boolean }
         can_change: { type: boolean, description: "the viewer maintains the scope itself" }
     DocImportsRequest:
+      type: object
+      required: [scope, enabled]
+      properties:
+        scope: { type: string }
+        enabled: { type: boolean }
+    FindingStyle:
+      type: object
+      required: [scope, style, can_change]
+      properties:
+        scope: { type: string }
+        style: { type: boolean, description: "uploads store style findings" }
+        can_change: { type: boolean, description: "the viewer maintains the scope itself" }
+    FindingStyleRequest:
       type: object
       required: [scope, enabled]
       properties:

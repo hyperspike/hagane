@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vouchersecurity.com/codeboard/internal/auth"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal"
 	"vouchersecurity.com/codeboard/internal/postgres"
@@ -480,7 +481,7 @@ func initCmd(ctx context.Context, args []string) error {
 
 func scopeCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: codeboard scope create|list|config|source|private-modules")
+		return errors.New("usage: codeboard scope create|list|config|source|findings|private-modules")
 	}
 	return withPool(ctx, func(pool *pgxpool.Pool) error {
 		svc := memory.NewService(pool)
@@ -587,6 +588,36 @@ func scopeCmd(ctx context.Context, args []string) error {
 				imports = "on"
 			}
 			fmt.Printf("scope: %s\nmode: %s\nwhy: %s\ndecision imports: %s\n", pol.Scope, pol.Mode, pol.Reason, imports)
+		case "findings":
+			// Findings settings (docs/decisions/code-graph-findings.md):
+			// show whether the scope stores style findings, or change it.
+			// Audited.
+			fs := flag.NewFlagSet("scope findings", flag.ExitOnError)
+			scope := fs.String("scope", "", "scope path or id (required)")
+			style := fs.String("style", "", "store style (lint) findings uploaded for the scope's repositories: on or off (off deletes those stored)")
+			_ = fs.Parse(args[1:])
+			if *scope == "" {
+				return errors.New("--scope is required")
+			}
+			fsvc := findings.New(pool, nil)
+			var st findings.StyleSetting
+			var err error
+			switch *style {
+			case "":
+				st, err = fsvc.StyleOperator(ctx, *scope)
+			case "on", "off":
+				st, err = fsvc.SetStyleOperator(ctx, *scope, *style == "on")
+			default:
+				err = errors.New("--style must be on or off")
+			}
+			if err != nil {
+				return err
+			}
+			onOff := "off"
+			if st.Style {
+				onOff = "on"
+			}
+			fmt.Printf("scope: %s\nstyle findings: %s\n", st.Scope, onOff)
 		case "private-modules":
 			// Go modules whose names the reference worker must never send
 			// to a public proxy (docs/decisions/reference-graphs.md), in

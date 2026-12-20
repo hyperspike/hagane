@@ -39,9 +39,9 @@ func TestParseSARIF(t *testing.T) {
 		t.Fatalf("runs %+v", runs)
 	}
 	r := runs[0]
-	// The style note, the two outside the repository and the one without
-	// a location are skipped.
-	if len(r.Findings) != 2 || r.Skipped != 4 {
+	// The two outside the repository and the one without a location are
+	// skipped; the note is style, which the server may store.
+	if len(r.Findings) != 3 || r.Skipped != 3 || r.Findings[2].Category != Style {
 		t.Fatalf("findings %+v, skipped %d", r.Findings, r.Skipped)
 	}
 	f := r.Findings[0]
@@ -93,7 +93,7 @@ func TestCleanFingerprint(t *testing.T) {
 		{RuleID: "x", Level: LevelWarn, Category: Correctness, Path: "/etc/passwd"},
 		{RuleID: "", Level: LevelWarn, Category: Correctness, Path: "a.go"},
 		{RuleID: "x", Level: "fatal", Category: Correctness, Path: "a.go"},
-		{RuleID: "x", Level: LevelWarn, Category: "style", Path: "a.go"},
+		{RuleID: "x", Level: LevelWarn, Category: "lint", Path: "a.go"},
 	} {
 		if _, ok := clean("gosec", bad, locate); ok {
 			t.Errorf("accepted %+v", bad)

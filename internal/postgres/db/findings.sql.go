@@ -158,6 +158,19 @@ func (q *Queries) DeleteBranchFindings(ctx context.Context, arg DeleteBranchFind
 	return result.RowsAffected(), nil
 }
 
+const deleteScopeStyleFindings = `-- name: DeleteScopeStyleFindings :execrows
+DELETE FROM code_findings WHERE scope_id = $1 AND category = 'style'
+`
+
+// Turning style off drops the scope's stored style findings.
+func (q *Queries) DeleteScopeStyleFindings(ctx context.Context, scopeID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteScopeStyleFindings, scopeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteToolFindings = `-- name: DeleteToolFindings :execrows
 
 DELETE FROM code_findings WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND tool = $4
@@ -184,6 +197,34 @@ func (q *Queries) DeleteToolFindings(ctx context.Context, arg DeleteToolFindings
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const disableFindingStyle = `-- name: DisableFindingStyle :execrows
+DELETE FROM scope_finding_style WHERE scope_id = $1
+`
+
+func (q *Queries) DisableFindingStyle(ctx context.Context, scopeID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, disableFindingStyle, scopeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const enableFindingStyle = `-- name: EnableFindingStyle :exec
+INSERT INTO scope_finding_style (scope_id, org_id, enabled_by) VALUES ($1, $2, $3)
+ON CONFLICT (scope_id) DO NOTHING
+`
+
+type EnableFindingStyleParams struct {
+	ScopeID   uuid.UUID
+	OrgID     uuid.UUID
+	EnabledBy *uuid.UUID
+}
+
+func (q *Queries) EnableFindingStyle(ctx context.Context, arg EnableFindingStyleParams) error {
+	_, err := q.db.Exec(ctx, enableFindingStyle, arg.ScopeID, arg.OrgID, arg.EnabledBy)
+	return err
 }
 
 const findingChangesAfter = `-- name: FindingChangesAfter :many
@@ -361,6 +402,18 @@ func (q *Queries) FindingNodeCounts(ctx context.Context, arg FindingNodeCountsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const findingStyleEnabled = `-- name: FindingStyleEnabled :one
+SELECT EXISTS (SELECT 1 FROM scope_finding_style WHERE scope_id = $1)::boolean AS enabled
+`
+
+// Whether the scope stores style findings (migration 00060).
+func (q *Queries) FindingStyleEnabled(ctx context.Context, scopeID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, findingStyleEnabled, scopeID)
+	var enabled bool
+	err := row.Scan(&enabled)
+	return enabled, err
 }
 
 const findingTotals = `-- name: FindingTotals :many

@@ -79,6 +79,9 @@ type ToolResult struct {
 	Introduced int  `json:"introduced"`
 	Fixed      int  `json:"fixed"`
 	Baseline   bool `json:"baseline,omitempty"`
+	// StyleSkipped counts style findings left out: the scope does not
+	// store them (Service.SetStyle).
+	StyleSkipped int `json:"style_skipped,omitempty"`
 }
 
 // UploadResult is an upload's outcome.
@@ -141,6 +144,10 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
 			return err
 		}
+		styleOn, err := tx.Q.FindingStyleEnabled(ctx, sc.ID)
+		if err != nil {
+			return err
+		}
 		out.Tools = out.Tools[:0]
 		for _, tool := range tools {
 			run := byTool[tool]
@@ -163,6 +170,10 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 			var changes []change
 			seen := map[string]bool{}
 			for _, f := range run.Findings {
+				if f.Category == Style && !styleOn {
+					res.StyleSkipped++
+					continue
+				}
 				row, ok := clean(tool, f, locate)
 				if !ok || seen[row.fingerprint] {
 					res.Skipped++
@@ -245,7 +256,7 @@ func clean(tool string, f Finding, locate func(string, int) string) (cleaned, bo
 	default:
 		return c, false
 	}
-	if f.Category != Security && f.Category != Correctness {
+	if f.Category != Security && f.Category != Correctness && f.Category != Style {
 		return c, false
 	}
 	c.Finding = f
@@ -335,9 +346,9 @@ func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (L
 		return out, &memory.ValidationError{Msg: "severity must be error, warning or note"}
 	}
 	switch in.Category {
-	case "", Security, Correctness:
+	case "", Security, Correctness, Style:
 	default:
-		return out, &memory.ValidationError{Msg: "category must be security or correctness"}
+		return out, &memory.ValidationError{Msg: "category must be security, correctness or style"}
 	}
 	limit := in.Limit
 	if limit <= 0 {

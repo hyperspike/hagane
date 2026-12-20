@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal/apigen"
 	"vouchersecurity.com/codeboard/internal/secrets"
@@ -280,6 +281,38 @@ func (s *apiServer) SetDocImports(ctx context.Context, rq apigen.SetDocImportsRe
 		return nil, err
 	}
 	return apigen.SetDocImports200JSONResponse(s.docImportsOut(ctx, pr, pol)), nil
+}
+
+func (s *apiServer) GetFindingStyle(ctx context.Context, rq apigen.GetFindingStyleRequestObject) (apigen.GetFindingStyleResponseObject, error) {
+	if s.p.o.Findings == nil {
+		return nil, memory.ErrNotFound
+	}
+	pr := principal(ctx)
+	st, err := s.p.o.Findings.Style(ctx, pr, rq.Params.Scope)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetFindingStyle200JSONResponse(s.findingStyleOut(ctx, pr, st)), nil
+}
+
+func (s *apiServer) SetFindingStyle(ctx context.Context, rq apigen.SetFindingStyleRequestObject) (apigen.SetFindingStyleResponseObject, error) {
+	if s.p.o.Findings == nil {
+		return nil, memory.ErrNotFound
+	}
+	pr, b := principal(ctx), rq.Body
+	st, err := s.p.o.Findings.SetStyle(ctx, pr, b.Scope, b.Enabled)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.SetFindingStyle200JSONResponse(s.findingStyleOut(ctx, pr, st)), nil
+}
+
+func (s *apiServer) findingStyleOut(ctx context.Context, pr memory.Principal, st findings.StyleSetting) apigen.FindingStyle {
+	out := apigen.FindingStyle{Scope: st.Scope, Style: st.Style}
+	if role, _, err := s.p.o.Memory.EffectiveRoleOn(ctx, pr, st.Scope); err == nil {
+		out.CanChange = role.AtLeast(memory.RoleMaintainer)
+	}
+	return out
 }
 
 // --- promotion requests ---------------------------------------------------------

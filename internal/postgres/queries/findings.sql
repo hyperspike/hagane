@@ -132,3 +132,18 @@ WHERE scope_id = @scope_id AND repo = @repo AND ref = @ref AND NOT suppressed AN
   AND (coalesce(cardinality(@keys::text[]), 0) = 0 OR node_key = ANY(@keys::text[]))
 GROUP BY node_key ORDER BY n DESC, node_key
 LIMIT @max_rows;
+
+-- name: FindingStyleEnabled :one
+-- Whether the scope stores style findings (migration 00060).
+SELECT EXISTS (SELECT 1 FROM scope_finding_style WHERE scope_id = @scope_id)::boolean AS enabled;
+
+-- name: EnableFindingStyle :exec
+INSERT INTO scope_finding_style (scope_id, org_id, enabled_by) VALUES (@scope_id, @org_id, @enabled_by)
+ON CONFLICT (scope_id) DO NOTHING;
+
+-- name: DisableFindingStyle :execrows
+DELETE FROM scope_finding_style WHERE scope_id = @scope_id;
+
+-- name: DeleteScopeStyleFindings :execrows
+-- Turning style off drops the scope's stored style findings.
+DELETE FROM code_findings WHERE scope_id = @scope_id AND category = 'style';

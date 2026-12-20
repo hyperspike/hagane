@@ -28,6 +28,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
@@ -122,7 +123,9 @@ type Options struct {
 	Search *search.Service
 	Graphs *codegraph.Service // nil: no graph endpoints
 	// Source serves the decision-import switch; nil: no switch.
-	Source        *sourcepolicy.Service
+	Source *sourcepolicy.Service
+	// Findings serves the style-findings switch; nil: no switch.
+	Findings      *findings.Service
 	Agents        *agents.Service  // nil: no agent endpoints
 	Signals       *signals.Service // nil: no delivery status
 	Hub           *signals.Hub     // nil: no live stream
