@@ -1,8 +1,8 @@
 # Gaps found by comparing with Archify
 
 Status: proposal, 2026-12-20. Sections 4 (baselines, with the
-architecture rules they need) and 6 (unresolved calls) are built, and
-so is section 1 (complexity and hotspots); the rest is not. Claims about Archify
+architecture rules they need), 6 (unresolved calls), 1 (complexity and
+hotspots) and 2 (components and drift) are built; the rest is not. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
 Apache-2.0), not from running it.
 
@@ -68,6 +68,12 @@ file, and which grammars need special handling (`match` arms, `?`
 operators, short-circuit operators).
 
 ## 2. Intended architecture, and drift
+
+**Built** 2026-12-20, except the comparison with communities: see
+"Components and drift" in [architecture rules](../decisions/code-graph-rules.md).
+Drift is checked on direct imports between components, rather than
+compiling `depends` to transitive `forbid` rules, so layers need not
+list what they reach only through another layer.
 
 **Archify:** a person or agent declares components, the analyzer maps them
 to code modules, and modules with no component are listed. The

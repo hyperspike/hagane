@@ -1,6 +1,7 @@
 package codegraph
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -230,4 +231,72 @@ func TestRulesFromFiles(t *testing.T) {
 	if len(rs) != 2 || rs[0].Line != 2 || rs[1].Line != 10 || rs[1].Reason != "ten" {
 		t.Errorf("got %+v", rs)
 	}
+}
+
+func TestComponents(t *testing.T) {
+	const decl = "component web api\ncomponent core svc util\ncomponent store db\n"
+	run := func(text string) []RuleResult {
+		t.Helper()
+		return CheckRules(ParseRules(text), ruleGraph(), nil, 0)
+	}
+	t.Run("declared and allowed", func(t *testing.T) {
+		// depends before the components it names still counts.
+		for _, r := range run("depends core -> store\n" + decl + "depends web -> core\n") {
+			if r.Status != RuleHolds {
+				t.Errorf("line %d %q: %+v", r.Line, r.Text, r)
+			}
+		}
+	})
+	t.Run("drift", func(t *testing.T) {
+		rs := run(decl + "depends web -> core\n")
+		core := rs[1]
+		if core.Status != RuleViolated || core.Total != 1 {
+			t.Fatalf("core: %+v", core)
+		}
+		v := core.Violations[0]
+		if v.From != "svc" || v.To != "db" || v.Path[0].File != "svc/a.go" || !strings.Contains(v.Why, "depends core -> store") {
+			t.Errorf("violation %+v", v)
+		}
+		if rs[0].Status != RuleHolds {
+			t.Errorf("web's test import of db is left out: %+v", rs[0])
+		}
+	})
+	t.Run("with tests", func(t *testing.T) {
+		rs := run("component web api with tests\ncomponent core svc util\ncomponent store db\ndepends web -> core\ndepends core -> store\n")
+		if rs[0].Status != RuleViolated || rs[0].Violations[0].To != "db" {
+			t.Errorf("web: %+v", rs[0])
+		}
+	})
+	t.Run("module claimed twice", func(t *testing.T) {
+		rs := run(decl + "component edge api cmd\ndepends web -> core\ndepends core -> store\n")
+		edge := rs[3]
+		// api is web's; cmd is edge's, and edge may not import store.
+		if edge.Status != RuleViolated || edge.Total != 2 || edge.Violations[0].From != "api" || !strings.Contains(edge.Violations[0].Why, "component web") {
+			t.Errorf("edge: %+v", edge)
+		}
+	})
+	t.Run("invalid", func(t *testing.T) {
+		rs := run(decl + "component web cmd\ndepends web -> nowhere\ncomponent x\ncomponent a/b c\ndepends a b -> c\ndepends a -> b with tests\n")
+		for i, want := range []string{"already declared on line 1", `no component "nowhere"`, "needs a name", "component name", "depends needs", "no 'with tests'"} {
+			if r := rs[3+i]; r.Status != RuleInvalid || !strings.Contains(r.Error, want) {
+				t.Errorf("line %d %q: %+v, want error containing %q", r.Line, r.Text, r, want)
+			}
+		}
+	})
+	t.Run("unmapped", func(t *testing.T) {
+		// cmd imports db, which store holds; lonely imports nothing.
+		if got := Unmapped(ParseRules(decl), ruleGraph()); !slices.Equal(got, []string{"cmd"}) {
+			t.Errorf("unmapped %v", got)
+		}
+		if got := Unmapped(ParseRules("forbid api -> db\n"), ruleGraph()); got != nil {
+			t.Errorf("no components, unmapped %v", got)
+		}
+	})
+	t.Run("keys survive moves", func(t *testing.T) {
+		a := ViolationKeys(ParseRules(decl), ruleGraph())
+		b := ViolationKeys(ParseRules("\n# moved\n"+decl), ruleGraph())
+		if len(a) == 0 || !maps.Equal(a, b) {
+			t.Errorf("keys %v vs %v", a, b)
+		}
+	})
 }

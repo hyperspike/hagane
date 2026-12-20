@@ -22,7 +22,9 @@ type RulesCheck struct {
 	Baseline string                 `json:"baseline,omitempty"`
 	Summary  codegraph.RuleSummary  `json:"summary"`
 	Rules    []codegraph.RuleResult `json:"rules"`
-	Warnings []string               `json:"warnings,omitempty"`
+	// Unmapped lists modules no declared component holds.
+	Unmapped []string `json:"unmapped,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // RulesOptions say what to check.
@@ -84,7 +86,9 @@ func (r *Repo) CheckRules(ctx context.Context, o RulesOptions) (RulesCheck, erro
 		out.Baseline = c
 		baseline = codegraph.ViolationKeys(rules, codegraph.ModuleGraphFromFiles(bfiles))
 	}
-	out.Rules = codegraph.CheckRules(rules, codegraph.ModuleGraphFromFiles(files), baseline, o.Limit)
+	mg := codegraph.ModuleGraphFromFiles(files)
+	out.Rules = codegraph.CheckRules(rules, mg, baseline, o.Limit)
+	out.Unmapped = codegraph.Unmapped(rules, mg)
 	if out.Rules == nil {
 		out.Rules = []codegraph.RuleResult{}
 	}

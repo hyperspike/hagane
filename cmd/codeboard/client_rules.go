@@ -103,9 +103,12 @@ func writeRulesCheck(w io.Writer, res client.RulesCheck) {
 			if v.InBaseline {
 				mark = "baseline"
 			}
-			if len(v.Members) > 0 {
+			switch {
+			case len(v.Members) > 0:
 				fmt.Fprintf(w, "    [%s] cycle among %s\n", mark, strings.Join(v.Members, ", "))
-			} else {
+			case v.Why != "":
+				fmt.Fprintf(w, "    [%s] %s\n", mark, v.Why)
+			default:
 				fmt.Fprintf(w, "    [%s] %s -> %s\n", mark, v.From, v.To)
 			}
 			for _, h := range v.Path {
@@ -115,6 +118,9 @@ func writeRulesCheck(w io.Writer, res client.RulesCheck) {
 		if n := r.Total - len(r.Violations); n > 0 {
 			fmt.Fprintf(w, "    ... and %d more\n", n)
 		}
+	}
+	if len(res.Unmapped) > 0 {
+		fmt.Fprintf(w, "not in any component (%d): %s\n", len(res.Unmapped), strings.Join(res.Unmapped, ", "))
 	}
 	s := res.Summary
 	fmt.Fprintf(w, "%d rules: %d hold, %d violated, %d invalid; %d new violations", s.Rules, s.Holds, s.Violated, s.Invalid, s.New)

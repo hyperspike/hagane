@@ -2,7 +2,8 @@
 
 Status: accepted in part, 2026-12-20. Built: the rules file and its three
 kinds, rule nodes, `graph_rules`, the report's rules section,
-`codeboard client rules check` and baselines (see "Baselines"). Not yet
+`codeboard client rules check`, baselines (see "Baselines") and declared
+components (see "Components and drift"). Not yet
 built: violations in `graph_diff` and `pr_impact`, rules on `graph_node`,
 the signal on introduction and the MCP prompts. Code:
 `internal/codegraph/rules.go` (parsing and evaluation, shared by server
@@ -184,6 +185,61 @@ the graph at that revision, never stored by hand, so it cannot go stale.
 
 Archify's `review.json` (`docs/roadmap/archify-gaps.md`) prompted this;
 Archify stores a baseline file, which goes stale as the code moves.
+
+### Components and drift
+
+Pairwise rules say what must not happen; they do not say what the
+architecture is. Archify (`docs/roadmap/archify-gaps.md`, section 2) has
+people declare components and fails a pull request when the code drifts
+from them. Two more kinds of line do that here:
+
+```
+component store   internal/postgres/**
+component service internal/memory internal/codegraph
+component edge    internal/mcp internal/rpc/**
+depends service -> store
+depends edge -> service store     # the transports call the engine, never the reverse
+```
+
+- **`component NAME PATTERN...`** names the modules its patterns match.
+  A component's check is **drift**: a direct import from one of its
+  modules into a module another component holds, which no `depends`
+  line allows. Each violation says which components the import joins
+  (`why`) and gives the import's file and line. `with tests` counts test
+  imports, as for other rules.
+- **`depends A -> B C`** lists the components `A` may import. It holds
+  once every name in it is a declared component. It may come before the
+  components it names.
+- A module two components match belongs to the first (by line); the
+  later component reports it as a violation, since the declaration is
+  ambiguous. A second line with a name already used is invalid, as is a
+  `depends` naming an undeclared component.
+- **Unmapped** modules are the repository's own modules that no
+  component holds but that import, or are imported by, a module one
+  does: code next to the declared architecture but outside it, such as a
+  new package. `graph_rules` and `rules check` list them, and the report
+  counts them. They are not a failure, so a repository can declare its
+  components one at a time. Modules with no connection to any component
+  (documents, Dockerfile stages, dependencies) are left out: on this
+  repository the unfiltered list had 100 entries, mostly those.
+
+Drift is checked on direct imports, unlike `forbid`: a layered design
+allows `edge -> service -> store` without `depends edge -> store`, and a
+transitive check would demand it. Violation keys are the component's
+identity (name and patterns) and the import's two modules, so baselines
+work as for the other kinds.
+
+Tried on this repository with seven guessed components (platform,
+store, extract, engine, transport, client, cli), the check found 50
+drifting imports in three components. The guesses, not the code, were
+wrong, for example `internal/extract` imports `internal/codegraph` for
+its types. That is the intended use: write down the architecture you
+believe in, and read what the code says back. The repository's own
+`.codeboard/rules` does not declare components yet.
+
+Not built: comparing declared components with the discovered
+communities in `graph_report` (a community spread across components, or
+a component split across communities).
 
 ### What the module graph holds
 

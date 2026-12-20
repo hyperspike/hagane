@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,6 +63,27 @@ func TestCodeGraphRules(t *testing.T) {
 	if md := r.Markdown(codegraph.Graph{Repo: "r", Ref: "feature"}); !strings.Contains(md, "## Architecture rules") ||
 		!strings.Contains(md, "3 rules: 1 hold, 1 violated, 1 invalid.") {
 		t.Fatalf("markdown:\n%s", md)
+	}
+
+	// Declared components: svc may import db, cmd is in none, and api's
+	// import of db is drift.
+	compText := "component store db\ncomponent service svc\ncomponent edge api\ndepends service -> store\n"
+	layered := []codegraph.File{goPkg("api", "api/api.go", "db"), goPkg("db", "db/db.go"), goPkg("svc", "svc/svc.go", "db"),
+		goPkg("cmd", "cmd/main.go", "db"), rules.File(compText)}
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "layered", Extractor: "codeboard/1", Commit: c2, Full: true, Files: layered})
+	rep, err = f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "layered"}, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := rep.Summary; s.Rules != 4 || s.Holds != 3 || s.Violated != 1 || !slices.Equal(rep.Unmapped, []string{"cmd"}) {
+		t.Fatalf("components: summary %+v, unmapped %v, rules %+v", s, rep.Unmapped, rep.Rules)
+	}
+	if v := rep.Rules[2].Violations; len(v) != 1 || v[0].From != "api" || v[0].To != "db" || !strings.Contains(v[0].Why, "component store") {
+		t.Fatalf("edge drift: %+v", rep.Rules[2])
+	}
+	if _, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "layered"}); err != nil || r.Unmapped != 1 ||
+		!strings.Contains(r.Markdown(codegraph.Graph{Repo: "r", Ref: "layered"}), "1 module belongs to no declared component") {
+		t.Fatalf("report: %+v, %v", r.Rules, err)
 	}
 
 	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)

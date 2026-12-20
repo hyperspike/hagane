@@ -65,6 +65,9 @@ type Report struct {
 	// with at most one violation.
 	Rules  *RuleSummary `json:"rules,omitempty"`
 	Broken []RuleResult `json:"broken_rules,omitempty"`
+	// Unmapped counts the modules no declared component holds (graph_rules
+	// lists them), when the rules declare components.
+	Unmapped int `json:"unmapped_modules,omitempty"`
 	// Resolution says, per language, what extraction could not resolve:
 	// calls whose target is unknown, and declarations whose callers may be
 	// incomplete. Languages with neither are left out.
@@ -496,6 +499,7 @@ func reportRules(ctx context.Context, q *db.Queries, g Graph, r *Report) error {
 	res := CheckRules(rules, mg, nil, 1)
 	sum := Summarize(res)
 	r.Rules = &sum
+	r.Unmapped = len(Unmapped(rules, mg))
 	for _, x := range res {
 		if x.Status != RuleHolds {
 			r.Broken = append(r.Broken, x)
@@ -578,7 +582,15 @@ func (r Report) Markdown(g Graph) string {
 		fmt.Fprintf(&b, "| %s | %d |\n", k, r.Stats.Nodes[k])
 	}
 	if r.Rules != nil {
-		fmt.Fprintf(&b, "\n## Architecture rules\n\n%d rules: %d hold, %d violated, %d invalid.\n", r.Rules.Rules, r.Rules.Holds, r.Rules.Violated, r.Rules.Invalid)
+		fmt.Fprintf(&b, "\n## Architecture rules\n\n%d rules: %d hold, %d violated, %d invalid.", r.Rules.Rules, r.Rules.Holds, r.Rules.Violated, r.Rules.Invalid)
+		if r.Unmapped > 0 {
+			noun := "modules belong"
+			if r.Unmapped == 1 {
+				noun = "module belongs"
+			}
+			fmt.Fprintf(&b, " %d %s to no declared component (graph_rules lists them).", r.Unmapped, noun)
+		}
+		b.WriteString("\n")
 		if len(r.Broken) > 0 {
 			b.WriteString("\n")
 		}
@@ -587,6 +599,8 @@ func (r Report) Markdown(g Graph) string {
 			switch {
 			case x.Error != "":
 				fmt.Fprintf(&b, " (%s)", mdCell(x.Error))
+			case len(x.Violations) > 0 && len(x.Violations[0].Path) == 0:
+				fmt.Fprintf(&b, ", %d in all, e.g. %s", x.Total, mdCell(x.Violations[0].Why))
 			case len(x.Violations) > 0:
 				v := x.Violations[0]
 				hops := make([]string, 0, len(v.Path)+1)

@@ -29,6 +29,14 @@ const (
 	RuleForbidDirect = "forbid_direct"
 	RuleAllow        = "allow"
 	RuleAcyclic      = "acyclic"
+	// RuleComponent declares a component: the modules its patterns match
+	// (component NAME PATTERN...). Its check is drift: an import from one of
+	// its modules into another component that no RuleDepends line allows,
+	// or a module another component already claims.
+	RuleComponent = "component"
+	// RuleDepends lists the components a component may import
+	// (depends A -> B C). It holds once its names are declared components.
+	RuleDepends = "depends"
 )
 
 // Rule statuses.
@@ -43,8 +51,11 @@ type Rule struct {
 	Line int    `json:"line"`
 	Text string `json:"text"`
 	Kind string `json:"kind,omitempty"`
+	// Name is a component's name (RuleComponent).
+	Name string `json:"name,omitempty"`
 	// From and To are module key globs: forbid From -> To; allow To <- From
-	// (only From may import To); acyclic From.
+	// (only From may import To); acyclic From; component Name From. For
+	// depends, they are component names: From (one) may import To.
 	From []string `json:"from,omitempty"`
 	To   []string `json:"to,omitempty"`
 	// WithTests counts imports from test code, which are otherwise left
@@ -59,6 +70,9 @@ type Rule struct {
 // survives the rule moving within the file or its comment changing.
 func (r Rule) ID() string {
 	id := r.Kind + " " + strings.Join(r.From, " ") + " > " + strings.Join(r.To, " ")
+	if r.Name != "" {
+		id = r.Kind + " " + r.Name + " " + strings.Join(r.From, " ")
+	}
 	if r.WithTests {
 		id += " with tests"
 	}
@@ -107,7 +121,7 @@ func ParseRule(lineNo int, line string) (Rule, bool) {
 	}
 	switch {
 	case len(f) == 0:
-		r.Error = "a rule needs a kind: forbid, allow or acyclic"
+		r.Error = "a rule needs a kind: forbid, allow, acyclic, component or depends"
 	case f[0] == "forbid":
 		f = f[1:]
 		r.Kind = RuleForbid
@@ -130,8 +144,36 @@ func ParseRule(lineNo int, line string) (Rule, bool) {
 		if len(r.From) == 0 {
 			r.Error = "acyclic needs at least one pattern: acyclic A"
 		}
+	case f[0] == "component":
+		r.Kind = RuleComponent
+		switch {
+		case len(f) < 3:
+			r.Error = "component needs a name and at least one pattern: component NAME PATTERN..."
+		case !validComponentName(f[1]):
+			r.Error = fmt.Sprintf("component name %q: use letters, digits, '.', '_' and '-'", f[1])
+		default:
+			r.Name, r.From = f[1], f[2:]
+		}
+	case f[0] == "depends":
+		r.Kind = RuleDepends
+		f = f[1:]
+		var ok bool
+		switch r.From, r.To, ok = split("->"); {
+		case r.WithTests:
+			r.Error = "depends takes no 'with tests': put it on the component line"
+		case !ok || len(r.From) != 1 || len(r.To) == 0:
+			r.Error = "depends needs one component, ->, then the components it may import: depends A -> B C"
+		}
+		for _, n := range append(slices.Clone(r.From), r.To...) {
+			if r.Error == "" && !validComponentName(n) {
+				r.Error = fmt.Sprintf("component name %q: use letters, digits, '.', '_' and '-'", n)
+			}
+		}
+		if r.Error == "" {
+			return r, true // names, not patterns
+		}
 	default:
-		r.Error = fmt.Sprintf("unknown rule kind %q: use forbid, allow or acyclic", f[0])
+		r.Error = fmt.Sprintf("unknown rule kind %q: use forbid, allow, acyclic, component or depends", f[0])
 	}
 	if r.Error == "" {
 		for _, p := range append(slices.Clone(r.From), r.To...) {
@@ -153,6 +195,20 @@ func commentStart(line string) int {
 		}
 	}
 	return -1
+}
+
+// validComponentName reports whether n can name a component: a word, so
+// it cannot be mistaken for a pattern.
+func validComponentName(n string) bool {
+	if n == "" || n == "->" || n == "<-" {
+		return false
+	}
+	for _, c := range n {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func checkModuleGlob(p string) error {
@@ -244,6 +300,9 @@ type RuleViolation struct {
 	To      string     `json:"to,omitempty"`
 	Members []string   `json:"members,omitempty"`
 	Path    []CycleHop `json:"path"`
+	// Why explains a component violation: which components the import
+	// joins, or which component already claims the module.
+	Why string `json:"why,omitempty"`
 	// InBaseline marks a violation the baseline also has: an existing
 	// problem rather than a new one.
 	InBaseline bool `json:"in_baseline,omitempty"`
@@ -286,6 +345,7 @@ func Summarize(rs []RuleResult) RuleSummary {
 // limit bounds the violations listed per rule (0: all).
 func CheckRules(rules []Rule, g ModuleGraph, baseline map[string]bool, limit int) []RuleResult {
 	ev := newRuleEval(g)
+	ev.components = declareComponents(ev, rules)
 	out := make([]RuleResult, 0, len(rules))
 	for _, r := range rules {
 		res := RuleResult{Rule: r}
@@ -342,7 +402,8 @@ func boolInt(b bool) int {
 }
 
 type ruleEval struct {
-	modules []string
+	components *components
+	modules    []string
 	// adj[withTests] lists, per module, its first import of each other
 	// module, by target.
 	adj [2]map[string][]importEdge
@@ -416,6 +477,12 @@ func (ev *ruleEval) unmatched(patterns []string) string {
 }
 
 func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
+	if r.Kind == RuleDepends {
+		return nil, ev.components.checkDepends(r)
+	}
+	if first := ev.components.line[r.Name]; r.Kind == RuleComponent && first != r.Line {
+		return nil, fmt.Sprintf("component %s is already declared on line %d", r.Name, first)
+	}
 	for _, side := range [][]string{r.From, r.To} {
 		if p := ev.unmatched(side); p != "" {
 			return nil, fmt.Sprintf("pattern %q matches no module", p)
@@ -458,6 +525,8 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 				}
 			}
 		}
+	case RuleComponent:
+		out = ev.components.drift(ev, r, adj, hop)
 	case RuleAcyclic:
 		var edges []importEdge
 		for _, a := range ev.matching(r.From) {
@@ -595,5 +664,123 @@ func RulesFromFiles(files []File) []Rule {
 		}
 	}
 	slices.SortFunc(out, func(a, b Rule) int { return cmp.Compare(a.Line, b.Line) })
+	return out
+}
+
+// components are a rules file's component declarations: which component
+// owns each module, and which components each may import.
+type components struct {
+	// owner is the first component (by line) whose patterns match a
+	// module; claims lists every component line that matches it.
+	owner  map[string]string
+	claims map[string][]string
+	// line is each component's declaring line; allowed[a][b] means a
+	// depends line lets a import b.
+	line    map[string]int
+	allowed map[string]map[string]bool
+}
+
+// declareComponents reads every valid component and depends line, so a
+// depends line may come before the components it names.
+func declareComponents(ev *ruleEval, rules []Rule) *components {
+	c := &components{owner: map[string]string{}, claims: map[string][]string{}, line: map[string]int{},
+		allowed: map[string]map[string]bool{}}
+	byLine := slices.Clone(rules)
+	slices.SortFunc(byLine, func(a, b Rule) int { return cmp.Compare(a.Line, b.Line) })
+	for _, r := range byLine {
+		if r.Kind != RuleComponent || r.Error != "" {
+			continue
+		}
+		if _, dup := c.line[r.Name]; dup {
+			continue // ruleEval.check reports it
+		}
+		c.line[r.Name] = r.Line
+		for _, m := range ev.matching(r.From) {
+			if _, taken := c.owner[m]; !taken {
+				c.owner[m] = r.Name
+			}
+			c.claims[m] = append(c.claims[m], r.Name)
+		}
+	}
+	for _, r := range byLine {
+		if r.Kind == RuleDepends && r.Error == "" && c.checkDepends(r) == "" {
+			if c.allowed[r.From[0]] == nil {
+				c.allowed[r.From[0]] = map[string]bool{}
+			}
+			for _, b := range r.To {
+				c.allowed[r.From[0]][b] = true
+			}
+		}
+	}
+	return c
+}
+
+// checkDepends names what is wrong with a depends line: a name no
+// component line declares.
+func (c *components) checkDepends(r Rule) string {
+	for _, n := range append(slices.Clone(r.From), r.To...) {
+		if _, ok := c.line[n]; !ok {
+			return fmt.Sprintf("no component %q is declared", n)
+		}
+	}
+	return ""
+}
+
+// drift lists component r's violations: each module it shares with a
+// component declared before it, and each direct import from a module it
+// owns into a module another component owns that no depends line allows.
+// Modules no component matches are free: Unmapped lists them.
+func (c *components) drift(ev *ruleEval, r Rule, adj map[string][]importEdge, hop func(importEdge) CycleHop) []RuleViolation {
+	id := r.ID()
+	var out []RuleViolation
+	for _, m := range ev.matching(r.From) {
+		if first := c.owner[m]; first != r.Name {
+			out = append(out, RuleViolation{Key: id + "|claimed:" + m, From: m, Path: []CycleHop{},
+				Why: fmt.Sprintf("%s is already in component %s (line %d)", m, first, c.line[first])})
+			continue
+		}
+		for _, e := range adj[m] {
+			to := c.owner[e.to]
+			if to == "" || to == r.Name || c.allowed[r.Name][to] {
+				continue
+			}
+			out = append(out, RuleViolation{Key: id + "|" + m + ">" + e.to, From: m, To: e.to, Path: []CycleHop{hop(e)},
+				Why: fmt.Sprintf("%s imports component %s, which no 'depends %s -> %s' line allows", r.Name, to, r.Name, to)})
+		}
+	}
+	return out
+}
+
+// Unmapped lists the repository's own modules (not dependencies) that no
+// valid component line holds but that import, or are imported by, a module
+// one does, when the rules declare any components: code next to the
+// declared architecture but outside it. (Modules unconnected to it, such as
+// documents and Dockerfile stages, are left out.) It is a list to look at,
+// not a failure, so components can be declared one at a time.
+func Unmapped(rules []Rule, g ModuleGraph) []string {
+	ev := newRuleEval(g)
+	c := declareComponents(ev, rules)
+	if len(c.line) == 0 {
+		return nil
+	}
+	owned := func(m string) bool { return c.owner[m] != "" }
+	free := func(m string) bool { return !owned(m) && !strings.HasPrefix(m, depPrefixKey) }
+	found := map[string]bool{}
+	for from, es := range ev.adj[1] {
+		for _, e := range es {
+			if free(from) && owned(e.to) {
+				found[from] = true
+			}
+			if free(e.to) && owned(from) {
+				found[e.to] = true
+			}
+		}
+	}
+	out := []string{}
+	for _, m := range ev.modules {
+		if found[m] {
+			out = append(out, m)
+		}
+	}
 	return out
 }

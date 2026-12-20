@@ -19,6 +19,9 @@ type RulesReport struct {
 	Baseline *Graph       `json:"baseline,omitempty"`
 	Summary  RuleSummary  `json:"summary"`
 	Rules    []RuleResult `json:"rules"`
+	// Unmapped lists the repository's modules no component declares, when
+	// the rules declare components (Unmapped).
+	Unmapped []string `json:"unmapped,omitempty"`
 	// Warning is set when the graphs come from different extractor
 	// versions, so some differences are the extractor's.
 	Warning string `json:"warning,omitempty"`
@@ -63,6 +66,7 @@ func (s *Service) Rules(ctx context.Context, p memory.Principal, ref GraphRef, b
 			}
 		}
 		rep.Rules = CheckRules(rules, mg, keys, limit)
+		rep.Unmapped = Unmapped(rules, mg)
 		return nil
 	})
 	rep.Graph = g
