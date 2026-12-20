@@ -1033,6 +1033,25 @@ func (q *Queries) CodeEdgesForHubScores(ctx context.Context, arg CodeEdgesForHub
 	return items, nil
 }
 
+const codeFileChurn = `-- name: CodeFileChurn :one
+SELECT coalesce((SELECT (attrs->>'commits')::integer FROM code_nodes
+  WHERE graph_id = $1 AND key = 'churn:' || $2::text AND kind = 'churn'), 0)::integer AS commits
+`
+
+type CodeFileChurnParams struct {
+	GraphID uuid.UUID
+	Path    string
+}
+
+// How many counted commits changed a file, from its churn node (rounded
+// down to a power of two); 0 without one.
+func (q *Queries) CodeFileChurn(ctx context.Context, arg CodeFileChurnParams) (int32, error) {
+	row := q.db.QueryRow(ctx, codeFileChurn, arg.GraphID, arg.Path)
+	var commits int32
+	err := row.Scan(&commits)
+	return commits, err
+}
+
 const codeFileCount = `-- name: CodeFileCount :one
 SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = $1
 `
@@ -1277,6 +1296,81 @@ func (q *Queries) CodeGroupsOf(ctx context.Context, arg CodeGroupsOfParams) ([]C
 			&i.Kind,
 			&i.Name,
 			&i.Attrs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codeHotspots = `-- name: CodeHotspots :many
+SELECT n.key, n.kind, n.name, n.file_path, n.language, n.start_line, n.end_line,
+       (n.attrs->>'complexity')::integer AS complexity, coalesce((n.attrs->>'nesting')::integer, 0)::integer AS nesting,
+       (c.attrs->>'commits')::integer AS commits
+FROM code_nodes n
+JOIN code_nodes c ON c.graph_id = n.graph_id AND c.key = 'churn:' || n.file_path AND c.kind = 'churn'
+WHERE n.graph_id = $1
+  AND n.attrs ? 'complexity' AND (n.attrs->>'complexity')::integer >= $2::integer
+  AND n.attrs->>'test' IS DISTINCT FROM 'true' AND n.attrs->>'generated' IS DISTINCT FROM 'true'
+  AND (coalesce(cardinality($3::text[]), 0) = 0 OR n.key = ANY($3::text[]))
+ORDER BY (n.attrs->>'complexity')::integer * (c.attrs->>'commits')::integer DESC, n.key COLLATE "C"
+LIMIT $4
+`
+
+type CodeHotspotsParams struct {
+	GraphID       uuid.UUID
+	MinComplexity int32
+	Keys          []string
+	MaxRows       int32
+}
+
+type CodeHotspotsRow struct {
+	Key        string
+	Kind       string
+	Name       string
+	FilePath   string
+	Language   *string
+	StartLine  *int32
+	EndLine    *int32
+	Complexity int32
+	Nesting    int32
+	Commits    int32
+}
+
+// Hotspots (graph_report, docs/decisions/code-complexity.md): functions
+// and methods at least @min_complexity complex, outside test and generated
+// code, in files the history shows changing (a churn node), most complex
+// times most changed first; among @keys when there are any
+// (graph_affected's blast radius).
+func (q *Queries) CodeHotspots(ctx context.Context, arg CodeHotspotsParams) ([]CodeHotspotsRow, error) {
+	rows, err := q.db.Query(ctx, codeHotspots,
+		arg.GraphID,
+		arg.MinComplexity,
+		arg.Keys,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeHotspotsRow
+	for rows.Next() {
+		var i CodeHotspotsRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Kind,
+			&i.Name,
+			&i.FilePath,
+			&i.Language,
+			&i.StartLine,
+			&i.EndLine,
+			&i.Complexity,
+			&i.Nesting,
+			&i.Commits,
 		); err != nil {
 			return nil, err
 		}
@@ -2642,6 +2736,9 @@ SELECT code_nodes.id, code_nodes.org_id, code_nodes.scope_id, code_nodes.graph_i
 FROM code_nodes
 WHERE graph_id = $3
   AND (cardinality($4::text[]) = 0 OR kind = ANY($4::text[]))
+  -- A file's churn node is named by its path: unless asked for, it would
+  -- match every search for the file.
+  AND (kind <> 'churn' OR coalesce(cardinality($4::text[]), 0) > 0)
   AND (lower(name) LIKE $5::text OR lower(coalesce(qualified_name, '')) LIKE $5::text OR lower(key) LIKE $5::text)
   AND ($6::text = '' OR file_path LIKE $6::text)
 ORDER BY match_rank, degree DESC, key COLLATE "C"

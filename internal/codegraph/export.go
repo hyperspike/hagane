@@ -20,11 +20,11 @@ const DefaultExportMaxNodes = 500_000
 
 // SyntheticEdgeKinds and SyntheticNodeKinds are what analytics add on top
 // of extraction: similarity and co-change edges, and the change-pair,
-// flow and change-set nodes with their member edges. Exports leave them
+// flow, change-set and churn nodes with their member edges. Exports leave them
 // out unless asked, as hubs and communities do.
 var (
 	SyntheticEdgeKinds = []string{SimilarKind, "changes_with", MemberKind, DocumentsKind, DocumentedInKind}
-	SyntheticNodeKinds = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind}
+	SyntheticNodeKinds = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, ChurnKind}
 )
 
 // ExportOptions selects what an export includes.

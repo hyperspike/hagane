@@ -1,9 +1,10 @@
 # Decision: function complexity, and hotspots
 
-Status: accepted in part, 2026-12-20. Built: the measurements
+Status: accepted, 2026-12-20. Built: the measurements
 (`internal/extract/complexity`, extractor `codeboard/107`) and their
-reporting on every node listing. Not yet built: change frequency and
-hotspots (see "Hotspots, planned"). Prompted by
+reporting on every node listing; change frequency (`churn` nodes,
+extractor `codeboard/108`) and hotspots in `graph_report`, `graph_node`
+and `graph_affected`. Prompted by
 `docs/roadmap/archify-gaps.md`, section 1.
 
 ## Problem
@@ -95,27 +96,72 @@ lexers and scanners (`x86asm` scanners at 81, `asn1.lex` at 76,
 `Corpus.use` 65). Integration tests rank high as well (up to 76), from their
 `if err != nil` checks: ranking must leave test code out.
 
-## Hotspots, planned
+## Hotspots
 
 A function that is complex and changes often is a hotspot. Archify reads
 one revision and cannot compute this; the client already walks the
 history for [co-change](co-change.md).
 
-- **Change frequency** comes from the same walk, with the same rules: the
-  newest 1,000 ancestors, merges and commits over 50 files skipped, renames
-  followed. It is per file. Per-function counts would need a line diff of
-  every commit.
+### Change frequency
+
+- **From the same walk**, with the same rules: the newest 1,000 ancestors,
+  merges and commits over 50 files skipped, renames followed, lock files
+  left out, and nothing with fewer than 100 commits counted. It is per
+  file: per-function counts would need a line diff of every commit.
 - **Storage**: counts move with every commit, so, as with change pairs,
   they live in `.codeboard/history`, not on file nodes, which would resend
-  every touched file. One `churn` node per file changed in at least 4
-  counted commits, with `attrs.commits` rounded down to a power of two, and
-  a `churn_of` edge to the file. That one file is resent only when a file
-  crosses a step.
-- **Ranking** is on the server, in `graph_report`'s new hotspots section
-  next to the hubs: non-test, non-generated functions with complexity at
-  least 10, scored by complexity times their file's commits, top 20.
-  `graph_node` shows a function's file churn, and `graph_affected` flags
-  hotspots in a change's blast radius.
-- **Open**: whether thresholds belong in `.codeboard/config` or in the
-  rules file; and whether the rules gain a `complexity` limit, with
+  every touched file. Each extracted file changed in at least 4 counted
+  commits gets one `churn` node, keyed `churn:<path>`, with `attrs.file`
+  and `attrs.commits`: the count rounded down to a power of two (4, 8, 16,
+  ...). The history file then changes only when a file crosses a step. It
+  is written even when no files pair.
+- **No edges**: the server joins a churn node to the file's declarations
+  by key (`churn:` and the declaration's file path), so no edge kind needs
+  leaving out of degree, communities, paths and diffs.
+- **Kept out of the way**: churn is a synthetic node kind (exports leave it
+  out unless asked), never a hub, never changed code in `graph_impact`, not
+  embedded, and not in `graph_find` unless `kinds` names it: it is named by
+  its file's path and would otherwise match every search for the file.
+
+### Ranking
+
+`graph_report` has a hotspots section (stored report format 4), after the
+hubs, in its JSON, its Markdown and the portal's report view:
+
+- Functions and methods with complexity of at least 10, outside test and
+  generated code, in files with a churn node.
+- Ranked by complexity times the file's commits, highest first, then by
+  key. Top 20, at most 3 from one file: a file's functions share its
+  count, so one busy file of complex functions would fill the list.
+- Each entry has the function, its file and lines, complexity, nesting,
+  the file's commits and the score.
+
+`graph_node` gives every node its file's `file_commits` (0, and left
+out, without a churn node) and marks `hotspot: true` on a function the
+report's rule would rank. `graph_affected` lists `hotspots`: those among
+the node and its dependents, riskiest first, at most 20 and without the
+per-file limit, since a blast radius is already narrow. They are what a
+change reaches that is hardest to change safely. Both use the report's
+query (`CodeHotspots`, with its `keys` filter), so the three never
+disagree.
+
+### Measured on this repository, 2026-12-20
+
+Extraction with history took 11 seconds. 157 files have churn nodes (89 at
+4, 43 at 8, 20 at 16, the rest up to 128), which put 438 nodes and 227 KB
+in the history file. 281 functions qualify. Before the per-file limit,
+`internal/extract/link.go` (32 commits) held 10 of the top 20. The top
+entries are `linker.resolve` (complexity 68 × 32), `Corpus.use` (65 × 16)
+and `linker.span` (31 × 32): the code that resolves references, which
+most extractor changes pass through.
+
+### Limits
+
+- **File-level counts** credit every function in a file with the file's
+  changes. `internal/extract/extract.go` reaches 64 because each extractor
+  change bumps its `Version` line, so `SkipDir` (complexity 10) ranks as a
+  hotspot. Per-function counts from line diffs would fix this.
+- **Shallow clones** count less history, as for change pairs.
+- **Open**: whether the thresholds belong in `.codeboard/config` or in the
+  rules file, and whether the rules gain a `complexity` limit with
   baselines, as Archify's shared thresholds are.

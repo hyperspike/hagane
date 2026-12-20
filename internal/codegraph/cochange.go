@@ -23,6 +23,16 @@ const (
 	maxPartners     = 100
 )
 
+// ChurnKind is a file's change frequency, in HistoryPath
+// (docs/decisions/code-complexity.md): attrs.file is the file's path and
+// attrs.commits how many of the history's counted commits changed it,
+// rounded down to a power of two. It has no edges; hotspots join it to the
+// file's declarations by ChurnKey.
+const ChurnKind = "churn"
+
+// ChurnKey is the key of file p's ChurnKind node.
+func ChurnKey(p string) string { return "churn:" + p }
+
 // ChangePartner is a file that usually changes with File.
 type ChangePartner struct {
 	File    string `json:"file"`

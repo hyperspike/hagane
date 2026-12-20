@@ -25,6 +25,13 @@ const (
 	reportCommunities = 10
 	reportSurprises   = 10
 	reportCycles      = 3
+	// reportHotspots functions at least hotspotMinComplexity complex are
+	// listed as hotspots (code-complexity.md).
+	reportHotspots       = 20
+	hotspotMinComplexity = 10
+	// hotspotsPerFile: a file's functions share its change count, so one
+	// busy file of complex functions would fill the list.
+	hotspotsPerFile = 3
 	// A community pair is a candidate for surprising connections only when
 	// it has at most this many edges...
 	maxSurprisePairEdges = 3
@@ -62,7 +69,11 @@ type Report struct {
 	// calls whose target is unknown, and declarations whose callers may be
 	// incomplete. Languages with neither are left out.
 	Resolution []LanguageResolution `json:"resolution,omitempty"`
-	Questions  []Question           `json:"questions"`
+	// Hotspots are complex functions in often changed files: the riskiest
+	// code to change (docs/decisions/code-complexity.md). Empty when the
+	// client sent no history.
+	Hotspots  []Hotspot  `json:"hotspots,omitempty"`
+	Questions []Question `json:"questions"`
 	// Refreshing: this is the stored report of the graph's current state,
 	// served while the graph worker refreshes its analytics, due again
 	// without a new ingest (resolved dependency uses). Its hubs and
@@ -84,6 +95,46 @@ type LanguageResolution struct {
 	// UnlinkedDeclarations are declarations some unresolved call may run:
 	// "no callers" on them is not proof.
 	UnlinkedDeclarations int64 `json:"unlinked_declarations"`
+}
+
+// Hotspot is a function or method that is complex and whose file changes
+// often.
+type Hotspot struct {
+	Key       string `json:"key"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	File      string `json:"file"`
+	Language  string `json:"language,omitempty"`
+	StartLine int    `json:"start_line,omitempty"`
+	EndLine   int    `json:"end_line,omitempty"`
+	// Complexity and Nesting are the function's (NodeView); Commits is how
+	// many of the history's counted commits changed its file, rounded down
+	// to a power of two. Score is Complexity times Commits.
+	Complexity int `json:"complexity"`
+	Nesting    int `json:"nesting"`
+	Commits    int `json:"file_commits"`
+	Score      int `json:"score"`
+}
+
+func hotspotOf(h db.CodeHotspotsRow) Hotspot {
+	return Hotspot{Key: h.Key, Kind: h.Kind, Name: h.Name, File: h.FilePath, Language: deref(h.Language),
+		StartLine: intOf(h.StartLine), EndLine: intOf(h.EndLine), Complexity: int(h.Complexity), Nesting: int(h.Nesting),
+		Commits: int(h.Commits), Score: int(h.Complexity) * int(h.Commits)}
+}
+
+// hotspotsAmong are the hotspots among keys, riskiest first: the report's
+// rule, without its per-file limit.
+func hotspotsAmong(ctx context.Context, q *db.Queries, graph uuid.UUID, keys []string) ([]Hotspot, error) {
+	out := []Hotspot{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	rows, err := q.CodeHotspots(ctx, db.CodeHotspotsParams{GraphID: graph, MinComplexity: hotspotMinComplexity, Keys: keys,
+		MaxRows: reportHotspots})
+	for _, h := range rows {
+		out = append(out, hotspotOf(h))
+	}
+	return out, err
 }
 
 // Surprise is an edge between two communities that are otherwise barely
@@ -158,7 +209,7 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 // with any change to what a report holds or how it is computed, so a stored
 // report would differ from a fresh one: readers then ignore the stored
 // reports, and the graph worker rebuilds them.
-const reportFormat = 3 // 2: architecture rules; 3: resolution
+const reportFormat = 4 // 2: architecture rules; 3: resolution; 4: hotspots
 
 // Tag identifies a stored report's contents, for an HTTP ETag: the same tag
 // means the same report. It is empty for a report built per request (the
@@ -190,7 +241,7 @@ func buildReport(ctx context.Context, q *db.Queries, graph uuid.UUID) (Report, e
 		// Fields that everything reads, test helpers and generated code (a
 		// sqlc Queries struct) are plumbing, not what a newcomer should look
 		// at first. Generated code can fill the top ranks, hence the margin.
-		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, DependencyNodeKind},
+		hubs, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: []string{"file", "field", "enum_member", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, ChurnKind, DependencyNodeKind},
 			MaxRows: reportHubs * 10})
 		if err != nil {
 			return err
@@ -223,6 +274,21 @@ func buildReport(ctx context.Context, q *db.Queries, graph uuid.UUID) (Report, e
 				r.Resolution = append(r.Resolution, LanguageResolution{Language: x.Language, Files: x.Files, Calls: x.Calls,
 					UnresolvedCalls: x.UnresolvedCalls, UnlinkedDeclarations: x.UnlinkedNodes})
 			}
+		}
+		hot, err := q.CodeHotspots(ctx, db.CodeHotspotsParams{GraphID: g.ID, MinComplexity: hotspotMinComplexity,
+			MaxRows: reportHotspots * hotspotsPerFile * 5})
+		if err != nil {
+			return err
+		}
+		perFile := map[string]int{}
+		for _, h := range hot {
+			if len(r.Hotspots) == reportHotspots {
+				break
+			}
+			if perFile[h.FilePath]++; perFile[h.FilePath] > hotspotsPerFile {
+				continue
+			}
+			r.Hotspots = append(r.Hotspots, hotspotOf(h))
 		}
 		r.Questions = questions(r)
 		return nil
@@ -542,6 +608,14 @@ func (r Report) Markdown(g Graph) string {
 		b.WriteString("\n## Hubs\n\nThe most-connected declarations:\n\n| Node | Kind | Degree |\n| --- | --- | --- |\n")
 		for _, h := range r.Hubs {
 			fmt.Fprintf(&b, "| %s | %s | %d |\n", mdCell(mdCode(h.Key)), h.Kind, h.Degree)
+		}
+	}
+	if len(r.Hotspots) > 0 {
+		b.WriteString("\n## Hotspots\n\nComplex functions in files that change often: the riskiest code to change. File commits are " +
+			"rounded down to a power of two.\n\n| Function | File | Complexity | Nesting | File commits | Score |\n| --- | --- | --- | --- | --- | --- |\n")
+		for _, h := range r.Hotspots {
+			fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d |\n", mdCell(mdCode(h.Key)), mdCell(mdCode(h.File)), h.Complexity, h.Nesting,
+				h.Commits, h.Score)
 		}
 	}
 	if len(r.Communities) > 0 {

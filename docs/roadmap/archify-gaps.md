@@ -2,7 +2,7 @@
 
 Status: proposal, 2026-12-20. Sections 4 (baselines, with the
 architecture rules they need) and 6 (unresolved calls) are built, and
-section 1's measurements are (hotspots are not); the rest is not. Claims about Archify
+so is section 1 (complexity and hotspots); the rest is not. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
 Apache-2.0), not from running it.
 
@@ -38,9 +38,9 @@ Already covered by existing proposals, so not repeated here:
 
 ## 1. Function complexity, and hotspots
 
-**Measurements built** 2026-12-20, for Go and every tree-sitter
-language: see [function complexity](../decisions/code-complexity.md),
-which also plans hotspots.
+**Built** 2026-12-20, for Go and every tree-sitter language, with
+hotspots in `graph_report`, `graph_node` and `graph_affected`: see
+[function complexity](../decisions/code-complexity.md).
 
 **Archify:** every Python, JS/TS and Java function carries complexity and
 nesting measurements from the extractor, checked against shared thresholds

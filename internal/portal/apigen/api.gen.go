@@ -1059,6 +1059,28 @@ type GroupMember struct {
 	Role string `json:"role"`
 }
 
+// Hotspot defines model for Hotspot.
+type Hotspot struct {
+	// Complexity cyclomatic complexity
+	Complexity int    `json:"complexity"`
+	EndLine    int    `json:"end_line,omitempty,omitzero"`
+	File       string `json:"file"`
+
+	// FileCommits counted commits that changed the file, rounded down to a power of two
+	FileCommits int    `json:"file_commits"`
+	Key         string `json:"key"`
+	Kind        string `json:"kind"`
+	Language    string `json:"language,omitempty,omitzero"`
+	Name        string `json:"name"`
+
+	// Nesting deepest nesting of control structures
+	Nesting int `json:"nesting"`
+
+	// Score complexity times file_commits
+	Score     int `json:"score"`
+	StartLine int `json:"start_line,omitempty,omitzero"`
+}
+
 // Impact defines model for Impact.
 type Impact = codegraph.Impact
 

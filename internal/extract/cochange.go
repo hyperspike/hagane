@@ -168,7 +168,8 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 	cands = slices.DeleteFunc(cands, func(p pair) bool {
 		return path.Dir(p.a) == path.Dir(p.b) && (siblings[p.a] > 1 || siblings[p.b] > 1)
 	})
-	if len(cands) == 0 {
+	churn := churnNodes(count, lang)
+	if len(cands) == 0 && len(churn) == 0 {
 		return files, "no files change together often enough"
 	}
 	slices.SortFunc(cands, func(x, y pair) int { return cmp.Or(strings.Compare(x.a, y.a), strings.Compare(x.b, y.b)) })
@@ -199,9 +200,44 @@ func CoChange(opts Options, files []codegraph.File, history []Commit) ([]codegra
 		}
 	}
 	changeSets(&out, cands2(cands), commits)
+	out.Nodes = append(out.Nodes, churn...)
+	slices.SortFunc(out.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
 	files = append(files, out)
 	slices.SortFunc(files, func(a, b codegraph.File) int { return strings.Compare(a.Path, b.Path) })
 	return files, ""
+}
+
+// Change frequency (docs/decisions/code-complexity.md, "Hotspots"): a
+// ChurnKind node in HistoryPath for each extracted file changed in at least
+// churnMinCommits of the commits counted, keyed ChurnKey. Its
+// attrs.commits is the count rounded down to a power of two, so the history
+// file changes only when a file crosses a step, not with every commit. It
+// has no edges: the server joins it to the file's declarations by path.
+const (
+	ChurnKind       = codegraph.ChurnKind
+	churnMinCommits = 4
+)
+
+// ChurnKey is the churn node key of file p.
+func ChurnKey(p string) string { return codegraph.ChurnKey(p) }
+
+// churnNodes are the churn nodes of the files in lang (those an extractor
+// produced) from their commit counts, sorted by key.
+func churnNodes(count map[string]int, lang map[string]string) []codegraph.Node {
+	var out []codegraph.Node
+	for p, n := range count {
+		if _, ok := lang[p]; !ok || n < churnMinCommits {
+			continue
+		}
+		step := 1
+		for step*2 <= n {
+			step *= 2
+		}
+		out = append(out, codegraph.Node{Key: ChurnKey(p), Kind: ChurnKind, Name: p,
+			Attrs: map[string]any{"file": p, "commits": step}})
+	}
+	slices.SortFunc(out, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
+	return out
 }
 
 // corpusFile reports whether p is a regular corpus file outside skipped

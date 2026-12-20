@@ -253,6 +253,9 @@ SELECT sqlc.embed(code_nodes), (CASE WHEN lower(name) = @exact::text THEN 0
 FROM code_nodes
 WHERE graph_id = @graph_id
   AND (cardinality(@kinds::text[]) = 0 OR kind = ANY(@kinds::text[]))
+  -- A file's churn node is named by its path: unless asked for, it would
+  -- match every search for the file.
+  AND (kind <> 'churn' OR coalesce(cardinality(@kinds::text[]), 0) > 0)
   AND (lower(name) LIKE @pattern::text OR lower(coalesce(qualified_name, '')) LIKE @pattern::text OR lower(key) LIKE @pattern::text)
   AND (@file_like::text = '' OR file_path LIKE @file_like::text)
 ORDER BY match_rank, degree DESC, key COLLATE "C"
@@ -296,6 +299,30 @@ SELECT * FROM code_nodes
 WHERE graph_id = @graph_id AND NOT (kind = ANY(@exclude_kinds::text[]))
 ORDER BY CASE WHEN @by_degree::boolean THEN NULL ELSE hub_score END DESC NULLS LAST, degree DESC, key
 LIMIT @max_rows;
+
+-- Hotspots (graph_report, docs/decisions/code-complexity.md): functions
+-- and methods at least @min_complexity complex, outside test and generated
+-- code, in files the history shows changing (a churn node), most complex
+-- times most changed first; among @keys when there are any
+-- (graph_affected's blast radius).
+-- name: CodeHotspots :many
+SELECT n.key, n.kind, n.name, n.file_path, n.language, n.start_line, n.end_line,
+       (n.attrs->>'complexity')::integer AS complexity, coalesce((n.attrs->>'nesting')::integer, 0)::integer AS nesting,
+       (c.attrs->>'commits')::integer AS commits
+FROM code_nodes n
+JOIN code_nodes c ON c.graph_id = n.graph_id AND c.key = 'churn:' || n.file_path AND c.kind = 'churn'
+WHERE n.graph_id = @graph_id
+  AND n.attrs ? 'complexity' AND (n.attrs->>'complexity')::integer >= @min_complexity::integer
+  AND n.attrs->>'test' IS DISTINCT FROM 'true' AND n.attrs->>'generated' IS DISTINCT FROM 'true'
+  AND (coalesce(cardinality(@keys::text[]), 0) = 0 OR n.key = ANY(@keys::text[]))
+ORDER BY (n.attrs->>'complexity')::integer * (c.attrs->>'commits')::integer DESC, n.key COLLATE "C"
+LIMIT @max_rows;
+
+-- How many counted commits changed a file, from its churn node (rounded
+-- down to a power of two); 0 without one.
+-- name: CodeFileChurn :one
+SELECT coalesce((SELECT (attrs->>'commits')::integer FROM code_nodes
+  WHERE graph_id = @graph_id AND key = 'churn:' || @path::text AND kind = 'churn'), 0)::integer AS commits;
 
 -- name: CodeNodeKindCounts :many
 SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = @graph_id GROUP BY kind ORDER BY 2 DESC;

@@ -455,6 +455,13 @@ type NodeDetail struct {
 	// graph's node, is the caller's code that uses it.
 	ExternalUses []ExternalUse  `json:"external_uses,omitempty"`
 	UsedBy       []ExternalUser `json:"used_by,omitempty"`
+	// FileCommits is how many of the history's counted commits changed the
+	// node's file, rounded down to a power of two (its churn node; 0 without
+	// one). Hotspot marks a function graph_report would rank as a hotspot:
+	// complex, outside test and generated code, in a file that changes
+	// (docs/decisions/code-complexity.md).
+	FileCommits int  `json:"file_commits,omitempty"`
+	Hotspot     bool `json:"hotspot,omitempty"`
 }
 
 // Node returns one node (by key or unique name) and up to limit neighbours
@@ -467,6 +474,10 @@ func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, se
 			return err
 		}
 		d.Node = nodeView(n, false)
+		if d.FileCommits, err = fileChurn(ctx, q, g.ID, n.FilePath); err != nil {
+			return err
+		}
+		d.Hotspot = d.FileCommits > 0 && d.Node.Complexity >= hotspotMinComplexity && !plumbing(n.Attrs)
 		if d.Out, d.In, err = neighbors(ctx, q, n.ID, "any", nil, clamp(limit, DefaultLimit, MaxLimit)); err != nil {
 			return err
 		}
@@ -887,7 +898,11 @@ type Impact struct {
 	MetricSources []NodeView `json:"metric_sources,omitempty"`
 	// Monitors are the alerts, recording rules and panels on metrics the
 	// node records (monitors.go).
-	Monitors    []Monitor `json:"monitors"`
+	Monitors []Monitor `json:"monitors"`
+	// Hotspots are the hotspots among the node and its dependents,
+	// riskiest first (at most 20; docs/decisions/code-complexity.md):
+	// complex code that changes often, which the change reaches.
+	Hotspots    []Hotspot `json:"hotspots"`
 	Capped      bool      `json:"capped,omitempty"`
 	TestsCapped bool      `json:"tests_capped,omitempty"`
 }
@@ -917,12 +932,17 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 		}
 		im.Node, im.Capped, im.Stale = sg.Root, sg.Capped, sg.Stale
 		files := map[string]int{}
+		keys := []string{n.Key}
 		for _, v := range sg.Nodes {
 			if v.Key == n.Key {
 				continue
 			}
 			im.Dependents = append(im.Dependents, v)
+			keys = append(keys, v.Key)
 			files[v.File]++
+		}
+		if im.Hotspots, err = hotspotsAmong(ctx, q, g.ID, keys); err != nil {
+			return err
 		}
 		for f, c := range files {
 			im.Files = append(im.Files, FileImpact{Path: f, Nodes: c})
@@ -968,9 +988,9 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 // includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
 // the top ranks.
 func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing, byDegree bool) (Graph, []NodeView, error) {
-	exclude := []string{"file", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, DependencyNodeKind}
+	exclude := []string{"file", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, ChurnKind, DependencyNodeKind}
 	if includeFiles {
-		exclude = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, DependencyNodeKind}
+		exclude = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, ChurnKind, DependencyNodeKind}
 	}
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	rows := limit
@@ -1138,3 +1158,12 @@ func likeEscape(s string) string {
 }
 
 func likePrefix(s string) string { return likeEscape(s) + "%" }
+
+// fileChurn is the commits of file p's churn node, 0 without one.
+func fileChurn(ctx context.Context, q *db.Queries, graph uuid.UUID, p string) (int, error) {
+	if p == "" {
+		return 0, nil
+	}
+	c, err := q.CodeFileChurn(ctx, db.CodeFileChurnParams{GraphID: graph, Path: p})
+	return int(c), err
+}

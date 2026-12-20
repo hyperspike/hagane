@@ -33,7 +33,7 @@ SELECT id, org_id, scope_id, state_version FROM code_graphs WHERE id = @id;
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path, n.signature, n.summary, e.text_hash
 FROM code_nodes n
 LEFT JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = @model::text
-WHERE n.graph_id = @graph_id AND n.kind <> 'file' AND n.id > @after_id
+WHERE n.graph_id = @graph_id AND n.kind NOT IN ('file', 'churn') AND n.id > @after_id
 ORDER BY n.id
 LIMIT @max_rows::integer;
 

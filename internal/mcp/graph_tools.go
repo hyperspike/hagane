@@ -260,7 +260,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"and the groups it belongs to: endpoint flows (an rpc, operation or route with its callers in any language, handlers and middleware) "+
 		"and change sets (3+ files that change together). external_uses lists the symbols it uses in dependencies (cobra.Command.Execute), "+
 		"each with the dependency graph's node once fetched; pass that dependency and the node's key back to graph_node or graph_source "+
-		"to read it. On a dependency's node, used_by lists the code in your scopes that uses it."), g.node)
+		"to read it. On a dependency's node, used_by lists the code in your scopes that uses it. A function or method carries its "+
+		"complexity and nesting; file_commits says how often its file changed recently, and hotspot marks complex code that changes often."), g.node)
 	mcp.AddTool(s, add("graph_neighbors", "List a node's direct neighbours: out = what it calls, imports or inherits; in = what calls, imports or inherits it. "+
 		"Each edge says whether it was extracted from the source or inferred."), g.neighbors)
 	// staleNote is for the tools that read pgGraph's projection, which is
@@ -279,6 +280,7 @@ func (g *graphTools) register(s *mcp.Server) {
 		"calls through interfaces, tests named after it), grouped by file: what a change to it can break. tests lists the affected test "+
 		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
 		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it. "+
+		"hotspots lists the complex, often changed functions among the node and its dependents, riskiest first: review those most closely. "+
 		"changes_with lists files that usually change with the node's file though nothing links them (a port in another language, "+
 		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted). documents lists the documents describing "+
 		"the node's file, or for a document the files it describes: written in the change that added the file (rule created) or kept "+
@@ -298,7 +300,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"With a community number or a node, lists that community's members (most-connected first) and the communities it is most linked to. "+
 		"Use it to see a subsystem's extent before changing it."), g.community)
 	mcp.AddTool(s, add("graph_report", "Summarise a repository's code graph in one call: size, hubs, the largest communities, "+
-		"surprising connections (edges between parts of the code that are otherwise barely linked) and suggested next questions with the tool call for each. "+
+		"surprising connections (edges between parts of the code that are otherwise barely linked), hotspots (complex functions in files that "+
+		"change often: the riskiest code to change) and suggested next questions with the tool call for each. "+
 		"Start here in an unfamiliar repository."), g.report)
 	mcp.AddTool(s, add("graph_cycles", "List import cycles: modules (Go packages, other languages' files) that import each other, directly or "+
 		"through others, largest first, each with one shortest loop and the file and line of every import in it. Test code and Rust "+
@@ -441,6 +444,12 @@ func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in grap
 		}
 		err = g.attachSource(ctx, p, ref, gr, in.inlineSource, nodes, true, out)
 		out["node"] = nodes[0]
+		if d.FileCommits > 0 {
+			out["file_commits"] = d.FileCommits
+		}
+		if d.Hotspot {
+			out["hotspot"] = true
+		}
 		addCallersNote(out, d.Node)
 		return out, err
 	})
@@ -512,7 +521,7 @@ func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in 
 		gr, im, err := g.graph.Affected(ctx, p, ref, in.Node, in.Depth, in.Limit)
 		out := map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
 			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "documents": im.Documents, "groups": im.Groups,
-			"metric_sources": im.MetricSources, "monitors": im.Monitors}
+			"metric_sources": im.MetricSources, "monitors": im.Monitors, "hotspots": im.Hotspots}
 		addCallersNote(out, im.Node)
 		return out, err
 	})

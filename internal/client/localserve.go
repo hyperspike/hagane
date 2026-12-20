@@ -167,6 +167,11 @@ func (l *LocalGraph) find(v *localView, args map[string]any) (map[string]any, er
 		if len(kinds) > 0 && !slices.Contains(kinds, ix.String(i, graphindex.Kind)) {
 			continue
 		}
+		// A file's churn node is named by its path: unless asked for, it
+		// would match every search for the file (FindCodeNodes).
+		if len(kinds) == 0 && ix.String(i, graphindex.Kind) == codegraph.ChurnKind {
+			continue
+		}
 		if len(pre) > 0 {
 			if f, _, _ := ix.Lines(i); !bytes.HasPrefix(ix.FilePath(f), pre) {
 				continue

@@ -221,7 +221,7 @@ func changedInBase(ctx context.Context, q *db.Queries, base, head Graph, out *Ch
 	keys := map[string]bool{}
 	files := map[string]bool{}
 	for _, n := range nodes {
-		if n.Kind == ChangePairKind || n.Kind == DocLinkKind || isGroupKind(n.Kind) {
+		if n.Kind == ChangePairKind || n.Kind == ChurnKind || n.Kind == DocLinkKind || isGroupKind(n.Kind) {
 			continue // history or a group moved, not code
 		}
 		files[n.FilePath] = true

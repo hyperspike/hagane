@@ -2,6 +2,7 @@ package extract_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -92,6 +93,7 @@ func TestCoChange(t *testing.T) {
 	bare := map[string]bool{}
 	for _, f := range out {
 		if f.Path == extract.HistoryPath {
+			f.Nodes = slices.DeleteFunc(slices.Clone(f.Nodes), func(n codegraph.Node) bool { return n.Kind == extract.ChurnKind })
 			for _, n := range f.Nodes {
 				pairs = append(pairs, strings.TrimPrefix(n.Key, "cochange:"))
 				// scan.go changed in 8 counted commits, 5 of them with scan.rs.
@@ -131,6 +133,63 @@ func TestCoChange(t *testing.T) {
 	// Too little history gives no pairs.
 	if out, why := extract.CoChange(extract.Options{FS: fsys}, files, history[:50]); why == "" || len(out) != len(files) {
 		t.Errorf("50 commits: reason %q, %d files", why, len(out))
+	}
+
+	// Change frequency, from the same counted commits (code-complexity.md):
+	// a power of two at most the count, for extracted files only, with no
+	// edges.
+	churn := map[string]any{}
+	for _, f := range out {
+		if f.Path != extract.HistoryPath {
+			continue
+		}
+		for _, n := range f.Nodes {
+			if n.Kind == extract.ChurnKind {
+				file, _ := n.Attrs["file"].(string)
+				if n.Key != extract.ChurnKey(file) {
+					t.Errorf("churn node %+v", n)
+				}
+				churn[file] = n.Attrs["commits"]
+			}
+		}
+		for _, e := range f.Edges {
+			if strings.HasPrefix(e.Src, "churn:") {
+				t.Errorf("churn edge %+v", e)
+			}
+		}
+	}
+	for file, want := range map[string]any{
+		"inspect/scan.go": 8,   // 5 with scan.rs and 3 with core.go; the bulk commit does not count
+		"Dockerfile":      4,   // 5
+		"server/chat.rs":  16,  // 20
+		"hub/core.go":     32,  // 58
+		"go.sum":          nil, // a lock file
+		"apps/apps.txt":   nil, // no extractor produced it
+	} {
+		if churn[file] != want {
+			t.Errorf("churn of %s = %v, want %v", file, churn[file], want)
+		}
+	}
+}
+
+// TestChurn: change frequency is recorded when no files pair, and not for
+// files changed in fewer than four counted commits.
+func TestChurn(t *testing.T) {
+	files := []codegraph.File{fileOf("solo.go", "go"), fileOf("rare.go", "go")}
+	var history []extract.Commit
+	for i := range 120 {
+		history = append(history, extract.Commit{Hash: fmt.Sprint(i), Paths: []string{"solo.go"}})
+	}
+	for i := range 3 {
+		history = append(history, extract.Commit{Hash: fmt.Sprint("r", i), Paths: []string{"rare.go"}})
+	}
+	out, why := extract.CoChange(extract.Options{FS: fstest.MapFS{}}, files, history)
+	if why != "" {
+		t.Fatalf("no history file: %s", why)
+	}
+	h := out[slices.IndexFunc(out, func(f codegraph.File) bool { return f.Path == extract.HistoryPath })]
+	if len(h.Nodes) != 1 || h.Nodes[0].Key != extract.ChurnKey("solo.go") || h.Nodes[0].Attrs["commits"] != 64 {
+		t.Fatalf("history nodes %+v, want one churn node for solo.go at 64", h.Nodes)
 	}
 }
 

@@ -2386,6 +2386,11 @@ components:
           type: array
           nullable: true
           items: { $ref: "#/components/schemas/ImportCycle" }
+        hotspots:
+          type: array
+          nullable: true
+          description: complex functions in often changed files, riskiest first (docs/decisions/code-complexity.md); absent when the client sent no history
+          items: { $ref: "#/components/schemas/Hotspot" }
         questions:
           type: array
           nullable: true
@@ -2393,6 +2398,21 @@ components:
         refreshing:
           type: boolean
           description: the stored report of the graph's state, served while the graph worker refreshes analytics due again without a new ingest (resolved dependency uses); hubs and communities may change once it has
+    Hotspot:
+      type: object
+      required: [key, kind, name, file, complexity, nesting, file_commits, score]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        name: { type: string }
+        file: { type: string }
+        language: { type: string }
+        start_line: { type: integer }
+        end_line: { type: integer }
+        complexity: { type: integer, description: cyclomatic complexity }
+        nesting: { type: integer, description: deepest nesting of control structures }
+        file_commits: { type: integer, description: "counted commits that changed the file, rounded down to a power of two" }
+        score: { type: integer, description: complexity times file_commits }
     FileImpact:
       type: object
       required: [path, nodes]

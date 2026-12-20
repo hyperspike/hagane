@@ -238,8 +238,8 @@ report path (or `file`, a `.md` path inside the repository), waiting up to
 needs no opt-in and never overwrites a file that is not a graph report.
 
 `codeboard client report` writes the checked-out branch's graph report
-(what `graph_report` returns as Markdown: size, hubs, communities,
-surprising connections, questions to ask) to `GRAPH_REPORT.md` at the
+(what `graph_report` returns as Markdown: size, hubs, hotspots,
+communities, surprising connections, questions to ask) to `GRAPH_REPORT.md` at the
 repository root, as graphify does. `-o FILE` writes elsewhere and `-`
 prints it. If the server is still computing hubs and communities, it
 waits up to `--wait` (default 1m), and otherwise the report says so.

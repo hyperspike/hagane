@@ -1899,9 +1899,28 @@ export interface components {
             surprising_connections: components["schemas"]["Surprise"][] | null;
             import_cycles: number;
             cycles: components["schemas"]["ImportCycle"][] | null;
+            /** @description complex functions in often changed files, riskiest first (docs/decisions/code-complexity.md); absent when the client sent no history */
+            hotspots?: components["schemas"]["Hotspot"][] | null;
             questions: components["schemas"]["Question"][] | null;
             /** @description the stored report of the graph's state, served while the graph worker refreshes analytics due again without a new ingest (resolved dependency uses); hubs and communities may change once it has */
             refreshing?: boolean;
+        };
+        Hotspot: {
+            key: string;
+            kind: string;
+            name: string;
+            file: string;
+            language?: string;
+            start_line?: number;
+            end_line?: number;
+            /** @description cyclomatic complexity */
+            complexity: number;
+            /** @description deepest nesting of control structures */
+            nesting: number;
+            /** @description counted commits that changed the file, rounded down to a power of two */
+            file_commits: number;
+            /** @description complexity times file_commits */
+            score: number;
         };
         FileImpact: {
             path: string;

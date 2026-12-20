@@ -57,6 +57,21 @@ const argText = (a: Record<string, unknown> | null) => (a ? JSON.stringify(a) : 
     <p class="hint">The most central symbols: changing them affects the most code.</p>
     <NodeTable :nodes="r.hubs" show-score show-community />
 
+    <template v-if="r.hotspots?.length">
+      <h2>Hotspots</h2>
+      <p class="hint">Complex functions in files that change often: the riskiest code to change.</p>
+      <table>
+        <thead><tr><th scope="col">Function</th><th scope="col">File</th><th scope="col">Complexity</th><th scope="col">Nesting</th><th scope="col">File commits</th><th scope="col">Score</th></tr></thead>
+        <tbody>
+          <tr v-for="h in r.hotspots" :key="h.key">
+            <td><NodeLink :node-key="h.key" /></td>
+            <td><code>{{ where(h.file, h.start_line ?? 0) }}</code></td>
+            <td>{{ h.complexity }}</td><td>{{ h.nesting }}</td><td>{{ h.file_commits }}+</td><td>{{ h.score }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </template>
+
     <h2>Communities</h2>
     <table v-if="r.communities?.length">
       <thead><tr><th scope="col">Community</th><th scope="col">Directory</th><th scope="col">Nodes</th><th scope="col">Files</th><th scope="col">Top members</th></tr></thead>
