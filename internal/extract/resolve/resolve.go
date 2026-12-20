@@ -327,15 +327,21 @@ type Corpus struct {
 	// fileTypes are the types of FileType modules, keyed like the file.
 	fileTypes map[*Module]*Def
 	// typing are the declarations whose types are being looked up.
-	typing   map[*Def]bool
-	warnings []string
+	typing map[*Def]bool
+	// unlinked counts, per declaration key, the calls naming it that were
+	// dropped because too many declarations share the name; unresolved
+	// counts those calls per file (codegraph.AttrUnlinkedCalls).
+	unlinked   map[string]int
+	unresolved map[string]int
+	warnings   []string
 }
 
 // Resolve links modules and returns their files, sorted, plus warnings.
 func Resolve(modules []*Module) ([]codegraph.File, []string) {
 	c := &Corpus{mods: map[string]*Module{}, binds: map[*Module]map[string]*Import{}, stars: map[*Module][]*Import{},
 		top: map[*Module]map[string]*Def{}, pkgTop: map[string]map[string]*Def{}, qual: map[string][]*Def{}, keys: map[string]*Def{}, keyFile: map[string]string{}, byName: map[string][]*Def{},
-		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}, fileTypes: map[*Module]*Def{}}
+		edges: map[edgeID]codegraph.Edge{}, recs: map[string]*codegraph.File{}, fileTypes: map[*Module]*Def{},
+		unlinked: map[string]int{}, unresolved: map[string]int{}}
 	c.order = slices.Clone(modules)
 	slices.SortFunc(c.order, func(a, b *Module) int { return strings.Compare(a.Path, b.Path) })
 	for _, m := range c.order {
@@ -784,18 +790,17 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 			return
 		}
 		if fallback && u.Call && len(u.Path) == 1 && m.NameFallback && !u.Strict {
-			var only *Def
+			var named []*Def
 			for _, x := range c.candidates(u.Path[0], functionKinds) {
-				if x.FilePrivate || x.module.Test {
-					continue
+				if !x.FilePrivate && !x.module.Test {
+					named = append(named, x)
 				}
-				if only != nil {
-					return
-				}
-				only = x
 			}
-			if only != nil {
-				c.edge(src, only.Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
+			switch {
+			case len(named) == 1:
+				c.edge(src, named[0].Key, "calls", u.Line, codegraph.ProvenanceInferred, uniqueBaseConf)
+			case len(named) > 1:
+				c.dropped(m, named)
 			}
 			return
 		}
@@ -815,6 +820,8 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 			for _, x := range cands {
 				c.edge(src, x.Key, "calls", u.Line, codegraph.ProvenanceAmbiguous, ambiguousConf)
 			}
+		case len(cands) > maxAmbiguous:
+			c.dropped(m, cands)
 		}
 		return
 	}
@@ -828,6 +835,16 @@ func (c *Corpus) use(m *Module, d *Def, src string, u Use) {
 		if ctor := constructorOf(t); ctor != nil {
 			c.edge(src, ctor.Key, "calls", u.Line, prov, conf)
 		}
+	}
+}
+
+// dropped records a call left without an edge although the corpus
+// declares its name: any of cands may be its target, so their callers in
+// the graph are incomplete.
+func (c *Corpus) dropped(m *Module, cands []*Def) {
+	c.unresolved[m.Path]++
+	for _, x := range cands {
+		c.unlinked[x.Key]++
 	}
 }
 
@@ -1417,6 +1434,22 @@ func (c *Corpus) files() []codegraph.File {
 	}
 	out := make([]codegraph.File, 0, len(c.recs))
 	for _, r := range c.recs {
+		for i := range r.Nodes {
+			n := &r.Nodes[i]
+			k := codegraph.AttrUnlinkedCalls
+			v := c.unlinked[n.Key]
+			if n.Key == r.Path && n.Kind == "file" {
+				k, v = codegraph.AttrUnresolvedCalls, c.unresolved[r.Path]
+			}
+			if v > 0 {
+				attrs := maps.Clone(n.Attrs) // module attrs are shared between nodes
+				if attrs == nil {
+					attrs = map[string]any{}
+				}
+				attrs[k] = v
+				n.Attrs = attrs
+			}
+		}
 		slices.SortFunc(r.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
 		slices.SortFunc(r.Edges, func(a, b codegraph.Edge) int {
 			if x := strings.Compare(a.Src, b.Src); x != 0 {

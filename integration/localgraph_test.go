@@ -30,7 +30,10 @@ func TestLocalGraphMatchesServer(t *testing.T) {
 		"// Item is one line of a cart.\ntype Item struct{ SKU string }\n\n"+
 		"// Add puts an item in the cart, "+strings.Repeat("and says so at length ", 20)+".\n"+
 		"func (c *Cart) Add(i Item) { c.Items = append(c.Items, i) }\n\n"+
-		"func (c *Cart) Total() int { return len(c.Items) }\n\n\n")
+		"func (c *Cart) Total() int { return len(c.Items) }\n\n"+
+		// A call through a function value: the file's unresolved_calls,
+		// which the index must report as the server does.
+		"func (c *Cart) Each(f func(Item)) { for _, i := range c.Items { f(i) } }\n\n\n")
 	g.write("cart/cart_test.go", "package cart\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tc := New()\n\tc.Add(Item{})\n"+
 		"\tif c.Total() != 1 {\n\t\tt.Fatal(\"total\")\n\t}\n}\n")
 	g.write("api/api.go", "package api\n\nimport \"example.com/shop/cart\"\n\n// Serve serves carts.\nfunc Serve() { _ = cart.New() }\n\n"+
@@ -120,6 +123,11 @@ func TestLocalGraphMatchesServer(t *testing.T) {
 		}
 	}
 
+	// The fixture's call through a function value reached the index.
+	if res, ok := local.Serve(ctx, "graph_find", with(map[string]any{"query": "cart.go"})); !ok ||
+		!strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"unresolved_calls": 1`) {
+		t.Errorf("graph_find cart.go: want unresolved_calls 1 locally; served %v", ok)
+	}
 	for _, a := range []map[string]any{
 		{"query": "new"},              // exact names in two packages, then prefixes
 		{"query": "New"},              // case-insensitive

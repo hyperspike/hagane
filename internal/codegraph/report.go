@@ -56,9 +56,13 @@ type Report struct {
 	// Rules summarises the architecture rules (graph_rules), when the
 	// repository has any; Broken lists the violated and invalid ones, each
 	// with at most one violation.
-	Rules     *RuleSummary `json:"rules,omitempty"`
-	Broken    []RuleResult `json:"broken_rules,omitempty"`
-	Questions []Question   `json:"questions"`
+	Rules  *RuleSummary `json:"rules,omitempty"`
+	Broken []RuleResult `json:"broken_rules,omitempty"`
+	// Resolution says, per language, what extraction could not resolve:
+	// calls whose target is unknown, and declarations whose callers may be
+	// incomplete. Languages with neither are left out.
+	Resolution []LanguageResolution `json:"resolution,omitempty"`
+	Questions  []Question           `json:"questions"`
 	// Refreshing: this is the stored report of the graph's current state,
 	// served while the graph worker refreshes its analytics, due again
 	// without a new ingest (resolved dependency uses). Its hubs and
@@ -66,6 +70,20 @@ type Report struct {
 	Refreshing bool `json:"refreshing,omitempty"`
 
 	tag string // Tag
+}
+
+// LanguageResolution counts one language's unresolved calls.
+type LanguageResolution struct {
+	Language string `json:"language"`
+	Files    int64  `json:"files"`
+	// Calls are call edges from the language's code.
+	Calls int64 `json:"calls"`
+	// UnresolvedCalls are calls left without an edge: too ambiguous to
+	// link, or (Go) made through a function value.
+	UnresolvedCalls int64 `json:"unresolved_calls"`
+	// UnlinkedDeclarations are declarations some unresolved call may run:
+	// "no callers" on them is not proof.
+	UnlinkedDeclarations int64 `json:"unlinked_declarations"`
 }
 
 // Surprise is an edge between two communities that are otherwise barely
@@ -140,7 +158,7 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 // with any change to what a report holds or how it is computed, so a stored
 // report would differ from a fresh one: readers then ignore the stored
 // reports, and the graph worker rebuilds them.
-const reportFormat = 2 // 2: architecture rules
+const reportFormat = 3 // 2: architecture rules; 3: resolution
 
 // Tag identifies a stored report's contents, for an HTTP ETag: the same tag
 // means the same report. It is empty for a report built per request (the
@@ -195,6 +213,16 @@ func buildReport(ctx context.Context, q *db.Queries, graph uuid.UUID) (Report, e
 		r.ImportCycles, r.Cycles = len(cycles), cycles[:min(reportCycles, len(cycles))]
 		if err := reportRules(ctx, q, g, &r); err != nil {
 			return err
+		}
+		res, err := q.CodeResolutionByLanguage(ctx, g.ID)
+		if err != nil {
+			return err
+		}
+		for _, x := range res {
+			if x.UnresolvedCalls > 0 || x.UnlinkedNodes > 0 {
+				r.Resolution = append(r.Resolution, LanguageResolution{Language: x.Language, Files: x.Files, Calls: x.Calls,
+					UnresolvedCalls: x.UnresolvedCalls, UnlinkedDeclarations: x.UnlinkedNodes})
+			}
 		}
 		r.Questions = questions(r)
 		return nil
@@ -539,6 +567,14 @@ func (r Report) Markdown(g Graph) string {
 				hops = append(hops, mdCode(c.Path[0].From))
 			}
 			fmt.Fprintf(&b, "- %d modules: %s\n", c.Size, strings.Join(hops, " → "))
+		}
+	}
+	if len(r.Resolution) > 0 {
+		b.WriteString("\n## What the graph cannot see\n\nCalls the extractor could not link to one target (too many declarations share " +
+			"the name, or, in Go, a call through a function value). A declaration they may call can have callers the graph does not show.\n\n" +
+			"| Language | Files | Call edges | Unresolved calls | Declarations with unlinked calls |\n| --- | --- | --- | --- | --- |\n")
+		for _, x := range r.Resolution {
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", mdCell(x.Language), x.Files, x.Calls, x.UnresolvedCalls, x.UnlinkedDeclarations)
 		}
 	}
 	if len(r.Questions) > 0 {

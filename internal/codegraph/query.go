@@ -1,7 +1,9 @@
 package codegraph
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -100,6 +102,12 @@ type NodeView struct {
 	Similarity *float32 `json:"similarity,omitempty"`
 	// Test is set on test declarations (tests.go).
 	Test *TestInfo `json:"test,omitempty"`
+	// UnlinkedCalls, on a declaration, counts calls naming it that the
+	// extractor could not link to one target: its incoming calls may be
+	// incomplete. UnresolvedCalls, on a file, counts its calls whose
+	// target is unknown (AttrUnlinkedCalls, AttrUnresolvedCalls).
+	UnlinkedCalls   int `json:"unlinked_calls,omitempty"`
+	UnresolvedCalls int `json:"unresolved_calls,omitempty"`
 	// Source is the node's stored text, when the caller asked for it
 	// (NodeSources).
 	Source *SourceText `json:"source,omitempty"`
@@ -1037,6 +1045,7 @@ func nodeView(n db.CodeNode, short bool) NodeView {
 	v := NodeView{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: deref(n.QualifiedName), File: n.FilePath,
 		Language: deref(n.Language), StartLine: intOf(n.StartLine), EndLine: intOf(n.EndLine),
 		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree), HubScore: n.HubScore, Test: testInfo(n.Attrs)}
+	v.UnlinkedCalls, v.UnresolvedCalls = resolutionAttrs(n.Attrs)
 	if n.Community != nil {
 		c := int(*n.Community)
 		v.Community = &c
@@ -1045,6 +1054,31 @@ func nodeView(n db.CodeNode, short bool) NodeView {
 		v.Summary = truncate(v.Summary, maxSummaryInList)
 	}
 	return v
+}
+
+// resolutionAttrs reads AttrUnlinkedCalls and AttrUnresolvedCalls.
+func resolutionAttrs(attrs []byte) (unlinked, unresolved int) {
+	if !bytes.Contains(attrs, []byte(`_calls"`)) {
+		return 0, 0
+	}
+	var a struct {
+		Unlinked   int `json:"unlinked_calls"`
+		Unresolved int `json:"unresolved_calls"`
+	}
+	if json.Unmarshal(attrs, &a) != nil {
+		return 0, 0
+	}
+	return a.Unlinked, a.Unresolved
+}
+
+// CallersNote explains, for a declaration whose incoming calls may be
+// incomplete, why: "" when nothing says so.
+func CallersNote(n NodeView) string {
+	if n.UnlinkedCalls == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d calls name %s but were not linked to it: too many declarations share the name %q to tell which "+
+		"one each call runs, so its callers here may be incomplete; search for the name to find them", n.UnlinkedCalls, n.Key, n.Name)
 }
 
 func parseDirection(d string) (string, error) {

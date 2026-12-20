@@ -455,7 +455,11 @@ func buildSnapshot(commit string, files []codegraph.File, fsys fs.FS) (graphinde
 	}
 	for _, n := range stored {
 		gn := graphindex.Node{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: n.QualifiedName,
-			Signature: n.Signature, Summary: n.Summary, File: fileIdx[n.File], Start: n.StartLine, End: n.EndLine}
+			Signature: n.Signature, Summary: n.Summary, File: fileIdx[n.File], Start: n.StartLine, End: n.EndLine,
+			Calls: n.UnlinkedCalls}
+		if n.Kind == "file" && n.Key == n.File {
+			gn.Calls = n.UnresolvedCalls
+		}
 		if n.Test != nil {
 			gn.Test = n.Test.Kind + "\x00" + n.Test.Framework + "\x00" + n.Test.ID
 		}

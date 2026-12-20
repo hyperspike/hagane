@@ -6,6 +6,7 @@ import (
 	"go/printer"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -30,7 +31,10 @@ const (
 type edgeID struct{ src, dst, kind string }
 
 type emitter struct {
-	s       *state
+	s *state
+	// dynamic counts, per file, calls through function values whose
+	// target the type checker cannot know (codegraph.AttrUnresolvedCalls).
+	dynamic map[string]int
 	ids     map[string]string // import path -> key prefix
 	recs    map[string]*codegraph.File
 	keyFile map[string]string // node key -> file path
@@ -570,6 +574,9 @@ func (e *emitter) refs(info *types.Info, n ast.Node, src string) {
 		if !ok {
 			if callees[id] {
 				e.anonymousCall(obj, src, e.line(id.Pos()))
+				if _, isVar := obj.(*types.Var); isVar {
+					e.dynamicCall(src)
+				}
 			}
 			return true
 		}
@@ -755,6 +762,17 @@ func validType(t types.Type) bool {
 	return !ok || b.Kind() != types.Invalid
 }
 
+// dynamicCall counts a call from src through a function value: a
+// parameter, variable or field holding a function.
+func (e *emitter) dynamicCall(src string) {
+	if f, ok := e.keyFile[src]; ok {
+		if e.dynamic == nil {
+			e.dynamic = map[string]int{}
+		}
+		e.dynamic[f]++
+	}
+}
+
 // files assembles the per-file records: each edge goes to the file that
 // defines its source node, and edges to keys that were never emitted are
 // dropped, except environment variables, whose nodes extract.Link adds.
@@ -772,6 +790,17 @@ func (e *emitter) files() []codegraph.File {
 	}
 	out := make([]codegraph.File, 0, len(e.recs))
 	for _, r := range e.recs {
+		if v := e.dynamic[r.Path]; v > 0 {
+			for i := range r.Nodes {
+				if n := &r.Nodes[i]; n.Key == r.Path && n.Kind == "file" {
+					n.Attrs = maps.Clone(n.Attrs)
+					if n.Attrs == nil {
+						n.Attrs = map[string]any{}
+					}
+					n.Attrs[codegraph.AttrUnresolvedCalls] = v
+				}
+			}
+		}
 		slices.SortFunc(r.Nodes, func(a, b codegraph.Node) int { return strings.Compare(a.Key, b.Key) })
 		slices.SortFunc(r.Edges, func(a, b codegraph.Edge) int {
 			if c := strings.Compare(a.Src, b.Src); c != 0 {

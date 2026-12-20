@@ -56,6 +56,20 @@ type IngestInput struct {
 	Removed []string `json:"removed,omitempty"`
 }
 
+// Resolution attributes (docs/roadmap/archify-gaps.md, section 6): what an
+// extractor could not resolve, so that "no callers" can say when callers
+// may exist that the graph does not show.
+const (
+	// AttrUnlinkedCalls, on a declaration, counts calls naming it that the
+	// extractor left without an edge because too many declarations share
+	// the name: they may call it.
+	AttrUnlinkedCalls = "unlinked_calls"
+	// AttrUnresolvedCalls, on a file node, counts the calls in the file
+	// whose target the extractor could not determine: dropped as too
+	// ambiguous, or (Go) made through a function value.
+	AttrUnresolvedCalls = "unresolved_calls"
+)
+
 // File is everything the extractor produced for one file.
 type File struct {
 	// Path is repository-relative, slash-separated and clean.

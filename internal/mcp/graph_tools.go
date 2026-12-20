@@ -287,7 +287,9 @@ func (g *graphTools) register(s *mcp.Server) {
 		"metrics the node records (defines, or reaches within a few hops, as a route through its middleware), each with those metrics. "+
 		"For a metric, alert, recording rule or panel, metric_sources is the code defining the metrics it watches, and tests are the "+
 		"tests of that code, those asserting on the metric's name first. For a package dependency (dep:go:..., dep:cargo:...), the "+
-		"dependents are the dependencies pulling it in, the manifests declaring them and the code importing them. "+staleNote), g.affected)
+		"dependents are the dependencies pulling it in, the manifests declaring them and the code importing them. "+
+		"callers_note is set when calls naming the node could not be linked to it (too many declarations share its name): "+
+		"then its dependents may be incomplete. "+staleNote), g.affected)
 	mcp.AddTool(s, add("graph_hubs", "List the components everything flows through, by hub_score: PageRank over dependency edges "+
 		"(calls, references, imports, ...), so a node ranks high when code that matters depends on it, 1 being average. "+
 		"by_degree ranks by edge count instead (graphify's god nodes). Test and generated code is left out unless include_plumbing."), g.hubs)
@@ -439,6 +441,7 @@ func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in grap
 		}
 		err = g.attachSource(ctx, p, ref, gr, in.inlineSource, nodes, true, out)
 		out["node"] = nodes[0]
+		addCallersNote(out, d.Node)
 		return out, err
 	})
 }
@@ -476,8 +479,18 @@ func (g *graphTools) attachSource(ctx context.Context, p memory.Principal, ref c
 func (g *graphTools) neighbors(ctx context.Context, req *mcp.CallToolRequest, in graphNeighborsIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, root, ns, err := g.graph.Neighbors(ctx, p, ref, in.Node, in.Direction, in.Kinds, in.Limit)
-		return map[string]any{"graph": gr, "node": root, "neighbors": ns}, err
+		out := map[string]any{"graph": gr, "node": root, "neighbors": ns}
+		addCallersNote(out, root)
+		return out, err
 	})
+}
+
+// addCallersNote adds callers_note when the node's incoming calls may be
+// incomplete (codegraph.CallersNote).
+func addCallersNote(out map[string]any, n codegraph.NodeView) {
+	if note := codegraph.CallersNote(n); note != "" {
+		out["callers_note"] = note
+	}
 }
 
 func (g *graphTools) traverse(ctx context.Context, req *mcp.CallToolRequest, in graphTraverseIn) (*mcp.CallToolResult, any, error) {
@@ -497,9 +510,11 @@ func (g *graphTools) path(ctx context.Context, req *mcp.CallToolRequest, in grap
 func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in graphAffectedIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
 		gr, im, err := g.graph.Affected(ctx, p, ref, in.Node, in.Depth, in.Limit)
-		return map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
+		out := map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
 			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "documents": im.Documents, "groups": im.Groups,
-			"metric_sources": im.MetricSources, "monitors": im.Monitors}, err
+			"metric_sources": im.MetricSources, "monitors": im.Monitors}
+		addCallersNote(out, im.Node)
+		return out, err
 	})
 }
 

@@ -300,6 +300,28 @@ LIMIT @max_rows;
 -- name: CodeNodeKindCounts :many
 SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = @graph_id GROUP BY kind ORDER BY 2 DESC;
 
+-- What extraction could not resolve, per language (graph_report): files,
+-- call edges, calls whose target is unknown (file attrs.unresolved_calls),
+-- and declarations named by calls that were not linked
+-- (attrs.unlinked_calls).
+-- name: CodeResolutionByLanguage :many
+WITH n AS (
+  SELECT coalesce(x.language, '') AS language,
+         count(*) FILTER (WHERE x.kind = 'file') AS files,
+         coalesce(sum((x.attrs->>'unresolved_calls')::bigint) FILTER (WHERE x.kind = 'file'), 0) AS unresolved_calls,
+         count(*) FILTER (WHERE x.attrs->>'unlinked_calls' IS NOT NULL) AS unlinked_nodes
+  FROM code_nodes x WHERE x.graph_id = @graph_id GROUP BY 1
+), c AS (
+  SELECT coalesce(a.language, '') AS language, count(*) AS calls
+  FROM code_edges e JOIN code_nodes a ON a.id = e.src
+  WHERE e.graph_id = @graph_id AND e.kind = 'calls' GROUP BY 1
+)
+SELECT n.language::text AS language, n.files::bigint AS files, coalesce(c.calls, 0)::bigint AS calls,
+       n.unresolved_calls::bigint AS unresolved_calls, n.unlinked_nodes::bigint AS unlinked_nodes
+FROM n LEFT JOIN c ON c.language = n.language
+WHERE n.files > 0 OR c.calls > 0
+ORDER BY 4 DESC, 3 DESC, 1;
+
 -- name: CodeEdgeKindCounts :many
 SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = @graph_id
 GROUP BY kind, provenance ORDER BY 3 DESC;

@@ -226,6 +226,13 @@ func nodeViewAt(v *localView, i int, short bool) codegraph.NodeView {
 		}
 		nv.Test = &codegraph.TestInfo{Kind: parts[0], Framework: parts[1], ID: parts[2]}
 	}
+	if c := ix.Calls(i); c > 0 {
+		if n.Kind == "file" && n.Key == nv.File {
+			nv.UnresolvedCalls = c
+		} else {
+			nv.UnlinkedCalls = c
+		}
+	}
 	if short {
 		nv.Summary = codegraph.ListSummary(nv.Summary)
 	}

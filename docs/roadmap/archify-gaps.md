@@ -1,7 +1,8 @@
 # Gaps found by comparing with Archify
 
-Status: proposal, 2026-12-20. Section 4 (baselines) is built, with the
-architecture rules it needs; the rest is not. Claims about Archify
+Status: proposal, 2026-12-20. Sections 4 (baselines, with the
+architecture rules they need) and 6 (unresolved calls) are built; the rest
+is not. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
 Apache-2.0), not from running it.
 
@@ -161,6 +162,9 @@ by a model, two runs on the same PR give the same picture, which
 Archify's model-written diagrams cannot.
 
 ## 6. Say what the graph does not know
+
+**Built** 2026-12-20: see [unresolved calls](../decisions/unresolved-calls.md).
+Imports are not covered.
 
 **Archify:** every capture names its call model (for example
 `js-ts-lexical-v5`), and its documents list exactly what each model leaves

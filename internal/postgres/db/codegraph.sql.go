@@ -2282,6 +2282,63 @@ func (q *Queries) CodePlumbingNodeIDs(ctx context.Context, graphID uuid.UUID) ([
 	return items, nil
 }
 
+const codeResolutionByLanguage = `-- name: CodeResolutionByLanguage :many
+WITH n AS (
+  SELECT coalesce(x.language, '') AS language,
+         count(*) FILTER (WHERE x.kind = 'file') AS files,
+         coalesce(sum((x.attrs->>'unresolved_calls')::bigint) FILTER (WHERE x.kind = 'file'), 0) AS unresolved_calls,
+         count(*) FILTER (WHERE x.attrs->>'unlinked_calls' IS NOT NULL) AS unlinked_nodes
+  FROM code_nodes x WHERE x.graph_id = $1 GROUP BY 1
+), c AS (
+  SELECT coalesce(a.language, '') AS language, count(*) AS calls
+  FROM code_edges e JOIN code_nodes a ON a.id = e.src
+  WHERE e.graph_id = $1 AND e.kind = 'calls' GROUP BY 1
+)
+SELECT n.language::text AS language, n.files::bigint AS files, coalesce(c.calls, 0)::bigint AS calls,
+       n.unresolved_calls::bigint AS unresolved_calls, n.unlinked_nodes::bigint AS unlinked_nodes
+FROM n LEFT JOIN c ON c.language = n.language
+WHERE n.files > 0 OR c.calls > 0
+ORDER BY 4 DESC, 3 DESC, 1
+`
+
+type CodeResolutionByLanguageRow struct {
+	Language        string
+	Files           int64
+	Calls           int64
+	UnresolvedCalls int64
+	UnlinkedNodes   int64
+}
+
+// What extraction could not resolve, per language (graph_report): files,
+// call edges, calls whose target is unknown (file attrs.unresolved_calls),
+// and declarations named by calls that were not linked
+// (attrs.unlinked_calls).
+func (q *Queries) CodeResolutionByLanguage(ctx context.Context, graphID uuid.UUID) ([]CodeResolutionByLanguageRow, error) {
+	rows, err := q.db.Query(ctx, codeResolutionByLanguage, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeResolutionByLanguageRow
+	for rows.Next() {
+		var i CodeResolutionByLanguageRow
+		if err := rows.Scan(
+			&i.Language,
+			&i.Files,
+			&i.Calls,
+			&i.UnresolvedCalls,
+			&i.UnlinkedNodes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countSimilarityCandidates = `-- name: CountSimilarityCandidates :one
 SELECT count(*)::bigint FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = $1
 WHERE n.graph_id = $2 AND n.kind = ANY($3::text[])

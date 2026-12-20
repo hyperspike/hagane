@@ -40,7 +40,8 @@ const (
 	refSize    = 8
 	fileSize   = 4 * refSize
 	// key, name, qualified, lname, lqualified, lkey, signature, summary,
-	// kind, test (10 refs), then file, start, end, spare.
+	// kind, test (10 refs), then file, start, end, calls. calls was spare
+	// (always 0) before it held Node.Calls, so older files read as none.
 	nodeSize = 10*refSize + 4*4
 )
 
@@ -65,6 +66,10 @@ type Node struct {
 	Start, End int
 	// Test is the node's test info as "kind\x00framework\x00id", or "".
 	Test string
+	// Calls is, for a file node, its calls with an unknown target, and for
+	// any other node the calls naming it that were not linked
+	// (codegraph.AttrUnresolvedCalls, AttrUnlinkedCalls).
+	Calls int
 }
 
 // Snapshot is what Write stores.
@@ -155,7 +160,7 @@ func encode(s Snapshot) ([]byte, error) {
 			strings.ToLower(n.Key), n.Signature, n.Summary, n.Kind, n.Test} {
 			recs = put(recs, st.ref(v))
 		}
-		for _, v := range []int{n.File, n.Start, n.End, 0} {
+		for _, v := range []int{n.File, n.Start, n.End, n.Calls} {
 			recs = binary.LittleEndian.AppendUint32(recs, uint32(max(v, 0)))
 		}
 	}
@@ -322,12 +327,17 @@ func (ix *Index) Lines(i int) (file, start, end int) {
 	return int(le.Uint32(rec)), int(le.Uint32(rec[4:])), int(le.Uint32(rec[8:]))
 }
 
+// Calls is node i's Node.Calls.
+func (ix *Index) Calls(i int) int {
+	return int(binary.LittleEndian.Uint32(ix.nodes[i*nodeSize+10*refSize+12:]))
+}
+
 // Node is node i, copied.
 func (ix *Index) Node(i int) Node {
 	file, start, end := ix.Lines(i)
 	return Node{Key: ix.String(i, Key), Kind: ix.String(i, Kind), Name: ix.String(i, Name),
 		QualifiedName: ix.String(i, QualifiedName), Signature: ix.String(i, Signature), Summary: ix.String(i, Summary),
-		File: file, Start: start, End: end, Test: ix.String(i, Test)}
+		File: file, Start: start, End: end, Test: ix.String(i, Test), Calls: ix.Calls(i)}
 }
 
 // FileCount is the number of files.
