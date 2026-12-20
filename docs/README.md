@@ -186,7 +186,7 @@ Conventions:
   - The gitdb router gets an `AuthzProvider` plugin that asks Hagane `can(principal, repo, op, ref)`. It is cached and invalidated by events.
   - Branch protection runs through gitdb's existing PolicyHook.
   - gitdb's own grants survive only for standalone gitdb.
-- **One token issuer.** Either Hagane issues the tokens that gitdb and Codeboard verify, or all three trust the IdP. *Decision needed* (§8).
+- **One token issuer: Hagane** (*decided 2026-12-20*, §8). Hagane issues the tokens that gitdb and Codeboard verify. gitdb trusts Hagane as a site-wide *user-token* issuer (gitdb M5.A2): a JWT Hagane signs for gitdb's audience authenticates the gitdb user its `sub` is linked to. An optional `gitdb_scope` claim (`repos`, `max_role`, `ref_patterns`) narrows the token. Hagane's own service identity, bots and agents present SPIFFE JWT-SVIDs, which gitdb trust policies map to service accounts. Setup is in gitdb's `docs/ops/federated-identity.md`.
 - **Provisioning: OIDC + SCIM 2.0 (decided).** OIDC is the sign-in path. SCIM 2.0 (`/scim/v2/Users`, `/Groups`) provisions and deprovisions users and maps IdP groups to orgs and teams, so access is removed at the IdP, not by a sync on next login. Both are v1. Details in §4.9.
 - **Visibility and RLS (decided):**
   - Visibility levels: public, limited (any signed-in user on the instance or cell), **internal (any member of the enterprise tenant)** and private. `internal` is a single RLS predicate on the enterprise tenant key (§8).
@@ -464,7 +464,7 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 
 **Still open:**
 1. **Forge licence:** a free choice now, since nothing is copied from Forgejo. Options: Apache-2.0 (matches Codeboard), GPLv3+ or AGPL, or source-available.
-2. **Token issuer:** Hagane issues tokens that gitdb, the registry and Codeboard verify (recommended), or all of them trust the IdP.
+2. ~~**Token issuer**~~ *Decided 2026-12-20:* Hagane issues the tokens that gitdb, the registry and Codeboard verify (§4.4). gitdb's side is built (M5.A2).
 3. **Gitea API compat shim:** build one for third-party tools, or only the native API.
 4. **ForgeAgent layout:** forks stay (decided). Still open: keep the separate home repo for jobs, or run jobs in the fork's main-repo PR under the trusted-workflow policy (spike).
 5. **User-content domain** and how it is provisioned (§4.7).

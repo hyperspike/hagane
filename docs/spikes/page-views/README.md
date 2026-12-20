@@ -145,7 +145,7 @@ The budgets leave headroom of about 1.5–2× over what was measured. They are n
    - It costs 240 ms for 5,000 lines of a file with deep history.
    - `getBlame` takes a line range, and the SPA should ask for the visible window first.
    - gitdb's `Blame` caps its work. Incremental blame and caching blame per (commit, path) are the next levers.
-6. **gitdb has no published Go client.** Its generated code is under `internal/`. Before the forge can call gitdb outside a spike, the generated packages need to move to an importable path, or into a separate module. This is now listed under gitdb's M5 open decisions.
+6. **gitdb has no published Go client.** Its generated code is under `internal/`. Before the forge can call gitdb outside a spike, the generated packages need to move to an importable path, or into a separate module. *Resolved 2026-12-20:* gitdb publishes the separate module `github.com/hyperspike/gitdb/api`, which depends only on gRPC and protobuf. It holds the public protos (`gen/gitdb/{git,authz,hook}/v1`) and `client`, a thin dialer with bearer credentials and `client.ActingFor`.
 
 ## Not done
 
