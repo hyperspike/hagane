@@ -861,3 +861,30 @@ type SingleOrg struct {
 	PrincipalID uuid.UUID
 	OrgID       uuid.UUID
 }
+
+type Todo struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	ScopeID      uuid.UUID
+	Title        string
+	Body         string
+	Status       string
+	Revision     int32
+	CreatedBy    uuid.UUID
+	CreatedAgent *uuid.UUID
+	ClaimedBy    *uuid.UUID
+	ClaimedAgent *uuid.UUID
+	ClaimedAt    *time.Time
+	CompletedBy  *uuid.UUID
+	CompletedAt  *time.Time
+	Resolution   string
+	SourceKind   *string
+	SourceKey    *string
+	Repo         *string
+	Ref          *string
+	FoundCommit  *string
+	Evidence     []byte
+	Attribution  []byte
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}

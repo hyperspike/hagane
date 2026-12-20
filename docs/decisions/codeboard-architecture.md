@@ -133,6 +133,9 @@ versioned, scoped, RLS-protected shared memory and adds four things:
 - MCP tools: `todo_create`, `todo_list`, `todo_claim`, `todo_update`,
   `todo_complete`. Claims use optimistic concurrency like memory revisions, so
   two agents cannot take the same item.
+- Implemented, with `todo_get` and todos that cite a rule violation, import
+  cycle or hotspot and are checked against the graph on every read: see
+  `docs/decisions/todos.md`.
 
 ## Open questions
 

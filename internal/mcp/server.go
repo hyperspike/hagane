@@ -30,6 +30,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/signals"
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/todos"
 	"vouchersecurity.com/codeboard/internal/version"
 )
 
@@ -84,6 +85,8 @@ type Options struct {
 	Signals *signals.Service
 	// Source, when set, registers source_policy.
 	Source *sourcepolicy.Service
+	// Todos, when set, registers the todo tools.
+	Todos *todos.Service
 }
 
 // agentRefusalKey holds, in TokenInfo.Extra, why a call's agent credential
@@ -273,6 +276,9 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	if opts.Source != nil {
 		registerSourceTools(s, t, opts.Source)
 	}
+	if opts.Todos != nil {
+		(&todoTools{t: t, todos: opts.Todos}).register(s)
+	}
 	s.AddReceivingMiddleware(observeTools(opts.Observer, opts.Logger))
 	registerResources(s, svc)
 	return s
@@ -383,6 +389,8 @@ type toolError struct {
 
 func classify(err error) toolError {
 	var ce *memory.ConflictError
+	var todoConflict *todos.ConflictError
+	var claimed *todos.ClaimedError
 	var ve *memory.ValidationError
 	var se *memory.SecretError
 	var ae *codegraph.AmbiguousError
@@ -404,6 +412,11 @@ func classify(err error) toolError {
 		return toolError{Code: "session_ended", Message: signals.ErrSessionEnded.Error()}
 	case errors.As(err, &ae):
 		return toolError{Code: "ambiguous", Message: ae.Error()}
+	case errors.As(err, &todoConflict):
+		return toolError{Code: "conflict", Message: todoConflict.Error() + "; read the todo again (todo_get) and retry with its current revision",
+			CurrentRevision: todoConflict.Current, ExpectedRevision: todoConflict.Expected}
+	case errors.As(err, &claimed):
+		return toolError{Code: "claimed", Message: claimed.Error()}
 	case errors.As(err, &ce):
 		return toolError{Code: "conflict", Message: ce.Error() + "; fetch the memory and retry with its current revision",
 			CurrentRevision: ce.CurrentRevision, ExpectedRevision: ce.ExpectedRevision}

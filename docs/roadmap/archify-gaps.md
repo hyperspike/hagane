@@ -2,7 +2,8 @@
 
 Status: proposal, 2026-12-20. Sections 4 (baselines, with the
 architecture rules they need), 6 (unresolved calls), 1 (complexity and
-hotspots) and 2 (components and drift) are built; the rest is not. Claims about Archify
+hotspots), 2 (components and drift) and 3 (todos that cite problems)
+are built; section 5 is not, and its UI will be Hagane's. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
 Apache-2.0), not from running it.
 
@@ -105,12 +106,19 @@ depends   adapters -> engine          # adapters call the engine, never the reve
 
 ## 3. Findings become todos, with pinned evidence
 
+**Built** 2026-12-20, with the todos themselves, which did not exist yet
+(this section said they did): see [todos](../decisions/todos.md). Rule
+violations, cycles and hotspots can be cited; findings cannot until they
+exist. Evidence is the problem's facts rather than a hash of its source,
+because the server holds source only in full source mode; the signal on
+change is not built.
+
 **Archify:** each finding becomes a Markdown "AI task" built by fixed
 templates. The evidence is pinned by a SHA-256 of the exact source range.
 Before a task is copied, the evidence is checked again against the working
 tree, and a later run says "no longer detected" instead of "fixed".
 
-**Codeboard:** has shared [todos](../decisions/codeboard-architecture.md#todos)
+**Codeboard:** planned shared [todos](../decisions/codeboard-architecture.md#todos)
 with claims, but nothing turns a rule violation, cycle, hotspot or finding
 into one, and nothing checks whether a todo's reason still holds.
 

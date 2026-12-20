@@ -323,6 +323,8 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `agent_list` | reader (read-only): agents present in a scope |
 | `signal_send` | writer; signals reach only agents present in the scope |
 | `signal_inbox`, `signal_ack` | the calling agent's own inbox |
+| `todo_list`, `todo_get` | reader (read-only) |
+| `todo_create`, `todo_claim`, `todo_update`, `todo_complete` | writer; a claimed todo changes only by its claimant or a maintainer |
 
 The local client adds `codeboard_sync`, `codeboard_sync_status`, `codeboard_import_decisions` and `codeboard_report` (writes `GRAPH_REPORT.md` into the worktree), serves `doc_section` from the checkout, and with a GitHub token adds `pr_list`, `pr_impact` and `pr_triage`.
 

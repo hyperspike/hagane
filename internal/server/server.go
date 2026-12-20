@@ -35,6 +35,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/sourcepolicy"
 	"vouchersecurity.com/codeboard/internal/sourcestore"
 	"vouchersecurity.com/codeboard/internal/telemetry"
+	"vouchersecurity.com/codeboard/internal/todos"
 	"vouchersecurity.com/codeboard/internal/version"
 )
 
@@ -175,6 +176,7 @@ func New(opts Options) *Server {
 	mcpOpts.Agents = agentSvc
 	signalSvc := signals.New(opts.Pool)
 	mcpOpts.Signals = signalSvc
+	mcpOpts.Todos = todos.New(opts.Pool, graphs)
 	sourcePolicy := sourcepolicy.New(opts.Pool, opts.Source)
 	mcpOpts.Source = sourcePolicy
 	graphs.Policy = sourcePolicy
