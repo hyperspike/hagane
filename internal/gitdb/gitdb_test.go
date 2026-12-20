@@ -116,6 +116,9 @@ func TestSyncPrincipals(t *testing.T) {
 	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
 		t.Fatal(err)
 	}
+	// bob exists in gitdb already, as if a sync had created him and then
+	// failed to record his id: the sync recovers it.
+	g.CreateUser(t, "bob", "acme", "read")
 	n, err := a.SyncPrincipals(ctx, d.Super)
 	if err != nil || n != 4 {
 		t.Fatalf("synced %d: %v", n, err)
@@ -123,6 +126,12 @@ func TestSyncPrincipals(t *testing.T) {
 	var id int64
 	if err := d.Super.QueryRow(ctx, `SELECT gitdb_id FROM principals WHERE login = 'alice'`).Scan(&id); err != nil || id != g.PrincipalID(t, "alice") {
 		t.Errorf("alice's gitdb id %d, gitdb says %d: %v", id, g.PrincipalID(t, "alice"), err)
+	}
+	if err := d.Super.QueryRow(ctx, `SELECT gitdb_id FROM principals WHERE login = 'bob'`).Scan(&id); err != nil || id != g.PrincipalID(t, "bob") {
+		t.Errorf("bob's recovered gitdb id %d, gitdb says %d: %v", id, g.PrincipalID(t, "bob"), err)
+	}
+	if _, err := a.GetUser(ctx, "acme"); !isStatus(err, 404) {
+		t.Errorf("an org's name as a user: %v", err)
 	}
 	var agent *int64
 	_ = d.Super.QueryRow(ctx, `SELECT gitdb_id FROM principals WHERE login = 'agent-bob'`).Scan(&agent)

@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
@@ -554,11 +555,15 @@ func (g *Git) SetHead(ctx context.Context, k server.RepoKey, branch string) erro
 
 // adminCall makes one admin API call and decodes a JSON answer into out.
 func (g *Git) adminCall(ctx context.Context, method, p string, in, out any) error {
-	body, err := json.Marshal(in)
-	if err != nil {
-		return err
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, g.admin+p, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, g.admin+p, body)
 	if err != nil {
 		return err
 	}
@@ -645,16 +650,34 @@ func (g *Git) RenameRepo(ctx context.Context, org, from, to string, redirect tim
 
 // --- users ---
 
+// User is a gitdb user as the admin API reports it.
+type User struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Disabled bool   `json:"disabled"`
+}
+
 // CreateUser creates a gitdb user named login (lowercased: gitdb's names
-// are) and returns its id. It needs a site-admin forge.
-func (g *Git) CreateUser(ctx context.Context, login string) (int64, error) {
-	var out struct {
-		ID int64 `json:"id"`
+// are). If gitdb has one already, as when an earlier sync created it and
+// then failed to record its id, it returns that one. It needs a site-admin
+// forge.
+func (g *Git) CreateUser(ctx context.Context, login string) (User, error) {
+	name := strings.ToLower(login)
+	var u User
+	err := g.adminCall(ctx, http.MethodPost, "/api/v1/users", map[string]any{"name": name}, &u)
+	var p *server.Problem
+	if errors.As(err, &p) && p.Status == http.StatusConflict {
+		return g.GetUser(ctx, name)
 	}
-	if err := g.adminCall(ctx, http.MethodPost, "/api/v1/users", map[string]any{"name": strings.ToLower(login)}, &out); err != nil {
-		return 0, err
-	}
-	return out.ID, nil
+	return u, err
+}
+
+// GetUser is the gitdb user named name. An unknown name, or one an org
+// holds, is a 404 problem.
+func (g *Git) GetUser(ctx context.Context, name string) (User, error) {
+	var u User
+	err := g.adminCall(ctx, http.MethodGet, "/api/v1/users/"+url.PathEscape(name), nil, &u)
+	return u, err
 }
 
 // SyncPrincipals creates the users and bots gitdb doesn't know yet and
@@ -672,11 +695,16 @@ func (g *Git) SyncPrincipals(ctx context.Context, pool *pgxpool.Pool) (int, erro
 			return n, nil
 		}
 		for _, p := range batch {
-			id, err := g.CreateUser(ctx, p.Login)
+			u, err := g.CreateUser(ctx, p.Login)
 			if err != nil {
 				return n, fmt.Errorf("gitdb: sync %s: %w", p.Login, err)
 			}
-			if err := q.SetPrincipalGitdbID(ctx, db.SetPrincipalGitdbIDParams{ID: p.ID, GitdbID: id}); err != nil {
+			if u.Disabled {
+				// A gitdb admin disabled it: that may be deliberate, so the
+				// sync doesn't undo it. Hagane still names it.
+				slog.Warn("gitdb: synced user is disabled in gitdb", "login", p.Login, "gitdb_id", u.ID)
+			}
+			if err := q.SetPrincipalGitdbID(ctx, db.SetPrincipalGitdbIDParams{ID: p.ID, GitdbID: u.ID}); err != nil {
 				return n, err
 			}
 			n++
