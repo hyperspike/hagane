@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
-	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/fixture"
 )
 
 // val is *p, or the zero value.
@@ -23,7 +23,7 @@ func val[T any](p *T) T {
 // reads by commit id are immutable.
 func TestCodePages(t *testing.T) {
 	h := newHarness(t)
-	bob := h.as(server.TokenBob)
+	bob := h.as(fixture.TokenBob)
 
 	// The repo home: the root with last commits, the README and the count.
 	home, err := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{CountCommits: ptr(true)})
@@ -39,7 +39,7 @@ func TestCodePages(t *testing.T) {
 		names = append(names, string(e.Type)+":"+e.Name)
 	}
 	if strings.Join(names, ",") != "tree:cmd,tree:docs,blob:README.md,blob:logo.png" || val(v.CommitCount) != 2 ||
-		!strings.HasPrefix(val(v.Readme).Content, "# widgets") || len(v.Commits) != 2 || v.CommitId != h.srv.Git.Branch(server.RepoWidgets, "main") {
+		!strings.HasPrefix(val(v.Readme).Content, "# widgets") || len(v.Commits) != 2 || v.CommitId != h.srv.Git.Tip(fixture.RepoWidgets, "main") {
 		t.Fatalf("home = %+v", v)
 	}
 	etag := home.HTTPResponse.Header.Get("ETag")
@@ -51,7 +51,7 @@ func TestCodePages(t *testing.T) {
 	if again.StatusCode() != http.StatusNotModified {
 		t.Fatalf("revalidate: %d", again.StatusCode())
 	}
-	h.srv.Git.Push(server.RepoWidgets, "main", "Add a changelog", map[string]string{"CHANGELOG.md": "- widgets\n"})
+	h.srv.Git.Push(fixture.RepoWidgets, "main", "Add a changelog", map[string]string{"CHANGELOG.md": "- widgets\n"})
 	again, _ = bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{CountCommits: ptr(true), IfNoneMatch: &etag})
 	if again.StatusCode() != 200 || val(again.JSON200.CommitCount) != 3 || again.HTTPResponse.Header.Get("ETag") == etag {
 		t.Fatalf("after a push: %d %s", again.StatusCode(), again.Body)
@@ -125,10 +125,10 @@ func TestCodePages(t *testing.T) {
 	}
 
 	// Agents read code like their human; visibility hides the repo from others.
-	if r, _ := h.as(server.TokenAgentBob).GetTreeWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 200 {
+	if r, _ := h.as(fixture.TokenAgentBob).GetTreeWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 200 {
 		t.Fatalf("agent: %d", r.StatusCode())
 	}
-	if r, _ := h.as(server.TokenCarol).GetTreeWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 404 {
+	if r, _ := h.as(fixture.TokenCarol).GetTreeWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 404 {
 		t.Fatalf("carol: %d", r.StatusCode())
 	}
 	if r, _ := h.as("").GetTreeWithResponse(ctx, "acme", "site", nil); r.StatusCode() != 200 {
@@ -138,7 +138,7 @@ func TestCodePages(t *testing.T) {
 
 func TestCodePageErrors(t *testing.T) {
 	h := newHarness(t)
-	bob := h.as(server.TokenBob)
+	bob := h.as(fixture.TokenBob)
 	cases := []struct {
 		name string
 		do   func() (int, []byte)

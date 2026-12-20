@@ -6,6 +6,13 @@ BUNDLE := dist/openapi.yaml
 # Base for breaking-change checks: the bundle as committed on main.
 BASE_REF ?= main
 TMP := $(or $(TMPDIR),/tmp/)
+# Build tools with heavy dependency trees (sqlc) live in their own module.
+GOTOOL := go tool -modfile=tools/go.mod
+# The development database: make dev-db, then make serve.
+DEV_PG := hagane-dev-pg
+DEV_PG_PORT ?= 54329
+DEV_OWNER_DSN := postgres://postgres:dev@127.0.0.1:$(DEV_PG_PORT)/hagane?sslmode=disable
+DEV_APP_DSN := postgres://hagane_app:dev@127.0.0.1:$(DEV_PG_PORT)/hagane?sslmode=disable
 
 .PHONY: all
 all: lint generate test web-check
@@ -27,18 +34,20 @@ bundle: node_modules ## Bundle spec/ into one file, dist/openapi.yaml.
 	$(BIN)/redocly bundle $(SPEC) -o $(BUNDLE)
 
 .PHONY: generate
-generate: bundle ## Generate everything from the bundle.
+generate: bundle ## Generate everything from the bundle, and the sqlc queries.
 	go run ./cmd/specgen
 	go tool oapi-codegen -config internal/api/oapi-codegen.yaml $(BUNDLE)
 	go tool oapi-codegen -config client/oapi-codegen.yaml $(BUNDLE)
 	$(BIN)/openapi-typescript $(BUNDLE) -o web/src/api/schema.d.ts
+	$(GOTOOL) sqlc generate
+	$(GOTOOL) sqlc vet
 
 .PHONY: check-generated
 check-generated: generate ## Fail if generated files differ from what is committed (CI).
-	git diff --exit-code -- dist internal/api client internal/specmeta mcp web/src/api
+	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api
 
 .PHONY: test
-test: ## Run the server tests (authz, agents, audit, ETags, cursors, validation, CSRF).
+test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL.
 	go test ./...
 
 .PHONY: web-check
@@ -56,9 +65,23 @@ policy: bundle ## Fail if x-permission, x-agent, x-audit, a role or a scope got 
 	@git show $(BASE_REF):./spec/permissions.yaml > $(TMP)hagane-perms-base.yaml
 	go run ./cmd/specgen -base $(TMP)hagane-spec-base.yaml -base-permissions $(TMP)hagane-perms-base.yaml
 
+.PHONY: dev-db
+dev-db: ## Start a development PostgreSQL in Docker on $(DEV_PG_PORT).
+	@docker inspect $(DEV_PG) >/dev/null 2>&1 || docker run -d --name $(DEV_PG) -p 127.0.0.1:$(DEV_PG_PORT):5432 \
+		-e POSTGRES_PASSWORD=dev -e POSTGRES_DB=hagane postgres:17-alpine
+	@until docker exec $(DEV_PG) pg_isready -U postgres -d hagane >/dev/null 2>&1; do sleep 0.5; done
+	HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' go run ./cmd/hagane migrate
+	@docker exec $(DEV_PG) psql -qU postgres -d hagane -c "ALTER ROLE hagane_app LOGIN PASSWORD 'dev'"
+
+.PHONY: dev-db-reset
+dev-db-reset: ## Remove the development PostgreSQL.
+	-docker rm -f $(DEV_PG)
+
 .PHONY: serve
-serve: ## Run hagane on :8080 (fixture data until the Postgres store lands).
-	go run ./cmd/hagane
+serve: dev-db ## Run hagane on :8080 against the dev database, seeding the fixture on first run.
+	@if docker exec $(DEV_PG) psql -tAU postgres -d hagane -c "SELECT 1 FROM enterprises LIMIT 1" | grep -q 1; then \
+		HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve; else \
+		HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve -fixture; fi
 
 .PHONY: build
 build: ## Build bin/hagane.

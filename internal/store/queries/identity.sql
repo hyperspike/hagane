@@ -1,0 +1,73 @@
+-- name: Authenticate :one
+-- Runs before the request transaction (no principal yet): the function is
+-- SECURITY DEFINER and returns only a live credential's own row.
+SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential_kind,
+  permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids, principal_id::uuid AS principal_id,
+  login::text AS login, kind::text AS kind, enterprise_id::uuid AS enterprise_id,
+  coalesce(on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of,
+  on_behalf_login::text AS on_behalf_login
+FROM hagane_authenticate(sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timestamptz);
+
+-- name: InsertApproval :exec
+INSERT INTO approvals (id, enterprise_id, agent_id, on_behalf_of, operation, method, path, body,
+  request_digest, state, requested_at, expires_at)
+VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.arg(agent_id), sqlc.arg(on_behalf_of), sqlc.arg(operation),
+  sqlc.arg(method), sqlc.arg(path), sqlc.arg(body), sqlc.arg(request_digest), 'pending',
+  sqlc.arg(requested_at), sqlc.arg(expires_at));
+
+-- name: GetApproval :one
+-- The state is computed: pending or approved past expires_at is expired.
+SELECT a.id, a.operation, a.method, a.path, a.body, a.request_digest, a.reason,
+  a.requested_at, a.expires_at, a.decided_at, a.decided_by, a.agent_id, a.on_behalf_of,
+  CASE WHEN a.state IN ('pending', 'approved') AND a.expires_at <= sqlc.arg(now)::timestamptz
+       THEN 'expired' ELSE a.state END::text AS state,
+  ag.login AS agent_login, h.login AS on_behalf_login, coalesce(d.login, '')::text AS decided_by_login
+FROM approvals a
+JOIN principals ag ON ag.id = a.agent_id
+JOIN principals h ON h.id = a.on_behalf_of
+LEFT JOIN principals d ON d.id = a.decided_by
+WHERE a.id = sqlc.arg(id);
+
+-- name: ListApprovals :many
+-- Approvals the caller asked for (agents) or must decide (humans) in one
+-- state, newest first. The cursor is the last item's (requested_at, id).
+SELECT a.id, a.operation, a.method, a.path, a.body, a.request_digest, a.reason,
+  a.requested_at, a.expires_at, a.decided_at, a.decided_by, a.agent_id, a.on_behalf_of,
+  s.state, ag.login AS agent_login, h.login AS on_behalf_login, coalesce(d.login, '')::text AS decided_by_login
+FROM approvals a
+CROSS JOIN LATERAL (SELECT CASE WHEN a.state IN ('pending', 'approved') AND a.expires_at <= sqlc.arg(now)::timestamptz
+       THEN 'expired' ELSE a.state END::text AS state) s
+JOIN principals ag ON ag.id = a.agent_id
+JOIN principals h ON h.id = a.on_behalf_of
+LEFT JOIN principals d ON d.id = a.decided_by
+WHERE (a.agent_id = sqlc.arg(principal_id) OR a.on_behalf_of = sqlc.arg(principal_id))
+  AND s.state = sqlc.arg(state)::text
+  AND (sqlc.narg(before_at)::timestamptz IS NULL
+       OR (a.requested_at, a.id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::uuid))
+ORDER BY a.requested_at DESC, a.id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: DecideApproval :one
+-- Pending and unexpired only; an approval gets a fresh window for the agent
+-- to use it.
+UPDATE approvals SET state = sqlc.arg(state), decided_by = sqlc.arg(decided_by)::uuid, decided_at = sqlc.arg(now)::timestamptz,
+  reason = sqlc.arg(reason), expires_at = sqlc.arg(expires_at)
+WHERE id = sqlc.arg(id) AND state = 'pending' AND expires_at > sqlc.arg(now)
+RETURNING id;
+
+-- name: UseApproval :one
+-- Spends an approved, unexpired approval exactly once.
+UPDATE approvals SET state = 'used'
+WHERE id = sqlc.arg(id) AND state = 'approved' AND expires_at > sqlc.arg(now)
+RETURNING id;
+
+-- name: InsertAudit :exec
+INSERT INTO audit_log (enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of,
+  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login)
+VALUES (sqlc.arg(enterprise_id), sqlc.arg(at), sqlc.arg(event), sqlc.arg(operation), sqlc.narg(actor_id),
+  sqlc.arg(actor_login), sqlc.arg(actor_kind), sqlc.narg(on_behalf_of), sqlc.arg(on_behalf_login),
+  sqlc.narg(credential_id), sqlc.arg(resource), sqlc.narg(approval_id), sqlc.narg(approved_by),
+  sqlc.arg(approved_by_login));
+
+-- name: ListAudit :many
+SELECT * FROM audit_log WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);

@@ -19,7 +19,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 )
 
-// FakeGit stands in for gitdb in the spike: a tiny linear history per repo,
+// FakeGit stands in for gitdb until its Go client lands: a tiny linear history per repo,
 // enough to drive every code page through the generated handlers and the
 // conformance checker. It answers what the gitdb RPCs in Git's comment
 // would, not how they compute it.
@@ -46,6 +46,21 @@ type fakeChange struct {
 	branch, from, message string
 	set                   map[string]string
 	del                   []string
+}
+
+// NewFakeGit returns a fake gitdb with the same small history in each repo,
+// plus the extra branches given (each at main's tip).
+func NewFakeGit(now time.Time, branches map[string][]string, repos ...string) *FakeGit {
+	g := newFakeGit(now, repos...)
+	for id, names := range branches {
+		r := g.repos[id]
+		for _, n := range names {
+			if _, ok := r.branches[n]; !ok {
+				r.branches[n] = r.branches["main"]
+			}
+		}
+	}
+	return g
 }
 
 func newFakeGit(now time.Time, repos ...string) *FakeGit {
@@ -101,12 +116,108 @@ func (g *FakeGit) Push(repo, branch, message string, set map[string]string) stri
 	return r.branches[branch]
 }
 
-// Branch is a branch's commit.
-func (g *FakeGit) Branch(repo, name string) string {
+// Tip is a branch's commit, for tests.
+func (g *FakeGit) Tip(repo, name string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.repos[repo].branches[name]
 }
+
+// CreateRepo makes an empty repo, or with autoInit one commit on its
+// default branch.
+func (g *FakeGit) CreateRepo(_ context.Context, repo, _, defaultBranch string, autoInit bool) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.repos[repo] != nil {
+		return problem(http.StatusConflict, "exists", "The repository exists in gitdb.")
+	}
+	r := &fakeRepo{gen: 1, head: defaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}}
+	if autoInit {
+		r.commit(fakeChange{branch: defaultBranch, message: "Initial commit", set: map[string]string{"README.md": "# " + repo + "\n"}},
+			time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+		r.gen++
+	}
+	g.repos[repo] = r
+	return nil
+}
+
+func (g *FakeGit) SetHead(_ context.Context, repo, branch string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return err
+	}
+	r.head = branch
+	return nil
+}
+
+func (g *FakeGit) ListBranches(_ context.Context, repo, after string, limit int) ([]Ref, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return nil, false, err
+	}
+	names := make([]string, 0, len(r.branches))
+	for n := range r.branches {
+		if n > after {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	more := len(names) > limit
+	if more {
+		names = names[:limit]
+	}
+	out := make([]Ref, len(names))
+	for i, n := range names {
+		out[i] = Ref{Name: n, Commit: r.branches[n]}
+	}
+	return out, more, nil
+}
+
+func (g *FakeGit) Branch(_ context.Context, repo, name string) (string, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return "", false, err
+	}
+	c, ok := r.branches[name]
+	return c, ok, nil
+}
+
+// UpdateRefs applies every update or none, each a compare-and-set, and
+// bumps the generation once, as gitdb's ref transaction does.
+func (g *FakeGit) UpdateRefs(_ context.Context, repo string, updates ...RefUpdate) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return err
+	}
+	for _, u := range updates {
+		if r.branches[u.Name] != u.Old {
+			return ErrRefConflict
+		}
+		if u.New != "" && !r.has(u.New) {
+			return problem(http.StatusBadRequest, "no_such_commit", "No such commit.")
+		}
+	}
+	for _, u := range updates {
+		if u.New == "" {
+			delete(r.branches, u.Name)
+		} else {
+			r.branches[u.Name] = u.New
+		}
+	}
+	r.gen++
+	return nil
+}
+
+// has says a commit is in the repo (the fake keeps every commit it made).
+func (r *fakeRepo) has(id string) bool { return r.commits[id] != nil }
 
 func (g *FakeGit) open(repo string) (*fakeRepo, error) {
 	r := g.repos[repo]

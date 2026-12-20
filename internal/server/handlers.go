@@ -2,22 +2,49 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 var _ api.StrictServerInterface = (*Server)(nil)
+
+// repoRow is a repo as the handlers use it.
+type repoRow struct {
+	ID, Enterprise, OrgID, Owner, Name, Description string
+	Visibility, DefaultBranch, ObjectFormat         string
+	Archived                                        bool
+	Version                                         int64
+	Created, Updated, DeletedAt                     time.Time
+}
+
+func fromRepo(r db.Repo, owner string) *repoRow {
+	out := &repoRow{
+		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner,
+		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
+		ObjectFormat: r.ObjectFormat, Archived: r.Archived, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
+	}
+	if r.DeletedAt != nil {
+		out.DeletedAt = *r.DeletedAt
+	}
+	return out
+}
+
+func fromGetRepo(r db.GetRepoRow) *repoRow {
+	return fromRepo(db.Repo{ID: r.ID, EnterpriseID: r.EnterpriseID, OrgID: r.OrgID, Name: r.Name, Description: r.Description,
+		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived,
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt}, r.OwnerLogin)
+}
 
 func (s *Server) repoFrom(ctx context.Context) *repoRow {
 	r, _ := ctx.Value(repoKey).(*repoRow)
@@ -25,11 +52,10 @@ func (s *Server) repoFrom(ctx context.Context) *repoRow {
 }
 
 func (s *Server) toAPI(r *repoRow) api.Repository {
-	kind := api.OwnerRefKind("org")
 	return api.Repository{
 		Id:            uuid.MustParse(r.ID),
 		EnterpriseId:  uuid.MustParse(r.Enterprise),
-		Owner:         api.OwnerRef{Id: uuid.NewSHA1(uuid.NameSpaceOID, []byte(r.Owner)), Login: r.Owner, Kind: kind},
+		Owner:         api.OwnerRef{Id: uuid.MustParse(r.OrgID), Login: r.Owner, Kind: api.OwnerRefKind("org")},
 		Name:          r.Name,
 		FullName:      r.Owner + "/" + r.Name,
 		Description:   r.Description,
@@ -56,6 +82,13 @@ func decodeCursor(c string) (string, error) {
 	return string(b), nil
 }
 
+func cursorOr(c string) (string, error) {
+	if c == "" {
+		return "", nil
+	}
+	return decodeCursor(c)
+}
+
 // limitOr is only a guard: the validator fills in the spec's default (30).
 func limitOr(l api.LimitParam) int {
 	if l == 0 {
@@ -76,150 +109,164 @@ func (s *Server) GetRepositoryById(ctx context.Context, _ api.GetRepositoryByIdR
 	return api.GetRepositoryById200JSONResponse{Body: s.toAPI(r), Headers: api.GetRepositoryById200ResponseHeaders{ETag: etag(r)}}, nil
 }
 
+// ListOrgRepositories filters by visibility and permission in the query
+// (RLS and the permission function), so a page is never short.
 func (s *Server) ListOrgRepositories(ctx context.Context, req api.ListOrgRepositoriesRequestObject) (api.ListOrgRepositoriesResponseObject, error) {
-	after := ""
-	if req.Params.Cursor != "" {
-		var err error
-		if after, err = decodeCursor(req.Params.Cursor); err != nil {
-			return nil, err
-		}
+	after, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	org, err := q(ctx).AuthorizeOrg(ctx, req.Org)
+	if err != nil {
+		return nil, internalError(err)
 	}
 	wantDeleted := req.Params.State == "deleted"
-	p := principalFrom(ctx)
-	s.mu.Lock()
-	var rows []*repoRow
-	for _, r := range s.repos {
-		if r.Owner != req.Org || r.DeletedAt.IsZero() == wantDeleted || r.Name <= after {
-			continue
-		}
-		rows = append(rows, r)
-	}
-	s.mu.Unlock()
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
-
-	// Visibility filtering per row. In the forge this is the RLS policy, so
-	// a page is never short because rows were filtered after the query.
 	need := "repo.metadata.read"
 	if wantDeleted {
 		need = "repo.restore"
 	}
-	cred := credentialFrom(ctx)
-	page := api.RepositoryPage{Items: []api.Repository{}}
 	limit := limitOr(req.Params.Limit)
-	for _, r := range rows {
-		if !narrow(cred, s.principalPerms(p, r), r.ID, visibilityPerms(p, r))[need] {
-			continue
-		}
-		if len(page.Items) == limit {
-			page.NextCursor = encodeCursor(page.Items[len(page.Items)-1].Name)
+	rows, err := q(ctx).ListOrgRepos(ctx, db.ListOrgReposParams{OrgID: org.OrgID, Deleted: wantDeleted, After: after,
+		Need: need, Lim: int32(limit + 1)})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.RepositoryPage{Items: []api.Repository{}}
+	for i, row := range rows {
+		if i == limit {
+			page.NextCursor = encodeCursor(page.Items[limit-1].Name)
 			break
 		}
-		page.Items = append(page.Items, s.toAPI(r))
+		page.Items = append(page.Items, s.toAPI(fromGetRepo(db.GetRepoRow(row))))
 	}
 	return api.ListOrgRepositories200JSONResponse(page), nil
 }
 
+const createRepoOp = "createOrgRepository"
+
 func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepositoryRequestObject) (api.CreateOrgRepositoryResponseObject, error) {
 	p := principalFrom(ctx)
-	idemKey := ""
-	if req.Params.IdempotencyKey != "" {
-		idemKey = p.ID + "\x00" + req.Params.IdempotencyKey
-		s.mu.Lock()
-		id, seen := s.idem[idemKey]
-		r := s.repos[id]
-		s.mu.Unlock()
-		if seen {
+	reply := func(r *repoRow) api.CreateOrgRepositoryResponseObject {
+		return api.CreateOrgRepository201JSONResponse{Body: s.toAPI(r), Headers: api.CreateOrgRepository201ResponseHeaders{ETag: etag(r)}}
+	}
+	key := string(req.Params.IdempotencyKey)
+	if key != "" {
+		id, err := q(ctx).GetIdempotencyKey(ctx, db.GetIdempotencyKeyParams{PrincipalID: uuid.MustParse(p.ID), Key: key, Operation: createRepoOp})
+		switch {
+		case err == nil:
+			row, err := q(ctx).GetRepo(ctx, id)
+			if err != nil {
+				return nil, internalError(err)
+			}
 			stateFrom(ctx).replayed = true
-			return api.CreateOrgRepository201JSONResponse{Body: s.toAPI(r), Headers: api.CreateOrgRepository201ResponseHeaders{ETag: etag(r)}}, nil
+			return reply(fromGetRepo(row)), nil
+		case !store.NotFound(err):
+			return nil, internalError(err)
 		}
+	}
+	org, err := q(ctx).AuthorizeOrg(ctx, req.Org)
+	if err != nil {
+		return nil, internalError(err)
 	}
 	b := req.Body
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, r := range s.repos {
-		if r.Owner == req.Org && strings.EqualFold(r.Name, b.Name) && r.DeletedAt.IsZero() {
-			return nil, problem(http.StatusConflict, "name_taken", "A repository with that name exists.")
-		}
-	}
-	now := s.now()
-	r := &repoRow{
-		ID: uuid.NewString(), Enterprise: s.orgs[req.Org], Owner: req.Org, Name: b.Name,
-		Description: b.Description, Visibility: string(b.Visibility), DefaultBranch: b.DefaultBranch,
-		ObjectFormat: string(b.ObjectFormat), Version: 1, Created: now, Updated: now,
-		Branches: map[string]string{}, DeletedBranches: map[string]branchTomb{},
-	}
 	// Spec defaults (visibility, default_branch, object_format) are filled in
 	// by the request validator before the body reaches the handler.
-	if b.AutoInit {
-		r.Branches[r.DefaultBranch] = randomCommit()
+	id := uuid.New()
+	err = q(ctx).CreateRepo(ctx, db.CreateRepoParams{
+		ID: id, OrgID: org.OrgID, Name: b.Name, Description: b.Description, Visibility: string(b.Visibility),
+		DefaultBranch: b.DefaultBranch, ObjectFormat: string(b.ObjectFormat), Now: s.now(),
+	})
+	if store.IsUniqueViolation(err, "repos_live_name") {
+		return nil, problem(http.StatusConflict, "name_taken", "A repository with that name exists.")
 	}
-	s.repos[r.ID] = r
-	if idemKey != "" {
-		s.idem[idemKey] = r.ID
+	if err != nil {
+		return nil, internalError(err)
 	}
-	stateFrom(ctx).resource = "repo:" + r.ID
-	return api.CreateOrgRepository201JSONResponse{Body: s.toAPI(r), Headers: api.CreateOrgRepository201ResponseHeaders{ETag: etag(r)}}, nil
+	row, err := q(ctx).GetRepo(ctx, id)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	created := fromGetRepo(row)
+	if key != "" {
+		if err := q(ctx).PutIdempotencyKey(ctx, db.PutIdempotencyKeyParams{PrincipalID: uuid.MustParse(p.ID), Key: key,
+			Operation: createRepoOp, ResourceID: id}); err != nil {
+			return nil, internalError(err)
+		}
+	}
+	// gitdb last, so a refusal above leaves nothing behind there. If the
+	// commit fails after this, gitdb holds a repo with no row: a reconciler
+	// sweep will remove those (not built yet).
+	if err := s.git.CreateRepo(ctx, created.ID, created.ObjectFormat, created.DefaultBranch, b.AutoInit); err != nil {
+		return nil, gitError(err)
+	}
+	stateFrom(ctx).resource = "repo:" + created.ID
+	return reply(created), nil
 }
 
 func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryRequestObject) (api.UpdateRepositoryResponseObject, error) {
 	if req.Params.IfMatch == "" {
 		return nil, problem(http.StatusPreconditionRequired, "if_match_required", "Send If-Match with the ETag from a read.")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
 	if string(req.Params.IfMatch) != etag(r) {
 		return nil, problem(http.StatusPreconditionFailed, "stale", "The repository changed since you read it.")
 	}
 	b := req.Body
 	if b.DefaultBranch != nil {
-		if _, ok := r.Branches[*b.DefaultBranch]; !ok {
+		if _, ok, err := s.git.Branch(ctx, r.ID, *b.DefaultBranch); err != nil {
+			return nil, gitError(err)
+		} else if !ok {
 			return nil, &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "default_branch must exist.",
 				Errors: []FieldError{{Field: "default_branch", Message: "no such branch"}}}
 		}
-		r.DefaultBranch = *b.DefaultBranch
 	}
-	if b.Name != nil {
-		r.Name = *b.Name
-	}
-	if b.Description != nil {
-		r.Description = *b.Description
-	}
+	arg := db.UpdateRepoParams{ID: uuid.MustParse(r.ID), Version: r.Version, Now: s.now(),
+		Name: b.Name, Description: b.Description, DefaultBranch: b.DefaultBranch, Archived: b.Archived}
 	if b.Visibility != nil {
-		r.Visibility = string(*b.Visibility)
+		v := string(*b.Visibility)
+		arg.Visibility = &v
 	}
-	if b.Archived != nil {
-		r.Archived = *b.Archived
+	updated, err := q(ctx).UpdateRepo(ctx, arg)
+	switch {
+	case store.NotFound(err):
+		return nil, problem(http.StatusPreconditionFailed, "stale", "The repository changed since you read it.")
+	case store.IsUniqueViolation(err, "repos_live_name"):
+		return nil, problem(http.StatusConflict, "name_taken", "A repository with that name exists.")
+	case err != nil:
+		return nil, internalError(err)
 	}
-	r.Version++
-	r.Updated = s.now()
-	return api.UpdateRepository200JSONResponse{Body: s.toAPI(r), Headers: api.UpdateRepository200ResponseHeaders{ETag: etag(r)}}, nil
+	if b.DefaultBranch != nil && *b.DefaultBranch != r.DefaultBranch {
+		if err := s.git.SetHead(ctx, r.ID, *b.DefaultBranch); err != nil {
+			return nil, gitError(err)
+		}
+	}
+	out := fromRepo(updated, r.Owner)
+	return api.UpdateRepository200JSONResponse{Body: s.toAPI(out), Headers: api.UpdateRepository200ResponseHeaders{ETag: etag(out)}}, nil
 }
 
 func (s *Server) DeleteRepository(ctx context.Context, _ api.DeleteRepositoryRequestObject) (api.DeleteRepositoryResponseObject, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	r.DeletedAt = s.now()
-	r.Version++
+	if err := q(ctx).SoftDeleteRepo(ctx, db.SoftDeleteRepoParams{ID: uuid.MustParse(r.ID), Now: s.now()}); err != nil {
+		return nil, internalError(err)
+	}
 	return api.DeleteRepository204Response{}, nil
 }
 
 func (s *Server) RestoreRepository(ctx context.Context, _ api.RestoreRepositoryRequestObject) (api.RestoreRepositoryResponseObject, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
 	if r.DeletedAt.IsZero() {
 		return nil, problem(http.StatusConflict, "not_deleted", "The repository is not deleted.")
 	}
-	for _, o := range s.repos {
-		if o != r && o.Owner == r.Owner && strings.EqualFold(o.Name, r.Name) && o.DeletedAt.IsZero() {
-			return nil, problem(http.StatusConflict, "name_taken", "Another repository now has this name.")
-		}
+	restored, err := q(ctx).RestoreRepo(ctx, db.RestoreRepoParams{ID: uuid.MustParse(r.ID), Now: s.now()})
+	switch {
+	case store.IsUniqueViolation(err, "repos_live_name"):
+		return nil, problem(http.StatusConflict, "name_taken", "Another repository now has this name.")
+	case store.NotFound(err):
+		return nil, problem(http.StatusConflict, "not_deleted", "The repository is not deleted.")
+	case err != nil:
+		return nil, internalError(err)
 	}
-	r.DeletedAt = time.Time{}
-	r.Version++
-	return api.RestoreRepository200JSONResponse(s.toAPI(r)), nil
+	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner))), nil
 }
 
 // --- branches ---
@@ -234,52 +281,60 @@ func validBranch(n string) bool {
 		!strings.Contains(n, "..") && !strings.Contains(n, "//") && !strings.Contains(n, "@{") && n != "@"
 }
 
+// gitError maps a gitdb error onto a problem: a lost compare-and-set is a
+// 409, anything already a problem passes through.
+func gitError(err error) error {
+	var p *Problem
+	if errors.As(err, &p) {
+		return p
+	}
+	if errors.Is(err, ErrRefConflict) {
+		return problem(http.StatusConflict, "ref_moved", "The branch changed meanwhile; read it again and retry.")
+	}
+	return internalError(err)
+}
+
 func (s *Server) ListBranches(ctx context.Context, req api.ListBranchesRequestObject) (api.ListBranchesResponseObject, error) {
-	after := ""
-	if req.Params.Cursor != "" {
-		var err error
-		if after, err = decodeCursor(req.Params.Cursor); err != nil {
-			return nil, err
-		}
+	after, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	var names []string
-	if req.Params.State == "deleted" {
-		for n := range r.DeletedBranches {
-			names = append(names, n)
-		}
-	} else {
-		for n := range r.Branches {
-			names = append(names, n)
-		}
-	}
-	sort.Strings(names)
-	page := api.BranchPage{Items: []api.Branch{}}
 	limit := limitOr(req.Params.Limit)
-	for _, n := range names {
-		if n <= after {
-			continue
+	page := api.BranchPage{Items: []api.Branch{}}
+	if req.Params.State == "deleted" {
+		rows, err := q(ctx).ListDeletedBranches(ctx, db.ListDeletedBranchesParams{RepoID: uuid.MustParse(r.ID), After: after, Lim: int32(limit + 1)})
+		if err != nil {
+			return nil, internalError(err)
 		}
-		if len(page.Items) == limit {
-			page.NextCursor = encodeCursor(page.Items[len(page.Items)-1].Name)
-			break
+		for i, b := range rows {
+			if i == limit {
+				page.NextCursor = encodeCursor(page.Items[limit-1].Name)
+				break
+			}
+			page.Items = append(page.Items, api.Branch{Name: b.Name, Commit: b.CommitID, DeletedAt: b.DeletedAt})
 		}
-		b := api.Branch{Name: n, Commit: r.Branches[n]}
-		if t, ok := r.DeletedBranches[n]; ok && req.Params.State == "deleted" {
-			b.Commit, b.DeletedAt = t.Commit, t.At
-		}
-		page.Items = append(page.Items, b)
+		return api.ListBranches200JSONResponse(page), nil
+	}
+	refs, more, err := s.git.ListBranches(ctx, r.ID, after, limit)
+	if err != nil {
+		return nil, gitError(err)
+	}
+	for _, b := range refs {
+		page.Items = append(page.Items, api.Branch{Name: b.Name, Commit: b.Commit, Protected: b.Name == r.DefaultBranch})
+	}
+	if more && len(refs) > 0 {
+		page.NextCursor = encodeCursor(refs[len(refs)-1].Name)
 	}
 	return api.ListBranches200JSONResponse(page), nil
 }
 
 func (s *Server) GetBranch(ctx context.Context, req api.GetBranchRequestObject) (api.GetBranchResponseObject, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	c, ok := r.Branches[req.Branch]
+	c, ok, err := s.git.Branch(ctx, r.ID, req.Branch)
+	if err != nil {
+		return nil, gitError(err)
+	}
 	if !ok {
 		return nil, notFound()
 	}
@@ -292,88 +347,113 @@ func (s *Server) CreateBranch(ctx context.Context, req api.CreateBranchRequestOb
 		return nil, &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "Invalid branch name.",
 			Errors: []FieldError{{Field: "name", Message: "not a valid git branch name"}}}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	if _, ok := r.Branches[b.Name]; ok {
-		return nil, problem(http.StatusConflict, "exists", "The branch exists.")
+	commit, ok, err := s.git.Branch(ctx, r.ID, b.From)
+	if err != nil {
+		return nil, gitError(err)
 	}
-	commit, ok := r.Branches[b.From]
 	if !ok {
-		if !regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`).MatchString(b.From) {
+		if !commitID.MatchString(b.From) {
 			return nil, problem(http.StatusBadRequest, "no_such_ref", "from must be a branch or a full commit id.")
 		}
 		commit = b.From
 	}
-	r.Branches[b.Name] = commit
-	delete(r.DeletedBranches, b.Name)
+	// Old "" means the branch must not exist: gitdb's CAS refuses otherwise.
+	err = s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: b.Name, New: commit})
+	if errors.Is(err, ErrRefConflict) {
+		return nil, problem(http.StatusConflict, "exists", "The branch exists.")
+	}
+	if err != nil {
+		return nil, gitError(err)
+	}
+	if err := q(ctx).DropDeletedBranch(ctx, db.DropDeletedBranchParams{RepoID: uuid.MustParse(r.ID), Name: b.Name}); err != nil {
+		return nil, internalError(err)
+	}
 	return api.CreateBranch201JSONResponse{Name: b.Name, Commit: commit}, nil
 }
 
 func (s *Server) DeleteBranch(ctx context.Context, req api.DeleteBranchRequestObject) (api.DeleteBranchResponseObject, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	c, ok := r.Branches[req.Branch]
+	c, ok, err := s.git.Branch(ctx, r.ID, req.Branch)
+	if err != nil {
+		return nil, gitError(err)
+	}
 	if !ok {
 		return nil, notFound()
 	}
 	if req.Branch == r.DefaultBranch {
 		return nil, problem(http.StatusConflict, "default_branch", "The default branch can't be deleted.")
 	}
-	delete(r.Branches, req.Branch)
-	r.DeletedBranches[req.Branch] = branchTomb{Commit: c, At: s.now()}
+	// The tombstone first: if gitdb refuses, the transaction rolls it back.
+	if err := q(ctx).PutDeletedBranch(ctx, db.PutDeletedBranchParams{RepoID: uuid.MustParse(r.ID), Name: req.Branch,
+		CommitID: c, DeletedAt: s.now()}); err != nil {
+		return nil, internalError(err)
+	}
+	if err := s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: req.Branch, Old: c}); err != nil {
+		return nil, gitError(err)
+	}
 	return api.DeleteBranch204Response{}, nil
 }
 
 func (s *Server) RestoreBranch(ctx context.Context, req api.RestoreBranchRequestObject) (api.RestoreBranchResponseObject, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	t, ok := r.DeletedBranches[req.Branch]
-	if !ok {
+	t, err := q(ctx).GetDeletedBranch(ctx, db.GetDeletedBranchParams{RepoID: uuid.MustParse(r.ID), Name: req.Branch})
+	if store.NotFound(err) {
 		return nil, notFound()
 	}
-	if _, exists := r.Branches[req.Branch]; exists {
+	if err != nil {
+		return nil, internalError(err)
+	}
+	err = s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: req.Branch, New: t.CommitID})
+	if errors.Is(err, ErrRefConflict) {
 		return nil, problem(http.StatusConflict, "exists", "A branch with this name exists.")
 	}
-	r.Branches[req.Branch] = t.Commit
-	delete(r.DeletedBranches, req.Branch)
-	return api.RestoreBranch200JSONResponse{Name: req.Branch, Commit: t.Commit}, nil
+	if err != nil {
+		return nil, gitError(err)
+	}
+	if err := q(ctx).DropDeletedBranch(ctx, db.DropDeletedBranchParams{RepoID: t.RepoID, Name: t.Name}); err != nil {
+		return nil, internalError(err)
+	}
+	return api.RestoreBranch200JSONResponse{Name: req.Branch, Commit: t.CommitID}, nil
 }
 
 func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestObject) (api.RenameBranchResponseObject, error) {
 	if !validBranch(req.Body.NewName) {
 		return nil, problem(http.StatusBadRequest, "invalid_request", "Invalid branch name.")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.repoFrom(ctx)
-	c, ok := r.Branches[req.Branch]
+	c, ok, err := s.git.Branch(ctx, r.ID, req.Branch)
+	if err != nil {
+		return nil, gitError(err)
+	}
 	if !ok {
 		return nil, notFound()
 	}
-	if _, exists := r.Branches[req.Body.NewName]; exists {
+	// One ref transaction: the new name must be absent and the old one
+	// unmoved.
+	err = s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: req.Body.NewName, New: c}, RefUpdate{Name: req.Branch, Old: c})
+	if errors.Is(err, ErrRefConflict) {
 		return nil, problem(http.StatusConflict, "exists", "A branch with the new name exists.")
 	}
-	delete(r.Branches, req.Branch)
-	r.Branches[req.Body.NewName] = c
+	if err != nil {
+		return nil, gitError(err)
+	}
 	if r.DefaultBranch == req.Branch {
-		r.DefaultBranch = req.Body.NewName
+		if err := q(ctx).SetDefaultBranch(ctx, db.SetDefaultBranchParams{ID: uuid.MustParse(r.ID), DefaultBranch: req.Body.NewName,
+			Now: s.now()}); err != nil {
+			return nil, internalError(err)
+		}
+		if err := s.git.SetHead(ctx, r.ID, req.Body.NewName); err != nil {
+			return nil, gitError(err)
+		}
 	}
 	return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, nil
 }
 
-func randomCommit() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
-// --- not built in the spike ---
+// --- not built yet ---
 
 func notImplemented() error {
-	return problem(http.StatusNotImplemented, "not_implemented", "Not built in the spike.")
+	return problem(http.StatusNotImplemented, "not_implemented", "Not built yet.")
 }
 
 func (s *Server) CreateUserRepository(context.Context, api.CreateUserRepositoryRequestObject) (api.CreateUserRepositoryResponseObject, error) {

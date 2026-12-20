@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,21 +13,30 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/server/servertest"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	pgtest.Close()
+	os.Exit(code)
+}
 
 // harness runs the server and hands out generated clients per caller.
 type harness struct {
 	t   *testing.T
-	srv *server.Server
+	srv *servertest.Fixture
 	ts  *httptest.Server
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	s := server.NewFixture()
-	ts := httptest.NewServer(newConformance(t).wrap(server.New(s)))
+	s := servertest.New(t)
+	ts := httptest.NewServer(newConformance(t).wrap(server.New(s.Server)))
 	t.Cleanup(ts.Close)
 	return &harness{t: t, srv: s, ts: ts}
 }
@@ -76,13 +86,13 @@ func TestVisibilityAndPermissions(t *testing.T) {
 		name, token, repo string
 		want              int
 	}{
-		{"owner reads private", server.TokenAlice, "widgets", 200},
-		{"writer reads private", server.TokenBob, "widgets", 200},
-		{"member without role: private is invisible", server.TokenDave, "widgets", 404},
-		{"other enterprise: private is invisible", server.TokenCarol, "widgets", 404},
+		{"owner reads private", fixture.TokenAlice, "widgets", 200},
+		{"writer reads private", fixture.TokenBob, "widgets", 200},
+		{"member without role: private is invisible", fixture.TokenDave, "widgets", 404},
+		{"other enterprise: private is invisible", fixture.TokenCarol, "widgets", 404},
 		{"anonymous reads public", "", "site", 200},
-		{"member reads internal", server.TokenDave, "handbook", 200},
-		{"other enterprise: internal is invisible", server.TokenCarol, "handbook", 404},
+		{"member reads internal", fixture.TokenDave, "handbook", 200},
+		{"other enterprise: internal is invisible", fixture.TokenCarol, "handbook", 404},
 		{"anonymous: internal is invisible", "", "handbook", 404},
 	}
 	for _, tc := range cases {
@@ -98,7 +108,7 @@ func TestVisibilityAndPermissions(t *testing.T) {
 	}
 
 	// Visible but not permitted is 403; the probe already knows it exists.
-	r, _ := h.as(server.TokenBob).DeleteRepositoryWithResponse(ctx, "acme", "widgets")
+	r, _ := h.as(fixture.TokenBob).DeleteRepositoryWithResponse(ctx, "acme", "widgets")
 	if r.StatusCode() != 403 {
 		t.Fatalf("writer deleting: %d, want 403", r.StatusCode())
 	}
@@ -114,6 +124,12 @@ func TestListFiltersByVisibilityWithCursors(t *testing.T) {
 			if err != nil || r.JSON200 == nil {
 				t.Fatalf("list: %v %s", err, r.Body)
 			}
+			// Visibility is filtered in the query (RLS), so every page is
+			// full: no short or empty page before the last, and no empty
+			// last page after a cursor.
+			if len(r.JSON200.Items) != 1 {
+				t.Errorf("%s: page of %d, want exactly 1", token, len(r.JSON200.Items))
+			}
 			for _, it := range r.JSON200.Items {
 				names = append(names, it.Name)
 			}
@@ -123,17 +139,17 @@ func TestListFiltersByVisibilityWithCursors(t *testing.T) {
 			params.Cursor = r.JSON200.NextCursor
 		}
 	}
-	if got := strings.Join(seen(server.TokenAlice), ","); got != "handbook,site,widgets" {
+	if got := strings.Join(seen(fixture.TokenAlice), ","); got != "handbook,site,widgets" {
 		t.Errorf("owner sees %s", got)
 	}
-	if got := strings.Join(seen(server.TokenCarol), ","); got != "site" {
+	if got := strings.Join(seen(fixture.TokenCarol), ","); got != "site" {
 		t.Errorf("other enterprise sees %s", got)
 	}
 }
 
 func TestBranchCursorPagingAndSlashNames(t *testing.T) {
 	h := newHarness(t)
-	bob := h.as(server.TokenBob)
+	bob := h.as(fixture.TokenBob)
 	var all []string
 	params := &client.ListBranchesParams{Limit: ptr(client.LimitParam(2))}
 	for pages := 0; ; pages++ {
@@ -172,7 +188,7 @@ func TestBranchCursorPagingAndSlashNames(t *testing.T) {
 
 func TestSoftDeleteAndRestoreBranch(t *testing.T) {
 	h := newHarness(t)
-	bob := h.as(server.TokenBob)
+	bob := h.as(fixture.TokenBob)
 	if r, _ := bob.DeleteBranchWithResponse(ctx, "acme", "widgets", "dev", nil); r.StatusCode() != 204 {
 		t.Fatalf("delete: %d %s", r.StatusCode(), r.Body)
 	}
@@ -190,7 +206,7 @@ func TestSoftDeleteAndRestoreBranch(t *testing.T) {
 
 func TestSoftDeleteAndRestoreRepository(t *testing.T) {
 	h := newHarness(t)
-	alice := h.as(server.TokenAlice)
+	alice := h.as(fixture.TokenAlice)
 	if r, _ := alice.DeleteRepositoryWithResponse(ctx, "acme", "widgets"); r.StatusCode() != 204 {
 		t.Fatalf("delete: %d %s", r.StatusCode(), r.Body)
 	}
@@ -209,7 +225,7 @@ func TestSoftDeleteAndRestoreRepository(t *testing.T) {
 
 func TestAgentsAreCappedAndGoverned(t *testing.T) {
 	h := newHarness(t)
-	agent := h.as(server.TokenAgentBob)
+	agent := h.as(fixture.TokenAgentBob)
 
 	// allow: the agent creates a branch; the audit record names bob.
 	r, _ := agent.CreateBranchWithResponse(ctx, "acme", "widgets",
@@ -217,7 +233,7 @@ func TestAgentsAreCappedAndGoverned(t *testing.T) {
 	if r.StatusCode() != 201 {
 		t.Fatalf("agent create branch: %d %s", r.StatusCode(), r.Body)
 	}
-	last := h.srv.Audit[len(h.srv.Audit)-1]
+	last := h.srv.Last(t)
 	if last.Event != "branch.created" || last.Actor != "agent-bob" || last.ActorKind != "agent" || last.OnBehalfOf != "bob" {
 		t.Fatalf("audit %+v", last)
 	}
@@ -238,7 +254,7 @@ func TestAgentsAreCappedAndGoverned(t *testing.T) {
 
 func TestIfMatch(t *testing.T) {
 	h := newHarness(t)
-	alice := h.as(server.TokenAlice)
+	alice := h.as(fixture.TokenAlice)
 	g, _ := alice.GetRepositoryWithResponse(ctx, "acme", "widgets")
 	tag := g.HTTPResponse.Header.Get("ETag")
 	if tag == "" {
@@ -266,7 +282,7 @@ func TestIfMatch(t *testing.T) {
 
 func TestValidationProblems(t *testing.T) {
 	h := newHarness(t)
-	alice := h.as(server.TokenAlice)
+	alice := h.as(fixture.TokenAlice)
 	r, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", &client.CreateOrgRepositoryParams{},
 		client.CreateOrgRepositoryJSONRequestBody{Name: "bad name!"})
 	if r.StatusCode() != 400 || r.HTTPResponse.Header.Get("Content-Type") != "application/problem+json" {
@@ -287,7 +303,7 @@ func TestValidationProblems(t *testing.T) {
 
 func TestIdempotentCreateIsAuditedOnce(t *testing.T) {
 	h := newHarness(t)
-	alice := h.as(server.TokenAlice)
+	alice := h.as(fixture.TokenAlice)
 	params := &client.CreateOrgRepositoryParams{IdempotencyKey: ptr(client.IdempotencyKeyParam("k-1"))}
 	body := client.CreateOrgRepositoryJSONRequestBody{Name: "gadgets"}
 	a, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", params, body)
@@ -295,11 +311,15 @@ func TestIdempotentCreateIsAuditedOnce(t *testing.T) {
 	if a.StatusCode() != 201 || b.StatusCode() != 201 || a.JSON201.Id != b.JSON201.Id {
 		t.Fatalf("idempotent create: %d %d", a.StatusCode(), b.StatusCode())
 	}
+	// Timestamps are UTC whatever the server's zone (store.Open).
+	if _, off := a.JSON201.CreatedAt.Zone(); off != 0 {
+		t.Errorf("created_at %s is not UTC", a.JSON201.CreatedAt)
+	}
 	if a.JSON201.DefaultBranch != "main" || a.JSON201.ObjectFormat != "sha256" || a.JSON201.Visibility != "private" {
 		t.Errorf("defaults: %+v", a.JSON201)
 	}
 	n := 0
-	for _, rec := range h.srv.Audit {
+	for _, rec := range h.srv.Audit(t) {
 		if rec.Event == "repo.created" {
 			n++
 			if rec.Resource != "repo:"+a.JSON201.Id.String() {
@@ -356,7 +376,7 @@ func approvalHeader(id string) *client.ApprovalHeaderParam {
 
 func TestApprovalFlow(t *testing.T) {
 	h := newHarness(t)
-	agent, bob, alice := h.as(server.TokenAgentBob), h.as(server.TokenBob), h.as(server.TokenAlice)
+	agent, bob, alice := h.as(fixture.TokenAgentBob), h.as(fixture.TokenBob), h.as(fixture.TokenAlice)
 
 	// 1. The agent's call doesn't run; it gets a pending Approval.
 	d, _ := agent.DeleteBranchWithResponse(ctx, "acme", "widgets", "dev", nil)
@@ -410,12 +430,12 @@ func TestApprovalFlow(t *testing.T) {
 		&client.DeleteBranchParams{ApprovalId: approvalHeader(id)}); r.StatusCode() != 204 {
 		t.Fatalf("use approved: %d %s", r.StatusCode(), r.Body)
 	}
-	last := h.srv.Audit[len(h.srv.Audit)-1]
+	last := h.srv.Last(t)
 	if last.Event != "branch.deleted" || last.Actor != "agent-bob" || last.ApprovalID != id || last.ApprovedBy != "bob" {
 		t.Fatalf("audit %+v", last)
 	}
 	events := []string{}
-	for _, a := range h.srv.Audit {
+	for _, a := range h.srv.Audit(t) {
 		events = append(events, a.Event)
 	}
 	if got := strings.Join(events, ","); got != "approval.requested,approval.granted,branch.deleted" {
@@ -451,7 +471,7 @@ func TestTokenScopes(t *testing.T) {
 	h := newHarness(t)
 
 	// repo:read narrows bob's write: reads work, writes are insufficient_scope.
-	ro := h.as(server.TokenBobReadOnly)
+	ro := h.as(fixture.TokenBobReadOnly)
 	if r, _ := ro.GetBranchWithResponse(ctx, "acme", "widgets", "main"); r.StatusCode() != 200 {
 		t.Fatalf("read: %d", r.StatusCode())
 	}
@@ -470,7 +490,7 @@ func TestTokenScopes(t *testing.T) {
 
 	// Fine-grained: alice's token writes widgets only. Elsewhere it has only
 	// what visibility gives anyone signed in, though alice owns the org.
-	fg := h.as(server.TokenAliceWidgetsOnly)
+	fg := h.as(fixture.TokenAliceWidgetsOnly)
 	if r, _ := fg.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranchJSONRequestBody{Name: "fg", From: "main"}); r.StatusCode() != 201 {
 		t.Fatalf("fine-grained widgets: %d %s", r.StatusCode(), r.Body)
 	}

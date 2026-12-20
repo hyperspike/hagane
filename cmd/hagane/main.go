@@ -1,33 +1,151 @@
-// Command hagane is the Hagane forge server. Until the Postgres store lands
-// it serves the spec toolchain spike's fixture data on 127.0.0.1:8080:
-// the API at /api/v1 and /api/ui, and the MCP gateway at /mcp.
+// Command hagane is the Hagane forge server.
+//
+//	hagane migrate   apply migrations and sync the built-in roles, as the schema owner
+//	hagane serve     serve the API (/api/v1, /api/ui) and the MCP gateway (/mcp)
+//
+// Configuration is by environment:
+//
+//	HAGANE_DATABASE_URL          the server's DSN, as hagane_app
+//	HAGANE_MIGRATE_DATABASE_URL  the schema owner's DSN, for migrate and -fixture
+//	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
+//
+// Until the gitdb client lands, serve runs on the in-memory fake gitdb.
+// `serve -fixture` also seeds the development fixture into an empty
+// database (see internal/fixture for its tokens):
 //
 //	curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets
 //	claude mcp add --transport http hagane http://localhost:8080/mcp --header 'Authorization: Bearer tok-agent-bob'
 package main
 
 import (
-	"log"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store"
 )
 
-const addr = "127.0.0.1:8080"
-
 func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture]")
+		os.Exit(2)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var err error
+	switch os.Args[1] {
+	case "migrate":
+		err = migrate(ctx)
+	case "serve":
+		err = serve(ctx, os.Args[2:])
+	default:
+		err = fmt.Errorf("unknown command %q", os.Args[1])
+	}
+	if err != nil {
+		slog.Error("hagane", "err", err)
+		os.Exit(1)
+	}
+}
+
+func env(name string) (string, error) {
+	if v := os.Getenv(name); v != "" {
+		return v, nil
+	}
+	return "", fmt.Errorf("%s is not set", name)
+}
+
+func migrate(ctx context.Context) error {
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	v, err := store.Migrate(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := store.SyncBuiltinRoles(ctx, pool, specmeta.Roles); err != nil {
+		return err
+	}
+	slog.Info("migrated", "version", v, "roles", len(specmeta.Roles))
+	return nil
+}
+
+func serve(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	seed := fs.Bool("fixture", false, "migrate and seed the development fixture into an empty database")
+	_ = fs.Parse(args)
+
+	if *seed {
+		if err := migrate(ctx); err != nil {
+			return err
+		}
+		owner, _ := env("HAGANE_MIGRATE_DATABASE_URL")
+		pool, err := pgxpool.New(ctx, owner)
+		if err != nil {
+			return err
+		}
+		err = fixture.Seed(ctx, pool, specmeta.Scopes)
+		pool.Close()
+		if err != nil {
+			return fmt.Errorf("seed the fixture (into an empty database only): %w", err)
+		}
+	}
+	dsn, err := env("HAGANE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		return err
+	}
+	addr := os.Getenv("HAGANE_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{})
 	mux := http.NewServeMux()
-	mux.Handle("/api/", server.New(server.NewFixture()))
+	mux.Handle("/api/", server.New(srv))
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second})
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil))
-	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	log.Println("listening on", addr, "(/api/v1 with Bearer tok-alice, tok-bob, ...; /api/ui with __Host-session; /mcp)")
-	log.Fatal(srv.ListenAndServe())
+
+	hs := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = hs.Shutdown(sctx)
+	}()
+	slog.Info("listening", "addr", addr, "gitdb", "fake (in memory)")
+	if err := hs.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }

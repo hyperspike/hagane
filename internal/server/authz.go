@@ -6,27 +6,32 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // Principal is who is calling. An agent acts on behalf of a human: what it
-// may do is the intersection of its own grants and that human's permissions.
+// may do is the intersection of its own grants and that human's (computed
+// by the store's permission function).
 type Principal struct {
-	ID         string
-	Kind       string // user, bot or agent
-	Enterprise string
-	OnBehalfOf string // for agents: the human's id
+	ID, Login, Kind string // kind: user, bot or agent
+	Enterprise      string
+	// For agents: the human's id and login.
+	OnBehalfOf, OnBehalfLogin string
 }
 
-// Credential is how the caller authenticated. A token narrows what its
-// principal can do; it never widens it.
+// Credential is how the caller authenticated. A credential narrows what its
+// principal can do; it never widens it. The narrowing itself happens in the
+// store, from the credential's row; Perms is kept for self operations.
 type Credential struct {
+	ID, Kind  string // kind: token or session
 	Principal string
-	// Perms the token carries, from its scopes or chosen one by one.
-	// Nil means unrestricted (a session, or a classic full-access token).
+	// Perms the credential carries. Nil means unrestricted.
 	Perms []string
-	// Repos limits a fine-grained token to these repo ids. Elsewhere it has
-	// only what the repo's visibility gives any signed-in caller.
+	// Repos limits a fine-grained token to these repo ids.
 	Repos []string
 }
 
@@ -38,6 +43,7 @@ const (
 	repoKey
 	stateKey
 	approvalKey
+	txKey
 )
 
 func principalFrom(ctx context.Context) *Principal {
@@ -65,94 +71,8 @@ func stateFrom(ctx context.Context) *requestState {
 	return s
 }
 
-type permSet map[string]bool
-
-func (s permSet) addRole(role string) {
-	for _, perm := range specmeta.Roles[role] {
-		s[perm] = true
-	}
-}
-
-// visibilityPerms is what a repo's visibility gives a caller with no role.
-func visibilityPerms(p *Principal, repo *repoRow) permSet {
-	out := permSet{}
-	switch {
-	case repo.Visibility == "public",
-		repo.Visibility == "limited" && p != nil,
-		repo.Visibility == "internal" && p != nil && p.Enterprise == repo.Enterprise:
-		out.addRole("repo/read")
-	}
-	return out
-}
-
-// principalPerms returns what a principal can do on a repo: role grants on
-// the repo, org ownership, and visibility. Agents get the intersection with
-// their human. In the forge this is the function the RLS policies call.
-func (s *Server) principalPerms(p *Principal, repo *repoRow) permSet {
-	grants := func(p *Principal) permSet {
-		out := visibilityPerms(p, repo)
-		if p == nil {
-			return out
-		}
-		if role, ok := s.grants["repo:"+repo.ID+":"+p.ID]; ok {
-			out.addRole(role)
-		}
-		if s.grants["org:"+repo.Owner+":"+p.ID] == "org/owner" {
-			out.addRole("repo/admin")
-		}
-		return out
-	}
-	if p != nil && p.Kind == "agent" {
-		human, own := grants(s.principals[p.OnBehalfOf]), grants(p)
-		out := permSet{}
-		for perm := range human {
-			if own[perm] {
-				out[perm] = true
-			}
-		}
-		return out
-	}
-	return grants(p)
-}
-
-// narrow applies a credential's limits to a principal's permissions.
-func narrow(c *Credential, perms permSet, repoID string, visible permSet) permSet {
-	if c == nil {
-		return perms
-	}
-	if c.Repos != nil && repoID != "" && !slices.Contains(c.Repos, repoID) {
-		perms = visible
-	}
-	if c.Perms == nil {
-		return perms
-	}
-	out := permSet{}
-	for _, p := range c.Perms {
-		if perms[p] {
-			out[p] = true
-		}
-	}
-	return out
-}
-
-func (s *Server) orgPerms(p *Principal, org string) permSet {
-	out := permSet{}
-	out.addRole("org/viewer")
-	if p == nil {
-		return out
-	}
-	who := p.ID
-	if p.Kind == "agent" {
-		who = p.OnBehalfOf // simplified: agents get their human's org role
-	}
-	if role, ok := s.grants["org:"+org+":"+who]; ok {
-		out.addRole(role)
-	}
-	return out
-}
-
 // denied is 403 when the principal lacks the permission, and 403
-// insufficient_scope (RFC 6750) when only the token does.
+// insufficient_scope (RFC 6750) when only the credential does.
 func denied(meta specmeta.Operation, principalHas bool) error {
 	if principalHas {
 		p := problem(http.StatusForbidden, "insufficient_scope",
@@ -163,8 +83,9 @@ func denied(meta specmeta.Operation, principalHas bool) error {
 	return problem(http.StatusForbidden, "forbidden", "You need "+meta.Permission+".")
 }
 
-// authorize is the strict middleware that enforces x-permission. Repos the
-// caller can't see are 404, not 403, so a probe can't learn they exist.
+// authorize enforces x-permission with the store's permission function, the
+// same one the RLS policies call. Repos the caller can't see are 404, not
+// 403, so a probe can't learn they exist.
 func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	meta, known := specmeta.ByHandler[operationID]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
@@ -174,37 +95,52 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 		p, cred := principalFrom(ctx), credentialFrom(ctx)
 		switch meta.Resource {
 		case "repo":
-			repo := s.lookupRepo(r)
-			if repo == nil {
+			arg := db.AuthorizeRepoParams{Owner: r.PathValue("owner"), Name: r.PathValue("repo")}
+			if v := r.PathValue("repo_id"); v != "" {
+				id, err := uuid.Parse(v)
+				if err != nil {
+					return nil, notFound()
+				}
+				arg.ID = &id
+			}
+			a, err := q(ctx).AuthorizeRepo(ctx, arg)
+			if store.NotFound(err) {
 				return nil, notFound()
+			}
+			if err != nil {
+				return nil, internalError(err)
 			}
 			// Soft-deleted repos are only reachable to restore them.
-			if !repo.DeletedAt.IsZero() && operationID != "RestoreRepository" {
+			if a.Deleted && operationID != "RestoreRepository" {
 				return nil, notFound()
 			}
-			has := s.principalPerms(p, repo)
-			perms := narrow(cred, has, repo.ID, visibilityPerms(p, repo))
-			if !perms["repo.metadata.read"] && !perms[meta.Permission] {
+			if !slices.Contains(a.Effective, "repo.metadata.read") && !slices.Contains(a.Effective, meta.Permission) {
 				return nil, notFound()
 			}
-			if !perms[meta.Permission] {
-				return nil, denied(meta, has[meta.Permission])
+			if !slices.Contains(a.Effective, meta.Permission) {
+				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
-			ctx = context.WithValue(ctx, repoKey, repo)
+			row, err := q(ctx).GetRepo(ctx, a.RepoID)
+			if err != nil {
+				return nil, internalError(err)
+			}
+			ctx = context.WithValue(ctx, repoKey, fromGetRepo(row))
 		case "org":
-			org := r.PathValue("org")
-			if !s.orgExists(org) {
+			a, err := q(ctx).AuthorizeOrg(ctx, r.PathValue("org"))
+			if store.NotFound(err) {
 				return nil, notFound()
 			}
-			has := s.orgPerms(p, org)
-			if !narrow(cred, has, "", nil)[meta.Permission] {
-				return nil, denied(meta, has[meta.Permission])
+			if err != nil {
+				return nil, internalError(err)
+			}
+			if !slices.Contains(a.Effective, meta.Permission) {
+				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
 		case "self":
 			if p == nil {
 				return nil, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")
 			}
-			if !narrow(cred, permSet{meta.Permission: true}, "", nil)[meta.Permission] {
+			if cred != nil && cred.Perms != nil && !slices.Contains(cred.Perms, meta.Permission) {
 				return nil, denied(meta, true)
 			}
 		}
@@ -212,21 +148,41 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 	}
 }
 
-// AuditRecord is what the audit middleware writes for x-audit operations.
+// AuditRecord is an audit_log row as tests and the audit API read it.
 type AuditRecord struct {
 	Event, Operation, Actor, ActorKind, OnBehalfOf, Resource string
 	ApprovalID, ApprovedBy                                   string
 }
 
-func (s *Server) record(rec AuditRecord) {
-	s.mu.Lock()
-	s.Audit = append(s.Audit, rec)
-	s.mu.Unlock()
+// record writes an audit record in the request's transaction.
+func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string) error {
+	p, cred := principalFrom(ctx), credentialFrom(ctx)
+	if p == nil {
+		return nil // nothing anonymous is audited yet
+	}
+	arg := db.InsertAuditParams{
+		EnterpriseID: uuid.MustParse(p.Enterprise), At: s.now(), Event: rec.Event, Operation: rec.Operation,
+		ActorID: uuidPtr(p.ID), ActorLogin: p.Login, ActorKind: p.Kind,
+		OnBehalfOf: uuidPtr(p.OnBehalfOf), OnBehalfLogin: p.OnBehalfLogin,
+		Resource: rec.Resource, ApprovalID: uuidPtr(rec.ApprovalID),
+		ApprovedBy: uuidPtr(approvedBy), ApprovedByLogin: rec.ApprovedBy,
+	}
+	if cred != nil {
+		arg.CredentialID = uuidPtr(cred.ID)
+	}
+	return q(ctx).InsertAudit(ctx, arg)
 }
 
-// audit records x-audit events for successful writes. In the forge the
-// record is written in the same transaction as the change (outbox), not
-// after it; the spike only shows the declaration driving the record.
+func uuidPtr(s string) *uuid.UUID {
+	if s == "" {
+		return nil
+	}
+	id := uuid.MustParse(s)
+	return &id
+}
+
+// audit records x-audit events for successful writes, in the same
+// transaction as the change.
 func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	meta := specmeta.ByHandler[operationID]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
@@ -237,20 +193,20 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 			return resp, err
 		}
 		rec := AuditRecord{Event: meta.AuditEvent, Operation: meta.ID}
-		if p := principalFrom(ctx); p != nil {
-			rec.Actor, rec.ActorKind, rec.OnBehalfOf = p.ID, p.Kind, p.OnBehalfOf
-		}
 		if repo, ok := ctx.Value(repoKey).(*repoRow); ok {
 			rec.Resource = "repo:" + repo.ID
 		}
 		if st.resource != "" {
 			rec.Resource = st.resource
 		}
+		var approvedBy string
 		if a, ok := ctx.Value(approvalKey).(*approvalRow); ok {
-			rec.ApprovalID, rec.ApprovedBy = a.ID, a.DecidedBy
+			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID
 		}
-		s.record(rec)
-		return resp, err
+		if err := s.record(ctx, rec, approvedBy); err != nil {
+			return nil, internalError(err)
+		}
+		return resp, nil
 	}
 }
 

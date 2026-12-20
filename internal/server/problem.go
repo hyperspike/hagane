@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -71,7 +72,13 @@ func responseError(w http.ResponseWriter, r *http.Request, err error) {
 		writeApprovalPending(w, pend)
 		return
 	}
-	writeProblem(w, r, problem(http.StatusInternalServerError, "internal", "Internal error."))
+	writeProblem(w, r, internalError(err))
+}
+
+// internalError logs err and is a 500 that says nothing about it.
+func internalError(err error) *Problem {
+	slog.Error("internal error", "err", err)
+	return problem(http.StatusInternalServerError, "internal", "Internal error.")
 }
 
 // requestError handles parameter binding and body decoding errors.

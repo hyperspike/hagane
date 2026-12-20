@@ -1,19 +1,28 @@
-// Package server is the spike's forge server: the generated strict handlers
-// behind the spec-driven middleware, on an in-memory store. It exists to
-// test the toolchain, not as the forge's design for storage.
+// Package server is Hagane's API server: the generated strict handlers
+// behind the spec-driven middleware, on the PostgreSQL store and gitdb.
+//
+// Each request runs in one PostgreSQL transaction (txMiddleware) that sets
+// the caller for row-level security. Authorization, the change itself, and
+// its audit record all happen in it, so a change is never committed without
+// its record, and a check never sees a different state from the change.
 package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"net/http"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/jackc/pgx/v5"
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 type (
@@ -21,36 +30,27 @@ type (
 	StrictMiddlewareFunc = api.StrictMiddlewareFunc
 )
 
-type repoRow struct {
-	ID, Enterprise, Owner, Name, Description, Visibility, DefaultBranch string
-	ObjectFormat                                                        string
-	Archived                                                            bool
-	Version                                                             int
-	Created, Updated, DeletedAt                                         time.Time
-	Branches                                                            map[string]string // name -> commit
-	DeletedBranches                                                     map[string]branchTomb
-}
-
-type branchTomb struct {
-	Commit string
-	At     time.Time
-}
-
-// Server holds the store and the fixtures. Audit is exported for tests.
+// Server holds the store and gitdb.
 type Server struct {
-	mu         sync.Mutex
-	repos      map[string]*repoRow // by id
-	orgs       map[string]string   // login -> enterprise
-	principals map[string]*Principal
-	tokens     map[string]*Credential // bearer token or session cookie
-	approvals  map[string]*approvalRow
-	grants     map[string]string // "repo:<id>:<principal>" or "org:<login>:<principal>" -> role
-	idem       map[string]string // principal + key -> repo id
-	Audit      []AuditRecord
-	now        func() time.Time
-	git        Git
-	// Git is the fixture's stand-in for gitdb, for tests to push to.
-	Git *FakeGit
+	store *store.Store
+	git   Git
+	clock func() time.Time
+	skew  atomic.Int64 // Advance, for expiry tests
+}
+
+// Options configure a Server.
+type Options struct {
+	// Now is the clock; time.Now by default.
+	Now func() time.Time
+}
+
+// NewServer returns a server on a store (connected as hagane_app) and gitdb.
+func NewServer(st *store.Store, git Git, opts Options) *Server {
+	s := &Server{store: st, git: git, clock: opts.Now}
+	if s.clock == nil {
+		s.clock = time.Now
+	}
+	return s
 }
 
 // New builds the handler: the same generated handlers mounted at /api/v1
@@ -59,8 +59,8 @@ func New(s *Server) http.Handler {
 	mux := http.NewServeMux()
 	for _, m := range []struct{ prefix, surface string }{{"/api/v1", "public"}, {"/api/ui", "ui"}} {
 		strict := api.NewStrictHandlerWithOptions(s,
-			// Run order is the reverse of this list: surface, authorize, agentPolicy, audit.
-			[]StrictMiddlewareFunc{s.audit, s.agentPolicy, s.authorize, surface(m.surface)},
+			// Run order is the reverse of this list: surface, tx, authorize, agentPolicy, audit.
+			[]StrictMiddlewareFunc{s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface(m.surface)},
 			api.StrictHTTPServerOptions{RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: responseError})
 		h := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 			BaseURL:          m.prefix,
@@ -102,16 +102,48 @@ func validator(prefix string) func(http.Handler) http.Handler {
 	})
 }
 
+// authenticate looks a secret up. A missing, revoked or expired credential
+// is nil, as is any store error (logged as a 401 to the caller, not a 500,
+// so a probe learns nothing).
+func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *Credential, error) {
+	row, err := s.store.Queries().Authenticate(ctx, db.AuthenticateParams{SecretHash: hashSecret(secret), At: s.now()})
+	if store.NotFound(err) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	p := &Principal{ID: row.PrincipalID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String()}
+	if row.Kind == "agent" {
+		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
+	}
+	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions}
+	for _, id := range row.RepoIds {
+		c.Repos = append(c.Repos, id.String())
+	}
+	return p, c, nil
+}
+
 func (s *Server) bearerAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h := r.Header.Get("Authorization"); h != "" {
 			tok, ok := strings.CutPrefix(h, "Bearer ")
-			c := s.tokens[tok]
-			if !ok || c == nil || s.principals[c.Principal] == nil {
+			var p *Principal
+			var c *Credential
+			var err error
+			if ok {
+				p, c, err = s.authenticate(r.Context(), tok)
+			}
+			if err != nil {
+				writeProblem(w, r, internalError(err))
+				return
+			}
+			// A session cookie's secret is not a bearer token.
+			if p == nil || c.Kind != "token" {
 				writeProblem(w, r, problem(http.StatusUnauthorized, "unauthenticated", "Invalid token."))
 				return
 			}
-			ctx := context.WithValue(r.Context(), principalKey, s.principals[c.Principal])
+			ctx := context.WithValue(r.Context(), principalKey, p)
 			r = r.WithContext(context.WithValue(ctx, credentialKey, c))
 		}
 		next.ServeHTTP(w, r)
@@ -120,50 +152,79 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 
 func (s *Server) sessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie("__Host-session"); err == nil {
+		if ck, err := r.Cookie("__Host-session"); err == nil {
+			p, c, err := s.authenticate(r.Context(), ck.Value)
+			if err != nil {
+				writeProblem(w, r, internalError(err))
+				return
+			}
 			// Sessions are for humans: an agent credential is never a session,
 			// so x-agent approval (202) can't happen on /api/ui.
-			if cred := s.tokens[c.Value]; cred != nil && s.principals[cred.Principal] != nil &&
-				s.principals[cred.Principal].Kind != "agent" {
-				p := s.principals[cred.Principal]
-				r = r.WithContext(context.WithValue(r.Context(), principalKey, p))
+			if p != nil && c.Kind == "session" && p.Kind != "agent" {
+				ctx := context.WithValue(r.Context(), principalKey, p)
+				r = r.WithContext(context.WithValue(ctx, credentialKey, c))
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// lookupRepo finds the repo named by the path, deleted or not.
-func (s *Server) lookupRepo(r *http.Request) *repoRow {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if id := r.PathValue("repo_id"); id != "" {
-		return s.repos[id]
+// reqTx is the request's transaction.
+type reqTx struct {
+	tx pgx.Tx
+	q  *db.Queries
+}
+
+func txFrom(ctx context.Context) *reqTx {
+	t, _ := ctx.Value(txKey).(*reqTx)
+	if t == nil {
+		panic("server: no request transaction")
 	}
-	owner, name := strings.ToLower(r.PathValue("owner")), strings.ToLower(r.PathValue("repo"))
-	var deleted *repoRow
-	for _, repo := range s.repos {
-		if strings.ToLower(repo.Owner) == owner && strings.ToLower(repo.Name) == name {
-			if repo.DeletedAt.IsZero() {
-				return repo
-			}
-			deleted = repo
+	return t
+}
+
+// q is the request transaction's queries.
+func q(ctx context.Context) *db.Queries { return txFrom(ctx).q }
+
+// txMiddleware runs the rest of the request in one transaction, read-only
+// for GET and HEAD. It commits when the handler succeeds, and when an agent
+// is told to get an approval (the pending Approval and its audit record
+// must persist); everything else rolls back.
+func (s *Server) txMiddleware(f StrictHandlerFunc, _ string) StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+		var c store.Caller
+		if p := principalFrom(ctx); p != nil {
+			c.PrincipalID = p.ID
 		}
+		if cr := credentialFrom(ctx); cr != nil {
+			c.CredentialID = cr.ID
+		}
+		readOnly := r.Method == http.MethodGet || r.Method == http.MethodHead
+		tx, qs, err := s.store.Tx(ctx, c, readOnly)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		// The tx outlives nothing: a streamed body (RawBlob) reads from gitdb.
+		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+		resp, err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs}), w, r, req)
+		var pending *approvalPending
+		if err == nil || errors.As(err, &pending) {
+			if cerr := tx.Commit(ctx); cerr != nil {
+				return nil, internalError(cerr)
+			}
+		}
+		return resp, err
 	}
-	return deleted
 }
 
-func (s *Server) orgExists(login string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, ok := s.orgs[login]
-	return ok
+// Advance moves the clock forward, for expiry tests.
+func (s *Server) Advance(d time.Duration) { s.skew.Add(int64(d)) }
+
+func (s *Server) now() time.Time {
+	return s.clock().Add(time.Duration(s.skew.Load())).UTC().Truncate(time.Microsecond)
 }
 
-// Advance moves the fixture clock forward, for expiry tests.
-func (s *Server) Advance(d time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now().Add(d)
-	s.now = func() time.Time { return now }
+func hashSecret(secret string) []byte {
+	h := sha256.Sum256([]byte(secret))
+	return h[:]
 }

@@ -1,0 +1,180 @@
+// Package store is Hagane's PostgreSQL store: goose migrations, sqlc
+// queries (internal/store/db) and the request transaction that row-level
+// security keys on.
+//
+// Two roles matter. The migrator owns the schema and runs Migrate and
+// SyncBuiltinRoles. The server connects as hagane_app, which owns nothing,
+// so RLS applies to every query it makes.
+package store
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Migrate applies every pending migration as the connecting role, which
+// becomes the owner of what it creates. It returns the schema version.
+func Migrate(ctx context.Context, dsn string) (int64, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return 0, err
+	}
+	sqldb := stdlib.OpenDB(*cfg)
+	defer sqldb.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, mustSub(migrations, "migrations"))
+	if err != nil {
+		return 0, err
+	}
+	if _, err := p.Up(ctx); err != nil {
+		return 0, fmt.Errorf("store: migrate: %w", err)
+	}
+	return p.GetDBVersion(ctx)
+}
+
+// Role is a built-in role as the spec defines it: a level (repo or org), a
+// name and its flattened permissions.
+type Role struct {
+	Level, Name string
+	Permissions []string
+}
+
+// orgRepoRoles says which repo role an org role carries on every repo of
+// the org. permissions.yaml has no field for it yet, so it is here.
+var orgRepoRoles = map[string]string{"owner": "admin"}
+
+// SyncBuiltinRoles makes the built-in roles (enterprise_id NULL) match the
+// spec's, in one transaction: creating, updating and removing permissions.
+// It runs as the migrator, after Migrate. roles is keyed "level/name", as
+// specmeta.Roles is.
+func SyncBuiltinRoles(ctx context.Context, pool *pgxpool.Pool, roles map[string][]string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		ids := map[string]string{}
+		keys := make([]string, 0, len(roles))
+		for k := range roles {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys) // repo/* before org/* doesn't matter: repo_role_id is set below
+		for _, key := range keys {
+			level, name, ok := strings.Cut(key, "/")
+			if !ok {
+				return fmt.Errorf("store: role %q is not level/name", key)
+			}
+			var id string
+			err := tx.QueryRow(ctx, `INSERT INTO roles (level, name) VALUES ($1, $2)
+				ON CONFLICT (coalesce(enterprise_id, '00000000-0000-0000-0000-000000000000'), level, name)
+				DO UPDATE SET level = excluded.level RETURNING id`, level, name).Scan(&id)
+			if err != nil {
+				return err
+			}
+			ids[key] = id
+			if _, err := tx.Exec(ctx, `DELETE FROM role_permissions WHERE role_id = $1 AND NOT permission = ANY($2)`,
+				id, roles[key]); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO role_permissions (role_id, permission)
+				SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, id, roles[key]); err != nil {
+				return err
+			}
+		}
+		for key, id := range ids {
+			level, name, _ := strings.Cut(key, "/")
+			var repoRole any
+			if level == "org" && orgRepoRoles[name] != "" {
+				r, ok := ids["repo/"+orgRepoRoles[name]]
+				if !ok {
+					return fmt.Errorf("store: org role %s carries unknown repo role %s", name, orgRepoRoles[name])
+				}
+				repoRole = r
+			}
+			if _, err := tx.Exec(ctx, `UPDATE roles SET repo_role_id = $2 WHERE id = $1`, id, repoRole); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Open opens a pool that scans timestamptz as UTC (pgx's default is the
+// process's local zone, which would leak into API responses).
+func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	cfg.AfterConnect = func(_ context.Context, c *pgx.Conn) error {
+		c.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID,
+			Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
+		return nil
+	}
+	return pgxpool.NewWithConfig(ctx, cfg)
+}
+
+// Store is the server's handle: a pool connected as hagane_app.
+type Store struct {
+	Pool *pgxpool.Pool
+}
+
+// Caller is who a request runs as, for RLS. Zero values are anonymous.
+type Caller struct {
+	PrincipalID  string
+	CredentialID string
+}
+
+// Tx begins the request transaction and sets the caller for RLS. Read-only
+// transactions are for GET and HEAD.
+func (s *Store) Tx(ctx context.Context, c Caller, readOnly bool) (pgx.Tx, *db.Queries, error) {
+	opts := pgx.TxOptions{}
+	if readOnly {
+		opts.AccessMode = pgx.ReadOnly
+	}
+	tx, err := s.Pool.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('hagane.principal_id', $1, true), set_config('hagane.credential_id', $2, true)`,
+		c.PrincipalID, c.CredentialID); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, nil, err
+	}
+	return tx, db.New(tx), nil
+}
+
+// Queries runs outside a request transaction, for lookups made through
+// SECURITY DEFINER functions (authentication).
+func (s *Store) Queries() *db.Queries { return db.New(s.Pool) }
+
+// IsUniqueViolation says err is a unique constraint violation, optionally on
+// the named constraint or index.
+func IsUniqueViolation(err error, constraint string) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505" && (constraint == "" || pe.ConstraintName == constraint)
+}
+
+// NotFound says err is a query that returned no row.
+func NotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+func mustSub(f embed.FS, dir string) fs.FS {
+	sub, err := fs.Sub(f, dir)
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,7 +41,32 @@ type Git interface {
 	CompareFiles(ctx context.Context, repo, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
 	Blame(ctx context.Context, repo, ref, path string, from, to int) (api.BlameView, Pin, error)
 	Generation(ctx context.Context, repo string) (int64, error)
+
+	// Repos and refs:
+	//
+	//	CreateRepo    gitdb's admin API (POST /api/v1/orgs/{org}/repos), then
+	//	              OperationService.CommitFiles for auto_init
+	//	SetHead       RepositoryService.SetHead
+	//	ListBranches  RefService.ListRefs (prefix refs/heads/, paginated)
+	//	Branch        RefService.FindBranch
+	//	UpdateRefs    RefService.UpdateRefs: one transaction, each update a
+	//	              compare-and-set on its old value
+	CreateRepo(ctx context.Context, repo, objectFormat, defaultBranch string, autoInit bool) error
+	SetHead(ctx context.Context, repo, branch string) error
+	ListBranches(ctx context.Context, repo, after string, limit int) (refs []Ref, more bool, err error)
+	Branch(ctx context.Context, repo, name string) (commit string, ok bool, err error)
+	UpdateRefs(ctx context.Context, repo string, updates ...RefUpdate) error
 }
+
+// Ref is a branch and its commit.
+type Ref struct{ Name, Commit string }
+
+// RefUpdate moves a branch from Old to New. Old "" means the branch must
+// not exist; New "" deletes it.
+type RefUpdate struct{ Name, Old, New string }
+
+// ErrRefConflict is a lost compare-and-set: some branch wasn't at its Old.
+var ErrRefConflict = errors.New("ref conflict")
 
 // Pin is the gitdb generation an answer was served at.
 type Pin struct{ Generation int64 }

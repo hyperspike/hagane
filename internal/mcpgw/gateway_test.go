@@ -5,14 +5,24 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/server/servertest"
+	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	pgtest.Close()
+	os.Exit(code)
+}
 
 type bearer struct {
 	token string
@@ -27,11 +37,11 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // setup runs the API and the MCP gateway on one server, as the forge would,
 // and connects an MCP client as the given token.
-func setup(t *testing.T, token string) (*mcp.ClientSession, *server.Server) {
+func setup(t *testing.T, token string) (*mcp.ClientSession, *servertest.Fixture) {
 	t.Helper()
-	fx := server.NewFixture()
+	fx := servertest.New(t)
 	mux := http.NewServeMux()
-	mux.Handle("/api/", server.New(fx))
+	mux.Handle("/api/", server.New(fx.Server))
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	gw, err := mcpgw.New(ts.URL+"/api/v1", ts.Client())
@@ -66,7 +76,7 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any)
 }
 
 func TestToolsAreTheAgentSurface(t *testing.T) {
-	cs, _ := setup(t, server.TokenAgentBob)
+	cs, _ := setup(t, fixture.TokenAgentBob)
 	list, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +100,7 @@ func TestToolsAreTheAgentSurface(t *testing.T) {
 }
 
 func TestToolCallsGoThroughTheAPI(t *testing.T) {
-	cs, fx := setup(t, server.TokenAgentBob)
+	cs, fx := setup(t, fixture.TokenAgentBob)
 
 	// A read; the slash in the branch name survives as one path argument.
 	res, m := call(t, cs, "get_branch", map[string]any{"owner": "acme", "repo": "widgets", "branch": "feature/x"})
@@ -104,7 +114,7 @@ func TestToolCallsGoThroughTheAPI(t *testing.T) {
 	if res.IsError || m["name"] != "agent/mcp" {
 		t.Fatalf("create_branch: %s", res.Content[0].(*mcp.TextContent).Text)
 	}
-	if last := fx.Audit[len(fx.Audit)-1]; last.Actor != "agent-bob" || last.OnBehalfOf != "bob" {
+	if last := fx.Last(t); last.Actor != "agent-bob" || last.OnBehalfOf != "bob" {
 		t.Fatalf("audit %+v", last)
 	}
 
@@ -126,7 +136,7 @@ func TestToolCallsGoThroughTheAPI(t *testing.T) {
 }
 
 func TestApprovalOverMCP(t *testing.T) {
-	cs, fx := setup(t, server.TokenAgentBob)
+	cs, fx := setup(t, fixture.TokenAgentBob)
 	args := map[string]any{"owner": "acme", "repo": "widgets", "branch": "dev"}
 
 	res, m := call(t, cs, "delete_branch", args)
@@ -141,10 +151,10 @@ func TestApprovalOverMCP(t *testing.T) {
 
 	// Bob approves in the UI (here: the API, as bob).
 	req, _ := http.NewRequest("POST", "/api/v1/approvals/"+id+"/approve", strings.NewReader(`{}`))
-	req.Header.Set("Authorization", "Bearer "+server.TokenBob)
+	req.Header.Set("Authorization", "Bearer "+fixture.TokenBob)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	server.New(fx).ServeHTTP(rec, req)
+	server.New(fx.Server).ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("approve: %d %s", rec.Code, rec.Body)
 	}
@@ -156,7 +166,7 @@ func TestApprovalOverMCP(t *testing.T) {
 	if res, _ = call(t, cs, "delete_branch", args); res.IsError {
 		t.Fatalf("approved delete: %s", res.Content[0].(*mcp.TextContent).Text)
 	}
-	if last := fx.Audit[len(fx.Audit)-1]; last.Event != "branch.deleted" || last.ApprovedBy != "bob" {
+	if last := fx.Last(t); last.Event != "branch.deleted" || last.ApprovedBy != "bob" {
 		t.Fatalf("audit %+v", last)
 	}
 }

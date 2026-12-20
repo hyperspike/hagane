@@ -2,7 +2,7 @@
 
 Hagane (鋼, Japanese for "steel") is the Hyperspike forge: a software delivery platform for teams whose code is written increasingly by agents. It is the system of record and the policy enforcement point for issues, pull requests, reviews, Actions, identity, permissions, the merge queue, review tiers and audit.
 
-Status: **stage S2 started.** The spec toolchain from spike 2 is in place at the root, and `make all` runs it end to end: lint, bundle, codegen, tests and `tsc`. The server still runs on the spike's in-memory store, which Postgres replaces next.
+Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the root, and the server runs on PostgreSQL: enterprise > org > repo tenancy under row-level security, roles as data, approvals and the audit log in the request's transaction. gitdb is still the in-memory fake until the gitdb Go client lands. `make all` runs lint, bundle, codegen (including sqlc), the tests and `tsc`.
 
 | Path | What it is |
 |---|---|
@@ -12,6 +12,9 @@ Status: **stage S2 started.** The spec toolchain from spike 2 is in place at the
 | `internal/api`, `client/` | oapi-codegen output: the strict server, and a Go client other modules can import |
 | `internal/server` | Spec-driven middleware (authn, surface, permission, agent policy, audit, validation, problems) and handlers |
 | `internal/mcpgw` | The MCP gateway: one REST call per tool call |
+| `internal/store` | goose migrations, sqlc queries (`internal/store/db`), the request transaction and the permission function |
+| `internal/fixture` | The development and test data set (`make serve` seeds it) |
+| `tools/` | A separate module for heavy build tools (sqlc) |
 | `web/src/api` | The SPA's generated types and client |
 
 ## What it is
@@ -26,6 +29,14 @@ Status: **stage S2 started.** The spec toolchain from spike 2 is in place at the
   - the Actions runner protocol (forgejo-runner and gitea-runner);
   - GitHub Actions workflow syntax;
   - Gitea- and GitHub-shaped webhook payloads.
+
+## Running it
+
+- `make all`: the whole pipeline. Tests start PostgreSQL in Docker (testcontainers), or use `HAGANE_TEST_DATABASE_URL`.
+- `make serve`: a development PostgreSQL in Docker, migrated and seeded, and the server on `127.0.0.1:8080`. Try `curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets`.
+- `hagane migrate` (as the schema owner, `HAGANE_MIGRATE_DATABASE_URL`) and `hagane serve` (as `hagane_app`, `HAGANE_DATABASE_URL`).
+
+**How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members), the repo role an org role carries, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 
 ## Where the design lives
 
