@@ -135,7 +135,7 @@ func (q *Queries) CodeExportEdgesFrom(ctx context.Context, arg CodeExportEdgesFr
 
 const codeExportNodes = `-- name: CodeExportNodes :many
 
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes
 WHERE graph_id = $1 AND key > $2::text
   AND ($3::boolean OR NOT (kind = ANY($4::text[])))
 ORDER BY key
@@ -188,6 +188,7 @@ func (q *Queries) CodeExportNodes(ctx context.Context, arg CodeExportNodesParams
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}

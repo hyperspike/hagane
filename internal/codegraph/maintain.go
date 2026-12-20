@@ -136,6 +136,13 @@ type PassResult struct {
 	// backlog since the last maintenance, when it was read.
 	Held            bool
 	PendingSyncRows int64
+	// ReferenceMaintained, ReferenceDeferred and ReferenceHeld are the same
+	// for the reference graph, the dependency tier (maintainReference);
+	// ReferencePendingRows is its backlog.
+	ReferenceMaintained  bool
+	ReferenceDeferred    bool
+	ReferenceHeld        bool
+	ReferencePendingRows int64
 	// SyncLogFloor is the graph._sync_log id pruned through after
 	// maintenance (0 when pgGraph found no safe floor).
 	SyncLogFloor int64
@@ -209,6 +216,9 @@ func (m *Maintainer) RunOnce(ctx context.Context) (PassResult, error) {
 		m.lastPrune = time.Now()
 	}
 	if err := m.maintain(ctx, &res); err != nil {
+		return res, err
+	}
+	if err := m.maintainReference(ctx, &res); err != nil {
 		return res, err
 	}
 	m.lastPass.Store(time.Now().UnixNano())
@@ -430,8 +440,7 @@ func (m *Maintainer) maintain(ctx context.Context, res *PassResult) error {
 		// say whether a graph changed since (cb_graph_stale, migration
 		// 00053). Maintenance leaves this backend at the head of what it
 		// folded.
-		if _, err := conn.Exec(ctx, `UPDATE code_graph_projection
-SET sync_watermark = (SELECT applied_sync_id FROM graph.sync_health()), maintained_at = now()`); err != nil {
+		if _, err := conn.Exec(ctx, recordWatermarkSQL, "default"); err != nil {
 			m.dropConn()
 			return fmt.Errorf("record graph projection watermark: %w", err)
 		}
@@ -456,6 +465,78 @@ SET sync_watermark = (SELECT applied_sync_id FROM graph.sync_health()), maintain
 		return fmt.Errorf("prune graph sync log and generations: %w", err)
 	}
 	res.SyncLogFloor, m.prunePending = *floor, false
+	return nil
+}
+
+// recordWatermarkSQL records how far graph $1's projection now reaches in
+// the sync log, which reads use to say whether a graph changed since
+// (cb_graph_stale, migrations 00053 and 00056). Maintenance leaves the
+// backend at the head of what it folded, for the graph it selected.
+const recordWatermarkSQL = `UPDATE code_graph_projections
+SET sync_watermark = (SELECT applied_sync_id FROM graph.sync_health()), maintained_at = now()
+WHERE graph_name = $1`
+
+// referencePendingSQL counts the sync log rows the reference graph's
+// projection has not folded, and when the oldest was written.
+const referencePendingSQL = `SELECT count(*), min(l.created_at) FROM graph._sync_log l
+WHERE l.id > (SELECT p.sync_watermark FROM code_graph_projections p WHERE p.graph_name = 'reference')
+  AND l.table_name IN ('public.code_nodes_reference', 'public.code_edges_reference')`
+
+// maintainReference maintains the reference graph, the dependency tier's
+// projection (migration 00056), when the tier changed since it was built:
+// under the same MaintainAfter and MaintainRows as the default graph, on
+// the Maintainer's connection, which it selects back to the default graph
+// after. Only the reference worker changes the tier, so this is rare, and
+// it costs a minute on the LAN stack's tier (954,000 nodes), which the
+// default graph no longer pays for every change.
+func (m *Maintainer) maintainReference(ctx context.Context, res *PassResult) error {
+	conn, err := m.maintConn(ctx)
+	if err != nil {
+		return fmt.Errorf("reference graph maintenance: %w", err)
+	}
+	var oldest *time.Time
+	if err := conn.QueryRow(ctx, referencePendingSQL).Scan(&res.ReferencePendingRows, &oldest); err != nil {
+		m.dropConn()
+		return fmt.Errorf("read reference graph backlog: %w", err)
+	}
+	if res.ReferencePendingRows == 0 {
+		return nil
+	}
+	gated := m.MaintainAfter > 0 || m.MaintainRows > 0
+	due := !gated || (m.MaintainRows > 0 && res.ReferencePendingRows >= m.MaintainRows) ||
+		(m.MaintainAfter > 0 && oldest != nil && time.Since(*oldest) >= m.MaintainAfter)
+	if !due {
+		res.ReferenceHeld = true
+		return nil
+	}
+	// graph.maintenance() maintains the selected graph. (maintenance_graph
+	// would select it too, but also writes pgGraph's catalog, which the
+	// graph role may not.)
+	if _, err := conn.Exec(ctx, "SELECT graph.select_graph('reference')"); err != nil {
+		m.dropConn()
+		return fmt.Errorf("select the reference graph: %w", err)
+	}
+	_, err = conn.Exec(ctx, "SELECT * FROM graph.maintenance()")
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && pgErr.Code == "55P03":
+		res.ReferenceDeferred = true
+	case err != nil:
+		m.dropConn()
+		return fmt.Errorf("reference graph maintenance: %w", err)
+	default:
+		if _, err := conn.Exec(ctx, recordWatermarkSQL, "reference"); err != nil {
+			m.dropConn()
+			return fmt.Errorf("record reference graph watermark: %w", err)
+		}
+		res.ReferenceMaintained, m.prunePending = true, true
+	}
+	// The default graph's maintenance and its watermark use this
+	// connection's selected graph.
+	if _, err := conn.Exec(ctx, "SELECT graph.select_graph('default')"); err != nil {
+		m.dropConn()
+		return fmt.Errorf("select the default graph: %w", err)
+	}
 	return nil
 }
 
@@ -553,7 +634,7 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 		case err != nil:
 			logger.Error("graph maintenance pass", "err", err)
 		case res.Graphs > 0 || res.Maintained || res.Deferred || res.Similarity.Graphs > 0 || res.ChangesPruned > 0 ||
-			res.BlobsDeleted > 0 || res.Reports > 0:
+			res.BlobsDeleted > 0 || res.Reports > 0 || res.ReferenceMaintained || res.ReferenceDeferred:
 			logger.Info("graph maintenance pass", "graphs", res.Graphs, "nodes_updated", res.NodesUpdate,
 				"community_updates", res.CommunityUpdates, "hub_score_updates", res.HubScoreUpdates,
 				"layout_updates", res.LayoutUpdates, "maintained", res.Maintained, "deferred", res.Deferred,
@@ -561,6 +642,8 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 				"similarity_removed", res.Similarity.Removed, "changes_pruned", res.ChangesPruned, "blobs_deleted", res.BlobsDeleted,
 				"reports", res.Reports,
 				"held", res.Held, "pending_sync_rows", res.PendingSyncRows,
+				"reference_maintained", res.ReferenceMaintained, "reference_deferred", res.ReferenceDeferred,
+				"reference_held", res.ReferenceHeld, "reference_pending_rows", res.ReferencePendingRows,
 				"sync_log_floor", res.SyncLogFloor, "generation_files_deleted", res.GenerationFilesDeleted,
 				"generation_bytes_deleted", res.GenerationBytesDeleted)
 		}

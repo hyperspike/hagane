@@ -343,7 +343,7 @@ func (q *Queries) CodeCommunityLinks(ctx context.Context, arg CodeCommunityLinks
 }
 
 const codeCommunityMembers = `-- name: CodeCommunityMembers :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes
 WHERE graph_id = $1 AND community = $2::integer
 ORDER BY degree DESC, key
 LIMIT $3
@@ -384,6 +384,7 @@ func (q *Queries) CodeCommunityMembers(ctx context.Context, arg CodeCommunityMem
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -864,7 +865,7 @@ func (q *Queries) CodeEdgesAmong(ctx context.Context, arg CodeEdgesAmongParams) 
 }
 
 const codeEdgesBetweenCommunities = `-- name: CodeEdgesBetweenCommunities :many
-SELECT e.kind, e.provenance, e.confidence, e.origin_path, e.line, a.id, a.org_id, a.scope_id, a.graph_id, a.key, a.kind, a.name, a.qualified_name, a.file_path, a.language, a.start_line, a.end_line, a.signature, a.summary, a.attrs, a.community, a.degree, a.hub_score, a.updated_at, b.id, b.org_id, b.scope_id, b.graph_id, b.key, b.kind, b.name, b.qualified_name, b.file_path, b.language, b.start_line, b.end_line, b.signature, b.summary, b.attrs, b.community, b.degree, b.hub_score, b.updated_at
+SELECT e.kind, e.provenance, e.confidence, e.origin_path, e.line, a.id, a.org_id, a.scope_id, a.graph_id, a.key, a.kind, a.name, a.qualified_name, a.file_path, a.language, a.start_line, a.end_line, a.signature, a.summary, a.attrs, a.community, a.degree, a.hub_score, a.updated_at, a.reference, b.id, b.org_id, b.scope_id, b.graph_id, b.key, b.kind, b.name, b.qualified_name, b.file_path, b.language, b.start_line, b.end_line, b.signature, b.summary, b.attrs, b.community, b.degree, b.hub_score, b.updated_at, b.reference
 FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
 JOIN (SELECT unnest($1::integer[]) AS pa, unnest($2::integer[]) AS pb) p
   ON p.pa = least(a.community, b.community) AND p.pb = greatest(a.community, b.community)
@@ -932,6 +933,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 			&i.CodeNode.Degree,
 			&i.CodeNode.HubScore,
 			&i.CodeNode.UpdatedAt,
+			&i.CodeNode.Reference,
 			&i.CodeNode_2.ID,
 			&i.CodeNode_2.OrgID,
 			&i.CodeNode_2.ScopeID,
@@ -951,6 +953,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 			&i.CodeNode_2.Degree,
 			&i.CodeNode_2.HubScore,
 			&i.CodeNode_2.UpdatedAt,
+			&i.CodeNode_2.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -1286,7 +1289,7 @@ func (q *Queries) CodeGroupsOf(ctx context.Context, arg CodeGroupsOfParams) ([]C
 }
 
 const codeHubs = `-- name: CodeHubs :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes
 WHERE graph_id = $1 AND NOT (kind = ANY($2::text[]))
 ORDER BY CASE WHEN $3::boolean THEN NULL ELSE hub_score END DESC NULLS LAST, degree DESC, key
 LIMIT $4
@@ -1335,6 +1338,7 @@ func (q *Queries) CodeHubs(ctx context.Context, arg CodeHubsParams) ([]CodeNode,
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -1390,7 +1394,7 @@ func (q *Queries) CodeImportEdges(ctx context.Context, graphID uuid.UUID) ([]Cod
 }
 
 const codeIncoming = `-- name: CodeIncoming :many
-SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at
+SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at, n.reference
 FROM code_edges e JOIN code_nodes n ON n.id = e.src
 WHERE e.dst = $1 AND (cardinality($2::text[]) = 0 OR e.kind = ANY($2::text[]))
 ORDER BY e.kind, n.degree DESC, n.key
@@ -1446,6 +1450,7 @@ func (q *Queries) CodeIncoming(ctx context.Context, arg CodeIncomingParams) ([]C
 			&i.CodeNode.Degree,
 			&i.CodeNode.HubScore,
 			&i.CodeNode.UpdatedAt,
+			&i.CodeNode.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -1790,7 +1795,7 @@ func (q *Queries) CodeNodeStats(ctx context.Context, graphID uuid.UUID) ([]CodeN
 }
 
 const codeNodesByID = `-- name: CodeNodesByID :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE id = ANY($1::uuid[])
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) CodeNodesByID(ctx context.Context, ids []uuid.UUID) ([]CodeNode, error) {
@@ -1822,6 +1827,7 @@ func (q *Queries) CodeNodesByID(ctx context.Context, ids []uuid.UUID) ([]CodeNod
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -1875,7 +1881,7 @@ func (q *Queries) CodeNodesByKeys(ctx context.Context, arg CodeNodesByKeysParams
 }
 
 const codeNodesByKeysFull = `-- name: CodeNodesByKeysFull :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[])
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[])
 `
 
 type CodeNodesByKeysFullParams struct {
@@ -1912,6 +1918,7 @@ func (q *Queries) CodeNodesByKeysFull(ctx context.Context, arg CodeNodesByKeysFu
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -2003,9 +2010,9 @@ func (q *Queries) CodeNodesForCommunities(ctx context.Context, graphID uuid.UUID
 }
 
 const codeNodesInFiles = `-- name: CodeNodesInFiles :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE graph_id = $1::uuid AND file_path = ANY($2::text[])
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE graph_id = $1::uuid AND file_path = ANY($2::text[])
 UNION
-SELECT p.id, p.org_id, p.scope_id, p.graph_id, p.key, p.kind, p.name, p.qualified_name, p.file_path, p.language, p.start_line, p.end_line, p.signature, p.summary, p.attrs, p.community, p.degree, p.hub_score, p.updated_at FROM code_nodes p JOIN code_edges e ON e.src = p.id JOIN code_nodes f ON f.id = e.dst
+SELECT p.id, p.org_id, p.scope_id, p.graph_id, p.key, p.kind, p.name, p.qualified_name, p.file_path, p.language, p.start_line, p.end_line, p.signature, p.summary, p.attrs, p.community, p.degree, p.hub_score, p.updated_at, p.reference FROM code_nodes p JOIN code_edges e ON e.src = p.id JOIN code_nodes f ON f.id = e.dst
 WHERE p.graph_id = $1::uuid AND p.kind = 'package' AND e.kind = 'contains' AND f.kind = 'file'
   AND f.file_path = ANY($2::text[])
 `
@@ -2046,6 +2053,7 @@ func (q *Queries) CodeNodesInFiles(ctx context.Context, arg CodeNodesInFilesPara
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -2058,7 +2066,7 @@ func (q *Queries) CodeNodesInFiles(ctx context.Context, arg CodeNodesInFilesPara
 }
 
 const codeOutgoing = `-- name: CodeOutgoing :many
-SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at
+SELECT e.kind AS edge_kind, e.provenance, e.confidence, e.origin_path, e.line, n.id, n.org_id, n.scope_id, n.graph_id, n.key, n.kind, n.name, n.qualified_name, n.file_path, n.language, n.start_line, n.end_line, n.signature, n.summary, n.attrs, n.community, n.degree, n.hub_score, n.updated_at, n.reference
 FROM code_edges e JOIN code_nodes n ON n.id = e.dst
 WHERE e.src = $1 AND (cardinality($2::text[]) = 0 OR e.kind = ANY($2::text[]))
 ORDER BY e.kind, n.degree DESC, n.key
@@ -2114,6 +2122,7 @@ func (q *Queries) CodeOutgoing(ctx context.Context, arg CodeOutgoingParams) ([]C
 			&i.CodeNode.Degree,
 			&i.CodeNode.HubScore,
 			&i.CodeNode.UpdatedAt,
+			&i.CodeNode.Reference,
 		); err != nil {
 			return nil, err
 		}
@@ -2570,7 +2579,7 @@ func (q *Queries) FindCodeGraphCommit(ctx context.Context, arg FindCodeGraphComm
 }
 
 const findCodeNodes = `-- name: FindCodeNodes :many
-SELECT code_nodes.id, code_nodes.org_id, code_nodes.scope_id, code_nodes.graph_id, code_nodes.key, code_nodes.kind, code_nodes.name, code_nodes.qualified_name, code_nodes.file_path, code_nodes.language, code_nodes.start_line, code_nodes.end_line, code_nodes.signature, code_nodes.summary, code_nodes.attrs, code_nodes.community, code_nodes.degree, code_nodes.hub_score, code_nodes.updated_at, (CASE WHEN lower(name) = $1::text THEN 0
+SELECT code_nodes.id, code_nodes.org_id, code_nodes.scope_id, code_nodes.graph_id, code_nodes.key, code_nodes.kind, code_nodes.name, code_nodes.qualified_name, code_nodes.file_path, code_nodes.language, code_nodes.start_line, code_nodes.end_line, code_nodes.signature, code_nodes.summary, code_nodes.attrs, code_nodes.community, code_nodes.degree, code_nodes.hub_score, code_nodes.updated_at, code_nodes.reference, (CASE WHEN lower(name) = $1::text THEN 0
                 WHEN lower(name) LIKE $2::text THEN 1
                 ELSE 2 END)::integer AS match_rank
 FROM code_nodes
@@ -2638,6 +2647,7 @@ func (q *Queries) FindCodeNodes(ctx context.Context, arg FindCodeNodesParams) ([
 			&i.CodeNode.Degree,
 			&i.CodeNode.HubScore,
 			&i.CodeNode.UpdatedAt,
+			&i.CodeNode.Reference,
 			&i.MatchRank,
 		); err != nil {
 			return nil, err
@@ -2651,7 +2661,7 @@ func (q *Queries) FindCodeNodes(ctx context.Context, arg FindCodeNodesParams) ([
 }
 
 const getCodeNodeByKey = `-- name: GetCodeNodeByKey :one
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE graph_id = $1 AND key = $2
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE graph_id = $1 AND key = $2
 `
 
 type GetCodeNodeByKeyParams struct {
@@ -2682,6 +2692,7 @@ func (q *Queries) GetCodeNodeByKey(ctx context.Context, arg GetCodeNodeByKeyPara
 		&i.Degree,
 		&i.HubScore,
 		&i.UpdatedAt,
+		&i.Reference,
 	)
 	return i, err
 }
@@ -2727,13 +2738,13 @@ func (q *Queries) GetIngestPart(ctx context.Context, arg GetIngestPartParams) ([
 }
 
 const insertCodeEdges = `-- name: InsertCodeEdges :many
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line)
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line, reference)
 SELECT $1, $2, $3, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
-       NULLIF(u.line, 0)
+       NULLIF(u.line, 0), ($1::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::uuid[]) AS dst, unnest($6::text[]) AS kind,
              unnest($7::text[]) AS provenance, unnest($8::smallint[]) AS confidence,
              unnest($9::text[]) AS origin_path, unnest($10::integer[]) AS line) u
-ON CONFLICT (graph_id, src, dst, kind) DO NOTHING
+ON CONFLICT (graph_id, src, dst, kind, reference) DO NOTHING
 RETURNING src, dst, kind, provenance, origin_path, coalesce(line, 0)::integer AS line
 `
 
@@ -2799,9 +2810,10 @@ func (q *Queries) InsertCodeEdges(ctx context.Context, arg InsertCodeEdgesParams
 
 const insertCodeExternalRefs = `-- name: InsertCodeExternalRefs :execrows
 INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version,
-                                target_key, origin_path, line, bound_node)
+                                target_key, origin_path, line, bound_node, src_reference)
 SELECT $1, $2, $3, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
-       u.origin_path, NULLIF(u.line, 0), NULLIF(u.bound, '00000000-0000-0000-0000-000000000000'::uuid)
+       u.origin_path, NULLIF(u.line, 0), NULLIF(u.bound, '00000000-0000-0000-0000-000000000000'::uuid),
+       ($1::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::text[]) AS kind,
              unnest($6::text[]) AS ecosystem, unnest($7::text[]) AS package,
              unnest($8::text[]) AS version, unnest($9::text[]) AS target_key,
@@ -3024,11 +3036,12 @@ func (q *Queries) InsertIngestUpload(ctx context.Context, arg InsertIngestUpload
 }
 
 const insertSimilarityEdges = `-- name: InsertSimilarityEdges :execrows
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
-SELECT $1, $2, $3, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
+SELECT $1, $2, $3, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path,
+       ($1::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest($4::uuid[]) AS src, unnest($5::uuid[]) AS dst, unnest($6::smallint[]) AS confidence,
              unnest($7::text[]) AS origin_path) u
-ON CONFLICT (graph_id, src, dst, kind) DO NOTHING
+ON CONFLICT (graph_id, src, dst, kind, reference) DO NOTHING
 `
 
 type InsertSimilarityEdgesParams struct {
@@ -3516,16 +3529,16 @@ func (q *Queries) UpsertCodeGraphLayout(ctx context.Context, arg UpsertCodeGraph
 
 const upsertCodeNodes = `-- name: UpsertCodeNodes :exec
 INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path,
-                        language, start_line, end_line, signature, summary, attrs)
+                        language, start_line, end_line, signature, summary, attrs, reference)
 SELECT $1, $2, $3, u.key, u.kind, u.name, NULLIF(u.qualified_name, ''), u.file_path,
        NULLIF(u.language, ''), NULLIF(u.start_line, 0), NULLIF(u.end_line, 0),
-       NULLIF(u.signature, ''), NULLIF(u.summary, ''), u.attrs::jsonb
+       NULLIF(u.signature, ''), NULLIF(u.summary, ''), u.attrs::jsonb, ($1::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest($4::text[]) AS key, unnest($5::text[]) AS kind, unnest($6::text[]) AS name,
              unnest($7::text[]) AS qualified_name, unnest($8::text[]) AS file_path,
              unnest($9::text[]) AS language, unnest($10::integer[]) AS start_line,
              unnest($11::integer[]) AS end_line, unnest($12::text[]) AS signature,
              unnest($13::text[]) AS summary, unnest($14::text[]) AS attrs) u
-ON CONFLICT (graph_id, key) DO UPDATE SET
+ON CONFLICT (graph_id, key, reference) DO UPDATE SET
     kind = EXCLUDED.kind, name = EXCLUDED.name, qualified_name = EXCLUDED.qualified_name,
     file_path = EXCLUDED.file_path, language = EXCLUDED.language, start_line = EXCLUDED.start_line,
     end_line = EXCLUDED.end_line, signature = EXCLUDED.signature, summary = EXCLUDED.summary,

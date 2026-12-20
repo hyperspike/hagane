@@ -291,8 +291,20 @@ func serve(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		// Dependency-graph reads select pgGraph's reference graph, and a
+		// backend holds one graph loaded: they get connections of their own
+		// so the app's do not reload the default graph after each
+		// (codegraph.Service.DependencyPool, migration 00056).
+		depCfg := pool.Config().Copy()
+		depCfg.MaxConns, depCfg.MinConns = 4, 0
+		depPool, err := pgxpool.NewWithConfig(ctx, depCfg)
+		if err != nil {
+			return err
+		}
+		defer depPool.Close()
+		metrics.RegisterPool(depPool, "app_dependency")
 		handler := server.New(server.Options{
-			Pool: pool, Search: srch, CodeSearch: codeSearch, Logger: logger, DefaultScope: *defaultScope, Source: source,
+			Pool: pool, DependencyPool: depPool, Search: srch, CodeSearch: codeSearch, Logger: logger, DefaultScope: *defaultScope, Source: source,
 			SSOConfigPath: os.Getenv("CODEBOARD_SSO_CONFIG"), PublicURL: os.Getenv("CODEBOARD_PUBLIC_URL"),
 			RatePerSecond: rate, RateBurst: burst,
 			Portal: pcfg, DisablePortal: pdisabled, Metrics: metrics, TrustedProxies: trusted,

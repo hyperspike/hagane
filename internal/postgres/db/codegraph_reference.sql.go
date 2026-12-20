@@ -13,7 +13,7 @@ import (
 )
 
 const codeNodesByIDs = `-- name: CodeNodesByIDs :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at FROM code_nodes WHERE id = ANY($1::uuid[])
+SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) CodeNodesByIDs(ctx context.Context, ids []uuid.UUID) ([]CodeNode, error) {
@@ -45,6 +45,7 @@ func (q *Queries) CodeNodesByIDs(ctx context.Context, ids []uuid.UUID) ([]CodeNo
 			&i.Degree,
 			&i.HubScore,
 			&i.UpdatedAt,
+			&i.Reference,
 		); err != nil {
 			return nil, err
 		}

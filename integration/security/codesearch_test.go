@@ -105,7 +105,8 @@ func TestFuzzyFindPlanIsBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(plan, "\n")
-	if strings.Contains(text, "Seq Scan on code_nodes") || !strings.Contains(text, "code_nodes_graph_name_idx") {
+	// code_nodes is partitioned (00055): each partition's copy of the index.
+	if strings.Contains(text, "Seq Scan on code_nodes") || !strings.Contains(text, "graph_id_lower_idx") {
 		t.Fatalf("FuzzyFindCodeNodes is not bounded by the graph_id index:\n%s", text)
 	}
 }

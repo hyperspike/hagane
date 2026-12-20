@@ -2,10 +2,10 @@
 
 Status: accepted, 2026-12-01, in two parts. Part 1 (reads from the last
 built projection, with a staleness flag) is built: migration `00053`. Part
-2 (the dependency tier in its own projection) is measured and planned: the
-tables are partitioned by organization (below), not yet built. It follows
-`graph-reader-functions.md`, which removed pgGraph's per-query RLS cost.
-The measurements are in `research/perf/graph-queries-2026-12-01.md`.
+2 (the dependency tier in its own projection) is built: migrations `00054`
+to `00056`, not yet deployed (see "Part 2 as built"). It follows `graph-
+reader-functions.md`, which removed pgGraph's per-query RLS cost. The
+measurements are in `research/perf/graph-queries-2026-12-01.md`.
 
 ## Problem
 
@@ -170,9 +170,11 @@ its own:
   and `slot_node`, `code_edge_vias.via_node`, and the embeddings key.
 
 Separate tables would split every one of those paths in two.
-**Partitioning `code_nodes` and `code_edges` by `org_id`**, with one
-partition for the reference organization and the default partition for
-everything else, leaves every query on the parent tables as it is.
+**Partitioning `code_nodes` and `code_edges` by tier**, one partition for
+the reference organization's rows and one for everything else, leaves
+every query on the parent tables as it is. (This section is the plan as
+first written, by `org_id`. What was built partitions by a boolean and
+keys the partitions differently: see "Part 2 as built".)
 
 Checked with pgGraph 1.2.1, on small partitioned tables in the copy:
 
@@ -202,19 +204,90 @@ What partitioning costs:
   stack, with their indexes and foreign keys. It needs a maintenance
   window. Graph ingests and reads stop while it runs. Memory itself is
   unaffected.
-- **The reference organization must exist** before the partition can name
-  it. `reference.InitTier` creates it, so the migration creates the
-  partition when the tier exists, and `InitTier` creates it otherwise.
+- **The reference organization must exist** before a partition can name
+  it, and `reference.InitTier` creates it after migrations. This is why
+  the build partitions by a boolean set from `org_id` instead.
+
+### Part 2 as built
+
+**Migrations.**
+
+- `00054` unregisters `code_nodes` from pgGraph.
+- `00055` rebuilds `code_nodes` and `code_edges` in one transaction, as
+  tables partitioned by a boolean `reference`. Writers set it from
+  `org_id`: `org_id IS NOT DISTINCT FROM cb_reference_org()`. `org_id`
+  itself cannot be the partition key, because the tier's organization
+  does not exist until `reference.InitTier` runs, after migrations.
+  Trigger `cb_code_partition_check` refuses a row of the wrong
+  organization in either partition.
+- `00056` registers `code_nodes_tenant` and `code_edges_tenant` as the
+  `default` graph, and the `_reference` partitions as the graph
+  `reference`. It also moves the projection watermark to
+  `code_graph_projections`, one row per graph.
+
+**Code.**
+
+- The reader functions select the graph for the graph's tier.
+- `codegraph.Service.DependencyPool` keeps dependency reads on their own
+  connections. `serve` gives it four, from the app pool's configuration.
+- The graph worker maintains `reference` when the tier's rows change,
+  under the same `MaintainAfter` and `MaintainRows` gates.
+- The six statements that write the tables set the tier flag, and their
+  `ON CONFLICT` targets include it.
+
+Measured on a copy of the LAN database (1.23 M nodes, 4.42 M edges, at
+`00053`):
+
+- `00055` took about 80 s and `00056` about 105 s. Building `reference`
+  took 85 s of that, and `default` 19 s.
+- Graph ingests and graph reads stop for those three minutes or so.
+  Memory search, the portal's other pages and signals do not.
+
+Found while building it:
+
+- **Each partition needs its own single-column primary key.** With the
+  parent's `(id, reference)` inherited, pgGraph logged composite keys,
+  and its incremental replay ignored their deletes: a deleted edge stayed
+  until the next full maintenance. The parents have unique keys and no
+  primary key; each partition has `PRIMARY KEY (id)`.
+- **pgGraph checks SELECT on a graph's source tables for the session's
+  role**, not the function owner. Through the reader functions that is
+  the app's login. So the app holds SELECT on the partitions. It has no
+  policy there, so it reads no rows from them
+  (`TestPartitionsShowTheAppNothing`).
+- **pgGraph checks graph grants against the exact role, not its members.**
+  A `user`-kind graph granted to `codeboard_graph` is invisible to the
+  graph worker's login. `reference` is `global`, as `default` is.
+- **`graph.maintenance()` maintains the selected graph.** The worker
+  selects `reference`, maintains it (61 s on the copy), and selects
+  `default` again. `graph.maintenance_graph()` also writes pgGraph's
+  catalog, which the graph role may not.
+- **Dependency graphs have through edges too.** The graph worker computes
+  them for every graph. So `code_edge_vias` carries the edge's tier
+  (`edge_reference`) for its foreign key, as `code_external_refs` does
+  (`src_reference`).
+- **`code_node_embeddings` keeps no foreign key to `code_nodes`.** A tier
+  column there would mean updating 765,000 rows on the LAN, each through
+  the HNSW index: 2.6 ms a row measured, over half an hour. Triggers keep
+  the integrity instead. Deleting a node deletes its embeddings, and an
+  embedding must name a node of its graph and scope, locked as the
+  foreign key would have.
+
+**Tests.**
+
+- `TestDependencyGraphProjection` covers the production path:
+  - the worker maintains `reference` once, and not again while the tier
+    is unchanged;
+  - a dependency read and a tenant read alternate on one connection;
+  - a tier change makes only dependency graphs stale, until the worker
+    maintains `reference`.
+- The reader security tests, `TestPartitionsShowTheAppNothing` and the
+  full suite pass.
 
 ### Next
 
-1. A migration on the copy: partition both tables, move the foreign keys,
-   register two graphs. Time it, and run the full test suite against it.
-2. The reader functions and a dependency-read pool in `internal/codegraph`.
-3. The graph worker maintains `default` on its schedule and `reference`
-   after reference-worker ingests. The projection watermark (Part 1)
-   becomes per graph.
-4. A maintenance window on the LAN.
+1. Deploy in a maintenance window of about five minutes on the LAN.
+2. Measure maintenance and freshness on the LAN with the tier split out.
 
 ## Consequences
 

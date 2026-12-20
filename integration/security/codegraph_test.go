@@ -91,15 +91,15 @@ INSERT INTO code_graphs (org_id, scope_id, repo_id, ref, created_by) VALUES ($1,
 func insertCodeNode(tx pgx.Tx, org, scope, graph uuid.UUID, key string) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := tx.QueryRow(context.Background(), `
-INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, file_path, language)
-VALUES ($1, $2, $3, $4, 'function', $4, 'main.go', 'go') RETURNING id`, org, scope, graph, key).Scan(&id)
+INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, file_path, language, reference)
+VALUES ($1, $2, $3, $4, 'function', $4, 'main.go', 'go', $1::uuid IS NOT DISTINCT FROM cb_reference_org()) RETURNING id`, org, scope, graph, key).Scan(&id)
 	return id, err
 }
 
 func insertCodeEdge(tx pgx.Tx, org, scope, graph, src, dst uuid.UUID) error {
 	_, err := tx.Exec(context.Background(), `
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
-VALUES ($1, $2, $3, $4, $5, 'calls', 'extracted', 100, 'main.go')`, org, scope, graph, src, dst)
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
+VALUES ($1, $2, $3, $4, $5, 'calls', 'extracted', 100, 'main.go', $1::uuid IS NOT DISTINCT FROM cb_reference_org())`, org, scope, graph, src, dst)
 	return err
 }
 

@@ -139,14 +139,46 @@ type CodeEdge struct {
 	Confidence int16
 	OriginPath string
 	Line       *int32
+	Reference  bool
 }
 
 type CodeEdgeVia struct {
-	EdgeID  uuid.UUID
-	OrgID   uuid.UUID
-	ScopeID uuid.UUID
-	GraphID uuid.UUID
-	ViaNode uuid.UUID
+	EdgeID        uuid.UUID
+	OrgID         uuid.UUID
+	ScopeID       uuid.UUID
+	GraphID       uuid.UUID
+	ViaNode       uuid.UUID
+	EdgeReference bool
+}
+
+type CodeEdgesReference struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	GraphID    uuid.UUID
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Kind       string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+	Reference  bool
+}
+
+type CodeEdgesTenant struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	GraphID    uuid.UUID
+	Src        uuid.UUID
+	Dst        uuid.UUID
+	Kind       string
+	Provenance string
+	Confidence int16
+	OriginPath string
+	Line       *int32
+	Reference  bool
 }
 
 type CodeExternalRef struct {
@@ -167,6 +199,7 @@ type CodeExternalRef struct {
 	ResolvedAt         *time.Time
 	ResolveAttemptedAt *time.Time
 	BoundNode          *uuid.UUID
+	SrcReference       bool
 }
 
 type CodeGraph struct {
@@ -237,6 +270,12 @@ type CodeGraphLayout struct {
 	UpdatedAt time.Time
 }
 
+type CodeGraphProjection struct {
+	GraphName     string
+	SyncWatermark int64
+	MaintainedAt  *time.Time
+}
+
 type CodeGraphReport struct {
 	GraphID      uuid.UUID
 	OrgID        uuid.UUID
@@ -296,6 +335,7 @@ type CodeNode struct {
 	Degree        int32
 	HubScore      *float32
 	UpdatedAt     time.Time
+	Reference     bool
 }
 
 type CodeNodeEmbedding struct {
@@ -308,6 +348,52 @@ type CodeNodeEmbedding struct {
 	TextHash   []byte
 	Embedding  pgvector.Vector
 	UpdatedAt  time.Time
+}
+
+type CodeNodesReference struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ScopeID       uuid.UUID
+	GraphID       uuid.UUID
+	Key           string
+	Kind          string
+	Name          string
+	QualifiedName *string
+	FilePath      string
+	Language      *string
+	StartLine     *int32
+	EndLine       *int32
+	Signature     *string
+	Summary       *string
+	Attrs         []byte
+	Community     *int32
+	Degree        int32
+	HubScore      *float32
+	UpdatedAt     time.Time
+	Reference     bool
+}
+
+type CodeNodesTenant struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ScopeID       uuid.UUID
+	GraphID       uuid.UUID
+	Key           string
+	Kind          string
+	Name          string
+	QualifiedName *string
+	FilePath      string
+	Language      *string
+	StartLine     *int32
+	EndLine       *int32
+	Signature     *string
+	Summary       *string
+	Attrs         []byte
+	Community     *int32
+	Degree        int32
+	HubScore      *float32
+	UpdatedAt     time.Time
+	Reference     bool
 }
 
 type CodeRepo struct {

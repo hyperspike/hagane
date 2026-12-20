@@ -297,38 +297,52 @@ func TestGraphReaderOwnerIsOutOfReach(t *testing.T) {
 	}
 }
 
-// TestPgGraphShortestPathIgnoresTenancy pins pgGraph 1.2.1's behaviour
-// that cb_graph_shortest_path works around: with the tenant set to one
-// graph, traverse stays in it but shortest_path follows an edge into
-// another. If this starts failing after a pgGraph upgrade, tenancy now
-// covers shortest_path: the workaround can go.
-func TestPgGraphShortestPathIgnoresTenancy(t *testing.T) {
+// TestPgGraphShortestPathAndTenancy pins how pgGraph 1.2.1 treats tenancy,
+// which cb_graph_shortest_path works around: with the tenant set to one
+// graph, traverse stays in it, but shortest_path does not confine the
+// search the same way. With one registered table (00051) it followed an
+// edge into another tenant's graph and returned that path; with the
+// partitions as sources (00056) it refuses an endpoint outside the tenant
+// ("Node not found"). Either way the reader function returns no path that
+// leaves the graph (TestGraphReaderConfinesTraversal). If this starts
+// returning no path without an error, pgGraph now applies tenancy to
+// shortest_path as it does to traverse: the workaround can go.
+func TestPgGraphShortestPathAndTenancy(t *testing.T) {
 	rw := newReaderWorld(t)
 	ctx := context.Background()
-	count := func(q string) int {
+	count := func(q string) (int, error) {
 		t.Helper()
 		tx, err := rw.db.Admin.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
+		// The admin's pooled connections ran the migrations, whose graph
+		// registration can leave another graph selected.
+		if _, err := tx.Exec(ctx, `SELECT graph.select_graph('default')`); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.Exec(ctx, `SELECT set_config('graph.tenant_setting', 'app.graph_tenant', true), set_config('app.graph_tenant', $1, true)`,
 			rw.billing.graph.String()); err != nil {
 			t.Fatal(err)
 		}
 		var n int
-		if err := tx.QueryRow(ctx, q, rw.billing.nodes["c"].String(), rw.vault.nodes["x"].String()).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
+		err = tx.QueryRow(ctx, q, rw.billing.nodes["c"].String(), rw.vault.nodes["x"].String()).Scan(&n)
+		return n, err
 	}
-	if n := count(`SELECT count(*) FROM graph.traverse('public.code_nodes'::regclass::oid, $1::text, 10::integer, NULL::text[], 'out'::text,
+	if n, err := count(`SELECT count(*) FROM graph.traverse('public.code_nodes_tenant'::regclass::oid, $1::text, 10::integer, NULL::text[], 'out'::text,
 		NULL::oid[], NULL::jsonb, NULL::text, 'bfs'::text, 'node_global'::text, true, false, 1000::integer, 0::integer, 100000::integer, 100000::integer)
-		WHERE $2::text IS NOT NULL`); n != 1 {
-		t.Errorf("traverse from c under billing's tenant reached %d nodes, want only c", n)
+		WHERE $2::text IS NOT NULL`); err != nil || n != 1 {
+		t.Errorf("traverse from c under billing's tenant reached %d nodes (%v), want only c", n, err)
 	}
-	if n := count(`SELECT count(*) FROM graph.shortest_path('public.code_nodes'::regclass::oid, $1::text, 'public.code_nodes'::regclass::oid, $2::text, 12, false)`); n != 2 {
-		t.Errorf("shortest_path c->x under billing's tenant has %d nodes; pgGraph applied tenancy (want the 2-node path it returned in 1.2.1)", n)
+	n, err := count(`SELECT count(*) FROM graph.shortest_path('public.code_nodes_tenant'::regclass::oid, $1::text, 'public.code_nodes_tenant'::regclass::oid, $2::text, 12, false)`)
+	switch {
+	case err != nil:
+		t.Logf("shortest_path c->x under billing's tenant is refused: %v", err)
+	case n == 2:
+		t.Logf("shortest_path c->x under billing's tenant crosses into the other graph (%d nodes)", n)
+	default:
+		t.Errorf("shortest_path c->x under billing's tenant: %d nodes, no error; pgGraph may now apply tenancy to shortest_path", n)
 	}
 }
 
@@ -397,5 +411,32 @@ FROM pg_proc p WHERE p.proname IN ('cb_graph_readable', 'cb_graph_traverse', 'cb
 	var member bool
 	if err := w.db.Admin.QueryRow(ctx, `SELECT pg_has_role($1, $2, 'MEMBER')`, testdb.AppUser, readerRole).Scan(&member); err != nil || member {
 		t.Errorf("%s is a member of %s (%v)", testdb.AppUser, readerRole, err)
+	}
+}
+
+// TestPartitionsShowTheAppNothing: the app role holds SELECT on the
+// partitions of code_nodes and code_edges, because pgGraph checks it for
+// the session's role (migration 00055), but has no policy on them, so
+// reading a partition directly returns nothing, its own graph's rows
+// included. Through the parents it reads what RLS allows, as before.
+func TestPartitionsShowTheAppNothing(t *testing.T) {
+	rw := newReaderWorld(t)
+	ctx := context.Background()
+	for _, part := range []string{"code_nodes_tenant", "code_nodes_reference", "code_edges_tenant", "code_edges_reference"} {
+		var n int
+		if err := rw.asApp(rw.billingWriter, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FROM `+part).Scan(&n)
+		}); err != nil {
+			t.Fatalf("%s: %v", part, err)
+		}
+		if n != 0 {
+			t.Errorf("billing writer read %d rows of %s directly", n, part)
+		}
+	}
+	var own int
+	if err := rw.asApp(rw.billingWriter, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*) FROM code_nodes WHERE graph_id = $1`, rw.billing.graph).Scan(&own)
+	}); err != nil || own != 3 {
+		t.Errorf("billing writer reads %d of its own nodes through code_nodes (%v), want 3", own, err)
 	}
 }

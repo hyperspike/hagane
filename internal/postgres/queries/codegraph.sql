@@ -33,16 +33,16 @@ DELETE FROM code_edges WHERE graph_id = @graph_id AND kind <> 'semantically_simi
 -- changes; ids stay stable across commits.
 -- name: UpsertCodeNodes :exec
 INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path,
-                        language, start_line, end_line, signature, summary, attrs)
+                        language, start_line, end_line, signature, summary, attrs, reference)
 SELECT @org_id, @scope_id, @graph_id, u.key, u.kind, u.name, NULLIF(u.qualified_name, ''), u.file_path,
        NULLIF(u.language, ''), NULLIF(u.start_line, 0), NULLIF(u.end_line, 0),
-       NULLIF(u.signature, ''), NULLIF(u.summary, ''), u.attrs::jsonb
+       NULLIF(u.signature, ''), NULLIF(u.summary, ''), u.attrs::jsonb, (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@keys::text[]) AS key, unnest(@kinds::text[]) AS kind, unnest(@names::text[]) AS name,
              unnest(@qualified_names::text[]) AS qualified_name, unnest(@file_paths::text[]) AS file_path,
              unnest(@languages::text[]) AS language, unnest(@start_lines::integer[]) AS start_line,
              unnest(@end_lines::integer[]) AS end_line, unnest(@signatures::text[]) AS signature,
              unnest(@summaries::text[]) AS summary, unnest(@attrs::text[]) AS attrs) u
-ON CONFLICT (graph_id, key) DO UPDATE SET
+ON CONFLICT (graph_id, key, reference) DO UPDATE SET
     kind = EXCLUDED.kind, name = EXCLUDED.name, qualified_name = EXCLUDED.qualified_name,
     file_path = EXCLUDED.file_path, language = EXCLUDED.language, start_line = EXCLUDED.start_line,
     end_line = EXCLUDED.end_line, signature = EXCLUDED.signature, summary = EXCLUDED.summary,
@@ -66,13 +66,13 @@ DELETE FROM code_nodes WHERE graph_id = @graph_id AND NOT (key = ANY(@keep::text
 SELECT id, key FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);
 
 -- name: InsertCodeEdges :many
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line)
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line, reference)
 SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
-       NULLIF(u.line, 0)
+       NULLIF(u.line, 0), (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@dsts::uuid[]) AS dst, unnest(@kinds::text[]) AS kind,
              unnest(@provenances::text[]) AS provenance, unnest(@confidences::smallint[]) AS confidence,
              unnest(@origin_paths::text[]) AS origin_path, unnest(@lines::integer[]) AS line) u
-ON CONFLICT (graph_id, src, dst, kind) DO NOTHING
+ON CONFLICT (graph_id, src, dst, kind, reference) DO NOTHING
 RETURNING src, dst, kind, provenance, origin_path, coalesce(line, 0)::integer AS line;
 
 -- name: AdvanceCodeGraph :one
@@ -560,11 +560,12 @@ SELECT id, src, dst, confidence FROM code_edges WHERE graph_id = @graph_id AND k
 DELETE FROM code_edges WHERE id = ANY(@ids::uuid[]) AND kind = 'semantically_similar_to';
 
 -- name: InsertSimilarityEdges :execrows
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
-SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path
+INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
+SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path,
+       (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@dsts::uuid[]) AS dst, unnest(@confidences::smallint[]) AS confidence,
              unnest(@origin_paths::text[]) AS origin_path) u
-ON CONFLICT (graph_id, src, dst, kind) DO NOTHING;
+ON CONFLICT (graph_id, src, dst, kind, reference) DO NOTHING;
 
 -- name: SetCodeGraphSimilarityAt :exec
 UPDATE code_graphs SET similarity_at = @similarity_at WHERE id = @id;
@@ -715,9 +716,10 @@ DELETE FROM code_external_refs WHERE graph_id = @graph_id;
 -- Parallel arrays, one element per row, as InsertCodeEdges.
 -- name: InsertCodeExternalRefs :execrows
 INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version,
-                                target_key, origin_path, line, bound_node)
+                                target_key, origin_path, line, bound_node, src_reference)
 SELECT @org_id, @scope_id, @graph_id, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
-       u.origin_path, NULLIF(u.line, 0), NULLIF(u.bound, '00000000-0000-0000-0000-000000000000'::uuid)
+       u.origin_path, NULLIF(u.line, 0), NULLIF(u.bound, '00000000-0000-0000-0000-000000000000'::uuid),
+       (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@kinds::text[]) AS kind,
              unnest(@ecosystems::text[]) AS ecosystem, unnest(@packages::text[]) AS package,
              unnest(@versions::text[]) AS version, unnest(@target_keys::text[]) AS target_key,

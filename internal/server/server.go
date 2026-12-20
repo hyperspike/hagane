@@ -42,8 +42,11 @@ import (
 type Options struct {
 	// Pool must connect as a member of codeboard_app (see
 	// postgres.CheckRuntimeRole): every request runs under RLS.
-	Pool   *pgxpool.Pool
-	Search *search.Service
+	Pool *pgxpool.Pool
+	// DependencyPool, when set, serves reads of dependency graphs
+	// (codegraph.Service.DependencyPool); it connects as Pool does.
+	DependencyPool *pgxpool.Pool
+	Search         *search.Service
 	// CodeSearch configures semantic search over code graph symbols
 	// (graph_search); the zero value disables it.
 	CodeSearch codegraph.Semantic
@@ -157,6 +160,7 @@ func New(opts Options) *Server {
 	svc := memory.NewService(opts.Pool)
 	svc.Logger = opts.Logger
 	graphs := codegraph.NewService(opts.Pool, svc)
+	graphs.DependencyPool = opts.DependencyPool
 	graphs.Semantic = opts.CodeSearch
 	agentSvc := agents.New(opts.Pool)
 	if opts.Metrics != nil {

@@ -159,7 +159,11 @@ func (s *Service) read(ctx context.Context, p memory.Principal, ref GraphRef, fn
 		ctx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
-	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+	pool := s.pool
+	if ref.Dependency != "" && s.DependencyPool != nil {
+		pool = s.DependencyPool
+	}
+	err := postgres.WithActorReadTx(ctx, pool, p.Actor(), func(tx postgres.Tx) error {
 		if limit > 0 {
 			// The context bounds the whole read (pgx cancels the running
 			// query when it ends); these bound each statement in the

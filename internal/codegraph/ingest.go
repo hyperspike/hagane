@@ -28,6 +28,12 @@ type Service struct {
 	// QueryTimeout bounds each graph read: zero is DefaultQueryTimeout,
 	// negative is no limit.
 	QueryTimeout time.Duration
+	// DependencyPool, when set, serves reads of dependency graphs
+	// (GraphRef.Dependency). pgGraph projects the dependency tier as its own
+	// graph, and a backend holds one graph loaded (migration 00056): on the
+	// app pool, every switch between them would reload one (2.1 s for the
+	// LAN stack's tier). It must connect as the app pool does.
+	DependencyPool *pgxpool.Pool
 }
 
 // NewService returns a code graph service on the app pool. mem records
