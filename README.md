@@ -1,6 +1,6 @@
 # Hyperspike SDLC Platform: architecture draft
 
-Status: **draft 4, for discussion**. Revised 2026-12-20. The research is in [`research/`](research/).
+Status: **draft 7, for discussion**. Revised 2026-12-20. The research is in [`research/`](research/).
 
 Changes since draft 0:
 - The software factory is a first-class layer (§5).
@@ -10,6 +10,7 @@ Changes since draft 0:
 - Codeboard is owned outright and becomes headless; its UI moves into the forge.
 - The UI is a new Vue 3 + Vite SPA with the forge as its backend. It keeps Forgejo's look, rewritten rather than copied (§4.7).
 - The v1 scope cuts are confirmed as deferrals, and the OCI registry will be a separate service like gitdb (§4.8).
+- Enterprise focus: audit, security controls, SCIM and OIDC, and first-class bots and agents are v1 (§4.9).
 
 ## 1. The idea
 
@@ -163,6 +164,8 @@ gitdb exposes a **versioned public gRPC API**, `gitdb.git.v1`, alongside its int
 | `OperationService` | MergeBranch (merge, squash, rebase, ff-only), CherryPick, Revert, CommitFiles (web edit, wiki, bot commits), CreateBranchFromCommit, **speculative merge** for the merge queue |
 | `ConflictService` | CheckMergeable, ListConflicts, ResolveConflicts |
 | `EventService` | StreamRefUpdates (cursor = global sequence; per repo, ordered by generation) |
+| *From the inventory* | Replay (rebase), PatchID / diff identity (stale reviews), BlameReverse (outdated comments), ChangedPaths, ListNewCommits (signing), ListAncestryMerges (manual merge), cross-repo objects for fork PR refs. PolicyHook carries PR-merge context. See [research/inventory/pull-requests.md](research/inventory/pull-requests.md). |
+| *From the repos inventory* | **Repos addressed by ID** (so renames and transfers are metadata-only), CheckAttributes (batch: linguist, LFS), ApplyPatch (in memory or in an isolated scratch dir, never a bare repo dir), Fetch and Push for mirrors with **host policy enforced at dial time**, CreateTag, SyncFork, LFS pointer batch. The router emits **read and clone audit events** (high-volume class). See [research/inventory/repos-code.md](research/inventory/repos-code.md). |
 
 Design rules:
 - **Reads go only to replicas whose `applied_generation` equals the repo's generation.** Every response carries that generation. The forge caches by `(repo, generation)` and uses it for HTTP `ETag`s.
@@ -246,6 +249,11 @@ Conventions:
   - Branch protection runs through gitdb's existing PolicyHook.
   - gitdb's own grants survive only for standalone gitdb.
 - **One token issuer.** Either the forge issues the tokens that gitdb and Codeboard verify, or all three trust the IdP. *Decision needed* (§8).
+- **Provisioning: OIDC + SCIM 2.0 (decided).** OIDC is the sign-in path. SCIM 2.0 (`/scim/v2/Users`, `/Groups`) provisions and deprovisions users and maps IdP groups to orgs and teams, so access is removed at the IdP, not by a sync on next login. Both are v1. Details in §4.9.
+- **Visibility and RLS (decided):**
+  - Visibility levels: public, limited (any signed-in user on the instance or cell), **internal (any member of the enterprise tenant)** and private. `internal` is a single RLS predicate on the enterprise tenant key (§8).
+  - **Collaborators don't bypass owner visibility.** On a private org's repos, access requires org membership. An outside contributor is added to the org (with no teams) before being made a collaborator.
+  - Visibility and tenancy stay expressible as **Postgres RLS predicates**, which the forge enforces under the same live permission function the API uses (see [inventory](research/inventory/identity-permissions.md)).
 - **Workloads use SPIFFE natively.** A bot is bound to a SPIFFE ID with scopes and a repo list, managed through the API. This fixes the Authorized Integration quirks the forge-operator spike found.
 - **Codeboard scopes are derived from the forge** (org → org, team → team, repo → project), synced from forge events. This needs Codeboard's multi-org work.
 
@@ -331,6 +339,107 @@ The forge should not serve registry traffic itself, any more than it serves git 
 - **Deployment:** its own CRD in forge-operator, like gitdb's `NodeSet`. It runs in single-node mode beside the forge for small installs, and scales out separately for large ones.
 - **Prior art to study:** distribution/distribution (the CNCF registry), Zot (OCI-native, single binary), Harbor (Postgres plus a storage driver), and GitHub's and GitLab's registries as split-out services.
 
+### 4.9 Enterprise: audit, security, provisioning and first-class agents (decided priorities)
+
+The client book is **enterprise**. Auditing, security controls, SCIM/OIDC and first-class bot and agent support are **v1 requirements**, not add-ons. They shape the spec from S2 onward.
+
+**Audit log (v1, S2):**
+- **One append-only audit log** across the forge, gitdb (`audit_log` and `ref_log`) and later the registry. Each event is written in the same transaction as the change it records.
+- **What it records:**
+  - every authn event and token lifecycle;
+  - every permission, team or protection change;
+  - admin actions and **emergency overrides**;
+  - SCIM operations;
+  - bot and agent actions;
+  - pushes and merges;
+  - secret access by Actions;
+  - settings changes.
+- **Tamper-evident:** a hash chain per tenant, with periodic anchors exported to object storage with object lock. Records are never updated or deleted, only aged out by a retention policy per org.
+- **Actor model:** each event records the principal (human, bot, agent or workload), the **on-behalf-of human** when an agent acts for a person, the auth method and token id, the source IP and user agent, and the request id.
+- **Delivery:**
+  - an audit API with filters;
+  - CSV and JSON export;
+  - **streaming to a SIEM** (an outbox consumer: HTTPS/JSON, syslog, S3, Splunk HEC).
+- **Evidence:** feeds the SOC 2 / Probo control evidence directly.
+- **Every audited action is declared in the spec** (`x-audit: {event, fields}`), so audit coverage is generated and tested like `x-permission`.
+
+**Security controls (v1 unless noted):**
+- **SSO enforcement** per org: members must sign in through the org's IdP, with session lifetime and idle-timeout policy. 2FA and phishing-resistant MFA are enforced at the IdP; the forge requires and records the `amr`/`acr` claims.
+- **Token governance:**
+  - org policy on PAT allowed scopes and maximum lifetime;
+  - org approval for PATs and OAuth apps;
+  - inventory and revocation;
+  - secret-scanning of leaked forge tokens.
+- **Network policy:** IP allowlists per org (UI, API and git), enforced at the forge and the gitdb router.
+- **Protection:** branch and tag protection, required reviews and checks, CODEOWNERS (anchored regexes) and review tiers.
+  - **Signed-commit verification** is promoted to **v1-late (S3)**, because enterprises ask for `RequireSignedCommits`.
+  - Forge-signed merges come later.
+- **Emergency override (decided):** replaces Forgejo's instance-admin `force_merge` and protection bypasses.
+  - Only instance admins can use it, never bots.
+  - It needs a written reason and is time-boxed.
+  - It notifies org owners and is always audited.
+  - It is optionally gated by a second approver.
+- **Secret scanning and push protection:** gitdb's existing secret scan and PolicyHook, surfaced in the forge UI.
+- **Data:** per-org encryption keys and crypto-shred deletion (gitdb already has both), plus a data-residency field on orgs for SaaS.
+- **Supply chain:** Actions OIDC, artifact attestations and, later, registry signatures.
+
+**First-class bots and agents (v1):**
+- **Principal kinds:** `human`, `bot` (a service identity) and `agent` (a bot that runs model-driven work).
+  - Each bot or agent has an **owner** (a human or a team) who is accountable for it, and an org it belongs to.
+  - It authenticates with SPIFFE or short-lived tokens, never a password.
+- **Attribution:**
+  - Every agent action records **on-behalf-of**: the human whose issue, label or request started it. This closes the gap Agent Substrate's identity critique raised.
+  - Commits carry a trailer naming both the agent and the run.
+  - The UI badges bot and agent content everywhere.
+- **Policy, enforced in the service layer:**
+  - Bots and agents can't approve, can't use emergency override, and can't be on approval allowlists.
+  - "Last pusher can't approve" applies to them.
+  - Their PRs go through review tiers.
+  - The trusted-workflow policy applies to their pushes.
+- **Agent tasks** (issue → run → PR) are a forge resource with status, cost and budget fields. Agents work **from forks** by default, which is where the field is going. AGit (`refs/for/…`) is a later option.
+- **Per-run tokens** scoped to one repo and expiring with the run. Concurrency and budget limits are per agent and per org.
+- **Management API:** bots and agents are created and managed through the API (and the operator's `ForgeAgent`). Their whole activity is filterable in the audit log.
+
+**Enterprise gap analysis: design up front** ([research/enterprise.md](research/enterprise.md)). These change the data model, spec or tenancy, so they're settled before S2's schema:
+1. **An enterprise account above orgs** (`enterprise > org > repo`). Every policy is *enforced*, *default* or *delegated* down the tree. **The enterprise is the RLS tenant key.**
+2. **Managed users** (EMU-style), with usernames scoped per enterprise.
+3. **Custom roles over a fine-grained permission catalogue** declared in the spec. `x-permission` names a permission; roles, including admin roles, are data.
+4. **One layered rules engine** (enterprise, org, repo; most restrictive wins; bypass actors; dry-run). It replaces branch and tag protection, and also covers push rules, required checks and workflows, review tiers, merge queue and agent operation policies.
+5. **Custom repo properties and compliance frameworks** that policies select on.
+6. **Required workflows:** centrally injected CI jobs that repos can't edit.
+7. **Soft delete, retention and legal hold on every entity.** Legal hold blocks purge **and crypto-shred**.
+8. **A read and clone audit class:** high-volume, separate retention, batch-anchored.
+9. **Region-pinned cells,** with per-tenant hostnames and OIDC issuers and no cross-cell joins. One codebase for SaaS, Dedicated and self-hosted.
+10. **Request-time policy evaluation:** IP, session and IdP signals. Session revocation kills its tokens; SCIM deprovisioning cascades instantly.
+11. **Agent governance in the hierarchy:**
+    - `x-agent` approval mode per operation (allow, approve or deny);
+    - server-side content exclusion for agent principals, covering MCP and Codeboard;
+    - model and provider allowlists;
+    - agent sessions as audit entities.
+12. **Envelope encryption with BYOK** (KMS or HSM KEK, per-org and per-repo DEKs) across the forge, gitdb, S3 and the registry.
+13. **FIPS 140-3 builds** (Go's native module) and configurable algorithm allowlists.
+14. **Billable-principal definition and usage events** from day one; offline licences for self-hosted.
+15. **Cross-service consistent backup and point-in-time restore** (forge, gitdb, Codeboard, S3), with published RPO/RTO.
+
+**v1, built on these:**
+- repo, visibility, fork and outside-collaborator policies;
+- audited impersonation;
+- per-principal rate limits, with agent budgets;
+- audit streams per enterprise, org and instance;
+- SARIF ingest, SBOM export and vulnerability alerts;
+- protected environments and deployment approvals;
+- **importers and full export**, moved up from S5;
+- support bundles, air-gapped install;
+- **WCAG 2.2 AA from day one in the SPA**;
+- session policy;
+- SOC 2 and ISO 27001.
+
+**Regulatory:**
+- The **CRA** applies to the self-hosted product: a PSIRT process, a support period and an SBOM of our own.
+- **DORA** customers need exit, DR and subprocessor evidence.
+- **NIS2** needs incident SLAs.
+- The **AI Act** needs agent-authored content labelled.
+
 ## 5. Software factory: from workaround to native
 
 How the forge-operator designs change with a forge we write:
@@ -360,7 +469,7 @@ How the forge-operator designs change with a forge we write:
 |---|---|---|
 | **S0** | Codeboard ingest worker against **stock Forgejo v17** (webhook, clone, ingest). Ship forge-operator software-factory Phases 1–2 on Forgejo. | Early value from the graph and the factory, while the new forge is built. Stock Forgejo is the interim forge. |
 | **S1** | gitdb public API, reads (`RepositoryService` to `ArchiveService`), `EventService` and single-node mode. | The API surface and latency. |
-| **S2** | Forge skeleton: the spec toolchain (bundle, lint, oasdiff, oapi-codegen, openapi-typescript), Postgres with sqlc, OIDC login, users, orgs, teams and permissions with `x-permission`, repos on gitdb, the code browser, and the AuthzProvider. SPA shell with the Forgejo theme. | The API-first workflow end to end. The forge renders a repo from gitdb. |
+| **S2** | Forge skeleton: the spec toolchain (bundle, lint, oasdiff, oapi-codegen, openapi-typescript), Postgres with sqlc, **Enterprise > org > repo tenancy with RLS**, OIDC login and **SCIM provisioning**, the **permission catalogue and custom roles**, the **rules engine** skeleton, soft delete and legal hold, users, orgs, teams and permissions with `x-permission` (plus RLS), the **audit log** with `x-audit`, bots and agents as principal kinds, repos on gitdb, the code browser, and the AuthzProvider. SPA shell with the Forgejo theme. | The API-first workflow end to end. The forge renders a repo from gitdb. |
 | **S3** | Issues, PRs and reviews. gitdb `OperationService` and `ConflictService`. Webhooks and the event outbox. | A usable forge for code review. |
 | **S4** | Actions: the runner protocol (forgejo-runner and gitea-runner), workflow engine with trusted-workflow policy, artifacts, cache and OIDC tokens. forge-operator gets a driver for the new forge. | CI, plus the agent sandbox, on the new forge. |
 | **S5** | Codeboard headless: reads from gitdb, scopes from the forge, multi-org, graph UI, portal retired. Native factory features: merge queue, graph-based review tiers, agent tasks, generated MCP, audit. Migration import from Forgejo, Gitea and GitHub. | The full SDLC loop, and a way for users to move to it. |
@@ -389,20 +498,42 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 - **Keep Forgejo's look for now, as a rewrite.** New components and CSS recreate the design; no Forgejo CSS, templates or locale files are copied (§4.7).
 - **The v1 scope cuts are confirmed as deferrals.** Every cut feature is wanted later (§4.2, §4.8).
 - **The OCI registry will be its own independently scalable service, like gitdb.** It is post-v1 (§4.8).
+- **Enterprise is the target client book.** Audit, security controls, **SCIM + OIDC**, and first-class bot and agent support are v1 (§4.9).
+- **CODEOWNERS uses anchored regexes** (Forgejo semantics).
+- **Collaborators don't bypass private owner visibility;** org membership is required (§4.4).
+- **Agents work from forks by default.** AGit is a later option (§4.9).
+- **Instance-admin bypasses become an audited, time-boxed emergency override** (§4.9).
+- **The enterprise design-upfront list is accepted** (§4.9, research/enterprise.md):
+  - **the enterprise is the tenant above orgs and the RLS tenant key**, with enforced, default or delegated policy inheritance;
+  - custom roles over a permission catalogue;
+  - one layered rules engine;
+  - soft delete, retention and legal hold everywhere;
+  - a read-audit class;
+  - region-pinned cells;
+  - request-time policy;
+  - agent governance (`x-agent`);
+  - BYOK envelope encryption;
+  - FIPS 140-3;
+  - usage metering;
+  - consistent point-in-time restore.
+- **`internal` repo visibility is in.** It means readable by any member of the enterprise tenant, which is a single RLS predicate now that the enterprise is the tenant. This supersedes the earlier "no internal", which assumed the org was the tenant.
+- **Legal hold wins over crypto-shred:** a shred is refused while a hold is active.
 
 **Still open:**
 1. **Forge licence:** a free choice now, since nothing is copied from Forgejo. Options: Apache-2.0 (matches Codeboard), GPLv3+ or AGPL, or source-available.
 2. **Token issuer:** the forge issues tokens that gitdb, the registry and Codeboard verify (recommended), or all of them trust the IdP.
 3. **Gitea API compat shim:** build one for third-party tools, or only the native API.
-4. **ForgeAgent layout:** keep fork and home repo, or trusted-workflow policy plus a ref namespace (spike).
+4. **ForgeAgent layout:** forks stay (decided). Still open: keep the separate home repo for jobs, or run jobs in the fork's main-repo PR under the trusted-workflow policy (spike).
 5. **User-content domain** and how it is provisioned (§4.7).
 6. **Product framing:** self-hosted first or SaaS first.
 7. **Event transport:** Postgres outbox (recommended), or NATS.
 8. **gitdb and registry licences.**
+9. **Multi-enterprise users:** can a non-managed user belong to more than one enterprise? Managed (EMU-style) users belong to exactly one.
+10. **Cell topology for SaaS:** regions at launch, plus whether there's a Dedicated (single-tenant) offering.
 
 ## 9. Next spikes
 
-1. **Forgejo feature inventory:** walk `services/*`, `models/*` and the Swagger spec, and produce a domain map with operation counts, a v1/later/never call per feature, and links to the reference code. This replaces draft 2's call-site census.
+1. **Forgejo feature inventory** (*first pass done 2026-12-20*): [research/inventory/](research/inventory/). It covers the domain map with a v1/later/never call for each feature, plus deep dives on PRs, Actions and identity. All deep dives are done: PRs, Actions, identity, repos and code, issues, events.
 2. **Spec toolchain:** convert Forgejo's Swagger 2.0 to OpenAPI 3.0, take one domain (repos and branches), and generate the oapi-codegen strict server, the TS client and MCP tools from it. Settle `x-permission`, `x-surface`, errors and pagination, and wire lint and oasdiff into CI.
 3. **Page-shaped gitdb RPCs:** design repo home, tree, PR files and blame as OpenAPI operations together with their gitdb composite RPCs, then measure them on single-node gitdb.
 4. **Speculative merge in gitdb:** `MergeBranch` and a merge-queue batch on `merge-tree --write-tree`, through Promote and CAS.
