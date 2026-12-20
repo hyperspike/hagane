@@ -149,7 +149,7 @@ Paths are relative to Forgejo v17.0.4.
 - **OAuth2 weak spots:** plain PKCE is accepted; redirect matching is case-insensitive on the path; refresh-token reuse goes undetected without `InvalidateRefreshTokens`.
 - **Quota:** groups that exist but don't match deny.
 
-## Decisions for the new forge
+## Decisions for Hagane
 - **One permission function**, live (no denormalised `access` table, or one maintained in the same transaction). It's used by the REST and UI APIs, the gitdb AuthzProvider, the registry and Codeboard scope sync, so git and the API can't drift apart.
 - **`x-permission` on every operation** with the fields above. Codegen produces the check, and a test asserts coverage.
 - **Every request carries a scope.** Sessions get an implicit full user scope; there are no scope-less paths. No basic password auth on the API.

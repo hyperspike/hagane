@@ -1,4 +1,4 @@
-# New forge UI: CSRF and the security of a Vue 3 + Vite SPA (2026-12-20)
+# Hagane UI: CSRF and the security of a Vue 3 + Vite SPA (2026-12-20)
 
 Code findings come from reading Forgejo `main` @2e26657. v17 has the same CSRF model, which arrived in v14.
 
@@ -39,7 +39,7 @@ Code findings come from reading Forgejo `main` @2e26657. v17 has the same CSRF m
 | Option | Risk |
 |---|---|
 | **A. Tokens in the browser.** The SPA is a public OAuth client using PKCE, and the access token lives in JS. | Any XSS reads the token and replays it from anywhere, for as long as it lives. [RFC 10017 (BCP 212)](https://www.rfc-editor.org/rfc/rfc10017.html) steers browser apps away from this pattern. **Rejected.** |
-| **B. The forge server acts as the backend for the SPA (BFF).** The SPA is served from the forge's origin. It authenticates with the existing HttpOnly session cookie, and calls a **separate UI API** that accepts only that cookie and is protected by `CrossOriginProtection`. | XSS can still act *as* the user while the tab is open, but it can't take a credential away. This is the pattern RFC 10017 prefers. **Recommended.** |
+| **B. The Hagane server acts as the backend for the SPA (BFF).** The SPA is served from Hagane's origin. It authenticates with the existing HttpOnly session cookie, and calls a **separate UI API** that accepts only that cookie and is protected by `CrossOriginProtection`. | XSS can still act *as* the user while the tab is open, but it can't take a credential away. This is the pattern RFC 10017 prefers. **Recommended.** |
 
 Rules for B:
 - **Two API surfaces. Never mix cookie auth into `/api/v1`.**
@@ -60,7 +60,7 @@ Rules for B:
 
 ### 2.2 XSS: the bigger risk once rendering moves to the client
 
-A forge renders mostly untrusted content: Markdown, issue and PR bodies, comments, commit messages, file contents, notebooks, SVG, Mermaid, math, branch and file names, and avatars. With cookie sessions, XSS on the forge's origin can act as the user. For an admin, that means all repos and the Actions secrets they can manage.
+A forge renders mostly untrusted content: Markdown, issue and PR bodies, comments, commit messages, file contents, notebooks, SVG, Mermaid, math, branch and file names, and avatars. With cookie sessions, XSS on Hagane's origin can act as the user. For an admin, that means all repos and the Actions secrets they can manage.
 
 - **Vue escapes `{{ }}` and attribute bindings.** The dangerous spots are:
   - `v-html`: Forgejo already has 23 uses.
@@ -111,9 +111,9 @@ The npm dependency tree becomes code that runs as every user. A compromised pack
 Controls:
 - Keep **few dependencies**. Vue, a router, a small store, and a markdown/HTML sanitizer only if the server doesn't already do it. No UI mega-kits.
 - Use **pnpm** with a frozen lockfile and `minimumReleaseAge` (for example 7 days) so fresh malicious releases age out first. Turn off install scripts by default (`onlyBuiltDependencies` allowlist). Have Renovate wait for the same release age.
-- **Build in CI** in a hermetic job with no secrets and no network after install, and publish provenance. Ship the built assets inside the forge image, so there is no CDN or third-party script at runtime.
-- Commit the `dist` manifest hash, and have the forge refuse to start with assets that don't match. Optional, but cheap.
-- Run the forge's own secret scanning and gitdb's PolicyHook on this repo too.
+- **Build in CI** in a hermetic job with no secrets and no network after install, and publish provenance. Ship the built assets inside the Hagane image, so there is no CDN or third-party script at runtime.
+- Commit the `dist` manifest hash, and have Hagane refuse to start with assets that don't match. Optional, but cheap.
+- Run Hagane's own secret scanning and gitdb's PolicyHook on this repo too.
 
 ### 2.5 Vite itself
 
@@ -124,7 +124,7 @@ Controls:
   - [CVE-2026-53571](https://github.com/advisories/GHSA-fx2h-pf6j-xcff) (NTFS alternate data streams and 8.3 short names; fixed in 8.0.16, 7.3.5 and 6.4.3)
 
   All of them need the dev server reachable over the network (`--host`). Keep it on localhost, pin a patched Vite, and never run `vite preview` or the dev server in any shared environment.
-- **Production** is static files served by the Go forge binary, so no Vite code runs in production.
+- **Production** is static files served by the Hagane Go binary, so no Vite code runs in production.
 - **`import.meta.env.VITE_*` is baked into the public bundle.** Never put secrets there. Runtime config comes from the server.
 - **Source maps:** harmless for an open-source GPL project, but serve them only to authenticated admins, or keep them out of the image to reduce noise.
 - Lock down **Vite plugins** like any other dependency (§2.4).
@@ -140,7 +140,7 @@ Controls:
 ## 3. Recommendation
 
 - **Build the new UI as a Vue 3 + Vite SPA on a BFF pattern.**
-  - The forge serves the SPA and a cookie-only, same-origin `/api/ui`, protected by `CrossOriginProtection` and a custom header.
+  - Hagane serves the SPA and a cookie-only, same-origin `/api/ui`, protected by `CrossOriginProtection` and a custom header.
   - `/api/v1` stays token-only.
   - Forgejo's current CSRF design (stateless Fetch Metadata) carries over as it is. No CSRF tokens are needed.
 - **The real security work is XSS containment:**

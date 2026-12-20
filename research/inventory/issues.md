@@ -8,13 +8,13 @@ Paths are relative to Forgejo v17.0.4.
   - Numbers are never reused, and a recalculation path exists.
 - **Permissions:**
   - **Create:** Issues reader, repo not archived, and the poster not blocked by the repo owner (`services/issue/issue.go:33`).
-    - Labels, milestone, assignees and deadline set at creation are **silently dropped** unless the creator is a writer (`routers/api/v1/repo/issue.go:703-720`). **The new forge returns 403 instead.**
+    - Labels, milestone, assignees and deadline set at creation are **silently dropped** unless the creator is a writer (`routers/api/v1/repo/issue.go:703-720`). **Hagane returns 403 instead.**
   - **Edit:** title, body, ref and state need a writer, **or the poster while unlocked**. Assignees, milestone and deadline need a writer. An `updated_at` override needs the owner or a site admin (`req_edit_issue.go`).
   - **Close** is refused while blocking dependencies are open.
   - **Delete:** repo admin only.
 - **Delete cascade** (`services/issue/issue.go:171-310`):
   - It is a hard delete of history, comments, labels, dependencies, assignees, notifications, reactions, watches, time, project links, attachments, the PR row, and the ref-comments pointing at the issue.
-  - **The new forge uses soft delete, an audit record and legal-hold awareness** (see enterprise.md).
+  - **Hagane uses soft delete, an audit record and legal-hold awareness** (see enterprise.md).
 - **Pinning:** repo admin only, ordered, capped at `MaxPinned=3`, with issues and PRs pinned separately.
 - **Locking:**
   - Writers only, with a reason from `LockReasons` ("Too heated, Off-topic, Spam, Resolved").
@@ -29,7 +29,7 @@ Paths are relative to Forgejo v17.0.4.
 - **Content history** (`models/issues/content_history.go`):
   - Every body edit is kept, at most 20 revisions, and readable by anyone who can read the issue.
   - Soft delete of a revision is allowed for the owner, writers, the poster or the revision's author.
-  - **A secret that was edited out stays readable.** The new forge adds an admin hard-purge, which is audited.
+  - **A secret that was edited out stays readable.** Hagane adds an admin hard-purge, which is audited.
 
 ## Comments and timeline
 - **Comments:**
@@ -62,7 +62,7 @@ Paths are relative to Forgejo v17.0.4.
   | 36 | Pin | 37 | Unpin |
   | 38 | Aggregator (render-time grouping) | | |
 
-  **New forge:** a string enum plus a JSONB payload, not overloaded columns. Add events for agent tasks, merge-queue state, review-tier changes and emergency overrides.
+  **Hagane:** a string enum plus a JSONB payload, not overloaded columns. Add events for agent tasks, merge-queue state, review-tier changes and emergency overrides.
 
 ## Labels, milestones, assignees
 - **Labels** (`label.go:194`):
@@ -88,7 +88,7 @@ Paths are relative to Forgejo v17.0.4.
   - Write on the target and read on the dependency.
   - The target repo is not archived and has dependencies enabled.
   - Failures return 404.
-- **The cycle check is direct only** (A↔B, `dependency.go:146`). **New forge: transitive check with a recursive CTE.**
+- **The cycle check is direct only** (A↔B, `dependency.go:146`). **Hagane: transitive check with a recursive CTE.**
 - Lists hide blockers the viewer can't read.
 
 ## Cross-references and keywords (`modules/references/references.go`)
@@ -111,7 +111,7 @@ Paths are relative to Forgejo v17.0.4.
   - The pusher must be admin, owner, writer or the poster; readers only get a CommitRef.
   - Time logs in the message add tracked time.
 - **Editing** neutralises old refs (`XRefActionNeutered`).
-- **New forge: re-authorize keyword closes at merge time.**
+- **Hagane: re-authorize keyword closes at merge time.**
 
 ## Mentions, notifications, subscriptions
 - **Mentions** (`issue_update.go:484+`):
@@ -132,7 +132,7 @@ Paths are relative to Forgejo v17.0.4.
   - Subscribing someone else needs admin.
 
 ## Search
-- **Backends:** db (LIKE), bleve (default), Elasticsearch, Meilisearch. **New forge: Postgres `tsvector` plus `pg_trgm`.**
+- **Backends:** db (LIKE), bleve (default), Elasticsearch, Meilisearch. **Hagane: Postgres `tsvector` plus `pg_trgm`.**
 - **Query syntax** (`internal/qstring.go`):
   - `+must`, `-not`, `"phrase"`
   - `is:open|closed|all`, `sort:`, `modified:>/<date`
@@ -161,7 +161,7 @@ Paths are relative to Forgejo v17.0.4.
   - Prevents creating issues in, commenting on, and editing titles in the blocker's repos.
   - Removes the blocked user's watches and collaborator rights.
   - Excludes them from mentions and notifications.
-- **There is no rate limiting on issues.** The new forge adds per-principal rate limits, with separate budgets for bots and agents.
+- **There is no rate limiting on issues.** Hagane adds per-principal rate limits, with separate budgets for bots and agents.
 
 ## Security items (design inputs)
 1. **Every derived artefact is re-checked against the recipient's or viewer's read permission:** cross-ref comments, notifications, mail, mentions, search results, dependency lists and feeds. Under RLS, as many of these as possible are queries through policy.

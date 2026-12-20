@@ -2,7 +2,7 @@
 
 Status: **first pass, 2026-12-20**. Reference: **Forgejo v17.0.4** (`v17.0/forgejo` @a616122, which includes the 2026-12-17 security patches). Paths are relative to the Forgejo tree.
 
-This spike maps everything Forgejo does onto the new forge, deciding for each feature whether it's **v1**, **later** (wanted, deferred), **never** (replaced by a different design), or owned by **another component** (gitdb, the registry, Codeboard, the operator, the IdP). The deep dives cover the three areas with the most behaviour to get right:
+This spike maps everything Forgejo does onto Hagane, deciding for each feature whether it's **v1**, **later** (wanted, deferred), **never** (replaced by a different design), or owned by **another component** (gitdb, the registry, Codeboard, the operator, the IdP). The deep dives cover the three areas with the most behaviour to get right:
 - [pull-requests.md](pull-requests.md): PRs, reviews, merging, protection, auto-merge, AGit, CODEOWNERS, statuses.
 - [actions.md](actions.md): workflows, triggers, trust, secrets, tokens, the runner protocol, artifacts.
 - [identity-permissions.md](identity-permissions.md): the permission algorithm, teams, visibility, tokens, OAuth2, auth sources, quotas.

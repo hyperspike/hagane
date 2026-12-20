@@ -202,14 +202,14 @@ Someone without write may push to a head branch when all three hold:
   - Review requests go out when the prefix is removed.
 
 ## Security flags (design inputs)
-- **Auto-merge TOCTOU:** it merges with `expectedHeadCommitID=""` after its SHA check, and pushes don't cancel it. Without `DismissStaleApprovals`, a later push can be merged on the old approvals. **New forge: pin the SHA (ref CAS) and cancel on push.**
-- **The merge API's head SHA is optional.** **New forge: make it mandatory, or always CAS on the head the check evaluated** (`OperationService` expected-old-oid).
-- **Self-approval** is blocked only in the routers. A co-pusher can approve, and there's no "the last pusher can't approve" rule. **New forge: enforce both in the service layer.** This matters a lot for agents: a bot that pushed must not be the one that approves.
-- **Official status is frozen at submit time.** Removing someone from the allowlist doesn't revoke their approvals. **New forge: compute it at merge time.**
+- **Auto-merge TOCTOU:** it merges with `expectedHeadCommitID=""` after its SHA check, and pushes don't cancel it. Without `DismissStaleApprovals`, a later push can be merged on the old approvals. **Hagane: pin the SHA (ref CAS) and cancel on push.**
+- **The merge API's head SHA is optional.** **Hagane: make it mandatory, or always CAS on the head the check evaluated** (`OperationService` expected-old-oid).
+- **Self-approval** is blocked only in the routers. A co-pusher can approve, and there's no "the last pusher can't approve" rule. **Hagane: enforce both in the service layer.** This matters a lot for agents: a bot that pushed must not be the one that approves.
+- **Official status is frozen at submit time.** Removing someone from the allowlist doesn't revoke their approvals. **Hagane: compute it at merge time.**
 - **CODEOWNERS teams** are resolved in any org, with no check that the team has repo access.
 - **Statuses** are trusted only from the base repo. **Keep this.**
 - **Re-checks to keep:** head copies re-check that the poster can read the head repo, and maintainer-edit delegation is re-checked on every push.
-- **Instance admins** bypass all PR protections with `force_merge`, and in the server-merge ref checks. **New forge: audit every bypass, and consider "break-glass only".**
+- **Instance admins** bypass all PR protections with `force_merge`, and in the server-merge ref checks. **Hagane: audit every bypass, and consider "break-glass only".**
 
 ## Mapping work-tree operations to gitdb RPCs
 

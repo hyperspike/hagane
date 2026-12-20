@@ -15,7 +15,7 @@ Paths are relative to Forgejo v17.0.4. Items marked "(unverified)" come from the
   - Pending transfer: the recipient accepts or rejects, and the sender can cancel. It's used when the doer has no rights on the target.
   - Into an org, the doer picks the teams.
   - Collaborators who are members of the target org are removed. Access is recomputed and watches are reset (unverified).
-- **Delete** (`services/repository/delete.go`): a cascade across about 40 tables plus the wiki repo. **The new forge needs an explicit repo-dependency registry**, and it interacts with legal hold and retention (enterprise).
+- **Delete** (`services/repository/delete.go`): a cascade across about 40 tables plus the wiki repo. **Hagane needs an explicit repo-dependency registry**, and it interacts with legal hold and retention (enterprise).
 - **Archive** (`models/repo/archiver.go:128`):
   - Read-only for pushes, web edits, issue and PR writes, mirrors and SyncFork.
   - `MustNotBeArchived()` is checked in about 11 places. **Centralise it** (a spec flag, `rejectArchived`).
@@ -106,7 +106,7 @@ Paths are relative to Forgejo v17.0.4. Items marked "(unverified)" come from the
 - **Cherry-pick and revert:** `cherry_pick.go`.
 
 ## Branches and tags
-- **The branch table** (`models/git/branch.go`) mirrors refs, with `IsDeleted`, `DeletedByID` and the time, so deleted branches can be restored. Cron purges them. **In the new forge, `ref_log` provides this history.**
+- **The branch table** (`models/git/branch.go`) mirrors refs, with `IsDeleted`, `DeletedByID` and the time, so deleted branches can be restored. Cron purges them. **In Hagane, `ref_log` provides this history.**
 - **Rename and delete** are blocked on the default branch and protected branches. A rename updates PR targets and protection rules.
 - **A default-branch change** updates HEAD, the PR base default and fires an event.
 - **Tags and releases:**

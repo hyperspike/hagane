@@ -131,7 +131,7 @@ Paths are relative to Forgejo v17.0.4. The proto is `code.forgejo.org/forgejo/ac
 - **Token formats:** as above. The v4 artifact URL query is `sig`, `expires` (Go layout `2006-01-02 15:04:05.999999999 -0700 MST`), `artifactName`, `taskID`, `artifactID`.
 - **The job token must work against our git (gitdb router) and REST API**, for checkout and for tea/forgejo-release.
 
-## Decisions for the new forge
+## Decisions for Hagane
 - **Don't copy:**
   - `permissions:` going unenforced. **Enforce it.**
   - The repo-wide Write job token. **Default to read**, and widen it only through `permissions:`.

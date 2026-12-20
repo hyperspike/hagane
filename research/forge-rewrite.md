@@ -20,7 +20,7 @@ Use it as the **reference for behaviour and scope**, not as code to keep.
 
 | Take from Forgejo | How |
 |---|---|
-| **Feature scope and semantics** | Inventory `services/*`: actions, agit, automerge, issue, pull, repository, release, wiki, webhook, packages, mirror, migrations, federation and others. Each feature in the new forge links to the Forgejo code that defines its behaviour. |
+| **Feature scope and semantics** | Inventory `services/*`: actions, agit, automerge, issue, pull, repository, release, wiki, webhook, packages, mirror, migrations, federation and others. Each feature in Hagane links to the Forgejo code that defines its behaviour. |
 | **Domain model** | `models/*`: repo, unit, perm, organization (teams, units), issues (labels, milestones, reviews), pull, actions, secret, webhook, asymkey, auth. Redesign it for Postgres-only with sqlc. Keep the concepts (units, team permissions, protected branches) and drop the cruft. |
 | **Edge cases and security history** | The release notes (`release-notes-published/*.md`) form a list of bug classes to design out: state-changing GETs, temp-repo RCE, token scopes, permission gaps. The forge-operator spikes (sandbox escapes #857, repo-limited token gaps #870, Authorized Integration quirks) are design inputs too. |
 | **API vocabulary** | Seed the new OpenAPI 3.x spec from the Swagger 2.0 spec (converted), then redesign it. The tool-facing paths stay recognisable. |
@@ -28,7 +28,7 @@ Use it as the **reference for behaviour and scope**, not as code to keep.
 | **i18n strings** | Write new strings; don't copy `options/locale`. |
 
 ## Compatibility surfaces worth keeping
-These let the new forge reuse existing tools instead of rewriting them:
+These let Hagane reuse existing tools instead of rewriting them:
 
 | Surface | Why | Notes |
 |---|---|---|
@@ -77,7 +77,7 @@ The Hyperspike repos already have a pattern:
   - GPL files make the combined work GPLv3+.
 - The theme CSS and the locale files need checking file by file before any copying.
 - **A visual look is not copyrightable as such, but CSS files are.** Recreating the design (layout, spacing, colour tokens) in new Vue and CSS is fine. Copying the theme files is copying.
-- **Decided: rewrite, copy nothing.** The look is recreated, so the forge's licence stays a free choice.
+- **Decided: rewrite, copy nothing.** The look is recreated, so Hagane's licence stays a free choice.
 
 ## Scope
 Forgejo is large: 543 API operations and about 40 service packages. **v1 cuts are confirmed as deferrals: every item below is wanted later.** The OCI registry will be a separate scalable service, like gitdb (README §4.8).

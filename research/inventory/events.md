@@ -1,6 +1,6 @@
 # Inventory: events, webhooks and activity (Forgejo v17.0.4)
 
-Paths are relative to Forgejo v17.0.4. This is the starting point for the new forge's **event catalogue** (README §4.5). The audit catalogue is separate (see `enterprise.md`).
+Paths are relative to Forgejo v17.0.4. This is the starting point for Hagane's **event catalogue** (README §4.5). The audit catalogue is separate (see `enterprise.md`).
 
 ## Event sources and consumers
 `services/notify/notifier.go` defines **52** `Notifier` methods. Nine consumers register:
@@ -61,7 +61,7 @@ Notifier calls run **after commit and aren't transactional**, so events can be l
 - **Headers:** `X-*-Event` collapses sub-types (for example `issue_*` → `issues`, and `*_comment` → `issue_comment`). `X-*-Event-Type` carries the raw sub-type.
 - **GitHub-compatible push fields:** `ref`, `before`, `after`, `compare_url`, `commits[]` (`added`, `removed`, `modified`, `verification`), `total_commits`, `head_commit`, `repository`, `pusher`, `sender`.
 
-**Gaps that emit no webhook:** DeleteIssue, reactions, rename and transfer (they reach the feed only), member and team changes, branch protection, star and watch, and all user, org, admin and security events. **The new forge covers these in the outbox catalogue, and the audit log covers security events.**
+**Gaps that emit no webhook:** DeleteIssue, reactions, rename and transfer (they reach the feed only), member and team changes, branch protection, star and watch, and all user, org, admin and security events. **Hagane covers these in the outbox catalogue, and the audit log covers security events.**
 
 ## Push computation (`routers/private/hook_post_receive.go`, `services/repository/push.go`)
 1. Post-receive batches about 30 refs. An empty repo's first branch becomes its default.
@@ -76,7 +76,7 @@ Notifier calls run **after commit and aren't transactional**, so events can be l
 7. **Branch delete:** DeleteRef, then close the PRs on that branch.
 8. **Webhook payloads** truncate commits to `PAYLOAD_COMMIT_LIMIT=15`. `total_commits` stays the real count.
 
-**In the new forge**, gitdb's `StreamRefUpdates` (`ref_log`) replaces post-receive. A forge worker turns each ref update into push, create and delete events, plus PR sync, keyword handling and release sync.
+**In Hagane**, gitdb's `StreamRefUpdates` (`ref_log`) replaces post-receive. A Hagane worker turns each ref update into push, create and delete events, plus PR sync, keyword handling and release sync.
 
 ## Webhook delivery semantics
 - **Fan-out** (`PrepareWebhooks`):
@@ -131,10 +131,10 @@ The feed is denormalised, filtered for reads by visibility, fanned out per watch
   - The HMAC secret is stored in plaintext.
   - Target tokens (Telegram, Matrix, SourceHut) sit in URLs or metadata.
   - Stored request bodies are visible to hook admins.
-  - **New forge:** secrets are encrypted with per-org keys (README §4.9) and redacted in the delivery history.
+  - **Hagane:** secrets are encrypted with per-org keys (README §4.9) and redacted in the delivery history.
 - **Signatures:**
   - Today: plain HMAC with no timestamp, so replays are possible, and SHA1 is still sent.
-  - **New forge:**
+  - **Hagane:**
     - Standard Webhooks style, signing `id.timestamp.body` with key rotation.
     - `X-Hub-Signature-256` as a compatibility mode.
     - No SHA1.
@@ -144,20 +144,20 @@ The feed is denormalised, filtered for reads by visibility, fanned out per watch
   - Commit author and committer emails and file paths are included.
   - Private issue bodies are sent verbatim.
   - No permission re-check happens at delivery.
-  - **New forge:**
+  - **Hagane:**
     - Payloads are built with a fixed, documented field set per event.
     - Who may create org-wide and system hooks is decided by policy.
     - Hook creation and changes are audited.
     - Optional data minimisation per hook (no bodies, no emails).
 - **Delivery:**
   - Today: at-most-once, with no retries.
-  - **New forge:**
+  - **Hagane:**
     - At-least-once from the outbox.
     - Exponential retry with a cap.
     - A dead-letter state, visible in the UI and API.
     - Idempotency through the delivery ID.
 
-## New-forge event catalogue: starting shape
+## Hagane event catalogue: starting shape
 - **Domains:**
   - `repo.*`, `ref.*` (push, create, delete, from gitdb)
   - `issue.*`, `pull.*`, `review.*`, `comment.*`, `label.*`, `milestone.*`
