@@ -1,0 +1,6 @@
+# Architecture rules, checked by graph_rules and `codeboard client rules check`.
+# See docs/decisions/code-graph-rules.md.
+forbid internal/memory -> internal/mcp            # AGENTS.md: the engine has no transport
+forbid internal/memory -> dep:go:github.com/modelcontextprotocol/*
+allow  dep:go:github.com/modelcontextprotocol/* <- internal/mcp internal/client
+acyclic internal/**

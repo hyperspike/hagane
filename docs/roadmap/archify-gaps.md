@@ -1,0 +1,199 @@
+# Gaps found by comparing with Archify
+
+Status: proposal, 2026-12-20. Section 4 (baselines) is built, with the
+architecture rules it needs; the rest is not. Claims about Archify
+come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
+Apache-2.0), not from running it.
+
+## What Archify is, briefly
+
+[Archify](https://github.com/tt-a1i/archify) is an Agent Skill that turns an
+idea, plan or repository into one standalone interactive HTML diagram. It
+has two halves:
+
+- **Diagrams.** The agent writes a typed JSON description and a
+  deterministic renderer draws it. The renderer's golden tests require
+  byte-identical output. The diagram's content is whatever the model
+  wrote, so the same request gives a different diagram each time.
+- **Code analysis** (`archify/modules/code-analysis`). Static, with no LLM.
+  It extracts imports, symbols and calls for JS/TS, Python, Java, Kotlin,
+  Go, Rust and C/C++. It groups files into modules and runs rules:
+  import cycles, module cycles, hubs, concentration, function complexity,
+  duplicates and declared layer boundaries. Findings become "AI tasks" for
+  an agent to fix.
+
+Archify has no server, no persistent graph, no multi-user model and no
+agent coordination. Codeboard's graph is broader in almost every respect:
+languages, edge kinds, communities, paths, co-change, monitors, exports
+and PR impact. The gaps below are the few places where Archify does
+something Codeboard does not, or has not built yet.
+
+Already covered by existing proposals, so not repeated here:
+
+- Declared layer boundaries: [architecture rules](../decisions/code-graph-rules.md).
+- Lint and SAST results: [findings](../decisions/code-graph-findings.md).
+- Near-duplicate code: [similarity](../decisions/code-graph-similarity.md)
+  already joins declarations whose embeddings are close.
+
+## 1. Function complexity, and hotspots
+
+**Archify:** every Python, JS/TS and Java function carries complexity and
+nesting measurements from the extractor, checked against shared thresholds
+(`evaluate/rules/complexity/`).
+
+**Codeboard:** symbol nodes have no size or complexity measurements.
+`graph_hubs` ranks by connectivity, not by how hard a function is to change.
+
+**Proposal:**
+
+- The extractor records, for each function and method, its line count,
+  cyclomatic complexity and maximum nesting depth. Go uses `go/ast`, and
+  the tree-sitter languages use a per-grammar list of branch node types.
+  These values depend only on the source, so they stay deterministic.
+- The graph worker combines complexity with change frequency from the
+  history that [co-change](../decisions/co-change.md) already walks.
+  A function that is complex and changes often is a **hotspot**. Archify
+  cannot compute this, because it reads only one revision.
+- Surfaces: `graph_node` shows the measurements. `graph_report` gets a
+  hotspots section next to the hubs. `graph_affected` flags a hotspot in a
+  change's blast radius.
+
+**Open:** whether thresholds belong in `.codeboard/config` or in the rules
+file, and which grammars need special handling (`match` arms, `?`
+operators, short-circuit operators).
+
+## 2. Intended architecture, and drift
+
+**Archify:** a person or agent declares components, the analyzer maps them
+to code modules, and modules with no component are listed. The
+`archify-action` GitHub Action fails a pull request when the code drifts
+from the declared architecture.
+
+**Codeboard:** communities are *discovered* (Leiden), and the proposed
+rules are *pairwise* (`forbid A -> B`). Nothing records the intended
+components and their allowed dependencies as one model.
+
+**Proposal:** extend `.codeboard/rules` with component declarations:
+
+```
+component engine   internal/memory/** internal/postgres/**
+component adapters internal/mcp/** internal/rpc/**
+depends   adapters -> engine          # adapters call the engine, never the reverse
+```
+
+- `depends` lines are the only dependencies allowed between components;
+  any other dependency between components is a violation. They compile to
+  `forbid` rules, so they reuse the same evaluator.
+- A module matched by no component is reported as **unmapped**, and one
+  matched by two components is reported as ambiguous.
+- `graph_report` compares the declared components with the discovered
+  communities: a community spread across several components, or a
+  component split across many communities, is worth looking at.
+- `codeboard client rules check` (already proposed) is the CI drift
+  guard. No separate action is needed.
+
+## 3. Findings become todos, with pinned evidence
+
+**Archify:** each finding becomes a Markdown "AI task" built by fixed
+templates. The evidence is pinned by a SHA-256 of the exact source range.
+Before a task is copied, the evidence is checked again against the working
+tree, and a later run says "no longer detected" instead of "fixed".
+
+**Codeboard:** has shared [todos](../decisions/codeboard-architecture.md#todos)
+with claims, but nothing turns a rule violation, cycle, hotspot or finding
+into one, and nothing checks whether a todo's reason still holds.
+
+**Proposal:**
+
+- `todo_create` accepts a `source` link to a rule violation, cycle,
+  hotspot or finding. It stores the subject nodes and a hash of each cited
+  source range at the commit where the problem was found.
+- `todo_claim` and `todo_list` re-check those hashes against the branch
+  head. When the cited code has changed, the todo is marked **stale**.
+  When the problem is gone from the graph, it is marked **no longer
+  detected**. Both statuses report what changed, not that the problem
+  was fixed.
+- One todo per problem. A problem that comes back reopens its todo
+  instead of creating a duplicate. The key is the rule and subject, not
+  the message text.
+- A signal goes to whoever claimed the todo when its evidence changes.
+
+This uses the one thing Archify does not have: several agents sharing one
+queue of claimable work.
+
+## 4. Baselines, so CI fails only on new problems
+
+**Built** 2026-12-20, with the rules: see "Baselines" in
+[architecture rules](../decisions/code-graph-rules.md). Baselines cover
+rule violations only so far; findings and hotspots will use the same keys
+once they exist.
+
+**Archify:** `review.json` compares each run with a saved baseline. The CI
+check fails only on findings at or above a configured severity, and the
+summary counts suppressed findings.
+
+**Codeboard:** `graph_diff` and `pr_impact` compare two branches, but
+there is no recorded baseline. An existing repository with fifty cycles
+cannot turn on `acyclic` without fixing all fifty first.
+
+**Proposal:** a baseline is the set of problem keys (rule and subject,
+as in section 3) recorded at a named ref. `rules check --baseline main`
+fails only on keys missing from the baseline. `graph_report` counts how
+many baseline problems remain, so the number can only go down (a ratchet).
+The baseline is computed from the graph at that ref, not stored by hand,
+so it cannot go stale.
+
+## 5. A diagram of what a pull request changes
+
+**Archify:** the `archify-pr` skill attaches a diagram of a pull request's
+architectural change to the GitHub PR or GitLab MR.
+
+**Codeboard:** `pr_impact` and `graph_diff` return text, and the layout
+exports (SVG, JSON Canvas, GraphML) draw the whole graph or a
+neighbourhood. Nothing draws a diff.
+
+**Proposal:** an `svg` (and Mermaid, for Markdown comments) export of the
+module-level diff: the modules a PR touches, the dependencies it adds or
+removes, and the rules it breaks or fixes, laid out from the stored
+layout so positions are stable between pushes. `pr_triage` can attach it
+when it comments. Because it is drawn from the graph rather than written
+by a model, two runs on the same PR give the same picture, which
+Archify's model-written diagrams cannot.
+
+## 6. Say what the graph does not know
+
+**Archify:** every capture names its call model (for example
+`js-ts-lexical-v5`), and its documents list exactly what each model leaves
+unresolved. "An empty array without a recognized model does not establish
+that calls were collected."
+
+**Codeboard:** edges carry `EXTRACTED`, `INFERRED` or `AMBIGUOUS`, but
+`graph_report` does not say how much was left unresolved per language. An
+agent cannot tell "no callers" from "callers we cannot see" (dynamic
+dispatch, reflection, unresolved imports).
+
+**Proposal:** the extractor counts call sites and imports it could not
+resolve, per language and file. `graph_report` shows the counts.
+`graph_affected` and `graph_neighbors` add a note when a node's file has
+unresolved calls, so "no callers" comes with a warning attached.
+
+## Not adopting
+
+- **Host toolchains in the extractor.** Archify's Go, C/C++ and Java
+  adapters call the host's `go`, `libclang` and JDK, the Java pass has a
+  wall-clock budget, and results differ by machine. Codeboard's in-process
+  `go/types` and tree-sitter-in-WASM design avoids this; keep it that way.
+- **Model-written diagrams.** Codeboard draws from the graph. If a person
+  wants an explainer, an agent can pass Codeboard's graph output to
+  Archify.
+
+## Suggested order
+
+1. Baselines (4), because rules are not usable on existing repositories
+   without them. Build them with the rules.
+2. Unresolved counts (6): small, and they make every other answer more
+   trustworthy.
+3. Complexity and hotspots (1).
+4. Findings to todos (3), once rules and findings exist to feed it.
+5. Components and drift (2), as an extension of rules.
+6. PR diff diagrams (5).

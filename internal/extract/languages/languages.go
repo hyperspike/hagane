@@ -29,6 +29,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/extract/protobuf"
 	"vouchersecurity.com/codeboard/internal/extract/python"
 	"vouchersecurity.com/codeboard/internal/extract/rego"
+	"vouchersecurity.com/codeboard/internal/extract/rules"
 	"vouchersecurity.com/codeboard/internal/extract/rust"
 	"vouchersecurity.com/codeboard/internal/extract/sql"
 	"vouchersecurity.com/codeboard/internal/extract/swift"
@@ -43,5 +44,5 @@ import (
 
 // All is every language extractor, in a fixed order.
 func All() []extract.Extractor {
-	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, markdown.Extractor{}, mandoc.Extractor{}, web.Extractor{}, sql.Extractor{}, terraform.Extractor{}, protobuf.Extractor{}, asn1.Extractor{}, yaml.Extractor{}, makefile.Extractor{}, kconfig.Extractor{}, bash.Extractor{}, just.Extractor{}, dockerfile.Extractor{}, cmake.Extractor{}, goasm.Extractor{}, java.Extractor{}, csharp.Extractor{}, zig.Extractor{}, lua.Extractor{}, jsondoc.Extractor{}, xmldoc.Extractor{}, diagram.Extractor{}, cue.Extractor{}, rego.Extractor{}, cedar.Extractor{}, graphql.Extractor{}, x86asm.Extractor{}, prisma.Extractor{}, dotenv.Extractor{}, manifest.Extractor{}}
+	return []extract.Extractor{golang.Extractor{}, python.Extractor{}, typescript.Extractor{}, rust.Extractor{}, swift.Extractor{}, cfamily.Extractor{}, markdown.Extractor{}, mandoc.Extractor{}, web.Extractor{}, sql.Extractor{}, terraform.Extractor{}, protobuf.Extractor{}, asn1.Extractor{}, yaml.Extractor{}, makefile.Extractor{}, kconfig.Extractor{}, bash.Extractor{}, just.Extractor{}, dockerfile.Extractor{}, cmake.Extractor{}, goasm.Extractor{}, java.Extractor{}, csharp.Extractor{}, zig.Extractor{}, lua.Extractor{}, jsondoc.Extractor{}, xmldoc.Extractor{}, diagram.Extractor{}, cue.Extractor{}, rego.Extractor{}, cedar.Extractor{}, graphql.Extractor{}, x86asm.Extractor{}, prisma.Extractor{}, dotenv.Extractor{}, manifest.Extractor{}, rules.Extractor{}}
 }

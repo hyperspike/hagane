@@ -317,7 +317,7 @@ Roles are `reader`, `writer` and `maintainer`. A grant applies to that scope onl
 | `memory_search`, `memory_get`, `memory_history`, `memory_recent` | reader |
 | `memory_create`, `memory_update` | writer |
 | `memory_supersede`, `memory_approve` | maintainer |
-| `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_diff`, `graph_impact`, `graph_stats`, `graph_upgrade_impact`, `graph_advisories` | reader (read-only) |
+| `graph_list`, `graph_query`, `graph_find`, `graph_search`, `graph_node`, `graph_neighbors`, `graph_traverse`, `graph_path`, `graph_affected`, `graph_hubs`, `graph_community`, `graph_report`, `graph_cycles`, `graph_rules`, `graph_diff`, `graph_impact`, `graph_stats`, `graph_upgrade_impact`, `graph_advisories` | reader (read-only) |
 | `graph_source`, `graph_grep`, `doc_section` | reader with a role on the scope itself, where the scope stores source (read-only) |
 | `source_policy` | reader (read-only): a scope's source storage mode and why |
 | `agent_list` | reader (read-only): agents present in a scope |

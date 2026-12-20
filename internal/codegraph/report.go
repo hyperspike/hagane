@@ -53,7 +53,12 @@ type Report struct {
 	// largest few (graph_cycles lists them all).
 	ImportCycles int           `json:"import_cycles"`
 	Cycles       []ImportCycle `json:"cycles"`
-	Questions    []Question    `json:"questions"`
+	// Rules summarises the architecture rules (graph_rules), when the
+	// repository has any; Broken lists the violated and invalid ones, each
+	// with at most one violation.
+	Rules     *RuleSummary `json:"rules,omitempty"`
+	Broken    []RuleResult `json:"broken_rules,omitempty"`
+	Questions []Question   `json:"questions"`
 	// Refreshing: this is the stored report of the graph's current state,
 	// served while the graph worker refreshes its analytics, due again
 	// without a new ingest (resolved dependency uses). Its hubs and
@@ -135,7 +140,7 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 // with any change to what a report holds or how it is computed, so a stored
 // report would differ from a fresh one: readers then ignore the stored
 // reports, and the graph worker rebuilds them.
-const reportFormat = 1
+const reportFormat = 2 // 2: architecture rules
 
 // Tag identifies a stored report's contents, for an HTTP ETag: the same tag
 // means the same report. It is empty for a report built per request (the
@@ -188,6 +193,9 @@ func buildReport(ctx context.Context, q *db.Queries, graph uuid.UUID) (Report, e
 			return err
 		}
 		r.ImportCycles, r.Cycles = len(cycles), cycles[:min(reportCycles, len(cycles))]
+		if err := reportRules(ctx, q, g, &r); err != nil {
+			return err
+		}
 		r.Questions = questions(r)
 		return nil
 	}()
@@ -381,9 +389,34 @@ func quoteLabel(label string, id int) string {
 	return fmt.Sprintf("community %d (%s)", id, label)
 }
 
+// reportRules adds the rules summary and the broken rules to r.
+func reportRules(ctx context.Context, q *db.Queries, g Graph, r *Report) error {
+	rules, err := storedRules(ctx, q, g)
+	if err != nil || len(rules) == 0 {
+		return err
+	}
+	mg, err := moduleGraph(ctx, q, g)
+	if err != nil {
+		return err
+	}
+	res := CheckRules(rules, mg, nil, 1)
+	sum := Summarize(res)
+	r.Rules = &sum
+	for _, x := range res {
+		if x.Status != RuleHolds {
+			r.Broken = append(r.Broken, x)
+		}
+	}
+	return nil
+}
+
 // questions suggests what to ask next, each with the call that answers it.
 func questions(r Report) []Question {
 	var out []Question
+	if len(r.Broken) > 0 {
+		out = append(out, Question{Question: fmt.Sprintf("Which imports break %s, and which should go?", r.Broken[0].Text),
+			Tool: "graph_rules", Args: map[string]any{}})
+	}
 	for _, h := range r.Hubs[:min(3, len(r.Hubs))] {
 		out = append(out, Question{Question: fmt.Sprintf("What depends on %s, and what would a change to it break?", h.Key),
 			Tool: "graph_affected", Args: map[string]any{"node": h.Key}})
@@ -449,6 +482,33 @@ func (r Report) Markdown(g Graph) string {
 	b.WriteString("| Node kind | Count |\n| --- | --- |\n")
 	for _, k := range kinds {
 		fmt.Fprintf(&b, "| %s | %d |\n", k, r.Stats.Nodes[k])
+	}
+	if r.Rules != nil {
+		fmt.Fprintf(&b, "\n## Architecture rules\n\n%d rules: %d hold, %d violated, %d invalid.\n", r.Rules.Rules, r.Rules.Holds, r.Rules.Violated, r.Rules.Invalid)
+		if len(r.Broken) > 0 {
+			b.WriteString("\n")
+		}
+		for _, x := range r.Broken {
+			fmt.Fprintf(&b, "- line %d %s: %s", x.Line, mdCode(x.Text), x.Status)
+			switch {
+			case x.Error != "":
+				fmt.Fprintf(&b, " (%s)", mdCell(x.Error))
+			case len(x.Violations) > 0:
+				v := x.Violations[0]
+				hops := make([]string, 0, len(v.Path)+1)
+				for _, h := range v.Path {
+					hops = append(hops, mdCode(h.From))
+				}
+				if len(v.Path) > 0 {
+					hops = append(hops, mdCode(v.Path[len(v.Path)-1].To))
+				}
+				fmt.Fprintf(&b, ", %d in all, e.g. %s", x.Total, strings.Join(hops, " → "))
+			}
+			if x.Reason != "" {
+				fmt.Fprintf(&b, ". %s", mdCell(x.Reason))
+			}
+			b.WriteString("\n")
+		}
 	}
 	if len(r.Hubs) > 0 {
 		b.WriteString("\n## Hubs\n\nThe most-connected declarations:\n\n| Node | Kind | Degree |\n| --- | --- | --- |\n")

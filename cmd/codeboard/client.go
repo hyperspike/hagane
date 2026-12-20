@@ -22,6 +22,7 @@ const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp|report [fla
        codeboard client daemon [add|remove|list|status|stop] [flags]
        codeboard client agents list|retire|enroll|rotate [flags]
        codeboard client hook|hook-guard|install-hooks|install-instructions
+       codeboard client rules check [flags] [DIR]
 
 Runs beside a coding session in the git repository containing DIR (default .).
 
@@ -36,6 +37,8 @@ Runs beside a coding session in the git repository containing DIR (default .).
   report write the branch's graph report to GRAPH_REPORT.md (or -o FILE,
          - for stdout); see "client report -h". Syncs write it too when
          the repository's .codeboard/config says "report = on"
+  rules  check .codeboard/rules locally (CI, pre-commit); see
+         "client rules check -h"
   watch  keep the code graph in sync, without the MCP server
   mcp    serve the MCP server only
   daemon run or manage the per-user client daemon; see "client daemon -h"
@@ -124,6 +127,8 @@ func clientCmd(ctx context.Context, args []string) error {
 		return clientInstallInstructionsCmd(args[1:], os.Stdout)
 	case "report":
 		return clientReportCmd(ctx, args[1:], os.Stdout, os.Stderr)
+	case "rules":
+		return clientRulesCmd(ctx, args[1:], os.Stdout)
 	case "run", "shim", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)

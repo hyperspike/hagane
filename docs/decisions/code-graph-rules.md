@@ -1,6 +1,14 @@
 # Decision: architecture rules checked against the code graph
 
-Status: proposed, 2026-12-01. Nothing is built. It reuses the module
+Status: accepted in part, 2026-12-20. Built: the rules file and its three
+kinds, rule nodes, `graph_rules`, the report's rules section,
+`codeboard client rules check` and baselines (see "Baselines"). Not yet
+built: violations in `graph_diff` and `pr_impact`, rules on `graph_node`,
+the signal on introduction and the MCP prompts. Code:
+`internal/codegraph/rules.go` (parsing and evaluation, shared by server
+and client), `internal/codegraph/rules_read.go`, `internal/extract/rules`,
+`internal/client/rules.go`, `cmd/codeboard/client_rules.go`. The
+repository's own rules are in `.codeboard/rules`. It reuses the module
 graph behind `graph_cycles` (`code-graph-cycles-and-diff.md`), sits beside
 [findings](code-graph-findings.md) and [pull request impact](pr-impact.md),
 and proposes MCP prompts so that agents and people ask these questions
@@ -151,6 +159,43 @@ A violation names the rule and gives one shortest chain of imports from
 The bespoke tests can stay. Once the rules are built, the
 `internal/memory` test becomes two lines in `.codeboard/rules`, and the
 test can be retired or kept as a cross-check.
+
+### Baselines
+
+A repository with existing violations cannot turn a rule on without
+fixing all of them first, so a check can compare against a **baseline**:
+another revision of the same repository. The rules are always the checked
+tree's; they are evaluated against the baseline's module graph too, and a
+violation whose key the baseline also gives is marked `in_baseline` and
+not counted as new. A check fails only on an invalid rule or a new
+violation, so the number of violations can only go down: a ratchet.
+
+A violation's key is the rule's identity (kind, patterns and `with
+tests`, not its line or reason) and the modules involved: `from>to` for
+`forbid` and `allow`, the cycle's members for `acyclic`. Lines are left
+out so a baseline survives unrelated edits. The baseline is computed from
+the graph at that revision, never stored by hand, so it cannot go stale.
+
+- `graph_rules` takes `baseline`, a branch synced to the server (`""`
+  for the repository's main or master graph).
+- `codeboard client rules check --baseline origin/main` extracts that
+  commit locally, so CI needs no server. It exits 1 on an invalid rule or
+  a new violation and 2 when the check cannot run.
+
+Archify's `review.json` (`docs/roadmap/archify-gaps.md`) prompted this;
+Archify stores a baseline file, which goes stale as the code moves.
+
+### What the module graph holds
+
+The same function builds the module graph on the server (from the stored
+graph) and on the client (from an extraction): `contains` folds files
+into Go packages, then `imports` edges join modules. Imports from
+manifests (`go.mod`, `go.work`, Cargo manifests, MSBuild `.props`, any
+node marked `manifest`) are left out: they declare dependencies, and an
+`allow dep:go:x <- internal/mcp` rule would otherwise fail on `go.mod`.
+Imports between dependency nodes (lockfiles) are left out too. Unlike
+cycles, Rust is kept: a rule about layering inside a crate is meaningful.
+A pattern must match a module that imports or is imported, or a package.
 
 ## MCP prompts: asking the questions
 

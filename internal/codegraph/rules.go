@@ -1,0 +1,599 @@
+package codegraph
+
+import (
+	"cmp"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+)
+
+// Architecture rules (docs/decisions/code-graph-rules.md) are lines of the
+// repository's RulesPath, checked against the module graph that cycles use:
+// imports between Go packages, and between other languages' files, plus
+// imports of dependency nodes. The extractor records each line as a rule
+// node; parsing and evaluation are pure functions here, shared by the server
+// (graph_rules) and the client (codeboard client rules check), so both give
+// the same answer for the same tree.
+const (
+	RulesPath     = ".codeboard/rules"
+	RulesLanguage = "codeboard_rules"
+	RuleKind      = "rule"
+	// maxRuleLine bounds one rule's text (a node's signature holds it).
+	maxRuleLine = 2048
+)
+
+// Rule kinds.
+const (
+	RuleForbid       = "forbid"
+	RuleForbidDirect = "forbid_direct"
+	RuleAllow        = "allow"
+	RuleAcyclic      = "acyclic"
+)
+
+// Rule statuses.
+const (
+	RuleHolds    = "holds"
+	RuleViolated = "violated"
+	RuleInvalid  = "invalid"
+)
+
+// Rule is one parsed line of RulesPath.
+type Rule struct {
+	Line int    `json:"line"`
+	Text string `json:"text"`
+	Kind string `json:"kind,omitempty"`
+	// From and To are module key globs: forbid From -> To; allow To <- From
+	// (only From may import To); acyclic From.
+	From []string `json:"from,omitempty"`
+	To   []string `json:"to,omitempty"`
+	// WithTests counts imports from test code, which are otherwise left
+	// out, as they are for cycles.
+	WithTests bool   `json:"with_tests,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	// Error is why the line does not parse.
+	Error string `json:"error,omitempty"`
+}
+
+// ID is the rule's identity without its line or reason, so a baseline
+// survives the rule moving within the file or its comment changing.
+func (r Rule) ID() string {
+	id := r.Kind + " " + strings.Join(r.From, " ") + " > " + strings.Join(r.To, " ")
+	if r.WithTests {
+		id += " with tests"
+	}
+	return id
+}
+
+// ParseRules parses a rules file: one rule per line, blank lines and lines
+// starting with # ignored, a trailing "# ..." being the rule's reason.
+func ParseRules(text string) []Rule {
+	var out []Rule
+	for i, line := range strings.Split(text, "\n") {
+		if r, ok := ParseRule(i+1, line); ok {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// ParseRule parses one line; ok is false for a blank or comment line.
+func ParseRule(lineNo int, line string) (Rule, bool) {
+	line = strings.TrimRight(line, "\r")
+	body, reason := line, ""
+	if i := commentStart(line); i >= 0 {
+		body, reason = line[:i], strings.TrimSpace(line[i+1:])
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return Rule{}, false
+	}
+	r := Rule{Line: lineNo, Text: body, Reason: reason}
+	if len(line) > maxRuleLine {
+		r.Error = fmt.Sprintf("the line is longer than %d bytes", maxRuleLine)
+		return r, true
+	}
+	f := strings.Fields(body)
+	if n := len(f); n >= 2 && f[n-2] == "with" && f[n-1] == "tests" {
+		r.WithTests = true
+		f = f[:n-2]
+	}
+	split := func(sep string) ([]string, []string, bool) {
+		i := slices.Index(f, sep)
+		if i < 0 || slices.Index(f[i+1:], sep) >= 0 {
+			return nil, nil, false
+		}
+		return f[:i], f[i+1:], true
+	}
+	switch {
+	case len(f) == 0:
+		r.Error = "a rule needs a kind: forbid, allow or acyclic"
+	case f[0] == "forbid":
+		f = f[1:]
+		r.Kind = RuleForbid
+		if len(f) > 0 && f[0] == "direct" {
+			r.Kind, f = RuleForbidDirect, f[1:]
+		}
+		var ok bool
+		if r.From, r.To, ok = split("->"); !ok || len(r.From) == 0 || len(r.To) == 0 {
+			r.Error = "forbid needs one -> with patterns on both sides: forbid A -> B"
+		}
+	case f[0] == "allow":
+		f = f[1:]
+		var ok bool
+		r.Kind = RuleAllow
+		if r.To, r.From, ok = split("<-"); !ok || len(r.From) == 0 || len(r.To) == 0 {
+			r.Error = "allow needs one <- with patterns on both sides: allow B <- A1 A2"
+		}
+	case f[0] == "acyclic":
+		r.Kind, r.From = RuleAcyclic, f[1:]
+		if len(r.From) == 0 {
+			r.Error = "acyclic needs at least one pattern: acyclic A"
+		}
+	default:
+		r.Error = fmt.Sprintf("unknown rule kind %q: use forbid, allow or acyclic", f[0])
+	}
+	if r.Error == "" {
+		for _, p := range append(slices.Clone(r.From), r.To...) {
+			if err := checkModuleGlob(p); err != nil {
+				r.Error = err.Error()
+				break
+			}
+		}
+	}
+	return r, true
+}
+
+// commentStart is the index of a # that starts a comment: at the start of
+// the line or after white space, so a # inside a pattern is not one.
+func commentStart(line string) int {
+	for i := 0; i < len(line); i++ {
+		if line[i] == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
+			return i
+		}
+	}
+	return -1
+}
+
+func checkModuleGlob(p string) error {
+	if p == "->" || p == "<-" {
+		return fmt.Errorf("unexpected %s", p)
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "**" {
+			continue
+		}
+		if strings.Contains(seg, "**") {
+			return fmt.Errorf("pattern %q: ** must be a whole path segment", p)
+		}
+		if _, err := path.Match(seg, ""); err != nil {
+			return fmt.Errorf("pattern %q: %v", p, err)
+		}
+	}
+	return nil
+}
+
+// MatchModule matches a module key against a glob in which * stands for
+// any run of characters within a segment and ** for any number of whole
+// segments. Dependency keys (dep:go:github.com/x/y) match by their slash
+// segments, too.
+func MatchModule(pattern, key string) bool {
+	return matchModuleSegments(strings.Split(pattern, "/"), strings.Split(key, "/"))
+}
+
+func matchModuleSegments(ps, ns []string) bool {
+	for len(ps) > 0 {
+		if ps[0] == "**" {
+			for i := 0; i <= len(ns); i++ {
+				if matchModuleSegments(ps[1:], ns[i:]) {
+					return true
+				}
+			}
+			return false
+		}
+		if len(ns) == 0 {
+			return false
+		}
+		if ok, _ := path.Match(ps[0], ns[0]); !ok {
+			return false
+		}
+		ps, ns = ps[1:], ns[1:]
+	}
+	return len(ns) == 0
+}
+
+func matchAny(patterns []string, key string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool { return MatchModule(p, key) })
+}
+
+// ModuleEdge is one import between modules: From imports To, made by the
+// import at File:Line. Test is set when the importing file is test code.
+type ModuleEdge struct {
+	From, To string
+	File     string
+	Line     int
+	Test     bool
+}
+
+// ModuleGraph is the import graph rules are checked against.
+type ModuleGraph struct {
+	// Modules are every module that imports or is imported, plus any
+	// others the caller knows of (packages without imports). Sorted.
+	Modules []string
+	Edges   []ModuleEdge
+}
+
+// RuleResult is one rule checked against a module graph.
+type RuleResult struct {
+	Rule
+	Status string `json:"status"`
+	// Violations lists the problems found, at most the limit asked for;
+	// Total counts them all. With a baseline, New counts those not in it.
+	Violations []RuleViolation `json:"violations,omitempty"`
+	Total      int             `json:"total"`
+	New        int             `json:"new"`
+}
+
+// RuleViolation is one way a rule fails: an import chain from From to To
+// (forbid, allow) or a cycle among Members (acyclic).
+type RuleViolation struct {
+	// Key identifies the violation across commits: the rule's ID and the
+	// modules involved, never lines. Baselines compare keys.
+	Key     string     `json:"key"`
+	From    string     `json:"from,omitempty"`
+	To      string     `json:"to,omitempty"`
+	Members []string   `json:"members,omitempty"`
+	Path    []CycleHop `json:"path"`
+	// InBaseline marks a violation the baseline also has: an existing
+	// problem rather than a new one.
+	InBaseline bool `json:"in_baseline,omitempty"`
+}
+
+// RuleSummary counts rules by status. New counts violations not in the
+// baseline (all of them without one).
+type RuleSummary struct {
+	Rules    int `json:"rules"`
+	Holds    int `json:"holds"`
+	Violated int `json:"violated"`
+	Invalid  int `json:"invalid"`
+	New      int `json:"new_violations"`
+}
+
+// Failing reports whether a check should fail: an invalid rule, or a
+// violation the baseline does not have.
+func (s RuleSummary) Failing() bool { return s.Invalid > 0 || s.New > 0 }
+
+// Summarize counts results.
+func Summarize(rs []RuleResult) RuleSummary {
+	s := RuleSummary{Rules: len(rs)}
+	for _, r := range rs {
+		switch r.Status {
+		case RuleHolds:
+			s.Holds++
+		case RuleViolated:
+			s.Violated++
+		case RuleInvalid:
+			s.Invalid++
+		}
+		s.New += r.New
+	}
+	return s
+}
+
+// CheckRules evaluates rules against g. baseline, when not nil, is the set
+// of violation keys the same rules give at the baseline ref
+// (ViolationKeys): violations in it are marked and not counted as new.
+// limit bounds the violations listed per rule (0: all).
+func CheckRules(rules []Rule, g ModuleGraph, baseline map[string]bool, limit int) []RuleResult {
+	ev := newRuleEval(g)
+	out := make([]RuleResult, 0, len(rules))
+	for _, r := range rules {
+		res := RuleResult{Rule: r}
+		var vs []RuleViolation
+		if r.Error == "" {
+			vs, res.Error = ev.check(r)
+		}
+		switch {
+		case res.Error != "":
+			res.Status, vs = RuleInvalid, nil
+		case len(vs) > 0:
+			res.Status = RuleViolated
+		default:
+			res.Status = RuleHolds
+		}
+		res.Total = len(vs)
+		for i := range vs {
+			if baseline != nil && baseline[vs[i].Key] {
+				vs[i].InBaseline = true
+			} else {
+				res.New++
+			}
+		}
+		// New problems first, so a capped list still shows them.
+		slices.SortStableFunc(vs, func(a, b RuleViolation) int {
+			return cmp.Compare(boolInt(a.InBaseline), boolInt(b.InBaseline))
+		})
+		if limit > 0 && len(vs) > limit {
+			vs = vs[:limit]
+		}
+		res.Violations = vs
+		out = append(out, res)
+	}
+	return out
+}
+
+// ViolationKeys is the set of violation keys rules give against g: a
+// baseline for CheckRules.
+func ViolationKeys(rules []Rule, g ModuleGraph) map[string]bool {
+	keys := map[string]bool{}
+	for _, r := range CheckRules(rules, g, nil, 0) {
+		for _, v := range r.Violations {
+			keys[v.Key] = true
+		}
+	}
+	return keys
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+type ruleEval struct {
+	modules []string
+	// adj[withTests] lists, per module, its first import of each other
+	// module, by target.
+	adj [2]map[string][]importEdge
+}
+
+func newRuleEval(g ModuleGraph) *ruleEval {
+	ev := &ruleEval{}
+	seen := map[string]bool{}
+	add := func(m string) {
+		if m != "" && !seen[m] {
+			seen[m] = true
+			ev.modules = append(ev.modules, m)
+		}
+	}
+	for _, m := range g.Modules {
+		add(m)
+	}
+	var prod, all []importEdge
+	for _, e := range g.Edges {
+		add(e.From)
+		add(e.To)
+		if e.From == e.To {
+			continue
+		}
+		ie := importEdge{e.From, e.To, e.File, e.Line}
+		all = append(all, ie)
+		if !e.Test {
+			prod = append(prod, ie)
+		}
+	}
+	slices.Sort(ev.modules)
+	ev.adj[0], ev.adj[1] = adjacency(prod), adjacency(all)
+	return ev
+}
+
+// adjacency keeps the first import (by file, then line) of each module
+// pair, with neighbours in key order, so results are deterministic.
+func adjacency(edges []importEdge) map[string][]importEdge {
+	slices.SortFunc(edges, func(a, b importEdge) int {
+		return cmp.Or(strings.Compare(a.from, b.from), strings.Compare(a.to, b.to), strings.Compare(a.file, b.file), cmp.Compare(a.line, b.line))
+	})
+	adj := map[string][]importEdge{}
+	for i, e := range edges {
+		if i > 0 && edges[i-1].from == e.from && edges[i-1].to == e.to {
+			continue
+		}
+		adj[e.from] = append(adj[e.from], e)
+	}
+	return adj
+}
+
+func (ev *ruleEval) matching(patterns []string) []string {
+	var out []string
+	for _, m := range ev.modules {
+		if matchAny(patterns, m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// unmatched names the first pattern that matches no module: a rule about a
+// renamed package should fail loudly, not pass forever.
+func (ev *ruleEval) unmatched(patterns []string) string {
+	for _, p := range patterns {
+		if !slices.ContainsFunc(ev.modules, func(m string) bool { return MatchModule(p, m) }) {
+			return p
+		}
+	}
+	return ""
+}
+
+func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
+	for _, side := range [][]string{r.From, r.To} {
+		if p := ev.unmatched(side); p != "" {
+			return nil, fmt.Sprintf("pattern %q matches no module", p)
+		}
+	}
+	adj := ev.adj[boolInt(r.WithTests)]
+	id := r.ID()
+	var out []RuleViolation
+	hop := func(e importEdge) CycleHop { return CycleHop{From: e.from, To: e.to, File: e.file, Line: e.line} }
+	switch r.Kind {
+	case RuleForbidDirect:
+		for _, a := range ev.matching(r.From) {
+			for _, e := range adj[a] {
+				if e.to != a && matchAny(r.To, e.to) {
+					out = append(out, RuleViolation{Key: id + "|" + a + ">" + e.to, From: a, To: e.to, Path: []CycleHop{hop(e)}})
+				}
+			}
+		}
+	case RuleForbid:
+		for _, a := range ev.matching(r.From) {
+			for _, p := range reachable(adj, a, func(m string) bool { return m != a && matchAny(r.To, m) }) {
+				b := p[len(p)-1].to
+				path := make([]CycleHop, len(p))
+				for i, e := range p {
+					path[i] = hop(e)
+				}
+				out = append(out, RuleViolation{Key: id + "|" + a + ">" + b, From: a, To: b, Path: path})
+			}
+		}
+	case RuleAllow:
+		// Only From may import To directly; modules within To may import
+		// each other.
+		for _, x := range ev.modules {
+			if matchAny(r.From, x) || matchAny(r.To, x) {
+				continue
+			}
+			for _, e := range adj[x] {
+				if matchAny(r.To, e.to) {
+					out = append(out, RuleViolation{Key: id + "|" + x + ">" + e.to, From: x, To: e.to, Path: []CycleHop{hop(e)}})
+				}
+			}
+		}
+	case RuleAcyclic:
+		var edges []importEdge
+		for _, a := range ev.matching(r.From) {
+			for _, e := range adj[a] {
+				if matchAny(r.From, e.to) {
+					edges = append(edges, e)
+				}
+			}
+		}
+		for _, c := range findCycles(edges) {
+			out = append(out, RuleViolation{Key: id + "|" + strings.Join(c.Members, ","), Members: c.Members, Path: c.Path})
+		}
+	default:
+		return nil, "unknown rule kind " + r.Kind
+	}
+	return out, ""
+}
+
+// reachable walks breadth-first from start and returns, for every module
+// target accepts, one shortest import chain to it, in the order reached.
+func reachable(adj map[string][]importEdge, start string, target func(string) bool) [][]importEdge {
+	prev := map[string]importEdge{}
+	visited := map[string]bool{start: true}
+	queue := []string{start}
+	var out [][]importEdge
+	for len(queue) > 0 {
+		v := queue[0]
+		queue = queue[1:]
+		for _, e := range adj[v] {
+			if visited[e.to] {
+				continue
+			}
+			visited[e.to] = true
+			prev[e.to] = e
+			queue = append(queue, e.to)
+			if target(e.to) {
+				var p []importEdge
+				for x := e.to; x != start; x = prev[x].from {
+					p = append(p, prev[x])
+				}
+				slices.Reverse(p)
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// RuleSourceSkipped reports whether imports from a source node stay out of
+// the module graph: manifests (go.mod, Cargo.toml, MSBuild props) declare
+// dependencies rather than import them, and dependency nodes import each
+// other only in lockfiles.
+func RuleSourceSkipped(key, language string, manifest bool) bool {
+	switch {
+	case manifest, strings.HasPrefix(key, depPrefixKey):
+		return true
+	case language == "gomod", language == "gowork", language == "toml":
+		return true
+	}
+	return path.Ext(key) == ".props"
+}
+
+// depPrefixKey is how dependency node keys start (extract.DependencyKey).
+const depPrefixKey = "dep:"
+
+// ModuleGraphFromFiles builds the module graph from an extraction, as the
+// server builds it from the stored graph (moduleGraph), so the client's
+// rules check and graph_rules agree.
+func ModuleGraphFromFiles(files []File) ModuleGraph {
+	type info struct {
+		lang, kind     string
+		test, manifest bool
+	}
+	nodes := map[string]info{}
+	var contains []Edge
+	for _, f := range files {
+		for _, n := range f.Nodes {
+			t, _ := n.Attrs["test"].(bool)
+			m, _ := n.Attrs["manifest"].(bool)
+			nodes[n.Key] = info{f.Language, n.Kind, t, m}
+		}
+		for _, e := range f.Edges {
+			if e.Kind == "contains" {
+				contains = append(contains, e)
+			}
+		}
+	}
+	// Package -> file containment folds files into packages, and makes the
+	// package a module (CodePackageFiles on the server).
+	var g ModuleGraph
+	unit := map[string]string{}
+	for _, e := range contains {
+		if nodes[e.Src].kind == "package" && nodes[e.Dst].kind == "file" {
+			unit[e.Dst] = e.Src
+			g.Modules = append(g.Modules, e.Src)
+		}
+	}
+	for _, f := range files {
+		for _, e := range f.Edges {
+			if e.Kind != "imports" {
+				continue
+			}
+			src := nodes[e.Src]
+			if RuleSourceSkipped(e.Src, src.lang, src.manifest) {
+				continue
+			}
+			from, to := e.Src, e.Dst
+			if u, ok := unit[from]; ok {
+				from = u
+			}
+			if u, ok := unit[to]; ok {
+				to = u
+			}
+			g.Edges = append(g.Edges, ModuleEdge{From: from, To: to, File: f.Path, Line: e.Line, Test: src.test})
+		}
+	}
+	slices.Sort(g.Modules)
+	g.Modules = slices.Compact(g.Modules)
+	return g
+}
+
+// RulesFromFiles returns the rules an extraction recorded, by line.
+func RulesFromFiles(files []File) []Rule {
+	var out []Rule
+	for _, f := range files {
+		if f.Path != RulesPath {
+			continue
+		}
+		for _, n := range f.Nodes {
+			if n.Kind == RuleKind {
+				if r, ok := ParseRule(n.StartLine, n.Signature); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Rule) int { return cmp.Compare(a.Line, b.Line) })
+	return out
+}
