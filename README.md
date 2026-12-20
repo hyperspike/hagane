@@ -14,6 +14,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/mcpgw` | The MCP gateway: one REST call per tool call |
 | `internal/store` | goose migrations, sqlc queries (`internal/store/db`), the request transaction and the permission function |
 | `internal/fixture` | The development and test data set (`make serve` seeds it) |
+| `internal/authz` | gitdb's AuthzProvider (`gitdb.authz.v1`): gitdb asks Hagane who may read, push, force-push, delete a ref or administer a repo |
 | `internal/gitdb` | `server.Git` on gitdb: `gitdb.git.v1` over gRPC (the `github.com/hyperspike/gitdb/api` client) and gitdb's admin REST API for creating and renaming repos |
 | `tools/` | A separate module for heavy build tools (sqlc) |
 | `web/src/api` | The SPA's generated types and client |
@@ -43,6 +44,12 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - Hagane calls as its forge service account, which needs an org-admin grant in each gitdb org. Commits it makes are attributed by author; `ActingFor` waits until Hagane's users exist in gitdb;
 - gitdb stores SHA-1 repos only, so `object_format` defaults to `sha1` and `sha256` is refused;
 - users, bots, agents and orgs share one namespace, as in gitdb (every gitdb user has a personal org).
+
+**gitdb asks Hagane.** With `HAGANE_AUTHZ_LISTEN` set, `hagane serve` also serves gitdb's AuthzProvider. gitdb's router then asks Hagane about every git fetch and push and every gitdb API call, and gitdb's own grants count for nothing:
+- principals and repos are named by gitdb's ids. `hagane sync-gitdb-users` creates Hagane's users and bots in gitdb and records their ids (agents act through Hagane's API). An account gitdb has and Hagane doesn't is refused;
+- the decision uses the same permission functions as Hagane's API: read needs `repo.contents.read`, push `repo.branches.write`, force-push and ref deletion `repo.branches.delete`, and SetHead `repo.settings.write`. Nobody rewrites or deletes the default branch over git, and agents can't rewrite or delete branches over git at all, since those need an approval through Hagane's API;
+- the forge's own account (`HAGANE_GITDB_FORGE_ID`) may do anything, since Hagane authorized the request first; acting for a user, it gets that user's answer;
+- gitdb caches answers for a minute. A change to a membership, grant, role or repo notifies `hagane_authz` from the database, and the provider streams it to gitdb (Watch), so it applies at once. gitdb re-checks every write uncached right before it commits, so a revoked push is refused even without a notice.
 
 The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) on the same test PostgreSQL. Until gitdb is published, `go.mod` replaces both gitdb modules with `../gitdb`, so this repo needs gitdb checked out beside it.
 

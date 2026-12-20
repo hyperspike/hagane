@@ -1,7 +1,10 @@
 // Command hagane is the Hagane forge server.
 //
 //	hagane migrate   apply migrations and sync the built-in roles, as the schema owner
-//	hagane serve     serve the API (/api/v1, /api/ui) and the MCP gateway (/mcp)
+//	hagane serve     serve the API (/api/v1, /api/ui) and the MCP gateway (/mcp),
+//	                 and gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
+//	hagane sync-gitdb-users
+//	                 create Hagane's users and bots in gitdb, as the schema owner
 //
 // Configuration is by environment:
 //
@@ -13,6 +16,10 @@
 //	HAGANE_GITDB_ADMIN_URL       gitdb's admin REST base URL
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
 //	HAGANE_GITDB_INSECURE        "1" dials gRPC without TLS
+//	HAGANE_GITDB_FORGE_ID        the forge service account's gitdb principal id
+//	HAGANE_AUTHZ_LISTEN          the AuthzProvider's address: unix:///path, or
+//	                             host:port with HAGANE_AUTHZ_TLS_CERT and _KEY
+//	                             (gitdb refuses plaintext except on a socket)
 //
 // `serve -fixture` also seeds the development fixture into an empty
 // database (see internal/fixture for its tokens). Its repos exist only in
@@ -24,19 +31,26 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 
+	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/mcpgw"
@@ -47,7 +61,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture]")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,6 +72,8 @@ func main() {
 		err = migrate(ctx)
 	case "serve":
 		err = serve(ctx, os.Args[2:])
+	case "sync-gitdb-users":
+		err = syncUsers(ctx)
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -135,8 +151,7 @@ func serve(ctx context.Context, args []string) error {
 	var git server.Git
 	gitdbName := "fake (in memory)"
 	if a := os.Getenv("HAGANE_GITDB_ADDR"); a != "" {
-		g, err := gitdb.New(gitdb.Config{Addr: a, AdminURL: os.Getenv("HAGANE_GITDB_ADMIN_URL"),
-			Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1"})
+		g, err := dialGitdb()
 		if err != nil {
 			return err
 		}
@@ -154,6 +169,14 @@ func serve(ctx context.Context, args []string) error {
 	}
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil))
 
+	if l := os.Getenv("HAGANE_AUTHZ_LISTEN"); l != "" {
+		stopAuthz, err := serveAuthz(ctx, pool, l)
+		if err != nil {
+			return err
+		}
+		defer stopAuthz()
+	}
+
 	hs := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -166,4 +189,71 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	return nil
+}
+
+func dialGitdb() (*gitdb.Git, error) {
+	a, err := env("HAGANE_GITDB_ADDR")
+	if err != nil {
+		return nil, err
+	}
+	return gitdb.New(gitdb.Config{Addr: a, AdminURL: os.Getenv("HAGANE_GITDB_ADMIN_URL"),
+		Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1"})
+}
+
+// serveAuthz serves gitdb's AuthzProvider on l until stopped.
+func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string) (func(), error) {
+	forge, err := strconv.ParseInt(os.Getenv("HAGANE_GITDB_FORGE_ID"), 10, 64)
+	if err != nil || forge <= 0 {
+		return nil, errors.New("HAGANE_GITDB_FORGE_ID must be the forge's gitdb principal id")
+	}
+	var (
+		lis  net.Listener
+		opts []grpc.ServerOption
+	)
+	if path, ok := strings.CutPrefix(l, "unix://"); ok {
+		_ = os.Remove(path)
+		lis, err = net.Listen("unix", path)
+	} else {
+		cert, kerr := tls.LoadX509KeyPair(os.Getenv("HAGANE_AUTHZ_TLS_CERT"), os.Getenv("HAGANE_AUTHZ_TLS_KEY"))
+		if kerr != nil {
+			return nil, fmt.Errorf("HAGANE_AUTHZ_LISTEN on TCP needs HAGANE_AUTHZ_TLS_CERT and _KEY: %w", kerr)
+		}
+		opts = append(opts, grpc.Creds(credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13})))
+		lis, err = net.Listen("tcp", l)
+	}
+	if err != nil {
+		return nil, err
+	}
+	prov := authz.New(pool, authz.Options{ForgeID: forge})
+	gs := grpc.NewServer(opts...)
+	prov.Register(gs)
+	lctx, cancel := context.WithCancel(ctx)
+	go func() { _ = prov.Listen(lctx) }()
+	go func() {
+		if err := gs.Serve(lis); err != nil {
+			slog.Error("authz: serve", "err", err)
+		}
+	}()
+	slog.Info("authz provider listening", "addr", l, "forge", forge)
+	return func() { cancel(); gs.GracefulStop() }, nil
+}
+
+func syncUsers(ctx context.Context) error {
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	g, err := dialGitdb()
+	if err != nil {
+		return err
+	}
+	defer g.Close()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	n, err := g.SyncPrincipals(ctx, pool)
+	slog.Info("synced users into gitdb", "count", n)
+	return err
 }

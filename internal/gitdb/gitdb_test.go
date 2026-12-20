@@ -14,8 +14,10 @@ import (
 	"github.com/hyperspike/gitdb/gitdbtest"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
 
@@ -103,6 +105,32 @@ func TestReposAndRefs(t *testing.T) {
 	}
 	if _, err := a.CreateRepo(ctx, server.NewRepo{ID: uuid.NewString(), Org: "acme", Name: "x", ObjectFormat: "sha256", DefaultBranch: "main"}); err == nil {
 		t.Error("sha256 accepted")
+	}
+}
+
+// SyncPrincipals creates Hagane's users and bots in gitdb (not agents,
+// which act through Hagane) and records gitdb's ids.
+func TestSyncPrincipals(t *testing.T) {
+	g, a := start(t)
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	n, err := a.SyncPrincipals(ctx, d.Super)
+	if err != nil || n != 4 {
+		t.Fatalf("synced %d: %v", n, err)
+	}
+	var id int64
+	if err := d.Super.QueryRow(ctx, `SELECT gitdb_id FROM principals WHERE login = 'alice'`).Scan(&id); err != nil || id != g.PrincipalID(t, "alice") {
+		t.Errorf("alice's gitdb id %d, gitdb says %d: %v", id, g.PrincipalID(t, "alice"), err)
+	}
+	var agent *int64
+	_ = d.Super.QueryRow(ctx, `SELECT gitdb_id FROM principals WHERE login = 'agent-bob'`).Scan(&agent)
+	if agent != nil {
+		t.Error("the agent was synced")
+	}
+	if n, err := a.SyncPrincipals(ctx, d.Super); n != 0 || err != nil {
+		t.Errorf("second sync: %d %v", n, err)
 	}
 }
 

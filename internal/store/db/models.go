@@ -111,6 +111,7 @@ type Principal struct {
 	DisplayName  string
 	CreatedAt    time.Time
 	DeletedAt    *time.Time
+	GitdbID      *int64
 }
 
 type Repo struct {

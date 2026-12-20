@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hyperspike/gitdb/api/client"
 	gitv1 "github.com/hyperspike/gitdb/api/gen/gitdb/git/v1"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -35,6 +36,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // Config says where gitdb is and how Hagane authenticates to it.
@@ -639,4 +641,45 @@ func (g *Git) RenameRepo(ctx context.Context, org, from, to string, redirect tim
 	return g.adminCall(ctx, http.MethodPost,
 		"/api/v1/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(from)+"/rename",
 		map[string]any{"name": to, "redirect_seconds": int64(redirect / time.Second)}, nil)
+}
+
+// --- users ---
+
+// CreateUser creates a gitdb user named login (lowercased: gitdb's names
+// are) and returns its id. It needs a site-admin forge.
+func (g *Git) CreateUser(ctx context.Context, login string) (int64, error) {
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	if err := g.adminCall(ctx, http.MethodPost, "/api/v1/users", map[string]any{"name": strings.ToLower(login)}, &out); err != nil {
+		return 0, err
+	}
+	return out.ID, nil
+}
+
+// SyncPrincipals creates the users and bots gitdb doesn't know yet and
+// records their gitdb ids, so the AuthzProvider can name them. pool must be
+// able to write principals (the migrator's). It returns how many it synced.
+func (g *Git) SyncPrincipals(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	q := db.New(pool)
+	n := 0
+	for {
+		batch, err := q.UnsyncedPrincipals(ctx, 100)
+		if err != nil {
+			return n, err
+		}
+		if len(batch) == 0 {
+			return n, nil
+		}
+		for _, p := range batch {
+			id, err := g.CreateUser(ctx, p.Login)
+			if err != nil {
+				return n, fmt.Errorf("gitdb: sync %s: %w", p.Login, err)
+			}
+			if err := q.SetPrincipalGitdbID(ctx, db.SetPrincipalGitdbIDParams{ID: p.ID, GitdbID: id}); err != nil {
+				return n, err
+			}
+			n++
+		}
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -199,5 +200,55 @@ func TestOneNamespace(t *testing.T) {
 	if _, err := d.Super.Exec(ctx, `INSERT INTO orgs (id, enterprise_id, login, gitdb_org) VALUES (gen_random_uuid(), $1, 'dave', 'dave')`,
 		fixture.EnterpriseAcme); err != nil {
 		t.Errorf("the freed name: %v", err)
+	}
+}
+
+// A change to who may do what notifies hagane_authz with gitdb's ids.
+func TestAuthzNotices(t *testing.T) {
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	for _, set := range []struct {
+		sql string
+		id  string
+	}{
+		{`UPDATE principals SET gitdb_id = 7 WHERE id = $1`, fixture.Bob},
+		{`UPDATE principals SET gitdb_id = 8 WHERE id = $1`, fixture.AgentBob},
+		{`UPDATE repos SET gitdb_id = 9 WHERE id = $1`, fixture.RepoWidgets},
+	} {
+		if _, err := d.Super.Exec(ctx, set.sql, set.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn, err := d.Super.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "LISTEN hagane_authz"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ sql, want string }{
+		// Bob's membership covers his agent too.
+		{`DELETE FROM org_members WHERE principal_id = '` + fixture.Bob + `'`, `{"principals" : [7,8], "repos" : []}`},
+		{`UPDATE repos SET visibility = 'public' WHERE id = '` + fixture.RepoWidgets + `'`, `{"principals" : [], "repos" : [9]}`},
+		{`UPDATE role_permissions SET permission = permission WHERE false`, `{"all":true}`},
+		// A principal nobody synced to gitdb says nothing.
+		{`UPDATE principals SET deleted_at = now() WHERE id = '` + fixture.Dave + `'`, ``},
+	} {
+		if _, err := d.Super.Exec(ctx, c.sql); err != nil {
+			t.Fatalf("%s: %v", c.sql, err)
+		}
+		wctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		n, err := conn.Conn().WaitForNotification(wctx)
+		cancel()
+		got := ""
+		if err == nil {
+			got = n.Payload
+		}
+		if got != c.want {
+			t.Errorf("%s: notice %q, want %q", c.sql, got, c.want)
+		}
 	}
 }

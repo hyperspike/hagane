@@ -1,0 +1,259 @@
+// Package authz is Hagane's gitdb AuthzProvider (gitdb.authz.v1): gitdb's
+// router asks it, on git transport and on gitdb's public API, whether a
+// principal may read, push, force-push, delete a ref or administer a repo.
+// Hagane is the single source of authorization, so gitdb's own grants
+// count for nothing.
+//
+// Decisions use the same permission functions as Hagane's API
+// (hagane_principal_repo_perms), keyed by gitdb's principal and repo ids.
+// Credential scope is gitdb's to enforce: gitdb credentials and
+// Hagane-issued tokens carry their own. Answers are cached by gitdb for
+// TTL; Watch tells gitdb at once when a membership, grant, role or repo
+// changes (NOTIFY hagane_authz, from the database's triggers). Writes are
+// re-checked uncached by gitdb right before they commit.
+package authz
+
+import (
+	"context"
+	"encoding/json"
+
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	authzv1 "github.com/hyperspike/gitdb/api/gen/gitdb/authz/v1"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Options configure the provider.
+type Options struct {
+	// ForgeID is Hagane's own gitdb service account. It may do anything on
+	// its own account (Hagane authorized the request already); acting for
+	// a user, it gets what that user would.
+	ForgeID int64
+	// TTL is how long gitdb may reuse an answer (default 1m; gitdb caps it).
+	TTL time.Duration
+}
+
+// Provider implements authzv1.AuthzProviderServiceServer.
+type Provider struct {
+	authzv1.UnimplementedAuthzProviderServiceServer
+	pool *pgxpool.Pool
+	q    *db.Queries
+	opt  Options
+
+	forge atomic.Int64
+
+	mu       sync.Mutex
+	watchers map[chan *authzv1.Invalidation]struct{}
+}
+
+// SetForge sets the forge's gitdb id, for when it is learned after New.
+func (p *Provider) SetForge(id int64) { p.forge.Store(id) }
+
+// New returns a provider on pool (connected as hagane_app).
+func New(pool *pgxpool.Pool, opt Options) *Provider {
+	if opt.TTL <= 0 {
+		opt.TTL = time.Minute
+	}
+	p := &Provider{pool: pool, q: db.New(pool), opt: opt, watchers: map[chan *authzv1.Invalidation]struct{}{}}
+	p.forge.Store(opt.ForgeID)
+	return p
+}
+
+// Register adds the service to s.
+func (p *Provider) Register(s *grpc.Server) { authzv1.RegisterAuthzProviderServiceServer(s, p) }
+
+const heads = "refs/heads/"
+
+// Check decides one operation.
+func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
+	who := req.GetPrincipalId()
+	if who != 0 && who == p.forge.Load() {
+		if req.GetActingForPrincipalId() == 0 {
+			return p.allow(), nil
+		}
+		who = req.GetActingForPrincipalId()
+	}
+	row, err := p.q.GitdbCheck(ctx, db.GitdbCheckParams{Principal: who, Repo: req.GetRepositoryId()})
+	if err != nil {
+		slog.Error("authz: check", "err", err)
+		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+	}
+	allow, reason := Decide(req.GetOp(), req.GetRef(), row)
+	if !allow {
+		return &authzv1.CheckResponse{Allow: false, Reason: reason, Ttl: durationpb.New(p.opt.TTL)}, nil
+	}
+	return p.allow(), nil
+}
+
+func (p *Provider) allow() *authzv1.CheckResponse {
+	return &authzv1.CheckResponse{Allow: true, Ttl: durationpb.New(p.opt.TTL)}
+}
+
+// Decide maps an op onto Hagane's permissions:
+//
+//	READ        repo.contents.read
+//	WRITE       repo.branches.write
+//	FORCE_PUSH  repo.branches.delete, as rewriting a branch loses history as
+//	            deleting it does; never the default branch
+//	DELETE_REF  repo.branches.delete; never the default branch
+//	ADMIN       repo.settings.write (gitdb asks it for SetHead)
+//
+// Agents may not force-push or delete over git: those need an approval,
+// which only Hagane's API asks for.
+func Decide(op authzv1.Op, ref string, row db.GitdbCheckRow) (bool, string) {
+	switch {
+	case !row.Known:
+		return false, "not a Hagane account"
+	case !row.RepoFound:
+		return false, "not a Hagane repository"
+	}
+	var need string
+	destructive := false
+	switch op {
+	case authzv1.Op_OP_READ:
+		need = "repo.contents.read"
+	case authzv1.Op_OP_WRITE:
+		need = "repo.branches.write"
+	case authzv1.Op_OP_FORCE_PUSH, authzv1.Op_OP_DELETE_REF:
+		need, destructive = "repo.branches.delete", true
+	case authzv1.Op_OP_ADMIN:
+		need = "repo.settings.write"
+	default:
+		return false, "unknown operation"
+	}
+	if !slices.Contains(row.Perms, need) {
+		if slices.Contains(row.Perms, "repo.contents.read") {
+			return false, "you need " + need + " on this repository"
+		}
+		return false, "repository not found"
+	}
+	if destructive {
+		if ref == heads+row.DefaultBranch {
+			return false, "the default branch can't be rewritten or deleted"
+		}
+		if row.Kind == "agent" {
+			return false, "agents rewrite and delete branches through Hagane's API, with an approval"
+		}
+	}
+	return true, ""
+}
+
+// --- Watch ---
+
+// watchBuffer is how far a watcher may fall behind before its stream is
+// ended (gitdb then reconnects and drops its whole cache).
+const watchBuffer = 256
+
+// Watch streams invalidations until the client goes away or falls behind.
+func (p *Provider) Watch(_ *authzv1.WatchRequest, stream grpc.ServerStreamingServer[authzv1.WatchResponse]) error {
+	ch := make(chan *authzv1.Invalidation, watchBuffer)
+	p.mu.Lock()
+	p.watchers[ch] = struct{}{}
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		if _, ok := p.watchers[ch]; ok {
+			delete(p.watchers, ch)
+			close(ch)
+		}
+		p.mu.Unlock()
+	}()
+	for {
+		select {
+		case <-stream.Context().Done():
+			return nil
+		case inv, ok := <-ch:
+			if !ok {
+				return status.Error(codes.ResourceExhausted, "watcher fell behind")
+			}
+			if err := stream.Send(&authzv1.WatchResponse{Invalidation: inv}); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// Invalidate sends inv to every watcher, ending the stream of any that is
+// full rather than dropping the event.
+func (p *Provider) Invalidate(inv *authzv1.Invalidation) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for ch := range p.watchers {
+		select {
+		case ch <- inv:
+		default:
+			delete(p.watchers, ch)
+			close(ch)
+		}
+	}
+}
+
+// Watchers is how many gitdb routers are watching.
+func (p *Provider) Watchers() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.watchers)
+}
+
+type notice struct {
+	All        bool    `json:"all"`
+	Principals []int64 `json:"principals"`
+	Repos      []int64 `json:"repos"`
+}
+
+// Listen relays NOTIFY hagane_authz to the watchers until ctx ends. After
+// losing the connection it invalidates everything, since notices may have
+// been missed, and listens again.
+func (p *Provider) Listen(ctx context.Context) error {
+	for first := true; ; first = false {
+		err := p.listen(ctx, !first)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.Warn("authz: lost the notification connection", "err", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (p *Provider) listen(ctx context.Context, missed bool) error {
+	pc, err := p.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	// The connection is in LISTEN mode for good: don't give it back.
+	conn := pc.Hijack()
+	defer conn.Close(context.Background())
+	if _, err := conn.Exec(ctx, "LISTEN hagane_authz"); err != nil {
+		return err
+	}
+	if missed {
+		p.Invalidate(&authzv1.Invalidation{All: true})
+	}
+	for {
+		n, err := conn.WaitForNotification(ctx)
+		if err != nil {
+			return err
+		}
+		var msg notice
+		if err := json.NewDecoder(strings.NewReader(n.Payload)).Decode(&msg); err != nil {
+			slog.Error("authz: bad notice", "payload", n.Payload, "err", err)
+			msg = notice{All: true}
+		}
+		p.Invalidate(&authzv1.Invalidation{All: msg.All, PrincipalIds: msg.Principals, RepositoryIds: msg.Repos})
+	}
+}
