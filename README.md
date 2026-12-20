@@ -15,7 +15,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/store` | goose migrations, sqlc queries (`internal/store/db`), the request transaction and the permission function |
 | `internal/fixture` | The development and test data set (`make serve` seeds it) |
 | `internal/authz` | gitdb's AuthzProvider (`gitdb.authz.v1`): gitdb asks Hagane who may read, push, force-push, delete a ref or administer a repo |
-| `internal/gitdb` | `server.Git` on gitdb: `gitdb.git.v1` over gRPC (the `github.com/hyperspike/gitdb/api` client) and gitdb's admin REST API for creating and renaming repos |
+| `internal/gitdb` | `server.Git` on gitdb: gitdb's gRPC API through the `github.com/hyperspike/gitdb/api` client: `gitdb.git.v1` for repo contents and refs, `gitdb.admin.v1` for creating and renaming repos and syncing users |
 | `tools/` | A separate module for heavy build tools (sqlc) |
 | `web/src/api` | The SPA's generated types and client |
 
@@ -38,7 +38,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - `make serve`: a development PostgreSQL in Docker, migrated and seeded, and the server on `127.0.0.1:8080`. Try `curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets`.
 - `hagane migrate` (as the schema owner, `HAGANE_MIGRATE_DATABASE_URL`) and `hagane serve` (as `hagane_app`, `HAGANE_DATABASE_URL`).
 
-**gitdb.** `hagane serve` uses gitdb when `HAGANE_GITDB_ADDR` is set (with `HAGANE_GITDB_ADMIN_URL`, `HAGANE_GITDB_TOKEN`, and `HAGANE_GITDB_INSECURE=1` for plaintext), and an in-memory fake otherwise. The mapping:
+**gitdb.** `hagane serve` uses gitdb when `HAGANE_GITDB_ADDR` is set (with `HAGANE_GITDB_TOKEN`, and `HAGANE_GITDB_INSECURE=1` for plaintext), and an in-memory fake otherwise. The mapping:
 - one gitdb org per Hagane org (`orgs.gitdb_org`), and each repo stores gitdb's `int64` id (`repos.gitdb_id`), by which every call addresses it;
 - a live repo's gitdb path is `org/<lowercased name>`. Renames carry over with a 30-day redirect, and a soft delete renames the gitdb repo to `deleted-<uuid>` so the name is free (restore renames it back);
 - Hagane calls as its forge service account, which needs an org-admin grant in each gitdb org. Commits it makes are attributed by author; `ActingFor` waits until Hagane's users exist in gitdb;

@@ -94,7 +94,7 @@ func TestGitdbAsksHagane(t *testing.T) {
 	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), AuthzProvider: "unix://" + sock})
 	prov.SetForge(g.ForgeID)
 	g.CreateOrg(t, "acme")
-	git, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, AdminURL: g.AdminURL, Token: g.ForgeToken, Insecure: true})
+	git, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, Token: g.ForgeToken, Insecure: true})
 	if err != nil {
 		t.Fatal(err)
 	}

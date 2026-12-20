@@ -45,16 +45,17 @@ type Git interface {
 
 	// Repos and refs:
 	//
-	//	CreateRepo    gitdb's admin API (POST /api/v1/orgs/{org}/repos), then
-	//	              OperationService.CommitFiles for auto_init
-	//	RenameRepo    gitdb's admin API (POST .../repos/{repo}/rename)
+	//	CreateRepo    AdminService.CreateRepo, then OperationService.CommitFiles
+	//	              for auto_init
+	//	RenameRepo    AdminService.RenameRepo (within the org; the old path
+	//	              redirects for redirect, 0 for not at all)
 	//	SetHead       RepositoryService.SetHead
 	//	ListBranches  RefService.ListRefs (prefix refs/heads/, paginated)
 	//	Branch        RefService.FindBranch
 	//	UpdateRefs    RefService.UpdateRefs: one transaction, each update a
 	//	              compare-and-set on its old value
 	CreateRepo(ctx context.Context, repo NewRepo) (gitdbID int64, err error)
-	RenameRepo(ctx context.Context, org, from, to string, redirect time.Duration) error
+	RenameRepo(ctx context.Context, repo RepoKey, to string, redirect time.Duration) error
 	SetHead(ctx context.Context, repo RepoKey, branch string) error
 	ListBranches(ctx context.Context, repo RepoKey, pageToken string, limit int) (refs []Ref, next string, err error)
 	Branch(ctx context.Context, repo RepoKey, name string) (commit string, ok bool, err error)

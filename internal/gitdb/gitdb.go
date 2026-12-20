@@ -1,6 +1,7 @@
-// Package gitdb is Hagane's gitdb: server.Git on gitdb's public gRPC API
-// (gitdb.git.v1, through github.com/hyperspike/gitdb/api) and its admin
-// REST API, which creates and renames repos.
+// Package gitdb is Hagane's gitdb: server.Git on gitdb's public gRPC API,
+// through github.com/hyperspike/gitdb/api. gitdb.git.v1 reads and writes
+// repos; gitdb.admin.v1 creates and renames them and syncs users. One
+// address, one credential.
 //
 // Hagane calls as its forge service account. Repos are addressed by
 // gitdb's int64 id, which renames and transfers keep. Hagane authorizes
@@ -10,16 +11,13 @@
 package gitdb
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"path"
 	"strings"
 	"sync"
@@ -28,11 +26,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hyperspike/gitdb/api/client"
+	adminv1 "github.com/hyperspike/gitdb/api/gen/gitdb/admin/v1"
 	gitv1 "github.com/hyperspike/gitdb/api/gen/gitdb/git/v1"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hyperspike/hagane/internal/api"
@@ -44,22 +44,16 @@ import (
 type Config struct {
 	// Addr is the router's public gRPC address (host:port).
 	Addr string
-	// AdminURL is the admin REST base, e.g. https://gitdb.example.com.
-	AdminURL string
-	// Token is the forge service account's credential.
+	// Token is the forge service account's credential. Creating users needs
+	// a site admin, and creating and renaming repos an org admin.
 	Token string
 	// Insecure dials gRPC without TLS (tests, unix sockets).
 	Insecure bool
-	// HTTP is the admin API's client; http.DefaultClient if nil.
-	HTTP *http.Client
 }
 
 // Git implements server.Git on gitdb.
 type Git struct {
 	c     *client.Client
-	admin string
-	token string
-	http  *http.Client
 	files fileLists
 }
 
@@ -75,12 +69,7 @@ func New(cfg Config) (*Git, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := cfg.HTTP
-	if h == nil {
-		h = http.DefaultClient
-	}
-	return &Git{c: c, admin: strings.TrimRight(cfg.AdminURL, "/"), token: cfg.Token, http: h,
-		files: fileLists{m: map[string][]*gitv1.FileStat{}}}, nil
+	return &Git{c: c, files: fileLists{m: map[string][]*gitv1.FileStat{}}}, nil
 }
 
 // Close closes the connection.
@@ -115,6 +104,8 @@ func statusError(err error) error {
 		return p(http.StatusNotFound, "not_found")
 	case codes.InvalidArgument:
 		return p(http.StatusBadRequest, "invalid_request")
+	case codes.AlreadyExists:
+		return p(http.StatusConflict, "exists")
 	case codes.Aborted:
 		return server.ErrRefConflict
 	case codes.FailedPrecondition:
@@ -553,67 +544,27 @@ func (g *Git) SetHead(ctx context.Context, k server.RepoKey, branch string) erro
 
 // --- repos (admin API) ---
 
-// adminCall makes one admin API call and decodes a JSON answer into out.
-func (g *Git) adminCall(ctx context.Context, method, p string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, g.admin+p, body)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+g.token)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := g.http.Do(req)
-	if err != nil {
-		return &server.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable", Title: "Service Unavailable",
-			Detail: "gitdb is unreachable."}
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode/100 != 2 {
-		var e struct{ Error string }
-		_ = json.Unmarshal(raw, &e)
-		switch resp.StatusCode {
-		case http.StatusBadRequest, http.StatusNotFound, http.StatusConflict:
-			return &server.Problem{Status: resp.StatusCode, Code: "gitdb_refused", Title: http.StatusText(resp.StatusCode), Detail: e.Error}
-		}
-		return fmt.Errorf("gitdb admin %s %s: %d %s", method, p, resp.StatusCode, e.Error)
-	}
-	if out != nil {
-		return json.Unmarshal(raw, out)
-	}
-	return nil
-}
-
 // CreateRepo creates the repo in gitdb, then for AutoInit commits a README
 // on the default branch, then points HEAD at the default branch.
 func (g *Git) CreateRepo(ctx context.Context, nr server.NewRepo) (int64, error) {
 	if nr.ObjectFormat != "sha1" {
 		return 0, &server.Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "gitdb stores SHA-1 repos only."}
 	}
-	var created struct {
-		ID int64 `json:"id"`
+	r, err := g.c.Admin.CreateRepo(ctx, &adminv1.CreateRepoRequest{Org: nr.Org, Name: nr.Name})
+	if err != nil {
+		return 0, statusError(err)
 	}
-	if err := g.adminCall(ctx, http.MethodPost, "/api/v1/orgs/"+url.PathEscape(nr.Org)+"/repos",
-		map[string]any{"name": nr.Name}, &created); err != nil {
-		return 0, err
-	}
-	k := server.RepoKey{ID: nr.ID, GitdbID: created.ID}
+	id := r.GetRepo().GetId()
+	k := server.RepoKey{ID: nr.ID, GitdbID: id}
 	if nr.AutoInit {
 		if err := g.initialCommit(ctx, k, nr); err != nil {
-			return created.ID, err
+			return id, err
 		}
 	}
 	if err := g.SetHead(ctx, k, nr.DefaultBranch); err != nil {
-		return created.ID, err
+		return id, err
 	}
-	return created.ID, nil
+	return id, nil
 }
 
 func (g *Git) initialCommit(ctx context.Context, k server.RepoKey, nr server.NewRepo) error {
@@ -640,21 +591,28 @@ func (g *Git) initialCommit(ctx context.Context, k server.RepoKey, nr server.New
 	return nil
 }
 
-// RenameRepo renames within the org. gitdb keeps the old path working for
-// redirect (0: not at all).
-func (g *Git) RenameRepo(ctx context.Context, org, from, to string, redirect time.Duration) error {
-	return g.adminCall(ctx, http.MethodPost,
-		"/api/v1/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(from)+"/rename",
-		map[string]any{"name": to, "redirect_seconds": int64(redirect / time.Second)}, nil)
+// RenameRepo renames the repo within its org. gitdb keeps the old path
+// working for redirect (0: not at all).
+func (g *Git) RenameRepo(ctx context.Context, k server.RepoKey, to string, redirect time.Duration) error {
+	_, err := g.c.Admin.RenameRepo(ctx, &adminv1.RenameRepoRequest{Repository: repoOf(k), Name: to,
+		Redirect: durationpb.New(redirect)})
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
 }
 
 // --- users ---
 
-// User is a gitdb user as the admin API reports it.
+// User is a gitdb user.
 type User struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Disabled bool   `json:"disabled"`
+	ID       int64
+	Name     string
+	Disabled bool
+}
+
+func user(u *adminv1.User) User {
+	return User{ID: u.GetId(), Name: u.GetName(), Disabled: u.GetDisabled()}
 }
 
 // CreateUser creates a gitdb user named login (lowercased: gitdb's names
@@ -663,21 +621,24 @@ type User struct {
 // forge.
 func (g *Git) CreateUser(ctx context.Context, login string) (User, error) {
 	name := strings.ToLower(login)
-	var u User
-	err := g.adminCall(ctx, http.MethodPost, "/api/v1/users", map[string]any{"name": name}, &u)
-	var p *server.Problem
-	if errors.As(err, &p) && p.Status == http.StatusConflict {
+	r, err := g.c.Admin.CreateUser(ctx, &adminv1.CreateUserRequest{Name: name})
+	if status.Code(err) == codes.AlreadyExists {
 		return g.GetUser(ctx, name)
 	}
-	return u, err
+	if err != nil {
+		return User{}, statusError(err)
+	}
+	return user(r.GetUser()), nil
 }
 
 // GetUser is the gitdb user named name. An unknown name, or one an org
 // holds, is a 404 problem.
 func (g *Git) GetUser(ctx context.Context, name string) (User, error) {
-	var u User
-	err := g.adminCall(ctx, http.MethodGet, "/api/v1/users/"+url.PathEscape(name), nil, &u)
-	return u, err
+	r, err := g.c.Admin.GetUser(ctx, &adminv1.GetUserRequest{Name: name})
+	if err != nil {
+		return User{}, statusError(err)
+	}
+	return user(r.GetUser()), nil
 }
 
 // SyncPrincipals creates the users and bots gitdb doesn't know yet and

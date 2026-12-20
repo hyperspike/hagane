@@ -34,7 +34,7 @@ func start(t *testing.T) (*gitdbtest.GitDB, *gitdb.Git) {
 	t.Helper()
 	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN()})
 	g.CreateOrg(t, "acme")
-	a, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, AdminURL: g.AdminURL, Token: g.ForgeToken, Insecure: true})
+	a, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, Token: g.ForgeToken, Insecure: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestReposAndRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Renames keep the id: the repo still answers by it.
-	if err := a.RenameRepo(ctx, "acme", "widgets", "gadgets", 0); err != nil {
+	if err := a.RenameRepo(ctx, k, "gadgets", 0); err != nil {
 		t.Fatal(err)
 	}
 	if gen, err := a.Generation(ctx, k); err != nil || gen == 0 {

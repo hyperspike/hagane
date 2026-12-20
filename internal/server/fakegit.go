@@ -33,6 +33,7 @@ type FakeGit struct {
 }
 
 type fakeRepo struct {
+	path     string // org/name in gitdb
 	gen      int64
 	head     string
 	commits  map[string]*fakeCommit
@@ -135,7 +136,7 @@ func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 	if g.repos[nr.ID] != nil {
 		return 0, problem(http.StatusConflict, "exists", "The repository exists in gitdb.")
 	}
-	r := &fakeRepo{gen: 1, head: nr.DefaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}}
+	r := &fakeRepo{path: nr.Org + "/" + nr.Name, gen: 1, head: nr.DefaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}}
 	if nr.AutoInit {
 		r.commit(fakeChange{branch: nr.DefaultBranch, message: "Initial commit", set: map[string]string{"README.md": "# " + nr.Name + "\n"}},
 			nr.Author.Date)
@@ -148,10 +149,16 @@ func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 
 // RenameRepo is metadata in gitdb; the fake keys repos by Hagane id, so it
 // only records the call.
-func (g *FakeGit) RenameRepo(_ context.Context, org, from, to string, _ time.Duration) error {
+func (g *FakeGit) RenameRepo(_ context.Context, key RepoKey, to string, _ time.Duration) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.Renames = append(g.Renames, org+"/"+from+" -> "+org+"/"+to)
+	r, err := g.open(key.ID)
+	if err != nil {
+		return err
+	}
+	org, _, _ := strings.Cut(r.path, "/")
+	g.Renames = append(g.Renames, r.path+" -> "+org+"/"+to)
+	r.path = org + "/" + to
 	return nil
 }
 

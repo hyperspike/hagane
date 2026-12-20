@@ -272,7 +272,7 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		return nil, internalError(err)
 	}
 	if b.Name != nil && GitdbName(*b.Name) != GitdbName(r.Name) {
-		if err := s.git.RenameRepo(ctx, r.GitdbOrg, GitdbName(r.Name), GitdbName(*b.Name), renameRedirect); err != nil {
+		if err := s.git.RenameRepo(ctx, r.key(), GitdbName(*b.Name), renameRedirect); err != nil {
 			return nil, gitError(err)
 		}
 	}
@@ -291,7 +291,7 @@ func (s *Server) DeleteRepository(ctx context.Context, _ api.DeleteRepositoryReq
 		return nil, internalError(err)
 	}
 	// Free the name in gitdb too, with no redirect: a new repo may take it.
-	if err := s.git.RenameRepo(ctx, r.GitdbOrg, GitdbName(r.Name), tombstone(r.ID), 0); err != nil {
+	if err := s.git.RenameRepo(ctx, r.key(), tombstone(r.ID), 0); err != nil {
 		return nil, gitError(err)
 	}
 	return api.DeleteRepository204Response{}, nil
@@ -311,7 +311,7 @@ func (s *Server) RestoreRepository(ctx context.Context, _ api.RestoreRepositoryR
 	case err != nil:
 		return nil, internalError(err)
 	}
-	if err := s.git.RenameRepo(ctx, r.GitdbOrg, tombstone(r.ID), GitdbName(r.Name), 0); err != nil {
+	if err := s.git.RenameRepo(ctx, r.key(), GitdbName(r.Name), 0); err != nil {
 		return nil, gitError(err)
 	}
 	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner, r.GitdbOrg))), nil

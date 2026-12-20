@@ -13,7 +13,6 @@
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
 //	HAGANE_GITDB_ADDR            gitdb's public gRPC address; unset runs on the
 //	                             in-memory fake gitdb, for development
-//	HAGANE_GITDB_ADMIN_URL       gitdb's admin REST base URL
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
 //	HAGANE_GITDB_INSECURE        "1" dials gRPC without TLS
 //	HAGANE_GITDB_FORGE_ID        the forge service account's gitdb principal id
@@ -196,7 +195,7 @@ func dialGitdb() (*gitdb.Git, error) {
 	if err != nil {
 		return nil, err
 	}
-	return gitdb.New(gitdb.Config{Addr: a, AdminURL: os.Getenv("HAGANE_GITDB_ADMIN_URL"),
+	return gitdb.New(gitdb.Config{Addr: a,
 		Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1"})
 }
 
