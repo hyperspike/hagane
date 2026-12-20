@@ -27,3 +27,5 @@
 # Spikes
 
 - [Spec toolchain](spikes/spec-toolchain/README.md)
+- [Page-shaped gitdb RPCs](spikes/page-views/README.md)
+- [Speculative merge](spikes/merge-queue/README.md)

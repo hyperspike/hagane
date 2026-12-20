@@ -28,6 +28,13 @@ tags:
     description: Repositories
   - name: branches
     description: Branches
+  - name: code
+    description: |
+      Code pages: a directory, a file, a commit, a comparison and blame,
+      each answered by one page-shaped gitdb call (spike 3). Reads that name
+      a branch or tag are revalidated by ETag, which comes from the repo's
+      gitdb generation, so a 304 costs one PostgreSQL read; reads that name
+      commit ids are immutable and cached for good.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -68,6 +75,20 @@ paths:
     $ref: paths/branch-restore.yaml
   /repos/{owner}/{repo}/branches/{branch}/sync:
     $ref: paths/branch-sync.yaml
+  /repos/{owner}/{repo}/tree:
+    $ref: paths/code-tree.yaml
+  /repos/{owner}/{repo}/blob:
+    $ref: paths/code-blob.yaml
+  /repos/{owner}/{repo}/raw:
+    $ref: paths/code-raw.yaml
+  /repos/{owner}/{repo}/commits/{sha}:
+    $ref: paths/code-commit.yaml
+  /repos/{owner}/{repo}/compare:
+    $ref: paths/code-compare.yaml
+  /repos/{owner}/{repo}/compare/files:
+    $ref: paths/code-compare-files.yaml
+  /repos/{owner}/{repo}/blame:
+    $ref: paths/code-blame.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /approvals/{approval_id}:
@@ -155,6 +176,33 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    RefParam:
+      name: ref
+      in: query
+      description: A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+      schema: {type: string, maxLength: 255}
+    DirPathParam:
+      name: path
+      in: query
+      description: A directory, relative to the root, without leading or trailing `/`; empty is the root.
+      schema: {type: string, maxLength: 4096, pattern: '^$|^[^/](.*[^/])?$'}
+    FilePathParam:
+      name: path
+      in: query
+      required: true
+      description: A file, relative to the root, without leading or trailing `/`.
+      schema: {type: string, minLength: 1, maxLength: 4096, pattern: '^[^/](.*[^/])?$'}
+    CommitIDParam:
+      name: sha
+      in: path
+      required: true
+      description: A full commit id.
+      schema: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$'}
+    IfNoneMatchParam:
+      name: If-None-Match
+      in: header
+      description: An `ETag` from an earlier read; 304 when it still holds.
+      schema: {type: string}
     IdempotencyKeyParam:
       name: Idempotency-Key
       in: header
@@ -164,12 +212,22 @@ components:
     ETag:
       description: Version of the resource, for If-Match.
       schema: {type: string}
+    CacheControl:
+      description: |
+        `private, no-cache` for reads by branch or tag (revalidate with
+        If-None-Match); `private, max-age=31536000, immutable` for reads by
+        commit id.
+      schema: {type: string}
   responses:
     BadRequestResponse:
       description: The request is invalid.
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
+    NotModifiedResponse:
+      description: If-None-Match still holds.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
     NotFoundResponse:
       description: Not found, or not visible to the caller.
       content:
@@ -241,6 +299,34 @@ components:
       $ref: components/branches.yaml#/RenameBranch
     SyncResult:
       $ref: components/branches.yaml#/SyncResult
+    GitCommit:
+      $ref: components/code.yaml#/GitCommit
+    Signature:
+      $ref: components/code.yaml#/Signature
+    TreeEntry:
+      $ref: components/code.yaml#/TreeEntry
+    FileContent:
+      $ref: components/code.yaml#/FileContent
+    TreeView:
+      $ref: components/code.yaml#/TreeView
+    BlobView:
+      $ref: components/code.yaml#/BlobView
+    FileStat:
+      $ref: components/code.yaml#/FileStat
+    FileDiff:
+      $ref: components/code.yaml#/FileDiff
+    MergeStatus:
+      $ref: components/code.yaml#/MergeStatus
+    CompareView:
+      $ref: components/code.yaml#/CompareView
+    CommitView:
+      $ref: components/code.yaml#/CommitView
+    FileDiffPage:
+      $ref: components/code.yaml#/FileDiffPage
+    BlameRange:
+      $ref: components/code.yaml#/BlameRange
+    BlameView:
+      $ref: components/code.yaml#/BlameView
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:

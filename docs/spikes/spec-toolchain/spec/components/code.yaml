@@ -1,0 +1,196 @@
+# Code pages (spike 3). Each schema is one page's first paint, answered by one
+# gitdb ViewService call (or two in parallel for a commit). Bulky parts (patches,
+# blame lines, large files) have their own paged operations.
+#
+# Paths are UTF-8 strings. git allows any bytes but NUL; a path that isn't
+# valid UTF-8 comes with `path_raw`, its exact bytes in base64, and `path`
+# with U+FFFD in place of the bad sequences. Requests take `path` only.
+Signature:
+  type: object
+  required: [name, email, date]
+  properties:
+    name: {type: string}
+    email: {type: string}
+    date: {type: string, format: date-time, description: With the signer's own UTC offset.}
+GitCommit:
+  type: object
+  required: [id, tree_id, parent_ids, author, committer, subject]
+  properties:
+    id: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$'}
+    tree_id: {type: string}
+    parent_ids:
+      type: array
+      items: {type: string}
+    author: {$ref: '#/Signature'}
+    committer: {$ref: '#/Signature'}
+    subject: {type: string, description: The first paragraph on one line.}
+    body:
+      type: string
+      description: The whole message, up to 64 KiB. Only on single-commit reads.
+    signed: {type: boolean, description: Carries a signature. Verification is the forge's (later).}
+TreeEntry:
+  type: object
+  required: [name, path, type, mode, id]
+  properties:
+    name: {type: string}
+    path: {type: string}
+    path_raw: {type: string, format: byte}
+    type: {type: string, enum: [tree, blob, symlink, submodule]}
+    mode: {type: string, enum: ['040000', '100644', '100755', '120000', '160000']}
+    id: {type: string, description: Object id; a submodule's is the commit it pins.}
+    size: {type: integer, format: int64, description: Blobs only.}
+    last_commit_id:
+      type: string
+      description: |
+        The last commit to change the entry. Absent when the history walk
+        ran out of time (`last_commits_truncated`).
+FileContent:
+  type: object
+  required: [path, id, size, binary, truncated, encoding, content]
+  properties:
+    path: {type: string}
+    path_raw: {type: string, format: byte}
+    id: {type: string}
+    size: {type: integer, format: int64}
+    binary: {type: boolean}
+    lfs_pointer: {type: boolean}
+    truncated: {type: boolean, description: '`content` is the first part only; read the rest with getRawBlob.'}
+    encoding: {type: string, enum: [utf-8, base64], description: '`base64` for binary or non-UTF-8 content.'}
+    content: {type: string}
+TreeView:
+  type: object
+  description: |
+    A directory at a revision, for the repo home and the tree page. The
+    response depends only on the repo's generation when `ref` names a
+    branch or tag, and only on `commit_id` when it is a commit id, so it is
+    cached and revalidated by ETag.
+  required: [commit_id, commit, tree_id, path, path_commit_id, entries, commits, total_entries, last_commits_truncated]
+  properties:
+    commit_id: {type: string, description: What `ref` resolved to; use it for permalinks and the next page.}
+    commit: {$ref: '#/GitCommit'}
+    tree_id: {type: string}
+    path: {type: string}
+    path_commit_id: {type: string, description: The last commit to change `path` (the commit itself at the root).}
+    entries:
+      type: array
+      description: Directories first, then files, each in byte order.
+      items: {$ref: '#/TreeEntry'}
+    commits:
+      type: array
+      description: Every commit the entries and `path_commit_id` name, once each.
+      items: {$ref: '#/GitCommit'}
+    last_commits_truncated: {type: boolean}
+    readme: {$ref: '#/FileContent'}
+    commit_count: {type: integer, format: int64, description: With `count_commits` only.}
+    commit_count_truncated: {type: boolean}
+    total_entries: {type: integer}
+    next_cursor: {type: string, nullable: true}
+BlobView:
+  type: object
+  description: A file at a revision, for the file page.
+  required: [commit_id, file, lines]
+  properties:
+    commit_id: {type: string}
+    file: {$ref: '#/FileContent'}
+    mode: {type: string, enum: ['100644', '100755', '120000']}
+    language: {type: string, description: By name or extension; absent when unknown.}
+    lines: {type: integer, description: 0 for binary or truncated files.}
+    last_commit: {$ref: '#/GitCommit'}
+FileStat:
+  type: object
+  required: [status, path, additions, deletions, binary]
+  properties:
+    status: {type: string, enum: [added, deleted, modified, renamed, copied, type_changed]}
+    path: {type: string, description: The new path (the old one for a deletion).}
+    path_raw: {type: string, format: byte}
+    old_path: {type: string, description: Renames and copies only.}
+    additions: {type: integer}
+    deletions: {type: integer}
+    binary: {type: boolean}
+FileDiff:
+  allOf:
+    - $ref: '#/FileStat'
+    - type: object
+      required: [patch_truncated]
+      properties:
+        patch:
+          type: string
+          description: The unified diff from the first `@@` on. Absent for binary files and truncated patches.
+        patch_truncated: {type: boolean, description: Over 512 KiB; fetch the raw diff instead (later).}
+MergeStatus:
+  type: object
+  required: [mergeable, conflicted_paths]
+  properties:
+    mergeable: {type: boolean}
+    conflicted_paths: {type: integer}
+CompareView:
+  type: object
+  description: |
+    Head against base, for the compare page and a pull request's header and
+    file tree. Patches are paged with listCompareFiles, by the resolved ids.
+  required: [base_id, head_id, ahead, behind, commits, commits_truncated, files, additions, deletions]
+  properties:
+    base_id: {type: string}
+    head_id: {type: string}
+    merge_base_id: {type: string, description: Absent for unrelated histories (two-dot only).}
+    diff_base_id: {type: string, description: 'What the files are against, `merge_base_id` or `base_id`; pass it to listCompareFiles.'}
+    ahead: {type: integer}
+    behind: {type: integer}
+    commits:
+      type: array
+      description: Head's commits that base lacks, newest first, up to 250.
+      items: {$ref: '#/GitCommit'}
+    commits_truncated: {type: boolean}
+    files:
+      type: array
+      items: {$ref: '#/FileStat'}
+    additions: {type: integer, format: int64}
+    deletions: {type: integer, format: int64}
+    mergeable: {$ref: '#/MergeStatus'}
+CommitView:
+  type: object
+  description: A commit and its changes against its first parent, for the commit page.
+  required: [commit, files, files_truncated]
+  properties:
+    commit: {$ref: '#/GitCommit'}
+    files:
+      type: array
+      description: Up to 300 with patches; later files have stats only.
+      items: {$ref: '#/FileDiff'}
+    files_truncated: {type: boolean}
+FileDiffPage:
+  type: object
+  required: [base_id, head_id, files]
+  properties:
+    base_id: {type: string}
+    head_id: {type: string}
+    files:
+      type: array
+      items: {$ref: '#/FileDiff'}
+    next_cursor: {type: string, nullable: true}
+BlameRange:
+  type: object
+  required: [commit_id, first_line, count, orig_first_line, lines]
+  properties:
+    commit_id: {type: string}
+    first_line: {type: integer, description: 'In the file at the revision, from 1.'}
+    count: {type: integer}
+    orig_path: {type: string, description: 'Where the lines were in `commit_id`, when it differs.'}
+    orig_first_line: {type: integer}
+    lines:
+      type: array
+      items: {type: string}
+BlameView:
+  type: object
+  description: Lines with the commit that last changed each, for the blame page.
+  required: [commit_id, path, ranges, commits, truncated]
+  properties:
+    commit_id: {type: string}
+    path: {type: string}
+    ranges:
+      type: array
+      items: {$ref: '#/BlameRange'}
+    commits:
+      type: array
+      items: {$ref: '#/GitCommit'}
+    truncated: {type: boolean, description: The file has lines past `to_line` or the 5000-line cap.}

@@ -48,6 +48,9 @@ type Server struct {
 	idem       map[string]string // principal + key -> repo id
 	Audit      []AuditRecord
 	now        func() time.Time
+	git        Git
+	// Git is the fixture's stand-in for gitdb, for tests to push to.
+	Git *FakeGit
 }
 
 // New builds the handler: the same generated handlers mounted at /api/v1

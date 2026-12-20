@@ -15,7 +15,7 @@
 
 | Path | What it is |
 |---|---|
-| `spec/` | The hand-written spec: repositories, branches and agent approvals, 20 paths, 29 operations, about 1.2k lines. `permissions.yaml` is the permission catalogue, its roles and its OAuth scopes. |
+| `spec/` | The hand-written spec: repositories, branches and agent approvals, 20 paths, 29 operations, about 1.2k lines. [Spike 3](../page-views/README.md) later added the `code` tag (7 operations, now 36, and 26 MCP tools). `permissions.yaml` is the permission catalogue, its roles and its OAuth scopes. |
 | `redocly.yaml` | Lint rules. Every operation needs `x-permission`, `x-surface` and `x-agent`, and every write needs `x-audit`. Also: no body on GET, cursor pagination only, camelCase operation ids, RFC 9457 problems on 4xx. |
 | `cmd/specgen` | Checks the conventions Redocly can't express, generates `internal/specmeta` (the per-operation table and flattened roles) and `mcp/tools.json`, and runs the **policy diff** (`-base`). |
 | `internal/api`, `internal/client` | oapi-codegen v2.9.0 output: a strict `net/http` server and a Go client. |

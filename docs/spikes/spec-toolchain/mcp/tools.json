@@ -1,5 +1,97 @@
 [
   {
+    "name": "compare_commits",
+    "title": "Compare two revisions",
+    "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "A branch, tag or commit id.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "head": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "mergeable": {
+          "default": false,
+          "description": "Also say whether head merges cleanly into base.",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "three_dot": {
+          "default": true,
+          "description": "Against the merge base (\"base...head\"), as a pull request shows it; false compares base directly (\"base..head\").",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base",
+        "head",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "base": {
+          "in": "query",
+          "name": "base"
+        },
+        "head": {
+          "in": "query",
+          "name": "head"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "mergeable": {
+          "in": "query",
+          "name": "mergeable"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "three_dot": {
+          "in": "query",
+          "name": "three_dot"
+        }
+      },
+      "id": "compareCommits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/compare"
+    }
+  },
+  {
     "name": "create_branch",
     "title": "Create a branch",
     "description": "Create a branch.",
@@ -327,6 +419,172 @@
     }
   },
   {
+    "name": "get_blame",
+    "title": "Blame a file",
+    "description": "Blame a file. The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_line": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "to_line": {
+          "description": "Last line, inclusive; at most 5000 lines after from_line.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "from_line": {
+          "in": "query",
+          "name": "from_line"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "to_line": {
+          "in": "query",
+          "name": "to_line"
+        }
+      },
+      "id": "getBlame",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/blame"
+    }
+  },
+  {
+    "name": "get_blob",
+    "title": "Get a file with its last commit",
+    "description": "Get a file with its last commit. The file page: gitdb `ViewService.GetBlobView`. Content is capped at\n1 MiB; `file.truncated` says to read the rest with getRawBlob.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getBlob",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/blob"
+    }
+  },
+  {
     "name": "get_branch",
     "title": "Get a branch",
     "description": "Get a branch.",
@@ -383,6 +641,69 @@
     }
   },
   {
+    "name": "get_commit",
+    "title": "Get a commit and its changes",
+    "description": "Get a commit and its changes. The commit page: gitdb `CommitService.GetCommit` and\n`DiffService.CommitDiff`, in parallel. A commit id is immutable, so the\nresponse is cached for good.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "description": "A full commit id.",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "path",
+          "name": "sha"
+        }
+      },
+      "id": "getCommit",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/commits/{sha}"
+    }
+  },
+  {
     "name": "get_properties",
     "title": "Get a repository's custom properties",
     "description": "Get a repository's custom properties.",
@@ -425,6 +746,80 @@
       "id": "getProperties",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/properties"
+    }
+  },
+  {
+    "name": "get_raw_blob",
+    "title": "Get a file's bytes",
+    "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRawBlob",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/raw"
     }
   },
   {
@@ -553,6 +948,106 @@
     }
   },
   {
+    "name": "get_tree",
+    "title": "Get a directory with its last commits",
+    "description": "Get a directory with its last commits. The repo home (no `path`) and the tree page in one call: gitdb\n`ViewService.GetTreeView`. The SPA calls getRepository alongside it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "count_commits": {
+          "default": false,
+          "description": "Count the commits that change `path` (the repo home shows it). Costs a history walk.",
+          "type": "boolean"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A directory, relative to the root, without leading or trailing `/`; empty is the root.",
+          "maxLength": 4096,
+          "pattern": "^$|^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "count_commits": {
+          "in": "query",
+          "name": "count_commits"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getTree",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/tree"
+    }
+  },
+  {
     "name": "list_branches",
     "title": "List branches",
     "description": "List branches.",
@@ -627,6 +1122,96 @@
       "id": "listBranches",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/branches"
+    }
+  },
+  {
+    "name": "list_compare_files",
+    "title": "List a comparison's file patches",
+    "description": "List a comparison's file patches. A page of patches, for the compare page and a pull request's Files tab:\ngitdb `DiffService.CompareDiff` limited to the page's paths. It takes the\nids compareCommits resolved, not refs, so a page never mixes two heads, and\nis cached for good.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base_id": {
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "head_id": {
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_id",
+        "head_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "base_id": {
+          "in": "query",
+          "name": "base_id"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "head_id": {
+          "in": "query",
+          "name": "head_id"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listCompareFiles",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/compare/files"
     }
   },
   {

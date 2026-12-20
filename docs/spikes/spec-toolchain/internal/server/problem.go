@@ -90,11 +90,17 @@ func validationError(w http.ResponseWriter, r *http.Request, err error) {
 	for _, e := range errs {
 		var re *openapi3filter.RequestError
 		var se *openapi3.SchemaError
+		// A parameter's error wraps a SchemaError with an empty pointer, so the
+		// parameter is matched first and names the field.
 		switch {
+		case errors.As(e, &re) && re.Parameter != nil:
+			msg := re.Reason
+			if errors.As(e, &se) {
+				msg = se.Reason
+			}
+			p.Errors = append(p.Errors, FieldError{Field: re.Parameter.Name, Message: msg})
 		case errors.As(e, &se):
 			p.Errors = append(p.Errors, FieldError{Field: strings.Join(se.JSONPointer(), "."), Message: se.Reason})
-		case errors.As(e, &re) && re.Parameter != nil:
-			p.Errors = append(p.Errors, FieldError{Field: re.Parameter.Name, Message: re.Reason})
 		case errors.As(e, &re):
 			p.Errors = append(p.Errors, FieldError{Field: "body", Message: re.Error()})
 		default:

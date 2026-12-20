@@ -1,0 +1,40 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listCompareFiles
+  summary: List a comparison's file patches
+  description: |
+    A page of patches, for the compare page and a pull request's Files tab:
+    gitdb `DiffService.CompareDiff` limited to the page's paths. It takes the
+    ids compareCommits resolved, not refs, so a page never mixes two heads, and
+    is cached for good.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: base_id
+      in: query
+      required: true
+      schema: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$'}
+    - name: head_id
+      in: query
+      required: true
+      schema: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$'}
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: A page of file patches.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/FileDiffPage'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

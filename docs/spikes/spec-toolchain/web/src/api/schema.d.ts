@@ -368,6 +368,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a directory with its last commits
+         * @description The repo home (no `path`) and the tree page in one call: gitdb
+         *     `ViewService.GetTreeView`. The SPA calls getRepository alongside it.
+         */
+        get: operations["getTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/blob": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a file with its last commit
+         * @description The file page: gitdb `ViewService.GetBlobView`. Content is capped at
+         *     1 MiB; `file.truncated` says to read the rest with getRawBlob.
+         */
+        get: operations["getBlob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a file's bytes
+         * @description Streams the file (gitdb `BlobService.GetBlob`), for downloads and files
+         *     over getBlob's cap. Served with `Content-Disposition: attachment` and a
+         *     sandboxing CSP until the user-content domain exists (README §4.7).
+         */
+        get: operations["getRawBlob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/commits/{sha}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a commit and its changes
+         * @description The commit page: gitdb `CommitService.GetCommit` and
+         *     `DiffService.CommitDiff`, in parallel. A commit id is immutable, so the
+         *     response is cached for good.
+         */
+        get: operations["getCommit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Compare two revisions
+         * @description The compare page, and a pull request's header and file tree: gitdb
+         *     `ViewService.GetCompareView`. Patches are paged with listCompareFiles,
+         *     using `diff_base_id` and `head_id`.
+         */
+        get: operations["compareCommits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/compare/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a comparison's file patches
+         * @description A page of patches, for the compare page and a pull request's Files tab:
+         *     gitdb `DiffService.CompareDiff` limited to the page's paths. It takes the
+         *     ids compareCommits resolved, not refs, so a page never mixes two heads, and
+         *     is cached for good.
+         */
+        get: operations["listCompareFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/blame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Blame a file
+         * @description The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
+         */
+        get: operations["getBlame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -612,6 +791,187 @@ export interface components {
             commit: string;
             fast_forwarded: boolean;
         };
+        GitCommit: {
+            id: string;
+            tree_id: string;
+            parent_ids: string[];
+            author: components["schemas"]["Signature"];
+            committer: components["schemas"]["Signature"];
+            /** @description The first paragraph on one line. */
+            subject: string;
+            /** @description The whole message, up to 64 KiB. Only on single-commit reads. */
+            body?: string;
+            /** @description Carries a signature. Verification is the forge's (later). */
+            signed?: boolean;
+        };
+        Signature: {
+            name: string;
+            email: string;
+            /**
+             * Format: date-time
+             * @description With the signer's own UTC offset.
+             */
+            date: string;
+        };
+        TreeEntry: {
+            name: string;
+            path: string;
+            /** Format: byte */
+            path_raw?: string;
+            /** @enum {string} */
+            type: "tree" | "blob" | "symlink" | "submodule";
+            /** @enum {string} */
+            mode: "040000" | "100644" | "100755" | "120000" | "160000";
+            /** @description Object id; a submodule's is the commit it pins. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Blobs only.
+             */
+            size?: number;
+            /**
+             * @description The last commit to change the entry. Absent when the history walk
+             *     ran out of time (`last_commits_truncated`).
+             */
+            last_commit_id?: string;
+        };
+        FileContent: {
+            path: string;
+            /** Format: byte */
+            path_raw?: string;
+            id: string;
+            /** Format: int64 */
+            size: number;
+            binary: boolean;
+            lfs_pointer?: boolean;
+            /** @description `content` is the first part only; read the rest with getRawBlob. */
+            truncated: boolean;
+            /**
+             * @description `base64` for binary or non-UTF-8 content.
+             * @enum {string}
+             */
+            encoding: "utf-8" | "base64";
+            content: string;
+        };
+        /**
+         * @description A directory at a revision, for the repo home and the tree page. The
+         *     response depends only on the repo's generation when `ref` names a
+         *     branch or tag, and only on `commit_id` when it is a commit id, so it is
+         *     cached and revalidated by ETag.
+         */
+        TreeView: {
+            /** @description What `ref` resolved to; use it for permalinks and the next page. */
+            commit_id: string;
+            commit: components["schemas"]["GitCommit"];
+            tree_id: string;
+            path: string;
+            /** @description The last commit to change `path` (the commit itself at the root). */
+            path_commit_id: string;
+            /** @description Directories first, then files, each in byte order. */
+            entries: components["schemas"]["TreeEntry"][];
+            /** @description Every commit the entries and `path_commit_id` name, once each. */
+            commits: components["schemas"]["GitCommit"][];
+            last_commits_truncated: boolean;
+            readme?: components["schemas"]["FileContent"];
+            /**
+             * Format: int64
+             * @description With `count_commits` only.
+             */
+            commit_count?: number;
+            commit_count_truncated?: boolean;
+            total_entries: number;
+            next_cursor?: string | null;
+        };
+        /** @description A file at a revision, for the file page. */
+        BlobView: {
+            commit_id: string;
+            file: components["schemas"]["FileContent"];
+            /** @enum {string} */
+            mode?: "100644" | "100755" | "120000";
+            /** @description By name or extension; absent when unknown. */
+            language?: string;
+            /** @description 0 for binary or truncated files. */
+            lines: number;
+            last_commit?: components["schemas"]["GitCommit"];
+        };
+        FileStat: {
+            /** @enum {string} */
+            status: "added" | "deleted" | "modified" | "renamed" | "copied" | "type_changed";
+            /** @description The new path (the old one for a deletion). */
+            path: string;
+            /** Format: byte */
+            path_raw?: string;
+            /** @description Renames and copies only. */
+            old_path?: string;
+            additions: number;
+            deletions: number;
+            binary: boolean;
+        };
+        FileDiff: components["schemas"]["FileStat"] & {
+            /** @description The unified diff from the first `@@` on. Absent for binary files and truncated patches. */
+            patch?: string;
+            /** @description Over 512 KiB; fetch the raw diff instead (later). */
+            patch_truncated: boolean;
+        };
+        MergeStatus: {
+            mergeable: boolean;
+            conflicted_paths: number;
+        };
+        /**
+         * @description Head against base, for the compare page and a pull request's header and
+         *     file tree. Patches are paged with listCompareFiles, by the resolved ids.
+         */
+        CompareView: {
+            base_id: string;
+            head_id: string;
+            /** @description Absent for unrelated histories (two-dot only). */
+            merge_base_id?: string;
+            /** @description What the files are against, `merge_base_id` or `base_id`; pass it to listCompareFiles. */
+            diff_base_id?: string;
+            ahead: number;
+            behind: number;
+            /** @description Head's commits that base lacks, newest first, up to 250. */
+            commits: components["schemas"]["GitCommit"][];
+            commits_truncated: boolean;
+            files: components["schemas"]["FileStat"][];
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            deletions: number;
+            mergeable?: components["schemas"]["MergeStatus"];
+        };
+        /** @description A commit and its changes against its first parent, for the commit page. */
+        CommitView: {
+            commit: components["schemas"]["GitCommit"];
+            /** @description Up to 300 with patches; later files have stats only. */
+            files: components["schemas"]["FileDiff"][];
+            files_truncated: boolean;
+        };
+        FileDiffPage: {
+            base_id: string;
+            head_id: string;
+            files: components["schemas"]["FileDiff"][];
+            next_cursor?: string | null;
+        };
+        BlameRange: {
+            commit_id: string;
+            /** @description In the file at the revision, from 1. */
+            first_line: number;
+            count: number;
+            /** @description Where the lines were in `commit_id`, when it differs. */
+            orig_path?: string;
+            orig_first_line: number;
+            lines: string[];
+        };
+        /** @description Lines with the commit that last changed each, for the blame page. */
+        BlameView: {
+            commit_id: string;
+            path: string;
+            ranges: components["schemas"]["BlameRange"][];
+            commits: components["schemas"]["GitCommit"][];
+            /** @description The file has lines past `to_line` or the 5000-line cap. */
+            truncated: boolean;
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -657,6 +1017,14 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"];
             };
+        };
+        /** @description If-None-Match still holds. */
+        NotModifiedResponse: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content?: never;
         };
         /** @description Not found, or not visible to the caller. */
         NotFoundResponse: {
@@ -731,6 +1099,16 @@ export interface components {
         /** @description For agents, the approved Approval that unlocks this call. */
         ApprovalHeaderParam: string;
         ApprovalIDParam: string;
+        /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+        RefParam: string;
+        /** @description A directory, relative to the root, without leading or trailing `/`; empty is the root. */
+        DirPathParam: string;
+        /** @description A file, relative to the root, without leading or trailing `/`. */
+        FilePathParam: string;
+        /** @description A full commit id. */
+        CommitIDParam: string;
+        /** @description An `ETag` from an earlier read; 304 when it still holds. */
+        IfNoneMatchParam: string;
         /** @description Retrying with the same key returns the first result. */
         IdempotencyKeyParam: string;
     };
@@ -738,6 +1116,12 @@ export interface components {
     headers: {
         /** @description Version of the resource, for If-Match. */
         ETag: string;
+        /**
+         * @description `private, no-cache` for reads by branch or tag (revalidate with
+         *     If-None-Match); `private, max-age=31536000, immutable` for reads by
+         *     commit id.
+         */
+        CacheControl: string;
     };
     pathItems: never;
 }
@@ -1493,6 +1877,280 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getTree: {
+        parameters: {
+            query?: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A directory, relative to the root, without leading or trailing `/`; empty is the root. */
+                path?: components["parameters"]["DirPathParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+                /** @description Count the commits that change `path` (the repo home shows it). Costs a history walk. */
+                count_commits?: boolean;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The directory. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreeView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getBlob: {
+        parameters: {
+            query: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A file, relative to the root, without leading or trailing `/`. */
+                path: components["parameters"]["FilePathParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlobView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRawBlob: {
+        parameters: {
+            query: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A file, relative to the root, without leading or trailing `/`. */
+                path: components["parameters"]["FilePathParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file's bytes. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getCommit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commit. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    compareCommits: {
+        parameters: {
+            query: {
+                /** @description A branch, tag or commit id. */
+                base: string;
+                head: string;
+                /** @description Against the merge base ("base...head"), as a pull request shows it; false compares base directly ("base..head"). */
+                three_dot?: boolean;
+                /** @description Also say whether head merges cleanly into base. */
+                mergeable?: boolean;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comparison. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCompareFiles: {
+        parameters: {
+            query: {
+                base_id: string;
+                head_id: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of file patches. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDiffPage"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getBlame: {
+        parameters: {
+            query: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A file, relative to the root, without leading or trailing `/`. */
+                path: components["parameters"]["FilePathParam"];
+                from_line?: number;
+                /** @description Last line, inclusive; at most 5000 lines after from_line. */
+                to_line?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The blame. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlameView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

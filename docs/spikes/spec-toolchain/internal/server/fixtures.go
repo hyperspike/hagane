@@ -83,5 +83,7 @@ func NewFixture() *Server {
 		idem: map[string]string{},
 		now:  func() time.Time { return now },
 	}
+	s.Git = newFakeGit(now, RepoWidgets, RepoSite)
+	s.git = s.Git
 	return s
 }

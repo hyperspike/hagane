@@ -52,6 +52,27 @@ func (e ApprovalState) Valid() bool {
 	}
 }
 
+// Defines values for BlobViewMode.
+const (
+	BlobViewModeN100644 BlobViewMode = "100644"
+	BlobViewModeN100755 BlobViewMode = "100755"
+	BlobViewModeN120000 BlobViewMode = "120000"
+)
+
+// Valid indicates whether the value is a known member of the BlobViewMode enum.
+func (e BlobViewMode) Valid() bool {
+	switch e {
+	case BlobViewModeN100644:
+		return true
+	case BlobViewModeN100755:
+		return true
+	case BlobViewModeN120000:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepositoryObjectFormat.
 const (
 	CreateRepositoryObjectFormatSha1   CreateRepositoryObjectFormat = "sha1"
@@ -64,6 +85,84 @@ func (e CreateRepositoryObjectFormat) Valid() bool {
 	case CreateRepositoryObjectFormatSha1:
 		return true
 	case CreateRepositoryObjectFormatSha256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileContentEncoding.
+const (
+	Base64 FileContentEncoding = "base64"
+	Utf8   FileContentEncoding = "utf-8"
+)
+
+// Valid indicates whether the value is a known member of the FileContentEncoding enum.
+func (e FileContentEncoding) Valid() bool {
+	switch e {
+	case Base64:
+		return true
+	case Utf8:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileDiffStatus.
+const (
+	FileDiffStatusAdded       FileDiffStatus = "added"
+	FileDiffStatusCopied      FileDiffStatus = "copied"
+	FileDiffStatusDeleted     FileDiffStatus = "deleted"
+	FileDiffStatusModified    FileDiffStatus = "modified"
+	FileDiffStatusRenamed     FileDiffStatus = "renamed"
+	FileDiffStatusTypeChanged FileDiffStatus = "type_changed"
+)
+
+// Valid indicates whether the value is a known member of the FileDiffStatus enum.
+func (e FileDiffStatus) Valid() bool {
+	switch e {
+	case FileDiffStatusAdded:
+		return true
+	case FileDiffStatusCopied:
+		return true
+	case FileDiffStatusDeleted:
+		return true
+	case FileDiffStatusModified:
+		return true
+	case FileDiffStatusRenamed:
+		return true
+	case FileDiffStatusTypeChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileStatStatus.
+const (
+	FileStatStatusAdded       FileStatStatus = "added"
+	FileStatStatusCopied      FileStatStatus = "copied"
+	FileStatStatusDeleted     FileStatStatus = "deleted"
+	FileStatStatusModified    FileStatStatus = "modified"
+	FileStatStatusRenamed     FileStatStatus = "renamed"
+	FileStatStatusTypeChanged FileStatStatus = "type_changed"
+)
+
+// Valid indicates whether the value is a known member of the FileStatStatus enum.
+func (e FileStatStatus) Valid() bool {
+	switch e {
+	case FileStatStatusAdded:
+		return true
+	case FileStatStatusCopied:
+		return true
+	case FileStatStatusDeleted:
+		return true
+	case FileStatStatusModified:
+		return true
+	case FileStatStatusRenamed:
+		return true
+	case FileStatStatusTypeChanged:
 		return true
 	default:
 		return false
@@ -127,6 +226,57 @@ func (e TransferState) Valid() bool {
 	case TransferStatePending:
 		return true
 	case TransferStateRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TreeEntryMode.
+const (
+	TreeEntryModeN040000 TreeEntryMode = "040000"
+	TreeEntryModeN100644 TreeEntryMode = "100644"
+	TreeEntryModeN100755 TreeEntryMode = "100755"
+	TreeEntryModeN120000 TreeEntryMode = "120000"
+	TreeEntryModeN160000 TreeEntryMode = "160000"
+)
+
+// Valid indicates whether the value is a known member of the TreeEntryMode enum.
+func (e TreeEntryMode) Valid() bool {
+	switch e {
+	case TreeEntryModeN040000:
+		return true
+	case TreeEntryModeN100644:
+		return true
+	case TreeEntryModeN100755:
+		return true
+	case TreeEntryModeN120000:
+		return true
+	case TreeEntryModeN160000:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TreeEntryType.
+const (
+	Blob      TreeEntryType = "blob"
+	Submodule TreeEntryType = "submodule"
+	Symlink   TreeEntryType = "symlink"
+	Tree      TreeEntryType = "tree"
+)
+
+// Valid indicates whether the value is a known member of the TreeEntryType enum.
+func (e TreeEntryType) Valid() bool {
+	switch e {
+	case Blob:
+		return true
+	case Submodule:
+		return true
+	case Symlink:
+		return true
+	case Tree:
 		return true
 	default:
 		return false
@@ -262,6 +412,48 @@ type ApprovalPage struct {
 	NextCursor string     `json:"next_cursor,omitzero"`
 }
 
+// BlameRange defines model for BlameRange.
+type BlameRange struct {
+	CommitId string `json:"commit_id"`
+	Count    int    `json:"count"`
+
+	// FirstLine In the file at the revision, from 1.
+	FirstLine     int      `json:"first_line"`
+	Lines         []string `json:"lines"`
+	OrigFirstLine int      `json:"orig_first_line"`
+
+	// OrigPath Where the lines were in `commit_id`, when it differs.
+	OrigPath string `json:"orig_path,omitempty,omitzero"`
+}
+
+// BlameView Lines with the commit that last changed each, for the blame page.
+type BlameView struct {
+	CommitId string       `json:"commit_id"`
+	Commits  []GitCommit  `json:"commits"`
+	Path     string       `json:"path"`
+	Ranges   []BlameRange `json:"ranges"`
+
+	// Truncated The file has lines past `to_line` or the 5000-line cap.
+	Truncated bool `json:"truncated"`
+}
+
+// BlobView A file at a revision, for the file page.
+type BlobView struct {
+	CommitId string      `json:"commit_id"`
+	File     FileContent `json:"file"`
+
+	// Language By name or extension; absent when unknown.
+	Language   string    `json:"language,omitempty,omitzero"`
+	LastCommit GitCommit `json:"last_commit,omitempty,omitzero"`
+
+	// Lines 0 for binary or truncated files.
+	Lines int          `json:"lines"`
+	Mode  BlobViewMode `json:"mode,omitempty,omitzero"`
+}
+
+// BlobViewMode defines model for BlobView.Mode.
+type BlobViewMode string
+
 // Branch defines model for Branch.
 type Branch struct {
 	// Commit Head commit id.
@@ -277,6 +469,38 @@ type Branch struct {
 type BranchPage struct {
 	Items      []Branch `json:"items"`
 	NextCursor string   `json:"next_cursor,omitzero"`
+}
+
+// CommitView A commit and its changes against its first parent, for the commit page.
+type CommitView struct {
+	Commit GitCommit `json:"commit"`
+
+	// Files Up to 300 with patches; later files have stats only.
+	Files          []FileDiff `json:"files"`
+	FilesTruncated bool       `json:"files_truncated"`
+}
+
+// CompareView Head against base, for the compare page and a pull request's header and
+// file tree. Patches are paged with listCompareFiles, by the resolved ids.
+type CompareView struct {
+	Additions int64  `json:"additions"`
+	Ahead     int    `json:"ahead"`
+	BaseId    string `json:"base_id"`
+	Behind    int    `json:"behind"`
+
+	// Commits Head's commits that base lacks, newest first, up to 250.
+	Commits          []GitCommit `json:"commits"`
+	CommitsTruncated bool        `json:"commits_truncated"`
+	Deletions        int64       `json:"deletions"`
+
+	// DiffBaseId What the files are against, `merge_base_id` or `base_id`; pass it to listCompareFiles.
+	DiffBaseId string     `json:"diff_base_id,omitempty,omitzero"`
+	Files      []FileStat `json:"files"`
+	HeadId     string     `json:"head_id"`
+
+	// MergeBaseId Absent for unrelated histories (two-dot only).
+	MergeBaseId string      `json:"merge_base_id,omitempty,omitzero"`
+	Mergeable   MergeStatus `json:"mergeable,omitempty,omitzero"`
 }
 
 // CreateBranch defines model for CreateBranch.
@@ -323,6 +547,100 @@ type CreateTransfer struct {
 type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
+}
+
+// FileContent defines model for FileContent.
+type FileContent struct {
+	Binary  bool   `json:"binary"`
+	Content string `json:"content"`
+
+	// Encoding `base64` for binary or non-UTF-8 content.
+	Encoding   FileContentEncoding `json:"encoding"`
+	Id         string              `json:"id"`
+	LfsPointer bool                `json:"lfs_pointer,omitempty,omitzero"`
+	Path       string              `json:"path"`
+	PathRaw    []byte              `json:"path_raw,omitempty,omitzero"`
+	Size       int64               `json:"size"`
+
+	// Truncated `content` is the first part only; read the rest with getRawBlob.
+	Truncated bool `json:"truncated"`
+}
+
+// FileContentEncoding `base64` for binary or non-UTF-8 content.
+type FileContentEncoding string
+
+// FileDiff defines model for FileDiff.
+type FileDiff struct {
+	Additions int  `json:"additions"`
+	Binary    bool `json:"binary"`
+	Deletions int  `json:"deletions"`
+
+	// OldPath Renames and copies only.
+	OldPath string `json:"old_path,omitempty,omitzero"`
+
+	// Patch The unified diff from the first `@@` on. Absent for binary files and truncated patches.
+	Patch string `json:"patch,omitempty,omitzero"`
+
+	// PatchTruncated Over 512 KiB; fetch the raw diff instead (later).
+	PatchTruncated bool `json:"patch_truncated"`
+
+	// Path The new path (the old one for a deletion).
+	Path    string         `json:"path"`
+	PathRaw []byte         `json:"path_raw,omitempty,omitzero"`
+	Status  FileDiffStatus `json:"status"`
+}
+
+// FileDiffStatus defines model for FileDiff.Status.
+type FileDiffStatus string
+
+// FileDiffPage defines model for FileDiffPage.
+type FileDiffPage struct {
+	BaseId     string     `json:"base_id"`
+	Files      []FileDiff `json:"files"`
+	HeadId     string     `json:"head_id"`
+	NextCursor string     `json:"next_cursor,omitzero"`
+}
+
+// FileStat defines model for FileStat.
+type FileStat struct {
+	Additions int  `json:"additions"`
+	Binary    bool `json:"binary"`
+	Deletions int  `json:"deletions"`
+
+	// OldPath Renames and copies only.
+	OldPath string `json:"old_path,omitempty,omitzero"`
+
+	// Path The new path (the old one for a deletion).
+	Path    string         `json:"path"`
+	PathRaw []byte         `json:"path_raw,omitempty,omitzero"`
+	Status  FileStatStatus `json:"status"`
+}
+
+// FileStatStatus defines model for FileStat.Status.
+type FileStatStatus string
+
+// GitCommit defines model for GitCommit.
+type GitCommit struct {
+	Author Signature `json:"author"`
+
+	// Body The whole message, up to 64 KiB. Only on single-commit reads.
+	Body      string    `json:"body,omitempty,omitzero"`
+	Committer Signature `json:"committer"`
+	Id        string    `json:"id"`
+	ParentIds []string  `json:"parent_ids"`
+
+	// Signed Carries a signature. Verification is the forge's (later).
+	Signed bool `json:"signed,omitempty,omitzero"`
+
+	// Subject The first paragraph on one line.
+	Subject string `json:"subject"`
+	TreeId  string `json:"tree_id"`
+}
+
+// MergeStatus defines model for MergeStatus.
+type MergeStatus struct {
+	ConflictedPaths int  `json:"conflicted_paths"`
+	Mergeable       bool `json:"mergeable"`
 }
 
 // OwnerRef defines model for OwnerRef.
@@ -414,6 +732,14 @@ type RepositoryPage struct {
 	NextCursor string       `json:"next_cursor,omitzero"`
 }
 
+// Signature defines model for Signature.
+type Signature struct {
+	// Date With the signer's own UTC offset.
+	Date  time.Time `json:"date"`
+	Email string    `json:"email"`
+	Name  string    `json:"name"`
+}
+
 // SyncResult defines model for SyncResult.
 type SyncResult struct {
 	Branch        string `json:"branch"`
@@ -440,6 +766,60 @@ type Transfer struct {
 // TransferState defines model for Transfer.State.
 type TransferState string
 
+// TreeEntry defines model for TreeEntry.
+type TreeEntry struct {
+	// Id Object id; a submodule's is the commit it pins.
+	Id string `json:"id"`
+
+	// LastCommitId The last commit to change the entry. Absent when the history walk
+	// ran out of time (`last_commits_truncated`).
+	LastCommitId string        `json:"last_commit_id,omitempty,omitzero"`
+	Mode         TreeEntryMode `json:"mode"`
+	Name         string        `json:"name"`
+	Path         string        `json:"path"`
+	PathRaw      []byte        `json:"path_raw,omitempty,omitzero"`
+
+	// Size Blobs only.
+	Size int64         `json:"size,omitempty,omitzero"`
+	Type TreeEntryType `json:"type"`
+}
+
+// TreeEntryMode defines model for TreeEntry.Mode.
+type TreeEntryMode string
+
+// TreeEntryType defines model for TreeEntry.Type.
+type TreeEntryType string
+
+// TreeView A directory at a revision, for the repo home and the tree page. The
+// response depends only on the repo's generation when `ref` names a
+// branch or tag, and only on `commit_id` when it is a commit id, so it is
+// cached and revalidated by ETag.
+type TreeView struct {
+	Commit GitCommit `json:"commit"`
+
+	// CommitCount With `count_commits` only.
+	CommitCount          int64 `json:"commit_count,omitempty,omitzero"`
+	CommitCountTruncated bool  `json:"commit_count_truncated,omitempty,omitzero"`
+
+	// CommitId What `ref` resolved to; use it for permalinks and the next page.
+	CommitId string `json:"commit_id"`
+
+	// Commits Every commit the entries and `path_commit_id` name, once each.
+	Commits []GitCommit `json:"commits"`
+
+	// Entries Directories first, then files, each in byte order.
+	Entries              []TreeEntry `json:"entries"`
+	LastCommitsTruncated bool        `json:"last_commits_truncated"`
+	NextCursor           string      `json:"next_cursor,omitzero"`
+	Path                 string      `json:"path"`
+
+	// PathCommitId The last commit to change `path` (the commit itself at the root).
+	PathCommitId string      `json:"path_commit_id"`
+	Readme       FileContent `json:"readme,omitempty,omitzero"`
+	TotalEntries int         `json:"total_entries"`
+	TreeId       string      `json:"tree_id"`
+}
+
 // UpdateRepository A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that false and empty values can be set, not mistaken for absent.
 type UpdateRepository struct {
@@ -463,14 +843,26 @@ type ApprovalIDParam = openapi_types.UUID
 // BranchParam defines model for BranchParam.
 type BranchParam = string
 
+// CommitIDParam defines model for CommitIDParam.
+type CommitIDParam = string
+
 // CursorParam defines model for CursorParam.
 type CursorParam = string
+
+// DirPathParam defines model for DirPathParam.
+type DirPathParam = string
+
+// FilePathParam defines model for FilePathParam.
+type FilePathParam = string
 
 // IdempotencyKeyParam defines model for IdempotencyKeyParam.
 type IdempotencyKeyParam = string
 
 // IfMatchParam defines model for IfMatchParam.
 type IfMatchParam = string
+
+// IfNoneMatchParam defines model for IfNoneMatchParam.
+type IfNoneMatchParam = string
 
 // LimitParam defines model for LimitParam.
 type LimitParam = int
@@ -480,6 +872,9 @@ type OrgParam = string
 
 // OwnerParam defines model for OwnerParam.
 type OwnerParam = string
+
+// RefParam defines model for RefParam.
+type RefParam = string
 
 // RepoIDParam defines model for RepoIDParam.
 type RepoIDParam = openapi_types.UUID
@@ -537,6 +932,34 @@ type UpdateRepositoryParams struct {
 	IfMatch IfMatchParam `json:"If-Match,omitempty,omitzero"`
 }
 
+// GetBlameParams defines parameters for GetBlame.
+type GetBlameParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref RefParam `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path     FilePathParam `form:"path" json:"path"`
+	FromLine int           `form:"from_line,omitempty" json:"from_line,omitempty,omitzero"`
+
+	// ToLine Last line, inclusive; at most 5000 lines after from_line.
+	ToLine int `form:"to_line,omitempty" json:"to_line,omitempty,omitzero"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
+}
+
+// GetBlobParams defines parameters for GetBlob.
+type GetBlobParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref RefParam `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path FilePathParam `form:"path" json:"path"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
+}
+
 // ListBranchesParams defines parameters for ListBranches.
 type ListBranchesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -562,6 +985,41 @@ type RenameBranchParams struct {
 	ApprovalId ApprovalHeaderParam `json:"Approval-Id,omitempty,omitzero"`
 }
 
+// GetCommitParams defines parameters for GetCommit.
+type GetCommitParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
+}
+
+// CompareCommitsParams defines parameters for CompareCommits.
+type CompareCommitsParams struct {
+	// Base A branch, tag or commit id.
+	Base string `form:"base" json:"base"`
+	Head string `form:"head" json:"head"`
+
+	// ThreeDot Against the merge base ("base...head"), as a pull request shows it; false compares base directly ("base..head").
+	ThreeDot bool `form:"three_dot,omitempty" json:"three_dot,omitempty,omitzero"`
+
+	// Mergeable Also say whether head merges cleanly into base.
+	Mergeable bool `form:"mergeable,omitempty" json:"mergeable,omitempty,omitzero"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
+}
+
+// ListCompareFilesParams defines parameters for ListCompareFiles.
+type ListCompareFilesParams struct {
+	BaseId string `form:"base_id" json:"base_id"`
+	HeadId string `form:"head_id" json:"head_id"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor CursorParam `form:"cursor,omitempty" json:"cursor,omitempty,omitzero"`
+	Limit  LimitParam  `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
+}
+
 // ListForksParams defines parameters for ListForks.
 type ListForksParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -575,10 +1033,41 @@ type CreateForkParams struct {
 	IdempotencyKey IdempotencyKeyParam `json:"Idempotency-Key,omitempty,omitzero"`
 }
 
+// GetRawBlobParams defines parameters for GetRawBlob.
+type GetRawBlobParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref RefParam `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path FilePathParam `form:"path" json:"path"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
+}
+
 // TransferRepositoryParams defines parameters for TransferRepository.
 type TransferRepositoryParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey IdempotencyKeyParam `json:"Idempotency-Key,omitempty,omitzero"`
+}
+
+// GetTreeParams defines parameters for GetTree.
+type GetTreeParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref RefParam `form:"ref,omitempty" json:"ref,omitempty,omitzero"`
+
+	// Path A directory, relative to the root, without leading or trailing `/`; empty is the root.
+	Path DirPathParam `form:"path,omitempty" json:"path,omitempty,omitzero"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor CursorParam `form:"cursor,omitempty" json:"cursor,omitempty,omitzero"`
+	Limit  LimitParam  `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+
+	// CountCommits Count the commits that change `path` (the repo home shows it). Costs a history walk.
+	CountCommits bool `form:"count_commits,omitempty" json:"count_commits,omitempty,omitzero"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
 }
 
 // ListMyApprovalsParams defines parameters for ListMyApprovals.
@@ -745,6 +1234,12 @@ type ServerInterface interface {
 	// UpdateRepository Update repository settings
 	// (PATCH /repos/{owner}/{repo})
 	UpdateRepository(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params UpdateRepositoryParams)
+	// GetBlame Blame a file
+	// (GET /repos/{owner}/{repo}/blame)
+	GetBlame(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetBlameParams)
+	// GetBlob Get a file with its last commit
+	// (GET /repos/{owner}/{repo}/blob)
+	GetBlob(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetBlobParams)
 	// ListBranches List branches
 	// (GET /repos/{owner}/{repo}/branches)
 	ListBranches(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListBranchesParams)
@@ -766,6 +1261,15 @@ type ServerInterface interface {
 	// SyncForkBranch Fast-forward a fork's branch from its upstream
 	// (POST /repos/{owner}/{repo}/branches/{branch}/sync)
 	SyncForkBranch(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, branch BranchParam)
+	// GetCommit Get a commit and its changes
+	// (GET /repos/{owner}/{repo}/commits/{sha})
+	GetCommit(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, sha CommitIDParam, params GetCommitParams)
+	// CompareCommits Compare two revisions
+	// (GET /repos/{owner}/{repo}/compare)
+	CompareCommits(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params CompareCommitsParams)
+	// ListCompareFiles List a comparison's file patches
+	// (GET /repos/{owner}/{repo}/compare/files)
+	ListCompareFiles(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListCompareFilesParams)
 	// ListForks List forks visible to the caller
 	// (GET /repos/{owner}/{repo}/forks)
 	ListForks(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListForksParams)
@@ -778,6 +1282,9 @@ type ServerInterface interface {
 	// ReplaceProperties Replace a repository's custom properties
 	// (PUT /repos/{owner}/{repo}/properties)
 	ReplaceProperties(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam)
+	// GetRawBlob Get a file's bytes
+	// (GET /repos/{owner}/{repo}/raw)
+	GetRawBlob(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetRawBlobParams)
 	// RestoreRepository Restore a soft-deleted repository
 	// (POST /repos/{owner}/{repo}/restore)
 	RestoreRepository(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam)
@@ -799,6 +1306,9 @@ type ServerInterface interface {
 	// RejectRepositoryTransfer Reject a pending transfer to you or your org
 	// (POST /repos/{owner}/{repo}/transfer/reject)
 	RejectRepositoryTransfer(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam)
+	// GetTree Get a directory with its last commits
+	// (GET /repos/{owner}/{repo}/tree)
+	GetTree(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetTreeParams)
 	// GetRepositoryById Get a repository by id
 	// (GET /repositories/{repo_id})
 	GetRepositoryById(w http.ResponseWriter, r *http.Request, repoId RepoIDParam)
@@ -1173,6 +1683,202 @@ func (siw *ServerInterfaceWrapper) UpdateRepository(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateRepository(w, r, owner, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBlame operation middleware
+func (siw *ServerInterfaceWrapper) GetBlame(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBlameParams
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from_line" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from_line", r.URL.Query(), &params.FromLine, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from_line"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from_line", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to_line" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to_line", r.URL.Query(), &params.ToLine, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to_line"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to_line", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBlame(w, r, owner, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBlob operation middleware
+func (siw *ServerInterfaceWrapper) GetBlob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBlobParams
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBlob(w, r, owner, repo, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1562,6 +2268,296 @@ func (siw *ServerInterfaceWrapper) SyncForkBranch(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetCommit operation middleware
+func (siw *ServerInterfaceWrapper) GetCommit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sha" -------------
+	var sha CommitIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sha", r.PathValue("sha"), &sha, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sha", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCommitParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCommit(w, r, owner, repo, sha, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompareCommits operation middleware
+func (siw *ServerInterfaceWrapper) CompareCommits(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompareCommitsParams
+
+	// ------------- Required query parameter "base" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "base", r.URL.Query(), &params.Base, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "base"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "base", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "head" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "head", r.URL.Query(), &params.Head, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "head"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "head", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "three_dot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "three_dot", r.URL.Query(), &params.ThreeDot, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "three_dot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "three_dot", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "mergeable" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mergeable", r.URL.Query(), &params.Mergeable, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mergeable"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mergeable", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompareCommits(w, r, owner, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCompareFiles operation middleware
+func (siw *ServerInterfaceWrapper) ListCompareFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCompareFilesParams
+
+	// ------------- Required query parameter "base_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "base_id", r.URL.Query(), &params.BaseId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "base_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "base_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "head_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "head_id", r.URL.Query(), &params.HeadId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "head_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "head_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCompareFiles(w, r, owner, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListForks operation middleware
 func (siw *ServerInterfaceWrapper) ListForks(w http.ResponseWriter, r *http.Request) {
 
@@ -1746,6 +2742,91 @@ func (siw *ServerInterfaceWrapper) ReplaceProperties(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplaceProperties(w, r, owner, repo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRawBlob operation middleware
+func (siw *ServerInterfaceWrapper) GetRawBlob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRawBlobParams
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRawBlob(w, r, owner, repo, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2015,6 +3096,130 @@ func (siw *ServerInterfaceWrapper) RejectRepositoryTransfer(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RejectRepositoryTransfer(w, r, owner, repo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTree operation middleware
+func (siw *ServerInterfaceWrapper) GetTree(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTreeParams
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "count_commits" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "count_commits", r.URL.Query(), &params.CountCommits, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "count_commits"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "count_commits", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatchParam
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTree(w, r, owner, repo, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2295,6 +3500,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repos/{owner}/{repo}/branches/{branch}/rename", wrapper.RenameBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repos/{owner}/{repo}/branches/{branch}/restore", wrapper.RestoreBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repos/{owner}/{repo}/branches/{branch}/sync", wrapper.SyncForkBranch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/tree", wrapper.GetTree)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/blob", wrapper.GetBlob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/raw", wrapper.GetRawBlob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/commits/{sha}", wrapper.GetCommit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/compare", wrapper.CompareCommits)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/compare/files", wrapper.ListCompareFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/blame", wrapper.GetBlame)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/user/approvals", wrapper.ListMyApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/approvals/{approval_id}", wrapper.GetApproval)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/approvals/{approval_id}/approve", wrapper.ApproveApproval)
@@ -2319,6 +3531,13 @@ type ConflictResponseApplicationProblemPlusJSONResponse Problem
 type ErrorResponseApplicationProblemPlusJSONResponse Problem
 
 type NotFoundResponseApplicationProblemPlusJSONResponse Problem
+
+type NotModifiedResponseResponseHeaders struct {
+	ETag string
+}
+type NotModifiedResponseResponse struct {
+	Headers NotModifiedResponseResponseHeaders
+}
 
 type PreconditionFailedResponseApplicationProblemPlusJSONResponse Problem
 
@@ -2950,6 +4169,224 @@ func (response UpdateRepositorydefaultApplicationProblemPlusJSONResponse) VisitU
 	return err
 }
 
+type GetBlameRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params GetBlameParams
+}
+
+type GetBlameResponseObject interface {
+	VisitGetBlameResponse(w http.ResponseWriter) error
+}
+
+type GetBlame200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetBlame200JSONResponse struct {
+	Body    BlameView
+	Headers GetBlame200ResponseHeaders
+}
+
+func (response GetBlame200JSONResponse) VisitGetBlameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlame304Response = NotModifiedResponseResponse
+
+func (response GetBlame304Response) VisitGetBlameResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetBlame400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetBlame400ApplicationProblemPlusJSONResponse) VisitGetBlameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlame404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetBlame404ApplicationProblemPlusJSONResponse) VisitGetBlameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlamedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBlamedefaultApplicationProblemPlusJSONResponse) VisitGetBlameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlobRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params GetBlobParams
+}
+
+type GetBlobResponseObject interface {
+	VisitGetBlobResponse(w http.ResponseWriter) error
+}
+
+type GetBlob200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetBlob200JSONResponse struct {
+	Body    BlobView
+	Headers GetBlob200ResponseHeaders
+}
+
+func (response GetBlob200JSONResponse) VisitGetBlobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlob304Response = NotModifiedResponseResponse
+
+func (response GetBlob304Response) VisitGetBlobResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetBlob400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetBlob400ApplicationProblemPlusJSONResponse) VisitGetBlobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlob404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetBlob404ApplicationProblemPlusJSONResponse) VisitGetBlobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBlobdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBlobdefaultApplicationProblemPlusJSONResponse) VisitGetBlobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBranchesRequestObject struct {
 	Owner  OwnerParam `json:"owner"`
 	Repo   RepoParam  `json:"repo"`
@@ -3504,6 +4941,334 @@ func (response SyncForkBranchdefaultApplicationProblemPlusJSONResponse) VisitSyn
 	return err
 }
 
+type GetCommitRequestObject struct {
+	Owner  OwnerParam    `json:"owner"`
+	Repo   RepoParam     `json:"repo"`
+	Sha    CommitIDParam `json:"sha"`
+	Params GetCommitParams
+}
+
+type GetCommitResponseObject interface {
+	VisitGetCommitResponse(w http.ResponseWriter) error
+}
+
+type GetCommit200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetCommit200JSONResponse struct {
+	Body    CommitView
+	Headers GetCommit200ResponseHeaders
+}
+
+func (response GetCommit200JSONResponse) VisitGetCommitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCommit304Response = NotModifiedResponseResponse
+
+func (response GetCommit304Response) VisitGetCommitResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetCommit404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetCommit404ApplicationProblemPlusJSONResponse) VisitGetCommitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCommitdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetCommitdefaultApplicationProblemPlusJSONResponse) VisitGetCommitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareCommitsRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params CompareCommitsParams
+}
+
+type CompareCommitsResponseObject interface {
+	VisitCompareCommitsResponse(w http.ResponseWriter) error
+}
+
+type CompareCommits200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type CompareCommits200JSONResponse struct {
+	Body    CompareView
+	Headers CompareCommits200ResponseHeaders
+}
+
+func (response CompareCommits200JSONResponse) VisitCompareCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareCommits304Response = NotModifiedResponseResponse
+
+func (response CompareCommits304Response) VisitCompareCommitsResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type CompareCommits400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CompareCommits400ApplicationProblemPlusJSONResponse) VisitCompareCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareCommits404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CompareCommits404ApplicationProblemPlusJSONResponse) VisitCompareCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareCommits409ApplicationProblemPlusJSONResponse struct {
+	ConflictResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CompareCommits409ApplicationProblemPlusJSONResponse) VisitCompareCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareCommitsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CompareCommitsdefaultApplicationProblemPlusJSONResponse) VisitCompareCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCompareFilesRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params ListCompareFilesParams
+}
+
+type ListCompareFilesResponseObject interface {
+	VisitListCompareFilesResponse(w http.ResponseWriter) error
+}
+
+type ListCompareFiles200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type ListCompareFiles200JSONResponse struct {
+	Body    FileDiffPage
+	Headers ListCompareFiles200ResponseHeaders
+}
+
+func (response ListCompareFiles200JSONResponse) VisitListCompareFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCompareFiles304Response = NotModifiedResponseResponse
+
+func (response ListCompareFiles304Response) VisitListCompareFilesResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListCompareFiles400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response ListCompareFiles400ApplicationProblemPlusJSONResponse) VisitListCompareFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCompareFiles404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response ListCompareFiles404ApplicationProblemPlusJSONResponse) VisitListCompareFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCompareFilesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCompareFilesdefaultApplicationProblemPlusJSONResponse) VisitListCompareFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListForksRequestObject struct {
 	Owner  OwnerParam `json:"owner"`
 	Repo   RepoParam  `json:"repo"`
@@ -3753,6 +5518,103 @@ type ReplacePropertiesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReplacePropertiesdefaultApplicationProblemPlusJSONResponse) VisitReplacePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRawBlobRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params GetRawBlobParams
+}
+
+type GetRawBlobResponseObject interface {
+	VisitGetRawBlobResponse(w http.ResponseWriter) error
+}
+
+type GetRawBlob200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetRawBlob200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       GetRawBlob200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetRawBlob200ApplicationoctetStreamResponse) VisitGetRawBlobResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetRawBlob304Response = NotModifiedResponseResponse
+
+func (response GetRawBlob304Response) VisitGetRawBlobResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetRawBlob404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetRawBlob404ApplicationProblemPlusJSONResponse) VisitGetRawBlobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRawBlobdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRawBlobdefaultApplicationProblemPlusJSONResponse) VisitGetRawBlobResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -4249,6 +6111,115 @@ func (response RejectRepositoryTransferdefaultApplicationProblemPlusJSONResponse
 	return err
 }
 
+type GetTreeRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params GetTreeParams
+}
+
+type GetTreeResponseObject interface {
+	VisitGetTreeResponse(w http.ResponseWriter) error
+}
+
+type GetTree200ResponseHeaders struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetTree200JSONResponse struct {
+	Body    TreeView
+	Headers GetTree200ResponseHeaders
+}
+
+func (response GetTree200JSONResponse) VisitGetTreeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTree304Response = NotModifiedResponseResponse
+
+func (response GetTree304Response) VisitGetTreeResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetTree400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetTree400ApplicationProblemPlusJSONResponse) VisitGetTreeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTree404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetTree404ApplicationProblemPlusJSONResponse) VisitGetTreeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTreedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTreedefaultApplicationProblemPlusJSONResponse) VisitGetTreeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRepositoryByIdRequestObject struct {
 	RepoId RepoIDParam `json:"repo_id"`
 }
@@ -4485,6 +6456,12 @@ type StrictServerInterface interface {
 	// UpdateRepository Update repository settings
 	// (PATCH /repos/{owner}/{repo})
 	UpdateRepository(ctx context.Context, request UpdateRepositoryRequestObject) (UpdateRepositoryResponseObject, error)
+	// GetBlame Blame a file
+	// (GET /repos/{owner}/{repo}/blame)
+	GetBlame(ctx context.Context, request GetBlameRequestObject) (GetBlameResponseObject, error)
+	// GetBlob Get a file with its last commit
+	// (GET /repos/{owner}/{repo}/blob)
+	GetBlob(ctx context.Context, request GetBlobRequestObject) (GetBlobResponseObject, error)
 	// ListBranches List branches
 	// (GET /repos/{owner}/{repo}/branches)
 	ListBranches(ctx context.Context, request ListBranchesRequestObject) (ListBranchesResponseObject, error)
@@ -4506,6 +6483,15 @@ type StrictServerInterface interface {
 	// SyncForkBranch Fast-forward a fork's branch from its upstream
 	// (POST /repos/{owner}/{repo}/branches/{branch}/sync)
 	SyncForkBranch(ctx context.Context, request SyncForkBranchRequestObject) (SyncForkBranchResponseObject, error)
+	// GetCommit Get a commit and its changes
+	// (GET /repos/{owner}/{repo}/commits/{sha})
+	GetCommit(ctx context.Context, request GetCommitRequestObject) (GetCommitResponseObject, error)
+	// CompareCommits Compare two revisions
+	// (GET /repos/{owner}/{repo}/compare)
+	CompareCommits(ctx context.Context, request CompareCommitsRequestObject) (CompareCommitsResponseObject, error)
+	// ListCompareFiles List a comparison's file patches
+	// (GET /repos/{owner}/{repo}/compare/files)
+	ListCompareFiles(ctx context.Context, request ListCompareFilesRequestObject) (ListCompareFilesResponseObject, error)
 	// ListForks List forks visible to the caller
 	// (GET /repos/{owner}/{repo}/forks)
 	ListForks(ctx context.Context, request ListForksRequestObject) (ListForksResponseObject, error)
@@ -4518,6 +6504,9 @@ type StrictServerInterface interface {
 	// ReplaceProperties Replace a repository's custom properties
 	// (PUT /repos/{owner}/{repo}/properties)
 	ReplaceProperties(ctx context.Context, request ReplacePropertiesRequestObject) (ReplacePropertiesResponseObject, error)
+	// GetRawBlob Get a file's bytes
+	// (GET /repos/{owner}/{repo}/raw)
+	GetRawBlob(ctx context.Context, request GetRawBlobRequestObject) (GetRawBlobResponseObject, error)
 	// RestoreRepository Restore a soft-deleted repository
 	// (POST /repos/{owner}/{repo}/restore)
 	RestoreRepository(ctx context.Context, request RestoreRepositoryRequestObject) (RestoreRepositoryResponseObject, error)
@@ -4539,6 +6528,9 @@ type StrictServerInterface interface {
 	// RejectRepositoryTransfer Reject a pending transfer to you or your org
 	// (POST /repos/{owner}/{repo}/transfer/reject)
 	RejectRepositoryTransfer(ctx context.Context, request RejectRepositoryTransferRequestObject) (RejectRepositoryTransferResponseObject, error)
+	// GetTree Get a directory with its last commits
+	// (GET /repos/{owner}/{repo}/tree)
+	GetTree(ctx context.Context, request GetTreeRequestObject) (GetTreeResponseObject, error)
 	// GetRepositoryById Get a repository by id
 	// (GET /repositories/{repo_id})
 	GetRepositoryById(ctx context.Context, request GetRepositoryByIdRequestObject) (GetRepositoryByIdResponseObject, error)
@@ -4840,6 +6832,62 @@ func (sh *strictHandler) UpdateRepository(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetBlame operation middleware
+func (sh *strictHandler) GetBlame(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetBlameParams) {
+	var request GetBlameRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBlame(ctx, request.(GetBlameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBlame")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBlameResponseObject); ok {
+		if err := validResponse.VisitGetBlameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBlob operation middleware
+func (sh *strictHandler) GetBlob(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetBlobParams) {
+	var request GetBlobRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBlob(ctx, request.(GetBlobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBlob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBlobResponseObject); ok {
+		if err := validResponse.VisitGetBlobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListBranches operation middleware
 func (sh *strictHandler) ListBranches(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListBranchesParams) {
 	var request ListBranchesRequestObject
@@ -5051,6 +7099,91 @@ func (sh *strictHandler) SyncForkBranch(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// GetCommit operation middleware
+func (sh *strictHandler) GetCommit(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, sha CommitIDParam, params GetCommitParams) {
+	var request GetCommitRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Sha = sha
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCommit(ctx, request.(GetCommitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCommit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCommitResponseObject); ok {
+		if err := validResponse.VisitGetCommitResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompareCommits operation middleware
+func (sh *strictHandler) CompareCommits(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params CompareCommitsParams) {
+	var request CompareCommitsRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CompareCommits(ctx, request.(CompareCommitsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompareCommits")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompareCommitsResponseObject); ok {
+		if err := validResponse.VisitCompareCommitsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCompareFiles operation middleware
+func (sh *strictHandler) ListCompareFiles(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListCompareFilesParams) {
+	var request ListCompareFilesRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCompareFiles(ctx, request.(ListCompareFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCompareFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCompareFilesResponseObject); ok {
+		if err := validResponse.VisitListCompareFilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListForks operation middleware
 func (sh *strictHandler) ListForks(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListForksParams) {
 	var request ListForksRequestObject
@@ -5171,6 +7304,34 @@ func (sh *strictHandler) ReplaceProperties(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplacePropertiesResponseObject); ok {
 		if err := validResponse.VisitReplacePropertiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRawBlob operation middleware
+func (sh *strictHandler) GetRawBlob(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetRawBlobParams) {
+	var request GetRawBlobRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRawBlob(ctx, request.(GetRawBlobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRawBlob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRawBlobResponseObject); ok {
+		if err := validResponse.VisitGetRawBlobResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5382,6 +7543,34 @@ func (sh *strictHandler) RejectRepositoryTransfer(w http.ResponseWriter, r *http
 	}
 }
 
+// GetTree operation middleware
+func (sh *strictHandler) GetTree(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetTreeParams) {
+	var request GetTreeRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTree(ctx, request.(GetTreeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTree")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTreeResponseObject); ok {
+		if err := validResponse.VisitGetTreeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetRepositoryById operation middleware
 func (sh *strictHandler) GetRepositoryById(w http.ResponseWriter, r *http.Request, repoId RepoIDParam) {
 	var request GetRepositoryByIdRequestObject
@@ -5472,98 +7661,153 @@ func (sh *strictHandler) CreateUserRepository(w http.ResponseWriter, r *http.Req
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"x3Elj2/Obv5/AA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

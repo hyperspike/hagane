@@ -44,6 +44,27 @@ func (e ApprovalState) Valid() bool {
 	}
 }
 
+// Defines values for BlobViewMode.
+const (
+	BlobViewModeN100644 BlobViewMode = "100644"
+	BlobViewModeN100755 BlobViewMode = "100755"
+	BlobViewModeN120000 BlobViewMode = "120000"
+)
+
+// Valid indicates whether the value is a known member of the BlobViewMode enum.
+func (e BlobViewMode) Valid() bool {
+	switch e {
+	case BlobViewModeN100644:
+		return true
+	case BlobViewModeN100755:
+		return true
+	case BlobViewModeN120000:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepositoryObjectFormat.
 const (
 	CreateRepositoryObjectFormatSha1   CreateRepositoryObjectFormat = "sha1"
@@ -56,6 +77,84 @@ func (e CreateRepositoryObjectFormat) Valid() bool {
 	case CreateRepositoryObjectFormatSha1:
 		return true
 	case CreateRepositoryObjectFormatSha256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileContentEncoding.
+const (
+	Base64 FileContentEncoding = "base64"
+	Utf8   FileContentEncoding = "utf-8"
+)
+
+// Valid indicates whether the value is a known member of the FileContentEncoding enum.
+func (e FileContentEncoding) Valid() bool {
+	switch e {
+	case Base64:
+		return true
+	case Utf8:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileDiffStatus.
+const (
+	FileDiffStatusAdded       FileDiffStatus = "added"
+	FileDiffStatusCopied      FileDiffStatus = "copied"
+	FileDiffStatusDeleted     FileDiffStatus = "deleted"
+	FileDiffStatusModified    FileDiffStatus = "modified"
+	FileDiffStatusRenamed     FileDiffStatus = "renamed"
+	FileDiffStatusTypeChanged FileDiffStatus = "type_changed"
+)
+
+// Valid indicates whether the value is a known member of the FileDiffStatus enum.
+func (e FileDiffStatus) Valid() bool {
+	switch e {
+	case FileDiffStatusAdded:
+		return true
+	case FileDiffStatusCopied:
+		return true
+	case FileDiffStatusDeleted:
+		return true
+	case FileDiffStatusModified:
+		return true
+	case FileDiffStatusRenamed:
+		return true
+	case FileDiffStatusTypeChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileStatStatus.
+const (
+	FileStatStatusAdded       FileStatStatus = "added"
+	FileStatStatusCopied      FileStatStatus = "copied"
+	FileStatStatusDeleted     FileStatStatus = "deleted"
+	FileStatStatusModified    FileStatStatus = "modified"
+	FileStatStatusRenamed     FileStatStatus = "renamed"
+	FileStatStatusTypeChanged FileStatStatus = "type_changed"
+)
+
+// Valid indicates whether the value is a known member of the FileStatStatus enum.
+func (e FileStatStatus) Valid() bool {
+	switch e {
+	case FileStatStatusAdded:
+		return true
+	case FileStatStatusCopied:
+		return true
+	case FileStatStatusDeleted:
+		return true
+	case FileStatStatusModified:
+		return true
+	case FileStatStatusRenamed:
+		return true
+	case FileStatStatusTypeChanged:
 		return true
 	default:
 		return false
@@ -119,6 +218,57 @@ func (e TransferState) Valid() bool {
 	case TransferStatePending:
 		return true
 	case TransferStateRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TreeEntryMode.
+const (
+	TreeEntryModeN040000 TreeEntryMode = "040000"
+	TreeEntryModeN100644 TreeEntryMode = "100644"
+	TreeEntryModeN100755 TreeEntryMode = "100755"
+	TreeEntryModeN120000 TreeEntryMode = "120000"
+	TreeEntryModeN160000 TreeEntryMode = "160000"
+)
+
+// Valid indicates whether the value is a known member of the TreeEntryMode enum.
+func (e TreeEntryMode) Valid() bool {
+	switch e {
+	case TreeEntryModeN040000:
+		return true
+	case TreeEntryModeN100644:
+		return true
+	case TreeEntryModeN100755:
+		return true
+	case TreeEntryModeN120000:
+		return true
+	case TreeEntryModeN160000:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TreeEntryType.
+const (
+	Blob      TreeEntryType = "blob"
+	Submodule TreeEntryType = "submodule"
+	Symlink   TreeEntryType = "symlink"
+	Tree      TreeEntryType = "tree"
+)
+
+// Valid indicates whether the value is a known member of the TreeEntryType enum.
+func (e TreeEntryType) Valid() bool {
+	switch e {
+	case Blob:
+		return true
+	case Submodule:
+		return true
+	case Symlink:
+		return true
+	case Tree:
 		return true
 	default:
 		return false
@@ -254,6 +404,48 @@ type ApprovalPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
+// BlameRange defines model for BlameRange.
+type BlameRange struct {
+	CommitId string `json:"commit_id"`
+	Count    int    `json:"count"`
+
+	// FirstLine In the file at the revision, from 1.
+	FirstLine     int      `json:"first_line"`
+	Lines         []string `json:"lines"`
+	OrigFirstLine int      `json:"orig_first_line"`
+
+	// OrigPath Where the lines were in `commit_id`, when it differs.
+	OrigPath *string `json:"orig_path,omitempty"`
+}
+
+// BlameView Lines with the commit that last changed each, for the blame page.
+type BlameView struct {
+	CommitId string       `json:"commit_id"`
+	Commits  []GitCommit  `json:"commits"`
+	Path     string       `json:"path"`
+	Ranges   []BlameRange `json:"ranges"`
+
+	// Truncated The file has lines past `to_line` or the 5000-line cap.
+	Truncated bool `json:"truncated"`
+}
+
+// BlobView A file at a revision, for the file page.
+type BlobView struct {
+	CommitId string      `json:"commit_id"`
+	File     FileContent `json:"file"`
+
+	// Language By name or extension; absent when unknown.
+	Language   *string    `json:"language,omitempty"`
+	LastCommit *GitCommit `json:"last_commit,omitempty"`
+
+	// Lines 0 for binary or truncated files.
+	Lines int           `json:"lines"`
+	Mode  *BlobViewMode `json:"mode,omitempty"`
+}
+
+// BlobViewMode defines model for BlobView.Mode.
+type BlobViewMode string
+
 // Branch defines model for Branch.
 type Branch struct {
 	// Commit Head commit id.
@@ -269,6 +461,38 @@ type Branch struct {
 type BranchPage struct {
 	Items      []Branch `json:"items"`
 	NextCursor *string  `json:"next_cursor"`
+}
+
+// CommitView A commit and its changes against its first parent, for the commit page.
+type CommitView struct {
+	Commit GitCommit `json:"commit"`
+
+	// Files Up to 300 with patches; later files have stats only.
+	Files          []FileDiff `json:"files"`
+	FilesTruncated bool       `json:"files_truncated"`
+}
+
+// CompareView Head against base, for the compare page and a pull request's header and
+// file tree. Patches are paged with listCompareFiles, by the resolved ids.
+type CompareView struct {
+	Additions int64  `json:"additions"`
+	Ahead     int    `json:"ahead"`
+	BaseId    string `json:"base_id"`
+	Behind    int    `json:"behind"`
+
+	// Commits Head's commits that base lacks, newest first, up to 250.
+	Commits          []GitCommit `json:"commits"`
+	CommitsTruncated bool        `json:"commits_truncated"`
+	Deletions        int64       `json:"deletions"`
+
+	// DiffBaseId What the files are against, `merge_base_id` or `base_id`; pass it to listCompareFiles.
+	DiffBaseId *string    `json:"diff_base_id,omitempty"`
+	Files      []FileStat `json:"files"`
+	HeadId     string     `json:"head_id"`
+
+	// MergeBaseId Absent for unrelated histories (two-dot only).
+	MergeBaseId *string      `json:"merge_base_id,omitempty"`
+	Mergeable   *MergeStatus `json:"mergeable,omitempty"`
 }
 
 // CreateBranch defines model for CreateBranch.
@@ -315,6 +539,100 @@ type CreateTransfer struct {
 type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
+}
+
+// FileContent defines model for FileContent.
+type FileContent struct {
+	Binary  bool   `json:"binary"`
+	Content string `json:"content"`
+
+	// Encoding `base64` for binary or non-UTF-8 content.
+	Encoding   FileContentEncoding `json:"encoding"`
+	Id         string              `json:"id"`
+	LfsPointer *bool               `json:"lfs_pointer,omitempty"`
+	Path       string              `json:"path"`
+	PathRaw    *[]byte             `json:"path_raw,omitempty"`
+	Size       int64               `json:"size"`
+
+	// Truncated `content` is the first part only; read the rest with getRawBlob.
+	Truncated bool `json:"truncated"`
+}
+
+// FileContentEncoding `base64` for binary or non-UTF-8 content.
+type FileContentEncoding string
+
+// FileDiff defines model for FileDiff.
+type FileDiff struct {
+	Additions int  `json:"additions"`
+	Binary    bool `json:"binary"`
+	Deletions int  `json:"deletions"`
+
+	// OldPath Renames and copies only.
+	OldPath *string `json:"old_path,omitempty"`
+
+	// Patch The unified diff from the first `@@` on. Absent for binary files and truncated patches.
+	Patch *string `json:"patch,omitempty"`
+
+	// PatchTruncated Over 512 KiB; fetch the raw diff instead (later).
+	PatchTruncated bool `json:"patch_truncated"`
+
+	// Path The new path (the old one for a deletion).
+	Path    string         `json:"path"`
+	PathRaw *[]byte        `json:"path_raw,omitempty"`
+	Status  FileDiffStatus `json:"status"`
+}
+
+// FileDiffStatus defines model for FileDiff.Status.
+type FileDiffStatus string
+
+// FileDiffPage defines model for FileDiffPage.
+type FileDiffPage struct {
+	BaseId     string     `json:"base_id"`
+	Files      []FileDiff `json:"files"`
+	HeadId     string     `json:"head_id"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+// FileStat defines model for FileStat.
+type FileStat struct {
+	Additions int  `json:"additions"`
+	Binary    bool `json:"binary"`
+	Deletions int  `json:"deletions"`
+
+	// OldPath Renames and copies only.
+	OldPath *string `json:"old_path,omitempty"`
+
+	// Path The new path (the old one for a deletion).
+	Path    string         `json:"path"`
+	PathRaw *[]byte        `json:"path_raw,omitempty"`
+	Status  FileStatStatus `json:"status"`
+}
+
+// FileStatStatus defines model for FileStat.Status.
+type FileStatStatus string
+
+// GitCommit defines model for GitCommit.
+type GitCommit struct {
+	Author Signature `json:"author"`
+
+	// Body The whole message, up to 64 KiB. Only on single-commit reads.
+	Body      *string   `json:"body,omitempty"`
+	Committer Signature `json:"committer"`
+	Id        string    `json:"id"`
+	ParentIds []string  `json:"parent_ids"`
+
+	// Signed Carries a signature. Verification is the forge's (later).
+	Signed *bool `json:"signed,omitempty"`
+
+	// Subject The first paragraph on one line.
+	Subject string `json:"subject"`
+	TreeId  string `json:"tree_id"`
+}
+
+// MergeStatus defines model for MergeStatus.
+type MergeStatus struct {
+	ConflictedPaths int  `json:"conflicted_paths"`
+	Mergeable       bool `json:"mergeable"`
 }
 
 // OwnerRef defines model for OwnerRef.
@@ -406,6 +724,14 @@ type RepositoryPage struct {
 	NextCursor *string      `json:"next_cursor"`
 }
 
+// Signature defines model for Signature.
+type Signature struct {
+	// Date With the signer's own UTC offset.
+	Date  time.Time `json:"date"`
+	Email string    `json:"email"`
+	Name  string    `json:"name"`
+}
+
 // SyncResult defines model for SyncResult.
 type SyncResult struct {
 	Branch        string `json:"branch"`
@@ -432,6 +758,60 @@ type Transfer struct {
 // TransferState defines model for Transfer.State.
 type TransferState string
 
+// TreeEntry defines model for TreeEntry.
+type TreeEntry struct {
+	// Id Object id; a submodule's is the commit it pins.
+	Id string `json:"id"`
+
+	// LastCommitId The last commit to change the entry. Absent when the history walk
+	// ran out of time (`last_commits_truncated`).
+	LastCommitId *string       `json:"last_commit_id,omitempty"`
+	Mode         TreeEntryMode `json:"mode"`
+	Name         string        `json:"name"`
+	Path         string        `json:"path"`
+	PathRaw      *[]byte       `json:"path_raw,omitempty"`
+
+	// Size Blobs only.
+	Size *int64        `json:"size,omitempty"`
+	Type TreeEntryType `json:"type"`
+}
+
+// TreeEntryMode defines model for TreeEntry.Mode.
+type TreeEntryMode string
+
+// TreeEntryType defines model for TreeEntry.Type.
+type TreeEntryType string
+
+// TreeView A directory at a revision, for the repo home and the tree page. The
+// response depends only on the repo's generation when `ref` names a
+// branch or tag, and only on `commit_id` when it is a commit id, so it is
+// cached and revalidated by ETag.
+type TreeView struct {
+	Commit GitCommit `json:"commit"`
+
+	// CommitCount With `count_commits` only.
+	CommitCount          *int64 `json:"commit_count,omitempty"`
+	CommitCountTruncated *bool  `json:"commit_count_truncated,omitempty"`
+
+	// CommitId What `ref` resolved to; use it for permalinks and the next page.
+	CommitId string `json:"commit_id"`
+
+	// Commits Every commit the entries and `path_commit_id` name, once each.
+	Commits []GitCommit `json:"commits"`
+
+	// Entries Directories first, then files, each in byte order.
+	Entries              []TreeEntry `json:"entries"`
+	LastCommitsTruncated bool        `json:"last_commits_truncated"`
+	NextCursor           *string     `json:"next_cursor"`
+	Path                 string      `json:"path"`
+
+	// PathCommitId The last commit to change `path` (the commit itself at the root).
+	PathCommitId string       `json:"path_commit_id"`
+	Readme       *FileContent `json:"readme,omitempty"`
+	TotalEntries int          `json:"total_entries"`
+	TreeId       string       `json:"tree_id"`
+}
+
 // UpdateRepository A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that false and empty values can be set, not mistaken for absent.
 type UpdateRepository struct {
@@ -455,14 +835,26 @@ type ApprovalIDParam = openapi_types.UUID
 // BranchParam defines model for BranchParam.
 type BranchParam = string
 
+// CommitIDParam defines model for CommitIDParam.
+type CommitIDParam = string
+
 // CursorParam defines model for CursorParam.
 type CursorParam = string
+
+// DirPathParam defines model for DirPathParam.
+type DirPathParam = string
+
+// FilePathParam defines model for FilePathParam.
+type FilePathParam = string
 
 // IdempotencyKeyParam defines model for IdempotencyKeyParam.
 type IdempotencyKeyParam = string
 
 // IfMatchParam defines model for IfMatchParam.
 type IfMatchParam = string
+
+// IfNoneMatchParam defines model for IfNoneMatchParam.
+type IfNoneMatchParam = string
 
 // LimitParam defines model for LimitParam.
 type LimitParam = int
@@ -472,6 +864,9 @@ type OrgParam = string
 
 // OwnerParam defines model for OwnerParam.
 type OwnerParam = string
+
+// RefParam defines model for RefParam.
+type RefParam = string
 
 // RepoIDParam defines model for RepoIDParam.
 type RepoIDParam = openapi_types.UUID
@@ -529,6 +924,34 @@ type UpdateRepositoryParams struct {
 	IfMatch *IfMatchParam `json:"If-Match,omitempty"`
 }
 
+// GetBlameParams defines parameters for GetBlame.
+type GetBlameParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path     FilePathParam `form:"path" json:"path"`
+	FromLine *int          `form:"from_line,omitempty" json:"from_line,omitempty"`
+
+	// ToLine Last line, inclusive; at most 5000 lines after from_line.
+	ToLine *int `form:"to_line,omitempty" json:"to_line,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetBlobParams defines parameters for GetBlob.
+type GetBlobParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path FilePathParam `form:"path" json:"path"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // ListBranchesParams defines parameters for ListBranches.
 type ListBranchesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -554,6 +977,41 @@ type RenameBranchParams struct {
 	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
 
+// GetCommitParams defines parameters for GetCommit.
+type GetCommitParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// CompareCommitsParams defines parameters for CompareCommits.
+type CompareCommitsParams struct {
+	// Base A branch, tag or commit id.
+	Base string `form:"base" json:"base"`
+	Head string `form:"head" json:"head"`
+
+	// ThreeDot Against the merge base ("base...head"), as a pull request shows it; false compares base directly ("base..head").
+	ThreeDot *bool `form:"three_dot,omitempty" json:"three_dot,omitempty"`
+
+	// Mergeable Also say whether head merges cleanly into base.
+	Mergeable *bool `form:"mergeable,omitempty" json:"mergeable,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListCompareFilesParams defines parameters for ListCompareFiles.
+type ListCompareFilesParams struct {
+	BaseId string `form:"base_id" json:"base_id"`
+	HeadId string `form:"head_id" json:"head_id"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // ListForksParams defines parameters for ListForks.
 type ListForksParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -567,10 +1025,41 @@ type CreateForkParams struct {
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
 }
 
+// GetRawBlobParams defines parameters for GetRawBlob.
+type GetRawBlobParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path FilePathParam `form:"path" json:"path"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // TransferRepositoryParams defines parameters for TransferRepository.
 type TransferRepositoryParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
+}
+
+// GetTreeParams defines parameters for GetTree.
+type GetTreeParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A directory, relative to the root, without leading or trailing `/`; empty is the root.
+	Path *DirPathParam `form:"path,omitempty" json:"path,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// CountCommits Count the commits that change `path` (the repo home shows it). Costs a history walk.
+	CountCommits *bool `form:"count_commits,omitempty" json:"count_commits,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
 // ListMyApprovalsParams defines parameters for ListMyApprovals.
@@ -874,6 +1363,21 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetBlame Blame a file
+	//
+	// The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/blame (the `GetBlame` operationId).
+	GetBlame(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlameParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBlob Get a file with its last commit
+	//
+	// The file page: gitdb `ViewService.GetBlobView`. Content is capped at
+	// 1 MiB; `file.truncated` says to read the rest with getRawBlob.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/blob (the `GetBlob` operationId).
+	GetBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListBranches List branches
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/branches (the `ListBranches` operationId).
@@ -933,6 +1437,34 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranch(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetCommit Get a commit and its changes
+	//
+	// The commit page: gitdb `CommitService.GetCommit` and
+	// `DiffService.CommitDiff`, in parallel. A commit id is immutable, so the
+	// response is cached for good.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
+	GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompareCommits Compare two revisions
+	//
+	// The compare page, and a pull request's header and file tree: gitdb
+	// `ViewService.GetCompareView`. Patches are paged with listCompareFiles,
+	// using `diff_base_id` and `head_id`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/compare (the `CompareCommits` operationId).
+	CompareCommits(ctx context.Context, owner OwnerParam, repo RepoParam, params *CompareCommitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCompareFiles List a comparison's file patches
+	//
+	// A page of patches, for the compare page and a pull request's Files tab:
+	// gitdb `DiffService.CompareDiff` limited to the page's paths. It takes the
+	// ids compareCommits resolved, not refs, so a page never mixes two heads, and
+	// is cached for good.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/compare/files (the `ListCompareFiles` operationId).
+	ListCompareFiles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListForks List forks visible to the caller
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/forks (the `ListForks` operationId).
@@ -978,6 +1510,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/properties (the `ReplaceProperties` operationId).
 	ReplaceProperties(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplacePropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRawBlob Get a file's bytes
+	//
+	// Streams the file (gitdb `BlobService.GetBlob`), for downloads and files
+	// over getBlob's cap. Served with `Content-Disposition: attachment` and a
+	// sandboxing CSP until the user-content domain exists (README §4.7).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
+	GetRawBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RestoreRepository Restore a soft-deleted repository
 	//
@@ -1035,6 +1576,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
 	RejectRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTree Get a directory with its last commits
+	//
+	// The repo home (no `path`) and the tree page in one call: gitdb
+	// `ViewService.GetTreeView`. The SPA calls getRepository alongside it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
+	GetTree(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRepositoryById Get a repository by id
 	//
@@ -1270,6 +1819,41 @@ func (c *Client) UpdateRepository(ctx context.Context, owner OwnerParam, repo Re
 	return c.Client.Do(req)
 }
 
+// GetBlame Blame a file
+//
+// The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
+//
+// Corresponds with GET /repos/{owner}/{repo}/blame (the `GetBlame` operationId).
+func (c *Client) GetBlame(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlameParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBlameRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBlob Get a file with its last commit
+//
+// The file page: gitdb `ViewService.GetBlobView`. Content is capped at
+// 1 MiB; `file.truncated` says to read the rest with getRawBlob.
+//
+// Corresponds with GET /repos/{owner}/{repo}/blob (the `GetBlob` operationId).
+func (c *Client) GetBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBlobRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListBranches List branches
 //
 // Corresponds with GET /repos/{owner}/{repo}/branches (the `ListBranches` operationId).
@@ -1419,6 +2003,64 @@ func (c *Client) SyncForkBranch(ctx context.Context, owner OwnerParam, repo Repo
 	return c.Client.Do(req)
 }
 
+// GetCommit Get a commit and its changes
+//
+// The commit page: gitdb `CommitService.GetCommit` and
+// `DiffService.CommitDiff`, in parallel. A commit id is immutable, so the
+// response is cached for good.
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
+func (c *Client) GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCommitRequest(c.Server, owner, repo, sha, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompareCommits Compare two revisions
+//
+// The compare page, and a pull request's header and file tree: gitdb
+// `ViewService.GetCompareView`. Patches are paged with listCompareFiles,
+// using `diff_base_id` and `head_id`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/compare (the `CompareCommits` operationId).
+func (c *Client) CompareCommits(ctx context.Context, owner OwnerParam, repo RepoParam, params *CompareCommitsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompareCommitsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCompareFiles List a comparison's file patches
+//
+// A page of patches, for the compare page and a pull request's Files tab:
+// gitdb `DiffService.CompareDiff` limited to the page's paths. It takes the
+// ids compareCommits resolved, not refs, so a page never mixes two heads, and
+// is cached for good.
+//
+// Corresponds with GET /repos/{owner}/{repo}/compare/files (the `ListCompareFiles` operationId).
+func (c *Client) ListCompareFiles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCompareFilesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListForks List forks visible to the caller
 //
 // Corresponds with GET /repos/{owner}/{repo}/forks (the `ListForks` operationId).
@@ -1515,6 +2157,25 @@ func (c *Client) ReplacePropertiesWithBody(ctx context.Context, owner OwnerParam
 // Corresponds with PUT /repos/{owner}/{repo}/properties (the `ReplaceProperties` operationId).
 func (c *Client) ReplaceProperties(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplacePropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReplacePropertiesRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRawBlob Get a file's bytes
+//
+// Streams the file (gitdb `BlobService.GetBlob`), for downloads and files
+// over getBlob's cap. Served with `Content-Disposition: attachment` and a
+// sandboxing CSP until the user-content domain exists (README §4.7).
+//
+// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
+func (c *Client) GetRawBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRawBlobRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1662,6 +2323,24 @@ func (c *Client) AcceptRepositoryTransfer(ctx context.Context, owner OwnerParam,
 // Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
 func (c *Client) RejectRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRejectRepositoryTransferRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTree Get a directory with its last commits
+//
+// The repo home (no `path`) and the tree page in one call: gitdb
+// `ViewService.GetTreeView`. The SPA calls getRepository alongside it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
+func (c *Client) GetTree(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTreeRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2184,6 +2863,212 @@ func NewUpdateRepositoryRequestWithBody(server string, owner OwnerParam, repo Re
 	return req, nil
 }
 
+// NewGetBlameRequest constructs an http.Request for the GetBlame method
+func NewGetBlameRequest(server string, owner OwnerParam, repo RepoParam, params *GetBlameParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/blame"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.FromLine != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from_line", *params.FromLine, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ToLine != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to_line", *params.ToLine, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetBlobRequest constructs an http.Request for the GetBlob method
+func NewGetBlobRequest(server string, owner OwnerParam, repo RepoParam, params *GetBlobParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/blob"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListBranchesRequest constructs an http.Request for the ListBranches method
 func NewListBranchesRequest(server string, owner OwnerParam, repo RepoParam, params *ListBranchesParams) (*http.Request, error) {
 	var err error
@@ -2613,6 +3498,291 @@ func NewSyncForkBranchRequest(server string, owner OwnerParam, repo RepoParam, b
 	return req, nil
 }
 
+// NewGetCommitRequest constructs an http.Request for the GetCommit method
+func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "sha", sha, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/commits/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCompareCommitsRequest constructs an http.Request for the CompareCommits method
+func NewCompareCommitsRequest(server string, owner OwnerParam, repo RepoParam, params *CompareCommitsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/compare"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "base", params.Base, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "head", params.Head, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.ThreeDot != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "three_dot", *params.ThreeDot, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Mergeable != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "mergeable", *params.Mergeable, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListCompareFilesRequest constructs an http.Request for the ListCompareFiles method
+func NewListCompareFilesRequest(server string, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/compare/files"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "base_id", params.BaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "head_id", params.HeadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListForksRequest constructs an http.Request for the ListForks method
 func NewListForksRequest(server string, owner OwnerParam, repo RepoParam, params *ListForksParams) (*http.Request, error) {
 	var err error
@@ -2853,6 +4023,97 @@ func NewReplacePropertiesRequestWithBody(server string, owner OwnerParam, repo R
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetRawBlobRequest constructs an http.Request for the GetRawBlob method
+func NewGetRawBlobRequest(server string, owner OwnerParam, repo RepoParam, params *GetRawBlobParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/raw"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -3185,6 +4446,137 @@ func NewRejectRepositoryTransferRequest(server string, owner OwnerParam, repo Re
 	return req, nil
 }
 
+// NewGetTreeRequest constructs an http.Request for the GetTree method
+func NewGetTreeRequest(server string, owner OwnerParam, repo RepoParam, params *GetTreeParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/tree"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Path != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CountCommits != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count_commits", *params.CountCommits, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetRepositoryByIdRequest constructs an http.Request for the GetRepositoryById method
 func NewGetRepositoryByIdRequest(server string, repoId RepoIDParam) (*http.Request, error) {
 	var err error
@@ -3493,6 +4885,25 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
 
+	// GetBlameWithResponse Blame a file
+	//
+	// The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/blame (the `GetBlame` operationId).
+	GetBlameWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlameParams, reqEditors ...RequestEditorFn) (*GetBlameResponse, error)
+
+	// GetBlobWithResponse Get a file with its last commit
+	//
+	// The file page: gitdb `ViewService.GetBlobView`. Content is capped at
+	// 1 MiB; `file.truncated` says to read the rest with getRawBlob.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/blob (the `GetBlob` operationId).
+	GetBlobWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlobParams, reqEditors ...RequestEditorFn) (*GetBlobResponse, error)
+
 	// ListBranchesWithResponse List branches
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3562,6 +4973,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranchWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*SyncForkBranchResponse, error)
 
+	// GetCommitWithResponse Get a commit and its changes
+	//
+	// The commit page: gitdb `CommitService.GetCommit` and
+	// `DiffService.CommitDiff`, in parallel. A commit id is immutable, so the
+	// response is cached for good.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
+	GetCommitWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*GetCommitResponse, error)
+
+	// CompareCommitsWithResponse Compare two revisions
+	//
+	// The compare page, and a pull request's header and file tree: gitdb
+	// `ViewService.GetCompareView`. Patches are paged with listCompareFiles,
+	// using `diff_base_id` and `head_id`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/compare (the `CompareCommits` operationId).
+	CompareCommitsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CompareCommitsParams, reqEditors ...RequestEditorFn) (*CompareCommitsResponse, error)
+
+	// ListCompareFilesWithResponse List a comparison's file patches
+	//
+	// A page of patches, for the compare page and a pull request's Files tab:
+	// gitdb `DiffService.CompareDiff` limited to the page's paths. It takes the
+	// ids compareCommits resolved, not refs, so a page never mixes two heads, and
+	// is cached for good.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/compare/files (the `ListCompareFiles` operationId).
+	ListCompareFilesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams, reqEditors ...RequestEditorFn) (*ListCompareFilesResponse, error)
+
 	// ListForksWithResponse List forks visible to the caller
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3611,6 +5056,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/properties (the `ReplaceProperties` operationId).
 	ReplacePropertiesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplacePropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplacePropertiesResponse, error)
+
+	// GetRawBlobWithResponse Get a file's bytes
+	//
+	// Streams the file (gitdb `BlobService.GetBlob`), for downloads and files
+	// over getBlob's cap. Served with `Content-Disposition: attachment` and a
+	// sandboxing CSP until the user-content domain exists (README §4.7).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
+	GetRawBlobWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*GetRawBlobResponse, error)
 
 	// RestoreRepositoryWithResponse Restore a soft-deleted repository
 	//
@@ -3678,6 +5134,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
 	RejectRepositoryTransferWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*RejectRepositoryTransferResponse, error)
+
+	// GetTreeWithResponse Get a directory with its last commits
+	//
+	// The repo home (no `path`) and the tree page in one call: gitdb
+	// `ViewService.GetTreeView`. The SPA calls getRepository alongside it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
+	GetTreeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*GetTreeResponse, error)
 
 	// GetRepositoryByIdWithResponse Get a repository by id
 	//
@@ -4232,6 +5698,160 @@ func (r UpdateRepositoryResponse) ContentType() string {
 	return ""
 }
 
+// GetBlameResponse200Headers the declared response headers of an HTTP 200 response for GetBlame
+type GetBlameResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetBlameResponse304Headers the declared response headers of an HTTP 304 response for GetBlame
+type GetBlameResponse304Headers struct {
+	ETag *string
+}
+
+type GetBlameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BlameView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetBlameResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetBlameResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBlameResponse) GetJSON200() *BlameView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetBlameResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetBlameResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBlameResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBlameResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBlameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBlameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBlameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetBlobResponse200Headers the declared response headers of an HTTP 200 response for GetBlob
+type GetBlobResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetBlobResponse304Headers the declared response headers of an HTTP 304 response for GetBlob
+type GetBlobResponse304Headers struct {
+	ETag *string
+}
+
+type GetBlobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BlobView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetBlobResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetBlobResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBlobResponse) GetJSON200() *BlobView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetBlobResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetBlobResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBlobResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBlobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBlobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBlobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBlobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListBranchesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4687,6 +6307,237 @@ func (r SyncForkBranchResponse) ContentType() string {
 	return ""
 }
 
+// GetCommitResponse200Headers the declared response headers of an HTTP 200 response for GetCommit
+type GetCommitResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetCommitResponse304Headers the declared response headers of an HTTP 304 response for GetCommit
+type GetCommitResponse304Headers struct {
+	ETag *string
+}
+
+type GetCommitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommitView
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetCommitResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetCommitResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCommitResponse) GetJSON200() *CommitView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetCommitResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetCommitResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCommitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCommitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCommitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCommitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CompareCommitsResponse200Headers the declared response headers of an HTTP 200 response for CompareCommits
+type CompareCommitsResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// CompareCommitsResponse304Headers the declared response headers of an HTTP 304 response for CompareCommits
+type CompareCommitsResponse304Headers struct {
+	ETag *string
+}
+
+type CompareCommitsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CompareView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *CompareCommitsResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *CompareCommitsResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompareCommitsResponse) GetJSON200() *CompareView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CompareCommitsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CompareCommitsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CompareCommitsResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompareCommitsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompareCommitsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompareCommitsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompareCommitsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompareCommitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListCompareFilesResponse200Headers the declared response headers of an HTTP 200 response for ListCompareFiles
+type ListCompareFilesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListCompareFilesResponse304Headers the declared response headers of an HTTP 304 response for ListCompareFiles
+type ListCompareFilesResponse304Headers struct {
+	ETag *string
+}
+
+type ListCompareFilesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FileDiffPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListCompareFilesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListCompareFilesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCompareFilesResponse) GetJSON200() *FileDiffPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListCompareFilesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCompareFilesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCompareFilesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCompareFilesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCompareFilesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCompareFilesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCompareFilesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListForksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4915,6 +6766,69 @@ func (r ReplacePropertiesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReplacePropertiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetRawBlobResponse200Headers the declared response headers of an HTTP 200 response for GetRawBlob
+type GetRawBlobResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetRawBlobResponse304Headers the declared response headers of an HTTP 304 response for GetRawBlob
+type GetRawBlobResponse304Headers struct {
+	ETag *string
+}
+
+type GetRawBlobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetRawBlobResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetRawBlobResponse304Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRawBlobResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRawBlobResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRawBlobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRawBlobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRawBlobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRawBlobResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5341,6 +7255,83 @@ func (r RejectRepositoryTransferResponse) ContentType() string {
 	return ""
 }
 
+// GetTreeResponse200Headers the declared response headers of an HTTP 200 response for GetTree
+type GetTreeResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetTreeResponse304Headers the declared response headers of an HTTP 304 response for GetTree
+type GetTreeResponse304Headers struct {
+	ETag *string
+}
+
+type GetTreeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TreeView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetTreeResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetTreeResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTreeResponse) GetJSON200() *TreeView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetTreeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetTreeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetTreeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTreeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTreeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTreeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTreeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetRepositoryByIdResponse200Headers the declared response headers of an HTTP 200 response for GetRepositoryById
 type GetRepositoryByIdResponse200Headers struct {
 	ETag *string
@@ -5696,6 +7687,37 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 	return ParseUpdateRepositoryResponse(rsp)
 }
 
+// GetBlameWithResponse Blame a file
+//
+// The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/blame (the `GetBlame` operationId).
+func (c *ClientWithResponses) GetBlameWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlameParams, reqEditors ...RequestEditorFn) (*GetBlameResponse, error) {
+	rsp, err := c.GetBlame(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBlameResponse(rsp)
+}
+
+// GetBlobWithResponse Get a file with its last commit
+//
+// The file page: gitdb `ViewService.GetBlobView`. Content is capped at
+// 1 MiB; `file.truncated` says to read the rest with getRawBlob.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/blob (the `GetBlob` operationId).
+func (c *ClientWithResponses) GetBlobWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetBlobParams, reqEditors ...RequestEditorFn) (*GetBlobResponse, error) {
+	rsp, err := c.GetBlob(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBlobResponse(rsp)
+}
+
 // ListBranchesWithResponse List branches
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5819,6 +7841,58 @@ func (c *ClientWithResponses) SyncForkBranchWithResponse(ctx context.Context, ow
 	return ParseSyncForkBranchResponse(rsp)
 }
 
+// GetCommitWithResponse Get a commit and its changes
+//
+// The commit page: gitdb `CommitService.GetCommit` and
+// `DiffService.CommitDiff`, in parallel. A commit id is immutable, so the
+// response is cached for good.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
+func (c *ClientWithResponses) GetCommitWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*GetCommitResponse, error) {
+	rsp, err := c.GetCommit(ctx, owner, repo, sha, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCommitResponse(rsp)
+}
+
+// CompareCommitsWithResponse Compare two revisions
+//
+// The compare page, and a pull request's header and file tree: gitdb
+// `ViewService.GetCompareView`. Patches are paged with listCompareFiles,
+// using `diff_base_id` and `head_id`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/compare (the `CompareCommits` operationId).
+func (c *ClientWithResponses) CompareCommitsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CompareCommitsParams, reqEditors ...RequestEditorFn) (*CompareCommitsResponse, error) {
+	rsp, err := c.CompareCommits(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompareCommitsResponse(rsp)
+}
+
+// ListCompareFilesWithResponse List a comparison's file patches
+//
+// A page of patches, for the compare page and a pull request's Files tab:
+// gitdb `DiffService.CompareDiff` limited to the page's paths. It takes the
+// ids compareCommits resolved, not refs, so a page never mixes two heads, and
+// is cached for good.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/compare/files (the `ListCompareFiles` operationId).
+func (c *ClientWithResponses) ListCompareFilesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams, reqEditors ...RequestEditorFn) (*ListCompareFilesResponse, error) {
+	rsp, err := c.ListCompareFiles(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCompareFilesResponse(rsp)
+}
+
 // ListForksWithResponse List forks visible to the caller
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5903,6 +7977,23 @@ func (c *ClientWithResponses) ReplacePropertiesWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseReplacePropertiesResponse(rsp)
+}
+
+// GetRawBlobWithResponse Get a file's bytes
+//
+// Streams the file (gitdb `BlobService.GetBlob`), for downloads and files
+// over getBlob's cap. Served with `Content-Disposition: attachment` and a
+// sandboxing CSP until the user-content domain exists (README §4.7).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
+func (c *ClientWithResponses) GetRawBlobWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*GetRawBlobResponse, error) {
+	rsp, err := c.GetRawBlob(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRawBlobResponse(rsp)
 }
 
 // RestoreRepositoryWithResponse Restore a soft-deleted repository
@@ -6024,6 +8115,22 @@ func (c *ClientWithResponses) RejectRepositoryTransferWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseRejectRepositoryTransferResponse(rsp)
+}
+
+// GetTreeWithResponse Get a directory with its last commits
+//
+// The repo home (no `path`) and the tree page in one call: gitdb
+// `ViewService.GetTreeView`. The SPA calls getRepository alongside it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
+func (c *ClientWithResponses) GetTreeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*GetTreeResponse, error) {
+	rsp, err := c.GetTree(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTreeResponse(rsp)
 }
 
 // GetRepositoryByIdWithResponse Get a repository by id
@@ -6509,6 +8616,166 @@ func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryRespons
 	return response, nil
 }
 
+// ParseGetBlameResponse parses an HTTP response from a GetBlameWithResponse call
+func ParseGetBlameResponse(rsp *http.Response) (*GetBlameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBlameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BlameView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetBlameResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetBlameResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetBlobResponse parses an HTTP response from a GetBlobWithResponse call
+func ParseGetBlobResponse(rsp *http.Response) (*GetBlobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBlobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BlobView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetBlobResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetBlobResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListBranchesResponse parses an HTTP response from a ListBranchesWithResponse call
 func ParseListBranchesResponse(rsp *http.Response) (*ListBranchesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6874,6 +9141,246 @@ func ParseSyncForkBranchResponse(rsp *http.Response) (*SyncForkBranchResponse, e
 	return response, nil
 }
 
+// ParseGetCommitResponse parses an HTTP response from a GetCommitWithResponse call
+func ParseGetCommitResponse(rsp *http.Response) (*GetCommitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCommitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommitView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetCommitResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetCommitResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCompareCommitsResponse parses an HTTP response from a CompareCommitsWithResponse call
+func ParseCompareCommitsResponse(rsp *http.Response) (*CompareCommitsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompareCommitsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CompareView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers CompareCommitsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers CompareCommitsResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListCompareFilesResponse parses an HTTP response from a ListCompareFilesWithResponse call
+func ParseListCompareFilesResponse(rsp *http.Response) (*ListCompareFilesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCompareFilesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FileDiffPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListCompareFilesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListCompareFilesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListForksResponse parses an HTTP response from a ListForksWithResponse call
 func ParseListForksResponse(rsp *http.Response) (*ListForksResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7043,6 +9550,72 @@ func ParseReplacePropertiesResponse(rsp *http.Response) (*ReplacePropertiesRespo
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetRawBlobResponse parses an HTTP response from a GetRawBlobWithResponse call
+func ParseGetRawBlobResponse(rsp *http.Response) (*GetRawBlobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRawBlobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetRawBlobResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetRawBlobResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil
@@ -7361,6 +9934,86 @@ func ParseRejectRepositoryTransferResponse(rsp *http.Response) (*RejectRepositor
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetTreeResponse parses an HTTP response from a GetTreeWithResponse call
+func ParseGetTreeResponse(rsp *http.Response) (*GetTreeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTreeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TreeView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetTreeResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetTreeResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil
