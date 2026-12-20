@@ -23,6 +23,7 @@ var Operations = map[string]Operation{
 	"compareCommits":           {ID: "compareCommits", Method: "GET", Path: "/repos/{owner}/{repo}/compare", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"createBranch":             {ID: "createBranch", Method: "POST", Path: "/repos/{owner}/{repo}/branches", Permission: "repo.branches.write", Resource: "repo", Surface: "both", AuditEvent: "branch.created", Agent: "allow", Scopes: []string{"repo:admin", "repo:write"}},
 	"createFork":               {ID: "createFork", Method: "POST", Path: "/repos/{owner}/{repo}/forks", Permission: "repo.fork", Resource: "repo", Surface: "both", AuditEvent: "repo.forked", Agent: "allow", Scopes: []string{"repo:admin", "repo:write"}},
+	"createGitToken":           {ID: "createGitToken", Method: "POST", Path: "/user/git-tokens", Permission: "user.git.token", Resource: "self", Surface: "both", AuditEvent: "git.token.created", Agent: "deny", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"createOrgRepository":      {ID: "createOrgRepository", Method: "POST", Path: "/orgs/{org}/repos", Permission: "org.repos.create", Resource: "org", Surface: "both", AuditEvent: "repo.created", Agent: "approve", Scopes: []string{"org:repos"}},
 	"createUserRepository":     {ID: "createUserRepository", Method: "POST", Path: "/user/repos", Permission: "user.repos.create", Resource: "self", Surface: "both", AuditEvent: "repo.created", Agent: "deny", Scopes: []string{"user:repos"}},
 	"deleteBranch":             {ID: "deleteBranch", Method: "DELETE", Path: "/repos/{owner}/{repo}/branches/{branch}", Permission: "repo.branches.delete", Resource: "repo", Surface: "both", AuditEvent: "branch.deleted", Agent: "approve", Scopes: []string{"repo:admin", "repo:write"}},
@@ -64,6 +65,7 @@ var ByHandler = map[string]Operation{
 	"CompareCommits":           Operations["compareCommits"],
 	"CreateBranch":             Operations["createBranch"],
 	"CreateFork":               Operations["createFork"],
+	"CreateGitToken":           Operations["createGitToken"],
 	"CreateOrgRepository":      Operations["createOrgRepository"],
 	"CreateUserRepository":     Operations["createUserRepository"],
 	"DeleteBranch":             Operations["deleteBranch"],
@@ -114,6 +116,7 @@ var Permissions = map[string]string{
 	"repo.settings.write":   "repo",
 	"repo.transfer":         "repo",
 	"repo.transfer.respond": "repo",
+	"user.git.token":        "self",
 	"user.repos.create":     "self",
 }
 
@@ -132,8 +135,8 @@ var Roles = map[string][]string{
 var Scopes = map[string][]string{
 	"approvals":  []string{"approvals.decide", "approvals.read"},
 	"org:repos":  []string{"org.repos.create", "org.repos.list"},
-	"repo:admin": []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.settings.write", "repo.transfer", "repo.transfer.respond"},
-	"repo:read":  []string{"org.repos.list", "repo.contents.read", "repo.metadata.read", "repo.properties.read"},
-	"repo:write": []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read"},
+	"repo:admin": []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.settings.write", "repo.transfer", "repo.transfer.respond", "user.git.token"},
+	"repo:read":  []string{"org.repos.list", "repo.contents.read", "repo.metadata.read", "repo.properties.read", "user.git.token"},
+	"repo:write": []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read", "user.git.token"},
 	"user:repos": []string{"user.repos.create"},
 }

@@ -21,6 +21,7 @@ import (
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -32,21 +33,24 @@ type (
 
 // Server holds the store and gitdb.
 type Server struct {
-	store *store.Store
-	git   Git
-	clock func() time.Time
-	skew  atomic.Int64 // Advance, for expiry tests
+	store  *store.Store
+	git    Git
+	clock  func() time.Time
+	skew   atomic.Int64 // Advance, for expiry tests
+	issuer *issuer.Issuer
 }
 
 // Options configure a Server.
 type Options struct {
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
+	// Issuer signs git tokens; without one, createGitToken is 503.
+	Issuer *issuer.Issuer
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now}
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer}
 	if s.clock == nil {
 		s.clock = time.Now
 	}

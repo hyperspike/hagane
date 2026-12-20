@@ -15,6 +15,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/store` | goose migrations, sqlc queries (`internal/store/db`), the request transaction and the permission function |
 | `internal/fixture` | The development and test data set (`make serve` seeds it) |
 | `internal/authz` | gitdb's AuthzProvider (`gitdb.authz.v1`): gitdb asks Hagane who may read, push, force-push, delete a ref or administer a repo |
+| `internal/issuer` | Hagane as a token issuer: ES256 signing keys, `/.well-known/openid-configuration` and JWKS, and the tokens gitdb verifies |
 | `internal/login` | OIDC sign-in for the SPA (`/login/{idp}`, `/logout`); `idptest` is a mock IdP for tests |
 | `internal/gitdb` | `server.Git` on gitdb: gitdb's gRPC API through the `github.com/hyperspike/gitdb/api` client: `gitdb.git.v1` for repo contents and refs, `gitdb.admin.v1` for creating and renaming repos and syncing users |
 | `tools/` | A separate module for heavy build tools (sqlc) |
@@ -58,6 +59,16 @@ Not yet: an API to manage IdPs, client secrets in a secret store (they sit in th
 - the decision uses the same permission functions as Hagane's API: read needs `repo.contents.read`, push `repo.branches.write`, force-push and ref deletion `repo.branches.delete`, and SetHead `repo.settings.write`. Nobody rewrites or deletes the default branch over git, and agents can't rewrite or delete branches over git at all, since those need an approval through Hagane's API;
 - the forge's own account (`HAGANE_GITDB_FORGE_ID`) may do anything, since Hagane authorized the request first; acting for a user, it gets that user's answer;
 - gitdb caches answers for a minute. A change to a membership, grant, role or repo notifies `hagane_authz` from the database, and the provider streams it to gitdb (Watch), so it applies at once. gitdb re-checks every write uncached right before it commits, so a revoked push is refused even without a notice.
+
+**Git tokens.** Hagane signs the tokens gitdb accepts for git over HTTPS. `POST /api/v1/user/git-tokens` returns a JWT (ES256, `aud: gitdb`, `sub`: the principal's id) to use as the git password. gitdb asks Hagane about everything it does, so it can do no more than its user. Its `gitdb_scope` claim also keeps it within the credential that asked: that credential's repositories, and read-only unless it may push. Agents don't get them. Setup, once per gitdb:
+
+```sh
+gitdb issuer add --oidc $HAGANE_BASE_URL --audience gitdb --user-tokens
+hagane sync-gitdb-users        # create Hagane's users in gitdb
+gitdb identity link <login> --issuer <id> --subject <principal id>   # per user, until gitdb's admin API links over gRPC
+```
+
+Signing keys live in `signing_keys` (KMS later). `hagane rotate-signing-key` signs with a new key and keeps the previous one published, so rotate no more often than tokens live (8h at most).
 
 The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) on the same test PostgreSQL. Until gitdb is published, `go.mod` replaces both gitdb modules with `../gitdb`, so this repo needs gitdb checked out beside it.
 

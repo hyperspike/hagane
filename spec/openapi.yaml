@@ -42,6 +42,10 @@ tags:
       the agent repeats the identical call with `Approval-Id`. An approval is
       single-use, expires, and never grants anything: the repeated call is
       authorized again as usual.
+  - name: git
+    description: |
+      Access to git itself. gitdb serves git over HTTPS and SSH and asks
+      Hagane about every fetch and push; Hagane signs the tokens it accepts.
 paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
@@ -91,6 +95,8 @@ paths:
     $ref: paths/code-blame.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
+  /user/git-tokens:
+    $ref: paths/user-git-tokens.yaml
   /approvals/{approval_id}:
     $ref: paths/approval.yaml
   /approvals/{approval_id}/approve:
@@ -289,6 +295,10 @@ components:
       $ref: components/repos.yaml#/Topics
     Properties:
       $ref: components/repos.yaml#/Properties
+    CreateGitToken:
+      $ref: components/git.yaml#/CreateGitToken
+    GitToken:
+      $ref: components/git.yaml#/GitToken
     Branch:
       $ref: components/branches.yaml#/Branch
     BranchPage:

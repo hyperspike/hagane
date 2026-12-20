@@ -1,0 +1,29 @@
+post:
+  operationId: createGitToken
+  summary: Get a short-lived token for git over HTTPS
+  description: |
+    Hagane signs a token for gitdb, the git server, for the caller. Use it
+    as the password over HTTPS (the user name is ignored), or through
+    `hagane auth git-credential`. It can do no more than the caller can:
+    gitdb asks Hagane about every fetch and push. It also can do no more
+    than the credential that asked for it allows. A token limited to some
+    repositories gets a git token for those only, and a read-only token
+    gets a read-only git token.
+  tags: [git]
+  x-permission: user.git.token
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: git.token.created}
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateGitToken'}
+  responses:
+    '201':
+      description: Created. The token is shown only once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GitToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

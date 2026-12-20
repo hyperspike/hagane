@@ -2,23 +2,27 @@ package authz_test
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	authzv1 "github.com/hyperspike/gitdb/api/gen/gitdb/authz/v1"
 	"github.com/hyperspike/gitdb/gitdbtest"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"google.golang.org/grpc"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/server"
-	"github.com/hyperspike/hagane/internal/server/servertest"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -70,7 +74,19 @@ func TestDecide(t *testing.T) {
 // TestGitdbAsksHagane runs gitdb under Hagane's AuthzProvider: git over
 // HTTPS is allowed and refused on Hagane's grants alone, a grant applies
 // at once through Watch, and a revoked write is refused at once.
-func TestGitdbAsksHagane(t *testing.T) {
+// stack is Hagane (API, issuer, AuthzProvider) and gitdb under it, with
+// gitdb org acme. Hagane serves over plain HTTP, which gitdb fetches the
+// issuer's keys over in tests.
+type stack struct {
+	g    *gitdbtest.GitDB
+	git  *gitdb.Git
+	prov *authz.Provider
+	db   *pgtest.DB
+	ts   *httptest.Server
+}
+
+func newStack(t *testing.T) *stack {
+	t.Helper()
 	ctx := context.Background()
 	// The provider listens first: gitdb's router dials it lazily, and backs
 	// off after a failed dial.
@@ -99,7 +115,37 @@ func TestGitdbAsksHagane(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = git.Close() })
-	f := &servertest.Fixture{DB: d, Server: server.NewServer(&store.Store{Pool: d.App}, git, server.Options{})}
+
+	mux := http.NewServeMux()
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	is := issuer.New(d.App, issuer.Options{URL: ts.URL})
+	if err := is.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	is.Register(mux)
+	mux.Handle("/api/", server.New(server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is})))
+	return &stack{g: g, git: git, prov: prov, db: d, ts: ts}
+}
+
+func (s *stack) client(t *testing.T, token string) *client.ClientWithResponses {
+	t.Helper()
+	c, err := client.NewClientWithResponses(s.ts.URL+"/api/v1", client.WithRequestEditorFn(
+		func(_ context.Context, r *http.Request) error {
+			r.Header.Set("Authorization", "Bearer "+token)
+			return nil
+		}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestGitdbAsksHagane(t *testing.T) {
+	ctx := context.Background()
+	st := newStack(t)
+	g, prov := st.g, st.prov
+	f := struct{ DB *pgtest.DB }{st.db}
 
 	// Hagane's users in gitdb, by gitdb's ids. gitdb's own roles for them
 	// are irrelevant: dave is a gitdb org admin and still can't read.
@@ -116,13 +162,7 @@ func TestGitdbAsksHagane(t *testing.T) {
 	}
 	eve := g.CreateUser(t, "eve", "acme", "admin") // in gitdb only
 
-	ts := httptest.NewServer(server.New(f.Server))
-	t.Cleanup(ts.Close)
-	alice, _ := client.NewClientWithResponses(ts.URL+"/api/v1", client.WithRequestEditorFn(
-		func(_ context.Context, r *http.Request) error {
-			r.Header.Set("Authorization", "Bearer "+fixture.TokenAlice)
-			return nil
-		}))
+	alice := st.client(t, fixture.TokenAlice)
 	c, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateOrgRepositoryJSONRequestBody{
 		Name: "gadgets", AutoInit: ptr(true), Visibility: ptr(client.Private)})
 	if c.StatusCode() != 201 {
@@ -185,3 +225,110 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestGitTokens: gitdb trusts Hagane as a user-token issuer, Hagane's
+// users are synced and linked by subject, and the tokens Hagane signs work
+// for git over HTTPS, within the user's access and the asking credential's.
+func TestGitTokens(t *testing.T) {
+	ctx := context.Background()
+	st := newStack(t)
+	var iss struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(st.g.Admin(t, "issuer", "add", "--oidc", st.ts.URL, "--audience", server.GitdbAudience,
+		"--user-tokens")), &iss); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.git.SyncPrincipals(ctx, st.db.Super); err != nil {
+		t.Fatal(err)
+	}
+	for login, sub := range map[string]string{"alice": fixture.Alice, "bob": fixture.Bob} {
+		st.g.Admin(t, "identity", "link", login, "--issuer", strconv.FormatInt(iss.ID, 10), "--subject", sub)
+	}
+
+	alice := st.client(t, fixture.TokenAlice)
+	ids := map[string]string{}
+	for _, name := range []string{"gadgets", "gizmos"} {
+		c, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateOrgRepositoryJSONRequestBody{
+			Name: name, AutoInit: ptr(true), Visibility: ptr(client.Private)})
+		if c.StatusCode() != 201 {
+			t.Fatalf("create %s: %d %s", name, c.StatusCode(), c.Body)
+		}
+		ids[name] = c.JSON201.Id.String()
+	}
+	gitToken := func(as string, body client.CreateGitTokenJSONRequestBody) (string, int) {
+		t.Helper()
+		r, err := st.client(t, as).CreateGitTokenWithResponse(ctx, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.JSON201 == nil {
+			return string(r.Body), r.StatusCode()
+		}
+		if r.JSON201.Username == "" || time.Until(r.JSON201.ExpiresAt) < 5*time.Minute {
+			t.Errorf("token %+v", r.JSON201)
+		}
+		return r.JSON201.Token, r.StatusCode()
+	}
+	ten := 600
+
+	// alice's own token: read and push.
+	tok, code := gitToken(fixture.TokenAlice, client.CreateGitTokenJSONRequestBody{TtlSeconds: &ten})
+	if code != 201 {
+		t.Fatalf("git token: %d %s", code, tok)
+	}
+	if _, err := st.g.PushAs(t, tok, "acme/gadgets", "main", map[string]string{"a": "1\n"}); err != nil {
+		t.Errorf("push with a git token: %v", err)
+	}
+	// Control: a token for alice from another key (another issuer at the
+	// same URL, as far as the claims go) is refused.
+	other := pgtest.Shared(t).NewDB(t)
+	forger := issuer.New(other.App, issuer.Options{URL: st.ts.URL})
+	if err := forger.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	forged, _, err := forger.Sign(ctx, issuer.Token{Subject: fixture.Alice, Audience: server.GitdbAudience, TTL: time.Minute,
+		Claims: map[string]any{"preferred_username": "alice"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.g.LsRemote(t, forged, "acme/gadgets"); err == nil {
+		t.Error("gitdb accepted a token from a key Hagane never published")
+	}
+	// Read-only, asked for.
+	ro, _ := gitToken(fixture.TokenAlice, client.CreateGitTokenJSONRequestBody{Access: ptr(client.Read), TtlSeconds: &ten})
+	if _, err := st.g.LsRemote(t, ro, "acme/gadgets"); err != nil {
+		t.Errorf("read with a read-only token: %v", err)
+	}
+	if _, err := st.g.PushAs(t, ro, "acme/gadgets", "main", map[string]string{"a": "2\n"}); err == nil {
+		t.Error("push with a read-only token")
+	}
+	// Limited to one repository.
+	one, _ := gitToken(fixture.TokenAlice, client.CreateGitTokenJSONRequestBody{
+		Repositories: &[]openapi_types.UUID{uuid.MustParse(ids["gizmos"])}, TtlSeconds: &ten})
+	if _, err := st.g.LsRemote(t, one, "acme/gizmos"); err != nil {
+		t.Errorf("the token's repository: %v", err)
+	}
+	if _, err := st.g.LsRemote(t, one, "acme/gadgets"); err == nil {
+		t.Error("another repository with a limited token")
+	}
+	// A read-only Hagane token gets only read-only git tokens.
+	if body, code := gitToken(fixture.TokenBobReadOnly, client.CreateGitTokenJSONRequestBody{Access: ptr(client.Write)}); code != 403 {
+		t.Errorf("write from a read-only credential: %d %s", code, body)
+	}
+	// bob's own git token can't read alice's private repo: gitdb asks Hagane.
+	bobs, _ := gitToken(fixture.TokenBob, client.CreateGitTokenJSONRequestBody{TtlSeconds: &ten})
+	if _, err := st.g.LsRemote(t, bobs, "acme/gadgets"); err == nil {
+		t.Error("bob reads without a grant")
+	}
+	// Agents don't get git tokens; nor do accounts gitdb doesn't have.
+	if _, code := gitToken(fixture.TokenAgentBob, client.CreateGitTokenJSONRequestBody{}); code != 403 {
+		t.Errorf("agent: %d", code)
+	}
+	if _, err := st.db.Super.Exec(ctx, `UPDATE principals SET gitdb_id = NULL WHERE id = $1`, fixture.Dave); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := gitToken(fixture.TokenDave, client.CreateGitTokenJSONRequestBody{}); code != 409 {
+		t.Errorf("unsynced account: %d", code)
+	}
+}

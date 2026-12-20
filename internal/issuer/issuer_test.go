@@ -1,0 +1,131 @@
+package issuer_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+
+	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/store/pgtest"
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	pgtest.Close()
+	os.Exit(code)
+}
+
+var ctx = context.Background()
+
+func TestSignAndRotate(t *testing.T) {
+	d := pgtest.Shared(t).NewDB(t)
+	mux := http.NewServeMux()
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	is := issuer.New(d.App, issuer.Options{URL: ts.URL})
+	if err := is.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	is.Register(mux)
+
+	var disc struct {
+		Issuer  string `json:"issuer"`
+		JWKSURI string `json:"jwks_uri"`
+	}
+	getJSON(t, ts.URL+"/.well-known/openid-configuration", &disc)
+	if disc.Issuer != ts.URL || disc.JWKSURI != ts.URL+"/.well-known/jwks.json" {
+		t.Fatalf("discovery: %+v", disc)
+	}
+	verify := func(tok string) error {
+		var set jose.JSONWebKeySet
+		getJSON(t, disc.JWKSURI, &set)
+		parsed, err := jwt.ParseSigned(tok, []jose.SignatureAlgorithm{jose.ES256})
+		if err != nil {
+			return err
+		}
+		keys := set.Key(parsed.Headers[0].KeyID)
+		if len(keys) == 0 {
+			return errors.New("no such key")
+		}
+		var c jwt.Claims
+		var extra map[string]any
+		if err := parsed.Claims(keys[0].Key, &c, &extra); err != nil {
+			return err
+		}
+		if c.Issuer != ts.URL || c.Subject != "u-1" || !c.Audience.Contains("gitdb") || extra["preferred_username"] != "alice" {
+			t.Errorf("claims %+v %v", c, extra)
+		}
+		return c.ValidateWithLeeway(jwt.Expected{Time: time.Now()}, 0)
+	}
+	sign := func() string {
+		tok, exp, err := is.Sign(ctx, issuer.Token{Subject: "u-1", Audience: "gitdb", TTL: time.Hour,
+			Claims: map[string]any{"preferred_username": "alice"}})
+		if err != nil || time.Until(exp) < 59*time.Minute {
+			t.Fatalf("sign: %v %v", exp, err)
+		}
+		return tok
+	}
+
+	first := sign()
+	if err := verify(first); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	// Init again (another replica) makes no second key.
+	if err := is.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = d.Super.QueryRow(ctx, `SELECT count(*) FROM signing_keys`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d keys after a second Init", n)
+	}
+	// One rotation: new tokens use the new key, and the first still verifies.
+	if err := is.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	second := sign()
+	if kidOf(t, first) == kidOf(t, second) {
+		t.Error("rotation didn't change the signing key")
+	}
+	if err := verify(first); err != nil {
+		t.Errorf("a token from before the rotation: %v", err)
+	}
+	// A second rotation retires the first key.
+	if err := is.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(first); err == nil {
+		t.Error("a retired key still verifies")
+	}
+	if err := verify(second); err != nil {
+		t.Errorf("the previous key: %v", err)
+	}
+}
+
+func kidOf(t *testing.T, tok string) string {
+	p, err := jwt.ParseSigned(tok, []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Headers[0].KeyID
+}
+
+func getJSON(t *testing.T, url string, v any) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		t.Fatal(err)
+	}
+}

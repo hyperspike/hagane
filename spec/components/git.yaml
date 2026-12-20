@@ -1,0 +1,26 @@
+CreateGitToken:
+  type: object
+  properties:
+    access:
+      type: string
+      enum: [read, write]
+      description: |
+        read fetches only; write fetches and pushes. Neither exceeds what you
+        can do. Omitted: write if the credential asking allows it, else read.
+    repositories:
+      type: array
+      maxItems: 100
+      description: Limit the token to these repositories. Omitted, it is limited only by your access.
+      items: {type: string, format: uuid}
+    ttl_seconds:
+      type: integer
+      minimum: 60
+      maximum: 28800
+      default: 3600
+GitToken:
+  type: object
+  required: [token, expires_at, username]
+  properties:
+    token: {type: string, description: 'Signed token: the password for git over HTTPS.'}
+    expires_at: {type: string, format: date-time}
+    username: {type: string, description: 'Your gitdb login, for credential helpers.'}

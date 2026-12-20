@@ -42,6 +42,10 @@ tags:
       the agent repeats the identical call with `Approval-Id`. An approval is
       single-use, expires, and never grants anything: the repeated call is
       authorized again as usual.
+  - name: git
+    description: |
+      Access to git itself. gitdb serves git over HTTPS and SSH and asks
+      Hagane about every fetch and push; Hagane signs the tokens it accepts.
 paths:
   /repositories/{repo_id}:
     parameters:
@@ -1136,6 +1140,42 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/git-tokens:
+    post:
+      operationId: createGitToken
+      summary: Get a short-lived token for git over HTTPS
+      description: |
+        Hagane signs a token for gitdb, the git server, for the caller. Use it
+        as the password over HTTPS (the user name is ignored), or through
+        `hagane auth git-credential`. It can do no more than the caller can:
+        gitdb asks Hagane about every fetch and push. It also can do no more
+        than the credential that asked for it allows. A token limited to some
+        repositories gets a git token for those only, and a read-only token
+        gets a read-only git token.
+      tags:
+        - git
+      x-permission: user.git.token
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: git.token.created
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGitToken'
+      responses:
+        '201':
+          description: Created. The token is shown only once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /approvals/{approval_id}:
     parameters:
       - $ref: '#/components/parameters/ApprovalIDParam'
@@ -1717,6 +1757,45 @@ components:
           - type: array
             items:
               type: string
+    CreateGitToken:
+      type: object
+      properties:
+        access:
+          type: string
+          enum:
+            - read
+            - write
+          description: |
+            read fetches only; write fetches and pushes. Neither exceeds what you
+            can do. Omitted: write if the credential asking allows it, else read.
+        repositories:
+          type: array
+          maxItems: 100
+          description: Limit the token to these repositories. Omitted, it is limited only by your access.
+          items:
+            type: string
+            format: uuid
+        ttl_seconds:
+          type: integer
+          minimum: 60
+          maximum: 28800
+          default: 3600
+    GitToken:
+      type: object
+      required:
+        - token
+        - expires_at
+        - username
+      properties:
+        token:
+          type: string
+          description: 'Signed token: the password for git over HTTPS.'
+        expires_at:
+          type: string
+          format: date-time
+        username:
+          type: string
+          description: Your gitdb login, for credential helpers.
     Branch:
       type: object
       required:

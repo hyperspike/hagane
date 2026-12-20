@@ -4,6 +4,10 @@
 //	hagane serve     serve the API (/api/v1, /api/ui), OIDC sign-in (/login, /logout)
 //	                 and the MCP gateway (/mcp),
 //	                 and gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
+//	hagane rotate-signing-key
+//	                 sign new tokens with a new key; the previous key stays
+//	                 published, and the one before it is retired (so rotate
+//	                 no more often than tokens live, 8h at most)
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb, as the schema owner
 //
@@ -12,8 +16,8 @@
 //	HAGANE_DATABASE_URL          the server's DSN, as hagane_app
 //	HAGANE_MIGRATE_DATABASE_URL  the schema owner's DSN, for migrate and -fixture
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
-//	HAGANE_BASE_URL              Hagane's external URL, for OIDC callbacks
-//	                             (default http://HAGANE_ADDR)
+//	HAGANE_BASE_URL              Hagane's external URL: OIDC callbacks, and the
+//	                             issuer gitdb trusts (default http://HAGANE_ADDR)
 //	HAGANE_GITDB_ADDR            gitdb's public gRPC address; unset runs on the
 //	                             in-memory fake gitdb, for development
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
@@ -55,6 +59,7 @@ import (
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/server"
@@ -64,7 +69,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -77,6 +82,8 @@ func main() {
 		err = serve(ctx, os.Args[2:])
 	case "sync-gitdb-users":
 		err = syncUsers(ctx)
+	case "rotate-signing-key":
+		err = rotateKey(ctx)
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -163,14 +170,19 @@ func serve(ctx context.Context, args []string) error {
 	} else {
 		git = server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{})
-	mux := http.NewServeMux()
-	mux.Handle("/api/", server.New(srv))
 	base := os.Getenv("HAGANE_BASE_URL")
 	if base == "" {
 		base = "http://" + addr
 	}
+	is := issuer.New(pool, issuer.Options{URL: base})
+	if err := is.Init(ctx); err != nil {
+		return err
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is})
+	mux := http.NewServeMux()
+	mux.Handle("/api/", server.New(srv))
 	login.New(pool, login.Options{BaseURL: base}).Register(mux)
+	is.Register(mux)
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second})
 	if err != nil {
 		return err
@@ -264,4 +276,21 @@ func syncUsers(ctx context.Context) error {
 	n, err := g.SyncPrincipals(ctx, pool)
 	slog.Info("synced users into gitdb", "count", n)
 	return err
+}
+
+func rotateKey(ctx context.Context) error {
+	dsn, err := env("HAGANE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := issuer.New(pool, issuer.Options{}).Rotate(ctx); err != nil {
+		return err
+	}
+	slog.Info("rotated the signing key; servers pick it up within a minute")
+	return nil
 }

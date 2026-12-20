@@ -188,3 +188,10 @@ type RolePermission struct {
 	RoleID     uuid.UUID
 	Permission string
 }
+
+type SigningKey struct {
+	Kid        string
+	PrivateKey []byte
+	CreatedAt  time.Time
+	RetiredAt  *time.Time
+}

@@ -564,6 +564,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/git-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a short-lived token for git over HTTPS
+         * @description Hagane signs a token for gitdb, the git server, for the caller. Use it
+         *     as the password over HTTPS (the user name is ignored), or through
+         *     `hagane auth git-credential`. It can do no more than the caller can:
+         *     gitdb asks Hagane about every fetch and push. It also can do no more
+         *     than the credential that asked for it allows. A token limited to some
+         *     repositories gets a git token for those only, and a read-only token
+         *     gets a read-only git token.
+         */
+        post: operations["createGitToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -765,6 +791,26 @@ export interface components {
         /** @description Custom repository properties that rulesets and policies select on. */
         Properties: {
             [key: string]: string | boolean | string[];
+        };
+        CreateGitToken: {
+            /**
+             * @description read fetches only; write fetches and pushes. Neither exceeds what you
+             *     can do. Omitted: write if the credential asking allows it, else read.
+             * @enum {string}
+             */
+            access?: "read" | "write";
+            /** @description Limit the token to these repositories. Omitted, it is limited only by your access. */
+            repositories?: string[];
+            /** @default 3600 */
+            ttl_seconds: number;
+        };
+        GitToken: {
+            /** @description Signed token: the password for git over HTTPS. */
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Your gitdb login, for credential helpers. */
+            username: string;
         };
         Branch: {
             name: string;
@@ -2176,6 +2222,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createGitToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateGitToken"];
+            };
+        };
+        responses: {
+            /** @description Created. The token is shown only once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitToken"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

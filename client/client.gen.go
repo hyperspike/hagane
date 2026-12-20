@@ -65,6 +65,24 @@ func (e BlobViewMode) Valid() bool {
 	}
 }
 
+// Defines values for CreateGitTokenAccess.
+const (
+	Read  CreateGitTokenAccess = "read"
+	Write CreateGitTokenAccess = "write"
+)
+
+// Valid indicates whether the value is a known member of the CreateGitTokenAccess enum.
+func (e CreateGitTokenAccess) Valid() bool {
+	switch e {
+	case Read:
+		return true
+	case Write:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepositoryObjectFormat.
 const (
 	CreateRepositoryObjectFormatSha1   CreateRepositoryObjectFormat = "sha1"
@@ -511,6 +529,21 @@ type CreateFork struct {
 	Organization *string `json:"organization,omitempty"`
 }
 
+// CreateGitToken defines model for CreateGitToken.
+type CreateGitToken struct {
+	// Access read fetches only; write fetches and pushes. Neither exceeds what you
+	// can do. Omitted: write if the credential asking allows it, else read.
+	Access *CreateGitTokenAccess `json:"access,omitempty"`
+
+	// Repositories Limit the token to these repositories. Omitted, it is limited only by your access.
+	Repositories *[]openapi_types.UUID `json:"repositories,omitempty"`
+	TtlSeconds   *int                  `json:"ttl_seconds,omitempty"`
+}
+
+// CreateGitTokenAccess read fetches only; write fetches and pushes. Neither exceeds what you
+// can do. Omitted: write if the credential asking allows it, else read.
+type CreateGitTokenAccess string
+
 // CreateRepository defines model for CreateRepository.
 type CreateRepository struct {
 	AutoInit      *bool   `json:"auto_init,omitempty"`
@@ -629,6 +662,17 @@ type GitCommit struct {
 	// Subject The first paragraph on one line.
 	Subject string `json:"subject"`
 	TreeId  string `json:"tree_id"`
+}
+
+// GitToken defines model for GitToken.
+type GitToken struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Token Signed token: the password for git over HTTPS.
+	Token string `json:"token"`
+
+	// Username Your gitdb login, for credential helpers.
+	Username string `json:"username"`
 }
 
 // MergeStatus defines model for MergeStatus.
@@ -1110,6 +1154,9 @@ type ReplaceTopicsJSONRequestBody = Topics
 
 // TransferRepositoryJSONRequestBody defines body for TransferRepository for application/json ContentType.
 type TransferRepositoryJSONRequestBody = CreateTransfer
+
+// CreateGitTokenJSONRequestBody defines body for CreateGitToken for application/json ContentType.
+type CreateGitTokenJSONRequestBody = CreateGitToken
 
 // CreateUserRepositoryJSONRequestBody defines body for CreateUserRepository for application/json ContentType.
 type CreateUserRepositoryJSONRequestBody = CreateRepository
@@ -1596,6 +1643,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /user/approvals (the `ListMyApprovals` operationId).
 	ListMyApprovals(ctx context.Context, params *ListMyApprovalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateGitTokenWithBody Get a short-lived token for git over HTTPS
+	//
+	// Hagane signs a token for gitdb, the git server, for the caller. Use it
+	// as the password over HTTPS (the user name is ignored), or through
+	// `hagane auth git-credential`. It can do no more than the caller can:
+	// gitdb asks Hagane about every fetch and push. It also can do no more
+	// than the credential that asked for it allows. A token limited to some
+	// repositories gets a git token for those only, and a read-only token
+	// gets a read-only git token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+	CreateGitTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateGitToken Get a short-lived token for git over HTTPS
+	//
+	// Hagane signs a token for gitdb, the git server, for the caller. Use it
+	// as the password over HTTPS (the user name is ignored), or through
+	// `hagane auth git-credential`. It can do no more than the caller can:
+	// gitdb asks Hagane about every fetch and push. It also can do no more
+	// than the credential that asked for it allows. A token limited to some
+	// repositories gets a git token for those only, and a read-only token
+	// gets a read-only git token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+	CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateUserRepositoryWithBody Create a repository owned by the caller
 	//
@@ -2373,6 +2450,56 @@ func (c *Client) GetRepositoryById(ctx context.Context, repoId RepoIDParam, reqE
 // Corresponds with GET /user/approvals (the `ListMyApprovals` operationId).
 func (c *Client) ListMyApprovals(ctx context.Context, params *ListMyApprovalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListMyApprovalsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateGitTokenWithBody Get a short-lived token for git over HTTPS
+//
+// Hagane signs a token for gitdb, the git server, for the caller. Use it
+// as the password over HTTPS (the user name is ignored), or through
+// `hagane auth git-credential`. It can do no more than the caller can:
+// gitdb asks Hagane about every fetch and push. It also can do no more
+// than the credential that asked for it allows. A token limited to some
+// repositories gets a git token for those only, and a read-only token
+// gets a read-only git token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+func (c *Client) CreateGitTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateGitTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateGitToken Get a short-lived token for git over HTTPS
+//
+// Hagane signs a token for gitdb, the git server, for the caller. Use it
+// as the password over HTTPS (the user name is ignored), or through
+// `hagane auth git-credential`. It can do no more than the caller can:
+// gitdb asks Hagane about every fetch and push. It also can do no more
+// than the credential that asked for it allows. A token limited to some
+// repositories gets a git token for those only, and a read-only token
+// gets a read-only git token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+func (c *Client) CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateGitTokenRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4691,6 +4818,46 @@ func NewListMyApprovalsRequest(server string, params *ListMyApprovalsParams) (*h
 	return req, nil
 }
 
+// NewCreateGitTokenRequest calls the generic CreateGitToken builder with application/json body
+func NewCreateGitTokenRequest(server string, body CreateGitTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateGitTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateGitTokenRequestWithBody constructs an http.Request for the CreateGitToken method, with any body, and a specified content type
+func NewCreateGitTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/git-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateUserRepositoryRequest calls the generic CreateUserRepository builder with application/json body
 func NewCreateUserRepositoryRequest(server string, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5160,6 +5327,36 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /user/approvals (the `ListMyApprovals` operationId).
 	ListMyApprovalsWithResponse(ctx context.Context, params *ListMyApprovalsParams, reqEditors ...RequestEditorFn) (*ListMyApprovalsResponse, error)
+
+	// CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
+	//
+	// Hagane signs a token for gitdb, the git server, for the caller. Use it
+	// as the password over HTTPS (the user name is ignored), or through
+	// `hagane auth git-credential`. It can do no more than the caller can:
+	// gitdb asks Hagane about every fetch and push. It also can do no more
+	// than the credential that asked for it allows. A token limited to some
+	// repositories gets a git token for those only, and a read-only token
+	// gets a read-only git token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+	CreateGitTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
+
+	// CreateGitTokenWithResponse Get a short-lived token for git over HTTPS
+	//
+	// Hagane signs a token for gitdb, the git server, for the caller. Use it
+	// as the password over HTTPS (the user name is ignored), or through
+	// `hagane auth git-credential`. It can do no more than the caller can:
+	// gitdb asks Hagane about every fetch and push. It also can do no more
+	// than the credential that asked for it allows. A token limited to some
+	// repositories gets a git token for those only, and a read-only token
+	// gets a read-only git token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+	CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
 
 	// CreateUserRepositoryWithBodyWithResponse Create a repository owned by the caller
 	//
@@ -7451,6 +7648,61 @@ func (r ListMyApprovalsResponse) ContentType() string {
 	return ""
 }
 
+type CreateGitTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *GitToken
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateGitTokenResponse) GetJSON201() *GitToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateGitTokenResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateGitTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateGitTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateGitTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateGitTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateGitTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // CreateUserRepositoryResponse201Headers the declared response headers of an HTTP 201 response for CreateUserRepository
 type CreateUserRepositoryResponse201Headers struct {
 	ETag *string
@@ -8159,6 +8411,48 @@ func (c *ClientWithResponses) ListMyApprovalsWithResponse(ctx context.Context, p
 		return nil, err
 	}
 	return ParseListMyApprovalsResponse(rsp)
+}
+
+// CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
+//
+// Hagane signs a token for gitdb, the git server, for the caller. Use it
+// as the password over HTTPS (the user name is ignored), or through
+// `hagane auth git-credential`. It can do no more than the caller can:
+// gitdb asks Hagane about every fetch and push. It also can do no more
+// than the credential that asked for it allows. A token limited to some
+// repositories gets a git token for those only, and a read-only token
+// gets a read-only git token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+func (c *ClientWithResponses) CreateGitTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error) {
+	rsp, err := c.CreateGitTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateGitTokenResponse(rsp)
+}
+
+// CreateGitTokenWithResponse Get a short-lived token for git over HTTPS
+//
+// Hagane signs a token for gitdb, the git server, for the caller. Use it
+// as the password over HTTPS (the user name is ignored), or through
+// `hagane auth git-credential`. It can do no more than the caller can:
+// gitdb asks Hagane about every fetch and push. It also can do no more
+// than the credential that asked for it allows. A token limited to some
+// repositories gets a git token for those only, and a read-only token
+// gets a read-only git token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
+func (c *ClientWithResponses) CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error) {
+	rsp, err := c.CreateGitToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateGitTokenResponse(rsp)
 }
 
 // CreateUserRepositoryWithBodyWithResponse Create a repository owned by the caller
@@ -10094,6 +10388,46 @@ func ParseListMyApprovalsResponse(rsp *http.Response) (*ListMyApprovalsResponse,
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateGitTokenResponse parses an HTTP response from a CreateGitTokenWithResponse call
+func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateGitTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest GitToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestResponse

@@ -55,6 +55,9 @@ permissions:
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
+  user.git.token:
+    resource: self
+    description: Get a short-lived token for git over HTTPS, within your access and your credential's.
   approvals.read:
     resource: self
     description: See approval requests you made (agents) or must decide (humans).
@@ -68,7 +71,7 @@ permissions:
 # only ever narrow.
 scopes:
   repo:read:
-    permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.repos.list]
+    permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
     permissions: [repo.branches.write, repo.branches.delete, repo.fork]
