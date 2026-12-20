@@ -1,0 +1,326 @@
+package login_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/login"
+	"github.com/hyperspike/hagane/internal/login/idptest"
+	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/pgtest"
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	pgtest.Close()
+	os.Exit(code)
+}
+
+var ctx = context.Background()
+
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *clock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+type harness struct {
+	t     *testing.T
+	idp   *idptest.IdP
+	db    *pgtest.DB
+	ts    *httptest.Server
+	clock *clock
+}
+
+// newHarness is Hagane (sign-in and /api) on the fixture, with one IdP for
+// enterprise acme on which alice is linked as subject sub-alice.
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	idp := idptest.Start(t)
+	if _, err := d.Super.Exec(ctx, `INSERT INTO identity_providers (id, enterprise_id, slug, issuer, client_id, client_secret)
+		VALUES ('99999999-9999-4999-8999-999999999999', $1, 'acme', $2, $3, $4)`,
+		fixture.EnterpriseAcme, idp.Issuer, idp.ClientID, idp.ClientSecret); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Super.Exec(ctx, `INSERT INTO external_identities (provider_id, subject, principal_id)
+		VALUES ('99999999-9999-4999-8999-999999999999', 'sub-alice', $1)`, fixture.Alice); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: time.Now()}
+	srv := server.NewServer(&store.Store{Pool: d.App}, server.NewFakeGit(fixture.Now, fixture.Branches,
+		fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook), server.Options{Now: c.now})
+	mux := http.NewServeMux()
+	mux.Handle("/api/", server.New(srv))
+	ts := httptest.NewUnstartedServer(mux)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	login.New(d.App, login.Options{BaseURL: ts.URL, HTTPClient: idp.Client(), Now: c.now}).Register(mux)
+	return &harness{t: t, idp: idp, db: d, ts: ts, clock: c}
+}
+
+// browser is a cookie-keeping client that trusts both servers.
+func (h *harness) browser() *http.Client {
+	c := h.idp.Client(h.ts)
+	c.Jar, _ = cookiejar.New(nil)
+	return c
+}
+
+// signIn runs the whole flow as u and returns where it ended.
+func (h *harness) signIn(b *http.Client, u idptest.User, returnTo string) *http.Response {
+	h.t.Helper()
+	h.idp.SignIn(u)
+	resp, err := b.Get(h.ts.URL + "/login/acme?return_to=" + url.QueryEscape(returnTo))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp
+}
+
+func (h *harness) get(b *http.Client, path string) int {
+	h.t.Helper()
+	resp, err := b.Get(h.ts.URL + path)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+// lastAuth is the newest authentication audit record.
+func (h *harness) lastAuth() (event, login, detail string) {
+	h.t.Helper()
+	if err := h.db.Super.QueryRow(ctx, `SELECT event, actor_login, detail::text FROM audit_log
+		WHERE event LIKE 'auth.%' ORDER BY id DESC LIMIT 1`).Scan(&event, &login, &detail); err != nil {
+		h.t.Fatal(err)
+	}
+	return
+}
+
+const widgets = "/api/ui/repos/acme/widgets"
+
+func TestSignInAndOut(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	if got := h.get(b, widgets); got != 404 {
+		t.Fatalf("anonymous sees a private repo: %d", got)
+	}
+	resp := h.signIn(b, idptest.User{Subject: "sub-alice", PreferredUsername: "alice", AMR: []string{"pwd", "hwk"}, ACR: "phr"}, widgets)
+	if resp.StatusCode != 200 || resp.Request.URL.Path != widgets {
+		t.Fatalf("sign-in ended at %s with %d", resp.Request.URL, resp.StatusCode)
+	}
+	ev, who, detail := h.lastAuth()
+	if ev != "auth.login" || who != "alice" || !strings.Contains(detail, `"amr": ["pwd", "hwk"]`) || !strings.Contains(detail, `"acr": "phr"`) {
+		t.Errorf("audit: %s %s %s", ev, who, detail)
+	}
+	var amr []string
+	_ = h.db.Super.QueryRow(ctx, `SELECT amr FROM credentials WHERE principal_id = $1 AND provider_id IS NOT NULL`, fixture.Alice).Scan(&amr)
+	if strings.Join(amr, ",") != "pwd,hwk" {
+		t.Errorf("session amr %v", amr)
+	}
+
+	// The session cookie is for the SPA only: it isn't a bearer token.
+	var secret string
+	for _, c := range b.Jar.Cookies(mustURL(h.ts.URL)) {
+		if c.Name == "__Host-session" {
+			secret = c.Value
+		}
+	}
+	req, _ := http.NewRequest("GET", h.ts.URL+"/api/v1/repos/acme/widgets", nil)
+	req.Header.Set("Authorization", "Bearer "+secret)
+	if r, _ := h.idp.Client(h.ts).Do(req); r.StatusCode != 401 {
+		t.Errorf("session as a bearer token: %d", r.StatusCode)
+	}
+
+	out, err := b.Post(h.ts.URL+"/logout", "", nil)
+	if err != nil || out.StatusCode != 204 {
+		t.Fatalf("logout: %v %v", out, err)
+	}
+	if ev, who, _ := h.lastAuth(); ev != "auth.logout" || who != "alice" {
+		t.Errorf("audit: %s %s", ev, who)
+	}
+	// Signed out, and the old cookie is dead even if replayed.
+	if got := h.get(b, widgets); got != 404 {
+		t.Errorf("after logout: %d", got)
+	}
+	replay := h.browser()
+	replay.Jar.SetCookies(mustURL(h.ts.URL), []*http.Cookie{{Name: "__Host-session", Value: secret, Path: "/", Secure: true}})
+	if got := h.get(replay, widgets); got != 404 {
+		t.Errorf("replayed cookie: %d", got)
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	h := newHarness(t)
+	for _, c := range []struct {
+		name, reason string
+		setup        func()
+		user         idptest.User
+	}{
+		{"unknown person", "unknown_user", nil, idptest.User{Subject: "sub-zed", PreferredUsername: "zed"}},
+		{"IdP refuses", "idp_error", func() { h.idp.Deny = "access_denied" }, idptest.User{Subject: "sub-alice"}},
+		{"replayed nonce", "bad_id_token", func() { h.idp.WrongNonce = true }, idptest.User{Subject: "sub-alice"}},
+	} {
+		if c.setup != nil {
+			c.setup()
+		}
+		b := h.browser()
+		if resp := h.signIn(b, c.user, widgets); resp.StatusCode != 403 {
+			t.Errorf("%s: %d", c.name, resp.StatusCode)
+		}
+		if ev, _, detail := h.lastAuth(); ev != "auth.login.failed" || !strings.Contains(detail, c.reason) {
+			t.Errorf("%s: audit %s %s", c.name, ev, detail)
+		}
+		if got := h.get(b, widgets); got != 404 {
+			t.Errorf("%s: signed in anyway: %d", c.name, got)
+		}
+	}
+
+	// Login CSRF: a callback started in another browser doesn't sign this
+	// one in.
+	h.idp.SignIn(idptest.User{Subject: "sub-alice"})
+	attacker := h.browser()
+	var callback string
+	attacker.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if strings.HasSuffix(r.URL.Path, "/callback") {
+			callback = r.URL.String()
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	if _, err := attacker.Get(h.ts.URL + "/login/acme"); err != nil || callback == "" {
+		t.Fatalf("no callback: %v", err)
+	}
+	victim := h.browser()
+	resp, err := victim.Get(callback)
+	if err != nil || resp.StatusCode != 403 {
+		t.Errorf("foreign callback: %v %v", resp, err)
+	}
+	if got := h.get(victim, widgets); got != 404 {
+		t.Errorf("victim signed in: %d", got)
+	}
+
+	// return_to stays on this site.
+	b := h.browser()
+	if resp := h.signIn(b, idptest.User{Subject: "sub-alice"}, "//evil.example/x"); resp.Request.URL.Host != mustURL(h.ts.URL).Host {
+		t.Errorf("redirected off-site to %s", resp.Request.URL)
+	}
+	if got := h.get(b, "/nope"); got != 404 {
+		t.Errorf("%d", got)
+	}
+	if got := h.get(h.browser(), "/login/nobody"); got != 404 {
+		t.Errorf("unknown IdP: %d", got)
+	}
+	// The app can write only authentication events this way.
+	if _, err := h.db.App.Exec(ctx, `SELECT hagane_audit_auth('99999999-9999-4999-8999-999999999999', NULL,
+		'repo.deleted', 'mallory', '', '', '{}', now())`); err == nil {
+		t.Error("hagane_audit_auth wrote a non-auth event")
+	}
+}
+
+func TestProvisioning(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET auto_provision = true`); err != nil {
+		t.Fatal(err)
+	}
+	b := h.browser()
+	h.signIn(b, idptest.User{Subject: "sub-erin", PreferredUsername: "erin", Name: "Erin E"}, "/")
+	ev, who, detail := h.lastAuth()
+	if ev != "auth.login" || who != "erin" || !strings.Contains(detail, "provisioned") {
+		t.Fatalf("audit: %s %s %s", ev, who, detail)
+	}
+	// erin is in acme's enterprise (internal repos), not in the org.
+	if got := h.get(b, "/api/ui/repos/acme/handbook"); got != 200 {
+		t.Errorf("internal repo: %d", got)
+	}
+	if got := h.get(b, widgets); got != 404 {
+		t.Errorf("private repo: %d", got)
+	}
+	// Signing in again is the same person, even with a new username.
+	h.signIn(h.browser(), idptest.User{Subject: "sub-erin", PreferredUsername: "erin2"}, "/")
+	if ev, who, detail := h.lastAuth(); ev != "auth.login" || who != "erin" || !strings.Contains(detail, "signed_in") {
+		t.Errorf("second sign-in: %s %s %s", ev, who, detail)
+	}
+	for _, c := range []struct{ name, login, reason string }{
+		{"a taken name", "Alice", "taken_login"},
+		{"an org's name", "acme", "taken_login"},
+		{"a name gitdb refuses", "Not Valid", "invalid_login"},
+	} {
+		h.signIn(h.browser(), idptest.User{Subject: "sub-" + c.reason + c.login, PreferredUsername: c.login}, "/")
+		if ev, _, detail := h.lastAuth(); ev != "auth.login.failed" || !strings.Contains(detail, c.reason) {
+			t.Errorf("%s: %s %s", c.name, ev, detail)
+		}
+	}
+}
+
+func TestSessionLimits(t *testing.T) {
+	h := newHarness(t)
+	alice := idptest.User{Subject: "sub-alice", PreferredUsername: "alice"}
+
+	// Idle: two hours without use ends the session; use keeps it alive.
+	b := h.browser()
+	h.signIn(b, alice, "/")
+	for range 3 {
+		h.clock.advance(90 * time.Minute)
+		if got := h.get(b, widgets); got != 200 {
+			t.Fatalf("in use: %d", got)
+		}
+	}
+	// ...until the twelve-hour lifetime.
+	h.clock.advance(90 * time.Minute) // 6h
+	for range 5 {
+		h.clock.advance(80 * time.Minute)
+		h.get(b, widgets)
+	}
+	if got := h.get(b, widgets); got != 404 {
+		t.Errorf("past the lifetime: %d", got)
+	}
+	b = h.browser()
+	h.signIn(b, alice, "/")
+	h.clock.advance(121 * time.Minute)
+	if got := h.get(b, widgets); got != 404 {
+		t.Errorf("idle: %d", got)
+	}
+
+	// Disabling the IdP ends its sessions.
+	b = h.browser()
+	h.signIn(b, alice, "/")
+	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET disabled_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.get(b, widgets); got != 404 {
+		t.Errorf("disabled IdP's session: %d", got)
+	}
+	if got := h.get(h.browser(), "/login/acme"); got != 404 {
+		t.Errorf("disabled IdP's sign-in: %d", got)
+	}
+}
+
+func mustURL(s string) *url.URL {
+	u, err := url.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}

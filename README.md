@@ -15,6 +15,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/store` | goose migrations, sqlc queries (`internal/store/db`), the request transaction and the permission function |
 | `internal/fixture` | The development and test data set (`make serve` seeds it) |
 | `internal/authz` | gitdb's AuthzProvider (`gitdb.authz.v1`): gitdb asks Hagane who may read, push, force-push, delete a ref or administer a repo |
+| `internal/login` | OIDC sign-in for the SPA (`/login/{idp}`, `/logout`); `idptest` is a mock IdP for tests |
 | `internal/gitdb` | `server.Git` on gitdb: gitdb's gRPC API through the `github.com/hyperspike/gitdb/api` client: `gitdb.git.v1` for repo contents and refs, `gitdb.admin.v1` for creating and renaming repos and syncing users |
 | `tools/` | A separate module for heavy build tools (sqlc) |
 | `web/src/api` | The SPA's generated types and client |
@@ -44,6 +45,13 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - Hagane calls as its forge service account, which needs an org-admin grant in each gitdb org. Commits it makes are attributed by author; `ActingFor` waits until Hagane's users exist in gitdb;
 - gitdb stores SHA-1 repos only, so `object_format` defaults to `sha1` and `sha256` is refused;
 - users, bots, agents and orgs share one namespace, as in gitdb (every gitdb user has a personal org).
+
+**Signing in.** Each enterprise names its OIDC identity providers (`identity_providers`, configured in SQL for now). `GET /login/{idp}` runs the authorization-code flow with PKCE, a nonce, and a state bound to the browser by a cookie. The callback verifies the ID token and signs in the person linked to its subject (`external_identities`):
+- an unknown subject is refused unless the IdP has `auto_provision`, which creates a user in the IdP's enterprise named by `preferred_username`. The name must be free (users and orgs share one namespace) and follow gitdb's rules;
+- the session is the `__Host-session` cookie (Secure, HttpOnly, SameSite=Lax), which only `/api/ui` reads. It ends at the IdP's lifetime (12h by default), after its idle timeout (2h), at `POST /logout`, or when the IdP is disabled;
+- every sign-in, refused sign-in and sign-out is audited with the IdP's `amr` and `acr`, the source address and the user agent.
+
+Not yet: an API to manage IdPs, client secrets in a secret store (they sit in the table), per-org SSO enforcement and required `acr`, and honouring a trusted proxy's forwarded address.
 
 **gitdb asks Hagane.** With `HAGANE_AUTHZ_LISTEN` set, `hagane serve` also serves gitdb's AuthzProvider. gitdb's router then asks Hagane about every git fetch and push and every gitdb API call, and gitdb's own grants count for nothing:
 - principals and repos are named by gitdb's ids. `hagane sync-gitdb-users` creates Hagane's users and bots in gitdb and records their ids (agents act through Hagane's API). A re-run is safe: a user gitdb already has is looked up, and one a gitdb admin disabled stays disabled, with a warning. An account gitdb has and Hagane doesn't is refused;

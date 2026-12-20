@@ -1,7 +1,8 @@
 // Command hagane is the Hagane forge server.
 //
 //	hagane migrate   apply migrations and sync the built-in roles, as the schema owner
-//	hagane serve     serve the API (/api/v1, /api/ui) and the MCP gateway (/mcp),
+//	hagane serve     serve the API (/api/v1, /api/ui), OIDC sign-in (/login, /logout)
+//	                 and the MCP gateway (/mcp),
 //	                 and gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb, as the schema owner
@@ -11,6 +12,8 @@
 //	HAGANE_DATABASE_URL          the server's DSN, as hagane_app
 //	HAGANE_MIGRATE_DATABASE_URL  the schema owner's DSN, for migrate and -fixture
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
+//	HAGANE_BASE_URL              Hagane's external URL, for OIDC callbacks
+//	                             (default http://HAGANE_ADDR)
 //	HAGANE_GITDB_ADDR            gitdb's public gRPC address; unset runs on the
 //	                             in-memory fake gitdb, for development
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
@@ -52,6 +55,7 @@ import (
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -162,6 +166,11 @@ func serve(ctx context.Context, args []string) error {
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
+	base := os.Getenv("HAGANE_BASE_URL")
+	if base == "" {
+		base = "http://" + addr
+	}
+	login.New(pool, login.Options{BaseURL: base}).Register(mux)
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second})
 	if err != nil {
 		return err

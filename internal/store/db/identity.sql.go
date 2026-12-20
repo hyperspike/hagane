@@ -17,7 +17,8 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids, principal_id::uuid AS principal_id,
   login::text AS login, kind::text AS kind, enterprise_id::uuid AS enterprise_id,
   coalesce(on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of,
-  on_behalf_login::text AS on_behalf_login
+  on_behalf_login::text AS on_behalf_login,
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at
 FROM hagane_authenticate($1::bytea, $2::timestamptz)
 `
 
@@ -37,6 +38,7 @@ type AuthenticateRow struct {
 	EnterpriseID   uuid.UUID
 	OnBehalfOf     uuid.UUID
 	OnBehalfLogin  string
+	LastUsedAt     time.Time
 }
 
 // Runs before the request transaction (no principal yet): the function is
@@ -55,6 +57,7 @@ func (q *Queries) Authenticate(ctx context.Context, arg AuthenticateParams) (Aut
 		&i.EnterpriseID,
 		&i.OnBehalfOf,
 		&i.OnBehalfLogin,
+		&i.LastUsedAt,
 	)
 	return i, err
 }
@@ -335,7 +338,7 @@ func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([
 }
 
 const listAudit = `-- name: ListAudit :many
-SELECT id, enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2
+SELECT id, enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2
 `
 
 type ListAuditParams struct {
@@ -368,6 +371,9 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 			&i.ApprovalID,
 			&i.ApprovedBy,
 			&i.ApprovedByLogin,
+			&i.SourceIp,
+			&i.UserAgent,
+			&i.Detail,
 		); err != nil {
 			return nil, err
 		}
@@ -377,6 +383,20 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 		return nil, err
 	}
 	return items, nil
+}
+
+const touchCredential = `-- name: TouchCredential :exec
+SELECT hagane_touch_credential($1::uuid, $2::timestamptz)
+`
+
+type TouchCredentialParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+func (q *Queries) TouchCredential(ctx context.Context, arg TouchCredentialParams) error {
+	_, err := q.db.Exec(ctx, touchCredential, arg.ID, arg.At)
+	return err
 }
 
 const useApproval = `-- name: UseApproval :one

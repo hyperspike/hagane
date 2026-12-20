@@ -1,0 +1,370 @@
+// Package login is Hagane's OIDC sign-in for the SPA: the authorization
+// code flow with PKCE, a nonce, and a state bound to the browser. Each
+// enterprise names its identity providers (identity_providers), by slug:
+//
+//	GET  /login/{idp}?return_to=/path   start: redirect to the IdP
+//	GET  /login/{idp}/callback          finish: verify, sign in, redirect
+//	POST /logout                        revoke this browser's session
+//
+// A person is linked to an IdP subject (external_identities) by SCIM or,
+// where the IdP allows it, on first sign-in. A sign-in makes a session
+// credential, sent as the __Host-session cookie that /api/ui reads. It ends
+// at the IdP's session lifetime or idle timeout, or at sign-out. Every
+// sign-in, failed sign-in and sign-out is audited with the IdP's amr and
+// acr, the source address and the user agent.
+package login
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/oauth2"
+
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Options configure sign-in.
+type Options struct {
+	// BaseURL is Hagane's external URL (https://hagane.example.com): the
+	// callback is BaseURL/login/{idp}/callback.
+	BaseURL string
+	// HTTPClient talks to the IdPs; http.DefaultClient if nil.
+	HTTPClient *http.Client
+	// Now is the clock (tests).
+	Now func() time.Time
+}
+
+// Handler serves the sign-in routes.
+type Handler struct {
+	q   *db.Queries
+	opt Options
+
+	mu        sync.Mutex
+	providers map[string]*oidc.Provider // by issuer
+}
+
+// New returns sign-in on pool (as hagane_app).
+func New(pool *pgxpool.Pool, opt Options) *Handler {
+	if opt.HTTPClient == nil {
+		opt.HTTPClient = http.DefaultClient
+	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	opt.BaseURL = strings.TrimRight(opt.BaseURL, "/")
+	return &Handler{q: db.New(pool), opt: opt, providers: map[string]*oidc.Provider{}}
+}
+
+const (
+	sessionCookie = "__Host-session"
+	stateCookie   = "__Host-login"
+	stateTTL      = 10 * time.Minute
+)
+
+// Register adds the routes to mux.
+func (h *Handler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /login/{idp}", h.begin)
+	mux.HandleFunc("GET /login/{idp}/callback", h.callback)
+	cop := http.NewCrossOriginProtection()
+	mux.Handle("POST /logout", cop.Handler(http.HandlerFunc(h.logout)))
+}
+
+func (h *Handler) now() time.Time { return h.opt.Now().UTC().Truncate(time.Microsecond) }
+
+func (h *Handler) ctx(r *http.Request) context.Context {
+	return oidc.ClientContext(r.Context(), h.opt.HTTPClient)
+}
+
+// provider is the IdP's discovery document, fetched once per issuer.
+func (h *Handler) provider(ctx context.Context, issuer string) (*oidc.Provider, error) {
+	h.mu.Lock()
+	p := h.providers[issuer]
+	h.mu.Unlock()
+	if p != nil {
+		return p, nil
+	}
+	p, err := oidc.NewProvider(ctx, issuer)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	h.providers[issuer] = p
+	h.mu.Unlock()
+	return p, nil
+}
+
+func (h *Handler) config(p *oidc.Provider, idp db.IdentityProviderRow, slug string) *oauth2.Config {
+	return &oauth2.Config{ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, Endpoint: p.Endpoint(),
+		RedirectURL: h.opt.BaseURL + "/login/" + slug + "/callback", Scopes: idp.Scopes}
+}
+
+func (h *Handler) idp(w http.ResponseWriter, r *http.Request) (db.IdentityProviderRow, bool) {
+	idp, err := h.q.IdentityProvider(r.Context(), r.PathValue("idp"))
+	if store.NotFound(err) {
+		http.Error(w, "No such sign-in provider.", http.StatusNotFound)
+		return idp, false
+	}
+	if err != nil {
+		fail(w, err)
+		return idp, false
+	}
+	return idp, true
+}
+
+func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
+	idp, ok := h.idp(w, r)
+	if !ok {
+		return
+	}
+	p, err := h.provider(h.ctx(r), idp.Issuer)
+	if err != nil {
+		slog.Error("login: discovery", "issuer", idp.Issuer, "err", err)
+		http.Error(w, "The sign-in provider is unavailable.", http.StatusBadGateway)
+		return
+	}
+	state, nonce, verifier := random(), random(), oauth2.GenerateVerifier()
+	if err := h.q.LoginBegin(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
+		Nonce: nonce, Verifier: verifier, ReturnTo: returnTo(r.URL.Query().Get("return_to")),
+		ExpiresAt: h.now().Add(stateTTL)}); err != nil {
+		fail(w, err)
+		return
+	}
+	// The state is also this browser's cookie, so a callback URL someone
+	// else started can't sign this browser in (login CSRF).
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: state, Path: "/", MaxAge: int(stateTTL / time.Second),
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.Redirect(w, r, h.config(p, idp, r.PathValue("idp")).AuthCodeURL(state, oidc.Nonce(nonce),
+		oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+}
+
+// claims are the ID token's claims Hagane reads.
+type claims struct {
+	PreferredUsername string   `json:"preferred_username"`
+	Name              string   `json:"name"`
+	AMR               []string `json:"amr"`
+	ACR               string   `json:"acr"`
+}
+
+func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
+	idp, ok := h.idp(w, r)
+	if !ok {
+		return
+	}
+	ev := event{h: h, r: r, provider: idp.ID, idp: r.PathValue("idp")}
+	q := r.URL.Query()
+	ck, err := r.Cookie(stateCookie)
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	if err != nil || ck.Value == "" || ck.Value != q.Get("state") {
+		ev.failed(w, "state_mismatch", "", "This sign-in was not started in this browser. Start again.")
+		return
+	}
+	st, err := h.q.LoginTake(r.Context(), db.LoginTakeParams{StateHash: hash(ck.Value), At: h.now()})
+	if store.NotFound(err) || (err == nil && st.ProviderID != idp.ID) {
+		ev.failed(w, "state_expired", "", "This sign-in expired. Start again.")
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if e := q.Get("error"); e != "" {
+		ev.failed(w, "idp_error", "", "The sign-in provider refused: "+e+".")
+		return
+	}
+	p, err := h.provider(h.ctx(r), idp.Issuer)
+	if err != nil {
+		http.Error(w, "The sign-in provider is unavailable.", http.StatusBadGateway)
+		return
+	}
+	tok, err := h.config(p, idp, ev.idp).Exchange(h.ctx(r), q.Get("code"), oauth2.VerifierOption(st.Verifier))
+	if err != nil {
+		slog.Warn("login: code exchange", "idp", ev.idp, "err", err)
+		ev.failed(w, "exchange_failed", "", "The sign-in provider didn't accept the sign-in. Start again.")
+		return
+	}
+	raw, _ := tok.Extra("id_token").(string)
+	idt, err := p.VerifierContext(h.ctx(r), &oidc.Config{ClientID: idp.ClientID, Now: h.opt.Now}).Verify(h.ctx(r), raw)
+	if err != nil || idt.Nonce != st.Nonce {
+		slog.Warn("login: id token", "idp", ev.idp, "err", err)
+		ev.failed(w, "bad_id_token", "", "The sign-in provider's answer didn't verify.")
+		return
+	}
+	var c claims
+	if err := idt.Claims(&c); err != nil {
+		ev.failed(w, "bad_id_token", "", "The sign-in provider's answer didn't verify.")
+		return
+	}
+	ev.subject, ev.amr, ev.acr = idt.Subject, c.AMR, c.ACR
+
+	secret := random()
+	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: idt.Subject,
+		Login: c.PreferredUsername, DisplayName: c.Name, SecretHash: hash(secret), Amr: nonNil(c.AMR), Acr: c.ACR, At: h.now()})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	switch res.Outcome {
+	case "signed_in", "provisioned":
+	case "unknown_user":
+		ev.failed(w, res.Outcome, c.PreferredUsername, "You don't have a Hagane account. Ask an administrator to add you.")
+		return
+	case "taken_login":
+		ev.failed(w, res.Outcome, c.PreferredUsername, "The name "+c.PreferredUsername+" is taken. Ask an administrator to add you.")
+		return
+	case "invalid_login":
+		ev.failed(w, res.Outcome, c.PreferredUsername, "Your sign-in name can't be a Hagane login. Ask an administrator to add you.")
+		return
+	default: // disabled
+		ev.login = res.PrincipalLogin
+		ev.failed(w, res.Outcome, res.PrincipalLogin, "Your Hagane account is disabled.")
+		return
+	}
+	ev.login, ev.credential = res.PrincipalLogin, res.CredentialID
+	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
+		fail(w, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: secret, Path: "/", Secure: true, HttpOnly: true,
+		SameSite: http.SameSiteLaxMode})
+	http.Redirect(w, r, st.ReturnTo, http.StatusFound)
+}
+
+func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	ck, err := r.Cookie(sessionCookie)
+	if err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	who, err := h.q.Authenticate(r.Context(), db.AuthenticateParams{SecretHash: hash(ck.Value), At: h.now()})
+	if store.NotFound(err) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if who.CredentialKind != "session" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if _, err := h.q.Logout(r.Context(), db.LogoutParams{SecretHash: hash(ck.Value), At: h.now()}); err != nil {
+		fail(w, err)
+		return
+	}
+	ev := event{h: h, r: r, login: who.Login, credential: who.CredentialID}
+	if err := ev.record("auth.logout", nil); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// event is one authentication audit record in the making.
+type event struct {
+	h                    *Handler
+	r                    *http.Request
+	provider, credential uuid.UUID
+	idp, subject, login  string
+	amr                  []string
+	acr                  string
+}
+
+func (e *event) record(name string, detail map[string]any) error {
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	if e.idp != "" {
+		detail["idp"] = e.idp
+	}
+	if e.subject != "" {
+		detail["subject"] = e.subject
+	}
+	if e.amr != nil {
+		detail["amr"] = e.amr
+	}
+	if e.acr != "" {
+		detail["acr"] = e.acr
+	}
+	js, err := json.Marshal(detail)
+	if err != nil {
+		return err
+	}
+	arg := db.AuditAuthParams{Event: name, AttemptedLogin: e.login, SourceIp: sourceIP(e.r),
+		UserAgent: e.r.UserAgent(), Detail: js, At: e.h.now()}
+	if e.provider != uuid.Nil {
+		arg.ProviderID = &e.provider
+	}
+	if e.credential != uuid.Nil {
+		arg.CredentialID = &e.credential
+	}
+	return e.h.q.AuditAuth(e.r.Context(), arg)
+}
+
+// failed audits a refused sign-in and tells the person why.
+func (e *event) failed(w http.ResponseWriter, reason, login, msg string) {
+	if login != "" && e.login == "" {
+		e.login = login
+	}
+	if err := e.record("auth.login.failed", map[string]any{"reason": reason}); err != nil {
+		fail(w, err)
+		return
+	}
+	http.Error(w, msg, http.StatusForbidden)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	slog.Error("login", "err", err)
+	http.Error(w, "Internal error.", http.StatusInternalServerError)
+}
+
+func random() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// hash is how credentials and states are stored (as server.hashSecret).
+func hash(s string) []byte {
+	h := sha256.Sum256([]byte(s))
+	return h[:]
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// returnTo keeps a redirect on this site: a path, not "//host" or "/\host".
+func returnTo(s string) string {
+	if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.HasPrefix(s, "/\\") || strings.ContainsAny(s, "\r\n") {
+		return "/"
+	}
+	return s
+}
+
+// sourceIP is the peer's address. Behind a proxy, the proxy's: a trusted
+// forwarded-for setting comes with the deployment work.
+func sourceIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}

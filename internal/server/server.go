@@ -117,6 +117,13 @@ func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *
 	if row.Kind == "agent" {
 		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
 	}
+	// Use keeps a session from going idle and tells admins a token is
+	// live; the function writes at most once a minute.
+	if now := s.now(); now.Sub(row.LastUsedAt) > time.Minute {
+		if err := s.store.Queries().TouchCredential(ctx, db.TouchCredentialParams{ID: row.CredentialID, At: now}); err != nil {
+			return nil, nil, err
+		}
+	}
 	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions}
 	for _, id := range row.RepoIds {
 		c.Repos = append(c.Repos, id.String())

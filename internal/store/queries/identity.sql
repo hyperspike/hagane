@@ -5,8 +5,12 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids, principal_id::uuid AS principal_id,
   login::text AS login, kind::text AS kind, enterprise_id::uuid AS enterprise_id,
   coalesce(on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of,
-  on_behalf_login::text AS on_behalf_login
+  on_behalf_login::text AS on_behalf_login,
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at
 FROM hagane_authenticate(sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timestamptz);
+
+-- name: TouchCredential :exec
+SELECT hagane_touch_credential(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz);
 
 -- name: InsertApproval :exec
 INSERT INTO approvals (id, enterprise_id, agent_id, on_behalf_of, operation, method, path, body,

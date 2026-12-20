@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Approval struct {
@@ -44,6 +45,9 @@ type AuditLog struct {
 	ApprovalID      *uuid.UUID
 	ApprovedBy      *uuid.UUID
 	ApprovedByLogin string
+	SourceIp        string
+	UserAgent       string
+	Detail          []byte
 }
 
 type Credential struct {
@@ -56,6 +60,11 @@ type Credential struct {
 	CreatedAt   time.Time
 	ExpiresAt   *time.Time
 	RevokedAt   *time.Time
+	ProviderID  *uuid.UUID
+	IdleTimeout pgtype.Interval
+	LastUsedAt  *time.Time
+	Amr         []string
+	Acr         *string
 }
 
 type DeletedBranch struct {
@@ -72,12 +81,42 @@ type Enterprise struct {
 	CreatedAt time.Time
 }
 
+type ExternalIdentity struct {
+	ProviderID  uuid.UUID
+	Subject     string
+	PrincipalID uuid.UUID
+	CreatedAt   time.Time
+}
+
 type IdempotencyKey struct {
 	PrincipalID uuid.UUID
 	Key         string
 	Operation   string
 	ResourceID  uuid.UUID
 	CreatedAt   time.Time
+}
+
+type IdentityProvider struct {
+	ID            uuid.UUID
+	EnterpriseID  uuid.UUID
+	Slug          string
+	Issuer        string
+	ClientID      string
+	ClientSecret  string
+	Scopes        []string
+	AutoProvision bool
+	SessionTtl    pgtype.Interval
+	IdleTimeout   pgtype.Interval
+	DisabledAt    *time.Time
+}
+
+type LoginState struct {
+	StateHash  []byte
+	ProviderID uuid.UUID
+	Nonce      string
+	Verifier   string
+	ReturnTo   string
+	ExpiresAt  time.Time
 }
 
 type Namespace struct {
