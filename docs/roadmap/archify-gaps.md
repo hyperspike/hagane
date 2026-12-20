@@ -1,8 +1,8 @@
 # Gaps found by comparing with Archify
 
 Status: proposal, 2026-12-20. Sections 4 (baselines, with the
-architecture rules they need) and 6 (unresolved calls) are built; the rest
-is not. Claims about Archify
+architecture rules they need) and 6 (unresolved calls) are built, and
+section 1's measurements are (hotspots are not); the rest is not. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
 Apache-2.0), not from running it.
 
@@ -37,6 +37,10 @@ Already covered by existing proposals, so not repeated here:
   already joins declarations whose embeddings are close.
 
 ## 1. Function complexity, and hotspots
+
+**Measurements built** 2026-12-20, for Go, Python, TypeScript and
+JavaScript, Java and Rust: see [function complexity](../decisions/code-complexity.md),
+which also plans hotspots.
 
 **Archify:** every Python, JS/TS and Java function carries complexity and
 nesting measurements from the extractor, checked against shared thresholds

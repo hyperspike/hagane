@@ -26,6 +26,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/complexity"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 )
@@ -68,7 +69,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		if isKotlin(rel) {
 			return parseKotlin(rel, tree)
 		}
-		return parseFile(rel, tree)
+		r := parseFile(rel, tree)
+		complexity.Measure(tree, complexity.Java, r.mod.Defs)
+		return r
 	})
 	if err != nil {
 		return nil, nil, nil, err

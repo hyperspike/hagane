@@ -24,6 +24,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/complexity"
 	cargo "vouchersecurity.com/codeboard/internal/extract/manifest"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
@@ -72,7 +73,11 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		return nil, nil, nil, nil
 	}
 	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(string) *ts.Language { return ts.Rust },
-		func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree) })
+		func(rel string, tree *ts.Tree) *raw {
+			r := parseFile(rel, tree)
+			complexity.Measure(tree, complexity.Rust, r.mod.Defs)
+			return r
+		})
 	if err != nil {
 		return nil, nil, nil, err
 	}

@@ -108,6 +108,11 @@ type NodeView struct {
 	// target is unknown (AttrUnlinkedCalls, AttrUnresolvedCalls).
 	UnlinkedCalls   int `json:"unlinked_calls,omitempty"`
 	UnresolvedCalls int `json:"unresolved_calls,omitempty"`
+	// Complexity and Nesting, on a function or method, are its cyclomatic
+	// complexity and deepest nesting of control structures
+	// (AttrComplexity, AttrNesting); 0 when its code is straight-line.
+	Complexity int `json:"complexity,omitempty"`
+	Nesting    int `json:"nesting,omitempty"`
 	// Source is the node's stored text, when the caller asked for it
 	// (NodeSources).
 	Source *SourceText `json:"source,omitempty"`
@@ -1045,7 +1050,8 @@ func nodeView(n db.CodeNode, short bool) NodeView {
 	v := NodeView{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: deref(n.QualifiedName), File: n.FilePath,
 		Language: deref(n.Language), StartLine: intOf(n.StartLine), EndLine: intOf(n.EndLine),
 		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree), HubScore: n.HubScore, Test: testInfo(n.Attrs)}
-	v.UnlinkedCalls, v.UnresolvedCalls = resolutionAttrs(n.Attrs)
+	a := measuredAttrs(n.Attrs)
+	v.UnlinkedCalls, v.UnresolvedCalls, v.Complexity, v.Nesting = a.Unlinked, a.Unresolved, a.Complexity, a.Nesting
 	if n.Community != nil {
 		c := int(*n.Community)
 		v.Community = &c
@@ -1056,19 +1062,25 @@ func nodeView(n db.CodeNode, short bool) NodeView {
 	return v
 }
 
-// resolutionAttrs reads AttrUnlinkedCalls and AttrUnresolvedCalls.
-func resolutionAttrs(attrs []byte) (unlinked, unresolved int) {
-	if !bytes.Contains(attrs, []byte(`_calls"`)) {
-		return 0, 0
-	}
-	var a struct {
-		Unlinked   int `json:"unlinked_calls"`
-		Unresolved int `json:"unresolved_calls"`
+// nodeMeasures are the attributes a node's listing reports as counts.
+type nodeMeasures struct {
+	Unlinked   int `json:"unlinked_calls"`   // AttrUnlinkedCalls
+	Unresolved int `json:"unresolved_calls"` // AttrUnresolvedCalls
+	Complexity int `json:"complexity"`       // AttrComplexity
+	Nesting    int `json:"nesting"`          // AttrNesting
+}
+
+// measuredAttrs reads a node's nodeMeasures, parsing its attributes only
+// when one may be there.
+func measuredAttrs(attrs []byte) nodeMeasures {
+	var a nodeMeasures
+	if !bytes.Contains(attrs, []byte(`_calls"`)) && !bytes.Contains(attrs, []byte(`"complexity"`)) {
+		return a
 	}
 	if json.Unmarshal(attrs, &a) != nil {
-		return 0, 0
+		return nodeMeasures{}
 	}
-	return a.Unlinked, a.Unresolved
+	return a
 }
 
 // CallersNote explains, for a declaration whose incoming calls may be

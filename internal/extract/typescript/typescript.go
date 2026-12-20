@@ -26,6 +26,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/complexity"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 	"vouchersecurity.com/codeboard/internal/extract/vite"
@@ -139,6 +140,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		func(rel string, tree *ts.Tree) *resolve.Module {
 			f := &file{r: r, rel: rel, tree: tree, comp: comps[rel]}
 			m := f.module()
+			complexity.Measure(tree, complexity.TypeScript, m.Defs)
 			mu.Lock()
 			refs = append(refs, f.refs...)
 			pending = append(pending, f.pending...)

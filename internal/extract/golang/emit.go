@@ -15,6 +15,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/complexity"
 	"vouchersecurity.com/codeboard/internal/extract/vite"
 )
 
@@ -343,6 +344,7 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 			if strings.HasSuffix(rel, "_test.go") {
 				fattrs = goTestAttrs(f, d, u.suites(), attrs)
 			}
+			fattrs = complexity.Go(d.Body).Attrs(fattrs)
 			if !e.node(rel, codegraph.Node{Key: key, Kind: kind, Name: d.Name.Name, QualifiedName: qualified,
 				StartLine: e.line(d.Pos()), EndLine: e.line(d.End()), Signature: render(e.s.fset, &ast.FuncDecl{Recv: d.Recv, Name: d.Name, Type: d.Type}),
 				Summary: doc(d.Doc), Attrs: fattrs}) {

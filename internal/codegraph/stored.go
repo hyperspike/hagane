@@ -7,8 +7,10 @@ type StoredNode struct {
 	Node
 	File, Language string
 	Test           *TestInfo
-	// UnlinkedCalls and UnresolvedCalls are as NodeView reports them.
+	// UnlinkedCalls, UnresolvedCalls, Complexity and Nesting are as
+	// NodeView reports them.
 	UnlinkedCalls, UnresolvedCalls int
+	Complexity, Nesting            int
 }
 
 // StoredNodes returns the nodes of files as an ingest of them would store
@@ -29,7 +31,8 @@ func StoredNodes(files []File) ([]StoredNode, error) {
 		v.inheritMarks(&f)
 		for _, n := range f.Nodes {
 			s := StoredNode{Node: n, File: f.Path, Language: f.Language, Test: testInfo([]byte(v.attrs[n.Key]))}
-			s.UnlinkedCalls, s.UnresolvedCalls = resolutionAttrs([]byte(v.attrs[n.Key]))
+			a := measuredAttrs([]byte(v.attrs[n.Key]))
+			s.UnlinkedCalls, s.UnresolvedCalls, s.Complexity, s.Nesting = a.Unlinked, a.Unresolved, a.Complexity, a.Nesting
 			s.Attrs = nil // stored as JSON in v.attrs; only Test is reported
 			out = append(out, s)
 		}

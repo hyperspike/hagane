@@ -70,6 +70,16 @@ const (
 	AttrUnresolvedCalls = "unresolved_calls"
 )
 
+// Complexity attributes (docs/decisions/code-complexity.md), on functions
+// and methods whose code is not straight-line: absent means complexity 1
+// and nesting 0.
+const (
+	// AttrComplexity is the cyclomatic complexity.
+	AttrComplexity = "complexity"
+	// AttrNesting is the deepest nesting of control structures.
+	AttrNesting = "nesting"
+)
+
 // File is everything the extractor produced for one file.
 type File struct {
 	// Path is repository-relative, slash-separated and clean.
