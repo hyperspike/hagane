@@ -1,10 +1,10 @@
 # Hyperspike SDLC Platform: architecture draft
 
-Status: **draft 7, for discussion**. Revised 2026-12-20. The research is in [`research/`](research/).
+Status: **draft 8, for discussion**. Revised 2026-12-20. The research is in [`research/`](research/).
 
 Changes since draft 0:
 - The software factory is a first-class layer (§5).
-- gitdb gets a full public gRPC git API, including server-side operations (§4.1).
+- gitdb gets a full public gRPC git API, including server-side operations (§4.1). **gitdb M5 built it** (2026-12-20); only tokens (A2) and the load test (T2) are open.
 - **The forge is new code, and it is called Hagane.** Forgejo (v17, v19) is the reference for behaviour, scope and look, not a codebase to fork (§4.2).
 - **Hagane is API-first.** An OpenAPI spec generates the Go controllers, the clients, the SPA's types and the MCP tools (§4.3).
 - Codeboard is owned outright and becomes headless; its UI moves into Hagane.
@@ -67,7 +67,13 @@ Building Hagane new, on gitdb from day one, also removes the most expensive part
 
 ### 4.1 gitdb public git API (decided)
 
-gitdb exposes a **versioned public gRPC API**, `gitdb.git.v1`, alongside its internal node protocol. It's in the spirit of Gitaly, but smaller, and designed for a forge that never had local repos:
+gitdb exposes a **versioned public gRPC API**, `gitdb.git.v1`, alongside its internal node protocol. It's in the spirit of Gitaly, but smaller, and designed for a forge that never had local repos.
+
+**Built in gitdb M5** (2026-12-20, `gitdb/docs/milestones/m5-public-api.md`), served by the router plus a node read listener. The table is the design; the as-built differences are:
+- repo lifecycle (create, delete, fork, rename, transfer) stays on gitdb's REST admin API, not `RepositoryService`;
+- the composite reads are `ViewService` (`GetTreeView`, `GetBlobView`, `GetCompareView`), from spike 3;
+- `SpeculativeMerge` is shaped by spike 4;
+- the *From the inventory* and *From the repos inventory* rows are **not built yet** (Hagane needs them from S3 on, so they are a follow-up gitdb milestone).
 
 | Service | Examples |
 |---|---|
@@ -80,7 +86,7 @@ gitdb exposes a **versioned public gRPC API**, `gitdb.git.v1`, alongside its int
 | `ArchiveService` | GetArchive (tar/zip, streamed, cached by tree id) |
 | `OperationService` | MergeBranch (merge, squash, rebase, ff-only), CherryPick, Revert, CommitFiles (web edit, wiki, bot commits), CreateBranchFromCommit, **speculative merge** for the merge queue |
 | `ConflictService` | CheckMergeable, ListConflicts, ResolveConflicts |
-| `EventService` | StreamRefUpdates (cursor = global sequence; per repo, ordered by generation) |
+| `EventService` | StreamRefUpdates (opaque cursor; batches are held back at Postgres xmin, so there are no gaps; per repo, ordered by generation). A long-running transaction anywhere in gitdb's database delays events until it ends. |
 | *From the inventory* | Replay (rebase), PatchID / diff identity (stale reviews), BlameReverse (outdated comments), ChangedPaths, ListNewCommits (signing), ListAncestryMerges (manual merge), cross-repo objects for fork PR refs. PolicyHook carries PR-merge context. See [research/inventory/pull-requests.md](research/inventory/pull-requests.md). |
 | *From the repos inventory* | **Repos addressed by ID** (so renames and transfers are metadata-only), CheckAttributes (batch: linguist, LFS), ApplyPatch (in memory or in an isolated scratch dir, never a bare repo dir), Fetch and Push for mirrors with **host policy enforced at dial time**, CreateTag, SyncFork, LFS pointer batch. The router emits **read and clone audit events** (high-volume class). See [research/inventory/repos-code.md](research/inventory/repos-code.md). |
 
@@ -90,7 +96,7 @@ Design rules:
   - Objects are computed with `merge-tree --write-tree` and `commit-tree` on one node, then fetched to the quorum.
   - They pass the same pre-receive policy as a push, then the Postgres CAS.
   - The expected old oid makes them idempotent.
-- **Designed for the page, not for git.** Hagane's API has few, coarse calls per page, so gitdb gets composite RPCs such as `GetTreeWithLastCommits` and `GetPullRequestView` from the start. The OpenAPI operations and the gRPC methods are designed together.
+- **Designed for the page, not for git.** Hagane's API has few, coarse calls per page, so gitdb gets composite RPCs (`ViewService`: `GetTreeView`, `GetBlobView`, `GetCompareView`) from the start, with latency budgets in gitdb's M5 exit criteria. The OpenAPI operations and the gRPC methods are designed together.
 - **Single-node mode** (1 replica, quorum 1) for development and small installs. It is Hagane's only storage path.
 - Build on `internal/gitexec` (`cat-file --batch` ObjectReader, IsAncestor, NewObjects).
 
@@ -403,7 +409,7 @@ How the forge-operator designs change with Hagane, a forge we write:
 | Stage | What | Proves |
 |---|---|---|
 | **S0** | Codeboard ingest worker against **stock Forgejo v17** (webhook, clone, ingest). Ship forge-operator software-factory Phases 1–2 on Forgejo. | Early value from the graph and the factory, while Hagane is built. Stock Forgejo is the interim forge. |
-| **S1** | gitdb public API, reads (`RepositoryService` to `ArchiveService`), `EventService` and single-node mode. | The API surface and latency. |
+| **S1** | gitdb public API, reads (`RepositoryService` to `ArchiveService`), `EventService` and single-node mode. *Done in gitdb M5, together with the S3 operations and the AuthzProvider; the load test (T2) waits on hardware.* | The API surface and latency. |
 | **S2** | Hagane skeleton: the spec toolchain (bundle, lint, oasdiff, oapi-codegen, openapi-typescript), Postgres with sqlc, **Enterprise > org > repo tenancy with RLS**, OIDC login and **SCIM provisioning**, the **permission catalogue and custom roles**, the **rules engine** skeleton, soft delete and legal hold, users, orgs, teams and permissions with `x-permission` (plus RLS), the **audit log** with `x-audit`, bots and agents as principal kinds, repos on gitdb, the code browser, and the AuthzProvider. SPA shell with the Forgejo theme. | The API-first workflow end to end. Hagane renders a repo from gitdb. |
 | **S3** | Issues, PRs and reviews. gitdb `OperationService` and `ConflictService`. Webhooks and the event outbox. | A usable forge for code review. |
 | **S4** | Actions: the runner protocol (forgejo-runner and gitea-runner), workflow engine with trusted-workflow policy, artifacts, cache and OIDC tokens. forge-operator gets a driver for Hagane. | CI, plus the agent sandbox, on Hagane. |

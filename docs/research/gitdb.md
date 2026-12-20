@@ -21,17 +21,19 @@ Writes go to 3 replicas with a quorum of 2. A push runs Prepare (quarantine, `in
   - ControlService: Promote, Abort, Apply, Heal, RunHooks, CreateRepo, Maintenance, Scan, pools, Backup and Restore.
   - `PolicyHookService.Check`: an outbound pre-receive policy plugin with ReadObject and ListNewObjects over the quarantine.
 - **No API for reading content:** nothing for tree, blob, log, diff, blame, archive or merge-base. `internal/gitexec` has ObjectReader (`cat-file --batch`), IsAncestor and NewObjects to build on.
+- *Since then (M5, 2026-12-20):* the public `gitdb.git.v1` gRPC API, with reads, page views, server-side writes, conflicts, the ref event stream and the forge's AuthzProvider. See "Forge-relevant gaps" below.
 
 ## Status
 - M0 and M1 are done (2026-12-12).
 - M2 is code-complete. The soak, the B1 benchmark and LazyFS still need hardware.
 - M3 (SSH, OIDC, federated CI JWTs, ref rules, audit, PolicyHook, pools) is code-complete. The real-CI runs are still open.
 - M4 (backup, front door with Cilium, Helm, the `NodeSet` operator, 21 alerts, runbooks, tracing, OpenBao mTLS, threat model and fuzzing) is mostly built. The hardware game day is still open.
+- M5 (the public git API for the forge) is built, except A2 (tokens, waiting on the token-issuer decision) and T2 (load, waiting on hardware).
 - v2 adds cold archival (up to 60 s rehydration) and bundle URIs.
 
 **v1 non-goals:**
 - LFS.
-- A server-side merge or edit API.
+- ~~A server-side merge or edit API.~~ Reversed by M5.
 - Multi-region.
 - Millions of repos.
 - Packs for hot repos in object storage.
@@ -39,6 +41,9 @@ Writes go to 3 replicas with a quorum of 2. A push runs Prepare (quarantine, `in
 - Bare metal.
 
 ## Forge-relevant gaps
+
+As found on 2026-12-20, before M5. M5 closed 1–5 the same day; 6 stays with gitdb's M2 benchmark and M5.T2.
+
 1. No API for reading content, so Forgejo can't render anything.
 2. No server-side writes, so PR merges and web edits are impossible.
 3. No post-receive hooks or event stream. `ref_log` (one row per generation: updates jsonb, principal_id, auth_method, committed_at) is the natural outbox. NOTIFY is used today only for the authz cache and secret findings.

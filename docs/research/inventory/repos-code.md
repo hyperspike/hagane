@@ -72,7 +72,7 @@ Paths are relative to Forgejo v17.0.4. Items marked "(unverified)" come from the
 - **Last commit per entry** (`modules/git/commit_info.go:26,122`, `last_commit_cache.go`):
   - A log walk accelerated by the commit graph, cached per (repo, ref commit, path).
   - Warmed on push to a depth limit (`services/repository/cache.go`).
-  - **This is the gitdb composite RPC `GetTreeWithLastCommits`.**
+  - **This is the gitdb composite RPC `GetTreeView` (built in M5.R3).**
 - **Commit graph:** `services/repository/gitgraph`.
 - **Contributors and code frequency:** a background `git log --numstat`, cached, that returns 202 until ready (`contributors_graph.go`).
 - **Archives** (`services/repository/archiver/archiver.go`):
