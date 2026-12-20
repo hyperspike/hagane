@@ -1,0 +1,37 @@
+# Lint rules for the forge spec. specgen checks what Redocly can't
+# (permissions exist in the catalogue; generated tables are current).
+extends:
+  - recommended
+rules:
+  operation-4xx-problem-details-rfc7807: error
+  operation-operationId: error
+  operation-summary: error
+  info-license-strict: off
+
+  rule/x-permission-required:
+    subject: {type: Operation, property: x-permission}
+    assertions: {defined: true, pattern: '/^[a-z]+(\.[a-z]+)+$/'}
+    message: Every operation needs x-permission naming a permission in permissions.yaml.
+  rule/x-surface:
+    subject: {type: Operation, property: x-surface}
+    assertions: {defined: true, enum: [both, public, ui]}
+    message: Every operation needs x-surface (both, public or ui).
+  rule/x-agent:
+    subject: {type: Operation, property: x-agent}
+    assertions: {defined: true, enum: [allow, approve, deny]}
+    message: Every operation needs x-agent (allow, approve or deny).
+  rule/x-audit-on-writes:
+    subject: {type: Operation, property: x-audit, filterInParentKeys: [post, put, patch, delete]}
+    assertions: {defined: true}
+    message: Every write operation declares its audit event in x-audit.
+  rule/no-body-on-get:
+    subject: {type: Operation, property: requestBody, filterInParentKeys: [get, head]}
+    assertions: {defined: false}
+    message: GET and HEAD take no request body.
+  rule/cursor-pagination:
+    subject: {type: Parameter, property: name}
+    assertions: {notPattern: '/^(page|per_page|offset)$/'}
+    message: Use cursor pagination (cursor, limit), not page numbers or offsets.
+  rule/operation-id-camel:
+    subject: {type: Operation, property: operationId}
+    assertions: {casing: camelCase}

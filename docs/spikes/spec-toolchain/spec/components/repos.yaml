@@ -1,0 +1,110 @@
+Visibility:
+  type: string
+  description: |
+    public: anyone. limited: any signed-in user in the cell. internal: any
+    member of the enterprise. private: org members with a role on the repo.
+  enum: [public, limited, internal, private]
+OwnerRef:
+  type: object
+  required: [id, login, kind]
+  properties:
+    id: {type: string, format: uuid}
+    login: {type: string}
+    kind: {type: string, enum: [user, org]}
+Repository:
+  type: object
+  required: [id, enterprise_id, owner, name, full_name, visibility, default_branch,
+             object_format, archived, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid, description: Stable id; gitdb addresses repos by it.}
+    enterprise_id: {type: string, format: uuid, description: The tenant.}
+    owner: {$ref: '#/OwnerRef'}
+    name: {type: string}
+    full_name: {type: string, example: acme/widgets}
+    description: {type: string}
+    visibility: {$ref: '#/Visibility'}
+    default_branch: {type: string}
+    object_format: {type: string, enum: [sha1, sha256]}
+    archived: {type: boolean}
+    fork_of: {type: string, format: uuid, nullable: true}
+    topics: {type: array, items: {type: string}}
+    deleted_at:
+      type: string
+      format: date-time
+      nullable: true
+      description: Set while the repo is soft-deleted and restorable.
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+RepositoryPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Repository'}}
+    next_cursor: {type: string, nullable: true}
+CreateRepository:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$'}
+    description: {type: string, maxLength: 2048}
+    visibility:
+      allOf: [{$ref: '#/Visibility'}]
+      default: private
+    default_branch: {type: string, default: main}
+    object_format: {type: string, enum: [sha1, sha256], default: sha256}
+    template: {type: string, description: '`owner/name` of a template repo.'}
+    auto_init: {type: boolean, default: false}
+UpdateRepository:
+  type: object
+  description: |
+    A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
+    false) so that false and empty values can be set, not mistaken for absent.
+  minProperties: 1
+  properties:
+    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+    visibility:
+      allOf: [{$ref: '#/Visibility'}]
+      x-go-type-skip-optional-pointer: false
+    default_branch: {type: string, x-go-type-skip-optional-pointer: false}
+    archived: {type: boolean, x-go-type-skip-optional-pointer: false}
+Transfer:
+  type: object
+  required: [id, repository_id, from, to, state, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    repository_id: {type: string, format: uuid}
+    from: {$ref: '#/OwnerRef'}
+    to: {$ref: '#/OwnerRef'}
+    teams: {type: array, items: {type: string}}
+    state: {type: string, enum: [pending, accepted, rejected, cancelled, completed]}
+    created_at: {type: string, format: date-time}
+CreateTransfer:
+  type: object
+  required: [new_owner]
+  properties:
+    new_owner: {type: string}
+    teams: {type: array, items: {type: string}, description: Teams to grant in the new org.}
+CreateFork:
+  type: object
+  properties:
+    organization: {type: string, description: Fork into this org; omitted means the caller.}
+    name: {type: string}
+    default_branch_only: {type: boolean, default: true}
+Topics:
+  type: object
+  required: [topics]
+  properties:
+    topics:
+      type: array
+      maxItems: 25
+      items: {type: string, pattern: '^[a-z0-9][-.a-z0-9]{0,34}$'}
+Properties:
+  type: object
+  description: Custom repository properties that rulesets and policies select on.
+  additionalProperties:
+    oneOf:
+      - type: string
+      - type: boolean
+      - type: array
+        items: {type: string}

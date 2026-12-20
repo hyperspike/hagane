@@ -1,0 +1,31 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/BranchParam'
+post:
+  operationId: renameBranch
+  summary: Rename a branch
+  description: Updates open pull request bases and rulesets that name the branch.
+  tags: [branches]
+  x-permission: repo.branches.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: branch.renamed}
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RenameBranch'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '200':
+      description: The renamed branch.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Branch'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

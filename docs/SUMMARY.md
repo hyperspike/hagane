@@ -1,0 +1,29 @@
+# Summary
+
+[Architecture](README.md)
+
+# Research
+
+- [gitdb](research/gitdb.md)
+- [Codeboard](research/codeboard.md)
+- [Forge ecosystem](research/forge-ecosystem.md)
+- [A new forge, Forgejo as template](research/forge-rewrite.md)
+- [Forgejo internals (superseded)](research/forgejo.md)
+- [Software factory](research/software-factory.md)
+- [UI security: CSRF and the SPA](research/ui-security.md)
+- [Enterprise gap analysis](research/enterprise.md)
+  - [Pull-based SIEM: Iceberg on S3](research/siem-export.md)
+
+# Forgejo feature inventory
+
+- [Domain map](research/inventory/README.md)
+  - [Pull requests](research/inventory/pull-requests.md)
+  - [Actions](research/inventory/actions.md)
+  - [Identity and permissions](research/inventory/identity-permissions.md)
+  - [Repositories and code](research/inventory/repos-code.md)
+  - [Issues](research/inventory/issues.md)
+  - [Events and webhooks](research/inventory/events.md)
+
+# Spikes
+
+- [Spec toolchain](spikes/spec-toolchain/README.md)

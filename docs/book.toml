@@ -1,0 +1,15 @@
+# Docs site: `make docs` to preview, `make docs-build` to build into book/.
+# Sources are the markdown in this repo; SUMMARY.md is the sidebar.
+[book]
+title = "Hyperspike SDLC Platform"
+src = "."
+language = "en"
+
+[build]
+build-dir = "book"
+# A SUMMARY.md entry whose file doesn't exist is an error, not a new empty page.
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"

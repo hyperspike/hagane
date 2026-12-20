@@ -1,0 +1,18 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/ApprovalIDParam'
+get:
+  operationId: getApproval
+  summary: Get an approval request
+  description: Visible to the agent that made it and the human it acts for.
+  tags: [approvals]
+  x-permission: approvals.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The approval.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Approval'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
