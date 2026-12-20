@@ -11,7 +11,8 @@ func sample() Snapshot {
 	return Snapshot{Commit: "0123456789abcdef0123456789abcdef01234567", Extractor: "codeboard/89",
 		Files: []File{{Path: "cart/cart.go", Language: "go", GitBlob: "aa", SHA: "bb"}, {Path: "README.md", Language: "markdown"}},
 		Nodes: []Node{
-			{Key: "cart::New", Kind: "function", Name: "New", QualifiedName: "cart.New", Signature: "func New() *Cart", File: 0, Start: 3, End: 5},
+			{Key: "cart::New", Kind: "function", Name: "New", QualifiedName: "cart.New", Signature: "func New() *Cart", File: 0, Start: 3, End: 5,
+				Calls: 2, Complexity: 14, Nesting: 3},
 			{Key: "README.md", Kind: "file", Name: "README.md", File: 1},
 			{Key: "cart::Cart", Kind: "struct", Name: "Cart", QualifiedName: "cart.Cart", Summary: "Cart holds items.", File: 0, Start: 7, End: 7,
 				Test: "test\x00go\x00TestCart"},

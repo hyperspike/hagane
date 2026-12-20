@@ -31,7 +31,8 @@ import (
 )
 
 // Version is the format version; a file of another version is not read.
-const Version = 1
+// 2 added the node record's measures.
+const Version = 2
 
 var magic = [8]byte{'C', 'B', 'G', 'R', 'A', 'P', 'H', 0}
 
@@ -40,9 +41,11 @@ const (
 	refSize    = 8
 	fileSize   = 4 * refSize
 	// key, name, qualified, lname, lqualified, lkey, signature, summary,
-	// kind, test (10 refs), then file, start, end, calls. calls was spare
-	// (always 0) before it held Node.Calls, so older files read as none.
-	nodeSize = 10*refSize + 4*4
+	// kind, test (10 refs), then file, start, end, calls, measures. calls
+	// was spare (always 0) before it held Node.Calls, so older files read
+	// as none. measures is Node.Complexity in the low 16 bits and
+	// Node.Nesting in the high 16, each capped at 65535.
+	nodeSize = 10*refSize + 5*4
 )
 
 // File is one file of the snapshot.
@@ -70,6 +73,9 @@ type Node struct {
 	// any other node the calls naming it that were not linked
 	// (codegraph.AttrUnresolvedCalls, AttrUnlinkedCalls).
 	Calls int
+	// Complexity and Nesting are a function's measures
+	// (codegraph.AttrComplexity, AttrNesting); 0 for straight-line code.
+	Complexity, Nesting int
 }
 
 // Snapshot is what Write stores.
@@ -163,6 +169,7 @@ func encode(s Snapshot) ([]byte, error) {
 		for _, v := range []int{n.File, n.Start, n.End, n.Calls} {
 			recs = binary.LittleEndian.AppendUint32(recs, uint32(max(v, 0)))
 		}
+		recs = binary.LittleEndian.AppendUint32(recs, uint32(min(max(n.Complexity, 0), 0xffff))|uint32(min(max(n.Nesting, 0), 0xffff))<<16)
 	}
 	commit, extractor := st.ref(s.Commit), st.ref(s.Extractor)
 	strs := st.buf.Bytes()
@@ -332,12 +339,20 @@ func (ix *Index) Calls(i int) int {
 	return int(binary.LittleEndian.Uint32(ix.nodes[i*nodeSize+10*refSize+12:]))
 }
 
+// Measures are node i's Node.Complexity and Node.Nesting.
+func (ix *Index) Measures(i int) (complexity, nesting int) {
+	v := binary.LittleEndian.Uint32(ix.nodes[i*nodeSize+10*refSize+16:])
+	return int(v & 0xffff), int(v >> 16)
+}
+
 // Node is node i, copied.
 func (ix *Index) Node(i int) Node {
 	file, start, end := ix.Lines(i)
-	return Node{Key: ix.String(i, Key), Kind: ix.String(i, Kind), Name: ix.String(i, Name),
+	n := Node{Key: ix.String(i, Key), Kind: ix.String(i, Kind), Name: ix.String(i, Name),
 		QualifiedName: ix.String(i, QualifiedName), Signature: ix.String(i, Signature), Summary: ix.String(i, Summary),
 		File: file, Start: start, End: end, Test: ix.String(i, Test), Calls: ix.Calls(i)}
+	n.Complexity, n.Nesting = ix.Measures(i)
+	return n
 }
 
 // FileCount is the number of files.

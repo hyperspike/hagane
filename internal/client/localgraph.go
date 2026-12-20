@@ -72,15 +72,15 @@ type LocalGraph struct {
 	// analytics are pending are fetched again (tests).
 	Poll, Wait time.Duration
 
-	mu   sync.RWMutex // held for reading by every call that uses cur
-	cur  *localView
-	gen  uint64 // bumps with each update, so an older one gives way
+	mu  sync.RWMutex // held for reading by every call that uses cur
+	cur *localView
+	gen uint64 // bumps with each update, so an older one gives way
 	// cancel stops the update in progress, which a newer one supersedes.
 	cancel context.CancelFunc
 	// retired are indexes no longer served, closed by the next update
 	// (under work, so no refresh is still reading them).
 	retired []*graphindex.Index
-	work sync.Mutex
+	work    sync.Mutex
 	// refreshing is set while a statistics refresh runs.
 	refreshing bool
 	blobsOnce  sync.Once
@@ -456,7 +456,7 @@ func buildSnapshot(commit string, files []codegraph.File, fsys fs.FS) (graphinde
 	for _, n := range stored {
 		gn := graphindex.Node{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: n.QualifiedName,
 			Signature: n.Signature, Summary: n.Summary, File: fileIdx[n.File], Start: n.StartLine, End: n.EndLine,
-			Calls: n.UnlinkedCalls}
+			Calls: n.UnlinkedCalls, Complexity: n.Complexity, Nesting: n.Nesting}
 		if n.Kind == "file" && n.Key == n.File {
 			gn.Calls = n.UnresolvedCalls
 		}

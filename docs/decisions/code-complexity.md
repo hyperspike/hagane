@@ -81,9 +81,9 @@ languages, `codeboard/107` for every tree-sitter language).
 - `NodeView` carries `complexity` and `nesting`, so every server listing
   (`graph_find`, `graph_node`, `graph_neighbors`, `graph_affected`, ...)
   reports them.
-- The client's local index does not yet: its node record has no spare slot
-  left since `unresolved-calls.md` used it. Carrying them there needs a
-  snapshot format change.
+- The client's local index carries both too (snapshot format 2: one more
+  field in its node record), so `graph_find` answered locally matches the
+  server's answer.
 
 ### Measured on this repository, 2026-12-20
 
