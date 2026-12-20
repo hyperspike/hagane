@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+
 	"vouchersecurity.com/codeboard/internal/findings"
 )
 
@@ -105,5 +108,119 @@ func TestFindingsInGraphTools(t *testing.T) {
 	}
 	if r, err := s.FetchReport(ctx, "master", 0); err != nil || strings.Contains(r.Markdown, "## Findings") {
 		t.Errorf("GRAPH_REPORT.md has findings: %v", err)
+	}
+}
+
+// TestFindingsInGraphDiff: uploads log what they introduce and fix, which
+// graph_diff nets since a commit; between branches it compares the
+// findings each holds, for the tools that uploaded to both.
+func TestFindingsInGraphDiff(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	g := newGitRepo(t)
+	g.write("cart/cart.go", "package cart\n\nfunc A() int { return 1 }\n\nfunc B() int { return 2 }\n\nfunc C() int { return 3 }\n")
+	c1 := g.commit("first")
+	s := e.syncer(t, g, t.TempDir())
+	mustSync(t, s, "ingested")
+	ctx := context.Background()
+	f := func(line int, rule string) findings.Finding {
+		return findings.Finding{RuleID: rule, Level: findings.LevelWarn, Category: findings.Correctness, Path: "cart/cart.go",
+			StartLine: line, Message: "flagged " + rule}
+	}
+	ref := "master"
+	upload := func(commit, tool string, fs ...findings.Finding) findings.ToolResult {
+		t.Helper()
+		res, err := s.UploadFindings(ctx, ref, commit, []findings.Run{{Tool: tool, Findings: fs}})
+		if err != nil || len(res.Tools) != 1 {
+			t.Fatalf("upload: %+v, %v", res, err)
+		}
+		tr := res.Tools[0]
+		return findings.ToolResult{Tool: tr.GetTool(), Stored: tr.GetStored(), Introduced: int(tr.GetIntroduced()),
+			Fixed: int(tr.GetFixed()), Baseline: tr.GetBaseline()}
+	}
+	if r := upload(c1, "vet", f(3, "A1"), f(5, "B1")); !r.Baseline || r.Introduced != 0 {
+		t.Fatalf("first upload: %+v", r)
+	}
+	g.write("cart/cart.go", "package cart\n\n// A is one.\nfunc A() int { return 1 }\n\nfunc B() int { return 2 }\n\nfunc C() int { return 3 }\n")
+	c2 := g.commit("second")
+	mustSync(t, s, "ingested")
+	// A1 moves within A (same fingerprint), B1 is fixed, C1 comes.
+	if r := upload(c2, "vet", f(4, "A1"), f(8, "C1")); r.Baseline || r.Introduced != 1 || r.Fixed != 1 {
+		t.Fatalf("second upload: %+v", r)
+	}
+	// A third upload at the same commit that fixes and reintroduces nothing
+	// nets to the same.
+	upload(c2, "vet", f(4, "A1"), f(8, "C1"))
+	// Another tool first uploaded after c1 is not compared since c1.
+	upload(c2, "semgrep", f(8, "S1"))
+
+	env := &mcpEnv{url: e.url + "/mcp", tr: e.tree}
+	cs, err := env.connect(t, e.writer, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := func(args map[string]any) map[string]any {
+		t.Helper()
+		out, isErr := call(t, cs, "graph_diff", args)
+		if isErr {
+			t.Fatalf("graph_diff(%v): %v", args, out)
+		}
+		if r, ok := out["result"].(map[string]any); ok {
+			out = r
+		}
+		fd, ok := out["findings"].(map[string]any)
+		if !ok {
+			t.Fatalf("graph_diff(%v) has no findings: %v", args, out)
+		}
+		return fd
+	}
+	rules := func(fd map[string]any, list string) []string {
+		var out []string
+		for _, x := range fd[list].([]any) {
+			out = append(out, x.(map[string]any)["rule_id"].(string))
+		}
+		return out
+	}
+	fd := diff(map[string]any{"head": "master", "since": c1[:10]})
+	if got := rules(fd, "introduced"); len(got) != 1 || got[0] != "C1" {
+		t.Errorf("introduced since c1: %v", got)
+	}
+	if got := rules(fd, "fixed"); len(got) != 1 || got[0] != "B1" {
+		t.Errorf("fixed since c1: %v", got)
+	}
+	if nc := fd["not_compared"].([]any); len(nc) != 1 || nc[0].(map[string]any)["tool"] != "semgrep" {
+		t.Errorf("not compared: %v", nc)
+	}
+
+	// A branch off c2 that fixes C1 and introduces D1.
+	wt, err := g.repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wt.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("feature"), Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	g.write("cart/cart.go", "package cart\n\n// A is one.\nfunc A() int { return 1 }\n\nfunc B() int { return 2 }\n\nfunc D() int { return 3 }\n")
+	c3 := g.commit("third")
+	mustSync(t, s, "ingested")
+	ref = "feature"
+	upload(c3, "vet", f(4, "A1"), f(8, "D1"))
+	fd = diff(map[string]any{"base": "master", "head": "feature"})
+	if got := rules(fd, "introduced"); len(got) != 1 || got[0] != "D1" {
+		t.Errorf("introduced on feature: %v", got)
+	}
+	if got := rules(fd, "fixed"); len(got) != 1 || got[0] != "C1" {
+		t.Errorf("fixed on feature: %v", got)
+	}
+	if nc := fd["not_compared"].([]any); len(nc) != 1 || nc[0].(map[string]any)["reason"] != "no upload on feature" {
+		t.Errorf("not compared: %v", nc)
+	}
+
+	// A reader's diff has no findings.
+	rcs, err := env.connect(t, e.reader, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := call(t, rcs, "graph_diff", map[string]any{"base": "master", "head": "feature"}); out["findings"] != nil {
+		t.Errorf("a reader's diff has findings: %v", out["findings"])
 	}
 }

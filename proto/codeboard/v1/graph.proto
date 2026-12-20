@@ -119,6 +119,12 @@ message FindingToolResult {
   int32 suppressed = 3;
   int64 replaced = 4;
   int32 skipped = 5;
+  // Compared with the tool's previous upload on the branch: findings
+  // introduced and fixed. A first upload is the baseline, and introduces
+  // nothing.
+  int32 introduced = 6;
+  int32 fixed = 7;
+  bool baseline = 8;
 }
 
 message NodeStatsRequest {

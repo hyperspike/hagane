@@ -74,6 +74,11 @@ type ToolResult struct {
 	Suppressed int   `json:"suppressed"`
 	Replaced   int64 `json:"replaced"`
 	Skipped    int   `json:"skipped"`
+	// Introduced and Fixed compare with the tool's previous upload on the
+	// branch; Baseline marks its first, which introduces nothing.
+	Introduced int  `json:"introduced"`
+	Fixed      int  `json:"fixed"`
+	Baseline   bool `json:"baseline,omitempty"`
 }
 
 // UploadResult is an upload's outcome.
@@ -142,6 +147,20 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 			res := ToolResult{Tool: tool, Skipped: run.Skipped}
 			params := db.InsertFindingsParams{OrgID: sc.OrgID, ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, FoundCommit: in.Commit,
 				Tool: tool, ToolVersion: truncate(run.Version, maxTool), UploadedBy: p.ID}
+			prev, err := tx.Q.ToolFindings(ctx, db.ToolFindingsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool})
+			if err != nil {
+				return err
+			}
+			uploaded, err := tx.Q.ToolUploaded(ctx, db.ToolUploadedParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool})
+			if err != nil {
+				return err
+			}
+			res.Baseline = !uploaded && len(prev) == 0
+			before := make(map[string]db.CodeFinding, len(prev))
+			for _, r := range prev {
+				before[r.Fingerprint] = r
+			}
+			var changes []change
 			seen := map[string]bool{}
 			for _, f := range run.Findings {
 				row, ok := clean(tool, f, locate)
@@ -160,8 +179,29 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 				params.Messages = append(params.Messages, row.Message)
 				params.Fingerprints = append(params.Fingerprints, row.fingerprint)
 				params.Suppressed = append(params.Suppressed, row.Suppressed)
+				first := in.Commit
+				if old, ok := before[row.fingerprint]; ok {
+					first = old.FoundCommit
+					if old.FirstSeenCommit != nil {
+						first = *old.FirstSeenCommit
+					}
+				} else if !res.Baseline {
+					changes = append(changes, change{kind: Introduced, row: changeRow{row.fingerprint, row.RuleID, row.Level,
+						row.Category, row.Path, row.StartLine, row.node, row.Message, row.Suppressed}})
+				}
+				params.FirstSeenCommits = append(params.FirstSeenCommits, first)
 				if row.Suppressed {
 					res.Suppressed++
+				}
+			}
+			for _, r := range prev {
+				if !seen[r.Fingerprint] {
+					node := ""
+					if r.NodeKey != nil {
+						node = *r.NodeKey
+					}
+					changes = append(changes, change{kind: Fixed, row: changeRow{r.Fingerprint, r.RuleID, r.Severity, r.Category,
+						r.Path, int(r.StartLine), node, r.Message, r.Suppressed}})
 				}
 			}
 			if res.Replaced, err = tx.Q.DeleteToolFindings(ctx, db.DeleteToolFindingsParams{ScopeID: sc.ID, Repo: g.Repo,
@@ -172,6 +212,9 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 				if res.Stored, err = tx.Q.InsertFindings(ctx, params); err != nil {
 					return memory.MapDBError(err)
 				}
+			}
+			if err := logUpload(ctx, tx.Q, sc, g, tool, in.Commit, p, &res, changes); err != nil {
+				return err
 			}
 			out.Tools = append(out.Tools, res)
 		}
@@ -268,6 +311,10 @@ type Stored struct {
 	Message     string `json:"message,omitempty"`
 	Suppressed  bool   `json:"suppressed,omitempty"`
 	FoundCommit string `json:"found_commit"`
+	// FirstSeenCommit is the commit of the first upload that had the
+	// finding, while it stayed in every upload since (for findings
+	// uploaded before history was kept, the first upload after).
+	FirstSeenCommit string `json:"first_seen_commit,omitempty"`
 }
 
 // Count is how many findings a rule has.
@@ -336,6 +383,9 @@ func stored(r db.CodeFinding) Stored {
 	if r.NodeKey != nil {
 		st.Node = *r.NodeKey
 	}
+	if r.FirstSeenCommit != nil {
+		st.FirstSeenCommit = *r.FirstSeenCommit
+	}
 	return st
 }
 
@@ -373,4 +423,66 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// Changes an upload logs.
+const (
+	Introduced = "introduced"
+	Fixed      = "fixed"
+)
+
+// keepUploads is how many uploads per tool and branch the history keeps.
+const keepUploads = 100
+
+type changeRow struct {
+	fingerprint, ruleID, severity, category, path string
+	startLine                                     int
+	node, message                                 string
+	suppressed                                    bool
+}
+
+type change struct {
+	kind string
+	row  changeRow
+}
+
+// logUpload records one tool's upload and what it introduced and fixed,
+// and drops the branch's oldest uploads of the tool past keepUploads.
+func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Graph, tool, commit string, p memory.Principal,
+	res *ToolResult, changes []change) error {
+	for _, c := range changes {
+		if c.kind == Introduced {
+			res.Introduced++
+		} else {
+			res.Fixed++
+		}
+	}
+	id, err := q.InsertFindingUpload(ctx, db.InsertFindingUploadParams{OrgID: sc.OrgID, ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref,
+		Tool: tool, CommitSha: commit, Findings: int32(res.Stored), Introduced: int32(res.Introduced), Fixed: int32(res.Fixed),
+		Baseline: res.Baseline, UploadedBy: p.ID})
+	if err != nil {
+		return memory.MapDBError(err)
+	}
+	if len(changes) > 0 {
+		args := db.InsertFindingChangesParams{UploadID: id, OrgID: sc.OrgID, ScopeID: sc.ID}
+		for _, c := range changes {
+			r := c.row
+			args.Changes = append(args.Changes, c.kind)
+			args.Fingerprints = append(args.Fingerprints, r.fingerprint)
+			args.RuleIds = append(args.RuleIds, r.ruleID)
+			args.Severities = append(args.Severities, r.severity)
+			args.Categories = append(args.Categories, r.category)
+			args.Paths = append(args.Paths, r.path)
+			args.StartLines = append(args.StartLines, int32(r.startLine))
+			args.NodeKeys = append(args.NodeKeys, r.node)
+			args.Messages = append(args.Messages, r.message)
+			args.Suppressed = append(args.Suppressed, r.suppressed)
+		}
+		if _, err := q.InsertFindingChanges(ctx, args); err != nil {
+			return memory.MapDBError(err)
+		}
+	}
+	_, err = q.PruneFindingUploads(ctx, db.PruneFindingUploadsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool,
+		Older: keepUploads - 1})
+	return err
 }

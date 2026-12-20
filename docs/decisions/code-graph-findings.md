@@ -3,10 +3,10 @@
 Status: accepted in part, 2026-12-20. Built: option 2, SARIF import
 (`internal/findings`, migration 00058): `codeboard client findings upload`,
 the `UploadFindings` RPC, the `code_findings` table, `graph_findings`,
-findings as a todo source (`todos.md`), and findings in `graph_node`,
-`graph_affected` and `graph_report` for writers. Not built: the in-process
-analysers of option 1, findings in `graph_diff`, the style opt-in, and history (only the
-latest upload per tool and branch is kept). See "What was built".
+findings as a todo source (`todos.md`), findings in `graph_node`,
+`graph_affected`, `graph_report` and `graph_diff` for writers, and history
+(migration 00059). Not built: the in-process analysers of option 1, and
+the style opt-in. See "What was built".
 
 ## Context
 
@@ -167,15 +167,33 @@ repository. Tree-sitter query rules and graph rules come later.
   change it. A reader, or another scope's member, gets no `findings` key
   and no error.
 
+- **History** (migration 00059). Each upload is logged per tool:
+  `code_finding_uploads` with its commit and counts, and
+  `code_finding_changes` with the findings it introduced and fixed
+  compared with the tool's previous upload on the branch, their details
+  copied so a fixed finding can still be shown. A tool's first upload on
+  a branch is its baseline and introduces nothing. A finding's
+  `first_seen_commit` carries over while it stays (for findings stored
+  before 00059, from the first upload after). The log keeps a tool's last
+  100 uploads per branch, is writer-only like the findings, never changes
+  in place, and goes with the branch's graph.
+- **`graph_diff`** adds `findings`: introduced and fixed (at most 50 each,
+  most severe first, with totals), the tools compared and those not.
+  Between branches it compares the findings each holds, for the tools
+  that uploaded to both. Since a commit, each tool's base is its last
+  upload at that commit or one ingested before it, and the changes logged
+  after it are netted: introduced then fixed again is neither, and each
+  listed change names the upload commit that made it. A tool with no
+  such upload, as when the commit is older than its kept history, is
+  `not_compared` with the reason. Suppressed findings are neither
+  introduced nor fixed.
+
 ## Open questions
 
 - Which vet and staticcheck analyzers to run by default, and what they
   add to the client binary and to extraction time on large repositories.
 - Whether gosec's rules are reachable as analyzers, or whether its value
   is reached through SARIF import only.
-- Retention: findings per commit or only per branch head. `graph_diff`
-  over a range needs either history (like the ingest change log) or two
-  uploads.
 - Whether a finding can become a memory (for example "this rule is a
   known false positive here"). That would go through the usual
   unverified, then approved, trust path, never automatically.

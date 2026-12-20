@@ -7,9 +7,137 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const branchFindingUploads = `-- name: BranchFindingUploads :many
+SELECT id, tool, commit_sha, baseline, uploaded_at FROM code_finding_uploads
+WHERE scope_id = $1 AND repo = $2 AND ref = $3
+ORDER BY id
+`
+
+type BranchFindingUploadsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+}
+
+type BranchFindingUploadsRow struct {
+	ID         int64
+	Tool       string
+	CommitSha  string
+	Baseline   bool
+	UploadedAt time.Time
+}
+
+// A branch's logged uploads, oldest first.
+func (q *Queries) BranchFindingUploads(ctx context.Context, arg BranchFindingUploadsParams) ([]BranchFindingUploadsRow, error) {
+	rows, err := q.db.Query(ctx, branchFindingUploads, arg.ScopeID, arg.Repo, arg.Ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchFindingUploadsRow
+	for rows.Next() {
+		var i BranchFindingUploadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tool,
+			&i.CommitSha,
+			&i.Baseline,
+			&i.UploadedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const branchFindings = `-- name: BranchFindings :many
+SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at, first_seen_commit FROM code_findings WHERE scope_id = $1 AND repo = $2 AND ref = $3
+ORDER BY tool, fingerprint
+LIMIT $4
+`
+
+type BranchFindingsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+	MaxRows int32
+}
+
+// A branch's findings, for comparing two branches.
+func (q *Queries) BranchFindings(ctx context.Context, arg BranchFindingsParams) ([]CodeFinding, error) {
+	rows, err := q.db.Query(ctx, branchFindings,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeFinding
+	for rows.Next() {
+		var i CodeFinding
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.Repo,
+			&i.Ref,
+			&i.FoundCommit,
+			&i.Tool,
+			&i.ToolVersion,
+			&i.RuleID,
+			&i.Severity,
+			&i.Category,
+			&i.Path,
+			&i.StartLine,
+			&i.EndLine,
+			&i.NodeKey,
+			&i.Message,
+			&i.Fingerprint,
+			&i.Suppressed,
+			&i.UploadedBy,
+			&i.UploadedAt,
+			&i.FirstSeenCommit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteBranchFindingUploads = `-- name: DeleteBranchFindingUploads :execrows
+DELETE FROM code_finding_uploads WHERE scope_id = $1 AND repo = $2 AND ref = $3
+`
+
+type DeleteBranchFindingUploadsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+}
+
+// And its findings history (changes go with their uploads).
+func (q *Queries) DeleteBranchFindingUploads(ctx context.Context, arg DeleteBranchFindingUploadsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteBranchFindingUploads, arg.ScopeID, arg.Repo, arg.Ref)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const deleteBranchFindings = `-- name: DeleteBranchFindings :execrows
 DELETE FROM code_findings WHERE scope_id = $1 AND repo = $2 AND ref = $3
@@ -56,6 +184,86 @@ func (q *Queries) DeleteToolFindings(ctx context.Context, arg DeleteToolFindings
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const findingChangesAfter = `-- name: FindingChangesAfter :many
+SELECT c.upload_id, c.org_id, c.scope_id, c.change, c.fingerprint, c.rule_id, c.severity, c.category, c.path, c.start_line, c.node_key, c.message, c.suppressed, u.tool, u.commit_sha FROM code_finding_changes c
+JOIN code_finding_uploads u ON u.id = c.upload_id
+WHERE u.scope_id = $1 AND u.repo = $2 AND u.ref = $3 AND u.tool = $4 AND u.id > $5::bigint
+ORDER BY u.id, c.fingerprint
+LIMIT $6
+`
+
+type FindingChangesAfterParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+	Tool    string
+	After   int64
+	MaxRows int32
+}
+
+type FindingChangesAfterRow struct {
+	UploadID    int64
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	Change      string
+	Fingerprint string
+	RuleID      string
+	Severity    string
+	Category    string
+	Path        string
+	StartLine   int32
+	NodeKey     *string
+	Message     string
+	Suppressed  bool
+	Tool        string
+	CommitSha   string
+}
+
+// The changes of a tool's uploads on a branch after upload @after, oldest
+// first.
+func (q *Queries) FindingChangesAfter(ctx context.Context, arg FindingChangesAfterParams) ([]FindingChangesAfterRow, error) {
+	rows, err := q.db.Query(ctx, findingChangesAfter,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.Tool,
+		arg.After,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindingChangesAfterRow
+	for rows.Next() {
+		var i FindingChangesAfterRow
+		if err := rows.Scan(
+			&i.UploadID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.Change,
+			&i.Fingerprint,
+			&i.RuleID,
+			&i.Severity,
+			&i.Category,
+			&i.Path,
+			&i.StartLine,
+			&i.NodeKey,
+			&i.Message,
+			&i.Suppressed,
+			&i.Tool,
+			&i.CommitSha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const findingCounts = `-- name: FindingCounts :many
@@ -195,7 +403,7 @@ func (q *Queries) FindingTotals(ctx context.Context, arg FindingTotalsParams) ([
 }
 
 const findingsByKey = `-- name: FindingsByKey :many
-SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at FROM code_findings
+SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at, first_seen_commit FROM code_findings
 WHERE scope_id = $1 AND repo = $2 AND ref = $3
   AND (tool || '|' || fingerprint) = ANY($4::text[])
 `
@@ -243,6 +451,7 @@ func (q *Queries) FindingsByKey(ctx context.Context, arg FindingsByKeyParams) ([
 			&i.Suppressed,
 			&i.UploadedBy,
 			&i.UploadedAt,
+			&i.FirstSeenCommit,
 		); err != nil {
 			return nil, err
 		}
@@ -255,7 +464,7 @@ func (q *Queries) FindingsByKey(ctx context.Context, arg FindingsByKeyParams) ([
 }
 
 const findingsWithin = `-- name: FindingsWithin :many
-SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at FROM code_findings
+SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at, first_seen_commit FROM code_findings
 WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND NOT suppressed
   AND (node_key = ANY($4::text[]) OR path = ANY($5::text[]))
 ORDER BY CASE severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, path, start_line, id
@@ -310,6 +519,7 @@ func (q *Queries) FindingsWithin(ctx context.Context, arg FindingsWithinParams) 
 			&i.Suppressed,
 			&i.UploadedBy,
 			&i.UploadedAt,
+			&i.FirstSeenCommit,
 		); err != nil {
 			return nil, err
 		}
@@ -340,34 +550,121 @@ func (q *Queries) GetTodoCheck(ctx context.Context, todoID uuid.UUID) (TodoCheck
 	return i, err
 }
 
-const insertFindings = `-- name: InsertFindings :execrows
-INSERT INTO code_findings (org_id, scope_id, repo, ref, found_commit, tool, tool_version, uploaded_by, rule_id, severity,
-                           category, path, start_line, end_line, node_key, message, fingerprint, suppressed)
-SELECT $1, $2, $3, $4, $5, $6, $7, $8,
-       unnest($9::text[]), unnest($10::text[]), unnest($11::text[]), unnest($12::text[]),
-       unnest($13::integer[]), unnest($14::integer[]), nullif(unnest($15::text[]), ''),
-       unnest($16::text[]), unnest($17::text[]), unnest($18::boolean[])
+const insertFindingChanges = `-- name: InsertFindingChanges :execrows
+INSERT INTO code_finding_changes (upload_id, org_id, scope_id, change, fingerprint, rule_id, severity, category, path,
+                                  start_line, node_key, message, suppressed)
+SELECT $1, $2, $3, unnest($4::text[]), unnest($5::text[]), unnest($6::text[]),
+       unnest($7::text[]), unnest($8::text[]), unnest($9::text[]), unnest($10::integer[]),
+       nullif(unnest($11::text[]), ''), unnest($12::text[]), unnest($13::boolean[])
 `
 
-type InsertFindingsParams struct {
+type InsertFindingChangesParams struct {
+	UploadID     int64
 	OrgID        uuid.UUID
 	ScopeID      uuid.UUID
-	Repo         string
-	Ref          string
-	FoundCommit  string
-	Tool         string
-	ToolVersion  string
-	UploadedBy   uuid.UUID
+	Changes      []string
+	Fingerprints []string
 	RuleIds      []string
 	Severities   []string
 	Categories   []string
 	Paths        []string
 	StartLines   []int32
-	EndLines     []int32
 	NodeKeys     []string
 	Messages     []string
-	Fingerprints []string
 	Suppressed   []bool
+}
+
+func (q *Queries) InsertFindingChanges(ctx context.Context, arg InsertFindingChangesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertFindingChanges,
+		arg.UploadID,
+		arg.OrgID,
+		arg.ScopeID,
+		arg.Changes,
+		arg.Fingerprints,
+		arg.RuleIds,
+		arg.Severities,
+		arg.Categories,
+		arg.Paths,
+		arg.StartLines,
+		arg.NodeKeys,
+		arg.Messages,
+		arg.Suppressed,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertFindingUpload = `-- name: InsertFindingUpload :one
+INSERT INTO code_finding_uploads (org_id, scope_id, repo, ref, tool, commit_sha, findings, introduced, fixed, baseline, uploaded_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id
+`
+
+type InsertFindingUploadParams struct {
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	Repo       string
+	Ref        string
+	Tool       string
+	CommitSha  string
+	Findings   int32
+	Introduced int32
+	Fixed      int32
+	Baseline   bool
+	UploadedBy uuid.UUID
+}
+
+func (q *Queries) InsertFindingUpload(ctx context.Context, arg InsertFindingUploadParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertFindingUpload,
+		arg.OrgID,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.Tool,
+		arg.CommitSha,
+		arg.Findings,
+		arg.Introduced,
+		arg.Fixed,
+		arg.Baseline,
+		arg.UploadedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertFindings = `-- name: InsertFindings :execrows
+INSERT INTO code_findings (org_id, scope_id, repo, ref, found_commit, tool, tool_version, uploaded_by, rule_id, severity,
+                           category, path, start_line, end_line, node_key, message, fingerprint, suppressed, first_seen_commit)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8,
+       unnest($9::text[]), unnest($10::text[]), unnest($11::text[]), unnest($12::text[]),
+       unnest($13::integer[]), unnest($14::integer[]), nullif(unnest($15::text[]), ''),
+       unnest($16::text[]), unnest($17::text[]), unnest($18::boolean[]),
+       unnest($19::text[])
+`
+
+type InsertFindingsParams struct {
+	OrgID            uuid.UUID
+	ScopeID          uuid.UUID
+	Repo             string
+	Ref              string
+	FoundCommit      string
+	Tool             string
+	ToolVersion      string
+	UploadedBy       uuid.UUID
+	RuleIds          []string
+	Severities       []string
+	Categories       []string
+	Paths            []string
+	StartLines       []int32
+	EndLines         []int32
+	NodeKeys         []string
+	Messages         []string
+	Fingerprints     []string
+	Suppressed       []bool
+	FirstSeenCommits []string
 }
 
 // One upload's findings for one tool, as parallel arrays. (COPY is not
@@ -392,6 +689,7 @@ func (q *Queries) InsertFindings(ctx context.Context, arg InsertFindingsParams) 
 		arg.Messages,
 		arg.Fingerprints,
 		arg.Suppressed,
+		arg.FirstSeenCommits,
 	)
 	if err != nil {
 		return 0, err
@@ -400,7 +698,7 @@ func (q *Queries) InsertFindings(ctx context.Context, arg InsertFindingsParams) 
 }
 
 const listFindings = `-- name: ListFindings :many
-SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at FROM code_findings
+SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at, first_seen_commit FROM code_findings
 WHERE scope_id = $1 AND repo = $2 AND ref = $3
   AND ($4::text = '' OR path = $4::text OR path LIKE $5::text)
   AND ($6::text = '' OR node_key = $6::text)
@@ -471,6 +769,7 @@ func (q *Queries) ListFindings(ctx context.Context, arg ListFindingsParams) ([]C
 			&i.Suppressed,
 			&i.UploadedBy,
 			&i.UploadedAt,
+			&i.FirstSeenCommit,
 		); err != nil {
 			return nil, err
 		}
@@ -480,6 +779,120 @@ func (q *Queries) ListFindings(ctx context.Context, arg ListFindingsParams) ([]C
 		return nil, err
 	}
 	return items, nil
+}
+
+const pruneFindingUploads = `-- name: PruneFindingUploads :execrows
+DELETE FROM code_finding_uploads d
+WHERE d.scope_id = $1 AND d.repo = $2 AND d.ref = $3 AND d.tool = $4
+  AND d.id < coalesce((SELECT u.id FROM code_finding_uploads u
+                     WHERE u.scope_id = $1 AND u.repo = $2 AND u.ref = $3 AND u.tool = $4
+                     ORDER BY u.id DESC LIMIT 1 OFFSET $5::integer), 0)
+`
+
+type PruneFindingUploadsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+	Tool    string
+	Older   int32
+}
+
+// Delete a tool's uploads on a branch older than its latest @older + 1.
+func (q *Queries) PruneFindingUploads(ctx context.Context, arg PruneFindingUploadsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneFindingUploads,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.Tool,
+		arg.Older,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const toolFindings = `-- name: ToolFindings :many
+SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at, first_seen_commit FROM code_findings WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND tool = $4
+`
+
+type ToolFindingsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+	Tool    string
+}
+
+// A tool's findings on a branch, before an upload replaces them.
+func (q *Queries) ToolFindings(ctx context.Context, arg ToolFindingsParams) ([]CodeFinding, error) {
+	rows, err := q.db.Query(ctx, toolFindings,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.Tool,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeFinding
+	for rows.Next() {
+		var i CodeFinding
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.Repo,
+			&i.Ref,
+			&i.FoundCommit,
+			&i.Tool,
+			&i.ToolVersion,
+			&i.RuleID,
+			&i.Severity,
+			&i.Category,
+			&i.Path,
+			&i.StartLine,
+			&i.EndLine,
+			&i.NodeKey,
+			&i.Message,
+			&i.Fingerprint,
+			&i.Suppressed,
+			&i.UploadedBy,
+			&i.UploadedAt,
+			&i.FirstSeenCommit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const toolUploaded = `-- name: ToolUploaded :one
+SELECT EXISTS (SELECT 1 FROM code_finding_uploads
+               WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND tool = $4)::boolean AS uploaded
+`
+
+type ToolUploadedParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+	Tool    string
+}
+
+func (q *Queries) ToolUploaded(ctx context.Context, arg ToolUploadedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, toolUploaded,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.Tool,
+	)
+	var uploaded bool
+	err := row.Scan(&uploaded)
+	return uploaded, err
 }
 
 const upsertTodoCheck = `-- name: UpsertTodoCheck :exec

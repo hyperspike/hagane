@@ -362,7 +362,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"and edges added or removed, with counts per file. Rewired edges, which connect code present on both branches, come first: "+
 		"they are the new or dropped dependencies. Use it to review what a branch changes structurally before merging it. "+
 		"With since instead of base, it compares one branch at an earlier synced commit with its head, from the ingest history: "+
-		"what changed structurally since then."), g.diff)
+		"what changed structurally since then. For writers of the scope, findings lists CI's lint and security findings introduced "+
+		"and fixed, per tool (tools that uploaded to only one side, or had no upload by the since commit, are not_compared)."), g.diff)
 	mcp.AddTool(s, add("graph_impact", "Assess a change, such as a pull request: the declarations it changes in the base branch, what depends "+
 		"on them within depth hops (by file), the test files that depend on them (looked for beyond depth), and the communities touched. With head, a synced "+
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
@@ -658,14 +659,40 @@ func (g *graphTools) rules(ctx context.Context, req *mcp.CallToolRequest, in gra
 
 func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in graphDiffIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, graphSel{scopeRef: in.scopeRef, Repo: in.Repo}, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		var d codegraph.GraphDiff
+		var err error
 		if in.Since != "" {
 			if in.Base != "" {
 				return nil, &memory.ValidationError{Msg: "give base or since, not both"}
 			}
-			return g.graph.History(ctx, p, codegraph.GraphRef{Scope: ref.Scope, Repo: ref.Repo, Ref: in.Head}, in.Since, in.Limit)
+			d, err = g.graph.History(ctx, p, codegraph.GraphRef{Scope: ref.Scope, Repo: ref.Repo, Ref: in.Head}, in.Since, in.Limit)
+		} else {
+			d, err = g.graph.Diff(ctx, p, ref.Scope, ref.Repo, in.Base, in.Head, in.Limit)
 		}
-		return g.graph.Diff(ctx, p, ref.Scope, ref.Repo, in.Base, in.Head, in.Limit)
+		if err != nil || g.findings == nil {
+			return d, err
+		}
+		// Findings introduced and fixed, for writers.
+		var fd *findings.Diff
+		head := findings.Branch{Scope: ref.Scope, Repo: d.Head.Repo, Ref: d.Head.Ref}
+		if in.Since != "" {
+			fd, err = g.findings.Since(ctx, p, head, d.Head.ID, d.Base.StateVersion, d.Base.HeadCommit)
+		} else {
+			fd, err = g.findings.Branches(ctx, p, findings.Branch{Scope: ref.Scope, Repo: d.Base.Repo, Ref: d.Base.Ref}, head)
+		}
+		if err != nil || fd == nil {
+			return d, err
+		}
+		return diffWithFindings{GraphDiff: d, Findings: fd, FindingsNote: FindingNotice}, nil
 	})
+}
+
+// diffWithFindings is graph_diff's result for a writer of a scope with
+// findings.
+type diffWithFindings struct {
+	codegraph.GraphDiff
+	Findings     *findings.Diff `json:"findings"`
+	FindingsNote string         `json:"findings_note"`
 }
 
 func (g *graphTools) impact(ctx context.Context, req *mcp.CallToolRequest, in graphImpactIn) (*mcp.CallToolResult, any, error) {

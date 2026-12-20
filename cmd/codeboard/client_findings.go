@@ -92,8 +92,13 @@ func clientFindingsCmd(ctx context.Context, args []string, stdout, stderr io.Wri
 		return err
 	}
 	for _, t := range res.Tools {
-		fmt.Fprintf(stdout, "%s: %d stored (%d suppressed), %d replaced, %d skipped\n", t.GetTool(), t.GetStored(),
+		fmt.Fprintf(stdout, "%s: %d stored (%d suppressed), %d replaced, %d skipped", t.GetTool(), t.GetStored(),
 			t.GetSuppressed(), t.GetReplaced(), t.GetSkipped())
+		if t.GetBaseline() {
+			fmt.Fprintln(stdout, "; the first upload, the baseline")
+		} else {
+			fmt.Fprintf(stdout, "; %d introduced, %d fixed\n", t.GetIntroduced(), t.GetFixed())
+		}
 	}
 	if res.GraphCommit != *commit {
 		fmt.Fprintf(stderr, "note: the server's %s graph is at %.12s, not %.12s; findings were mapped to its declarations\n",

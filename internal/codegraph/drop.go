@@ -76,6 +76,10 @@ func (s *Service) DropGraphs(ctx context.Context, p memory.Principal, scope, rep
 			if _, err := q.DeleteBranchFindings(ctx, db.DeleteBranchFindingsParams{ScopeID: sc.ID, Repo: repo, Ref: g.Ref}); err != nil {
 				return memory.MapDBError(err)
 			}
+			if _, err := q.DeleteBranchFindingUploads(ctx, db.DeleteBranchFindingUploadsParams{ScopeID: sc.ID, Repo: repo,
+				Ref: g.Ref}); err != nil {
+				return memory.MapDBError(err)
+			}
 			res.Refs = append(res.Refs, g.Ref)
 			res.NodesDeleted += n
 			if err := memory.AuditTx(ctx, tx, sc.OrgID, p.ID, "code_graph.drop", "code_graph", g.ID.String(), &scopeID,

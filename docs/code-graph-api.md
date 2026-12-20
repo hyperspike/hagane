@@ -113,7 +113,9 @@ reads the SARIF and sends it. Per tool, an upload replaces the branch's
 earlier findings. The branch's graph must exist (NOT_FOUND otherwise); the
 server caps and redacts messages, drops invalid results, derives a
 fingerprint and maps each finding to the innermost declaration at its
-line. It needs writer on the scope (PERMISSION_DENIED for readers); at most
+line. Each tool's result says how many findings it stored, replaced and
+skipped, and how many it introduced and fixed compared with the tool's
+previous upload on the branch (a first upload is the `baseline`). It needs writer on the scope (PERMISSION_DENIED for readers); at most
 50 runs and 50,000 findings, and 64 MiB per request.
 
 ## Large ingests: StageIngest

@@ -203,26 +203,59 @@ type CodeExternalRef struct {
 }
 
 type CodeFinding struct {
-	ID          uuid.UUID
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	ScopeID         uuid.UUID
+	Repo            string
+	Ref             string
+	FoundCommit     string
+	Tool            string
+	ToolVersion     string
+	RuleID          string
+	Severity        string
+	Category        string
+	Path            string
+	StartLine       int32
+	EndLine         int32
+	NodeKey         *string
+	Message         string
+	Fingerprint     string
+	Suppressed      bool
+	UploadedBy      uuid.UUID
+	UploadedAt      time.Time
+	FirstSeenCommit *string
+}
+
+type CodeFindingChange struct {
+	UploadID    int64
 	OrgID       uuid.UUID
 	ScopeID     uuid.UUID
-	Repo        string
-	Ref         string
-	FoundCommit string
-	Tool        string
-	ToolVersion string
+	Change      string
+	Fingerprint string
 	RuleID      string
 	Severity    string
 	Category    string
 	Path        string
 	StartLine   int32
-	EndLine     int32
 	NodeKey     *string
 	Message     string
-	Fingerprint string
 	Suppressed  bool
-	UploadedBy  uuid.UUID
-	UploadedAt  time.Time
+}
+
+type CodeFindingUpload struct {
+	ID         int64
+	OrgID      uuid.UUID
+	ScopeID    uuid.UUID
+	Repo       string
+	Ref        string
+	Tool       string
+	CommitSha  string
+	Findings   int32
+	Introduced int32
+	Fixed      int32
+	Baseline   bool
+	UploadedBy uuid.UUID
+	UploadedAt time.Time
 }
 
 type CodeGraph struct {

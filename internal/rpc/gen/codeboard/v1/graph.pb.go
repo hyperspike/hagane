@@ -332,12 +332,18 @@ func (x *UploadFindingsResponse) GetGraphCommit() string {
 }
 
 type FindingToolResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tool          string                 `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
-	Stored        int64                  `protobuf:"varint,2,opt,name=stored,proto3" json:"stored,omitempty"`
-	Suppressed    int32                  `protobuf:"varint,3,opt,name=suppressed,proto3" json:"suppressed,omitempty"`
-	Replaced      int64                  `protobuf:"varint,4,opt,name=replaced,proto3" json:"replaced,omitempty"`
-	Skipped       int32                  `protobuf:"varint,5,opt,name=skipped,proto3" json:"skipped,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Tool       string                 `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
+	Stored     int64                  `protobuf:"varint,2,opt,name=stored,proto3" json:"stored,omitempty"`
+	Suppressed int32                  `protobuf:"varint,3,opt,name=suppressed,proto3" json:"suppressed,omitempty"`
+	Replaced   int64                  `protobuf:"varint,4,opt,name=replaced,proto3" json:"replaced,omitempty"`
+	Skipped    int32                  `protobuf:"varint,5,opt,name=skipped,proto3" json:"skipped,omitempty"`
+	// Compared with the tool's previous upload on the branch: findings
+	// introduced and fixed. A first upload is the baseline, and introduces
+	// nothing.
+	Introduced    int32 `protobuf:"varint,6,opt,name=introduced,proto3" json:"introduced,omitempty"`
+	Fixed         int32 `protobuf:"varint,7,opt,name=fixed,proto3" json:"fixed,omitempty"`
+	Baseline      bool  `protobuf:"varint,8,opt,name=baseline,proto3" json:"baseline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -405,6 +411,27 @@ func (x *FindingToolResult) GetSkipped() int32 {
 		return x.Skipped
 	}
 	return 0
+}
+
+func (x *FindingToolResult) GetIntroduced() int32 {
+	if x != nil {
+		return x.Introduced
+	}
+	return 0
+}
+
+func (x *FindingToolResult) GetFixed() int32 {
+	if x != nil {
+		return x.Fixed
+	}
+	return 0
+}
+
+func (x *FindingToolResult) GetBaseline() bool {
+	if x != nil {
+		return x.Baseline
+	}
+	return false
 }
 
 type NodeStatsRequest struct {
@@ -2417,7 +2444,7 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"suppressed\"r\n" +
 	"\x16UploadFindingsResponse\x125\n" +
 	"\x05tools\x18\x01 \x03(\v2\x1f.codeboard.v1.FindingToolResultR\x05tools\x12!\n" +
-	"\fgraph_commit\x18\x02 \x01(\tR\vgraphCommit\"\x95\x01\n" +
+	"\fgraph_commit\x18\x02 \x01(\tR\vgraphCommit\"\xe7\x01\n" +
 	"\x11FindingToolResult\x12\x12\n" +
 	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x16\n" +
 	"\x06stored\x18\x02 \x01(\x03R\x06stored\x12\x1e\n" +
@@ -2425,7 +2452,12 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"suppressed\x18\x03 \x01(\x05R\n" +
 	"suppressed\x12\x1a\n" +
 	"\breplaced\x18\x04 \x01(\x03R\breplaced\x12\x18\n" +
-	"\askipped\x18\x05 \x01(\x05R\askipped\"N\n" +
+	"\askipped\x18\x05 \x01(\x05R\askipped\x12\x1e\n" +
+	"\n" +
+	"introduced\x18\x06 \x01(\x05R\n" +
+	"introduced\x12\x14\n" +
+	"\x05fixed\x18\a \x01(\x05R\x05fixed\x12\x1a\n" +
+	"\bbaseline\x18\b \x01(\bR\bbaseline\"N\n" +
 	"\x10NodeStatsRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x10\n" +

@@ -285,3 +285,96 @@ func TestFindingForgeryUnderRawSQL(t *testing.T) {
 		t.Errorf("%d findings outlived their graph", n)
 	}
 }
+
+// TestFindingHistoryForgeryUnderRawSQL: the findings history is as
+// guarded as the findings: only writers read it, an upload is logged only
+// as oneself, a change only under one's own upload, rows never change, and
+// dropping the graph drops it.
+func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	tw := newTodoWorld(w)
+	const scope = "acme/platform/payments"
+	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
+		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: todoGraph(20)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []int{12, 40} { // the second upload fixes one, introduces another
+		if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1,
+			Runs: gosec(g104(line, findings.LevelWarn))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sc := w.scopes[scope]
+	exec := func(p memory.Principal, sql string, args ...any) error {
+		return w.asApp(p, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, sql, args...)
+			if err == nil && tag.RowsAffected() == 0 {
+				return errors.New("no rows")
+			}
+			return err
+		})
+	}
+	count := func(p memory.Principal, table string) int {
+		var n int
+		_ = w.asApp(p, func(tx pgx.Tx) error { return tx.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n) })
+		return n
+	}
+	var upload int64
+	if err := w.asApp(w.paymentsWriter, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT max(id) FROM code_finding_uploads").Scan(&upload)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	logUpload := "INSERT INTO code_finding_uploads (org_id, scope_id, repo, ref, tool, commit_sha, findings, introduced, fixed, " +
+		"baseline, uploaded_by) VALUES ($1, $2, 'api', 'main', 't', 'abcdef0', 0, 0, 0, false, $3)"
+	logChange := "INSERT INTO code_finding_changes (upload_id, org_id, scope_id, change, fingerprint, rule_id, severity, category, path) " +
+		"VALUES ($1, $2, $3, 'fixed', $4, 'r', 'error', 'security', 'a.go')"
+	fp := strings.Repeat("1", 32)
+	for name, err := range map[string]error{
+		"a reader logging an upload":              exec(w.paymentsReader, logUpload, sc.OrgID, sc.ID, w.paymentsReader.ID),
+		"logging an upload as someone else":       exec(w.paymentsWriter, logUpload, sc.OrgID, sc.ID, w.paymentsMaint.ID),
+		"logging an upload in another scope":      exec(w.billingWriter, logUpload, sc.OrgID, sc.ID, w.billingWriter.ID),
+		"a change under someone else's upload":    exec(w.paymentsMaint, logChange, upload, sc.OrgID, sc.ID, fp),
+		"a reader logging a change":               exec(w.paymentsReader, logChange, upload, sc.OrgID, sc.ID, fp),
+		"rewriting an upload":                     exec(w.paymentsWriter, "UPDATE code_finding_uploads SET fixed = 0"),
+		"rewriting a change":                      exec(w.paymentsWriter, "UPDATE code_finding_changes SET change = 'introduced'"),
+		"a reader deleting the history":           exec(w.paymentsReader, "DELETE FROM code_finding_uploads"),
+		"another scope's writer deleting history": exec(w.billingWriter, "DELETE FROM code_finding_changes"),
+	} {
+		if err == nil {
+			t.Errorf("%s: succeeded", name)
+		}
+	}
+	if err := exec(w.paymentsWriter, logChange, upload, sc.OrgID, sc.ID, fp); err != nil {
+		t.Errorf("a change under one's own upload (the control): %v", err)
+	}
+	if n, m := count(w.paymentsWriter, "code_finding_uploads"), count(w.paymentsWriter, "code_finding_changes"); n != 2 || m != 2 {
+		t.Errorf("the writer sees %d uploads and %d changes, want 2 and 2", n, m)
+	}
+	for name, p := range map[string]memory.Principal{"reader": w.paymentsReader, "billing writer": w.billingWriter, "globex": w.globexOwner} {
+		if n, m := count(p, "code_finding_uploads"), count(p, "code_finding_changes"); n+m != 0 {
+			t.Errorf("%s sees %d uploads and %d changes", name, n, m)
+		}
+	}
+	// The history keeps a tool's last 100 uploads on the branch.
+	for i := range 100 {
+		if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1,
+			Runs: gosec(g104([]int{12, 40}[i%2], findings.LevelWarn))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(w.paymentsWriter, "code_finding_uploads"); n != 100 {
+		t.Errorf("%d uploads kept, want 100", n)
+	}
+	// The 100 kept are the loop's, each fixing one and introducing one.
+	if m := count(w.paymentsWriter, "code_finding_changes"); m != 100*2 {
+		t.Errorf("%d changes kept, want the kept uploads' 200", m)
+	}
+	if _, err := tw.graphs.DropGraphs(ctx, w.paymentsMaint, scope, "api", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if n, m := count(w.paymentsWriter, "code_finding_uploads"), count(w.paymentsWriter, "code_finding_changes"); n+m != 0 {
+		t.Errorf("%d uploads and %d changes outlived their graph", n, m)
+	}
+}
