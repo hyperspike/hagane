@@ -140,7 +140,7 @@ class Diagram:
 
     def xml(self):
         body = "\n        ".join(self.cells)
-        return f"""<mxfile host="architecture/sdlc scripts/diagrams.py">
+        return f"""<mxfile host="hagane docs/scripts/diagrams.py">
   <diagram id="{self.name}" name="{escape(self.title)}">
     <mxGraphModel grid="0" page="0" background="#ffffff" math="0" shadow="0">
       <root>

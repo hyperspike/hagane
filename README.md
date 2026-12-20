@@ -19,8 +19,9 @@ Status: **just started.** Nothing is built yet.
 
 ## Where the design lives
 
-- Architecture: `architecture/sdlc/README.md` (§4.2–§4.7). The research and the Forgejo feature inventory are in `research/` there.
-- Spec toolchain spike: `architecture/sdlc/spikes/spec-toolchain/`.
+- Architecture: [docs/README.md](docs/README.md) (§4.2–§4.7 for Hagane). The research and the Forgejo feature inventory are in [docs/research/](docs/research/).
+- Spikes: [docs/spikes/](docs/spikes/), starting with the spec toolchain.
+- Docs site: `make -C docs docs` (needs mdbook).
 - gitdb public API: `gitdb/docs/milestones/m5-public-api.md`.
 
 ## Still open
