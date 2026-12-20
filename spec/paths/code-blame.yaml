@@ -1,0 +1,36 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getBlame
+  summary: Blame a file
+  description: |
+    The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/RefParam'
+    - $ref: '../openapi.yaml#/components/parameters/FilePathParam'
+    - name: from_line
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+    - name: to_line
+      in: query
+      description: Last line, inclusive; at most 5000 lines after from_line.
+      schema: {type: integer, minimum: 1}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The blame.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/BlameView'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

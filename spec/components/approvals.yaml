@@ -1,0 +1,34 @@
+Approval:
+  type: object
+  required: [id, state, operation, method, path, agent, on_behalf_of, requested_at, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    state: {type: string, enum: [pending, approved, rejected, expired, used]}
+    operation: {type: string, description: The operationId the agent called.}
+    method: {type: string}
+    path: {type: string, description: 'The request path, with its query.'}
+    body:
+      type: object
+      additionalProperties: true
+      nullable: true
+      description: The request body, for the human to review.
+    request_digest:
+      type: string
+      description: SHA-256 of method, path and body; the repeated call must match it.
+    agent: {type: string}
+    on_behalf_of: {type: string, description: The human who must decide.}
+    requested_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time}
+    decided_by: {type: string}
+    decided_at: {type: string, format: date-time}
+    reason: {type: string}
+ApprovalPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Approval'}}
+    next_cursor: {type: string, nullable: true}
+ApprovalDecision:
+  type: object
+  properties:
+    reason: {type: string, maxLength: 1024}

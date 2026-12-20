@@ -1,0 +1,32 @@
+Branch:
+  type: object
+  required: [name, commit, protected]
+  properties:
+    name: {type: string}
+    commit: {type: string, description: Head commit id.}
+    protected: {type: boolean, description: A ruleset applies to this branch.}
+    deleted_at: {type: string, format: date-time, nullable: true}
+BranchPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Branch'}}
+    next_cursor: {type: string, nullable: true}
+CreateBranch:
+  type: object
+  required: [name, from]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 255}
+    from: {type: string, description: 'Branch, tag or commit to start from.'}
+RenameBranch:
+  type: object
+  required: [new_name]
+  properties:
+    new_name: {type: string, minLength: 1, maxLength: 255}
+SyncResult:
+  type: object
+  required: [branch, commit, fast_forwarded]
+  properties:
+    branch: {type: string}
+    commit: {type: string}
+    fast_forwarded: {type: boolean}

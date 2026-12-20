@@ -1,0 +1,26 @@
+post:
+  operationId: createUserRepository
+  summary: Create a repository owned by the caller
+  tags: [repos]
+  x-permission: user.repos.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.created}
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/IdempotencyKeyParam'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateRepository'}
+  responses:
+    '201':
+      description: Created.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

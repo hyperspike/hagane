@@ -1,0 +1,548 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1" //nolint:gosec // fake commit ids, as git's
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/hyperspike/hagane/internal/api"
+)
+
+// FakeGit stands in for gitdb in the spike: a tiny linear history per repo,
+// enough to drive every code page through the generated handlers and the
+// conformance checker. It answers what the gitdb RPCs in Git's comment
+// would, not how they compute it.
+type FakeGit struct {
+	mu    sync.Mutex
+	repos map[string]*fakeRepo
+}
+
+type fakeRepo struct {
+	gen      int64
+	head     string
+	commits  map[string]*fakeCommit
+	branches map[string]string
+}
+
+type fakeCommit struct {
+	id, parent, message string
+	when                time.Time
+	files               map[string]string // the whole tree: path -> content
+}
+
+// fakeChange is one step of a fixture history.
+type fakeChange struct {
+	branch, from, message string
+	set                   map[string]string
+	del                   []string
+}
+
+func newFakeGit(now time.Time, repos ...string) *FakeGit {
+	g := &FakeGit{repos: map[string]*fakeRepo{}}
+	for _, id := range repos {
+		r := &fakeRepo{gen: 7, head: "main", commits: map[string]*fakeCommit{}, branches: map[string]string{}}
+		for i, ch := range []fakeChange{
+			{branch: "main", message: "First commit", set: map[string]string{
+				"README.md": "# widgets\n\nMakes widgets.\n", "cmd/widgets/main.go": "package main\n\nfunc main() {}\n", "logo.png": "\x89PNG\x00\x01"}},
+			{branch: "main", message: "Print a widget\n\nSigned-off-by: Alice <alice@acme.test>", set: map[string]string{
+				"cmd/widgets/main.go": "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"widget\") }\n", "docs/guide.md": "# Guide\n"}},
+			{branch: "feature/x", from: "main", message: "Add the w package", set: map[string]string{"pkg/w/w.go": "package w\n"}},
+			{branch: "feature/x", message: "Drop the guide", del: []string{"docs/guide.md"}},
+		} {
+			r.commit(ch, now.Add(time.Duration(i)*time.Hour))
+		}
+		g.repos[id] = r
+	}
+	return g
+}
+
+func (r *fakeRepo) commit(ch fakeChange, when time.Time) {
+	parent := r.branches[ch.branch]
+	if parent == "" && ch.from != "" {
+		parent = r.branches[ch.from]
+	}
+	files := map[string]string{}
+	if p := r.commits[parent]; p != nil {
+		for k, v := range p.files {
+			files[k] = v
+		}
+	}
+	for k, v := range ch.set {
+		files[k] = v
+	}
+	for _, k := range ch.del {
+		delete(files, k)
+	}
+	sum := sha1.Sum(fmt.Appendf(nil, "%s\x00%s\x00%v", parent, ch.message, files)) //nolint:gosec // fake ids
+	c := &fakeCommit{id: hex.EncodeToString(sum[:]), parent: parent, message: ch.message, when: when, files: files}
+	r.commits[c.id] = c
+	r.branches[ch.branch] = c.id
+}
+
+// Push moves a branch to a new commit setting files, as a push would, and
+// bumps the generation.
+func (g *FakeGit) Push(repo, branch, message string, set map[string]string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.repos[repo]
+	r.commit(fakeChange{branch: branch, message: message, set: set}, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC))
+	r.gen++
+	return r.branches[branch]
+}
+
+// Branch is a branch's commit.
+func (g *FakeGit) Branch(repo, name string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.repos[repo].branches[name]
+}
+
+func (g *FakeGit) open(repo string) (*fakeRepo, error) {
+	r := g.repos[repo]
+	if r == nil {
+		return nil, notFound()
+	}
+	return r, nil
+}
+
+// resolve takes what gitdb takes: "", a branch, refs/heads/<branch> or a
+// commit id a branch reaches (no expressions).
+func (r *fakeRepo) resolve(ref string) (*fakeCommit, error) {
+	switch {
+	case ref == "":
+		ref = r.head
+	case strings.HasPrefix(ref, "refs/heads/"):
+		ref = strings.TrimPrefix(ref, "refs/heads/")
+	case commitID.MatchString(ref):
+		for _, tip := range r.branches {
+			for c := r.commits[tip]; c != nil; c = r.commits[c.parent] {
+				if c.id == ref {
+					return c, nil
+				}
+			}
+		}
+		return nil, problem(http.StatusNotFound, "not_found", "No such commit.")
+	}
+	if id, ok := r.branches[ref]; ok {
+		return r.commits[id], nil
+	}
+	return nil, problem(http.StatusNotFound, "not_found", "No such branch, tag or commit.")
+}
+
+// under is the subtree's content at path, as one string to compare.
+func (c *fakeCommit) under(p string) string {
+	if c == nil {
+		return ""
+	}
+	if v, ok := c.files[p]; ok {
+		return "f:" + v
+	}
+	var b strings.Builder
+	keys := make([]string, 0, len(c.files))
+	for k := range c.files {
+		if p == "" || strings.HasPrefix(k, p+"/") {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		b.WriteString(k + "\x00" + c.files[k] + "\x00")
+	}
+	return b.String()
+}
+
+// lastCommit is the newest commit from c back that changed path.
+func (r *fakeRepo) lastCommit(c *fakeCommit, p string) *fakeCommit {
+	for ; c != nil; c = r.commits[c.parent] {
+		if c.under(p) != r.commits[c.parent].under(p) {
+			return c
+		}
+	}
+	return nil
+}
+
+func objID(s string) string {
+	sum := sha1.Sum([]byte(s)) //nolint:gosec // fake ids
+	return hex.EncodeToString(sum[:])
+}
+
+func (r *fakeRepo) toAPI(c *fakeCommit, body bool) api.GitCommit {
+	subject, _, _ := strings.Cut(c.message, "\n")
+	sig := api.Signature{Name: "Alice", Email: "alice@acme.test", Date: c.when}
+	out := api.GitCommit{Id: c.id, TreeId: objID(c.under("")), ParentIds: []string{}, Author: sig, Committer: sig, Subject: subject}
+	if c.parent != "" {
+		out.ParentIds = []string{c.parent}
+	}
+	if body {
+		out.Body = c.message
+	}
+	return out
+}
+
+func content(p, data string, limit int) api.FileContent {
+	out := api.FileContent{Path: p, Id: objID(data), Size: int64(len(data)), Encoding: "utf-8"}
+	if len(data) > limit {
+		data, out.Truncated = data[:limit], true
+	}
+	out.Binary = strings.IndexByte(data, 0) >= 0
+	if out.Binary || !utf8.ValidString(data) {
+		out.Encoding, out.Content = "base64", base64.StdEncoding.EncodeToString([]byte(data))
+	} else {
+		out.Content = data
+	}
+	return out
+}
+
+func (g *FakeGit) TreeView(_ context.Context, repo, ref, dir string, offset, limit int, count bool) (api.TreeView, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return api.TreeView{}, Pin{}, err
+	}
+	c, err := r.resolve(ref)
+	if err != nil {
+		return api.TreeView{}, Pin{}, err
+	}
+	if _, isFile := c.files[dir]; isFile {
+		return api.TreeView{}, Pin{}, problem(http.StatusBadRequest, "not_a_directory", "The path is a file; use getBlob.")
+	}
+	children := map[string]bool{} // name -> is a directory
+	for p := range c.files {
+		rest, ok := strings.CutPrefix(p, dir+"/")
+		if dir == "" {
+			rest, ok = p, true
+		}
+		if !ok {
+			continue
+		}
+		name, _, sub := strings.Cut(rest, "/")
+		children[name] = children[name] || sub
+	}
+	if len(children) == 0 {
+		return api.TreeView{}, Pin{}, problem(http.StatusNotFound, "not_found", "No such directory.")
+	}
+	var entries []api.TreeEntry
+	for name, isDir := range children {
+		p := path.Join(dir, name)
+		e := api.TreeEntry{Name: name, Path: p, Type: "blob", Mode: "100644", Id: objID(c.under(p))}
+		if isDir {
+			e.Type, e.Mode = "tree", "040000"
+		} else {
+			e.Size = int64(len(c.files[p]))
+		}
+		entries = append(entries, e)
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if (entries[i].Type == "tree") != (entries[j].Type == "tree") {
+			return entries[i].Type == "tree"
+		}
+		return entries[i].Name < entries[j].Name
+	})
+	view := api.TreeView{CommitId: c.id, Commit: r.toAPI(c, false), TreeId: objID(c.under(dir)), Path: dir,
+		PathCommitId: r.lastCommit(c, dir).id, TotalEntries: len(entries), Commits: []api.GitCommit{}}
+	for _, e := range entries {
+		if strings.HasPrefix(strings.ToLower(e.Name), "readme") && e.Type == "blob" {
+			view.Readme = content(e.Path, c.files[e.Path], 512<<10)
+			break
+		}
+	}
+	entries = entries[min(offset, len(entries)):min(offset+limit, len(entries))]
+	seen := map[string]bool{}
+	for i := range entries {
+		lc := r.lastCommit(c, entries[i].Path)
+		entries[i].LastCommitId = lc.id
+		if !seen[lc.id] {
+			seen[lc.id] = true
+			view.Commits = append(view.Commits, r.toAPI(lc, false))
+		}
+	}
+	view.Entries = entries
+	if count {
+		for x := c; x != nil; x = r.commits[x.parent] {
+			if x.under(dir) != r.commits[x.parent].under(dir) {
+				view.CommitCount++
+			}
+		}
+	}
+	return view, Pin{Generation: r.gen}, nil
+}
+
+func (g *FakeGit) file(repo, ref, p string) (*fakeRepo, *fakeCommit, string, error) {
+	r, err := g.open(repo)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	c, err := r.resolve(ref)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	data, ok := c.files[p]
+	if !ok {
+		if c.under(p) != "" {
+			return nil, nil, "", problem(http.StatusBadRequest, "not_a_file", "The path is a directory; use getTree.")
+		}
+		return nil, nil, "", problem(http.StatusNotFound, "not_found", "No such file.")
+	}
+	return r, c, data, nil
+}
+
+var fakeLanguages = map[string]string{".go": "Go", ".md": "Markdown", ".png": ""}
+
+func (g *FakeGit) BlobView(_ context.Context, repo, ref, p string) (api.BlobView, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, c, data, err := g.file(repo, ref, p)
+	if err != nil {
+		return api.BlobView{}, Pin{}, err
+	}
+	view := api.BlobView{CommitId: c.id, File: content(p, data, 1<<20), Mode: "100644", Language: fakeLanguages[path.Ext(p)],
+		LastCommit: r.toAPI(r.lastCommit(c, p), false)}
+	if !view.File.Binary && !view.File.Truncated {
+		view.Lines = strings.Count(data, "\n")
+		if data != "" && !strings.HasSuffix(data, "\n") {
+			view.Lines++
+		}
+	}
+	return view, Pin{Generation: r.gen}, nil
+}
+
+func (g *FakeGit) RawBlob(_ context.Context, repo, ref, p string) (io.Reader, int64, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, _, data, err := g.file(repo, ref, p)
+	if err != nil {
+		return nil, 0, Pin{}, err
+	}
+	return strings.NewReader(data), int64(len(data)), Pin{Generation: r.gen}, nil
+}
+
+// diff is a against b, in path order, with whole-file patches.
+func diff(a, b *fakeCommit) []api.FileDiff {
+	paths := map[string]bool{}
+	for p := range a.files {
+		paths[p] = true
+	}
+	for p := range b.files {
+		paths[p] = true
+	}
+	var out []api.FileDiff
+	for p := range paths {
+		old, inA := a.files[p]
+		nw, inB := b.files[p]
+		if inA && inB && old == nw {
+			continue
+		}
+		f := api.FileDiff{Path: p, Status: "modified"}
+		switch {
+		case !inA:
+			f.Status = "added"
+		case !inB:
+			f.Status = "deleted"
+		}
+		oldLines, newLines := lines(old), lines(nw)
+		f.Deletions, f.Additions = len(oldLines), len(newLines)
+		if strings.IndexByte(old+nw, 0) >= 0 {
+			f.Binary, f.Additions, f.Deletions = true, 0, 0
+		} else {
+			var b bytes.Buffer
+			fmt.Fprintf(&b, "@@ -%d,%d +%d,%d @@\n", min(1, len(oldLines)), len(oldLines), min(1, len(newLines)), len(newLines))
+			for _, l := range oldLines {
+				b.WriteString("-" + l + "\n")
+			}
+			for _, l := range newLines {
+				b.WriteString("+" + l + "\n")
+			}
+			f.Patch = b.String()
+		}
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
+}
+
+func lines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}
+
+var emptyCommit = &fakeCommit{files: map[string]string{}}
+
+func (g *FakeGit) CommitView(_ context.Context, repo, id string) (api.CommitView, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return api.CommitView{}, Pin{}, err
+	}
+	c, err := r.resolve(id)
+	if err != nil {
+		return api.CommitView{}, Pin{}, err
+	}
+	parent := r.commits[c.parent]
+	if parent == nil {
+		parent = emptyCommit
+	}
+	return api.CommitView{Commit: r.toAPI(c, true), Files: diff(parent, c)}, Pin{Generation: r.gen}, nil
+}
+
+// ancestors is c and everything before it, newest first.
+func (r *fakeRepo) ancestors(c *fakeCommit) []*fakeCommit {
+	var out []*fakeCommit
+	for ; c != nil; c = r.commits[c.parent] {
+		out = append(out, c)
+	}
+	return out
+}
+
+func (r *fakeRepo) compare(base, head string, threeDot bool) (b, h, mb, from *fakeCommit, err error) {
+	if b, err = r.resolve(base); err != nil {
+		return
+	}
+	if h, err = r.resolve(head); err != nil {
+		return
+	}
+	inBase := map[string]bool{}
+	for _, x := range r.ancestors(b) {
+		inBase[x.id] = true
+	}
+	for _, x := range r.ancestors(h) {
+		if inBase[x.id] {
+			mb = x
+			break
+		}
+	}
+	from = b
+	if threeDot {
+		if mb == nil {
+			err = problem(http.StatusConflict, "unrelated_histories", "base and head share no history.")
+			return
+		}
+		from = mb
+	}
+	return
+}
+
+func toStats(fs []api.FileDiff) ([]api.FileStat, int64, int64) {
+	out := make([]api.FileStat, len(fs))
+	var add, del int64
+	for i, f := range fs {
+		out[i] = api.FileStat{Path: f.Path, Status: api.FileStatStatus(f.Status), Additions: f.Additions, Deletions: f.Deletions, Binary: f.Binary}
+		add += int64(f.Additions)
+		del += int64(f.Deletions)
+	}
+	return out, add, del
+}
+
+func (g *FakeGit) CompareView(_ context.Context, repo, base, head string, threeDot, mergeable bool) (api.CompareView, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return api.CompareView{}, Pin{}, err
+	}
+	b, h, mb, from, err := r.compare(base, head, threeDot)
+	if err != nil {
+		return api.CompareView{}, Pin{}, err
+	}
+	view := api.CompareView{BaseId: b.id, HeadId: h.id, DiffBaseId: from.id, Commits: []api.GitCommit{}}
+	if mb != nil {
+		view.MergeBaseId = mb.id
+	}
+	for _, x := range r.ancestors(h) {
+		if mb != nil && x.id == mb.id {
+			break
+		}
+		view.Ahead++
+		view.Commits = append(view.Commits, r.toAPI(x, false))
+	}
+	for _, x := range r.ancestors(b) {
+		if mb != nil && x.id == mb.id {
+			break
+		}
+		view.Behind++
+	}
+	view.Files, view.Additions, view.Deletions = toStats(diff(from, h))
+	if mergeable {
+		view.Mergeable = api.MergeStatus{Mergeable: true}
+	}
+	return view, Pin{Generation: r.gen}, nil
+}
+
+func (g *FakeGit) CompareFiles(_ context.Context, repo, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return nil, 0, Pin{}, err
+	}
+	b, err := r.resolve(baseID)
+	if err != nil {
+		return nil, 0, Pin{}, err
+	}
+	h, err := r.resolve(headID)
+	if err != nil {
+		return nil, 0, Pin{}, err
+	}
+	all := diff(b, h)
+	return all[min(offset, len(all)):min(offset+limit, len(all))], len(all), Pin{Generation: r.gen}, nil
+}
+
+func (g *FakeGit) Blame(_ context.Context, repo, ref, p string, from, to int) (api.BlameView, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, c, data, err := g.file(repo, ref, p)
+	if err != nil {
+		return api.BlameView{}, Pin{}, err
+	}
+	all := lines(data)
+	if to == 0 || to > len(all) {
+		to = len(all)
+	}
+	view := api.BlameView{CommitId: c.id, Path: p, Ranges: []api.BlameRange{}, Commits: []api.GitCommit{}, Truncated: to < len(all)}
+	seen := map[string]bool{}
+	for i := from; i <= to; i++ {
+		// The oldest commit back from c in which line i already read the same.
+		owner := c
+		for x := c; x != nil; x = r.commits[x.parent] {
+			if l := lines(x.files[p]); len(l) < i || l[i-1] != all[i-1] {
+				break
+			}
+			owner = x
+		}
+		if n := len(view.Ranges); n > 0 && view.Ranges[n-1].CommitId == owner.id {
+			view.Ranges[n-1].Count++
+			view.Ranges[n-1].Lines = append(view.Ranges[n-1].Lines, all[i-1])
+		} else {
+			view.Ranges = append(view.Ranges, api.BlameRange{CommitId: owner.id, FirstLine: i, Count: 1, OrigFirstLine: i, Lines: []string{all[i-1]}})
+		}
+		if !seen[owner.id] {
+			seen[owner.id] = true
+			view.Commits = append(view.Commits, r.toAPI(owner, false))
+		}
+	}
+	return view, Pin{Generation: r.gen}, nil
+}
+
+func (g *FakeGit) Generation(_ context.Context, repo string) (int64, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(repo)
+	if err != nil {
+		return 0, err
+	}
+	return r.gen, nil
+}

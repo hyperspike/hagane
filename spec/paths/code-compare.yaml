@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: compareCommits
+  summary: Compare two revisions
+  description: |
+    The compare page, and a pull request's header and file tree: gitdb
+    `ViewService.GetCompareView`. Patches are paged with listCompareFiles,
+    using `diff_base_id` and `head_id`.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: base
+      in: query
+      required: true
+      description: A branch, tag or commit id.
+      schema: {type: string, minLength: 1, maxLength: 255}
+    - name: head
+      in: query
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 255}
+    - name: three_dot
+      in: query
+      description: Against the merge base ("base...head"), as a pull request shows it; false compares base directly ("base..head").
+      schema: {type: boolean, default: true}
+    - name: mergeable
+      in: query
+      description: Also say whether head merges cleanly into base.
+      schema: {type: boolean, default: false}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The comparison.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CompareView'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

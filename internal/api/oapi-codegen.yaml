@@ -1,0 +1,13 @@
+# Server: strict net/http handlers and models (Codeboard's settings).
+package: api
+output: internal/api/api.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
+  embedded-spec: true
+output-options:
+  skip-prune: true
+  prefer-skip-optional-pointer: true
+  prefer-skip-optional-pointer-with-omitzero: true
+  prefer-skip-optional-pointer-on-container-types: true

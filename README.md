@@ -2,14 +2,24 @@
 
 Hagane (鋼, Japanese for "steel") is the Hyperspike forge: a software delivery platform for teams whose code is written increasingly by agents. It is the system of record and the policy enforcement point for issues, pull requests, reviews, Actions, identity, permissions, the merge queue, review tiers and audit.
 
-Status: **just started.** Nothing is built yet.
+Status: **stage S2 started.** The spec toolchain from spike 2 is in place at the root, and `make all` runs it end to end: lint, bundle, codegen, tests and `tsc`. The server still runs on the spike's in-memory store, which Postgres replaces next.
+
+| Path | What it is |
+|---|---|
+| `spec/` | The OpenAPI spec, by domain, and `permissions.yaml` (the permission catalogue, roles and scopes) |
+| `dist/openapi.yaml` | The committed bundle: the base for `make breaking` and `make policy` |
+| `cmd/specgen` | Convention checks, the policy diff, and the generated `internal/specmeta` and `mcp/tools.json` |
+| `internal/api`, `client/` | oapi-codegen output: the strict server, and a Go client other modules can import |
+| `internal/server` | Spec-driven middleware (authn, surface, permission, agent policy, audit, validation, problems) and handlers |
+| `internal/mcpgw` | The MCP gateway: one REST call per tool call |
+| `web/src/api` | The SPA's generated types and client |
 
 ## What it is
 
 - **New code.** Forgejo v17 and v19 are the reference for behaviour, scope and look. They are not a codebase to fork, and nothing is copied from them: no code, CSS, templates or locale files.
 - **API-first.** An OpenAPI 3.0 spec generates the Go server (oapi-codegen strict, `net/http`), the Go client, the SPA's types (openapi-typescript) and the MCP tools.
   - Every operation carries `x-permission`, `x-agent` and, on writes, `x-audit`.
-- **Storage on gitdb.** Hagane has no local repos and no `git` binary. Git transport, reads, diffs, blame, merges, edits and conflicts all go through gitdb's public gRPC API (`gitdb.git.v1`, gitdb milestone M5).
+- **Storage on gitdb.** Hagane has no local repos and no `git` binary. Git transport, reads, diffs, blame, merges, edits and conflicts all go through gitdb's public gRPC API (`gitdb.git.v1`, gitdb milestone M5, built 2026-12-20).
 - **Postgres only**, with sqlc and goose. A transactional event outbox, S3 for blobs, and stateless pods.
 - **UI:** a Vue 3 + Vite SPA served by Hagane on `/api/ui`. It recreates Forgejo's look and copies none of it.
 - **Compatibility:**
@@ -20,7 +30,7 @@ Status: **just started.** Nothing is built yet.
 ## Where the design lives
 
 - Architecture: [docs/README.md](docs/README.md) (§4.2–§4.7 for Hagane). The research and the Forgejo feature inventory are in [docs/research/](docs/research/).
-- Spikes: [docs/spikes/](docs/spikes/), starting with the spec toolchain.
+- Spikes: [docs/spikes/](docs/spikes/), starting with the spec toolchain. `make help` lists the build targets.
 - Docs site: `make -C docs docs` (needs mdbook).
 - gitdb public API: `gitdb/docs/milestones/m5-public-api.md`.
 

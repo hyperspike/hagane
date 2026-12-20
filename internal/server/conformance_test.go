@@ -1,0 +1,119 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
+	"github.com/getkin/kin-openapi/routers/gorillamux"
+
+	"github.com/hyperspike/hagane/internal/api"
+)
+
+// conformance checks every response the tests provoke against the spec.
+// Handlers return problems as errors rather than as the per-operation typed
+// responses, so nothing at compile time ties a handler's statuses to the
+// spec; this does it at test time instead:
+//
+//   - the status is declared on the operation, or is one the shared
+//     ErrorResponse (the operation's default) lists in x-statuses;
+//   - the body and headers validate against that response's schema.
+type conformance struct {
+	router  routers.Router
+	allowed []int // x-statuses of the shared default response
+	mu      sync.Mutex
+	errs    []string
+}
+
+func newConformance(t *testing.T) *conformance {
+	t.Helper()
+	spec, err := api.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Match any host; the two mounts are the spec's two servers.
+	spec.Servers = openapi3.Servers{{URL: "/api/v1"}, {URL: "/api/ui"}}
+	router, err := gorillamux.NewRouter(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &conformance{router: router}
+	for _, v := range spec.Components.Responses["ErrorResponse"].Value.Extensions["x-statuses"].([]any) {
+		c.allowed = append(c.allowed, int(v.(float64)))
+	}
+	t.Cleanup(func() {
+		for _, e := range c.errs {
+			t.Error("spec conformance: " + e)
+		}
+	})
+	return c
+}
+
+func (c *conformance) wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		for k, v := range rec.Header() {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+		c.check(r, rec)
+	})
+}
+
+func (c *conformance) check(r *http.Request, rec *httptest.ResponseRecorder) {
+	fail := func(f string, a ...any) {
+		c.mu.Lock()
+		c.errs = append(c.errs, fmt.Sprintf("%s %s -> %d: ", r.Method, r.URL.Path, rec.Code)+fmt.Sprintf(f, a...))
+		c.mu.Unlock()
+	}
+	// Requests the validator or CrossOriginProtection reject before routing
+	// are checked by their own tests.
+	route, params, err := c.router.FindRoute(r)
+	if err != nil {
+		if rec.Code != http.StatusNotFound && rec.Code != http.StatusForbidden {
+			fail("no route in the spec: %v", err)
+		}
+		return
+	}
+	op := route.Operation
+	if op.Responses.Status(rec.Code) == nil {
+		if op.Responses.Default() == nil || !slices.Contains(c.allowed, rec.Code) {
+			fail("status not declared by %s (declared: %s)", op.OperationID, declared(op))
+			return
+		}
+	}
+	in := &openapi3filter.ResponseValidationInput{
+		RequestValidationInput: &openapi3filter.RequestValidationInput{
+			Request: r, PathParams: params, Route: route,
+			Options: &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
+		},
+		Status:  rec.Code,
+		Header:  rec.Header(),
+		Body:    io.NopCloser(bytes.NewReader(rec.Body.Bytes())),
+		Options: &openapi3filter.Options{IncludeResponseStatus: true, MultiError: true},
+	}
+	if err := openapi3filter.ValidateResponse(context.Background(), in); err != nil {
+		fail("%s: %v", op.OperationID, err)
+	}
+}
+
+func declared(op *openapi3.Operation) string {
+	var codes []string
+	for k := range op.Responses.Map() {
+		codes = append(codes, k)
+	}
+	slices.Sort(codes)
+	return strings.Join(codes, ",")
+}

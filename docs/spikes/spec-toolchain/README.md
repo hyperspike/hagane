@@ -171,4 +171,4 @@ After those fixes the generated code is 99.9k lines, compiles, and passes `go ve
 All five follow-ups from the first pass are settled: defaults, problem conformance, scopes, approvals and MCP. What's left:
 - **Approval delivery:** notifications, elicitation in MCP clients, and enterprise policy that tightens `allow` to `approve` per org.
 - **Who mints tokens** (README §8, the token issuer), and whether fine-grained tokens are limited to repos only, or to orgs as well.
-- **Next step:** spike 3 (page-shaped gitdb RPCs) uses this toolchain, and S2 starts from this layout.
+- **Next step:** spike 3 (page-shaped gitdb RPCs) uses this toolchain, and S2 starts from this layout. *Done 2026-12-20: the toolchain is promoted to the repo root (module `github.com/hyperspike/hagane`, with the client at `client/`). This copy stays as the spike's record.*

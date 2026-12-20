@@ -1,0 +1,335 @@
+openapi: 3.0.3
+info:
+  title: Forge API (spike)
+  version: 0.1.0
+  description: |
+    Spec-toolchain spike: repositories and branches, designed to the
+    conventions in README §4.3 of the architecture. One spec, mounted twice:
+    `/api/v1` (tokens, OAuth, SPIFFE) and `/api/ui` (session cookie with
+    cross-origin protection). `x-surface` says which mounts serve an operation.
+
+    Every operation declares:
+    - `x-permission`: a permission from `permissions.yaml`; roles are data.
+    - `x-surface`: `both`, `public` or `ui`.
+    - `x-audit`: the audit event it records (every non-GET operation).
+    - `x-agent`: the default for agent principals, `allow`, `approve` or `deny`,
+      which enterprise and org policy can tighten.
+  license:
+    name: Proprietary (spike)
+servers:
+  - url: /api/v1
+  - url: /api/ui
+security:
+  - bearer: []
+  - oauth2: []
+  - session: []
+tags:
+  - name: repos
+    description: Repositories
+  - name: branches
+    description: Branches
+  - name: code
+    description: |
+      Code pages: a directory, a file, a commit, a comparison and blame,
+      each answered by one page-shaped gitdb call (spike 3). Reads that name
+      a branch or tag are revalidated by ETag, which comes from the repo's
+      gitdb generation, so a 304 costs one PostgreSQL read; reads that name
+      commit ids are immutable and cached for good.
+  - name: approvals
+    description: |
+      Human approval of agent operations marked `x-agent: approve`. The agent's
+      call returns 202 with an Approval; once the human it acts for approves,
+      the agent repeats the identical call with `Approval-Id`. An approval is
+      single-use, expires, and never grants anything: the repeated call is
+      authorized again as usual.
+paths:
+  /repositories/{repo_id}:
+    $ref: paths/repo-by-id.yaml
+  /orgs/{org}/repos:
+    $ref: paths/org-repos.yaml
+  /user/repos:
+    $ref: paths/user-repos.yaml
+  /repos/{owner}/{repo}:
+    $ref: paths/repo.yaml
+  /repos/{owner}/{repo}/restore:
+    $ref: paths/repo-restore.yaml
+  /repos/{owner}/{repo}/transfer:
+    $ref: paths/repo-transfer.yaml
+  /repos/{owner}/{repo}/transfer/accept:
+    $ref: paths/repo-transfer-accept.yaml
+  /repos/{owner}/{repo}/transfer/reject:
+    $ref: paths/repo-transfer-reject.yaml
+  /repos/{owner}/{repo}/forks:
+    $ref: paths/repo-forks.yaml
+  /repos/{owner}/{repo}/topics:
+    $ref: paths/repo-topics.yaml
+  /repos/{owner}/{repo}/properties:
+    $ref: paths/repo-properties.yaml
+  /repos/{owner}/{repo}/branches:
+    $ref: paths/branches.yaml
+  /repos/{owner}/{repo}/branches/{branch}:
+    $ref: paths/branch.yaml
+  /repos/{owner}/{repo}/branches/{branch}/rename:
+    $ref: paths/branch-rename.yaml
+  /repos/{owner}/{repo}/branches/{branch}/restore:
+    $ref: paths/branch-restore.yaml
+  /repos/{owner}/{repo}/branches/{branch}/sync:
+    $ref: paths/branch-sync.yaml
+  /repos/{owner}/{repo}/tree:
+    $ref: paths/code-tree.yaml
+  /repos/{owner}/{repo}/blob:
+    $ref: paths/code-blob.yaml
+  /repos/{owner}/{repo}/raw:
+    $ref: paths/code-raw.yaml
+  /repos/{owner}/{repo}/commits/{sha}:
+    $ref: paths/code-commit.yaml
+  /repos/{owner}/{repo}/compare:
+    $ref: paths/code-compare.yaml
+  /repos/{owner}/{repo}/compare/files:
+    $ref: paths/code-compare-files.yaml
+  /repos/{owner}/{repo}/blame:
+    $ref: paths/code-blame.yaml
+  /user/approvals:
+    $ref: paths/user-approvals.yaml
+  /approvals/{approval_id}:
+    $ref: paths/approval.yaml
+  /approvals/{approval_id}/approve:
+    $ref: paths/approval-approve.yaml
+  /approvals/{approval_id}/reject:
+    $ref: paths/approval-reject.yaml
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Personal, bot or agent token; OAuth access token; or SPIFFE JWT-SVID.
+    oauth2:
+      type: oauth2
+      description: OAuth apps. Scopes are bundles of catalogue permissions (permissions.yaml).
+      flows:
+        authorizationCode:
+          authorizationUrl: /login/oauth/authorize
+          tokenUrl: /login/oauth/token
+          scopes:
+            repo:read: Read repositories and code.
+            repo:write: Write branches; fork.
+            repo:admin: Administer repositories.
+            org:repos: List and create org repositories.
+            user:repos: Create your own repositories.
+            approvals: See and decide agent approval requests.
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+      description: SPA session, only on /api/ui.
+  parameters:
+    OwnerParam:
+      name: owner
+      in: path
+      required: true
+      description: User or org login.
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'}
+    RepoParam:
+      name: repo
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$'}
+    OrgParam:
+      name: org
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'}
+    RepoIDParam:
+      name: repo_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    BranchParam:
+      name: branch
+      in: path
+      required: true
+      description: Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.
+      schema: {type: string, minLength: 1, maxLength: 255}
+    CursorParam:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's `next_cursor`.
+      schema: {type: string, maxLength: 512}
+    LimitParam:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 30}
+    IfMatchParam:
+      name: If-Match
+      in: header
+      description: |
+        The `ETag` from a read. Required on writes that take it: missing gives
+        428, and a changed resource gives 412.
+      schema: {type: string}
+    ApprovalHeaderParam:
+      name: Approval-Id
+      in: header
+      description: For agents, the approved Approval that unlocks this call.
+      schema: {type: string, format: uuid}
+    ApprovalIDParam:
+      name: approval_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    RefParam:
+      name: ref
+      in: query
+      description: A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+      schema: {type: string, maxLength: 255}
+    DirPathParam:
+      name: path
+      in: query
+      description: A directory, relative to the root, without leading or trailing `/`; empty is the root.
+      schema: {type: string, maxLength: 4096, pattern: '^$|^[^/](.*[^/])?$'}
+    FilePathParam:
+      name: path
+      in: query
+      required: true
+      description: A file, relative to the root, without leading or trailing `/`.
+      schema: {type: string, minLength: 1, maxLength: 4096, pattern: '^[^/](.*[^/])?$'}
+    CommitIDParam:
+      name: sha
+      in: path
+      required: true
+      description: A full commit id.
+      schema: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$'}
+    IfNoneMatchParam:
+      name: If-None-Match
+      in: header
+      description: An `ETag` from an earlier read; 304 when it still holds.
+      schema: {type: string}
+    IdempotencyKeyParam:
+      name: Idempotency-Key
+      in: header
+      description: Retrying with the same key returns the first result.
+      schema: {type: string, maxLength: 128}
+  headers:
+    ETag:
+      description: Version of the resource, for If-Match.
+      schema: {type: string}
+    CacheControl:
+      description: |
+        `private, no-cache` for reads by branch or tag (revalidate with
+        If-None-Match); `private, max-age=31536000, immutable` for reads by
+        commit id.
+      schema: {type: string}
+  responses:
+    BadRequestResponse:
+      description: The request is invalid.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotModifiedResponse:
+      description: If-None-Match still holds.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
+    NotFoundResponse:
+      description: Not found, or not visible to the caller.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ConflictResponse:
+      description: Conflicts with the current state.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ApprovalRequiredResponse:
+      description: |
+        An agent called an operation that needs a human's approval. The
+        Approval is pending; repeat the call with `Approval-Id` once approved.
+      headers:
+        Location:
+          description: The Approval.
+          schema: {type: string}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Approval'}
+    PreconditionFailedResponse:
+      description: If-Match did not match the current version.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ErrorResponse:
+      description: |
+        Any other error: 400 (request validation, possible on every
+        operation), 401, 403, 428, 429 or 5xx.
+      x-statuses: [400, 401, 403, 428, 429, 500, 501, 503]
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Problem:
+      $ref: components/problem.yaml#/Problem
+    FieldError:
+      $ref: components/problem.yaml#/FieldError
+    Repository:
+      $ref: components/repos.yaml#/Repository
+    RepositoryPage:
+      $ref: components/repos.yaml#/RepositoryPage
+    CreateRepository:
+      $ref: components/repos.yaml#/CreateRepository
+    UpdateRepository:
+      $ref: components/repos.yaml#/UpdateRepository
+    Visibility:
+      $ref: components/repos.yaml#/Visibility
+    OwnerRef:
+      $ref: components/repos.yaml#/OwnerRef
+    Transfer:
+      $ref: components/repos.yaml#/Transfer
+    CreateTransfer:
+      $ref: components/repos.yaml#/CreateTransfer
+    CreateFork:
+      $ref: components/repos.yaml#/CreateFork
+    Topics:
+      $ref: components/repos.yaml#/Topics
+    Properties:
+      $ref: components/repos.yaml#/Properties
+    Branch:
+      $ref: components/branches.yaml#/Branch
+    BranchPage:
+      $ref: components/branches.yaml#/BranchPage
+    CreateBranch:
+      $ref: components/branches.yaml#/CreateBranch
+    RenameBranch:
+      $ref: components/branches.yaml#/RenameBranch
+    SyncResult:
+      $ref: components/branches.yaml#/SyncResult
+    GitCommit:
+      $ref: components/code.yaml#/GitCommit
+    Signature:
+      $ref: components/code.yaml#/Signature
+    TreeEntry:
+      $ref: components/code.yaml#/TreeEntry
+    FileContent:
+      $ref: components/code.yaml#/FileContent
+    TreeView:
+      $ref: components/code.yaml#/TreeView
+    BlobView:
+      $ref: components/code.yaml#/BlobView
+    FileStat:
+      $ref: components/code.yaml#/FileStat
+    FileDiff:
+      $ref: components/code.yaml#/FileDiff
+    MergeStatus:
+      $ref: components/code.yaml#/MergeStatus
+    CompareView:
+      $ref: components/code.yaml#/CompareView
+    CommitView:
+      $ref: components/code.yaml#/CommitView
+    FileDiffPage:
+      $ref: components/code.yaml#/FileDiffPage
+    BlameRange:
+      $ref: components/code.yaml#/BlameRange
+    BlameView:
+      $ref: components/code.yaml#/BlameView
+    Approval:
+      $ref: components/approvals.yaml#/Approval
+    ApprovalPage:
+      $ref: components/approvals.yaml#/ApprovalPage
+    ApprovalDecision:
+      $ref: components/approvals.yaml#/ApprovalDecision

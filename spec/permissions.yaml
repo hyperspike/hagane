@@ -1,0 +1,110 @@
+# Permission catalogue. Every operation's x-permission names one of these;
+# specgen fails the build if an operation names anything else, or lacks one.
+#
+# resource says what the permission is checked against, and how the
+# middleware finds it in the request:
+#   repo: the {owner}/{repo} or {repo_id} path parameters
+#   org:  the {org} path parameter
+#   self: the caller (no resource in the path)
+#
+# Roles are data: built-in roles are presets, and custom roles (enterprise,
+# org or repo level) are any subset of the permissions at their level.
+permissions:
+  repo.metadata.read:
+    resource: repo
+    description: See the repo and its settings summary.
+  repo.contents.read:
+    resource: repo
+    description: Read code, branches and tags.
+  repo.fork:
+    resource: repo
+    description: Fork the repo (creating the fork is checked in the target too).
+  repo.properties.read:
+    resource: repo
+    description: Read custom properties.
+  repo.branches.write:
+    resource: repo
+    description: Create, rename, restore and sync branches (rulesets still apply).
+  repo.branches.delete:
+    resource: repo
+    description: Delete branches (rulesets still apply).
+  repo.settings.write:
+    resource: repo
+    description: Change name, description, visibility, default branch, archive, topics.
+  repo.delete:
+    resource: repo
+    description: Soft-delete the repo.
+  repo.restore:
+    resource: repo
+    description: Restore a soft-deleted repo.
+  repo.transfer:
+    resource: repo
+    description: Start or cancel a transfer.
+  repo.transfer.respond:
+    resource: repo
+    description: Accept or reject a transfer into an owner you administer.
+  repo.properties.write:
+    resource: repo
+    description: Set custom properties. A policy change, so admin-only by default.
+  org.repos.list:
+    resource: org
+    description: List the org's repos (results are still filtered by visibility).
+  org.repos.create:
+    resource: org
+    description: Create repos in the org.
+  user.repos.create:
+    resource: self
+    description: Create repos in your own namespace.
+  approvals.read:
+    resource: self
+    description: See approval requests you made (agents) or must decide (humans).
+  approvals.decide:
+    resource: self
+    description: Approve or reject an agent's request made on your behalf.
+
+# OAuth scopes, and the presets a fine-grained token starts from. A token's
+# permissions are the union of its scopes (or an explicit list); what it can
+# do is the intersection of those with what its principal can do. Scopes
+# only ever narrow.
+scopes:
+  repo:read:
+    permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.repos.list]
+  repo:write:
+    extends: repo:read
+    permissions: [repo.branches.write, repo.branches.delete, repo.fork]
+  repo:admin:
+    extends: repo:write
+    permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
+                  repo.transfer.respond, repo.properties.write]
+  org:repos:
+    permissions: [org.repos.list, org.repos.create]
+  user:repos:
+    permissions: [user.repos.create]
+  approvals:
+    permissions: [approvals.read, approvals.decide]
+
+roles:
+  repo:
+    read:
+      permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read]
+    write:
+      extends: read
+      permissions: [repo.branches.write, repo.branches.delete]
+    maintain:
+      extends: write
+      permissions: [repo.settings.write]
+    admin:
+      extends: maintain
+      permissions: [repo.delete, repo.restore, repo.transfer, repo.transfer.respond,
+                    repo.properties.write]
+  org:
+    # Everyone, signed in or not, holds viewer on every org; what they can
+    # see in a listing is still filtered by each repo's visibility.
+    viewer:
+      permissions: [org.repos.list]
+    member:
+      extends: viewer
+      permissions: []
+    owner:
+      extends: member
+      permissions: [org.repos.create]

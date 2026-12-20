@@ -1,0 +1,1744 @@
+[
+  {
+    "name": "compare_commits",
+    "title": "Compare two revisions",
+    "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "A branch, tag or commit id.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "head": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "mergeable": {
+          "default": false,
+          "description": "Also say whether head merges cleanly into base.",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "three_dot": {
+          "default": true,
+          "description": "Against the merge base (\"base...head\"), as a pull request shows it; false compares base directly (\"base..head\").",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base",
+        "head",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "base": {
+          "in": "query",
+          "name": "base"
+        },
+        "head": {
+          "in": "query",
+          "name": "head"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "mergeable": {
+          "in": "query",
+          "name": "mergeable"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "three_dot": {
+          "in": "query",
+          "name": "three_dot"
+        }
+      },
+      "id": "compareCommits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/compare"
+    }
+  },
+  {
+    "name": "create_branch",
+    "title": "Create a branch",
+    "description": "Create a branch.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "from": {
+              "description": "Branch, tag or commit to start from.",
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "from"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createBranch",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/branches"
+    }
+  },
+  {
+    "name": "create_fork",
+    "title": "Fork a repository",
+    "description": "Fork a repository. A fork of a private repo is private. Creating in the target also needs org.repos.create there.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "default_branch_only": {
+              "default": true,
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "organization": {
+              "description": "Fork into this org; omitted means the caller.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "idempotency_key": {
+          "description": "Retrying with the same key returns the first result.",
+          "maxLength": 128,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "idempotency_key": {
+          "in": "header",
+          "name": "Idempotency-Key"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createFork",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/forks"
+    }
+  },
+  {
+    "name": "create_org_repository",
+    "title": "Create a repository in an org",
+    "description": "Create a repository in an org. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "auto_init": {
+              "default": false,
+              "type": "boolean"
+            },
+            "default_branch": {
+              "default": "main",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            "name": {
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            },
+            "object_format": {
+              "default": "sha256",
+              "enum": [
+                "sha1",
+                "sha256"
+              ],
+              "type": "string"
+            },
+            "template": {
+              "description": "`owner/name` of a template repo.",
+              "type": "string"
+            },
+            "visibility": {
+              "default": "private"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "idempotency_key": {
+          "description": "Retrying with the same key returns the first result.",
+          "maxLength": 128,
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "idempotency_key": {
+          "in": "header",
+          "name": "Idempotency-Key"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "createOrgRepository",
+      "method": "POST",
+      "path": "/orgs/{org}/repos"
+    }
+  },
+  {
+    "name": "delete_branch",
+    "title": "Delete a branch",
+    "description": "Delete a branch. Restorable from gitdb's ref_log until the retention policy expires it. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "branch": {
+          "description": "Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "branch": {
+          "in": "path",
+          "name": "branch"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteBranch",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "get_approval",
+    "title": "Get an approval request",
+    "description": "Get an approval request. Visible to the agent that made it and the human it acts for.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "approval_id": {
+          "in": "path",
+          "name": "approval_id"
+        }
+      },
+      "id": "getApproval",
+      "method": "GET",
+      "path": "/approvals/{approval_id}"
+    }
+  },
+  {
+    "name": "get_blame",
+    "title": "Blame a file",
+    "description": "Blame a file. The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_line": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "to_line": {
+          "description": "Last line, inclusive; at most 5000 lines after from_line.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "from_line": {
+          "in": "query",
+          "name": "from_line"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "to_line": {
+          "in": "query",
+          "name": "to_line"
+        }
+      },
+      "id": "getBlame",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/blame"
+    }
+  },
+  {
+    "name": "get_blob",
+    "title": "Get a file with its last commit",
+    "description": "Get a file with its last commit. The file page: gitdb `ViewService.GetBlobView`. Content is capped at\n1 MiB; `file.truncated` says to read the rest with getRawBlob.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getBlob",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/blob"
+    }
+  },
+  {
+    "name": "get_branch",
+    "title": "Get a branch",
+    "description": "Get a branch.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "description": "Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "branch": {
+          "in": "path",
+          "name": "branch"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getBranch",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "get_commit",
+    "title": "Get a commit and its changes",
+    "description": "Get a commit and its changes. The commit page: gitdb `CommitService.GetCommit` and\n`DiffService.CommitDiff`, in parallel. A commit id is immutable, so the\nresponse is cached for good.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "description": "A full commit id.",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "path",
+          "name": "sha"
+        }
+      },
+      "id": "getCommit",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/commits/{sha}"
+    }
+  },
+  {
+    "name": "get_properties",
+    "title": "Get a repository's custom properties",
+    "description": "Get a repository's custom properties.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getProperties",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/properties"
+    }
+  },
+  {
+    "name": "get_raw_blob",
+    "title": "Get a file's bytes",
+    "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRawBlob",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/raw"
+    }
+  },
+  {
+    "name": "get_repository",
+    "title": "Get a repository",
+    "description": "Get a repository.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepository",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}"
+    }
+  },
+  {
+    "name": "get_repository_by_id",
+    "title": "Get a repository by id",
+    "description": "Get a repository by id.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "repo_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "repo_id": {
+          "in": "path",
+          "name": "repo_id"
+        }
+      },
+      "id": "getRepositoryById",
+      "method": "GET",
+      "path": "/repositories/{repo_id}"
+    }
+  },
+  {
+    "name": "get_topics",
+    "title": "Get a repository's topics",
+    "description": "Get a repository's topics.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getTopics",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/topics"
+    }
+  },
+  {
+    "name": "get_tree",
+    "title": "Get a directory with its last commits",
+    "description": "Get a directory with its last commits. The repo home (no `path`) and the tree page in one call: gitdb\n`ViewService.GetTreeView`. The SPA calls getRepository alongside it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "count_commits": {
+          "default": false,
+          "description": "Count the commits that change `path` (the repo home shows it). Costs a history walk.",
+          "type": "boolean"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A directory, relative to the root, without leading or trailing `/`; empty is the root.",
+          "maxLength": 4096,
+          "pattern": "^$|^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "count_commits": {
+          "in": "query",
+          "name": "count_commits"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getTree",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/tree"
+    }
+  },
+  {
+    "name": "list_branches",
+    "title": "List branches",
+    "description": "List branches.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "active",
+          "description": "`deleted` lists restorable deleted branches.",
+          "enum": [
+            "active",
+            "deleted"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listBranches",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/branches"
+    }
+  },
+  {
+    "name": "list_compare_files",
+    "title": "List a comparison's file patches",
+    "description": "List a comparison's file patches. A page of patches, for the compare page and a pull request's Files tab:\ngitdb `DiffService.CompareDiff` limited to the page's paths. It takes the\nids compareCommits resolved, not refs, so a page never mixes two heads, and\nis cached for good.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base_id": {
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "head_id": {
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_id",
+        "head_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "base_id": {
+          "in": "query",
+          "name": "base_id"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "head_id": {
+          "in": "query",
+          "name": "head_id"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listCompareFiles",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/compare/files"
+    }
+  },
+  {
+    "name": "list_forks",
+    "title": "List forks visible to the caller",
+    "description": "List forks visible to the caller.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listForks",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/forks"
+    }
+  },
+  {
+    "name": "list_my_approvals",
+    "title": "List approval requests you must decide, or that you (an agent) made",
+    "description": "List approval requests you must decide, or that you (an agent) made.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "state": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected",
+            "expired",
+            "used"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listMyApprovals",
+      "method": "GET",
+      "path": "/user/approvals"
+    }
+  },
+  {
+    "name": "list_org_repositories",
+    "title": "List an org's repositories visible to the caller",
+    "description": "List an org's repositories visible to the caller.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "active",
+          "description": "`deleted` lists soft-deleted repos (needs repo.restore on each).",
+          "enum": [
+            "active",
+            "deleted"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listOrgRepositories",
+      "method": "GET",
+      "path": "/orgs/{org}/repos"
+    }
+  },
+  {
+    "name": "rename_branch",
+    "title": "Rename a branch",
+    "description": "Rename a branch. Updates open pull request bases and rulesets that name the branch. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "new_name": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "new_name"
+          ],
+          "type": "object"
+        },
+        "branch": {
+          "description": "Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "branch",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "branch": {
+          "in": "path",
+          "name": "branch"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "renameBranch",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/branches/{branch}/rename"
+    }
+  },
+  {
+    "name": "replace_topics",
+    "title": "Replace a repository's topics",
+    "description": "Replace a repository's topics.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "topics": {
+              "items": {
+                "pattern": "^[a-z0-9][-.a-z0-9]{0,34}$",
+                "type": "string"
+              },
+              "maxItems": 25,
+              "type": "array"
+            }
+          },
+          "required": [
+            "topics"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "replaceTopics",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/topics"
+    }
+  },
+  {
+    "name": "restore_branch",
+    "title": "Restore a deleted branch",
+    "description": "Restore a deleted branch.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "description": "Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "branch": {
+          "in": "path",
+          "name": "branch"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "restoreBranch",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/branches/{branch}/restore"
+    }
+  },
+  {
+    "name": "sync_fork_branch",
+    "title": "Fast-forward a fork's branch from its upstream",
+    "description": "Fast-forward a fork's branch from its upstream.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "description": "Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "branch": {
+          "in": "path",
+          "name": "branch"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "syncForkBranch",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/branches/{branch}/sync"
+    }
+  },
+  {
+    "name": "update_repository",
+    "title": "Update repository settings",
+    "description": "Update repository settings. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "description": "A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:\nfalse) so that false and empty values can be set, not mistaken for absent.\n",
+          "minProperties": 1,
+          "properties": {
+            "archived": {
+              "type": "boolean"
+            },
+            "default_branch": {
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            "name": {
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            },
+            "visibility": {}
+          },
+          "type": "object"
+        },
+        "if_match": {
+          "description": "The `ETag` from a read. Required on writes that take it: missing gives\n428, and a changed resource gives 412.\n",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "if_match": {
+          "in": "header",
+          "name": "If-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateRepository",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}"
+    }
+  }
+]

@@ -1,0 +1,192 @@
+package server_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/server"
+)
+
+// val is *p, or the zero value.
+func val[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
+}
+
+// Spike 3: the code pages through the generated client, every response
+// checked against the spec. Reads by branch revalidate from the generation;
+// reads by commit id are immutable.
+func TestCodePages(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(server.TokenBob)
+
+	// The repo home: the root with last commits, the README and the count.
+	home, err := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{CountCommits: ptr(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if home.StatusCode() != 200 {
+		t.Fatalf("getTree: %d %s", home.StatusCode(), home.Body)
+	}
+	v := home.JSON200
+	var names []string
+	for _, e := range v.Entries {
+		names = append(names, string(e.Type)+":"+e.Name)
+	}
+	if strings.Join(names, ",") != "tree:cmd,tree:docs,blob:README.md,blob:logo.png" || val(v.CommitCount) != 2 ||
+		!strings.HasPrefix(val(v.Readme).Content, "# widgets") || len(v.Commits) != 2 || v.CommitId != h.srv.Git.Branch(server.RepoWidgets, "main") {
+		t.Fatalf("home = %+v", v)
+	}
+	etag := home.HTTPResponse.Header.Get("ETag")
+	if !strings.HasPrefix(etag, `"g7.`) || home.HTTPResponse.Header.Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("home ETag %q, Cache-Control %q", etag, home.HTTPResponse.Header.Get("Cache-Control"))
+	}
+	// Revalidation: 304 until a push moves the generation.
+	again, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{CountCommits: ptr(true), IfNoneMatch: &etag})
+	if again.StatusCode() != http.StatusNotModified {
+		t.Fatalf("revalidate: %d", again.StatusCode())
+	}
+	h.srv.Git.Push(server.RepoWidgets, "main", "Add a changelog", map[string]string{"CHANGELOG.md": "- widgets\n"})
+	again, _ = bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{CountCommits: ptr(true), IfNoneMatch: &etag})
+	if again.StatusCode() != 200 || val(again.JSON200.CommitCount) != 3 || again.HTTPResponse.Header.Get("ETag") == etag {
+		t.Fatalf("after a push: %d %s", again.StatusCode(), again.Body)
+	}
+
+	// Pages: a cursor pins nothing by itself; the SPA pages by commit id.
+	main := again.JSON200.CommitId
+	p1, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Ref: &main, Limit: ptr(2)})
+	if p1.StatusCode() != 200 || len(p1.JSON200.Entries) != 2 || val(p1.JSON200.NextCursor) == "" || p1.JSON200.TotalEntries != 5 ||
+		!strings.Contains(p1.HTTPResponse.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("page 1: %d %s", p1.StatusCode(), p1.Body)
+	}
+	p2, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Ref: &main, Limit: ptr(2), Cursor: p1.JSON200.NextCursor})
+	if p2.StatusCode() != 200 || p2.JSON200.Entries[0].Name != "CHANGELOG.md" {
+		t.Fatalf("page 2: %d %s", p2.StatusCode(), p2.Body)
+	}
+	// An immutable read revalidates with no gitdb call at all.
+	imm := p1.HTTPResponse.Header.Get("ETag")
+	if r, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Ref: &main, Limit: ptr(2), IfNoneMatch: &imm}); r.StatusCode() != 304 {
+		t.Fatalf("immutable revalidate: %d", r.StatusCode())
+	}
+
+	// A subdirectory and a file.
+	sub, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Path: ptr("cmd/widgets")})
+	if sub.StatusCode() != 200 || len(sub.JSON200.Entries) != 1 || sub.JSON200.Entries[0].Path != "cmd/widgets/main.go" {
+		t.Fatalf("subdir: %d %s", sub.StatusCode(), sub.Body)
+	}
+	blob, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd/widgets/main.go"})
+	if blob.StatusCode() != 200 || val(blob.JSON200.Language) != "Go" || blob.JSON200.Lines != 5 || val(blob.JSON200.LastCommit).Subject != "Print a widget" {
+		t.Fatalf("getBlob: %d %s", blob.StatusCode(), blob.Body)
+	}
+	bin, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "logo.png"})
+	if bin.StatusCode() != 200 || !bin.JSON200.File.Binary || string(bin.JSON200.File.Encoding) != "base64" || bin.JSON200.Lines != 0 {
+		t.Fatalf("binary: %d %s", bin.StatusCode(), bin.Body)
+	}
+	raw, _ := bob.GetRawBlobWithResponse(ctx, "acme", "widgets", &client.GetRawBlobParams{Path: "logo.png"})
+	if raw.StatusCode() != 200 || string(raw.Body) != "\x89PNG\x00\x01" || raw.HTTPResponse.Header.Get("Content-Disposition") != "attachment" ||
+		!strings.Contains(raw.HTTPResponse.Header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("getRawBlob: %d %q %v", raw.StatusCode(), raw.Body, raw.HTTPResponse.Header)
+	}
+
+	// A commit, immutable.
+	cm, _ := bob.GetCommitWithResponse(ctx, "acme", "widgets", main, nil)
+	if cm.StatusCode() != 200 || len(cm.JSON200.Files) != 1 || string(cm.JSON200.Files[0].Status) != "added" || val(cm.JSON200.Commit.Body) == "" ||
+		!strings.Contains(cm.HTTPResponse.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("getCommit: %d %s", cm.StatusCode(), cm.Body)
+	}
+
+	// A pull request's view of feature/x into main: three-dot, then patches by page.
+	cmp, _ := bob.CompareCommitsWithResponse(ctx, "acme", "widgets", &client.CompareCommitsParams{Base: "main", Head: "feature/x", Mergeable: ptr(true)})
+	if cmp.StatusCode() != 200 {
+		t.Fatalf("compareCommits: %d %s", cmp.StatusCode(), cmp.Body)
+	}
+	c := cmp.JSON200
+	if c.Ahead != 2 || c.Behind != 1 || len(c.Files) != 2 || val(c.DiffBaseId) != val(c.MergeBaseId) || !val(c.Mergeable).Mergeable {
+		t.Fatalf("compare = %+v", c)
+	}
+	fp, _ := bob.ListCompareFilesWithResponse(ctx, "acme", "widgets", &client.ListCompareFilesParams{BaseId: val(c.DiffBaseId), HeadId: c.HeadId, Limit: ptr(1)})
+	if fp.StatusCode() != 200 || len(fp.JSON200.Files) != 1 || val(fp.JSON200.Files[0].Patch) == "" || val(fp.JSON200.NextCursor) == "" {
+		t.Fatalf("listCompareFiles: %d %s", fp.StatusCode(), fp.Body)
+	}
+	fp2, _ := bob.ListCompareFilesWithResponse(ctx, "acme", "widgets", &client.ListCompareFilesParams{BaseId: val(c.DiffBaseId), HeadId: c.HeadId, Limit: ptr(1), Cursor: fp.JSON200.NextCursor})
+	if fp2.StatusCode() != 200 || len(fp2.JSON200.Files) != 1 || val(fp2.JSON200.NextCursor) != "" || fp2.JSON200.Files[0].Path == fp.JSON200.Files[0].Path {
+		t.Fatalf("page 2: %d %s", fp2.StatusCode(), fp2.Body)
+	}
+
+	// Blame.
+	bl, _ := bob.GetBlameWithResponse(ctx, "acme", "widgets", &client.GetBlameParams{Path: "cmd/widgets/main.go"})
+	if bl.StatusCode() != 200 || len(bl.JSON200.Ranges) != 2 || len(bl.JSON200.Commits) != 2 || bl.JSON200.Ranges[0].Count != 2 {
+		t.Fatalf("getBlame: %d %s", bl.StatusCode(), bl.Body)
+	}
+
+	// Agents read code like their human; visibility hides the repo from others.
+	if r, _ := h.as(server.TokenAgentBob).GetTreeWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 200 {
+		t.Fatalf("agent: %d", r.StatusCode())
+	}
+	if r, _ := h.as(server.TokenCarol).GetTreeWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 404 {
+		t.Fatalf("carol: %d", r.StatusCode())
+	}
+	if r, _ := h.as("").GetTreeWithResponse(ctx, "acme", "site", nil); r.StatusCode() != 200 {
+		t.Fatalf("anonymous on a public repo: %d %s", r.StatusCode(), r.Body)
+	}
+}
+
+func TestCodePageErrors(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(server.TokenBob)
+	cases := []struct {
+		name string
+		do   func() (int, []byte)
+		want int
+		code string
+	}{
+		{"dot-dot", func() (int, []byte) {
+			r, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd/../README.md"})
+			return r.StatusCode(), r.Body
+		}, 400, "invalid_path"},
+		{"leading slash", func() (int, []byte) {
+			r, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "/README.md"})
+			return r.StatusCode(), r.Body
+		}, 400, "invalid_request"},
+		{"tree of a file", func() (int, []byte) {
+			r, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Path: ptr("README.md")})
+			return r.StatusCode(), r.Body
+		}, 400, "not_a_directory"},
+		{"blob of a directory", func() (int, []byte) {
+			r, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd"})
+			return r.StatusCode(), r.Body
+		}, 400, "not_a_file"},
+		{"no such ref", func() (int, []byte) {
+			r, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Ref: ptr("nope")})
+			return r.StatusCode(), r.Body
+		}, 404, "not_found"},
+		{"short commit id", func() (int, []byte) {
+			r, _ := bob.GetCommitWithResponse(ctx, "acme", "widgets", "abc123", nil)
+			return r.StatusCode(), r.Body
+		}, 400, "invalid_request"},
+		{"blame range", func() (int, []byte) {
+			r, _ := bob.GetBlameWithResponse(ctx, "acme", "widgets", &client.GetBlameParams{Path: "README.md", FromLine: ptr(10), ToLine: ptr(2)})
+			return r.StatusCode(), r.Body
+		}, 400, "invalid_range"},
+		{"bad cursor", func() (int, []byte) {
+			r, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Cursor: ptr("!!")})
+			return r.StatusCode(), r.Body
+		}, 400, "invalid_cursor"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, body := c.do()
+			if c.code == "invalid_request" && (!strings.Contains(string(body), `"field":"`) || strings.Contains(string(body), `"field":""`)) {
+				t.Fatalf("no field named: %s", body)
+			}
+			if got != c.want || code(t, body) != c.code {
+				t.Fatalf("got %d %s, want %d %s", got, body, c.want, c.code)
+			}
+		})
+	}
+}

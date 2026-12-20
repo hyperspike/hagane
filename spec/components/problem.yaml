@@ -1,0 +1,25 @@
+Problem:
+  description: An error, as RFC 9457 problem details.
+  type: object
+  required: [type, title, status]
+  properties:
+    type:
+      type: string
+      description: A URI naming the problem type.
+      example: https://forge.example/problems/not-found
+    title: {type: string}
+    status: {type: integer}
+    detail: {type: string}
+    instance: {type: string, description: The request id.}
+    code:
+      type: string
+      description: A stable machine-readable code, e.g. `agent_approval_required`.
+    errors:
+      type: array
+      items: {$ref: '#/FieldError'}
+FieldError:
+  type: object
+  required: [field, message]
+  properties:
+    field: {type: string}
+    message: {type: string}
