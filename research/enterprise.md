@@ -45,7 +45,7 @@ Regulatory dates come from secondary sources; verify them against EUR-Lex.
 | Repo creation, visibility, fork and outside-collaborator policies | GH enterprise policies; EMU blocks outside collaboration | Policies in the #1 hierarchy |
 | Admin impersonation | Reason, user notified, time-boxed, audited as actor ≠ subject | Reuses the on-behalf-of and emergency-override models |
 | Per-principal rate limits with exemptions | Bitbucket DC token buckets and a rate-limited-users log ([Atlassian](https://confluence.atlassian.com/bitbucketserver101/improving-instance-stability-with-rate-limiting-1721011866.html)) | Separate budgets for agents |
-| Audit streaming per instance and per group | GitLab streams at instance and group level ([GL](https://docs.gitlab.com/administration/audit_event_streaming)) | Streams per enterprise, per org and per instance |
+| Audit streaming per instance and per group | GitLab streams at instance and group level ([GL](https://docs.gitlab.com/administration/audit_event_streaming)) | Streams per enterprise, per org and per instance ; **plus pull: Iceberg tables on S3** with KMS and OIDC federation ([siem-export.md](siem-export.md)) |
 | SARIF ingest, dependency graph, SBOM export, vulnerability alerts | GH code scanning, Dependabot, SBOM. GitLab security dashboards | Ingest and export in v1; native scanners later. Codeboard's dependency graphs help here. |
 | Protected environments and deployment approvals | GitLab protected environments; GH environment rules | SOX change management. Part of the rules engine. |
 | Importers (GitHub, GitLab, Bitbucket) and full export | GH Enterprise Importer | Sales enabler; DORA requires an exit strategy. Moves from S5 to v1. |

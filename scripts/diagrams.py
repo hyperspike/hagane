@@ -291,7 +291,10 @@ def events():
 
     alog = d.box("<b>Audit log</b><br>own catalogue, hash-chained;<br>read/clone class "
                  "batch-anchored", 300, 520, 260, 70, AUDIT)
-    siem = d.box("<b>SIEM streams</b><br>per enterprise, org, instance", 640, 525, 220, 60, AUDIT)
+    siem = d.box("<b>Push to SIEM</b><br>HTTPS/JSON, syslog, Splunk HEC", 640, 485, 240, 60, AUDIT)
+    lake = d.box("<b>Pull: Iceberg on S3</b><br>Parquet, SSE-KMS (tenant or customer key),<br>"
+                 "OIDC federation; REST catalog later", 640, 565, 300, 70, AUDIT)
+    d.edge(alog, lake, exit=(1, 0.75), entry=(0, 0.5))
     d.edge(tx, alog, exit=(0.5, 1), entry=(0, 0.5), points=((130, 555),))
     d.edge(push, alog, "read + clone events", style=DASHED, exit=(0, 0.5), entry=(0, 0.8),
            points=((10, 87), (10, 610), (280, 610), (280, 576)))

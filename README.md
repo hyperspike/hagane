@@ -282,7 +282,8 @@ The client book is **enterprise**. Auditing, security controls, SCIM/OIDC and fi
 - **Delivery:**
   - an audit API with filters;
   - CSV and JSON export;
-  - **streaming to a SIEM** (an outbox consumer: HTTPS/JSON, syslog, S3, Splunk HEC).
+  - **push to a SIEM** (an outbox consumer: HTTPS/JSON, syslog, Splunk HEC) for real-time alerting;
+  - **pull: Iceberg tables on S3** for lake and SIEM queries. Parquet files with SSE-KMS under the tenant's or customer's key. **No static credentials:** writes into the customer's bucket use OIDC federation from the tenant's issuer (AWS web identity, GCP Workload Identity Federation, Azure federated credentials). A hosted option later exposes an Iceberg REST catalog that vends short-lived, prefix-scoped credentials. Rows carry the hash chain, and commits are anchored under Object Lock. Design: [research/siem-export.md](research/siem-export.md).
 - **Evidence:** feeds the SOC 2 / Probo control evidence directly.
 - **Every audited action is declared in the spec** (`x-audit: {event, fields}`), so audit coverage is generated and tested like `x-permission`.
 
@@ -441,6 +442,7 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
   - consistent point-in-time restore.
 - **`internal` repo visibility is in.** It means readable by any member of the enterprise tenant, which is a single RLS predicate now that the enterprise is the tenant. This supersedes the earlier "no internal", which assumed the org was the tenant.
 - **Legal hold wins over crypto-shred:** a shred is refused while a hold is active.
+- **Pull-based SIEM export is planned** (2026-12-20): audit and git-access events go to Iceberg tables on S3 as Parquet. Encryption is SSE-KMS. Writes into customer buckets use OIDC federation, and a hosted Iceberg REST catalog with vended credentials comes later. This is in addition to push delivery.
 
 **Still open:**
 1. **Forge licence:** a free choice now, since nothing is copied from Forgejo. Options: Apache-2.0 (matches Codeboard), GPLv3+ or AGPL, or source-available.
@@ -453,6 +455,7 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 8. **gitdb and registry licences.**
 9. **Multi-enterprise users:** can a non-managed user belong to more than one enterprise? Managed (EMU-style) users belong to exactly one.
 10. **Cell topology for SaaS:** regions at launch, plus whether there's a Dedicated (single-tenant) offering.
+11. **Pull-based SIEM timing:** both modes are planned. Still open: which ship in v1. Recommended: the customer-owned bucket first, the hosted REST catalog after. See [research/siem-export.md](research/siem-export.md).
 
 ## 9. Next spikes
 
@@ -463,3 +466,7 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 5. **Runner protocol:** a minimal connect-rpc runner service from `actions-proto` that gitea-runner (Kubernetes backend) and forgejo-runner can register with and run a job on.
 6. **Look rewrite:** catalogue Forgejo's visual design (themes, components, page layouts) from screenshots and the running UI, then build new Vue design tokens and base components that recreate it. Copy no CSS.
 7. **S0 ingest worker:** webhook, clone and Codeboard Ingest against stock Forgejo.
+8. **Iceberg audit export:**
+   - an append-only Iceberg writer (iceberg-go, or arrow-go Parquet plus a REST catalog commit) into a bucket in another account via OIDC web identity, with SSE-KMS;
+   - the minimal grants and exactly-once resume from the snapshot summary;
+   - then Lakekeeper or Polaris for the hosted mode.

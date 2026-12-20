@@ -12,6 +12,7 @@
 - [Software factory](research/software-factory.md)
 - [UI security: CSRF and the SPA](research/ui-security.md)
 - [Enterprise gap analysis](research/enterprise.md)
+  - [Pull-based SIEM: Iceberg on S3](research/siem-export.md)
 
 # Forgejo feature inventory
 
