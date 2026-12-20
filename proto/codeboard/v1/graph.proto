@@ -125,6 +125,8 @@ message FindingToolResult {
   int32 introduced = 6;
   int32 fixed = 7;
   bool baseline = 8;
+  // Style findings left out: the scope does not store them.
+  int32 style_skipped = 9;
 }
 
 message NodeStatsRequest {

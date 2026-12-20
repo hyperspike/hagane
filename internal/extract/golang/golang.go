@@ -164,6 +164,9 @@ type state struct {
 	libs     map[string]*types.Package
 	checking map[string]bool
 	warnings []string
+	// fullInfo records everything go/types can in each unit's Info, as
+	// analysers need (TypeChecked); extraction needs less.
+	fullInfo bool
 }
 
 // Extract implements extract.Extractor. It drops the refs to protobuf rpcs;
@@ -176,41 +179,10 @@ func (x Extractor) Extract(ctx context.Context, opts extract.Options) ([]codegra
 // ExtractRefs implements extract.Linker: generated connect-go and grpc-go
 // code links to the protobuf rpcs it serves and calls (rpc.go).
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
-	fsys := extract.FSOf(opts)
-	s := &state{fsys: fsys, opts: opts, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
-		libs: map[string]*types.Package{}, checking: map[string]bool{}}
-
-	modules, err := findModules(fsys, opts)
+	s, importPaths, err := load(ctx, opts)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	s.modules = modules
-	byDir := map[string][]string{}
-	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".go") }, func(rel string) error {
-		byDir[path.Dir(rel)] = append(byDir[path.Dir(rel)], rel)
-		return nil
-	}); err != nil {
-		return nil, nil, nil, err
-	}
-	dirs := make([]string, 0, len(byDir))
-	for d := range byDir {
-		dirs = append(dirs, d)
-	}
-	slices.Sort(dirs)
-	bctx := buildContext(fsys)
-	for _, dir := range dirs {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, err
-		}
-		s.loadDir(&bctx, modules, dir, byDir[dir])
-	}
-
-	importPaths := make([]string, 0, len(s.pkgs))
-	for p := range s.pkgs {
-		importPaths = append(importPaths, p)
-	}
-	slices.Sort(importPaths)
-
 	e := newEmitter(s)
 	e.findMounts()
 	for _, ip := range importPaths {
@@ -395,6 +367,91 @@ func (s *state) loadDir(bctx *build.Context, mods []module, dir string, files []
 	}
 }
 
+// load parses the corpus's Go files into packages, and returns their import
+// paths in order.
+func load(ctx context.Context, opts extract.Options) (*state, []string, error) {
+	fsys := extract.FSOf(opts)
+	s := &state{fsys: fsys, opts: opts, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
+		libs: map[string]*types.Package{}, checking: map[string]bool{}}
+
+	modules, err := findModules(fsys, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.modules = modules
+	byDir := map[string][]string{}
+	if err := extract.WalkFiles(fsys, opts, func(name string) bool { return strings.HasSuffix(name, ".go") }, func(rel string) error {
+		byDir[path.Dir(rel)] = append(byDir[path.Dir(rel)], rel)
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+	dirs := make([]string, 0, len(byDir))
+	for d := range byDir {
+		dirs = append(dirs, d)
+	}
+	slices.Sort(dirs)
+	bctx := buildContext(fsys)
+	for _, dir := range dirs {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		s.loadDir(&bctx, modules, dir, byDir[dir])
+	}
+
+	importPaths := make([]string, 0, len(s.pkgs))
+	for p := range s.pkgs {
+		importPaths = append(importPaths, p)
+	}
+	slices.Sort(importPaths)
+	return s, importPaths, nil
+}
+
+// Package is a type-checked package, for analysers
+// (internal/analyze): a library with its in-package tests, or an external
+// test package. Imports outside the corpus are empty packages.
+type Package struct {
+	Fset  *token.FileSet
+	Files []*ast.File
+	// Paths are the files' repository-relative paths, parallel to Files.
+	Paths []string
+	Pkg   *types.Package
+	Info  *types.Info
+}
+
+// TypeChecked parses and type-checks the corpus's Go packages as Extract
+// does, with complete type information, for analysers.
+func TypeChecked(ctx context.Context, opts extract.Options) ([]Package, []string, error) {
+	s, importPaths, err := load(ctx, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []Package
+	add := func(u *unit) {
+		if u.pkg != nil && len(u.files) > 0 {
+			out = append(out, Package{Fset: s.fset, Files: u.files, Paths: u.paths, Pkg: u.pkg, Info: u.info})
+		}
+	}
+	for _, ip := range importPaths {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		p := s.pkgs[ip]
+		if _, err := s.lib(ip); err != nil {
+			s.warnf("%s: %v", p.dir, err)
+		}
+		s.fullInfo = true
+		if files := append(slices.Clone(p.lib), p.tests...); len(files) > 0 {
+			add(s.check(dirID(p.dir), ip, files))
+		}
+		if len(p.xtests) > 0 {
+			add(s.check(dirID(p.dir)+"_test", ip+"_test", p.xtests))
+		}
+		s.fullInfo = false
+	}
+	return out, s.warnings, nil
+}
+
 // lib type-checks a package's library files (no tests), as importers see
 // it. Results are cached.
 func (s *state) lib(importPath string) (*types.Package, error) {
@@ -425,6 +482,12 @@ func (s *state) check(id, importPath string, paths []string) *unit {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Types:      map[ast.Expr]types.TypeAndValue{},
 	}}
+	if s.fullInfo {
+		u.info.Implicits = map[ast.Node]types.Object{}
+		u.info.Scopes = map[ast.Node]*types.Scope{}
+		u.info.Instances = map[*ast.Ident]types.Instance{}
+		u.info.FileVersions = map[*ast.File]string{}
+	}
 	for _, p := range paths {
 		u.files = append(u.files, s.parsed[p])
 		u.paths = append(u.paths, p)

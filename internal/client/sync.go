@@ -39,6 +39,9 @@ type Syncer struct {
 	// NoDecisions (CODEBOARD_CLIENT_DECISIONS=off) never imports decision
 	// records, whatever the scope and repository ask (decisions.go).
 	NoDecisions bool
+	// NoAnalyze (CODEBOARD_CLIENT_ANALYZE=off) never analyses the code,
+	// whatever the repository's .codeboard/config asks (analyze.go).
+	NoAnalyze bool
 	// ReportPoll and ReportWait override how often, and how long, a
 	// report whose analytics are pending is fetched again (tests).
 	ReportPoll, ReportWait time.Duration
@@ -68,6 +71,9 @@ type Outcome struct {
 	// Decisions counts decision records imported as memories
 	// (decisions.go).
 	Decisions *DecisionOutcome `json:"decisions,omitempty"`
+	// Analysis is the client's own analysis of the commit, in
+	// repositories that opt in (analyze.go).
+	Analysis *AnalysisOutcome `json:"analysis,omitempty"`
 }
 
 // Last is the most recent outcome.
@@ -217,6 +223,7 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 			if d := s.importDecisions(ctx, head, fsys, o.Force); !d.empty() {
 				out.Decisions = &d
 			}
+			out.Analysis = s.analyzeAfterIngest(ctx, head)
 			return out, nil
 		case !errors.As(err, &conflict):
 			return out, err

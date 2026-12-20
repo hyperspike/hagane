@@ -141,7 +141,7 @@ func buildSyncer(repo *Repo, s Settings, getenv Getenv, rt http.RoundTripper, st
 		HTTP: &http.Client{Timeout: 5 * time.Minute, Transport: rt}}
 	sy := &Syncer{Repo: repo, Store: store, Scope: s.Scope, RepoName: s.Repo, Logger: logger, API: api,
 		Source: LoadSourceOptionsFrom(repo.Root, getenv), Guard: guard,
-		NoReport: reportOff(getenv), NoDecisions: decisionsOff(getenv)}
+		NoReport: reportOff(getenv), NoDecisions: decisionsOff(getenv), NoAnalyze: analyzeOff(getenv)}
 	if localGraphOn(getenv) {
 		if l, err := NewLocalGraph(sy); err != nil {
 			logger.Warn("local graph index off", "err", err)

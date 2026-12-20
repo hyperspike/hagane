@@ -248,7 +248,8 @@ func (g *graphService) UploadFindings(ctx context.Context, req *codeboardv1.Uplo
 	out := &codeboardv1.UploadFindingsResponse{GraphCommit: res.Graph.HeadCommit}
 	for _, t := range res.Tools {
 		out.Tools = append(out.Tools, &codeboardv1.FindingToolResult{Tool: t.Tool, Stored: t.Stored, Suppressed: int32(t.Suppressed),
-			Replaced: t.Replaced, Skipped: int32(t.Skipped), Introduced: int32(t.Introduced), Fixed: int32(t.Fixed), Baseline: t.Baseline})
+			Replaced: t.Replaced, Skipped: int32(t.Skipped), Introduced: int32(t.Introduced), Fixed: int32(t.Fixed), Baseline: t.Baseline,
+			StyleSkipped: int32(t.StyleSkipped)})
 	}
 	return out, nil
 }

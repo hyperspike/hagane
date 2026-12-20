@@ -5,8 +5,9 @@ Status: accepted in part, 2026-12-20. Built: option 2, SARIF import
 the `UploadFindings` RPC, the `code_findings` table, `graph_findings`,
 findings as a todo source (`todos.md`), findings in `graph_node`,
 `graph_affected`, `graph_report` and `graph_diff` for writers, history
-(migration 00059) and the style opt-in (migration 00060). Not built: the
-in-process analysers of option 1. See "What was built".
+(migration 00059), the style opt-in (migration 00060), and option 1's Go
+analysers in the client (`internal/analyze`). Not built: tree-sitter rules
+for other languages and graph rules. See "What was built".
 
 ## Context
 
@@ -198,10 +199,50 @@ repository. Tree-sitter query rules and graph rules come later.
   `not_compared` with the reason. Suppressed findings are neither
   introduced nor fixed.
 
+- **The client's Go analysers** (`internal/analyze`, tool `codeboard-go`,
+  version 1). They run on the packages the Go extractor parses and
+  type-checks, after a sync that ingests a commit in a repository whose
+  `.codeboard/config` says `analyze = on` (`CODEBOARD_CLIENT_ANALYZE=off`
+  vetoes it), or by `codeboard client findings analyze [--upload]`. The
+  upload goes through `UploadFindings` like any tool's, so it replaces
+  the branch's previous ones and logs what it introduced and fixed; a
+  failure is logged and never fails the sync. A small driver runs each
+  pass and what it requires, with facts kept within the package.
+  - The extractor gives every import outside the repository, the
+    standard library included, an empty package, so only passes that
+    report nothing when a type is unknown are used: vet's assign, bools,
+    ifaceassert, nilfunc, shift, structtag and unreachable. The SSA
+    passes (nilness, unusedwrite) are left out, because building SSA
+    fails for a whole package as soon as one composite literal has an
+    unknown type, like `&tls.Config{}`. stringintconv is left out because
+    it panicked on unknown types in most packages tried. printf, copylock,
+    lostcancel and the like need the standard library's types and would
+    find nothing. staticcheck was not added.
+  - Codeboard's own security rules read syntax and a file's imports, so
+    they hold without those types: `tls-insecure-skip-verify` (error),
+    `sql-string-built` (a statement literal joined with `+` or
+    `fmt.Sprintf` to non-constant values, passed to `Query`, `Exec` or
+    `Prepare` and their `Context` forms) and `shell-command-built`
+    (`exec.Command` of a shell with `-c` and a non-constant script). They
+    skip test files, as gosec does by default. All analysers skip
+    generated files.
+  - `//nolint`, `//nolint:<rule>`, `//nolint:govet` (or `gosec` for the
+    security rules) and `#nosec` on the finding's line mark it suppressed.
+  - Measured on 2026-12-20: 1.2 seconds for this repository's 105
+    packages, and 0.8 seconds for golang.org/x/tools' 331. It adds 299
+    KB to an 82 MB stripped binary. This repository has no findings,
+    since CI already runs vet and gosec. pgx and x/tools have 6 between
+    them, all real patterns: three where pgx turns off verification for
+    `sslmode=require`, and three that run a shell over a script built at
+    runtime.
+  - Not built: tree-sitter query rules for other languages, and graph
+    rules (a path from a handler to SQL not written with sqlc).
+
 ## Open questions
 
-- Which vet and staticcheck analyzers to run by default, and what they
-  add to the client binary and to extraction time on large repositories.
+- Whether to give the extractor the standard library's types (embedded
+  export data, or `GOROOT` when present), which would let printf,
+  copylock, lostcancel, nilness and staticcheck run.
 - Whether gosec's rules are reachable as analyzers, or whether its value
   is reached through SARIF import only.
 - Whether a finding can become a memory (for example "this rule is a

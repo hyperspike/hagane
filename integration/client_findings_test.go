@@ -57,3 +57,58 @@ func TestClientUploadsFindings(t *testing.T) {
 		t.Errorf("a bad commit: %v", err)
 	}
 }
+
+// TestSyncAnalyzes: in a repository whose .codeboard/config says
+// "analyze = on", each sync that ingests a commit analyses its Go code and
+// uploads the findings as codeboard-go; the next commit's fix shows as
+// fixed. CODEBOARD_CLIENT_ANALYZE=off (NoAnalyze) and repositories that do
+// not opt in are left alone.
+func TestSyncAnalyzes(t *testing.T) {
+	e := newGraphEnv(t, 0)
+	g := newGitRepo(t)
+	insecure := "package net\n\nimport \"crypto/tls\"\n\nfunc Config() *tls.Config {\n\treturn &tls.Config{InsecureSkipVerify: true}\n}\n"
+	g.write("net/tls.go", insecure)
+	g.commit("first")
+	s := e.syncer(t, g, t.TempDir())
+	if out := mustSync(t, s, "ingested"); out.Analysis != nil {
+		t.Fatalf("analysed without opting in: %+v", out.Analysis)
+	}
+
+	g.write(".codeboard/config", "analyze = on\n")
+	g.write("net/other.go", "package net\n\nfunc Other() {}\n")
+	g.commit("opt in")
+	off := e.syncer(t, g, t.TempDir())
+	off.NoAnalyze = true
+	if out := mustSync(t, off, "ingested"); out.Analysis != nil {
+		t.Fatalf("analysed despite the developer's veto: %+v", out.Analysis)
+	}
+
+	g.write("net/more.go", "package net\n\nfunc More() {}\n")
+	g.commit("more")
+	out := mustSync(t, s, "ingested")
+	if a := out.Analysis; a == nil || a.Error != "" || a.Findings != 1 {
+		t.Fatalf("analysis: %+v", a)
+	}
+	env := &mcpEnv{url: e.url + "/mcp", tr: e.tree}
+	cs, err := env.connect(t, e.writer, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, isErr := call(t, cs, "graph_findings", map[string]any{"tool": "codeboard-go"})
+	if r, ok := res["result"].(map[string]any); ok {
+		res = r
+	}
+	fs, _ := res["findings"].([]any)
+	if isErr || len(fs) != 1 {
+		t.Fatalf("graph_findings: %v", res)
+	}
+	if f := fs[0].(map[string]any); f["rule_id"] != "tls-insecure-skip-verify" || f["node"] != "net::Config" || f["category"] != "security" {
+		t.Errorf("finding: %v", f)
+	}
+
+	g.write("net/tls.go", strings.Replace(insecure, "true", "false", 1))
+	g.commit("fix")
+	if a := mustSync(t, s, "ingested").Analysis; a == nil || a.Findings != 0 || a.Fixed != 1 {
+		t.Fatalf("after the fix: %+v", a)
+	}
+}

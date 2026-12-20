@@ -341,9 +341,11 @@ type FindingToolResult struct {
 	// Compared with the tool's previous upload on the branch: findings
 	// introduced and fixed. A first upload is the baseline, and introduces
 	// nothing.
-	Introduced    int32 `protobuf:"varint,6,opt,name=introduced,proto3" json:"introduced,omitempty"`
-	Fixed         int32 `protobuf:"varint,7,opt,name=fixed,proto3" json:"fixed,omitempty"`
-	Baseline      bool  `protobuf:"varint,8,opt,name=baseline,proto3" json:"baseline,omitempty"`
+	Introduced int32 `protobuf:"varint,6,opt,name=introduced,proto3" json:"introduced,omitempty"`
+	Fixed      int32 `protobuf:"varint,7,opt,name=fixed,proto3" json:"fixed,omitempty"`
+	Baseline   bool  `protobuf:"varint,8,opt,name=baseline,proto3" json:"baseline,omitempty"`
+	// Style findings left out: the scope does not store them.
+	StyleSkipped  int32 `protobuf:"varint,9,opt,name=style_skipped,json=styleSkipped,proto3" json:"style_skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -432,6 +434,13 @@ func (x *FindingToolResult) GetBaseline() bool {
 		return x.Baseline
 	}
 	return false
+}
+
+func (x *FindingToolResult) GetStyleSkipped() int32 {
+	if x != nil {
+		return x.StyleSkipped
+	}
+	return 0
 }
 
 type NodeStatsRequest struct {
@@ -2444,7 +2453,7 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"suppressed\"r\n" +
 	"\x16UploadFindingsResponse\x125\n" +
 	"\x05tools\x18\x01 \x03(\v2\x1f.codeboard.v1.FindingToolResultR\x05tools\x12!\n" +
-	"\fgraph_commit\x18\x02 \x01(\tR\vgraphCommit\"\xe7\x01\n" +
+	"\fgraph_commit\x18\x02 \x01(\tR\vgraphCommit\"\x8c\x02\n" +
 	"\x11FindingToolResult\x12\x12\n" +
 	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x16\n" +
 	"\x06stored\x18\x02 \x01(\x03R\x06stored\x12\x1e\n" +
@@ -2457,7 +2466,8 @@ const file_codeboard_v1_graph_proto_rawDesc = "" +
 	"introduced\x18\x06 \x01(\x05R\n" +
 	"introduced\x12\x14\n" +
 	"\x05fixed\x18\a \x01(\x05R\x05fixed\x12\x1a\n" +
-	"\bbaseline\x18\b \x01(\bR\bbaseline\"N\n" +
+	"\bbaseline\x18\b \x01(\bR\bbaseline\x12#\n" +
+	"\rstyle_skipped\x18\t \x01(\x05R\fstyleSkipped\"N\n" +
 	"\x10NodeStatsRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x10\n" +
