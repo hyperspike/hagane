@@ -34,7 +34,26 @@ type Service struct {
 	// app pool, every switch between them would reload one (2.1 s for the
 	// LAN stack's tier). It must connect as the app pool does.
 	DependencyPool *pgxpool.Pool
+	// AfterIngest, when set, runs after each ingest of a repository branch
+	// commits, as the ingesting principal (todos re-check the problems they
+	// cite and tell claimants, docs/decisions/todos.md). It must not fail
+	// the ingest: it logs its own errors.
+	AfterIngest func(ctx context.Context, p memory.Principal, scope string, res IngestResult)
 }
+
+// afterIngest runs AfterIngest, detached from the caller's cancellation
+// and bounded, so a slow check cannot hold the ingest's caller forever.
+func (s *Service) afterIngest(ctx context.Context, p memory.Principal, scope string, res IngestResult) {
+	if s.AfterIngest == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterIngestTimeout)
+	defer cancel()
+	s.AfterIngest(ctx, p, scope, res)
+}
+
+// afterIngestTimeout bounds AfterIngest.
+const afterIngestTimeout = 30 * time.Second
 
 // NewService returns a code graph service on the app pool. mem records
 // refused actions in the audit log, as memory operations do.
@@ -78,6 +97,7 @@ func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput
 		}
 		return IngestResult{}, err
 	}
+	s.afterIngest(ctx, p, in.Scope, res)
 	return res, nil
 }
 

@@ -20,10 +20,16 @@ const (
 	ProblemCycle = "cycle"
 	// ProblemHotspot is a hotspot; its key is the function's node key.
 	ProblemHotspot = "hotspot"
+	// ProblemFinding is an imported finding; its key is FindingKey.
+	ProblemFinding = "finding"
 )
 
 // ProblemKinds lists the kinds, for validation and descriptions.
-var ProblemKinds = []string{ProblemRule, ProblemCycle, ProblemHotspot}
+var ProblemKinds = []string{ProblemRule, ProblemCycle, ProblemHotspot, ProblemFinding}
+
+// FindingKey identifies a finding across uploads: its tool and
+// fingerprint.
+func FindingKey(tool, fingerprint string) string { return tool + "|" + fingerprint }
 
 // CycleKey identifies an import cycle by its members, which are sorted.
 func CycleKey(members []string) string { return strings.Join(members, ",") }
@@ -52,6 +58,10 @@ type Problem struct {
 	Evidence []string `json:"evidence,omitempty"`
 	// Where gives the lines the evidence is at now, for reading.
 	Where []string `json:"where,omitempty"`
+	// Unavailable, when set, says why the caller cannot see whether the
+	// problem is there (findings need writer on the scope); Found is then
+	// false and means nothing.
+	Unavailable string `json:"unavailable,omitempty"`
 }
 
 // Problems looks up problems in ref's graph. Each kind is computed once
@@ -64,11 +74,14 @@ func (s *Service) Problems(ctx context.Context, p memory.Principal, ref GraphRef
 	}
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		want := map[string]bool{}
-		var hotKeys []string
+		var hotKeys, findingKeys []string
 		for _, r := range refs {
 			want[r.Kind] = true
-			if r.Kind == ProblemHotspot {
+			switch r.Kind {
+			case ProblemHotspot:
 				hotKeys = append(hotKeys, r.Key)
+			case ProblemFinding:
+				findingKeys = append(findingKeys, r.Key)
 			}
 		}
 		found := map[ProblemRef]Problem{}
@@ -109,9 +122,28 @@ func (s *Service) Problems(ctx context.Context, p memory.Principal, ref GraphRef
 				found[ProblemRef{ProblemHotspot, h.Key}] = hotspotProblem(hotspotOf(h))
 			}
 		}
+		unavailable := ""
+		if len(findingKeys) > 0 {
+			if err := memory.RequireRoleTx(ctx, q, p, g.scope.ID, memory.RoleWriter); err != nil {
+				unavailable = "findings are visible to writers of " + g.scope.Path + " only"
+			} else {
+				rows, err := q.FindingsByKey(ctx, db.FindingsByKeyParams{ScopeID: g.scope.ID, Repo: g.Repo, Ref: g.Ref, Keys: findingKeys})
+				if err != nil {
+					return err
+				}
+				for _, f := range rows {
+					if !f.Suppressed { // a suppressed finding is no longer reported
+						pr := findingProblem(f)
+						found[pr.ProblemRef] = pr
+					}
+				}
+			}
+		}
 		for i, r := range refs {
 			if pr, ok := found[r]; ok {
 				out[i] = pr
+			} else if r.Kind == ProblemFinding && unavailable != "" {
+				out[i].Unavailable = unavailable
 			}
 		}
 		return nil
@@ -157,4 +189,68 @@ func hotspotProblem(h Hotspot) Problem {
 		pr.Where = []string{fmt.Sprintf("%s:%d-%d", h.File, h.StartLine, h.EndLine)}
 	}
 	return pr
+}
+
+func findingProblem(f db.CodeFinding) Problem {
+	msg := f.Message
+	if r := []rune(msg); len(r) > 120 {
+		msg = string(r[:119]) + "…"
+	}
+	pr := Problem{ProblemRef: ProblemRef{ProblemFinding, FindingKey(f.Tool, f.Fingerprint)}, Found: true,
+		Title: fmt.Sprintf("%s %s in %s: %s", f.Tool, f.RuleID, f.Path, msg)}
+	pr.Evidence = []string{"rule " + f.RuleID + " (" + f.Tool + ")", "severity " + f.Severity, "category " + f.Category, "file " + f.Path}
+	if f.NodeKey != nil && *f.NodeKey != "" {
+		pr.Subjects = []string{*f.NodeKey}
+		pr.Evidence = append(pr.Evidence, "in "+*f.NodeKey)
+	} else {
+		pr.Subjects = []string{f.Path}
+	}
+	pr.Where = []string{fmt.Sprintf("%s:%d", f.Path, f.StartLine)}
+	return pr
+}
+
+// Locate maps file lines to the innermost declaration of ref's graph that
+// contains them: the node a finding at that line is about. It returns ""
+// for a line no declaration contains, or a file the graph does not have.
+func (s *Service) Locate(ctx context.Context, p memory.Principal, ref GraphRef, paths []string) (Graph, func(path string, line int) string, error) {
+	type span struct {
+		key        string
+		start, end int
+	}
+	byFile := map[string][]span{}
+	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
+		if len(paths) == 0 {
+			return nil
+		}
+		rows, err := q.CodeNodesInFiles(ctx, db.CodeNodesInFilesParams{GraphID: g.ID, Paths: paths})
+		if err != nil {
+			return err
+		}
+		for _, n := range rows {
+			switch n.Kind {
+			case "file", "package", RuleKind, ChurnKind:
+				continue
+			}
+			if n.StartLine == nil || n.EndLine == nil || *n.StartLine <= 0 {
+				continue
+			}
+			byFile[n.FilePath] = append(byFile[n.FilePath], span{n.Key, int(*n.StartLine), int(*n.EndLine)})
+		}
+		return nil
+	})
+	locate := func(path string, line int) string {
+		best, size := "", -1
+		for _, sp := range byFile[path] {
+			if line < sp.start || line > sp.end {
+				continue
+			}
+			// The smallest span wins; equal spans by key, so the answer is
+			// the same on every upload.
+			if n := sp.end - sp.start; size < 0 || n < size || n == size && sp.key < best {
+				best, size = sp.key, n
+			}
+		}
+		return best
+	}
+	return g, locate, err
 }

@@ -108,10 +108,11 @@ depends   adapters -> engine          # adapters call the engine, never the reve
 
 **Built** 2026-12-20, with the todos themselves, which did not exist yet
 (this section said they did): see [todos](../decisions/todos.md). Rule
-violations, cycles and hotspots can be cited; findings cannot until they
-exist. Evidence is the problem's facts rather than a hash of its source,
-because the server holds source only in full source mode; the signal on
-change is not built.
+violations, cycles, hotspots and findings imported from SARIF
+([findings](../decisions/code-graph-findings.md), a first cut built for
+this) can be cited. Evidence is the problem's facts rather than a hash of
+its source, because the server holds source only in full source mode. A
+sync or upload that changes a claimed todo's check signals its claimant.
 
 **Archify:** each finding becomes a Markdown "AI task" built by fixed
 templates. The evidence is pinned by a SHA-256 of the exact source range.

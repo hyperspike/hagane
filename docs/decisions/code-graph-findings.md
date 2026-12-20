@@ -1,6 +1,12 @@
 # Decision: lint and SAST findings in the code graph
 
-Status: proposed, 2026-11-27. Nothing is built.
+Status: accepted in part, 2026-12-20. Built: option 2, SARIF import
+(`internal/findings`, migration 00058): `codeboard client findings upload`,
+the `UploadFindings` RPC, the `code_findings` table, `graph_findings`, and
+findings as a todo source (`todos.md`). Not built: the in-process
+analysers of option 1, findings in `graph_node`, `graph_report`,
+`graph_diff` and `graph_affected`, the style opt-in, and history (only the
+latest upload per tool and branch is kept). See "What was built".
 
 ## Context
 
@@ -112,6 +118,42 @@ repository. Tree-sitter query rules and graph rules come later.
   as data, as memories are.
 - **SARIF upload limits:** 32 MiB per upload and 50,000 results. Only
   locations inside the repository are kept.
+
+## What was built
+
+- **The client parses, the server distrusts.** The client reads SARIF
+  (`findings.ParseSARIF`) because only it knows the repository root: file
+  URIs and `originalUriBaseIds` become repository-relative paths, and a
+  result outside the repository, without a location or rule, or of level
+  note without a security tag is skipped. The server checks every field
+  again, rejects paths that are absolute or climb out, redacts and
+  one-lines messages and caps them at 1,000 characters.
+- **Categories.** A rule or result tagged `security`, a CWE, or carrying
+  `security-severity` is security; any other error or warning is
+  correctness. Style is not stored, as proposed, and there is no opt-in
+  yet.
+- **Fingerprints.** The tool's `partialFingerprints` (else
+  `fingerprints`), every pair in key order, hashed with the tool and rule.
+  Without one, the rule, the declaration the finding is in (else its
+  file) and the message with its numbers taken out. A finding that moves
+  within its function keeps its key; the first 128 bits of SHA-256, as 32
+  hex digits.
+- **Declarations.** Each finding is mapped to the innermost declaration
+  of the branch's graph containing its start line (smallest span, then
+  key), as the graph is at upload.
+- **Replacement.** An upload replaces the branch's findings from each tool
+  it names, and leaves other tools' alone. Suppressed results are stored,
+  marked, and left out of listings unless asked for. Dropping the
+  branch's graph drops its findings.
+- **Access.** Only writers of the scope read findings (forced RLS: select,
+  insert as oneself and delete need rank 2; rows never change in place).
+  Readers of the graph cannot see them, nor can a todo check run as a
+  reader: it says `unavailable`. `integration/security/findings_test.go`
+  tries the forgeries.
+- **`graph_findings`** lists a branch's findings, errors first, filtered by
+  path (a file or directory), node, rule, tool, severity or category, with
+  counts per tool and rule, under an `UNTRUSTED DATA` notice. Each
+  finding's `key` (tool and fingerprint) is what `todo_create` cites.
 
 ## Open questions
 

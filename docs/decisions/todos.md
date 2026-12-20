@@ -3,11 +3,13 @@
 Status: accepted, 2026-12-20. Built: the `todos` table (migration 00057),
 `internal/todos`, the MCP tools `todo_create`, `todo_list`, `todo_get`,
 `todo_claim`, `todo_update` and `todo_complete`, sources that cite rule
-violations, import cycles and hotspots (`internal/codegraph/problems.go`),
-and the check against the graph on every read. Not built: a signal to the
-claimant when a todo's evidence changes, todos created or reopened at sync
-time, findings (`code-graph-findings.md`) as a source, and a portal view
-(UI work is moving to Hagane). Plan: `codeboard-architecture.md`, "Todos";
+violations, import cycles, hotspots and imported findings
+(`internal/codegraph/problems.go`, `code-graph-findings.md`), the check
+against the graph on every read, and signals to claimants (migration
+00058): when a sync or findings upload changes a claimed todo's check,
+and when a maintainer acts on someone's claim (see "Signals"). Not built:
+todos created or reopened at sync time, and a portal view (UI work is
+moving to Hagane). Plan: `codeboard-architecture.md`, "Todos";
 prompted by `docs/roadmap/archify-gaps.md`, section 3.
 
 ## Problem
@@ -60,6 +62,7 @@ the graph of a repository and branch.
 | `rule` | the violation's `key` | `graph_rules` |
 | `cycle` | the members, sorted, joined by commas | `graph_cycles` |
 | `hotspot` | the function's node key | `graph_report`, `graph_node`, `graph_affected` |
+| `finding` | the finding's `key`: its tool and fingerprint | `graph_findings` |
 
 The problem must be in the graph now. Its title (the todo's default
 title), the rule's reason, its subjects and its **evidence** are pinned,
@@ -108,13 +111,42 @@ unrelated edits:
 - a rule violation or cycle: each import of its chain, as `file: from
   imports to`, plus a component violation's explanation;
 - a hotspot: its complexity, nesting, file and length in lines (not its
-  file's commit count, which only grows).
+  file's commit count, which only grows);
+- a finding: its rule and tool, severity, category, file and the
+  declaration it is in (not its message, whose numbers move). A suppressed
+  finding counts as gone. Findings are visible to writers only, so a
+  reader's check of a finding todo is `unavailable`, not gone.
 
 A violating import that moved to another file, a cycle among the same
 modules whose loop now takes other imports, or a hotspot whose complexity
 went up each make the todo stale; a comment added above the import does
 not. A cycle that gains or loses a member has another key, so its todo
 reads no longer detected.
+
+### Signals
+
+A claimant should hear about their todo without polling for it.
+
+- **After a sync or a findings upload.** `codegraph.Service.AfterIngest`
+  and `findings.Service.AfterUpload` run `Recheck` for the branch, as the
+  principal who synced, after the ingest commits (bounded to 30 seconds,
+  never failing the sync). It checks the claimed todos that cite that
+  repository and branch (at most 200), compares each check with the last
+  one recorded in `todo_checks` (status and a digest of the facts added
+  and removed; a todo never rechecked started `current`), records the new
+  one, and on a change signals the claimant: their claiming agent, or
+  their agents present in the scope if it has gone. So a claimant hears
+  once per change: stale (with the facts added and removed), no longer
+  detected, or back to as pinned. An `unavailable` check is neither
+  recorded nor signalled.
+- **When a maintainer acts on someone's claim:** takes it over, releases,
+  edits or completes it. The former claimant gets a signal saying which,
+  and to reread the todo.
+
+The signal's sender is whoever synced or acted, as signals always are,
+and its subject and body quote the todo's title, which is untrusted, as
+every signal's content is. `todo_checks` rows can be written by any
+writer of the scope; forging one only repeats or skips a signal.
 
 ## Alternatives considered
 
@@ -130,11 +162,9 @@ reads no longer detected.
 
 ## Open questions
 
-- **Signal on change.** When a sync makes a claimed todo stale or no
-  longer detected, the claimant should get a signal. That needs the check
-  to run at ingest, for the todos citing that branch.
-- **Findings** (`code-graph-findings.md`) as a source, once they exist,
-  with the same key scheme.
+- **Open todos on change.** Only claimed todos are rechecked after a
+  sync, since only they have someone to tell. An open todo whose problem
+  went away is found by the next `todo_list`.
 - **Expiry of claims.** A claim held by an agent that was retired stays
   until a maintainer releases it. Releasing claims of retired agents
   automatically is simple once someone needs it.

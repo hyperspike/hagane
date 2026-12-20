@@ -24,6 +24,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/search"
@@ -87,6 +88,8 @@ type Options struct {
 	Source *sourcepolicy.Service
 	// Todos, when set, registers the todo tools.
 	Todos *todos.Service
+	// Findings, when set, registers graph_findings.
+	Findings *findings.Service
 }
 
 // agentRefusalKey holds, in TokenInfo.Extra, why a call's agent credential
@@ -278,6 +281,9 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	}
 	if opts.Todos != nil {
 		(&todoTools{t: t, todos: opts.Todos}).register(s)
+	}
+	if opts.Findings != nil {
+		(&findingTools{t: t, findings: opts.Findings}).register(s)
 	}
 	s.AddReceivingMiddleware(observeTools(opts.Observer, opts.Logger))
 	registerResources(s, svc)

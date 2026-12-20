@@ -14,9 +14,12 @@ package todos
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +35,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/postgres"
 	"vouchersecurity.com/codeboard/internal/postgres/db"
 	"vouchersecurity.com/codeboard/internal/secrets"
+	"vouchersecurity.com/codeboard/internal/signals"
 )
 
 // Statuses.
@@ -145,6 +149,8 @@ type Todo struct {
 	Resolution  string     `json:"resolution,omitempty"`
 	Source      *Source    `json:"source,omitempty"`
 	Check       *Check     `json:"check,omitempty"`
+	// claimedAgent is the claiming agent's id, to signal it.
+	claimedAgent *uuid.UUID
 }
 
 // Service stores todos. Graphs, when set, resolves and checks the problems
@@ -152,6 +158,12 @@ type Todo struct {
 type Service struct {
 	pool   *pgxpool.Pool
 	graphs *codegraph.Service
+	// Signals, when set, tells claimants when their todo's evidence
+	// changes after a sync (Recheck), and when a maintainer takes over,
+	// releases, edits or completes their claim.
+	Signals *signals.Service
+	// Logger receives the errors of what runs after a sync; nil discards.
+	Logger *slog.Logger
 }
 
 // New returns the service.
@@ -430,6 +442,7 @@ func (s *Service) change(ctx context.Context, p memory.Principal, id uuid.UUID, 
 		return Todo{}, &memory.ValidationError{Msg: "expected_revision is required: the revision you read"}
 	}
 	var out Todo
+	var displaced *claimNotice
 	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		row, sc, err := s.load(ctx, tx.Q, p, id, memory.RoleWriter)
 		if err != nil {
@@ -456,6 +469,11 @@ func (s *Service) change(ctx context.Context, p memory.Principal, id uuid.UUID, 
 		if row, err = s.update(ctx, tx, row, func(u *db.UpdateTodoParams) error { return fn(current, u) }); err != nil {
 			return err
 		}
+		if current.ClaimedBy != nil && *current.ClaimedBy != p.ID && row.Revision != current.Revision {
+			// A maintainer acted on someone else's claim: tell them.
+			displaced = &claimNotice{scope: sc.Path, todo: row, claimant: *current.ClaimedBy, agent: current.ClaimedAgent,
+				action: displacedAction(action, row)}
+		}
 		if err := memory.AuditTx(ctx, tx, sc.OrgID, p.ID, action, "todo", id.String(), &sc.ID,
 			map[string]any{"revision": row.Revision}); err != nil {
 			return err
@@ -466,7 +484,34 @@ func (s *Service) change(ctx context.Context, p memory.Principal, id uuid.UUID, 
 	if err == nil && out.Source != nil {
 		s.check(ctx, p, []*Todo{&out})
 	}
+	if err == nil && displaced != nil {
+		s.tell(ctx, p, displaced.scope, displaced.claimant, displaced.agent, "Your todo claim was "+displaced.action,
+			fmt.Sprintf("A maintainer %s your claim on todo %s (revision %d): %q.\nRead it with todo_get before going on.",
+				displaced.action, displaced.todo.ID, displaced.todo.Revision, displaced.todo.Title))
+	}
 	return out, err
+}
+
+// claimNotice is a claim a maintainer acted on, to tell its holder.
+type claimNotice struct {
+	scope    string
+	todo     db.Todo
+	claimant uuid.UUID
+	agent    *uuid.UUID
+	action   string
+}
+
+// displacedAction says what happened to the former claimant's claim.
+func displacedAction(action string, row db.Todo) string {
+	switch {
+	case action == "todo.complete":
+		return "completed"
+	case action == "todo.claim":
+		return "taken over"
+	case row.ClaimedBy == nil:
+		return "released"
+	}
+	return "edited"
 }
 
 // update writes row as edit leaves it, at row's revision, which the
@@ -549,6 +594,10 @@ func (s *Service) check(ctx context.Context, p memory.Principal, ts []*Todo) {
 // compare is a todo's pinned evidence against the problem now.
 func compare(src *Source, pr codegraph.Problem, g codegraph.Graph) *Check {
 	c := &Check{Commit: g.HeadCommit}
+	if pr.Unavailable != "" {
+		c.Status, c.Note = CheckUnavailable, pr.Unavailable
+		return c
+	}
 	if !pr.Found {
 		c.Status = CheckGone
 		c.Note = "the graph no longer has this problem: it may be fixed, or the code moved so that its key changed. " +
@@ -656,7 +705,7 @@ func (s *Service) views(ctx context.Context, q *db.Queries, sc db.Scope, rows []
 			ClaimedAt: r.ClaimedAt, CompletedAt: r.CompletedAt, Resolution: r.Resolution}
 		if r.ClaimedBy != nil {
 			c := n.person(*r.ClaimedBy, r.ClaimedAgent)
-			t.ClaimedBy = &c
+			t.ClaimedBy, t.claimedAgent = &c, r.ClaimedAgent
 		}
 		if r.CompletedBy != nil {
 			c := n.person(*r.CompletedBy, nil)
@@ -734,4 +783,139 @@ func mustJSON(v any) []byte {
 		panic(err) // plain structs of strings
 	}
 	return b
+}
+
+// AfterIngest is codegraph.Service.AfterIngest: a sync of a branch
+// re-checks the claimed todos citing it.
+func (s *Service) AfterIngest(ctx context.Context, p memory.Principal, scope string, res codegraph.IngestResult) {
+	s.Recheck(ctx, p, scope, res.Repo, res.Ref)
+}
+
+// Recheck checks the claimed todos that cite repo's ref, as p (who just
+// synced the branch or uploaded its findings), and signals each claimant
+// whose todo's check changed since the last recheck: stale, no longer
+// detected, or back to current. Errors are logged, never returned: the
+// sync has already succeeded.
+func (s *Service) Recheck(ctx context.Context, p memory.Principal, scope, repo, ref string) {
+	if s.graphs == nil || repo == "" {
+		return
+	}
+	var ts []Todo
+	var sc db.Scope
+	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		var err error
+		if sc, err = memory.ResolveScopeTx(ctx, tx.Q, scope); err != nil {
+			return err
+		}
+		rows, err := tx.Q.ClaimedTodosCiting(ctx, db.ClaimedTodosCitingParams{ScopeID: sc.ID, Repo: &repo, Ref: ref})
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		ts, err = s.views(ctx, tx.Q, sc, rows)
+		return err
+	})
+	if err != nil {
+		s.log("todo recheck", err)
+		return
+	}
+	if len(ts) == 0 {
+		return
+	}
+	ptrs := make([]*Todo, len(ts))
+	for i := range ts {
+		ptrs[i] = &ts[i]
+	}
+	s.check(ctx, p, ptrs)
+	for _, t := range ts {
+		if t.Check == nil || t.Check.Status == CheckUnavailable || t.ClaimedBy == nil {
+			continue // nothing known: keep the last check
+		}
+		digest := checkDigest(t.Check)
+		changed := false
+		err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+			last, err := tx.Q.GetTodoCheck(ctx, t.ID)
+			switch {
+			case errors.Is(err, pgx.ErrNoRows):
+				// Never checked: the todo started current, as pinned.
+				changed = t.Check.Status != CheckCurrent
+			case err != nil:
+				return err
+			default:
+				changed = last.Status != t.Check.Status || last.Digest != digest
+			}
+			return tx.Q.UpsertTodoCheck(ctx, db.UpsertTodoCheckParams{TodoID: t.ID, OrgID: sc.OrgID, ScopeID: sc.ID,
+				CheckedCommit: t.Check.Commit, Status: t.Check.Status, Digest: digest})
+		})
+		if err != nil {
+			s.log("todo recheck", err)
+			continue
+		}
+		if changed {
+			subject, body := changeNotice(t)
+			s.tell(ctx, p, t.Scope, t.ClaimedBy.ID, t.claimedAgent, subject, body)
+		}
+	}
+}
+
+// checkDigest identifies a check's outcome: its status and the facts that
+// differ from the pinned ones.
+func checkDigest(c *Check) string {
+	sum := sha256.Sum256([]byte(c.Status + "\x00" + strings.Join(c.Added, "\x00") + "\x01" + strings.Join(c.Removed, "\x00")))
+	return hex.EncodeToString(sum[:16])
+}
+
+func changeNotice(t Todo) (string, string) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Todo %s (revision %d), which you claimed: %q.\n", t.ID, t.Revision, t.Title)
+	fmt.Fprintf(&b, "It cites %s %s in %s@%s.\n", t.Source.Kind, t.Source.Key, t.Source.Repo, t.Source.Ref)
+	c := t.Check
+	subject := "Todo evidence changed: " + truncate(t.Title, 120)
+	switch c.Status {
+	case CheckGone:
+		subject = "Todo problem no longer detected: " + truncate(t.Title, 110)
+		fmt.Fprintf(&b, "At %s the graph no longer has the problem. It may be fixed, or the code moved; check, then complete "+
+			"the todo saying which.\n", shortCommit(c.Commit))
+	case CheckCurrent:
+		subject = "Todo evidence is as pinned again: " + truncate(t.Title, 110)
+		fmt.Fprintf(&b, "At %s the problem's evidence is as it was when the todo was created.\n", shortCommit(c.Commit))
+	default:
+		fmt.Fprintf(&b, "At %s the problem is still there, but its evidence changed:\n", shortCommit(c.Commit))
+		for _, a := range c.Added {
+			fmt.Fprintf(&b, "+ %s\n", a)
+		}
+		for _, r := range c.Removed {
+			fmt.Fprintf(&b, "- %s\n", r)
+		}
+	}
+	b.WriteString("Read it with todo_get.")
+	return subject, truncate(b.String(), 16000)
+}
+
+// tell signals a principal's agent (or, failing that, all their agents
+// present in the scope). A recipient who is not present gets nothing,
+// which is not an error.
+func (s *Service) tell(ctx context.Context, p memory.Principal, scope string, to uuid.UUID, agent *uuid.UUID, subject, body string) {
+	if s.Signals == nil {
+		return
+	}
+	addrs := []string{"principal:" + to.String()}
+	if agent != nil {
+		addrs = append([]string{"agent:" + agent.String()}, addrs...)
+	}
+	for _, addr := range addrs {
+		_, err := s.Signals.Send(ctx, p, signals.SendInput{Scope: scope, To: addr, Subject: truncate(subject, 200), Body: body})
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, signals.ErrNoRecipient) {
+			s.log("todo signal", err)
+			return
+		}
+	}
+}
+
+func (s *Service) log(msg string, err error) {
+	if s.Logger != nil {
+		s.Logger.Error(msg, "err", err)
+	}
 }

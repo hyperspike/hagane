@@ -50,3 +50,11 @@ WHERE p.id = ANY(@ids::uuid[]);
 
 -- name: TodoAgents :many
 SELECT a.id, a.principal_id, a.name, a.serial FROM agents a WHERE a.id = ANY(@ids::uuid[]);
+
+-- name: ClaimedTodosCiting :many
+-- Claimed todos that cite a problem in a repository branch's graph: the
+-- ones whose claimant a sync of that branch may have to tell.
+SELECT * FROM todos
+WHERE scope_id = @scope_id AND repo = @repo AND coalesce(ref, '') = @ref::text AND status = 'claimed'
+ORDER BY created_at, id
+LIMIT 200;

@@ -161,6 +161,7 @@ func (s *Service) IngestUpload(ctx context.Context, p memory.Principal, upload u
 		}
 		return IngestResult{}, err
 	}
+	s.afterIngest(ctx, p, last.Scope, res)
 	return res, nil
 }
 

@@ -66,6 +66,59 @@ service GraphService {
   // (docs/decisions/client-graph-index.md). Needs reader on the scope;
   // NOT_FOUND when the graph does not exist.
   rpc NodeStats(NodeStatsRequest) returns (NodeStatsResponse);
+  // UploadFindings stores lint and SAST findings for a branch at a commit
+  // (docs/decisions/code-graph-findings.md): the runs of a SARIF log the
+  // client read, with paths relative to the repository. Per tool, they
+  // replace the branch's earlier findings. The branch's graph must exist
+  // (NOT_FOUND otherwise). The server caps and redacts messages, drops
+  // invalid results and maps each finding to a declaration. Needs writer
+  // on the scope; at most 50 runs and 50,000 findings.
+  rpc UploadFindings(UploadFindingsRequest) returns (UploadFindingsResponse);
+}
+
+message UploadFindingsRequest {
+  string scope = 1;
+  string repo = 2;
+  string ref = 3;
+  string commit = 4;
+  repeated FindingRun runs = 5;
+}
+
+message FindingRun {
+  string tool = 1;
+  string tool_version = 2;
+  repeated Finding findings = 3;
+  // Results the client left out (style, outside the repository).
+  int32 skipped = 4;
+}
+
+message Finding {
+  string rule_id = 1;
+  // error, warning or note.
+  string level = 2;
+  // security or correctness.
+  string category = 3;
+  string path = 4;
+  int32 start_line = 5;
+  int32 end_line = 6;
+  string message = 7;
+  // The tool's own fingerprint, when it gives one.
+  string fingerprint = 8;
+  bool suppressed = 9;
+}
+
+message UploadFindingsResponse {
+  repeated FindingToolResult tools = 1;
+  // The graph's head commit, which mapped findings to declarations.
+  string graph_commit = 2;
+}
+
+message FindingToolResult {
+  string tool = 1;
+  int64 stored = 2;
+  int32 suppressed = 3;
+  int64 replaced = 4;
+  int32 skipped = 5;
 }
 
 message NodeStatsRequest {

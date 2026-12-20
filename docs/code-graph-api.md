@@ -102,6 +102,20 @@ arrays, with the graph's id, head commit, extractor, state version,
 answers NOT_FOUND to anyone else. The client daemon's local index adds
 these to its own extraction (`decisions/client-graph-index.md`).
 
+## Findings: UploadFindings
+
+`codeboard.v1.GraphService/UploadFindings` stores lint and security
+findings for a branch at a commit (`decisions/code-graph-findings.md`):
+the runs of a SARIF log, each a tool with its findings (rule, level,
+category, path relative to the repository, lines, message, the tool's
+fingerprint, suppressed). `codeboard client findings upload --sarif FILE`
+reads the SARIF and sends it. Per tool, an upload replaces the branch's
+earlier findings. The branch's graph must exist (NOT_FOUND otherwise); the
+server caps and redacts messages, drops invalid results, derives a
+fingerprint and maps each finding to the innermost declaration at its
+line. It needs writer on the scope (PERMISSION_DENIED for readers); at most
+50 runs and 50,000 findings, and 64 MiB per request.
+
 ## Large ingests: StageIngest
 
 An extraction too large for one message is sent in parts.

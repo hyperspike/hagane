@@ -23,7 +23,7 @@ type DropResult struct {
 // (docs/decisions/code-graph-schema.md, "Dropping a graph"). It requires
 // maintainer on the owning scope. In one transaction, for each graph, it
 // deletes the nodes (and with them their edges, external references and
-// embeddings) and the stored layout, clears the head commit and advances
+// embeddings), the stored layout and the branch's imported findings, clears the head commit and advances
 // the state version, then audits the drop. The ingest history stays: it
 // is append-only. A client that syncs the branch again sends a full
 // extraction and the graph comes back.
@@ -70,6 +70,10 @@ func (s *Service) DropGraphs(ctx context.Context, p memory.Principal, scope, rep
 				return memory.MapDBError(err)
 			}
 			if _, err := q.DropCodeGraphReport(ctx, g.ID); err != nil {
+				return memory.MapDBError(err)
+			}
+			// Imported findings describe the branch's code; they go too.
+			if _, err := q.DeleteBranchFindings(ctx, db.DeleteBranchFindingsParams{ScopeID: sc.ID, Repo: repo, Ref: g.Ref}); err != nil {
 				return memory.MapDBError(err)
 			}
 			res.Refs = append(res.Refs, g.Ref)

@@ -29,6 +29,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/agents"
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/ratelimit"
 	"vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1/codeboardv1connect"
@@ -94,6 +95,8 @@ type Services struct {
 	Signals *signals.Service
 	// Hub wakes signal streams; nil makes Subscribe unavailable.
 	Hub *signals.Hub
+	// Findings serves UploadFindings; nil makes it unavailable.
+	Findings *findings.Service
 }
 
 // Handler returns the RPC handler to mount at Prefix. There is no
@@ -107,8 +110,8 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 	}
 	server := connect.NewServer()
 	codeboardv1connect.RegisterGraphServiceHandler(server, &graphService{graphs: svc.Graphs, memories: svc.Memories, source: svc.Source, blobs: svc.Blobs,
-		portalPath: opts.PortalPath,
-		logger:     opts.Logger})
+		findings: svc.Findings, portalPath: opts.PortalPath,
+		logger: opts.Logger})
 	codeboardv1connect.RegisterAgentServiceHandler(server, &agentService{agents: svc.Agents})
 	if opts.StreamHeartbeat <= 0 {
 		opts.StreamHeartbeat = DefaultStreamHeartbeat
@@ -154,6 +157,11 @@ func Handler(svc Services, authn auth.Authenticator, opts Options) http.Handler 
 			},
 			codeboardv1connect.GraphServiceReportProcedure: {
 				tool: "graph_report", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,
+			},
+			// 50,000 findings with messages of at most about 1,000 bytes.
+			codeboardv1connect.GraphServiceUploadFindingsProcedure: {
+				tool: "findings_upload", maxBytes: 64 << 20, limiter: opts.StageLimiter, agent: agentOptional,
+				deadline: ingestDeadline,
 			},
 			codeboardv1connect.GraphServiceNodeStatsProcedure: {
 				tool: "graph_node_stats", maxBytes: smallBody, limiter: opts.StageLimiter, agent: agentOptional,

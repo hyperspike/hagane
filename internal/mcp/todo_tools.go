@@ -29,8 +29,8 @@ type todoTools struct {
 }
 
 type todoSourceIn struct {
-	Kind string `json:"kind" jsonschema:"rule (a violation from graph_rules), cycle (from graph_cycles) or hotspot (from graph_report or graph_node)"`
-	Key  string `json:"key" jsonschema:"the problem's key: a violation's key; a cycle's members joined by commas; a hotspot's node key"`
+	Kind string `json:"kind" jsonschema:"rule (a violation from graph_rules), cycle (from graph_cycles), hotspot (from graph_report or graph_node) or finding (from graph_findings)"`
+	Key  string `json:"key" jsonschema:"the problem's key: a violation's key; a cycle's members joined by commas; a hotspot's node key; a finding's key"`
 	Repo string `json:"repo,omitempty" jsonschema:"repository, when the scope has more than one"`
 	Ref  string `json:"ref,omitempty" jsonschema:"branch whose graph has the problem (default: the repository's main graph)"`
 }
@@ -46,7 +46,7 @@ type todoListIn struct {
 	scopeRef
 	Status     string `json:"status,omitempty" jsonschema:"open, claimed, done or all (default: open and claimed)"`
 	Mine       bool   `json:"mine,omitempty" jsonschema:"only todos you have claimed"`
-	SourceKind string `json:"source_kind,omitempty" jsonschema:"only todos citing this kind of problem: rule, cycle or hotspot"`
+	SourceKind string `json:"source_kind,omitempty" jsonschema:"only todos citing this kind of problem: rule, cycle, hotspot or finding"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum results (default 50, max 200)"`
 	NoCheck    bool   `json:"no_check,omitempty" jsonschema:"skip checking cited problems against the graph (faster)"`
 }
@@ -77,7 +77,7 @@ type todoCompleteIn struct {
 func (s *todoTools) register(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "todo_create",
 		Description: "Create a shared todo in a scope, for any agent or person working there to claim. Needs writer. " +
-			"With source, it cites a problem the code graph found (a rule violation, import cycle or hotspot): the problem must be in " +
+			"With source, it cites a problem the code graph found (a rule violation, import cycle, hotspot or uploaded finding): the problem must be in " +
 			"the graph now, its facts are pinned, and there is one todo per problem: if one exists it is returned (outcome existing), " +
 			"reopened if it was done.",
 		Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(false)},
@@ -85,7 +85,8 @@ func (s *todoTools) register(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "todo_list",
 		Description: "List a scope's todos, open and claimed first, oldest first. Each todo citing a problem is checked against its " +
 			"branch's graph now: check.status is current, stale (the cited facts changed: added and removed say how), " +
-			"no_longer_detected (not necessarily fixed) or unavailable. Pick an open one and todo_claim it before working on it.",
+			"no_longer_detected (not necessarily fixed) or unavailable. Pick an open one and todo_claim it before working on it; " +
+			"while you hold the claim, a sync that changes its check sends you a signal.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
 	}, s.list)
 	mcp.AddTool(srv, &mcp.Tool{Name: "todo_get",

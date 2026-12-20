@@ -25,6 +25,7 @@ import (
 	"vouchersecurity.com/codeboard/internal/auth"
 	"vouchersecurity.com/codeboard/internal/auth/oauth"
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/mcp"
 	"vouchersecurity.com/codeboard/internal/memory"
 	"vouchersecurity.com/codeboard/internal/portal"
@@ -176,7 +177,15 @@ func New(opts Options) *Server {
 	mcpOpts.Agents = agentSvc
 	signalSvc := signals.New(opts.Pool)
 	mcpOpts.Signals = signalSvc
-	mcpOpts.Todos = todos.New(opts.Pool, graphs)
+	todoSvc := todos.New(opts.Pool, graphs)
+	todoSvc.Signals, todoSvc.Logger = signalSvc, opts.Logger
+	mcpOpts.Todos = todoSvc
+	// A sync, or a findings upload, re-checks the todos citing the branch
+	// and tells their claimants what changed (docs/decisions/todos.md).
+	graphs.AfterIngest = todoSvc.AfterIngest
+	findingSvc := findings.New(opts.Pool, graphs)
+	findingSvc.AfterUpload = todoSvc.Recheck
+	mcpOpts.Findings = findingSvc
 	sourcePolicy := sourcepolicy.New(opts.Pool, opts.Source)
 	mcpOpts.Source = sourcePolicy
 	graphs.Policy = sourcePolicy
@@ -185,7 +194,7 @@ func New(opts Options) *Server {
 	// Clients post one extraction per commit; a low steady rate with room
 	// for a burst of catch-up commits.
 	mux.Handle(rpc.Prefix, s.ready.gate(rpc.Handler(rpc.Services{Graphs: graphs, Memories: svc, Agents: agentSvc, Signals: signalSvc, Hub: s.hub,
-		Source: sourcePolicy, Blobs: sourcestore.New(opts.Pool, sourcePolicy)}, chain, rpc.Options{
+		Findings: findingSvc, Source: sourcePolicy, Blobs: sourcestore.New(opts.Pool, sourcePolicy)}, chain, rpc.Options{
 		Logger: opts.Logger, MaxIngestBytes: opts.MaxIngestBytes, IngestLimiter: ratelimit.New(2, 30),
 		// A staged commit sends one part per 32 MiB or so: a burst covers a
 		// large first sync.

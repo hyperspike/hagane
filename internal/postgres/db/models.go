@@ -202,6 +202,29 @@ type CodeExternalRef struct {
 	SrcReference       bool
 }
 
+type CodeFinding struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	ScopeID     uuid.UUID
+	Repo        string
+	Ref         string
+	FoundCommit string
+	Tool        string
+	ToolVersion string
+	RuleID      string
+	Severity    string
+	Category    string
+	Path        string
+	StartLine   int32
+	EndLine     int32
+	NodeKey     *string
+	Message     string
+	Fingerprint string
+	Suppressed  bool
+	UploadedBy  uuid.UUID
+	UploadedAt  time.Time
+}
+
 type CodeGraph struct {
 	ID           uuid.UUID
 	OrgID        uuid.UUID
@@ -887,4 +910,14 @@ type Todo struct {
 	Attribution  []byte
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type TodoCheck struct {
+	TodoID        uuid.UUID
+	OrgID         uuid.UUID
+	ScopeID       uuid.UUID
+	CheckedCommit string
+	Status        string
+	Digest        string
+	CheckedAt     time.Time
 }

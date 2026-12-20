@@ -43,6 +43,9 @@ const (
 	GraphServiceImportDocumentsProcedure = "/codeboard.v1.GraphService/ImportDocuments"
 	// GraphServiceNodeStatsProcedure is the procedure name of the GraphService's NodeStats RPC.
 	GraphServiceNodeStatsProcedure = "/codeboard.v1.GraphService/NodeStats"
+	// GraphServiceUploadFindingsProcedure is the procedure name of the GraphService's UploadFindings
+	// RPC.
+	GraphServiceUploadFindingsProcedure = "/codeboard.v1.GraphService/UploadFindings"
 )
 
 var (
@@ -109,6 +112,13 @@ var (
 			Procedure:  GraphServiceNodeStatsProcedure,
 		}
 	})
+	graphServiceUploadFindingsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("UploadFindings"),
+			Procedure:  GraphServiceUploadFindingsProcedure,
+		}
+	})
 )
 
 // GraphServiceClient is a client for the codeboard.v1.GraphService service.
@@ -170,6 +180,14 @@ type GraphServiceClient interface {
 	// (docs/decisions/client-graph-index.md). Needs reader on the scope;
 	// NOT_FOUND when the graph does not exist.
 	NodeStats(context.Context, *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error)
+	// UploadFindings stores lint and SAST findings for a branch at a commit
+	// (docs/decisions/code-graph-findings.md): the runs of a SARIF log the
+	// client read, with paths relative to the repository. Per tool, they
+	// replace the branch's earlier findings. The branch's graph must exist
+	// (NOT_FOUND otherwise). The server caps and redacts messages, drops
+	// invalid results and maps each finding to a declaration. Needs writer
+	// on the scope; at most 50 runs and 50,000 findings.
+	UploadFindings(context.Context, *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -237,6 +255,14 @@ type GraphServiceHandler interface {
 	// (docs/decisions/client-graph-index.md). Needs reader on the scope;
 	// NOT_FOUND when the graph does not exist.
 	NodeStats(context.Context, *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error)
+	// UploadFindings stores lint and SAST findings for a branch at a commit
+	// (docs/decisions/code-graph-findings.md): the runs of a SARIF log the
+	// client read, with paths relative to the repository. Per tool, they
+	// replace the branch's earlier findings. The branch's graph must exist
+	// (NOT_FOUND otherwise). The server caps and redacts messages, drops
+	// invalid results and maps each finding to a declaration. Needs writer
+	// on the scope; at most 50 runs and 50,000 findings.
+	UploadFindings(context.Context, *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -253,6 +279,7 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 		connect.Method{Spec: graphServiceDocumentLinksSpec(), Handler: adapter.documentLinks},
 		connect.Method{Spec: graphServiceImportDocumentsSpec(), Handler: adapter.importDocuments},
 		connect.Method{Spec: graphServiceNodeStatsSpec(), Handler: adapter.nodeStats},
+		connect.Method{Spec: graphServiceUploadFindingsSpec(), Handler: adapter.uploadFindings},
 	)
 }
 
@@ -293,6 +320,10 @@ func (UnimplementedGraphServiceHandler) ImportDocuments(context.Context, *v1.Imp
 
 func (UnimplementedGraphServiceHandler) NodeStats(context.Context, *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.NodeStats is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) UploadFindings(context.Context, *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.UploadFindings is not implemented")
 }
 
 type graphServiceClient struct {
@@ -366,6 +397,14 @@ func (c *graphServiceClient) ImportDocuments(ctx context.Context, req *v1.Import
 func (c *graphServiceClient) NodeStats(ctx context.Context, req *v1.NodeStatsRequest) (*v1.NodeStatsResponse, error) {
 	var res v1.NodeStatsResponse
 	if err := c.client.CallUnary(ctx, graphServiceNodeStatsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) UploadFindings(ctx context.Context, req *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error) {
+	var res v1.UploadFindingsResponse
+	if err := c.client.CallUnary(ctx, graphServiceUploadFindingsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -475,6 +514,18 @@ func (h graphServiceHandler) nodeStats(ctx context.Context, _ connect.Spec, stre
 		return err
 	}
 	res, err := h.svc.NodeStats(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) uploadFindings(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UploadFindingsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UploadFindings(ctx, &req)
 	if err != nil {
 		return err
 	}

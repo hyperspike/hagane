@@ -12,6 +12,66 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimedTodosCiting = `-- name: ClaimedTodosCiting :many
+SELECT id, org_id, scope_id, title, body, status, revision, created_by, created_agent, claimed_by, claimed_agent, claimed_at, completed_by, completed_at, resolution, source_kind, source_key, repo, ref, found_commit, evidence, attribution, created_at, updated_at FROM todos
+WHERE scope_id = $1 AND repo = $2 AND coalesce(ref, '') = $3::text AND status = 'claimed'
+ORDER BY created_at, id
+LIMIT 200
+`
+
+type ClaimedTodosCitingParams struct {
+	ScopeID uuid.UUID
+	Repo    *string
+	Ref     string
+}
+
+// Claimed todos that cite a problem in a repository branch's graph: the
+// ones whose claimant a sync of that branch may have to tell.
+func (q *Queries) ClaimedTodosCiting(ctx context.Context, arg ClaimedTodosCitingParams) ([]Todo, error) {
+	rows, err := q.db.Query(ctx, claimedTodosCiting, arg.ScopeID, arg.Repo, arg.Ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Todo
+	for rows.Next() {
+		var i Todo
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.Title,
+			&i.Body,
+			&i.Status,
+			&i.Revision,
+			&i.CreatedBy,
+			&i.CreatedAgent,
+			&i.ClaimedBy,
+			&i.ClaimedAgent,
+			&i.ClaimedAt,
+			&i.CompletedBy,
+			&i.CompletedAt,
+			&i.Resolution,
+			&i.SourceKind,
+			&i.SourceKey,
+			&i.Repo,
+			&i.Ref,
+			&i.FoundCommit,
+			&i.Evidence,
+			&i.Attribution,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTodo = `-- name: GetTodo :one
 SELECT id, org_id, scope_id, title, body, status, revision, created_by, created_agent, claimed_by, claimed_agent, claimed_at, completed_by, completed_at, resolution, source_kind, source_key, repo, ref, found_commit, evidence, attribution, created_at, updated_at FROM todos WHERE id = $1
 `

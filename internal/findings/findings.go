@@ -1,0 +1,372 @@
+// Package findings stores lint and SAST findings imported from SARIF for a
+// repository branch, mapped to the code graph's declarations. See
+// docs/decisions/code-graph-findings.md.
+//
+// The client reads the SARIF that CI already produces (ParseSARIF) and
+// sends its results; the server treats every field as untrusted: it caps
+// and redacts messages, keeps only paths inside the repository, derives a
+// stable fingerprint, and maps each finding to the innermost declaration
+// at its line. An upload replaces the branch's findings from that tool.
+// Findings are a map of the repository's weaknesses, so only writers of
+// the scope read them.
+package findings
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/memory"
+	"vouchersecurity.com/codeboard/internal/postgres"
+	"vouchersecurity.com/codeboard/internal/postgres/db"
+	"vouchersecurity.com/codeboard/internal/secrets"
+)
+
+// Limits on an upload.
+const (
+	MaxFindings  = 50000
+	MaxRuns      = 50
+	maxMessage   = 1000
+	maxRuleID    = 200
+	maxTool      = 100
+	maxPath      = 1024
+	DefaultLimit = 50
+	MaxLimit     = 500
+)
+
+// Service stores and lists findings.
+type Service struct {
+	pool   *pgxpool.Pool
+	graphs *codegraph.Service
+	// AfterUpload, when set, runs after an upload commits (todos re-check
+	// the findings they cite). It must not fail the upload.
+	AfterUpload func(ctx context.Context, p memory.Principal, scope, repo, ref string)
+}
+
+// New returns the service.
+func New(pool *pgxpool.Pool, graphs *codegraph.Service) *Service {
+	return &Service{pool: pool, graphs: graphs}
+}
+
+// UploadInput is one upload: the runs of a SARIF log for a branch at a
+// commit.
+type UploadInput struct {
+	Scope, Repo, Ref, Commit string
+	Runs                     []Run
+}
+
+// ToolResult says what an upload did for one tool.
+type ToolResult struct {
+	Tool string `json:"tool"`
+	// Stored counts findings stored, Suppressed those of them the tool
+	// marked suppressed; Replaced the previous upload's findings removed;
+	// Skipped results that were invalid or repeated a fingerprint.
+	Stored     int64 `json:"stored"`
+	Suppressed int   `json:"suppressed"`
+	Replaced   int64 `json:"replaced"`
+	Skipped    int   `json:"skipped"`
+}
+
+// UploadResult is an upload's outcome.
+type UploadResult struct {
+	Graph codegraph.Graph `json:"graph"`
+	Tools []ToolResult    `json:"tools"`
+}
+
+var commitRE = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// Upload replaces, per tool, the branch's findings with the upload's. The
+// branch's graph must exist: it names the repository and maps findings to
+// declarations. Needs writer on the scope.
+func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput) (UploadResult, error) {
+	var out UploadResult
+	in.Commit = strings.ToLower(strings.TrimSpace(in.Commit))
+	if !commitRE.MatchString(in.Commit) {
+		return out, &memory.ValidationError{Msg: "commit must be a hexadecimal commit hash"}
+	}
+	if len(in.Runs) == 0 || len(in.Runs) > MaxRuns {
+		return out, &memory.ValidationError{Msg: fmt.Sprintf("an upload has 1 to %d runs", MaxRuns)}
+	}
+	// One run per tool: SARIF may split a tool across runs.
+	byTool := map[string]*Run{}
+	var tools []string
+	total, paths := 0, map[string]bool{}
+	for _, r := range in.Runs {
+		tool := strings.TrimSpace(r.Tool)
+		if tool == "" || len(tool) > maxTool || strings.ContainsFunc(tool, func(c rune) bool { return c == '|' || unicode.IsControl(c) }) {
+			return out, &memory.ValidationError{Msg: fmt.Sprintf("tool name %q: 1 to %d characters, no '|' or control characters", tool, maxTool)}
+		}
+		run, ok := byTool[tool]
+		if !ok {
+			run = &Run{Tool: tool, Version: r.Version}
+			byTool[tool] = run
+			tools = append(tools, tool)
+		}
+		run.Findings = append(run.Findings, r.Findings...)
+		run.Skipped += r.Skipped
+		total += len(r.Findings)
+		for _, f := range r.Findings {
+			if p, ok := cleanPath(f.Path); ok {
+				paths[p] = true
+			}
+		}
+	}
+	if total > MaxFindings {
+		return out, &memory.ValidationError{Msg: fmt.Sprintf("an upload has at most %d findings; this has %d", MaxFindings, total)}
+	}
+	g, locate, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: in.Ref}, keys(paths))
+	if err != nil {
+		return out, err
+	}
+	out.Graph = g
+	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		sc, err := memory.ResolveScopeTx(ctx, tx.Q, in.Scope)
+		if err != nil {
+			return err
+		}
+		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
+			return err
+		}
+		out.Tools = out.Tools[:0]
+		for _, tool := range tools {
+			run := byTool[tool]
+			res := ToolResult{Tool: tool, Skipped: run.Skipped}
+			params := db.InsertFindingsParams{OrgID: sc.OrgID, ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, FoundCommit: in.Commit,
+				Tool: tool, ToolVersion: truncate(run.Version, maxTool), UploadedBy: p.ID}
+			seen := map[string]bool{}
+			for _, f := range run.Findings {
+				row, ok := clean(tool, f, locate)
+				if !ok || seen[row.fingerprint] {
+					res.Skipped++
+					continue
+				}
+				seen[row.fingerprint] = true
+				params.RuleIds = append(params.RuleIds, row.RuleID)
+				params.Severities = append(params.Severities, row.Level)
+				params.Categories = append(params.Categories, row.Category)
+				params.Paths = append(params.Paths, row.Path)
+				params.StartLines = append(params.StartLines, int32(row.StartLine))
+				params.EndLines = append(params.EndLines, int32(row.EndLine))
+				params.NodeKeys = append(params.NodeKeys, row.node)
+				params.Messages = append(params.Messages, row.Message)
+				params.Fingerprints = append(params.Fingerprints, row.fingerprint)
+				params.Suppressed = append(params.Suppressed, row.Suppressed)
+				if row.Suppressed {
+					res.Suppressed++
+				}
+			}
+			if res.Replaced, err = tx.Q.DeleteToolFindings(ctx, db.DeleteToolFindingsParams{ScopeID: sc.ID, Repo: g.Repo,
+				Ref: g.Ref, Tool: tool}); err != nil {
+				return err
+			}
+			if len(params.RuleIds) > 0 {
+				if res.Stored, err = tx.Q.InsertFindings(ctx, params); err != nil {
+					return memory.MapDBError(err)
+				}
+			}
+			out.Tools = append(out.Tools, res)
+		}
+		return memory.AuditTx(ctx, tx, sc.OrgID, p.ID, "code_findings.upload", "scope", sc.ID.String(), &sc.ID,
+			map[string]any{"repo": g.Repo, "ref": g.Ref, "tools": len(tools), "findings": total})
+	})
+	if err == nil && s.AfterUpload != nil {
+		s.AfterUpload(context.WithoutCancel(ctx), p, in.Scope, g.Repo, g.Ref)
+	}
+	return out, err
+}
+
+type cleaned struct {
+	Finding
+	node, fingerprint string
+}
+
+// clean validates one finding and derives what the server stores.
+func clean(tool string, f Finding, locate func(string, int) string) (cleaned, bool) {
+	var c cleaned
+	p, ok := cleanPath(f.Path)
+	rule := strings.TrimSpace(f.RuleID)
+	if !ok || rule == "" || len(rule) > maxRuleID || strings.ContainsFunc(rule, unicode.IsControl) {
+		return c, false
+	}
+	switch f.Level {
+	case LevelError, LevelWarn, LevelNote:
+	default:
+		return c, false
+	}
+	if f.Category != Security && f.Category != Correctness {
+		return c, false
+	}
+	c.Finding = f
+	c.RuleID, c.Path = rule, p
+	c.StartLine, c.EndLine = max(f.StartLine, 0), max(f.EndLine, f.StartLine, 0)
+	red, _ := secrets.Redact(f.Message)
+	c.Message = truncate(oneLine(red), maxMessage)
+	if c.StartLine > 0 {
+		c.node = locate(p, c.StartLine)
+	}
+	// The tool's fingerprint, when it gives one, else the rule, where it
+	// is (declaration, else file) and the message with numbers taken out,
+	// so the key survives unrelated edits that move lines.
+	basis := []string{tool, rule, f.Fingerprint}
+	if f.Fingerprint == "" {
+		basis = []string{tool, rule, cmpOr(c.node, p), digits.ReplaceAllString(c.Message, "0")}
+	}
+	sum := sha256.Sum256([]byte(strings.Join(basis, "\x00")))
+	c.fingerprint = hex.EncodeToString(sum[:16])
+	return c, true
+}
+
+var digits = regexp.MustCompile(`[0-9]+`)
+
+func cleanPath(p string) (string, bool) {
+	p = path.Clean(strings.TrimPrefix(strings.TrimSpace(p), "./"))
+	if p == "." || p == "" || len(p) > maxPath || strings.HasPrefix(p, "/") || p == ".." || strings.HasPrefix(p, "../") ||
+		strings.ContainsFunc(p, unicode.IsControl) {
+		return "", false
+	}
+	return p, true
+}
+
+// ListInput selects findings of a branch.
+type ListInput struct {
+	Scope, Repo, Ref string
+	// Path is a file, or a directory (every file under it).
+	Path, Node, Rule, Tool, Severity, Category string
+	IncludeSuppressed                          bool
+	Limit                                      int
+}
+
+// Listed is a branch's findings.
+type Listed struct {
+	Graph    codegraph.Graph `json:"graph"`
+	Findings []Stored        `json:"findings"`
+	// Counts are unsuppressed findings per tool and rule, most first.
+	Counts []Count `json:"counts"`
+}
+
+// Stored is a finding as stored.
+type Stored struct {
+	Key         string `json:"key"`
+	Tool        string `json:"tool"`
+	ToolVersion string `json:"tool_version,omitempty"`
+	RuleID      string `json:"rule_id"`
+	Severity    string `json:"severity"`
+	Category    string `json:"category"`
+	Path        string `json:"path"`
+	StartLine   int    `json:"start_line,omitempty"`
+	EndLine     int    `json:"end_line,omitempty"`
+	Node        string `json:"node,omitempty"`
+	Message     string `json:"message,omitempty"`
+	Suppressed  bool   `json:"suppressed,omitempty"`
+	FoundCommit string `json:"found_commit"`
+}
+
+// Count is how many findings a rule has.
+type Count struct {
+	Tool     string `json:"tool"`
+	RuleID   string `json:"rule_id"`
+	Category string `json:"category"`
+	N        int    `json:"n"`
+}
+
+// List returns a branch's findings, errors first. Needs writer on the
+// scope.
+func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (Listed, error) {
+	out := Listed{Findings: []Stored{}, Counts: []Count{}}
+	switch in.Severity {
+	case "", LevelError, LevelWarn, LevelNote:
+	default:
+		return out, &memory.ValidationError{Msg: "severity must be error, warning or note"}
+	}
+	switch in.Category {
+	case "", Security, Correctness:
+	default:
+		return out, &memory.ValidationError{Msg: "category must be security or correctness"}
+	}
+	limit := in.Limit
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	limit = min(limit, MaxLimit)
+	g, _, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: in.Ref}, nil)
+	if err != nil {
+		return out, err
+	}
+	out.Graph = g
+	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		sc, err := memory.ResolveScopeTx(ctx, tx.Q, in.Scope)
+		if err != nil {
+			return err
+		}
+		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
+			return err
+		}
+		dir := strings.TrimSuffix(in.Path, "/")
+		rows, err := tx.Q.ListFindings(ctx, db.ListFindingsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Path: dir,
+			PathPrefix: likePrefix(dir), NodeKey: in.Node, RuleID: in.Rule, Tool: in.Tool, Severity: in.Severity,
+			Category: in.Category, IncludeSuppressed: in.IncludeSuppressed, MaxRows: int32(limit)})
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			st := Stored{Key: codegraph.FindingKey(r.Tool, r.Fingerprint), Tool: r.Tool, ToolVersion: r.ToolVersion, RuleID: r.RuleID,
+				Severity: r.Severity, Category: r.Category, Path: r.Path, StartLine: int(r.StartLine), EndLine: int(r.EndLine),
+				Message: r.Message, Suppressed: r.Suppressed, FoundCommit: r.FoundCommit}
+			if r.NodeKey != nil {
+				st.Node = *r.NodeKey
+			}
+			out.Findings = append(out.Findings, st)
+		}
+		counts, err := tx.Q.FindingCounts(ctx, db.FindingCountsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref})
+		for _, c := range counts {
+			out.Counts = append(out.Counts, Count{Tool: c.Tool, RuleID: c.RuleID, Category: c.Category, N: int(c.N)})
+		}
+		return err
+	})
+	return out, err
+}
+
+// likePrefix matches the files under dir, with LIKE's wildcards escaped.
+func likePrefix(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(dir) + "/%"
+}
+
+func keys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func oneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
+
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}

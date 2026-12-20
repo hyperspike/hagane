@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 	codeboardv1 "vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1"
 	"vouchersecurity.com/codeboard/internal/rpc/gen/codeboard/v1/codeboardv1connect"
@@ -27,6 +28,7 @@ type graphService struct {
 	memories *memory.Service
 	source   *sourcepolicy.Service
 	blobs    *sourcestore.Store
+	findings *findings.Service
 	// portalPath is where the portal is mounted, for import source URIs.
 	portalPath func() (string, bool)
 	logger     *slog.Logger
@@ -201,6 +203,52 @@ func (g *graphService) ImportDocuments(ctx context.Context, req *codeboardv1.Imp
 			id = r.MemoryID.String()
 		}
 		out.Results = append(out.Results, &codeboardv1.ImportDocumentResult{Path: r.Path, Action: r.Action, MemoryId: id, Message: r.Message})
+	}
+	return out, nil
+}
+
+// UploadFindings stores a branch's findings, per tool.
+func (g *graphService) UploadFindings(ctx context.Context, req *codeboardv1.UploadFindingsRequest) (*codeboardv1.UploadFindingsResponse, error) {
+	ctx, span := telemetry.Tracer.Start(ctx, "graph.upload_findings")
+	defer span.End()
+	if g.findings == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, "findings are not configured")
+	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := findings.UploadInput{Scope: req.GetScope(), Repo: req.GetRepo(), Ref: req.GetRef(), Commit: req.GetCommit()}
+	n := 0
+	for _, r := range req.GetRuns() {
+		run := findings.Run{Tool: r.GetTool(), Version: r.GetToolVersion(), Skipped: int(max(r.GetSkipped(), 0))}
+		for _, f := range r.GetFindings() {
+			run.Findings = append(run.Findings, findings.Finding{RuleID: f.GetRuleId(), Level: f.GetLevel(), Category: f.GetCategory(),
+				Path: f.GetPath(), StartLine: int(f.GetStartLine()), EndLine: int(f.GetEndLine()), Message: f.GetMessage(),
+				Fingerprint: f.GetFingerprint(), Suppressed: f.GetSuppressed()})
+		}
+		n += len(run.Findings)
+		in.Runs = append(in.Runs, run)
+	}
+	span.SetAttributes(attribute.Int("findings.runs", len(in.Runs)), attribute.Int("findings.results", n))
+	res, err := g.findings.Upload(ctx, p, in)
+	if err != nil {
+		var ve *memory.ValidationError
+		switch {
+		case errors.As(err, &ve):
+			return nil, connect.NewError(connect.CodeInvalidArgument, ve.Msg)
+		case errors.Is(err, memory.ErrNotFound):
+			return nil, connect.NewError(connect.CodeNotFound, "scope or branch graph not found or not visible to you; sync the branch first")
+		case errors.Is(err, memory.ErrForbidden), errors.Is(err, memory.ErrInherited):
+			return nil, connect.NewError(connect.CodePermissionDenied, "uploading findings needs writer on the scope")
+		}
+		g.logger.Error("findings upload", "err", err)
+		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
+	}
+	out := &codeboardv1.UploadFindingsResponse{GraphCommit: res.Graph.HeadCommit}
+	for _, t := range res.Tools {
+		out.Tools = append(out.Tools, &codeboardv1.FindingToolResult{Tool: t.Tool, Stored: t.Stored, Suppressed: int32(t.Suppressed),
+			Replaced: t.Replaced, Skipped: int32(t.Skipped)})
 	}
 	return out, nil
 }
