@@ -1,7 +1,7 @@
 # Decision: function complexity, and hotspots
 
 Status: accepted in part, 2026-12-20. Built: the measurements
-(`internal/extract/complexity`, extractor `codeboard/106`) and their
+(`internal/extract/complexity`, extractor `codeboard/107`) and their
 reporting on every node listing. Not yet built: change frequency and
 hotspots (see "Hotspots, planned"). Prompted by
 `docs/roadmap/archify-gaps.md`, section 1.
@@ -45,22 +45,36 @@ What is not counted, on purpose:
 Lines need no attribute: nodes already carry their start and end lines.
 
 The values depend only on the syntax tree, so extraction stays
-deterministic and versioned (`codeboard/106`).
+deterministic and versioned (`codeboard/106` for the first five
+languages, `codeboard/107` for every tree-sitter language).
 
 ### Languages
 
 - **Go**: from `go/ast` (`complexity.Go`), on the declaration the Go
   extractor already has.
-- **Python, TypeScript and JavaScript (Vue scripts included), Java,
-  Rust**: from tree-sitter, through a per-grammar table of node kinds
-  (`complexity.Rules`). The front end calls `complexity.Measure` on each
-  parsed file. Measure matches each function's syntax node to the innermost
-  declaration whose byte span contains it, so no front end's declaration
-  code changed.
-- **Not yet**: Kotlin, C#, Swift, C and C++, Zig, Lua, Bash. Each needs a
-  rules table and one call. Their functions report no complexity, which
-  reads as trivial: `graph_report` must say which languages are measured
-  rather than rank them as simple.
+- **Every tree-sitter language**: Python, TypeScript and JavaScript (Vue
+  scripts included), Java, Kotlin, C#, Swift, C and C++, Rust, Zig, Lua
+  and Bash. Each has a table of its grammar's node kinds
+  (`complexity.Rules`, `languages.go`). The front end calls
+  `complexity.Measure` on each parsed file. Measure matches each
+  function's syntax node to the innermost declaration whose byte span
+  contains it, so no front end's declaration code changed.
+- **Grammar differences** the tables absorb:
+  - Kotlin and Swift give each `&&` and `||` a node of its own
+    (`conjunction_expression`, `disjunction_expression`), not an
+    `operator` field. Their `?:` and `??` nodes count as branches too, as
+    `??` does in TypeScript and C#.
+  - Bash joins commands with `&&` and `||` as unnamed tokens in a `list`
+    (`Rules.OperatorTokens`). `until` parses as `while`, and a `*)` case
+    item is the default.
+  - Swift's `guard`, Zig's `catch` and `orelse`, and C#'s `when` guards
+    are branches. Defaults are Kotlin's `else ->`, C#'s section without a
+    pattern and `_ =>` discard, Swift's `default:` and Zig's `else =>`.
+  - C and C++ share one table. Preprocessor conditionals are not counted:
+    they choose code at build time, not paths at run time.
+- **Not measured**: languages without a tree-sitter grammar here (SQL
+  functions, Go and x86 assembly, configuration formats). Complexity
+  means little there, and there is no syntax tree to count from.
 
 ### Where it shows
 

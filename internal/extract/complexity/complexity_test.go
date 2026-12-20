@@ -148,6 +148,119 @@ func TestLanguages(t *testing.T) {
 			// if, &&, ||, else if, for, if, while, 2 arms, if let: 10 + 1.
 			// Deepest: for > loop > if.
 			Measures{11, 3}},
+		{"kotlin", ts.Kotlin, Kotlin, `fun f(a: Int): Int {
+  if (a > 0 && b || c) {
+  } else if (x) {
+  }
+  for (i in y) {
+    while (z) {}
+  }
+  do {} while (z)
+  when (a) {
+    1 -> {}
+    2, 3 -> {}
+    else -> {}
+  }
+  try {} catch (e: E) {}
+  val q = a ?: 2
+  val g = { x: Int -> if (x > 0) 1 else 2 }
+  return 0
+}
+`,
+			// if, &&, ||, else if, for, while, do, 2 entries, catch, ?:: 11 + 1.
+			Measures{12, 2}},
+		{"csharp", ts.CSharp, CSharp, `class C { int M(int a) {
+  if (a > 0 && b || c) {} else if (x) {}
+  for (;;) { foreach (var k in y) { while (z) {} } }
+  do {} while (z);
+  switch (a) { case 1: case 2: break; case int v when v > 0: break; default: break; }
+  var s = a switch { 1 => 1, _ => 2 };
+  try {} catch (E e) {}
+  var q = a ? 1 : 2;
+  var n = a ?? b;
+  Func<int> g = () => a ? 1 : 2;
+  return 0;
+} }`,
+			// if, &&, ||, else if, for, foreach, while, do, 3 sections, when,
+			// 1 arm, catch, ?:, ??: 16 + 1.
+			Measures{17, 3}},
+		{"swift", ts.Swift, Swift, `func f(a: Int) -> Int {
+  if a > 0 && b || c {
+  } else if x {
+  }
+  for i in y {
+    while z {}
+  }
+  repeat {} while z
+  guard a else { return 0 }
+  switch a {
+  case 1: break
+  case 2, 3: break
+  default: break
+  }
+  do { try g() } catch { }
+  let q = a ? 1 : 2
+  let n = a ?? b
+  let g = { (x: Int) in x > 0 ? 1 : 2 }
+  return 0
+}
+`,
+			// if, &&, ||, else if, for, while, repeat, guard, 2 entries,
+			// catch, ?:, ??: 13 + 1.
+			Measures{14, 2}},
+		{"c", ts.C, CFamily, `int f(int a) {
+  if (a > 0 && b || c) {} else if (x) {}
+  for (;;) { while (z) { do {} while (y); } }
+  switch (a) { case 1: break; case 2: break; default: break; }
+  int q = a ? 1 : 2;
+  return 0;
+}`,
+			// if, &&, ||, else if, for, while, do, 2 cases, ?:: 10 + 1.
+			Measures{11, 3}},
+		{"cpp", ts.CPP, CFamily, `int f(int a) {
+  for (auto k : y) { try { g(); } catch (E e) { if (a) {} } }
+  auto g = [](int x) { return x ? 1 : 2; };
+  return 0;
+}`,
+			// for, catch, if: 3 + 1; the if is in a catch of a try in a for.
+			Measures{4, 3}},
+		{"zig", ts.Zig, Zig, `fn f(a: i32) i32 {
+    if (a > 0 and b or c) {} else if (x) {}
+    for (y) |i| { while (z) {} }
+    switch (a) { 1 => {}, 2, 3 => {}, else => {} }
+    const q = g() catch 0;
+    const r = o orelse 1;
+    const s = if (a) 1 else 2;
+    return 0;
+}
+`,
+			// if, and, or, else if, for, while, 2 prongs, catch, orelse, if: 11 + 1.
+			Measures{12, 2}},
+		{"lua", ts.Lua, Lua, `function f(a)
+  if a and b or c then
+  elseif x then
+  else
+  end
+  for i = 1, 3 do
+    while z do
+      repeat until w
+    end
+  end
+  local g = function() if a then end end
+  return 0
+end
+`,
+			// if, and, or, elseif, for, while, repeat: 7 + 1.
+			Measures{8, 3}},
+		{"bash", ts.Bash, Bash, `f() {
+  if [ a ] && b || c; then :; elif x; then :; else :; fi
+  for i in y; do while z; do :; done; done
+  case $a in 1) :;; 2|3) :;; *) :;; esac
+  for ((i=0;i<3;i++)); do :; done
+}
+`,
+			// if, &&, ||, elif, for, while, 2 items, for ((...)): 9 + 1.
+			Measures{10, 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := firstFunction(t, tc.l, tc.r, tc.src); got != tc.want {

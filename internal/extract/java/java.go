@@ -67,7 +67,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	raws, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, lang, func(rel string, tree *ts.Tree) *raw {
 		if isKotlin(rel) {
-			return parseKotlin(rel, tree)
+			r := parseKotlin(rel, tree)
+			complexity.Measure(tree, complexity.Kotlin, r.mod.Defs)
+			return r
 		}
 		r := parseFile(rel, tree)
 		complexity.Measure(tree, complexity.Java, r.mod.Defs)

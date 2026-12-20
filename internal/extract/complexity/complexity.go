@@ -124,6 +124,10 @@ type Rules struct {
 	// Operators are the operator tokens (a node's "operator" field) that add
 	// 1: short-circuit boolean operators.
 	Operators map[string]bool
+	// OperatorTokens are kinds whose unnamed children in Operators each
+	// add 1, for grammars that give an operator no field (a Bash list's
+	// && and ||).
+	OperatorTokens map[string]bool
 	// Nesting are the kinds that nest the code inside them one level.
 	Nesting map[string]bool
 	// ElseIf reports whether a nesting node continues an else-if chain
@@ -159,6 +163,13 @@ func (r *Rules) Of(fn ts.Node) Measures {
 		if r.Operators != nil {
 			if op := n.ChildByField("operator"); !op.IsNull() && r.Operators[op.Kind()] {
 				m.Complexity++
+			}
+		}
+		if r.OperatorTokens[k] {
+			for _, c := range n.Children() {
+				if !c.Named() && r.Operators[c.Kind()] {
+					m.Complexity++
+				}
 			}
 		}
 		if r.Nesting[k] && (r.ElseIf == nil || !r.ElseIf(n)) {

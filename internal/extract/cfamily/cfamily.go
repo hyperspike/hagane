@@ -28,6 +28,7 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
+	"vouchersecurity.com/codeboard/internal/extract/complexity"
 	"vouchersecurity.com/codeboard/internal/extract/resolve"
 	ts "vouchersecurity.com/codeboard/internal/extract/treesitter"
 )
@@ -90,7 +91,11 @@ func extractAll(ctx context.Context, opts extract.Options) ([]codegraph.File, []
 			return maskMacros(g.view)
 		}
 		return maskMacros(src)
-	}, func(rel string, tree *ts.Tree) *raw { return parseFile(rel, tree, cpp[rel], grammars[rel]) })
+	}, func(rel string, tree *ts.Tree) *raw {
+		r := parseFile(rel, tree, cpp[rel], grammars[rel])
+		complexity.Measure(tree, complexity.CFamily, r.mod.Defs)
+		return r
+	})
 	if err != nil {
 		return nil, nil, nil, err
 	}

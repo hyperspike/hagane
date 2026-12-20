@@ -38,8 +38,8 @@ Already covered by existing proposals, so not repeated here:
 
 ## 1. Function complexity, and hotspots
 
-**Measurements built** 2026-12-20, for Go, Python, TypeScript and
-JavaScript, Java and Rust: see [function complexity](../decisions/code-complexity.md),
+**Measurements built** 2026-12-20, for Go and every tree-sitter
+language: see [function complexity](../decisions/code-complexity.md),
 which also plans hotspots.
 
 **Archify:** every Python, JS/TS and Java function carries complexity and
