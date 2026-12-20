@@ -22,17 +22,26 @@ type Fixture struct {
 	DB  *pgtest.DB
 }
 
-// New seeds a fresh database and returns a server on it. It skips t when
-// there is no PostgreSQL (see pgtest).
+// New seeds a fresh database and returns a server on it and the fake
+// gitdb. It skips t when there is no PostgreSQL (see pgtest).
 func New(t testing.TB) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := NewWith(t, git, func() time.Time { return fixture.Now })
+	f.Git = git
+	return f
+}
+
+// NewWith is New on another gitdb (a real one, from gitdbtest) and clock.
+// The fixture's own repos exist only in the fake.
+func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(context.Background(), d.Super, specmeta.Scopes); err != nil {
 		t.Fatalf("servertest: seed: %v", err)
 	}
-	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: func() time.Time { return fixture.Now }})
-	return &Fixture{Server: s, Git: git, DB: d}
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now})
+	return &Fixture{Server: s, DB: d}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

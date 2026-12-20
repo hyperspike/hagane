@@ -153,7 +153,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT id, enterprise_id, login, name, created_at, deleted_at FROM orgs WHERE id = $1
+SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org FROM orgs WHERE id = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
@@ -166,12 +166,13 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 		&i.Name,
 		&i.CreatedAt,
 		&i.DeletedAt,
+		&i.GitdbOrg,
 	)
 	return i, err
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, o.login AS owner_login
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1
 `
@@ -190,7 +191,9 @@ type GetRepoRow struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     *time.Time
+	GitdbID       *int64
 	OwnerLogin    string
+	GitdbOrg      string
 }
 
 func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error) {
@@ -210,7 +213,9 @@ func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GitdbID,
 		&i.OwnerLogin,
+		&i.GitdbOrg,
 	)
 	return i, err
 }
@@ -254,7 +259,7 @@ func (q *Queries) ListDeletedBranches(ctx context.Context, arg ListDeletedBranch
 }
 
 const listOrgRepos = `-- name: ListOrgRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, o.login AS owner_login
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = $1
   AND (r.deleted_at IS NOT NULL) = $2::boolean
@@ -286,7 +291,9 @@ type ListOrgReposRow struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     *time.Time
+	GitdbID       *int64
 	OwnerLogin    string
+	GitdbOrg      string
 }
 
 // One page of an org's repos by name, live or deleted, holding the
@@ -321,7 +328,9 @@ func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]L
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.GitdbID,
 			&i.OwnerLogin,
+			&i.GitdbOrg,
 		); err != nil {
 			return nil, err
 		}
@@ -381,7 +390,7 @@ func (q *Queries) PutIdempotencyKey(ctx context.Context, arg PutIdempotencyKeyPa
 const restoreRepo = `-- name: RestoreRepo :one
 UPDATE repos SET deleted_at = NULL, version = version + 1, updated_at = $1
 WHERE id = $2 AND deleted_at IS NOT NULL
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id
 `
 
 type RestoreRepoParams struct {
@@ -406,6 +415,7 @@ func (q *Queries) RestoreRepo(ctx context.Context, arg RestoreRepoParams) (Repo,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GitdbID,
 	)
 	return i, err
 }
@@ -423,6 +433,20 @@ type SetDefaultBranchParams struct {
 
 func (q *Queries) SetDefaultBranch(ctx context.Context, arg SetDefaultBranchParams) error {
 	_, err := q.db.Exec(ctx, setDefaultBranch, arg.DefaultBranch, arg.Now, arg.ID)
+	return err
+}
+
+const setRepoGitdbID = `-- name: SetRepoGitdbID :exec
+UPDATE repos SET gitdb_id = $1::bigint WHERE id = $2 AND gitdb_id IS NULL
+`
+
+type SetRepoGitdbIDParams struct {
+	GitdbID int64
+	ID      uuid.UUID
+}
+
+func (q *Queries) SetRepoGitdbID(ctx context.Context, arg SetRepoGitdbIDParams) error {
+	_, err := q.db.Exec(ctx, setRepoGitdbID, arg.GitdbID, arg.ID)
 	return err
 }
 
@@ -451,7 +475,7 @@ UPDATE repos SET
   version        = version + 1,
   updated_at     = $6
 WHERE id = $7 AND version = $8
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id
 `
 
 type UpdateRepoParams struct {
@@ -492,6 +516,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GitdbID,
 	)
 	return i, err
 }

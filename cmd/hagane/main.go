@@ -8,10 +8,15 @@
 //	HAGANE_DATABASE_URL          the server's DSN, as hagane_app
 //	HAGANE_MIGRATE_DATABASE_URL  the schema owner's DSN, for migrate and -fixture
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
+//	HAGANE_GITDB_ADDR            gitdb's public gRPC address; unset runs on the
+//	                             in-memory fake gitdb, for development
+//	HAGANE_GITDB_ADMIN_URL       gitdb's admin REST base URL
+//	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
+//	HAGANE_GITDB_INSECURE        "1" dials gRPC without TLS
 //
-// Until the gitdb client lands, serve runs on the in-memory fake gitdb.
 // `serve -fixture` also seeds the development fixture into an empty
-// database (see internal/fixture for its tokens):
+// database (see internal/fixture for its tokens). Its repos exist only in
+// the fake gitdb:
 //
 //	curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets
 //	claude mcp add --transport http hagane http://localhost:8080/mcp --header 'Authorization: Bearer tok-agent-bob'
@@ -33,6 +38,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -126,7 +132,19 @@ func serve(ctx context.Context, args []string) error {
 		addr = "127.0.0.1:8080"
 	}
 
-	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	var git server.Git
+	gitdbName := "fake (in memory)"
+	if a := os.Getenv("HAGANE_GITDB_ADDR"); a != "" {
+		g, err := gitdb.New(gitdb.Config{Addr: a, AdminURL: os.Getenv("HAGANE_GITDB_ADMIN_URL"),
+			Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1"})
+		if err != nil {
+			return err
+		}
+		defer g.Close()
+		git, gitdbName = g, a
+	} else {
+		git = server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
@@ -143,7 +161,7 @@ func serve(ctx context.Context, args []string) error {
 		defer cancel()
 		_ = hs.Shutdown(sctx)
 	}()
-	slog.Info("listening", "addr", addr, "gitdb", "fake (in memory)")
+	slog.Info("listening", "addr", addr, "gitdb", gitdbName)
 	if err := hs.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

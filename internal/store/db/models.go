@@ -80,6 +80,12 @@ type IdempotencyKey struct {
 	CreatedAt   time.Time
 }
 
+type Namespace struct {
+	Name    string
+	Kind    string
+	OwnerID uuid.UUID
+}
+
 type Org struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -87,6 +93,7 @@ type Org struct {
 	Name         string
 	CreatedAt    time.Time
 	DeletedAt    *time.Time
+	GitdbOrg     string
 }
 
 type OrgMember struct {
@@ -120,6 +127,7 @@ type Repo struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     *time.Time
+	GitdbID       *int64
 }
 
 type RepoGrant struct {

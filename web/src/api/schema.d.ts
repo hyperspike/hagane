@@ -657,7 +657,7 @@ export interface components {
         Repository: {
             /**
              * Format: uuid
-             * @description Stable id; gitdb addresses repos by it.
+             * @description Stable id: renames and transfers keep it.
              */
             id: string;
             /**
@@ -700,7 +700,8 @@ export interface components {
             /** @default main */
             default_branch: string;
             /**
-             * @default sha256
+             * @description sha256 is refused until gitdb stores SHA-256 repos.
+             * @default sha1
              * @enum {string}
              */
             object_format: "sha1" | "sha256";

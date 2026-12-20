@@ -175,3 +175,29 @@ func TestAppCannotRewriteAudit(t *testing.T) {
 		t.Error("hagane_app updated the audit log")
 	}
 }
+
+// Users and orgs share one namespace, case-insensitively.
+func TestOneNamespace(t *testing.T) {
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	_, err := d.Super.Exec(ctx, `INSERT INTO principals (id, enterprise_id, login, kind) VALUES (gen_random_uuid(), $1, 'ACME', 'user')`,
+		fixture.EnterpriseAcme)
+	if !store.IsUniqueViolation(err, "namespaces_pkey") {
+		t.Errorf("a user named like an org: %v", err)
+	}
+	_, err = d.Super.Exec(ctx, `INSERT INTO orgs (id, enterprise_id, login, gitdb_org) VALUES (gen_random_uuid(), $1, 'Alice', 'alice')`,
+		fixture.EnterpriseAcme)
+	if !store.IsUniqueViolation(err, "namespaces_pkey") {
+		t.Errorf("an org named like a user: %v", err)
+	}
+	// A rename frees the old name and claims the new one.
+	if _, err := d.Super.Exec(ctx, `UPDATE principals SET login = 'dave2' WHERE login = 'dave'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Super.Exec(ctx, `INSERT INTO orgs (id, enterprise_id, login, gitdb_org) VALUES (gen_random_uuid(), $1, 'dave', 'dave')`,
+		fixture.EnterpriseAcme); err != nil {
+		t.Errorf("the freed name: %v", err)
+	}
+}

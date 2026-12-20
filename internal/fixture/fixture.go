@@ -87,7 +87,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, scopes map[string][]string) e
 			($1, $6, 'alice', 'user', NULL), ($2, $6, 'bob', 'user', NULL), ($3, $7, 'carol', 'user', NULL),
 			($4, $6, 'dave', 'user', NULL), ($5, $6, 'agent-bob', 'agent', $2)`,
 			Alice, Bob, Carol, Dave, AgentBob, EnterpriseAcme, EnterpriseOther)
-		b.Queue(`INSERT INTO orgs (id, enterprise_id, login, name) VALUES ($1, $2, 'acme', 'Acme')`, OrgAcme, EnterpriseAcme)
+		b.Queue(`INSERT INTO orgs (id, enterprise_id, login, name, gitdb_org) VALUES ($1, $2, 'acme', 'Acme', 'acme')`, OrgAcme, EnterpriseAcme)
 		// The agent is a member of the org it belongs to, with no role of its
 		// own beyond member.
 		b.Queue(`INSERT INTO org_members (org_id, principal_id, role_id)
@@ -95,9 +95,9 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, scopes map[string][]string) e
 			JOIN roles r ON r.enterprise_id IS NULL AND r.level = 'org' AND r.name = p.role`,
 			OrgAcme, Alice, Bob, Dave, AgentBob)
 		b.Queue(`INSERT INTO repos (id, enterprise_id, org_id, name, visibility, default_branch, object_format, created_at, updated_at)
-			VALUES ($1, $4, $5, 'widgets', 'private', 'main', 'sha256', $6, $6),
-			       ($2, $4, $5, 'site', 'public', 'main', 'sha256', $6, $6),
-			       ($3, $4, $5, 'handbook', 'internal', 'main', 'sha256', $6, $6)`,
+			VALUES ($1, $4, $5, 'widgets', 'private', 'main', 'sha1', $6, $6),
+			       ($2, $4, $5, 'site', 'public', 'main', 'sha1', $6, $6),
+			       ($3, $4, $5, 'handbook', 'internal', 'main', 'sha1', $6, $6)`,
 			RepoWidgets, RepoSite, RepoHandbook, EnterpriseAcme, OrgAcme, Now)
 		b.Queue(`INSERT INTO repo_grants (repo_id, principal_id, role_id)
 			SELECT $1, p.id, r.id FROM (VALUES ($2::uuid, 'write'), ($3::uuid, 'admin')) AS p(id, role)

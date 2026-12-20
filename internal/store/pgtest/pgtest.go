@@ -172,6 +172,10 @@ func (s *Server) Close() {
 	}
 }
 
+// SuperDSN is a superuser DSN for the server's postgres database, for
+// tools that make databases of their own (gitdbtest).
+func (s *Server) SuperDSN() string { return s.dsn("postgres", "") }
+
 // dsn is a DSN for db as user; user "" keeps the superuser.
 func (s *Server) dsn(db, user string) string {
 	u := *s.base

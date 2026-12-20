@@ -1499,7 +1499,7 @@ components:
         id:
           type: string
           format: uuid
-          description: Stable id; gitdb addresses repos by it.
+          description: 'Stable id: renames and transfers keep it.'
         enterprise_id:
           type: string
           format: uuid
@@ -1562,7 +1562,7 @@ components:
       properties:
         name:
           type: string
-          pattern: ^[A-Za-z0-9._-]{1,100}$
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
         description:
           type: string
           maxLength: 2048
@@ -1578,7 +1578,8 @@ components:
           enum:
             - sha1
             - sha256
-          default: sha256
+          default: sha1
+          description: sha256 is refused until gitdb stores SHA-256 repos.
         template:
           type: string
           description: '`owner/name` of a template repo.'
@@ -1594,7 +1595,7 @@ components:
       properties:
         name:
           type: string
-          pattern: ^[A-Za-z0-9._-]{1,100}$
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
           x-go-type-skip-optional-pointer: false
         description:
           type: string

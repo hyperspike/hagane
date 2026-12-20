@@ -1,0 +1,173 @@
+package gitdb_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hyperspike/gitdb/gitdbtest"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/store/pgtest"
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	pgtest.Close()
+	os.Exit(code)
+}
+
+var ctx = context.Background()
+
+// start runs gitdb in-process on Hagane's test PostgreSQL, with org acme.
+func start(t *testing.T) (*gitdbtest.GitDB, *gitdb.Git) {
+	t.Helper()
+	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN()})
+	g.CreateOrg(t, "acme")
+	a, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, AdminURL: g.AdminURL, Token: g.ForgeToken, Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	return g, a
+}
+
+func newRepo(t *testing.T, a *gitdb.Git, name string, init bool) server.RepoKey {
+	t.Helper()
+	id := uuid.NewString()
+	gid, err := a.CreateRepo(ctx, server.NewRepo{ID: id, Org: "acme", Name: name, ObjectFormat: "sha1", DefaultBranch: "main",
+		AutoInit: init, Author: api.Signature{Name: "alice", Email: "alice@acme.test", Date: time.Now()}})
+	if err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	return server.RepoKey{ID: id, GitdbID: gid}
+}
+
+func TestReposAndRefs(t *testing.T) {
+	_, a := start(t)
+	k := newRepo(t, a, "widgets", true)
+
+	main, ok, err := a.Branch(ctx, k, "main")
+	if err != nil || !ok || len(main) != 40 {
+		t.Fatalf("main after auto_init: %q %v %v", main, ok, err)
+	}
+	if _, ok, err := a.Branch(ctx, k, "nope"); ok || err != nil {
+		t.Errorf("missing branch: %v %v", ok, err)
+	}
+	// Create, then a lost compare-and-set, then a rename in one transaction.
+	if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: "dev", New: main}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: "dev", New: main}); !errors.Is(err, server.ErrRefConflict) {
+		t.Errorf("create over an existing branch: %v", err)
+	}
+	if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: "feature/x", New: main}, server.RefUpdate{Name: "dev", Old: main}); err != nil {
+		t.Fatal(err)
+	}
+	// Paging by gitdb's token.
+	var names []string
+	token := ""
+	for {
+		refs, next, err := a.ListBranches(ctx, k, token, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range refs {
+			names = append(names, r.Name)
+		}
+		if next == "" {
+			break
+		}
+		token = next
+	}
+	if !slices.Equal(names, []string{"feature/x", "main"}) {
+		t.Errorf("branches %v", names)
+	}
+	if err := a.SetHead(ctx, k, "feature/x"); err != nil {
+		t.Fatal(err)
+	}
+	// Renames keep the id: the repo still answers by it.
+	if err := a.RenameRepo(ctx, "acme", "widgets", "gadgets", 0); err != nil {
+		t.Fatal(err)
+	}
+	if gen, err := a.Generation(ctx, k); err != nil || gen == 0 {
+		t.Errorf("generation after rename: %d %v", gen, err)
+	}
+	if _, err := a.CreateRepo(ctx, server.NewRepo{ID: uuid.NewString(), Org: "acme", Name: "x", ObjectFormat: "sha256", DefaultBranch: "main"}); err == nil {
+		t.Error("sha256 accepted")
+	}
+}
+
+func TestPages(t *testing.T) {
+	g, a := start(t)
+	k := newRepo(t, a, "site", false)
+	first := g.Push(t, "acme/site", "main", map[string]string{
+		"README.md": "# site\n", "cmd/site/main.go": "package main\n\nfunc main() {}\n", "logo.png": "\x89PNG\x00\x01"})
+	second := g.Push(t, "acme/site", "main", map[string]string{"cmd/site/main.go": "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(1) }\n"})
+	if err := a.SetHead(ctx, k, "main"); err != nil {
+		t.Fatal(err)
+	}
+
+	tree, p, err := a.TreeView(ctx, k, "main", "", "", 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tree.CommitId != second || p.Generation == 0 || tree.TotalEntries != 3 || len(tree.Entries) != 2 ||
+		tree.Entries[0].Type != "tree" || tree.Entries[0].Name != "cmd" || tree.NextCursor == "" ||
+		!strings.HasPrefix(tree.Readme.Content, "# site") || tree.CommitCount != 2 {
+		t.Errorf("tree: %+v", tree)
+	}
+	rest, _, err := a.TreeView(ctx, k, "main", "", tree.NextCursor, 2, false)
+	if err != nil || len(rest.Entries) != 1 || rest.Entries[0].Name != "logo.png" || rest.NextCursor != "" {
+		t.Errorf("tree page 2: %+v %v", rest, err)
+	}
+
+	blob, _, err := a.BlobView(ctx, k, "main", "cmd/site/main.go")
+	if err != nil || blob.Lines != 5 || blob.Language != "Go" || blob.LastCommit.Id != second || blob.File.Encoding != "utf-8" {
+		t.Errorf("blob: %+v %v", blob, err)
+	}
+	png, _, err := a.BlobView(ctx, k, "main", "logo.png")
+	if err != nil || !png.File.Binary || png.File.Encoding != "base64" {
+		t.Errorf("binary blob: %+v %v", png.File, err)
+	}
+	if _, _, err := a.BlobView(ctx, k, "main", "nope"); !isStatus(err, 404) {
+		t.Errorf("missing blob: %v", err)
+	}
+	body, size, _, err := a.RawBlob(ctx, k, "main", "README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(body); string(b) != "# site\n" || size != 7 {
+		t.Errorf("raw: %q %d", b, size)
+	}
+
+	c, _, err := a.CommitView(ctx, k, second)
+	if err != nil || c.Commit.Id != second || len(c.Files) != 1 || c.Files[0].Status != "modified" || c.Files[0].Patch == "" {
+		t.Errorf("commit: %+v %v", c, err)
+	}
+	cmp, _, err := a.CompareView(ctx, k, first, second, true, true)
+	if err != nil || cmp.Ahead != 1 || cmp.Behind != 0 || len(cmp.Files) != 1 || cmp.DiffBaseId != first || !cmp.Mergeable.Mergeable {
+		t.Errorf("compare: %+v %v", cmp, err)
+	}
+	files, total, _, err := a.CompareFiles(ctx, k, first, second, 0, 10)
+	if err != nil || total != 1 || len(files) != 1 || files[0].Path != "cmd/site/main.go" {
+		t.Errorf("compare files: %+v %d %v", files, total, err)
+	}
+	bl, _, err := a.Blame(ctx, k, "main", "cmd/site/main.go", 1, 0)
+	if err != nil || bl.CommitId != second || len(bl.Ranges) == 0 || len(bl.Commits) == 0 {
+		t.Errorf("blame: %+v %v", bl, err)
+	}
+}
+
+func isStatus(err error, code int) bool {
+	var p *server.Problem
+	return errors.As(err, &p) && p.Status == code
+}

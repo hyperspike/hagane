@@ -10,7 +10,7 @@ SELECT org_id::uuid AS org_id, effective::text[] AS effective, held::text[] AS h
 FROM hagane_authorize_org(sqlc.arg(login)::text);
 
 -- name: GetRepo :one
-SELECT r.*, o.login AS owner_login
+SELECT r.*, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1;
 
@@ -18,7 +18,7 @@ WHERE r.id = $1;
 -- One page of an org's repos by name, live or deleted, holding the
 -- permission need. RLS and the permission filter both run in the query, so
 -- a page is never short.
-SELECT r.*, o.login AS owner_login
+SELECT r.*, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = sqlc.arg(org_id)
   AND (r.deleted_at IS NOT NULL) = sqlc.arg(deleted)::boolean
@@ -90,3 +90,6 @@ ON CONFLICT (repo_id, name) DO UPDATE SET commit_id = excluded.commit_id, delete
 
 -- name: DropDeletedBranch :exec
 DELETE FROM deleted_branches WHERE repo_id = $1 AND name = $2;
+
+-- name: SetRepoGitdbID :exec
+UPDATE repos SET gitdb_id = sqlc.arg(gitdb_id)::bigint WHERE id = sqlc.arg(id) AND gitdb_id IS NULL;

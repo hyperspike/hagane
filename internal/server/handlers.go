@@ -21,29 +21,47 @@ var _ api.StrictServerInterface = (*Server)(nil)
 
 // repoRow is a repo as the handlers use it.
 type repoRow struct {
-	ID, Enterprise, OrgID, Owner, Name, Description string
-	Visibility, DefaultBranch, ObjectFormat         string
-	Archived                                        bool
-	Version                                         int64
-	Created, Updated, DeletedAt                     time.Time
+	ID, Enterprise, OrgID, Owner, GitdbOrg, Name, Description string
+	Visibility, DefaultBranch, ObjectFormat                   string
+	Archived                                                  bool
+	Version                                                   int64
+	GitdbID                                                   int64 // 0 until gitdb has it
+	Created, Updated, DeletedAt                               time.Time
 }
 
-func fromRepo(r db.Repo, owner string) *repoRow {
+func fromRepo(r db.Repo, owner, gitdbOrg string) *repoRow {
 	out := &repoRow{
-		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner,
+		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg,
 		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
 		ObjectFormat: r.ObjectFormat, Archived: r.Archived, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
 	}
 	if r.DeletedAt != nil {
 		out.DeletedAt = *r.DeletedAt
 	}
+	if r.GitdbID != nil {
+		out.GitdbID = *r.GitdbID
+	}
 	return out
 }
+
+func (r *repoRow) key() RepoKey { return RepoKey{ID: r.ID, GitdbID: r.GitdbID} }
+
+// GitdbName is a live repo's name in gitdb: gitdb names are lowercase, and
+// Hagane's are unique case-insensitively among live repos.
+func GitdbName(name string) string { return strings.ToLower(name) }
+
+// tombstone is a soft-deleted repo's name in gitdb, which frees its own.
+func tombstone(id string) string { return "deleted-" + id }
+
+// renameRedirect is how long gitdb keeps an old name working after a
+// rename (clones, fetches, pushes and API calls by it).
+const renameRedirect = 30 * 24 * time.Hour
 
 func fromGetRepo(r db.GetRepoRow) *repoRow {
 	return fromRepo(db.Repo{ID: r.ID, EnterpriseID: r.EnterpriseID, OrgID: r.OrgID, Name: r.Name, Description: r.Description,
 		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived,
-		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt}, r.OwnerLogin)
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID},
+		r.OwnerLogin, r.GitdbOrg)
 }
 
 func (s *Server) repoFrom(ctx context.Context) *repoRow {
@@ -171,6 +189,13 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	b := req.Body
 	// Spec defaults (visibility, default_branch, object_format) are filled in
 	// by the request validator before the body reaches the handler.
+	if b.ObjectFormat != "sha1" {
+		return nil, &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "gitdb stores SHA-1 repos only, for now.",
+			Errors: []FieldError{{Field: "object_format", Message: "only sha1 is supported"}}}
+	}
+	if err := checkRepoName(b.Name); err != nil {
+		return nil, err
+	}
 	id := uuid.New()
 	err = q(ctx).CreateRepo(ctx, db.CreateRepoParams{
 		ID: id, OrgID: org.OrgID, Name: b.Name, Description: b.Description, Visibility: string(b.Visibility),
@@ -196,9 +221,15 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	// gitdb last, so a refusal above leaves nothing behind there. If the
 	// commit fails after this, gitdb holds a repo with no row: a reconciler
 	// sweep will remove those (not built yet).
-	if err := s.git.CreateRepo(ctx, created.ID, created.ObjectFormat, created.DefaultBranch, b.AutoInit); err != nil {
+	gid, err := s.git.CreateRepo(ctx, NewRepo{ID: created.ID, Org: created.GitdbOrg, Name: GitdbName(created.Name),
+		ObjectFormat: created.ObjectFormat, DefaultBranch: created.DefaultBranch, AutoInit: b.AutoInit, Author: authorOf(p, s.now())})
+	if err != nil {
 		return nil, gitError(err)
 	}
+	if err := q(ctx).SetRepoGitdbID(ctx, db.SetRepoGitdbIDParams{ID: id, GitdbID: gid}); err != nil {
+		return nil, internalError(err)
+	}
+	created.GitdbID = gid
 	stateFrom(ctx).resource = "repo:" + created.ID
 	return reply(created), nil
 }
@@ -212,8 +243,13 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		return nil, problem(http.StatusPreconditionFailed, "stale", "The repository changed since you read it.")
 	}
 	b := req.Body
+	if b.Name != nil {
+		if err := checkRepoName(*b.Name); err != nil {
+			return nil, err
+		}
+	}
 	if b.DefaultBranch != nil {
-		if _, ok, err := s.git.Branch(ctx, r.ID, *b.DefaultBranch); err != nil {
+		if _, ok, err := s.git.Branch(ctx, r.key(), *b.DefaultBranch); err != nil {
 			return nil, gitError(err)
 		} else if !ok {
 			return nil, &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "default_branch must exist.",
@@ -235,12 +271,17 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 	case err != nil:
 		return nil, internalError(err)
 	}
-	if b.DefaultBranch != nil && *b.DefaultBranch != r.DefaultBranch {
-		if err := s.git.SetHead(ctx, r.ID, *b.DefaultBranch); err != nil {
+	if b.Name != nil && GitdbName(*b.Name) != GitdbName(r.Name) {
+		if err := s.git.RenameRepo(ctx, r.GitdbOrg, GitdbName(r.Name), GitdbName(*b.Name), renameRedirect); err != nil {
 			return nil, gitError(err)
 		}
 	}
-	out := fromRepo(updated, r.Owner)
+	if b.DefaultBranch != nil && *b.DefaultBranch != r.DefaultBranch {
+		if err := s.git.SetHead(ctx, r.key(), *b.DefaultBranch); err != nil {
+			return nil, gitError(err)
+		}
+	}
+	out := fromRepo(updated, r.Owner, r.GitdbOrg)
 	return api.UpdateRepository200JSONResponse{Body: s.toAPI(out), Headers: api.UpdateRepository200ResponseHeaders{ETag: etag(out)}}, nil
 }
 
@@ -248,6 +289,10 @@ func (s *Server) DeleteRepository(ctx context.Context, _ api.DeleteRepositoryReq
 	r := s.repoFrom(ctx)
 	if err := q(ctx).SoftDeleteRepo(ctx, db.SoftDeleteRepoParams{ID: uuid.MustParse(r.ID), Now: s.now()}); err != nil {
 		return nil, internalError(err)
+	}
+	// Free the name in gitdb too, with no redirect: a new repo may take it.
+	if err := s.git.RenameRepo(ctx, r.GitdbOrg, GitdbName(r.Name), tombstone(r.ID), 0); err != nil {
+		return nil, gitError(err)
 	}
 	return api.DeleteRepository204Response{}, nil
 }
@@ -266,7 +311,10 @@ func (s *Server) RestoreRepository(ctx context.Context, _ api.RestoreRepositoryR
 	case err != nil:
 		return nil, internalError(err)
 	}
-	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner))), nil
+	if err := s.git.RenameRepo(ctx, r.GitdbOrg, tombstone(r.ID), GitdbName(r.Name), 0); err != nil {
+		return nil, gitError(err)
+	}
+	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner, r.GitdbOrg))), nil
 }
 
 // --- branches ---
@@ -316,22 +364,23 @@ func (s *Server) ListBranches(ctx context.Context, req api.ListBranchesRequestOb
 		}
 		return api.ListBranches200JSONResponse(page), nil
 	}
-	refs, more, err := s.git.ListBranches(ctx, r.ID, after, limit)
+	// after is gitdb's page token here: the cursor wraps it.
+	refs, next, err := s.git.ListBranches(ctx, r.key(), after, limit)
 	if err != nil {
 		return nil, gitError(err)
 	}
 	for _, b := range refs {
 		page.Items = append(page.Items, api.Branch{Name: b.Name, Commit: b.Commit, Protected: b.Name == r.DefaultBranch})
 	}
-	if more && len(refs) > 0 {
-		page.NextCursor = encodeCursor(refs[len(refs)-1].Name)
+	if next != "" {
+		page.NextCursor = encodeCursor(next)
 	}
 	return api.ListBranches200JSONResponse(page), nil
 }
 
 func (s *Server) GetBranch(ctx context.Context, req api.GetBranchRequestObject) (api.GetBranchResponseObject, error) {
 	r := s.repoFrom(ctx)
-	c, ok, err := s.git.Branch(ctx, r.ID, req.Branch)
+	c, ok, err := s.git.Branch(ctx, r.key(), req.Branch)
 	if err != nil {
 		return nil, gitError(err)
 	}
@@ -348,7 +397,7 @@ func (s *Server) CreateBranch(ctx context.Context, req api.CreateBranchRequestOb
 			Errors: []FieldError{{Field: "name", Message: "not a valid git branch name"}}}
 	}
 	r := s.repoFrom(ctx)
-	commit, ok, err := s.git.Branch(ctx, r.ID, b.From)
+	commit, ok, err := s.git.Branch(ctx, r.key(), b.From)
 	if err != nil {
 		return nil, gitError(err)
 	}
@@ -359,7 +408,7 @@ func (s *Server) CreateBranch(ctx context.Context, req api.CreateBranchRequestOb
 		commit = b.From
 	}
 	// Old "" means the branch must not exist: gitdb's CAS refuses otherwise.
-	err = s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: b.Name, New: commit})
+	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: b.Name, New: commit})
 	if errors.Is(err, ErrRefConflict) {
 		return nil, problem(http.StatusConflict, "exists", "The branch exists.")
 	}
@@ -374,7 +423,7 @@ func (s *Server) CreateBranch(ctx context.Context, req api.CreateBranchRequestOb
 
 func (s *Server) DeleteBranch(ctx context.Context, req api.DeleteBranchRequestObject) (api.DeleteBranchResponseObject, error) {
 	r := s.repoFrom(ctx)
-	c, ok, err := s.git.Branch(ctx, r.ID, req.Branch)
+	c, ok, err := s.git.Branch(ctx, r.key(), req.Branch)
 	if err != nil {
 		return nil, gitError(err)
 	}
@@ -389,7 +438,7 @@ func (s *Server) DeleteBranch(ctx context.Context, req api.DeleteBranchRequestOb
 		CommitID: c, DeletedAt: s.now()}); err != nil {
 		return nil, internalError(err)
 	}
-	if err := s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: req.Branch, Old: c}); err != nil {
+	if err := s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: req.Branch, Old: c}); err != nil {
 		return nil, gitError(err)
 	}
 	return api.DeleteBranch204Response{}, nil
@@ -404,7 +453,7 @@ func (s *Server) RestoreBranch(ctx context.Context, req api.RestoreBranchRequest
 	if err != nil {
 		return nil, internalError(err)
 	}
-	err = s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: req.Branch, New: t.CommitID})
+	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: req.Branch, New: t.CommitID})
 	if errors.Is(err, ErrRefConflict) {
 		return nil, problem(http.StatusConflict, "exists", "A branch with this name exists.")
 	}
@@ -422,7 +471,7 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 		return nil, problem(http.StatusBadRequest, "invalid_request", "Invalid branch name.")
 	}
 	r := s.repoFrom(ctx)
-	c, ok, err := s.git.Branch(ctx, r.ID, req.Branch)
+	c, ok, err := s.git.Branch(ctx, r.key(), req.Branch)
 	if err != nil {
 		return nil, gitError(err)
 	}
@@ -431,7 +480,7 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 	}
 	// One ref transaction: the new name must be absent and the old one
 	// unmoved.
-	err = s.git.UpdateRefs(ctx, r.ID, RefUpdate{Name: req.Body.NewName, New: c}, RefUpdate{Name: req.Branch, Old: c})
+	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: req.Body.NewName, New: c}, RefUpdate{Name: req.Branch, Old: c})
 	if errors.Is(err, ErrRefConflict) {
 		return nil, problem(http.StatusConflict, "exists", "A branch with the new name exists.")
 	}
@@ -443,7 +492,7 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 			Now: s.now()}); err != nil {
 			return nil, internalError(err)
 		}
-		if err := s.git.SetHead(ctx, r.ID, req.Body.NewName); err != nil {
+		if err := s.git.SetHead(ctx, r.key(), req.Body.NewName); err != nil {
 			return nil, gitError(err)
 		}
 	}
@@ -491,4 +540,20 @@ func (s *Server) ReplaceProperties(context.Context, api.ReplacePropertiesRequest
 }
 func (s *Server) SyncForkBranch(context.Context, api.SyncForkBranchRequestObject) (api.SyncForkBranchResponseObject, error) {
 	return nil, notImplemented()
+}
+
+// checkRepoName refuses what gitdb would, beyond the spec's pattern.
+func checkRepoName(n string) error {
+	l := strings.ToLower(n)
+	if strings.Contains(n, "..") || strings.HasSuffix(n, ".") || strings.HasSuffix(l, ".git") {
+		return &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "Invalid repository name.",
+			Errors: []FieldError{{Field: "name", Message: "no \"..\", and not ending in \".\" or \".git\""}}}
+	}
+	return nil
+}
+
+// authorOf is the signature of a commit Hagane makes for p (auto_init).
+// Users have no email in Hagane yet, so it is a no-reply address.
+func authorOf(p *Principal, now time.Time) api.Signature {
+	return api.Signature{Name: p.Login, Email: p.Login + "@users.noreply.hagane.invalid", Date: now}
 }

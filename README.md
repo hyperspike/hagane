@@ -2,7 +2,7 @@
 
 Hagane (鋼, Japanese for "steel") is the Hyperspike forge: a software delivery platform for teams whose code is written increasingly by agents. It is the system of record and the policy enforcement point for issues, pull requests, reviews, Actions, identity, permissions, the merge queue, review tiers and audit.
 
-Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the root, and the server runs on PostgreSQL: enterprise > org > repo tenancy under row-level security, roles as data, approvals and the audit log in the request's transaction. gitdb is still the in-memory fake until the gitdb Go client lands. `make all` runs lint, bundle, codegen (including sqlc), the tests and `tsc`.
+Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the root. The server runs on PostgreSQL (enterprise > org > repo tenancy under row-level security, roles as data, approvals and the audit log in the request's transaction) and on gitdb through its public API. `make all` runs lint, bundle, codegen (including sqlc), the tests and `tsc`.
 
 | Path | What it is |
 |---|---|
@@ -14,6 +14,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/mcpgw` | The MCP gateway: one REST call per tool call |
 | `internal/store` | goose migrations, sqlc queries (`internal/store/db`), the request transaction and the permission function |
 | `internal/fixture` | The development and test data set (`make serve` seeds it) |
+| `internal/gitdb` | `server.Git` on gitdb: `gitdb.git.v1` over gRPC (the `github.com/hyperspike/gitdb/api` client) and gitdb's admin REST API for creating and renaming repos |
 | `tools/` | A separate module for heavy build tools (sqlc) |
 | `web/src/api` | The SPA's generated types and client |
 
@@ -35,6 +36,15 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - `make all`: the whole pipeline. Tests start PostgreSQL in Docker (testcontainers), or use `HAGANE_TEST_DATABASE_URL`.
 - `make serve`: a development PostgreSQL in Docker, migrated and seeded, and the server on `127.0.0.1:8080`. Try `curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets`.
 - `hagane migrate` (as the schema owner, `HAGANE_MIGRATE_DATABASE_URL`) and `hagane serve` (as `hagane_app`, `HAGANE_DATABASE_URL`).
+
+**gitdb.** `hagane serve` uses gitdb when `HAGANE_GITDB_ADDR` is set (with `HAGANE_GITDB_ADMIN_URL`, `HAGANE_GITDB_TOKEN`, and `HAGANE_GITDB_INSECURE=1` for plaintext), and an in-memory fake otherwise. The mapping:
+- one gitdb org per Hagane org (`orgs.gitdb_org`), and each repo stores gitdb's `int64` id (`repos.gitdb_id`), by which every call addresses it;
+- a live repo's gitdb path is `org/<lowercased name>`. Renames carry over with a 30-day redirect, and a soft delete renames the gitdb repo to `deleted-<uuid>` so the name is free (restore renames it back);
+- Hagane calls as its forge service account, which needs an org-admin grant in each gitdb org. Commits it makes are attributed by author; `ActingFor` waits until Hagane's users exist in gitdb;
+- gitdb stores SHA-1 repos only, so `object_format` defaults to `sha1` and `sha256` is refused;
+- users, bots, agents and orgs share one namespace, as in gitdb (every gitdb user has a personal org).
+
+The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) on the same test PostgreSQL. Until gitdb is published, `go.mod` replaces both gitdb modules with `../gitdb`, so this repo needs gitdb checked out beside it.
 
 **How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members), the repo role an org role carries, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 

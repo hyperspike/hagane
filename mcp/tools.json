@@ -252,11 +252,12 @@
               "type": "string"
             },
             "name": {
-              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
               "type": "string"
             },
             "object_format": {
-              "default": "sha256",
+              "default": "sha1",
+              "description": "sha256 is refused until gitdb stores SHA-256 repos.",
               "enum": [
                 "sha1",
                 "sha256"
@@ -1683,7 +1684,7 @@
               "type": "string"
             },
             "name": {
-              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
               "type": "string"
             },
             "visibility": {}

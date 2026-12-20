@@ -513,18 +513,20 @@ type CreateFork struct {
 
 // CreateRepository defines model for CreateRepository.
 type CreateRepository struct {
-	AutoInit      *bool                         `json:"auto_init,omitempty"`
-	DefaultBranch *string                       `json:"default_branch,omitempty"`
-	Description   *string                       `json:"description,omitempty"`
-	Name          string                        `json:"name"`
-	ObjectFormat  *CreateRepositoryObjectFormat `json:"object_format,omitempty"`
+	AutoInit      *bool   `json:"auto_init,omitempty"`
+	DefaultBranch *string `json:"default_branch,omitempty"`
+	Description   *string `json:"description,omitempty"`
+	Name          string  `json:"name"`
+
+	// ObjectFormat sha256 is refused until gitdb stores SHA-256 repos.
+	ObjectFormat *CreateRepositoryObjectFormat `json:"object_format,omitempty"`
 
 	// Template `owner/name` of a template repo.
 	Template   *string     `json:"template,omitempty"`
 	Visibility *Visibility `json:"visibility,omitempty"`
 }
 
-// CreateRepositoryObjectFormat defines model for CreateRepository.ObjectFormat.
+// CreateRepositoryObjectFormat sha256 is refused until gitdb stores SHA-256 repos.
 type CreateRepositoryObjectFormat string
 
 // CreateTransfer defines model for CreateTransfer.
@@ -702,7 +704,7 @@ type Repository struct {
 	// FullName Example: acme/widgets
 	FullName string `json:"full_name"`
 
-	// Id Stable id; gitdb addresses repos by it.
+	// Id Stable id: renames and transfers keep it.
 	Id           openapi_types.UUID     `json:"id"`
 	Name         string                 `json:"name"`
 	ObjectFormat RepositoryObjectFormat `json:"object_format"`

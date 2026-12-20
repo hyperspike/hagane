@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hyperspike/hagane/internal/api"
 )
@@ -33,29 +34,46 @@ import (
 // Every answer carries the generation gitdb served it at (Pin), which is what
 // makes ETags cheap: see etagFor.
 type Git interface {
-	TreeView(ctx context.Context, repo, ref, path string, offset, limit int, count bool) (api.TreeView, Pin, error)
-	BlobView(ctx context.Context, repo, ref, path string) (api.BlobView, Pin, error)
-	RawBlob(ctx context.Context, repo, ref, path string) (io.Reader, int64, Pin, error)
-	CommitView(ctx context.Context, repo, id string) (api.CommitView, Pin, error)
-	CompareView(ctx context.Context, repo, base, head string, threeDot, mergeable bool) (api.CompareView, Pin, error)
-	CompareFiles(ctx context.Context, repo, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
-	Blame(ctx context.Context, repo, ref, path string, from, to int) (api.BlameView, Pin, error)
-	Generation(ctx context.Context, repo string) (int64, error)
+	TreeView(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int, count bool) (api.TreeView, Pin, error)
+	BlobView(ctx context.Context, repo RepoKey, ref, path string) (api.BlobView, Pin, error)
+	RawBlob(ctx context.Context, repo RepoKey, ref, path string) (io.Reader, int64, Pin, error)
+	CommitView(ctx context.Context, repo RepoKey, id string) (api.CommitView, Pin, error)
+	CompareView(ctx context.Context, repo RepoKey, base, head string, threeDot, mergeable bool) (api.CompareView, Pin, error)
+	CompareFiles(ctx context.Context, repo RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
+	Blame(ctx context.Context, repo RepoKey, ref, path string, from, to int) (api.BlameView, Pin, error)
+	Generation(ctx context.Context, repo RepoKey) (int64, error)
 
 	// Repos and refs:
 	//
 	//	CreateRepo    gitdb's admin API (POST /api/v1/orgs/{org}/repos), then
 	//	              OperationService.CommitFiles for auto_init
+	//	RenameRepo    gitdb's admin API (POST .../repos/{repo}/rename)
 	//	SetHead       RepositoryService.SetHead
 	//	ListBranches  RefService.ListRefs (prefix refs/heads/, paginated)
 	//	Branch        RefService.FindBranch
 	//	UpdateRefs    RefService.UpdateRefs: one transaction, each update a
 	//	              compare-and-set on its old value
-	CreateRepo(ctx context.Context, repo, objectFormat, defaultBranch string, autoInit bool) error
-	SetHead(ctx context.Context, repo, branch string) error
-	ListBranches(ctx context.Context, repo, after string, limit int) (refs []Ref, more bool, err error)
-	Branch(ctx context.Context, repo, name string) (commit string, ok bool, err error)
-	UpdateRefs(ctx context.Context, repo string, updates ...RefUpdate) error
+	CreateRepo(ctx context.Context, repo NewRepo) (gitdbID int64, err error)
+	RenameRepo(ctx context.Context, org, from, to string, redirect time.Duration) error
+	SetHead(ctx context.Context, repo RepoKey, branch string) error
+	ListBranches(ctx context.Context, repo RepoKey, pageToken string, limit int) (refs []Ref, next string, err error)
+	Branch(ctx context.Context, repo RepoKey, name string) (commit string, ok bool, err error)
+	UpdateRefs(ctx context.Context, repo RepoKey, updates ...RefUpdate) error
+}
+
+// RepoKey names a repo to gitdb: Hagane's id, and gitdb's own id once the
+// repo exists there.
+type RepoKey struct {
+	ID      string
+	GitdbID int64
+}
+
+// NewRepo is a repo to create in gitdb. Org and Name are gitdb's (see
+// GitdbName); Author signs the auto_init commit.
+type NewRepo struct {
+	ID, Org, Name, ObjectFormat, DefaultBranch string
+	AutoInit                                   bool
+	Author                                     api.Signature
 }
 
 // Ref is a branch and its commit.
@@ -110,7 +128,7 @@ func etagFor(gen int64, fixed bool, op string, parts ...string) (etag, cache str
 
 // notModified answers If-None-Match before any gitdb call: for an immutable
 // read from the request alone, otherwise from the repo's generation.
-func (s *Server) notModified(ctx context.Context, repo, ifNoneMatch string, fixed bool, op string, parts ...string) (string, bool, error) {
+func (s *Server) notModified(ctx context.Context, repo RepoKey, ifNoneMatch string, fixed bool, op string, parts ...string) (string, bool, error) {
 	if ifNoneMatch == "" {
 		return "", false, nil
 	}
@@ -118,7 +136,7 @@ func (s *Server) notModified(ctx context.Context, repo, ifNoneMatch string, fixe
 	if !fixed {
 		var err error
 		if gen, err = s.git.Generation(ctx, repo); err != nil {
-			return "", false, err
+			return "", false, gitError(err)
 		}
 	}
 	etag, _ := etagFor(gen, fixed, op, parts...)
@@ -165,21 +183,22 @@ func (s *Server) GetTree(ctx context.Context, req api.GetTreeRequestObject) (api
 	if err := checkPath(p.Path); err != nil {
 		return nil, err
 	}
-	offset, err := pageOf(p.Cursor)
+	token, err := cursorOr(p.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	parts := []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit)), strconv.FormatBool(p.CountCommits)}
 	fixed := immutable(p.Ref)
-	if etag, ok, err := s.notModified(ctx, r.ID, p.IfNoneMatch, fixed, "tree", parts...); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "tree", parts...); err != nil || ok {
 		return api.GetTree304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	view, pin, err := s.git.TreeView(ctx, r.ID, p.Ref, p.Path, offset, limitOr(p.Limit), p.CountCommits)
+	view, pin, err := s.git.TreeView(ctx, r.key(), p.Ref, p.Path, token, limitOr(p.Limit), p.CountCommits)
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
-	if end := offset + len(view.Entries); end < view.TotalEntries {
-		view.NextCursor = encodeCursor(strconv.Itoa(end))
+	// gitdb's page token, wrapped so clients see one kind of cursor.
+	if view.NextCursor != "" {
+		view.NextCursor = encodeCursor(view.NextCursor)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "tree", parts...)
 	return api.GetTree200JSONResponse{Body: view, Headers: api.GetTree200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
@@ -191,12 +210,12 @@ func (s *Server) GetBlob(ctx context.Context, req api.GetBlobRequestObject) (api
 		return nil, err
 	}
 	fixed := immutable(p.Ref)
-	if etag, ok, err := s.notModified(ctx, r.ID, p.IfNoneMatch, fixed, "blob", p.Ref, p.Path); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "blob", p.Ref, p.Path); err != nil || ok {
 		return api.GetBlob304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	view, pin, err := s.git.BlobView(ctx, r.ID, p.Ref, p.Path)
+	view, pin, err := s.git.BlobView(ctx, r.key(), p.Ref, p.Path)
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "blob", p.Ref, p.Path)
 	return api.GetBlob200JSONResponse{Body: view, Headers: api.GetBlob200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
@@ -208,12 +227,12 @@ func (s *Server) GetRawBlob(ctx context.Context, req api.GetRawBlobRequestObject
 		return nil, err
 	}
 	fixed := immutable(p.Ref)
-	if etag, ok, err := s.notModified(ctx, r.ID, p.IfNoneMatch, fixed, "raw", p.Ref, p.Path); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "raw", p.Ref, p.Path); err != nil || ok {
 		return api.GetRawBlob304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	body, size, pin, err := s.git.RawBlob(ctx, r.ID, p.Ref, p.Path)
+	body, size, pin, err := s.git.RawBlob(ctx, r.key(), p.Ref, p.Path)
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "raw", p.Ref, p.Path)
 	return rawBlob{api.GetRawBlob200ApplicationoctetStreamResponse{Body: body, ContentLength: size,
@@ -235,12 +254,12 @@ func (b rawBlob) VisitGetRawBlobResponse(w http.ResponseWriter) error {
 
 func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) (api.GetCommitResponseObject, error) {
 	r := s.repoFrom(ctx)
-	if etag, ok, err := s.notModified(ctx, r.ID, req.Params.IfNoneMatch, true, "commit", req.Sha); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), req.Params.IfNoneMatch, true, "commit", req.Sha); err != nil || ok {
 		return api.GetCommit304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	view, _, err := s.git.CommitView(ctx, r.ID, req.Sha)
+	view, _, err := s.git.CommitView(ctx, r.key(), req.Sha)
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
 	etag, cache := etagFor(0, true, "commit", req.Sha)
 	return api.GetCommit200JSONResponse{Body: view, Headers: api.GetCommit200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
@@ -250,12 +269,12 @@ func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsReque
 	r, p := s.repoFrom(ctx), req.Params
 	parts := []string{p.Base, p.Head, strconv.FormatBool(p.ThreeDot), strconv.FormatBool(p.Mergeable)}
 	fixed := immutable(p.Base, p.Head)
-	if etag, ok, err := s.notModified(ctx, r.ID, p.IfNoneMatch, fixed, "compare", parts...); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "compare", parts...); err != nil || ok {
 		return api.CompareCommits304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	view, pin, err := s.git.CompareView(ctx, r.ID, p.Base, p.Head, p.ThreeDot, p.Mergeable)
+	view, pin, err := s.git.CompareView(ctx, r.key(), p.Base, p.Head, p.ThreeDot, p.Mergeable)
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "compare", parts...)
 	return api.CompareCommits200JSONResponse{Body: view, Headers: api.CompareCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
@@ -268,12 +287,12 @@ func (s *Server) ListCompareFiles(ctx context.Context, req api.ListCompareFilesR
 		return nil, err
 	}
 	parts := []string{p.BaseId, p.HeadId, p.Cursor, strconv.Itoa(limitOr(p.Limit))}
-	if etag, ok, err := s.notModified(ctx, r.ID, p.IfNoneMatch, true, "compare-files", parts...); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, true, "compare-files", parts...); err != nil || ok {
 		return api.ListCompareFiles304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	files, total, _, err := s.git.CompareFiles(ctx, r.ID, p.BaseId, p.HeadId, offset, limitOr(p.Limit))
+	files, total, _, err := s.git.CompareFiles(ctx, r.key(), p.BaseId, p.HeadId, offset, limitOr(p.Limit))
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
 	page := api.FileDiffPage{BaseId: p.BaseId, HeadId: p.HeadId, Files: files}
 	if end := offset + len(files); end < total {
@@ -295,12 +314,12 @@ func (s *Server) GetBlame(ctx context.Context, req api.GetBlameRequestObject) (a
 	}
 	parts := []string{p.Ref, p.Path, strconv.Itoa(from), strconv.Itoa(to)}
 	fixed := immutable(p.Ref)
-	if etag, ok, err := s.notModified(ctx, r.ID, p.IfNoneMatch, fixed, "blame", parts...); err != nil || ok {
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "blame", parts...); err != nil || ok {
 		return api.GetBlame304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
-	view, pin, err := s.git.Blame(ctx, r.ID, p.Ref, p.Path, from, to)
+	view, pin, err := s.git.Blame(ctx, r.key(), p.Ref, p.Path, from, to)
 	if err != nil {
-		return nil, err
+		return nil, gitError(err)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "blame", parts...)
 	return api.GetBlame200JSONResponse{Body: view, Headers: api.GetBlame200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil

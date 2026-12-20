@@ -16,7 +16,7 @@ Repository:
   required: [id, enterprise_id, owner, name, full_name, visibility, default_branch,
              object_format, archived, created_at, updated_at]
   properties:
-    id: {type: string, format: uuid, description: Stable id; gitdb addresses repos by it.}
+    id: {type: string, format: uuid, description: 'Stable id: renames and transfers keep it.'}
     enterprise_id: {type: string, format: uuid, description: The tenant.}
     owner: {$ref: '#/OwnerRef'}
     name: {type: string}
@@ -45,13 +45,13 @@ CreateRepository:
   type: object
   required: [name]
   properties:
-    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$'}
+    name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
     description: {type: string, maxLength: 2048}
     visibility:
       allOf: [{$ref: '#/Visibility'}]
       default: private
     default_branch: {type: string, default: main}
-    object_format: {type: string, enum: [sha1, sha256], default: sha256}
+    object_format: {type: string, enum: [sha1, sha256], default: sha1, description: 'sha256 is refused until gitdb stores SHA-256 repos.'}
     template: {type: string, description: '`owner/name` of a template repo.'}
     auto_init: {type: boolean, default: false}
 UpdateRepository:
@@ -61,7 +61,7 @@ UpdateRepository:
     false) so that false and empty values can be set, not mistaken for absent.
   minProperties: 1
   properties:
-    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', x-go-type-skip-optional-pointer: false}
+    name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$', x-go-type-skip-optional-pointer: false}
     description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
     visibility:
       allOf: [{$ref: '#/Visibility'}]

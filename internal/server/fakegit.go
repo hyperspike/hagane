@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,8 +25,11 @@ import (
 // conformance checker. It answers what the gitdb RPCs in Git's comment
 // would, not how they compute it.
 type FakeGit struct {
-	mu    sync.Mutex
-	repos map[string]*fakeRepo
+	mu     sync.Mutex
+	repos  map[string]*fakeRepo
+	nextID int64
+	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
+	Renames []string
 }
 
 type fakeRepo struct {
@@ -123,28 +127,38 @@ func (g *FakeGit) Tip(repo, name string) string {
 	return g.repos[repo].branches[name]
 }
 
-// CreateRepo makes an empty repo, or with autoInit one commit on its
-// default branch.
-func (g *FakeGit) CreateRepo(_ context.Context, repo, _, defaultBranch string, autoInit bool) error {
+// CreateRepo makes an empty repo, or with AutoInit one commit on its
+// default branch. Its gitdb id is a counter.
+func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.repos[repo] != nil {
-		return problem(http.StatusConflict, "exists", "The repository exists in gitdb.")
+	if g.repos[nr.ID] != nil {
+		return 0, problem(http.StatusConflict, "exists", "The repository exists in gitdb.")
 	}
-	r := &fakeRepo{gen: 1, head: defaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}}
-	if autoInit {
-		r.commit(fakeChange{branch: defaultBranch, message: "Initial commit", set: map[string]string{"README.md": "# " + repo + "\n"}},
-			time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+	r := &fakeRepo{gen: 1, head: nr.DefaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}}
+	if nr.AutoInit {
+		r.commit(fakeChange{branch: nr.DefaultBranch, message: "Initial commit", set: map[string]string{"README.md": "# " + nr.Name + "\n"}},
+			nr.Author.Date)
 		r.gen++
 	}
-	g.repos[repo] = r
+	g.repos[nr.ID] = r
+	g.nextID++
+	return g.nextID, nil
+}
+
+// RenameRepo is metadata in gitdb; the fake keys repos by Hagane id, so it
+// only records the call.
+func (g *FakeGit) RenameRepo(_ context.Context, org, from, to string, _ time.Duration) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.Renames = append(g.Renames, org+"/"+from+" -> "+org+"/"+to)
 	return nil
 }
 
-func (g *FakeGit) SetHead(_ context.Context, repo, branch string) error {
+func (g *FakeGit) SetHead(_ context.Context, key RepoKey, branch string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return err
 	}
@@ -152,35 +166,37 @@ func (g *FakeGit) SetHead(_ context.Context, repo, branch string) error {
 	return nil
 }
 
-func (g *FakeGit) ListBranches(_ context.Context, repo, after string, limit int) ([]Ref, bool, error) {
+func (g *FakeGit) ListBranches(_ context.Context, key RepoKey, token string, limit int) ([]Ref, string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
-		return nil, false, err
+		return nil, "", err
 	}
+	// The fake's page token is the last name returned.
 	names := make([]string, 0, len(r.branches))
 	for n := range r.branches {
-		if n > after {
+		if n > token {
 			names = append(names, n)
 		}
 	}
 	sort.Strings(names)
-	more := len(names) > limit
-	if more {
+	next := ""
+	if len(names) > limit {
 		names = names[:limit]
+		next = names[limit-1]
 	}
 	out := make([]Ref, len(names))
 	for i, n := range names {
 		out[i] = Ref{Name: n, Commit: r.branches[n]}
 	}
-	return out, more, nil
+	return out, next, nil
 }
 
-func (g *FakeGit) Branch(_ context.Context, repo, name string) (string, bool, error) {
+func (g *FakeGit) Branch(_ context.Context, key RepoKey, name string) (string, bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return "", false, err
 	}
@@ -190,10 +206,10 @@ func (g *FakeGit) Branch(_ context.Context, repo, name string) (string, bool, er
 
 // UpdateRefs applies every update or none, each a compare-and-set, and
 // bumps the generation once, as gitdb's ref transaction does.
-func (g *FakeGit) UpdateRefs(_ context.Context, repo string, updates ...RefUpdate) error {
+func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdate) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return err
 	}
@@ -315,10 +331,19 @@ func content(p, data string, limit int) api.FileContent {
 	return out
 }
 
-func (g *FakeGit) TreeView(_ context.Context, repo, ref, dir string, offset, limit int, count bool) (api.TreeView, Pin, error) {
+func (g *FakeGit) TreeView(_ context.Context, key RepoKey, ref, dir, token string, limit int, count bool) (api.TreeView, Pin, error) {
+	// The fake's page token is an offset; gitdb's is opaque.
+	offset := 0
+	if token != "" {
+		n, err := strconv.Atoi(token)
+		if err != nil || n < 0 {
+			return api.TreeView{}, Pin{}, problem(http.StatusBadRequest, "invalid_cursor", "The cursor is not one this API issued.")
+		}
+		offset = n
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return api.TreeView{}, Pin{}, err
 	}
@@ -370,6 +395,9 @@ func (g *FakeGit) TreeView(_ context.Context, repo, ref, dir string, offset, lim
 		}
 	}
 	entries = entries[min(offset, len(entries)):min(offset+limit, len(entries))]
+	if offset+len(entries) < view.TotalEntries {
+		view.NextCursor = strconv.Itoa(offset + len(entries))
+	}
 	seen := map[string]bool{}
 	for i := range entries {
 		lc := r.lastCommit(c, entries[i].Path)
@@ -411,10 +439,10 @@ func (g *FakeGit) file(repo, ref, p string) (*fakeRepo, *fakeCommit, string, err
 
 var fakeLanguages = map[string]string{".go": "Go", ".md": "Markdown", ".png": ""}
 
-func (g *FakeGit) BlobView(_ context.Context, repo, ref, p string) (api.BlobView, Pin, error) {
+func (g *FakeGit) BlobView(_ context.Context, key RepoKey, ref, p string) (api.BlobView, Pin, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, c, data, err := g.file(repo, ref, p)
+	r, c, data, err := g.file(key.ID, ref, p)
 	if err != nil {
 		return api.BlobView{}, Pin{}, err
 	}
@@ -429,10 +457,10 @@ func (g *FakeGit) BlobView(_ context.Context, repo, ref, p string) (api.BlobView
 	return view, Pin{Generation: r.gen}, nil
 }
 
-func (g *FakeGit) RawBlob(_ context.Context, repo, ref, p string) (io.Reader, int64, Pin, error) {
+func (g *FakeGit) RawBlob(_ context.Context, key RepoKey, ref, p string) (io.Reader, int64, Pin, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, _, data, err := g.file(repo, ref, p)
+	r, _, data, err := g.file(key.ID, ref, p)
 	if err != nil {
 		return nil, 0, Pin{}, err
 	}
@@ -492,10 +520,10 @@ func lines(s string) []string {
 
 var emptyCommit = &fakeCommit{files: map[string]string{}}
 
-func (g *FakeGit) CommitView(_ context.Context, repo, id string) (api.CommitView, Pin, error) {
+func (g *FakeGit) CommitView(_ context.Context, key RepoKey, id string) (api.CommitView, Pin, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return api.CommitView{}, Pin{}, err
 	}
@@ -558,10 +586,10 @@ func toStats(fs []api.FileDiff) ([]api.FileStat, int64, int64) {
 	return out, add, del
 }
 
-func (g *FakeGit) CompareView(_ context.Context, repo, base, head string, threeDot, mergeable bool) (api.CompareView, Pin, error) {
+func (g *FakeGit) CompareView(_ context.Context, key RepoKey, base, head string, threeDot, mergeable bool) (api.CompareView, Pin, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return api.CompareView{}, Pin{}, err
 	}
@@ -593,10 +621,10 @@ func (g *FakeGit) CompareView(_ context.Context, repo, base, head string, threeD
 	return view, Pin{Generation: r.gen}, nil
 }
 
-func (g *FakeGit) CompareFiles(_ context.Context, repo, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error) {
+func (g *FakeGit) CompareFiles(_ context.Context, key RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return nil, 0, Pin{}, err
 	}
@@ -612,10 +640,10 @@ func (g *FakeGit) CompareFiles(_ context.Context, repo, baseID, headID string, o
 	return all[min(offset, len(all)):min(offset+limit, len(all))], len(all), Pin{Generation: r.gen}, nil
 }
 
-func (g *FakeGit) Blame(_ context.Context, repo, ref, p string, from, to int) (api.BlameView, Pin, error) {
+func (g *FakeGit) Blame(_ context.Context, key RepoKey, ref, p string, from, to int) (api.BlameView, Pin, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, c, data, err := g.file(repo, ref, p)
+	r, c, data, err := g.file(key.ID, ref, p)
 	if err != nil {
 		return api.BlameView{}, Pin{}, err
 	}
@@ -648,10 +676,10 @@ func (g *FakeGit) Blame(_ context.Context, repo, ref, p string, from, to int) (a
 	return view, Pin{Generation: r.gen}, nil
 }
 
-func (g *FakeGit) Generation(_ context.Context, repo string) (int64, error) {
+func (g *FakeGit) Generation(_ context.Context, key RepoKey) (int64, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, err := g.open(repo)
+	r, err := g.open(key.ID)
 	if err != nil {
 		return 0, err
 	}

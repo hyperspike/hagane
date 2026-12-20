@@ -315,7 +315,7 @@ func TestIdempotentCreateIsAuditedOnce(t *testing.T) {
 	if _, off := a.JSON201.CreatedAt.Zone(); off != 0 {
 		t.Errorf("created_at %s is not UTC", a.JSON201.CreatedAt)
 	}
-	if a.JSON201.DefaultBranch != "main" || a.JSON201.ObjectFormat != "sha256" || a.JSON201.Visibility != "private" {
+	if a.JSON201.DefaultBranch != "main" || a.JSON201.ObjectFormat != "sha1" || a.JSON201.Visibility != "private" {
 		t.Errorf("defaults: %+v", a.JSON201)
 	}
 	n := 0
@@ -503,5 +503,54 @@ func TestTokenScopes(t *testing.T) {
 	l, _ := fg.ListOrgRepositoriesWithResponse(ctx, "acme", nil)
 	if l.StatusCode() != 200 || len(l.JSON200.Items) != 3 {
 		t.Fatalf("fine-grained list: %d %s", l.StatusCode(), l.Body)
+	}
+}
+
+// gitdb's rules reach the API: SHA-1 only, and its name rules.
+func TestGitdbRepoRules(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	sha256 := client.CreateRepositoryObjectFormat("sha256")
+	r, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateOrgRepositoryJSONRequestBody{Name: "x", ObjectFormat: &sha256})
+	if r.StatusCode() != 400 || !strings.Contains(string(r.Body), "object_format") {
+		t.Errorf("sha256: %d %s", r.StatusCode(), r.Body)
+	}
+	for _, name := range []string{"-lead", "a..b", "trail.", "x.git", "X.GIT"} {
+		r, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateOrgRepositoryJSONRequestBody{Name: name})
+		if r.StatusCode() != 400 {
+			t.Errorf("name %q: %d", name, r.StatusCode())
+		}
+	}
+}
+
+// A rename, a soft delete and a restore keep gitdb's path in step: the
+// lowercase name, a tombstone while deleted, and back.
+func TestGitdbPathFollowsTheRepo(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	c, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateOrgRepositoryJSONRequestBody{Name: "Gadgets"})
+	if c.StatusCode() != 201 {
+		t.Fatalf("create: %d %s", c.StatusCode(), c.Body)
+	}
+	id := c.JSON201.Id.String()
+	var gitdbID *int64
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT gitdb_id FROM repos WHERE id = $1`, id).Scan(&gitdbID); err != nil || gitdbID == nil {
+		t.Fatalf("gitdb_id not recorded: %v %v", gitdbID, err)
+	}
+	g, _ := alice.GetRepositoryWithResponse(ctx, "acme", "Gadgets")
+	u, _ := alice.UpdateRepositoryWithResponse(ctx, "acme", "Gadgets", &client.UpdateRepositoryParams{IfMatch: ptr(client.IfMatchParam(g.HTTPResponse.Header.Get("ETag")))},
+		client.UpdateRepositoryJSONRequestBody{Name: ptr("Gizmos")})
+	if u.StatusCode() != 200 {
+		t.Fatalf("rename: %d %s", u.StatusCode(), u.Body)
+	}
+	if d, _ := alice.DeleteRepositoryWithResponse(ctx, "acme", "Gizmos"); d.StatusCode() != 204 {
+		t.Fatalf("delete: %d", d.StatusCode())
+	}
+	if r, _ := alice.RestoreRepositoryWithResponse(ctx, "acme", "Gizmos"); r.StatusCode() != 200 {
+		t.Fatalf("restore: %d %s", r.StatusCode(), r.Body)
+	}
+	want := []string{"acme/gadgets -> acme/gizmos", "acme/gizmos -> acme/deleted-" + id, "acme/deleted-" + id + " -> acme/gizmos"}
+	if got := h.srv.Git.Renames; strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("gitdb renames:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
