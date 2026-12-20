@@ -318,13 +318,7 @@ func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (L
 			return err
 		}
 		for _, r := range rows {
-			st := Stored{Key: codegraph.FindingKey(r.Tool, r.Fingerprint), Tool: r.Tool, ToolVersion: r.ToolVersion, RuleID: r.RuleID,
-				Severity: r.Severity, Category: r.Category, Path: r.Path, StartLine: int(r.StartLine), EndLine: int(r.EndLine),
-				Message: r.Message, Suppressed: r.Suppressed, FoundCommit: r.FoundCommit}
-			if r.NodeKey != nil {
-				st.Node = *r.NodeKey
-			}
-			out.Findings = append(out.Findings, st)
+			out.Findings = append(out.Findings, stored(r))
 		}
 		counts, err := tx.Q.FindingCounts(ctx, db.FindingCountsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref})
 		for _, c := range counts {
@@ -333,6 +327,16 @@ func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (L
 		return err
 	})
 	return out, err
+}
+
+func stored(r db.CodeFinding) Stored {
+	st := Stored{Key: codegraph.FindingKey(r.Tool, r.Fingerprint), Tool: r.Tool, ToolVersion: r.ToolVersion, RuleID: r.RuleID,
+		Severity: r.Severity, Category: r.Category, Path: r.Path, StartLine: int(r.StartLine), EndLine: int(r.EndLine),
+		Message: r.Message, Suppressed: r.Suppressed, FoundCommit: r.FoundCommit}
+	if r.NodeKey != nil {
+		st.Node = *r.NodeKey
+	}
+	return st
 }
 
 // likePrefix matches the files under dir, with LIKE's wildcards escaped.

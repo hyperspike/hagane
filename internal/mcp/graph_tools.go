@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 )
 
@@ -38,6 +39,47 @@ func init() {
 type graphTools struct {
 	t     *tools
 	graph *codegraph.Service
+	// findings, when set, adds a branch's findings to graph_report,
+	// graph_node and graph_affected for callers who may read them
+	// (writers).
+	findings *findings.Service
+}
+
+// nodeSpan is the stretch of its file a node covers, so findings in its
+// members count as its own: the whole file for a file node.
+func nodeSpan(n codegraph.NodeView) (findings.Span, bool) {
+	switch {
+	case n.File == "":
+		return findings.Span{}, false
+	case n.Kind == "file":
+		return findings.Span{Path: n.File}, true
+	case n.StartLine > 0 && n.EndLine >= n.StartLine:
+		return findings.Span{Path: n.File, Start: n.StartLine, End: n.EndLine}, true
+	}
+	return findings.Span{}, false
+}
+
+// addFindings sets out["findings"] to the findings within nodes (each
+// node's span) and keys, with FindingNotice, when the caller may read
+// them and there are any.
+func (g *graphTools) addFindings(ctx context.Context, p memory.Principal, ref codegraph.GraphRef, gr codegraph.Graph,
+	nodes []codegraph.NodeView, keys []string, out map[string]any) error {
+	if g.findings == nil || ref.Dependency != "" {
+		return nil
+	}
+	var spans []findings.Span
+	for _, n := range nodes {
+		if sp, ok := nodeSpan(n); ok {
+			spans = append(spans, sp)
+		}
+	}
+	w, err := g.findings.Within(ctx, p, findings.BranchOf(ref, gr), keys, spans)
+	if err != nil || w == nil {
+		return err
+	}
+	out["findings"] = w
+	out["findings_note"] = FindingNotice
+	return nil
 }
 
 // graphSel selects a graph: a scope (or the default scope), plus repo and
@@ -261,7 +303,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"and change sets (3+ files that change together). external_uses lists the symbols it uses in dependencies (cobra.Command.Execute), "+
 		"each with the dependency graph's node once fetched; pass that dependency and the node's key back to graph_node or graph_source "+
 		"to read it. On a dependency's node, used_by lists the code in your scopes that uses it. A function or method carries its "+
-		"complexity and nesting; file_commits says how often its file changed recently, and hotspot marks complex code that changes often."), g.node)
+		"complexity and nesting; file_commits says how often its file changed recently, and hotspot marks complex code that changes often. "+
+		"For writers of the scope, findings lists CI's lint and security findings inside the node (a file: the whole file; a declaration: its lines, so a class holds its methods where they nest)."), g.node)
 	mcp.AddTool(s, add("graph_neighbors", "List a node's direct neighbours: out = what it calls, imports or inherits; in = what calls, imports or inherits it. "+
 		"Each edge says whether it was extracted from the source or inferred."), g.neighbors)
 	// staleNote is for the tools that read pgGraph's projection, which is
@@ -281,6 +324,7 @@ func (g *graphTools) register(s *mcp.Server) {
 		"cases (framework and id), nearest first, looked for further out than depth because tests sit at the end of call chains, and "+
 		"test_runs the commands that run just those, per framework. A testdata fixture is a node too: its tests are those that read it. "+
 		"hotspots lists the complex, often changed functions among the node and its dependents, riskiest first: review those most closely. "+
+		"For writers of the scope, findings lists CI's lint and security findings in the node and its dependents. "+
 		"changes_with lists files that usually change with the node's file though nothing links them (a port in another language, "+
 		"a copied list): from git history (inferred) or a codeboard:mirrors comment (extracted). documents lists the documents describing "+
 		"the node's file, or for a document the files it describes: written in the change that added the file (rule created) or kept "+
@@ -302,7 +346,8 @@ func (g *graphTools) register(s *mcp.Server) {
 	mcp.AddTool(s, add("graph_report", "Summarise a repository's code graph in one call: size, hubs, the largest communities, "+
 		"surprising connections (edges between parts of the code that are otherwise barely linked), hotspots (complex functions in files that "+
 		"change often: the riskiest code to change) and suggested next questions with the tool call for each. "+
-		"Start here in an unfamiliar repository."), g.report)
+		"For writers of the scope, findings summarises CI's lint and security findings: counts, top rules, the declarations with the most, "+
+		"and the hotspots that hold some. Start here in an unfamiliar repository."), g.report)
 	mcp.AddTool(s, add("graph_cycles", "List import cycles: modules (Go packages, other languages' files) that import each other, directly or "+
 		"through others, largest first, each with one shortest loop and the file and line of every import in it. Test code and Rust "+
 		"(whose crates Cargo already keeps acyclic) are left out."), g.cycles)
@@ -452,6 +497,9 @@ func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in grap
 		if d.Hotspot {
 			out["hotspot"] = true
 		}
+		if ferr := g.addFindings(ctx, p, ref, gr, []codegraph.NodeView{d.Node}, nil, out); err == nil {
+			err = ferr
+		}
 		addCallersNote(out, d.Node)
 		return out, err
 	})
@@ -524,6 +572,15 @@ func (g *graphTools) affected(ctx context.Context, req *mcp.CallToolRequest, in 
 		out := map[string]any{"graph": gr, "node": im.Node, "files": im.Files, "dependents": im.Dependents, "capped": im.Capped,
 			"tests": im.Tests, "test_runs": im.TestRuns, "tests_capped": im.TestsCapped, "changes_with": im.ChangesWith, "documents": im.Documents, "groups": im.Groups,
 			"metric_sources": im.MetricSources, "monitors": im.Monitors, "hotspots": im.Hotspots}
+		if err == nil {
+			// The node's own findings, with its members', and its
+			// dependents' (by key: a dependent's span may be a whole type).
+			keys := make([]string, 0, len(im.Dependents))
+			for _, d := range im.Dependents {
+				keys = append(keys, d.Key)
+			}
+			err = g.addFindings(ctx, p, ref, gr, []codegraph.NodeView{im.Node}, keys, out)
+		}
 		addCallersNote(out, im.Node)
 		return out, err
 	})
@@ -556,10 +613,30 @@ func (g *graphTools) report(ctx context.Context, req *mcp.CallToolRequest, in gr
 		if err != nil {
 			return nil, err
 		}
-		if in.Format == "markdown" {
-			return map[string]any{"graph": gr, "markdown": r.Markdown(gr)}, nil
+		// Findings are added per call, for writers: the stored report is
+		// every reader's, and uploads do not change it.
+		var fo *findings.Overview
+		if g.findings != nil && ref.Dependency == "" {
+			hot := make([]string, 0, len(r.Hotspots))
+			for _, h := range r.Hotspots {
+				hot = append(hot, h.Key)
+			}
+			if fo, err = g.findings.Overview(ctx, p, findings.BranchOf(ref, gr), hot); err != nil {
+				return nil, err
+			}
 		}
-		return map[string]any{"graph": gr, "report": r}, nil
+		if in.Format == "markdown" {
+			md := r.Markdown(gr)
+			if fo != nil {
+				md = fo.InsertMarkdown(md)
+			}
+			return map[string]any{"graph": gr, "markdown": md}, nil
+		}
+		out := map[string]any{"graph": gr, "report": r}
+		if fo != nil {
+			out["findings"], out["findings_note"] = fo, FindingNotice
+		}
+		return out, nil
 	})
 }
 

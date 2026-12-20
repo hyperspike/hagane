@@ -2,10 +2,10 @@
 
 Status: accepted in part, 2026-12-20. Built: option 2, SARIF import
 (`internal/findings`, migration 00058): `codeboard client findings upload`,
-the `UploadFindings` RPC, the `code_findings` table, `graph_findings`, and
-findings as a todo source (`todos.md`). Not built: the in-process
-analysers of option 1, findings in `graph_node`, `graph_report`,
-`graph_diff` and `graph_affected`, the style opt-in, and history (only the
+the `UploadFindings` RPC, the `code_findings` table, `graph_findings`,
+findings as a todo source (`todos.md`), and findings in `graph_node`,
+`graph_affected` and `graph_report` for writers. Not built: the in-process
+analysers of option 1, findings in `graph_diff`, the style opt-in, and history (only the
 latest upload per tool and branch is kept). See "What was built".
 
 ## Context
@@ -154,6 +154,18 @@ repository. Tree-sitter query rules and graph rules come later.
   path (a file or directory), node, rule, tool, severity or category, with
   counts per tool and rule, under an `UNTRUSTED DATA` notice. Each
   finding's `key` (tool and fingerprint) is what `todo_create` cites.
+
+- **In the other graph tools**, for writers only and computed per call:
+  `graph_node` lists the findings inside the node (a file: the whole
+  file; a declaration: its lines, so a struct or class holds its
+  methods'), `graph_affected` those in the node and its dependents, and
+  `graph_report` adds counts, the top rules, the declarations with the
+  most and the hotspots that hold some (in Markdown, a `## Findings`
+  section before the questions). Each lists at most 20, with the total,
+  under `findings_note`. The stored report, which `GRAPH_REPORT.md` and
+  every reader get, never has them: it is shared, and an upload does not
+  change it. A reader, or another scope's member, gets no `findings` key
+  and no error.
 
 ## Open questions
 

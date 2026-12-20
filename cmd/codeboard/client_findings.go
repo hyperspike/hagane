@@ -72,7 +72,7 @@ func clientFindingsCmd(ctx context.Context, args []string, stdout, stderr io.Wri
 	}
 	var runs []findings.Run
 	for _, name := range files {
-		f, err := os.Open(name)
+		f, err := os.Open(name) //nolint:gosec // G304: the SARIF files the user named
 		if err != nil {
 			return err
 		}

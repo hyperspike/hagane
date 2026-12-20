@@ -103,6 +103,97 @@ func (q *Queries) FindingCounts(ctx context.Context, arg FindingCountsParams) ([
 	return items, nil
 }
 
+const findingNodeCounts = `-- name: FindingNodeCounts :many
+SELECT node_key::text AS node_key, count(*)::integer AS n,
+       (count(*) FILTER (WHERE category = 'security'))::integer AS security
+FROM code_findings
+WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND NOT suppressed AND node_key IS NOT NULL
+  AND (coalesce(cardinality($4::text[]), 0) = 0 OR node_key = ANY($4::text[]))
+GROUP BY node_key ORDER BY n DESC, node_key
+LIMIT $5
+`
+
+type FindingNodeCountsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+	Keys    []string
+	MaxRows int32
+}
+
+type FindingNodeCountsRow struct {
+	NodeKey  string
+	N        int32
+	Security int32
+}
+
+// Declarations by how many unsuppressed findings they hold, most first;
+// with keys, only those declarations.
+func (q *Queries) FindingNodeCounts(ctx context.Context, arg FindingNodeCountsParams) ([]FindingNodeCountsRow, error) {
+	rows, err := q.db.Query(ctx, findingNodeCounts,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.Keys,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindingNodeCountsRow
+	for rows.Next() {
+		var i FindingNodeCountsRow
+		if err := rows.Scan(&i.NodeKey, &i.N, &i.Security); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findingTotals = `-- name: FindingTotals :many
+SELECT severity, category, count(*)::integer AS n FROM code_findings
+WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND NOT suppressed
+GROUP BY severity, category
+`
+
+type FindingTotalsParams struct {
+	ScopeID uuid.UUID
+	Repo    string
+	Ref     string
+}
+
+type FindingTotalsRow struct {
+	Severity string
+	Category string
+	N        int32
+}
+
+// Unsuppressed findings by severity and category.
+func (q *Queries) FindingTotals(ctx context.Context, arg FindingTotalsParams) ([]FindingTotalsRow, error) {
+	rows, err := q.db.Query(ctx, findingTotals, arg.ScopeID, arg.Repo, arg.Ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindingTotalsRow
+	for rows.Next() {
+		var i FindingTotalsRow
+		if err := rows.Scan(&i.Severity, &i.Category, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findingsByKey = `-- name: FindingsByKey :many
 SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at FROM code_findings
 WHERE scope_id = $1 AND repo = $2 AND ref = $3
@@ -123,6 +214,73 @@ func (q *Queries) FindingsByKey(ctx context.Context, arg FindingsByKeyParams) ([
 		arg.Repo,
 		arg.Ref,
 		arg.Keys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeFinding
+	for rows.Next() {
+		var i CodeFinding
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ScopeID,
+			&i.Repo,
+			&i.Ref,
+			&i.FoundCommit,
+			&i.Tool,
+			&i.ToolVersion,
+			&i.RuleID,
+			&i.Severity,
+			&i.Category,
+			&i.Path,
+			&i.StartLine,
+			&i.EndLine,
+			&i.NodeKey,
+			&i.Message,
+			&i.Fingerprint,
+			&i.Suppressed,
+			&i.UploadedBy,
+			&i.UploadedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findingsWithin = `-- name: FindingsWithin :many
+SELECT id, org_id, scope_id, repo, ref, found_commit, tool, tool_version, rule_id, severity, category, path, start_line, end_line, node_key, message, fingerprint, suppressed, uploaded_by, uploaded_at FROM code_findings
+WHERE scope_id = $1 AND repo = $2 AND ref = $3 AND NOT suppressed
+  AND (node_key = ANY($4::text[]) OR path = ANY($5::text[]))
+ORDER BY CASE severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, path, start_line, id
+LIMIT $6
+`
+
+type FindingsWithinParams struct {
+	ScopeID  uuid.UUID
+	Repo     string
+	Ref      string
+	NodeKeys []string
+	Paths    []string
+	MaxRows  int32
+}
+
+// Unsuppressed findings inside the given declarations, or in the given
+// files, errors first.
+func (q *Queries) FindingsWithin(ctx context.Context, arg FindingsWithinParams) ([]CodeFinding, error) {
+	rows, err := q.db.Query(ctx, findingsWithin,
+		arg.ScopeID,
+		arg.Repo,
+		arg.Ref,
+		arg.NodeKeys,
+		arg.Paths,
+		arg.MaxRows,
 	)
 	if err != nil {
 		return nil, err

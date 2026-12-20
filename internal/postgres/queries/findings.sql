@@ -52,3 +52,29 @@ ON CONFLICT (todo_id) DO UPDATE SET checked_commit = excluded.checked_commit, st
 -- name: DeleteBranchFindings :execrows
 -- Dropping a branch's graph drops its findings.
 DELETE FROM code_findings WHERE scope_id = @scope_id AND repo = @repo AND ref = @ref;
+
+-- name: FindingsWithin :many
+-- Unsuppressed findings inside the given declarations, or in the given
+-- files, errors first.
+SELECT * FROM code_findings
+WHERE scope_id = @scope_id AND repo = @repo AND ref = @ref AND NOT suppressed
+  AND (node_key = ANY(@node_keys::text[]) OR path = ANY(@paths::text[]))
+ORDER BY CASE severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, path, start_line, id
+LIMIT @max_rows;
+
+-- name: FindingTotals :many
+-- Unsuppressed findings by severity and category.
+SELECT severity, category, count(*)::integer AS n FROM code_findings
+WHERE scope_id = @scope_id AND repo = @repo AND ref = @ref AND NOT suppressed
+GROUP BY severity, category;
+
+-- name: FindingNodeCounts :many
+-- Declarations by how many unsuppressed findings they hold, most first;
+-- with keys, only those declarations.
+SELECT node_key::text AS node_key, count(*)::integer AS n,
+       (count(*) FILTER (WHERE category = 'security'))::integer AS security
+FROM code_findings
+WHERE scope_id = @scope_id AND repo = @repo AND ref = @ref AND NOT suppressed AND node_key IS NOT NULL
+  AND (coalesce(cardinality(@keys::text[]), 0) = 0 OR node_key = ANY(@keys::text[]))
+GROUP BY node_key ORDER BY n DESC, node_key
+LIMIT @max_rows;

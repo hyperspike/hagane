@@ -111,6 +111,24 @@ func TestFindingsAndTodoSignals(t *testing.T) {
 	if _, err := tw.findings.List(ctx, w.billingWriter, findings.ListInput{Scope: scope}); err == nil {
 		t.Error("another scope's writer lists findings")
 	}
+	// graph_report, graph_node and graph_affected add findings through
+	// Overview and Within: a writer gets them, a reader and another
+	// scope's writer get nothing, and no error that says they exist.
+	branch := findings.Branch{Scope: scope, Repo: "api", Ref: "main"}
+	if o, err := tw.findings.Overview(ctx, w.paymentsWriter, branch, nil); err != nil || o == nil || o.Total == 0 {
+		t.Fatalf("a writer's overview: %+v, %v", o, err)
+	}
+	if in, err := tw.findings.Within(ctx, w.paymentsWriter, branch, []string{"a::F"}, nil); err != nil || in == nil {
+		t.Fatalf("a writer's findings within a::F: %+v, %v", in, err)
+	}
+	for name, p := range map[string]memory.Principal{"a reader": w.paymentsReader, "another scope's writer": w.billingWriter} {
+		if o, err := tw.findings.Overview(ctx, p, branch, nil); err != nil || o != nil {
+			t.Errorf("%s's overview: %+v, %v", name, o, err)
+		}
+		if in, err := tw.findings.Within(ctx, p, branch, []string{"a::F"}, []findings.Span{{Path: "a.go"}}); err != nil || in != nil {
+			t.Errorf("%s's findings within: %+v, %v", name, in, err)
+		}
+	}
 	if _, err := upload(w.paymentsReader, gosec(g104(12, findings.LevelWarn))); !errors.Is(err, memory.ErrForbidden) {
 		t.Errorf("a reader uploads: %v", err)
 	}
