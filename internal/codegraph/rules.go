@@ -203,12 +203,10 @@ func validComponentName(n string) bool {
 	if n == "" || n == "->" || n == "<-" {
 		return false
 	}
-	for _, c := range n {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
-			return false
-		}
+	word := func(c rune) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-'
 	}
-	return true
+	return !strings.ContainsFunc(n, func(c rune) bool { return !word(c) })
 }
 
 func checkModuleGlob(p string) error {
