@@ -1,0 +1,64 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getRepository
+  summary: Get a repository
+  tags: [repos]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The repository.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateRepository
+  summary: Update repository settings
+  tags: [repos]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: repo.updated}
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'
+    - $ref: '../openapi.yaml#/components/parameters/IfMatchParam'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateRepository'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '200':
+      description: Updated.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '412': {$ref: '../openapi.yaml#/components/responses/PreconditionFailedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRepository
+  summary: Soft-delete a repository
+  description: |
+    The repository becomes restorable until the tenant's retention policy
+    purges it. A legal hold blocks the purge.
+  tags: [repos]
+  x-permission: repo.delete
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.deleted}
+  responses:
+    '204': {description: Deleted (restorable).}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

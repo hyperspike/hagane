@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+post:
+  operationId: restoreRepository
+  summary: Restore a soft-deleted repository
+  tags: [repos]
+  x-permission: repo.restore
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.restored}
+  responses:
+    '200':
+      description: Restored.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

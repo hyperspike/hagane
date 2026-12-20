@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listForks
+  summary: List forks visible to the caller
+  tags: [repos]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of forks.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepositoryPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createFork
+  summary: Fork a repository
+  description: A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+  tags: [repos]
+  x-permission: repo.fork
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: repo.forked}
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/IdempotencyKeyParam'
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateFork'}
+  responses:
+    '202':
+      description: The fork; git data copies in the background.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

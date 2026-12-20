@@ -1,0 +1,10 @@
+# Go client for the operator, Codeboard's forge adapter, a CLI and tests.
+package: client
+output: internal/client/client.gen.go
+generate:
+  client: true
+  models: true
+output-options:
+  skip-prune: true
+  # Pointers for optional fields, unlike the server: a client must not send
+  # an empty optional query parameter (state=), which the server rejects.

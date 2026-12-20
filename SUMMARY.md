@@ -23,3 +23,7 @@
   - [Repositories and code](research/inventory/repos-code.md)
   - [Issues](research/inventory/issues.md)
   - [Events and webhooks](research/inventory/events.md)
+
+# Spikes
+
+- [Spec toolchain](spikes/spec-toolchain/README.md)

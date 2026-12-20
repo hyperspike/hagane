@@ -11,6 +11,8 @@ docs: ## Live-reloading preview of the docs at http://localhost:$(DOCS_PORT) (ne
 .PHONY: docs-build
 docs-build: ## Build the docs site into book/.
 	@mdbook build
+	@# mdBook copies every non-markdown file under src, spike tooling included.
+	@find book -name node_modules -type d -prune -exec rm -rf {} +
 
 .PHONY: diagrams
 diagrams: diagrams-xml diagrams-render ## Regenerate img/*.drawio, then render the PNGs.

@@ -1,0 +1,12 @@
+{
+  "name": "forge-spec-toolchain-spike",
+  "private": true,
+  "type": "module",
+  "description": "Spec tooling: Redocly (bundle, lint), openapi-typescript (SPA types), openapi-fetch (client). Versions are pinned and were at least a week old when chosen.",
+  "devDependencies": {
+    "@redocly/cli": "2.91.0",
+    "openapi-fetch": "0.17.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

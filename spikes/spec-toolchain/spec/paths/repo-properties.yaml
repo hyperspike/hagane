@@ -1,0 +1,41 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getProperties
+  summary: Get a repository's custom properties
+  tags: [repos]
+  x-permission: repo.properties.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: Properties.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Properties'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: replaceProperties
+  summary: Replace a repository's custom properties
+  description: Properties select rulesets and policies, so changing them is a policy change.
+  tags: [repos]
+  x-permission: repo.properties.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.properties.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/Properties'}
+  responses:
+    '200':
+      description: Properties.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Properties'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

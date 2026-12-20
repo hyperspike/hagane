@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/BranchParam'
+post:
+  operationId: syncForkBranch
+  summary: Fast-forward a fork's branch from its upstream
+  tags: [branches]
+  x-permission: repo.branches.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: branch.synced}
+  responses:
+    '200':
+      description: The result.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SyncResult'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
