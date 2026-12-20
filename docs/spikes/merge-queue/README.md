@@ -10,7 +10,7 @@
   - one PR: 66 ms as a dry run, 138 ms published;
   - a batch of 20: about 690 ms.
 
-The code is on gitdb branch `m5-r3-speculative-merge`, in the worktree `gitdb-spikes`, shared with [spike 3](../page-views/README.md). Not merged. The files are `proto/gitdb/git/v1/operation.proto` and `internal/gitapi/speculative.go`, plus `compute.go`, whose rebase replay is now shared.
+The code is gitdb commit `9c48724` on main, shared with [spike 3](../page-views/README.md). The files are `proto/gitdb/git/v1/operation.proto` and `internal/gitapi/speculative.go`, plus `compute.go`, whose rebase replay is now shared.
 
 ## The RPC
 

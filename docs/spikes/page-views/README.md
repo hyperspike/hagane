@@ -13,7 +13,7 @@
   - running git without Apple's `/usr/bin/git` shim, which roughly doubles the cost of each spawn.
 
 The code is in two places:
-- **gitdb:** branch `m5-r3-speculative-merge`, in the worktree `gitdb-spikes`, shared with [spike 4](../merge-queue/README.md). Not merged.
+- **gitdb:** commit `9c48724` on main, shared with [spike 4](../merge-queue/README.md).
 - **Hagane:** the `code` tag in [spec-toolchain](../spec-toolchain/README.md).
 
 ## Pages, operations and RPCs
