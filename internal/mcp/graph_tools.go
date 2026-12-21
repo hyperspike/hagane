@@ -166,6 +166,7 @@ type graphTraverseIn struct {
 	Direction string   `json:"direction,omitempty" jsonschema:"out, in or any (default)"`
 	Kinds     []string `json:"edge_kinds,omitempty" jsonschema:"follow only these edge kinds"`
 	Limit     int      `json:"limit,omitempty" jsonschema:"maximum nodes returned, nearest first (default 50, max 200)"`
+	Diagram   string   `json:"diagram,omitempty" jsonschema:"mermaid: return the subgraph as a Mermaid flowchart instead of nodes and edges, e.g. a function's call flow with direction out and edge_kinds [calls]"`
 }
 
 type graphPathIn struct {
@@ -324,7 +325,8 @@ func (g *graphTools) register(s *mcp.Server) {
 	const staleNote = "stale: true means the graph changed in the last few minutes and the answer may not include that code yet; " +
 		"retry shortly for it."
 	mcp.AddTool(s, add("graph_traverse", "Return the subgraph around a node: nodes within depth hops (nearest first) and the edges among them. "+
-		"Query this instead of reading many files to see how a component is wired. "+staleNote), g.traverse)
+		"Query this instead of reading many files to see how a component is wired. With diagram mermaid it returns a Mermaid flowchart "+
+		"instead, declarations grouped by file and inferred edges dashed: with direction out and edge_kinds [calls], a function's call flow. "+staleNote), g.traverse)
 	mcp.AddTool(s, add("graph_path", "Find the shortest chain of edges connecting two nodes, e.g. how a handler reaches a database call. "+
 		"Reports whether the edges run from the first node to the second (forward) or the other way (reverse). When neither does, "+
 		"it finds a path that turns once at a meet node: converging when both nodes reach it (a route and an alert both reach the "+
@@ -574,6 +576,22 @@ func addCallersNote(out map[string]any, n codegraph.NodeView) {
 
 func (g *graphTools) traverse(ctx context.Context, req *mcp.CallToolRequest, in graphTraverseIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, in.graphSel, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		switch strings.ToLower(strings.TrimSpace(in.Diagram)) {
+		case "":
+		case "mermaid":
+			gr, sg, err := g.graph.Traverse(ctx, p, ref, in.Node, in.Depth, in.Direction, in.Kinds, in.Limit)
+			if err != nil {
+				return nil, err
+			}
+			var b strings.Builder
+			if err := export.FlowMermaid(&b, gr, sg); err != nil {
+				return nil, err
+			}
+			return map[string]any{"graph": gr, "root": sg.Root.Key, "nodes": len(sg.Nodes), "edges": len(sg.Edges), "capped": sg.Capped,
+				"format": "mermaid", "diagram": b.String()}, nil
+		default:
+			return nil, &memory.ValidationError{Msg: "diagram must be mermaid"}
+		}
 		gr, sg, err := g.graph.Traverse(ctx, p, ref, in.Node, in.Depth, in.Direction, in.Kinds, in.Limit)
 		return map[string]any{"graph": gr, "root": sg.Root, "nodes": sg.Nodes, "edges": sg.Edges, "capped": sg.Capped}, err
 	})

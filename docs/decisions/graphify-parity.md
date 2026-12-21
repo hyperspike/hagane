@@ -83,8 +83,12 @@ Roughly in order of size.
    (`docs/roadmap/archify-gaps.md`, section 5). Closed in part on
    2026-12-21: `graph_diff` with `diagram: mermaid` and `codeboard client
    diagram` draw a change at module level, with the rules it breaks or
-   fixes, as Mermaid or SVG (`module-diff-diagram.md`). Still open: a
-   Mermaid call flow of one function, as graphify draws.
+   fixes, as Mermaid or SVG (`module-diff-diagram.md`). Closed
+   2026-12-21: `graph_traverse` with `diagram: mermaid` draws a traversal
+   as a flowchart (`export.FlowMermaid`). With direction `out` and
+   `edge_kinds: [calls]` that is a function's call flow: declarations
+   grouped by file, the root highlighted, inferred edges dashed. The
+   traversal's `limit` is its size cap.
 5. **Terse lookups.** graphify's `def`, `callers`, `callees`, `chain`,
    `importers`, `tests` and `outline` answer with bare `file:line` lines,
    as a cheaper alternative to its `query`. Closed 2026-12-21:
@@ -143,7 +147,7 @@ graphify released v0.9.123 to v0.9.132 between 2026-11-28 and
 | `graphify cycles` and an `import_cycles` MCP tool (v0.9.123) | `graph_cycles`, already built |
 | Java interface dispatch, VB.NET cross-file calls (v0.9.126) | Java dispatch already built; VB.NET not extracted |
 | Terse lookup commands (v0.9.127) | Gap 5: `graph_lookup`, built |
-| Mermaid call-flow export, with a size cap (v0.9.132) | Gap 4: a module-level diff in Mermaid, capped, is built; a call flow is not |
+| Mermaid call-flow export, with a size cap (v0.9.132) | Gap 4: built, as a module-level diff and as `graph_traverse` with `diagram: mermaid` |
 | Secrets redacted from document text before it reaches an LLM backend (v0.9.131) | Codeboard sends document bodies to no model; `graph_source` redacts credentials |
 | Faster cold builds with byte-identical `graph.json` (v0.9.125) | Extraction is deterministic; no comparable measurement |
 

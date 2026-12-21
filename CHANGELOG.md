@@ -97,6 +97,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- `graph_traverse` with `diagram: "mermaid"` returns the subgraph as a Mermaid flowchart instead of nodes and edges. Declarations are grouped by file, the root is highlighted and inferred edges are dashed. With direction `out` and `edge_kinds: ["calls"]` it draws a function's call flow.
 - A sync that breaks an architecture rule that held on the branch's previous sync signals the syncing agent, or the syncer's agents in the scope, with the rule, its reason and the import chain at file:line. The rules are checked in the ingest's own transaction, and only when the graph has rules.
 - MCP prompts for the common code graph questions: `before-change`, `review-branch`, `orient`, `check-rules`, `upgrade` and `why-linked` (`docs/decisions/code-graph-rules.md`, "MCP prompts"). Each names the tool calls that answer it. `codeboard client run` mirrors them, so Claude Code lists them as `/mcp__codeboard__<name>`.
 - `graph_node` on a package or file lists the architecture rules that name its module or that it breaks, with how many violations involve it and the first ten.

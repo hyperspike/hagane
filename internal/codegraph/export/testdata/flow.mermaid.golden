@@ -1,0 +1,18 @@
+%% codeboard flow: shop@main 0123456789ab from api::Serve
+flowchart LR
+  classDef root fill:#fdf0d5,stroke:#E69F00,stroke-width:3px,color:#3d2a00
+  classDef decl fill:#f3f4f6,stroke:#8c959f,color:#24292f
+  subgraph f0["api/api.go"]
+    n0["api.Serve<br/>:5"]:::root
+  end
+  subgraph f1["cart/cart.go"]
+    n1["cart.New<br/>:3"]:::decl
+    n2["cart.helper<br/>:9"]:::decl
+  end
+  subgraph f3["db/db.go"]
+    n3["db.Open<br/>:12"]:::decl
+  end
+  n0 --> n1
+  n1 --> n2
+  n1 -.->|"indirect_call"| n3
+  %% capped: the traversal hit its limit; some nodes or edges are left out

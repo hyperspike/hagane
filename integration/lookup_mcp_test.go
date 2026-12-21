@@ -64,6 +64,17 @@ func TestGraphLookup(t *testing.T) {
 			t.Errorf("%v: not plain text:\n%s", c.args, text)
 		}
 	}
+	// graph_traverse draws a call flow as Mermaid.
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "graph_traverse", Arguments: map[string]any{
+		"scope": "acme/platform/payments", "repo": "shop", "node": "api::Serve", "direction": "out", "edge_kinds": []string{"calls"},
+		"depth": 3, "diagram": "mermaid"}})
+	if err != nil || res.IsError {
+		t.Fatalf("traverse diagram: %v %v", err, res)
+	}
+	if text := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(text, "flowchart LR") || !strings.Contains(text, "cart.helper") ||
+		!strings.Contains(text, ":::root") {
+		t.Errorf("flow diagram: %s", text)
+	}
 	if text, _ := lookup(map[string]any{"op": "def", "node": "zebra"}); !strings.Contains(text, ": none") {
 		t.Errorf("no match:\n%s", text)
 	}
