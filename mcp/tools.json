@@ -949,6 +949,66 @@
     }
   },
   {
+    "name": "get_role",
+    "title": "Get a role",
+    "description": "Get a role.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "level": {
+          "description": "Where the role is held. Custom roles are repo or org roles.",
+          "enum": [
+            "repo",
+            "org",
+            "team",
+            "enterprise"
+          ],
+          "type": "string"
+        },
+        "role": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "level",
+        "role"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "level": {
+          "in": "path",
+          "name": "level"
+        },
+        "role": {
+          "in": "path",
+          "name": "role"
+        }
+      },
+      "id": "getRole",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/roles/{level}/{role}"
+    }
+  },
+  {
     "name": "get_team",
     "title": "Get a team",
     "description": "Get a team.",
@@ -1718,6 +1778,75 @@
       "id": "listOrgTransfers",
       "method": "GET",
       "path": "/orgs/{org}/transfers"
+    }
+  },
+  {
+    "name": "list_roles",
+    "title": "List the enterprise's roles",
+    "description": "List the enterprise's roles. Built-in and custom, at every level.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "level": {
+          "description": "Where the role is held. Custom roles are repo or org roles.",
+          "enum": [
+            "repo",
+            "org",
+            "team",
+            "enterprise"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "level": {
+          "in": "query",
+          "name": "level"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listRoles",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/roles"
     }
   },
   {

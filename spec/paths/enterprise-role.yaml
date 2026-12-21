@@ -1,0 +1,59 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/RoleLevelParam'
+  - $ref: '../openapi.yaml#/components/parameters/RoleNameParam'
+get:
+  operationId: getRole
+  summary: Get a role
+  tags: [roles]
+  x-permission: enterprise.roles.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The role.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Role'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateRole
+  summary: Change a custom role
+  description: |
+    Everyone who holds the role gains or loses what changes, at once,
+    gitdb included. Built-in roles are 409.
+  tags: [roles]
+  x-permission: enterprise.roles.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: role.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateRole'}
+  responses:
+    '200':
+      description: The role, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Role'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRole
+  summary: Delete a custom role
+  description: 409 while anyone holds it, or an org role carries it, and for built-in roles.
+  tags: [roles]
+  x-permission: enterprise.roles.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: role.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

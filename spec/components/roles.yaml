@@ -1,0 +1,59 @@
+Role:
+  type: object
+  required: [level, name, description, builtin, permissions]
+  properties:
+    level: {$ref: '#/RoleLevel'}
+    name: {type: string}
+    description: {type: string}
+    builtin: {type: boolean, description: 'A preset from the spec: it can''t be changed or deleted.'}
+    permissions:
+      type: array
+      items: {type: string}
+      description: 'Permissions from the catalogue (permissions.yaml), flattened.'
+    repo_role:
+      type: string
+      nullable: true
+      description: 'For an org role: the repo role it gives on every repo of the org, as owner gives admin.'
+RoleLevel:
+  type: string
+  enum: [repo, org, team, enterprise]
+  description: 'Where the role is held. Custom roles are repo or org roles.'
+RolePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Role'}}
+    next_cursor: {type: string, nullable: true}
+CreateRole:
+  type: object
+  required: [level, name, permissions]
+  properties:
+    level: {type: string, enum: [repo, org]}
+    name:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'
+      description: 'Not a built-in role''s name at the level.'
+    description: {type: string, maxLength: 2048}
+    permissions:
+      type: array
+      minItems: 1
+      maxItems: 200
+      items: {type: string, maxLength: 100}
+      description: 'Permissions of the level''s resource kind: repo.* for a repo role, org.* for an org role.'
+    repo_role:
+      type: string
+      maxLength: 100
+      description: 'For an org role: a repo role it gives on every repo of the org.'
+UpdateRole:
+  type: object
+  description: A partial update. permissions replaces the list; repo_role "" carries none.
+  minProperties: 1
+  properties:
+    description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+    permissions:
+      type: array
+      minItems: 1
+      maxItems: 200
+      items: {type: string, maxLength: 100}
+      x-go-type-skip-optional-pointer: false
+    repo_role: {type: string, maxLength: 100, x-go-type-skip-optional-pointer: false}

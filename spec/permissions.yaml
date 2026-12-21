@@ -6,6 +6,7 @@
 #   repo: the {owner}/{repo} or {repo_id} path parameters
 #   org:  the {org} path parameter
 #   team: the {org}/{team} path parameters
+#   enterprise: the {enterprise} path parameter (the caller's own)
 #   self: the caller (no resource in the path)
 #
 # Roles are data: built-in roles are presets, and custom roles (enterprise,
@@ -77,6 +78,12 @@ permissions:
   team.settings.write:
     resource: team
     description: Rename and describe a team.
+  enterprise.roles.read:
+    resource: enterprise
+    description: See the enterprise's roles, built-in and custom, and their permissions.
+  enterprise.roles.write:
+    resource: enterprise
+    description: Create, change and delete the enterprise's custom roles.
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
@@ -116,6 +123,11 @@ scopes:
   org:teams:
     extends: org:teams:read
     permissions: [org.teams.write, team.members.write, team.settings.write]
+  enterprise:read:
+    permissions: [enterprise.roles.read]
+  enterprise:admin:
+    extends: enterprise:read
+    permissions: [enterprise.roles.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -152,3 +164,11 @@ roles:
     # team in the org.
     maintainer:
       permissions: [team.members.write, team.settings.write]
+  enterprise:
+    # Every principal of the enterprise.
+    member:
+      permissions: [enterprise.roles.read]
+    # Made with `hagane enterprise-owner`.
+    owner:
+      extends: member
+      permissions: [enterprise.roles.write]

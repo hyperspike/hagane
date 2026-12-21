@@ -112,6 +112,39 @@ func SyncBuiltinRoles(ctx context.Context, pool *pgxpool.Pool, roles map[string]
 	})
 }
 
+// SetEnterpriseOwner makes a live user of the enterprise one of its owners
+// (the built-in enterprise role owner), or no longer one, and audits it.
+// It runs as the schema owner: the API has no way to make the first one.
+func SetEnterpriseOwner(ctx context.Context, pool *pgxpool.Pool, enterprise, login string, owner bool, at time.Time) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var eid, pid string
+		err := tx.QueryRow(ctx, `SELECT e.id, p.id FROM enterprises e
+			JOIN principals p ON p.enterprise_id = e.id AND lower(p.login) = lower($2) AND p.kind = 'user' AND p.deleted_at IS NULL
+			WHERE lower(e.slug) = lower($1)`, enterprise, login).Scan(&eid, &pid)
+		if NotFound(err) {
+			return fmt.Errorf("store: enterprise %q has no user %q", enterprise, login)
+		}
+		if err != nil {
+			return err
+		}
+		event := "enterprise.owner.added"
+		if owner {
+			_, err = tx.Exec(ctx, `INSERT INTO enterprise_members (enterprise_id, principal_id, role_id)
+				SELECT $1, $2, id FROM roles WHERE enterprise_id IS NULL AND level = 'enterprise' AND name = 'owner'
+				ON CONFLICT (enterprise_id, principal_id) DO UPDATE SET role_id = EXCLUDED.role_id`, eid, pid)
+		} else {
+			event = "enterprise.owner.removed"
+			_, err = tx.Exec(ctx, `DELETE FROM enterprise_members WHERE enterprise_id = $1 AND principal_id = $2`, eid, pid)
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, at, event, operation, actor_kind, resource, detail)
+			VALUES ($1, $2, $3, 'cli', 'operator', 'principal:' || $4, jsonb_build_object('login', $5::text))`, eid, at, event, pid, login)
+		return err
+	})
+}
+
 // Open opens a pool that scans timestamptz as UTC (pgx's default is the
 // process's local zone, which would leak into API responses).
 func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {

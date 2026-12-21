@@ -45,6 +45,11 @@ tags:
       An org's members and their org roles, and a repository's collaborators:
       people with a role on it of their own. A collaborator's role counts only
       while they are a member of the repository's org.
+  - name: roles
+    description: |
+      Roles are data: sets of the catalogue's permissions (permissions.yaml).
+      Built-in roles are presets from the spec; an enterprise adds its own repo
+      and org roles, which are given exactly as built-in ones are.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -87,6 +92,10 @@ paths:
     $ref: paths/org-transfer-accept.yaml
   /orgs/{org}/transfers/{transfer_id}/reject:
     $ref: paths/org-transfer-reject.yaml
+  /enterprises/{enterprise}/roles:
+    $ref: paths/enterprise-roles.yaml
+  /enterprises/{enterprise}/roles/{level}/{role}:
+    $ref: paths/enterprise-role.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -161,6 +170,8 @@ components:
             org:members: Manage an org's members and their org roles.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
+            enterprise:read: See the enterprise's roles.
+            enterprise:admin: Manage the enterprise's custom roles.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -197,6 +208,22 @@ components:
       required: true
       description: A user or bot login.
       schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    EnterpriseParam:
+      name: enterprise
+      in: path
+      required: true
+      description: The enterprise's slug.
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$'}
+    RoleLevelParam:
+      name: level
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/RoleLevel'}
+    RoleNameParam:
+      name: role
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
     RepoIDParam:
       name: repo_id
       in: path
@@ -440,6 +467,16 @@ components:
       $ref: components/members.yaml#/CollaboratorPage
     SetCollaborator:
       $ref: components/members.yaml#/SetCollaborator
+    Role:
+      $ref: components/roles.yaml#/Role
+    RoleLevel:
+      $ref: components/roles.yaml#/RoleLevel
+    RolePage:
+      $ref: components/roles.yaml#/RolePage
+    CreateRole:
+      $ref: components/roles.yaml#/CreateRole
+    UpdateRole:
+      $ref: components/roles.yaml#/UpdateRole
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:

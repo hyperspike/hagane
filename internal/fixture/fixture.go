@@ -2,7 +2,7 @@
 // one org, five principals and three repos. Seed writes it as the schema
 // owner, so it is for tests and `hagane serve -fixture`, never production.
 //
-// alice owns acme; bob writes to widgets; carol is in another enterprise;
+// alice owns acme, the org and the enterprise; bob writes to widgets; carol is in another enterprise;
 // dave is an acme member with no repo role; agent-bob is an agent acting for
 // bob, granted admin on widgets but capped by bob's write.
 package fixture
@@ -94,6 +94,9 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, scopes map[string][]string) e
 			SELECT $1, p.id, r.id FROM (VALUES ($2::uuid, 'owner'), ($3::uuid, 'member'), ($4::uuid, 'member'), ($5::uuid, 'member')) AS p(id, role)
 			JOIN roles r ON r.enterprise_id IS NULL AND r.level = 'org' AND r.name = p.role`,
 			OrgAcme, Alice, Bob, Dave, AgentBob)
+		b.Queue(`INSERT INTO enterprise_members (enterprise_id, principal_id, role_id)
+			SELECT $1, $2, r.id FROM roles r WHERE r.enterprise_id IS NULL AND r.level = 'enterprise' AND r.name = 'owner'`,
+			EnterpriseAcme, Alice)
 		b.Queue(`INSERT INTO repos (id, enterprise_id, org_id, name, visibility, default_branch, object_format, created_at, updated_at)
 			VALUES ($1, $4, $5, 'widgets', 'private', 'main', 'sha1', $6, $6),
 			       ($2, $4, $5, 'site', 'public', 'main', 'sha1', $6, $6),

@@ -1,0 +1,51 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listRoles
+  summary: List the enterprise's roles
+  description: Built-in and custom, at every level.
+  tags: [roles]
+  x-permission: enterprise.roles.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: level
+      in: query
+      schema: {$ref: '../openapi.yaml#/components/schemas/RoleLevel'}
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of roles, by level and name.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RolePage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createRole
+  summary: Create a custom role
+  description: |
+    A repo or org role holding any of the catalogue's permissions at its
+    level. It is given like a built-in role: to teams on repos, to
+    collaborators, and to org members.
+  tags: [roles]
+  x-permission: enterprise.roles.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: role.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateRole'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Role'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

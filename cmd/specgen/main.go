@@ -315,6 +315,10 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 				if !has("org") || !has("team") {
 					bad("%s: team permission but no {org}/{team} in the path", where)
 				}
+			case "enterprise":
+				if !has("enterprise") {
+					bad("%s: enterprise permission but no {enterprise} in the path", where)
+				}
 			}
 			if x.Agent == "approve" {
 				hasHeader := slices.ContainsFunc(params, func(p *openapi3.ParameterRef) bool {
@@ -345,7 +349,7 @@ package specmeta
 type Operation struct {
 	ID, Method, Path string
 	Permission       string
-	Resource         string // repo, org, team or self
+	Resource         string // repo, org, team, enterprise or self
 	Surface          string // both, public or ui
 	AuditEvent       string // empty for reads
 	Agent            string // allow, approve or deny

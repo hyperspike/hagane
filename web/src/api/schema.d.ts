@@ -370,6 +370,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's roles
+         * @description Built-in and custom, at every level.
+         */
+        get: operations["listRoles"];
+        put?: never;
+        /**
+         * Create a custom role
+         * @description A repo or org role holding any of the catalogue's permissions at its
+         *     level. It is given like a built-in role: to teams on repos, to
+         *     collaborators, and to org members.
+         */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/roles/{level}/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                level: components["parameters"]["RoleLevelParam"];
+                role: components["parameters"]["RoleNameParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a role */
+        get: operations["getRole"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a custom role
+         * @description 409 while anyone holds it, or an org role carries it, and for built-in roles.
+         */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a custom role
+         * @description Everyone who holds the role gains or loses what changes, at once,
+         *     gitdb included. Built-in roles are 409.
+         */
+        patch: operations["updateRole"];
+        trace?: never;
+    };
     "/user/repos": {
         parameters: {
             query?: never;
@@ -1527,6 +1587,43 @@ export interface components {
             /** @description A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold. */
             role: string;
         };
+        Role: {
+            level: components["schemas"]["RoleLevel"];
+            name: string;
+            description: string;
+            /** @description A preset from the spec: it can't be changed or deleted. */
+            builtin: boolean;
+            /** @description Permissions from the catalogue (permissions.yaml), flattened. */
+            permissions: string[];
+            /** @description For an org role: the repo role it gives on every repo of the org, as owner gives admin. */
+            repo_role?: string | null;
+        };
+        /**
+         * @description Where the role is held. Custom roles are repo or org roles.
+         * @enum {string}
+         */
+        RoleLevel: "repo" | "org" | "team" | "enterprise";
+        RolePage: {
+            items: components["schemas"]["Role"][];
+            next_cursor?: string | null;
+        };
+        CreateRole: {
+            /** @enum {string} */
+            level: "repo" | "org";
+            /** @description Not a built-in role's name at the level. */
+            name: string;
+            description?: string;
+            /** @description Permissions of the level's resource kind: repo.* for a repo role, org.* for an org role. */
+            permissions: string[];
+            /** @description For an org role: a repo role it gives on every repo of the org. */
+            repo_role?: string;
+        };
+        /** @description A partial update. permissions replaces the list; repo_role "" carries none. */
+        UpdateRole: {
+            description?: string;
+            permissions?: string[];
+            repo_role?: string;
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -1644,6 +1741,10 @@ export interface components {
         TeamParam: string;
         /** @description A user or bot login. */
         LoginParam: string;
+        /** @description The enterprise's slug. */
+        EnterpriseParam: string;
+        RoleLevelParam: components["schemas"]["RoleLevel"];
+        RoleNameParam: string;
         RepoIDParam: string;
         /** @description Branch name. A name containing `/` is sent with each `/` escaped as `%2F`. */
         BranchParam: string;
@@ -2366,6 +2467,153 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRoles: {
+        parameters: {
+            query?: {
+                level?: components["schemas"]["RoleLevel"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of roles, by level and name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRole"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                level: components["parameters"]["RoleLevelParam"];
+                role: components["parameters"]["RoleNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                level: components["parameters"]["RoleLevelParam"];
+                role: components["parameters"]["RoleNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                level: components["parameters"]["RoleLevelParam"];
+                role: components["parameters"]["RoleNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRole"];
+            };
+        };
+        responses: {
+            /** @description The role, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

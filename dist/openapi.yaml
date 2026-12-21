@@ -45,6 +45,11 @@ tags:
       An org's members and their org roles, and a repository's collaborators:
       people with a role on it of their own. A collaborator's role counts only
       while they are a member of the repository's org.
+  - name: roles
+    description: |
+      Roles are data: sets of the catalogue's permissions (permissions.yaml).
+      Built-in roles are presets from the spec; an enterprise adds its own repo
+      and org roles, which are given exactly as built-in ones are.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -714,6 +719,149 @@ paths:
       responses:
         '204':
           description: Declined.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/roles:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listRoles
+      summary: List the enterprise's roles
+      description: Built-in and custom, at every level.
+      tags:
+        - roles
+      x-permission: enterprise.roles.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: level
+          in: query
+          schema:
+            $ref: '#/components/schemas/RoleLevel'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of roles, by level and name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RolePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRole
+      summary: Create a custom role
+      description: |
+        A repo or org role holding any of the catalogue's permissions at its
+        level. It is given like a built-in role: to teams on repos, to
+        collaborators, and to org members.
+      tags:
+        - roles
+      x-permission: enterprise.roles.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: role.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRole'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/roles/{level}/{role}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/RoleLevelParam'
+      - $ref: '#/components/parameters/RoleNameParam'
+    get:
+      operationId: getRole
+      summary: Get a role
+      tags:
+        - roles
+      x-permission: enterprise.roles.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateRole
+      summary: Change a custom role
+      description: |
+        Everyone who holds the role gains or loses what changes, at once,
+        gitdb included. Built-in roles are 409.
+      tags:
+        - roles
+      x-permission: enterprise.roles.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: role.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRole'
+      responses:
+        '200':
+          description: The role, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRole
+      summary: Delete a custom role
+      description: 409 while anyone holds it, or an org role carries it, and for built-in roles.
+      tags:
+        - roles
+      x-permission: enterprise.roles.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: role.deleted
+      responses:
+        '204':
+          description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         '409':
@@ -1895,6 +2043,8 @@ components:
             org:members: Manage an org's members and their org roles.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
+            enterprise:read: See the enterprise's roles.
+            enterprise:admin: Manage the enterprise's custom roles.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -1941,6 +2091,27 @@ components:
       schema:
         type: string
         pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+    EnterpriseParam:
+      name: enterprise
+      in: path
+      required: true
+      description: The enterprise's slug.
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$
+    RoleLevelParam:
+      name: level
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/RoleLevel'
+    RoleNameParam:
+      name: role
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
     RepoIDParam:
       name: repo_id
       in: path
@@ -3262,6 +3433,105 @@ components:
           minLength: 1
           maxLength: 100
           description: A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
+    Role:
+      type: object
+      required:
+        - level
+        - name
+        - description
+        - builtin
+        - permissions
+      properties:
+        level:
+          $ref: '#/components/schemas/RoleLevel'
+        name:
+          type: string
+        description:
+          type: string
+        builtin:
+          type: boolean
+          description: 'A preset from the spec: it can''t be changed or deleted.'
+        permissions:
+          type: array
+          items:
+            type: string
+          description: Permissions from the catalogue (permissions.yaml), flattened.
+        repo_role:
+          type: string
+          nullable: true
+          description: 'For an org role: the repo role it gives on every repo of the org, as owner gives admin.'
+    RoleLevel:
+      type: string
+      enum:
+        - repo
+        - org
+        - team
+        - enterprise
+      description: Where the role is held. Custom roles are repo or org roles.
+    RolePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateRole:
+      type: object
+      required:
+        - level
+        - name
+        - permissions
+      properties:
+        level:
+          type: string
+          enum:
+            - repo
+            - org
+        name:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+          description: Not a built-in role's name at the level.
+        description:
+          type: string
+          maxLength: 2048
+        permissions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 100
+          description: 'Permissions of the level''s resource kind: repo.* for a repo role, org.* for an org role.'
+        repo_role:
+          type: string
+          maxLength: 100
+          description: 'For an org role: a repo role it gives on every repo of the org.'
+    UpdateRole:
+      type: object
+      description: A partial update. permissions replaces the list; repo_role "" carries none.
+      minProperties: 1
+      properties:
+        description:
+          type: string
+          maxLength: 2048
+          x-go-type-skip-optional-pointer: false
+        permissions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        repo_role:
+          type: string
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
     Approval:
       type: object
       required:

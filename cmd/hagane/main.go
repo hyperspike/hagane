@@ -14,6 +14,10 @@
 //	hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url>) --client-id <id>
 //	                 add an OIDC identity provider, as the schema owner;
 //	                 --entra-tenant pins an Entra ID provider to its tenant
+//	hagane enterprise-owner <enterprise> <login> [-remove]
+//	                 make a user an owner of its enterprise (who manages the
+//	                 enterprise's custom roles), or no longer one, as the
+//	                 schema owner
 //	hagane scim-token <idp>
 //	                 mint the identity provider's SCIM token, as the schema
 //	                 owner; its earlier tokens work for a day more
@@ -77,7 +81,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | enterprise-owner <enterprise> <login>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -94,6 +98,8 @@ func main() {
 		err = rotateKey(ctx)
 	case "scim-token":
 		err = scimToken(ctx, os.Args[2:])
+	case "enterprise-owner":
+		err = enterpriseOwner(ctx, os.Args[2:])
 	case "idp":
 		if len(os.Args) < 3 || os.Args[2] != "add" {
 			err = errors.New("usage: hagane idp add <slug> ...")
@@ -319,6 +325,31 @@ func scimToken(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("SCIM base URL: %s/scim/v2\nToken: %s\n", baseURL(listenAddr()), tok)
+	return nil
+}
+
+func enterpriseOwner(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("enterprise-owner", flag.ContinueOnError)
+	remove := fs.Bool("remove", false, "make the user no longer an owner")
+	if len(args) < 2 {
+		return errors.New("usage: hagane enterprise-owner <enterprise> <login> [-remove]")
+	}
+	if err := fs.Parse(args[2:]); err != nil {
+		return err
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := store.SetEnterpriseOwner(ctx, pool, args[0], args[1], !*remove, time.Now().UTC()); err != nil {
+		return err
+	}
+	slog.Info("enterprise owners changed", "enterprise", args[0], "login", args[1], "owner", !*remove)
 	return nil
 }
 

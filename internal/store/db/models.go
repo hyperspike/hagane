@@ -81,6 +81,12 @@ type Enterprise struct {
 	CreatedAt time.Time
 }
 
+type EnterpriseMember struct {
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	RoleID       uuid.UUID
+}
+
 type ExternalIdentity struct {
 	ProviderID  uuid.UUID
 	Subject     string
@@ -220,6 +226,7 @@ type Role struct {
 	Level        string
 	Name         string
 	RepoRoleID   *uuid.UUID
+	Description  string
 }
 
 type RolePermission struct {
