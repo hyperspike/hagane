@@ -90,13 +90,23 @@ Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL
 - teams nest: a team may have a parent in its org (`"parent": "eng"` on creating or updating it). Members of a team hold the repo roles of every team above it, but aren't members of those teams. Only org owners move a team, since that changes access. The tree can't loop, nests at most 8 deep, and a team with child teams can't be deleted until they're moved or deleted.
 
 **Bots and agents** belong to an org and are members of it. Neither has a password or a session; both authenticate with short-lived tokens:
-- a **bot** is a service identity. The org's owners manage it (`/api/v1/orgs/{org}/bots`, `org.bots.write`), and it gets access as anyone does, through teams and collaborator roles. It may be bound to a SPIFFE ID (`spiffe_id`), one bot per ID; authenticating with JWT-SVIDs comes later;
+- a **bot** is a service identity. The org's owners manage it (`/api/v1/orgs/{org}/bots`, `org.bots.write`), and it gets access as anyone does, through teams and collaborator roles. It may be bound to a SPIFFE ID (`spiffe_id`), one bot per ID, in a trust domain its enterprise trusts, and then authenticate as itself with a **JWT-SVID**, sent as its bearer token (see below);
 - an **agent** acts for the member who created it (`POST /orgs/{org}/agents`, `org.agents.create`, users only). It can do only what both it and its human may, so its human gives it repo roles directly (`PUT /orgs/{org}/agents/{login}/repos/{repo}`) without `repo.collaborators.write`. Its human and the org's owners (`org.agents.write`) manage it; other members only see it;
 - tokens (`.../{login}/tokens`) always expire: a bot's in at most 30 days (1 day by default), an agent's in at most 7 days (8 hours by default). `scopes` and `repositories` narrow one. A caller whose own token is narrowed mints only within it. The secret is shown once and stored as a hash;
 - agents create and manage no bots or agents, their own tokens included;
 - deleting one revokes its tokens and takes its teams, roles and membership at once. Its login stays taken.
 
-Not yet: SPIFFE authentication, per-run agent identity (a token per run, named in the audit), and bots owned by the enterprise rather than an org.
+**SPIFFE.** An enterprise's owners choose which SPIFFE trust domains it trusts (`/api/v1/enterprises/{enterprise}/trust-domains`, `enterprise.spiffe.write`). A domain's JWT bundle is either uploaded (public keys only; RSA keys need 2048 bits) or fetched from its SPIFFE bundle endpoint (the https_web profile). A fetched bundle is refreshed as its `spiffe_refresh_hint` says, at once when an SVID names an unknown `kid`, and must come from a public address unless `HAGANE_SPIFFE_ALLOW_PRIVATE=1`.
+
+A JWT-SVID is accepted when all of these hold:
+- an asymmetric key of its subject's domain signed it (never `none` or HMAC);
+- its `aud` names Hagane (`HAGANE_SPIFFE_AUDIENCE`, the base URL by default);
+- it hasn't expired, and expires within an hour;
+- a live bot is bound to its subject.
+
+A verified SVID becomes a credential of kind `svid` that expires with it. Its later requests take the ordinary lookup, and the audit names the bot and that credential. New keys, unbinding the bot, or no longer trusting the domain revoke these credentials at once. Agents and users can't authenticate this way. SVID credentials are forgotten a week after they expire.
+
+Not yet: per-run agent identity (a token per run, named in the audit), and bots owned by the enterprise rather than an org.
 
 **Rulesets** are the skeleton of the rules engine (`internal/rules`). A ruleset belongs to the enterprise (`/api/v1/enterprises/{enterprise}/rulesets`), an org (`/orgs/{org}/rulesets`) or a repo (`/repos/{owner}/{repo}/rulesets`). It restricts what may happen to the branches or tags it matches, in the repos it matches:
 - rules: `creation` (nobody may create a matching ref), `update` (nobody may move an existing one), `deletion`, `non_fast_forward` (no force-push) and `agents` (agents may not change a matching ref);

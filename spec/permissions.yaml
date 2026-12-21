@@ -117,6 +117,12 @@ permissions:
   enterprise.audit.read:
     resource: enterprise
     description: Read and export the enterprise's whole audit log, verify its hash chain, and see its anchors, streams and retention.
+  enterprise.spiffe.read:
+    resource: enterprise
+    description: See the SPIFFE trust domains the enterprise trusts, and their keys.
+  enterprise.spiffe.write:
+    resource: enterprise
+    description: Trust a SPIFFE trust domain, change its bundle, or stop trusting it.
   enterprise.audit.write:
     resource: enterprise
     description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
@@ -172,10 +178,10 @@ scopes:
     extends: org:teams:read
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
-    permissions: [enterprise.roles.read, enterprise.rulesets.read]
+    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read]
   enterprise:admin:
     extends: enterprise:read
-    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write]
+    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -226,4 +232,4 @@ roles:
     owner:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
-                    enterprise.audit.write]
+                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write]

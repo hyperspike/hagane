@@ -11,11 +11,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -94,31 +93,11 @@ func New(pool *pgxpool.Pool, opt Options) *Worker {
 	return &Worker{pool: pool, opt: opt, backoff: map[uuid.UUID]retry{}}
 }
 
-// StreamClient is an HTTP client for SIEM streams: a 30s timeout, no
-// redirects, and unless allowPrivate no connections to private, loopback
-// or link-local addresses, checked on the address actually dialled (so a
-// name can't resolve its way past it).
+// StreamClient is the HTTP client for SIEM streams (internal/egress): a
+// 30s timeout, no redirects, and unless allowPrivate no connections to
+// private, loopback or link-local addresses.
 func StreamClient(allowPrivate bool) *http.Client {
-	d := &net.Dialer{Timeout: 10 * time.Second}
-	if !allowPrivate {
-		d.Control = func(_, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			ip := net.ParseIP(host)
-			if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-				ip.IsUnspecified() || ip.IsMulticast() {
-				return fmt.Errorf("auditlog: %s is not a public address", host)
-			}
-			return nil
-		}
-	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = d.DialContext
-	tr.Proxy = nil
-	return &http.Client{Timeout: 30 * time.Second, Transport: tr,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return egress.Client(allowPrivate, 30*time.Second)
 }
 
 // Run anchors, delivers and prunes until ctx ends, delivering every tick.

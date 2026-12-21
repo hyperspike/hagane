@@ -1,0 +1,50 @@
+TrustDomain:
+  type: object
+  required: [name, keys, refresh_error, created_at]
+  properties:
+    name: {type: string, description: 'The trust domain, as in spiffe://<name>/...'}
+    bundle_endpoint: {type: string, nullable: true, description: 'Its SPIFFE bundle endpoint (https_web), which Hagane refreshes the keys from.'}
+    keys: {type: array, items: {$ref: '#/TrustDomainKey'}}
+    refreshed_at: {type: string, format: date-time, nullable: true}
+    refresh_error: {type: string, description: 'Why the last refresh failed; the keys stay as they were. Empty once one succeeds.'}
+    created_at: {type: string, format: date-time}
+TrustDomainKey:
+  type: object
+  required: [kid, kty]
+  properties:
+    kid: {type: string}
+    kty: {type: string}
+    alg: {type: string}
+TrustDomainPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/TrustDomain'}}
+JWKS:
+  type: object
+  required: [keys]
+  description: 'A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.'
+  additionalProperties: true
+  properties:
+    keys:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items: {type: object, additionalProperties: true}
+CreateTrustDomain:
+  type: object
+  required: [name]
+  description: 'One of bundle_endpoint and bundle. With an endpoint, the keys are fetched first, so it must answer.'
+  properties:
+    name: {type: string, pattern: '^[a-z0-9._-]{1,255}$'}
+    bundle_endpoint: {type: string, maxLength: 2048, pattern: '^https://'}
+    bundle: {$ref: '#/JWKS'}
+UpdateTrustDomain:
+  type: object
+  minProperties: 1
+  description: 'Changing the keys revokes the SVIDs Hagane accepted under the old ones.'
+  properties:
+    bundle_endpoint: {type: string, maxLength: 2048, pattern: '^$|^https://', description: '"" stops refreshing.', x-go-type-skip-optional-pointer: false}
+    bundle:
+      allOf: [{$ref: '#/JWKS'}]
+      x-go-type-skip-optional-pointer: false

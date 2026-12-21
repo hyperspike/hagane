@@ -324,6 +324,20 @@ type SigningKey struct {
 	RetiredAt  *time.Time
 }
 
+type SpiffeTrustDomain struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	Name           string
+	BundleEndpoint *string
+	Jwks           []byte
+	RefreshHint    pgtype.Interval
+	RefreshedAt    *time.Time
+	RefreshError   string
+	CreatedBy      *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type Team struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

@@ -888,6 +888,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/trust-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the SPIFFE trust domains the enterprise trusts */
+        get: operations["listTrustDomains"];
+        put?: never;
+        /**
+         * Trust a SPIFFE trust domain
+         * @description Its bots bound to a SPIFFE ID in the domain may then authenticate with
+         *     a JWT-SVID for that ID, signed by one of the domain's keys and
+         *     addressed to Hagane (aud), as their bearer token. The bundle endpoint
+         *     must resolve to a public address unless the operator allows private
+         *     ones.
+         */
+        post: operations["createTrustDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/trust-domains/{trust_domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                trust_domain: components["parameters"]["TrustDomainParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a trust domain */
+        get: operations["getTrustDomain"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop trusting a trust domain
+         * @description Revokes the SVIDs Hagane accepted from it at once.
+         */
+        delete: operations["deleteTrustDomain"];
+        options?: never;
+        head?: never;
+        /** Change a trust domain's bundle */
+        patch: operations["updateTrustDomain"];
+        trace?: never;
+    };
     "/enterprises/{enterprise}/rulesets": {
         parameters: {
             query?: never;
@@ -2614,6 +2668,47 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        TrustDomain: {
+            /** @description The trust domain, as in spiffe://<name>/... */
+            name: string;
+            /** @description Its SPIFFE bundle endpoint (https_web), which Hagane refreshes the keys from. */
+            bundle_endpoint?: string | null;
+            keys: components["schemas"]["TrustDomainKey"][];
+            /** Format: date-time */
+            refreshed_at?: string | null;
+            /** @description Why the last refresh failed; the keys stay as they were. Empty once one succeeds. */
+            refresh_error: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        TrustDomainKey: {
+            kid: string;
+            kty: string;
+            alg?: string;
+        };
+        TrustDomainPage: {
+            items: components["schemas"]["TrustDomain"][];
+        };
+        /** @description A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored. */
+        JWKS: {
+            keys: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description One of bundle_endpoint and bundle. With an endpoint, the keys are fetched first, so it must answer. */
+        CreateTrustDomain: {
+            name: string;
+            bundle_endpoint?: string;
+            bundle?: components["schemas"]["JWKS"];
+        };
+        /** @description Changing the keys revokes the SVIDs Hagane accepted under the old ones. */
+        UpdateTrustDomain: {
+            /** @description "" stops refreshing. */
+            bundle_endpoint?: string;
+            bundle?: components["schemas"]["JWKS"];
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -2735,6 +2830,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        TrustDomainParam: string;
         StreamIDParam: string;
         TokenIDParam: string;
         RulesetIDParam: string;
@@ -4530,6 +4626,143 @@ export interface operations {
             429: components["responses"]["ErrorResponse"];
             500: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
+        };
+    };
+    listTrustDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its trust domains, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustDomainPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createTrustDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTrustDomain"];
+            };
+        };
+        responses: {
+            /** @description Trusted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustDomain"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getTrustDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                trust_domain: components["parameters"]["TrustDomainParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trust domain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustDomain"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteTrustDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                trust_domain: components["parameters"]["TrustDomainParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No longer trusted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateTrustDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                trust_domain: components["parameters"]["TrustDomainParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTrustDomain"];
+            };
+        };
+        responses: {
+            /** @description The trust domain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustDomain"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
         };
     };
     listEnterpriseRulesets: {

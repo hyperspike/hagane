@@ -258,7 +258,7 @@ func TestStreamClientRefusesPrivate(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(ts.Close)
 	_, err := auditlog.StreamClient(false).Get(ts.URL)
-	if err == nil || !strings.Contains(err.Error(), "not a public address") {
+	if err == nil || !strings.Contains(err.Error(), "is not a public address") {
 		t.Fatalf("loopback: %v", err)
 	}
 	if r, err := auditlog.StreamClient(true).Get(ts.URL); err != nil {

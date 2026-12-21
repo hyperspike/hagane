@@ -4,22 +4,32 @@ package servertest
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
 
+// SPIFFEAudience is the aud the test server's JWT-SVIDs must name.
+const SPIFFEAudience = "https://hagane.test"
+
 // Fixture is a seeded server.
 type Fixture struct {
 	*server.Server
 	Git *server.FakeGit
 	DB  *pgtest.DB
+	// SPIFFEClient fetches SPIFFE bundles: set its Transport to reach a
+	// test's bundle endpoint.
+	SPIFFEClient *http.Client
+	// SPIFFE is the server's verifier, for refreshing bundles.
+	SPIFFE *spiffe.Verifier
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -40,8 +50,10 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	if err := fixture.Seed(context.Background(), d.Super, specmeta.Scopes); err != nil {
 		t.Fatalf("servertest: seed: %v", err)
 	}
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now})
-	return &Fixture{Server: s, DB: d}
+	hc := &http.Client{Timeout: 10 * time.Second}
+	v := spiffe.New(d.App, spiffe.Options{Audience: SPIFFEAudience, HTTP: hc, Now: now})
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v})
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

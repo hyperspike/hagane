@@ -1,0 +1,46 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listTrustDomains
+  summary: List the SPIFFE trust domains the enterprise trusts
+  tags: [workloads]
+  x-permission: enterprise.spiffe.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its trust domains, by name.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TrustDomainPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createTrustDomain
+  summary: Trust a SPIFFE trust domain
+  description: |
+    Its bots bound to a SPIFFE ID in the domain may then authenticate with
+    a JWT-SVID for that ID, signed by one of the domain's keys and
+    addressed to Hagane (aud), as their bearer token. The bundle endpoint
+    must resolve to a public address unless the operator allows private
+    ones.
+  tags: [workloads]
+  x-permission: enterprise.spiffe.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: spiffe.domain.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateTrustDomain'}
+  responses:
+    '201':
+      description: Trusted.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TrustDomain'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

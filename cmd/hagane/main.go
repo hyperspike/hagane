@@ -51,6 +51,10 @@
 //	HAGANE_AUDIT_STREAM_ALLOW_PRIVATE
 //	                             "1" lets audit streams reach private and
 //	                             loopback addresses (otherwise refused)
+//	HAGANE_SPIFFE_AUDIENCE       the aud bots' JWT-SVIDs must name (default
+//	                             HAGANE_BASE_URL)
+//	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
+//	                             loopback addresses (otherwise refused)
 //	HAGANE_GITDB_POLICY_HOOK     "1" once gitdb's policy_hook_addr names that
 //	                             address: rulesets' creation and update rules
 //	                             are then decided by the hook, exactly; unset,
@@ -87,6 +91,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/authz"
+	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/issuer"
@@ -95,6 +100,7 @@ import (
 	"github.com/hyperspike/hagane/internal/scim"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/web"
 )
@@ -222,7 +228,14 @@ func serve(ctx context.Context, args []string) error {
 	if err := is.Init(ctx); err != nil {
 		return err
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is})
+	aud := os.Getenv("HAGANE_SPIFFE_AUDIENCE")
+	if aud == "" {
+		aud = base
+	}
+	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
+		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
+	go refreshBundles(ctx, sv)
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	login.New(pool, login.Options{BaseURL: base}).Register(mux)
@@ -266,6 +279,23 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	return nil
+}
+
+// refreshBundles keeps the SPIFFE trust domains' bundles fresh, as their
+// refresh hints say, until ctx ends.
+func refreshBundles(ctx context.Context, sv *spiffe.Verifier) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		if _, err := sv.Refresh(ctx); err != nil {
+			slog.Error("spiffe: refresh", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // auditWorker is the audit log's background worker: anchors (with

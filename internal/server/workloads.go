@@ -154,6 +154,13 @@ func (s *Server) CreateBot(ctx context.Context, req api.CreateBotRequestObject) 
 	var spiffe *string
 	if req.Body.SpiffeId != "" {
 		spiffe = &req.Body.SpiffeId
+		oid, err := orgID(ctx, req.Org)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkSPIFFE(ctx, oid, *spiffe); err != nil {
+			return nil, err
+		}
 	}
 	oid, _, err := s.createWorkload(ctx, req.Org, "bot", req.Body.Login, req.Body.DisplayName, req.Body.Description, spiffe)
 	if err != nil {
@@ -179,6 +186,9 @@ func (s *Server) UpdateBot(ctx context.Context, req api.UpdateBotRequestObject) 
 	if req.Body.SpiffeId != nil {
 		arg.SetSpiffe = true
 		if *req.Body.SpiffeId != "" {
+			if err := checkSPIFFE(ctx, oid, *req.Body.SpiffeId); err != nil {
+				return nil, err
+			}
 			arg.SpiffeID = req.Body.SpiffeId
 		}
 	}

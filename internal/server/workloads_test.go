@@ -14,6 +14,7 @@ func TestBots(t *testing.T) {
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 
+	trust(t, h, "acme.example", newSigner(t, "k1"))
 	nb := client.CreateBot{Login: "ci-bot", DisplayName: ptr("CI"), SpiffeId: ptr("spiffe://acme.example/ci")}
 	r, err := bob.CreateBotWithResponse(ctx, "acme", nb)
 	want(t, "a member creates a bot", r, err, 403)

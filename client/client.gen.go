@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -1213,6 +1214,14 @@ type CreateTransfer struct {
 	Teams *[]TransferTeam `json:"teams,omitempty"`
 }
 
+// CreateTrustDomain One of bundle_endpoint and bundle. With an endpoint, the keys are fetched first, so it must answer.
+type CreateTrustDomain struct {
+	// Bundle A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
+	Bundle         *JWKS   `json:"bundle,omitempty"`
+	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
+	Name           string  `json:"name"`
+}
+
 // CreateWorkloadToken defines model for CreateWorkloadToken.
 type CreateWorkloadToken struct {
 	// ExpiresIn Seconds. A bot's token lives at most 30 days (default 1 day), an agent's 7 days (default 8 hours).
@@ -1345,6 +1354,12 @@ type IdpGroup struct {
 type IdpGroupPage struct {
 	Items      []IdpGroup `json:"items"`
 	NextCursor *string    `json:"next_cursor"`
+}
+
+// JWKS A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
+type JWKS struct {
+	Keys                 []map[string]any `json:"keys"`
+	AdditionalProperties map[string]any   `json:"-"`
 }
 
 // LinkIdpGroup defines model for LinkIdpGroup.
@@ -1798,6 +1813,33 @@ type TreeView struct {
 	TreeId       string       `json:"tree_id"`
 }
 
+// TrustDomain defines model for TrustDomain.
+type TrustDomain struct {
+	// BundleEndpoint Its SPIFFE bundle endpoint (https_web), which Hagane refreshes the keys from.
+	BundleEndpoint *string          `json:"bundle_endpoint"`
+	CreatedAt      time.Time        `json:"created_at"`
+	Keys           []TrustDomainKey `json:"keys"`
+
+	// Name The trust domain, as in spiffe://<name>/...
+	Name string `json:"name"`
+
+	// RefreshError Why the last refresh failed; the keys stay as they were. Empty once one succeeds.
+	RefreshError string     `json:"refresh_error"`
+	RefreshedAt  *time.Time `json:"refreshed_at"`
+}
+
+// TrustDomainKey defines model for TrustDomainKey.
+type TrustDomainKey struct {
+	Alg *string `json:"alg,omitempty"`
+	Kid string  `json:"kid"`
+	Kty string  `json:"kty"`
+}
+
+// TrustDomainPage defines model for TrustDomainPage.
+type TrustDomainPage struct {
+	Items []TrustDomain `json:"items"`
+}
+
 // UpdateAgent defines model for UpdateAgent.
 type UpdateAgent struct {
 	Description *string `json:"description,omitempty"`
@@ -1861,6 +1903,14 @@ type UpdateTeam struct {
 
 	// Parent The parent team's slug, or empty for none. Moving a team changes its members' access, so it takes org.teams.write.
 	Parent *string `json:"parent,omitempty"`
+}
+
+// UpdateTrustDomain Changing the keys revokes the SVIDs Hagane accepted under the old ones.
+type UpdateTrustDomain struct {
+	Bundle *JWKS `json:"bundle,omitempty"`
+
+	// BundleEndpoint "" stops refreshing.
+	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
 }
 
 // Visibility public: anyone. limited: any signed-in user in the cell. internal: any
@@ -1962,6 +2012,9 @@ type TokenIDParam = openapi_types.UUID
 
 // TransferIDParam defines model for TransferIDParam.
 type TransferIDParam = openapi_types.UUID
+
+// TrustDomainParam defines model for TrustDomainParam.
+type TrustDomainParam = string
 
 // ApprovalRequiredResponse defines model for ApprovalRequiredResponse.
 type ApprovalRequiredResponse = Approval
@@ -2388,6 +2441,12 @@ type CreateEnterpriseRulesetJSONRequestBody = CreateRuleset
 // UpdateEnterpriseRulesetJSONRequestBody defines body for UpdateEnterpriseRuleset for application/json ContentType.
 type UpdateEnterpriseRulesetJSONRequestBody = UpdateRuleset
 
+// CreateTrustDomainJSONRequestBody defines body for CreateTrustDomain for application/json ContentType.
+type CreateTrustDomainJSONRequestBody = CreateTrustDomain
+
+// UpdateTrustDomainJSONRequestBody defines body for UpdateTrustDomain for application/json ContentType.
+type UpdateTrustDomainJSONRequestBody = UpdateTrustDomain
+
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = CreateAgent
 
@@ -2474,6 +2533,74 @@ type CreateGitTokenJSONRequestBody = CreateGitToken
 
 // CreateUserRepositoryJSONRequestBody defines body for CreateUserRepository for application/json ContentType.
 type CreateUserRepositoryJSONRequestBody = CreateRepository
+
+// Getter for additional properties for JWKS. Returns the specified
+// element and whether it was found
+func (a JWKS) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for JWKS
+func (a *JWKS) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for JWKS to handle AdditionalProperties
+func (a *JWKS) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["keys"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Keys)
+		if err != nil {
+			return fmt.Errorf("error reading 'keys': %w", err)
+		}
+		delete(object, "keys")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for JWKS to handle AdditionalProperties
+func (a JWKS) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Keys != nil {
+		object["keys"], err = runtime.JSONMarshal(a.Keys)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'keys': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // AsProperties0 returns the union data inside the Properties_AdditionalProperties as a Properties0
 func (t Properties_AdditionalProperties) AsProperties0() (Properties0, error) {
@@ -2904,6 +3031,63 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTrustDomains List the SPIFFE trust domains the enterprise trusts
+	//
+	// Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
+	ListTrustDomains(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTrustDomainWithBody Trust a SPIFFE trust domain
+	//
+	// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+	// a JWT-SVID for that ID, signed by one of the domain's keys and
+	// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+	// must resolve to a public address unless the operator allows private
+	// ones.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+	CreateTrustDomainWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTrustDomain Trust a SPIFFE trust domain
+	//
+	// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+	// a JWT-SVID for that ID, signed by one of the domain's keys and
+	// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+	// must resolve to a public address unless the operator allows private
+	// ones.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+	CreateTrustDomain(ctx context.Context, enterprise EnterpriseParam, body CreateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteTrustDomain Stop trusting a trust domain
+	//
+	// Revokes the SVIDs Hagane accepted from it at once.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/trust-domains/{trust_domain} (the `DeleteTrustDomain` operationId).
+	DeleteTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTrustDomain Get a trust domain
+	//
+	// Corresponds with GET /enterprises/{enterprise}/trust-domains/{trust_domain} (the `GetTrustDomain` operationId).
+	GetTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTrustDomainWithBody Change a trust domain's bundle
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+	UpdateTrustDomainWithBody(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTrustDomain Change a trust domain's bundle
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+	UpdateTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAgents List the org's agents
 	//
@@ -4394,6 +4578,133 @@ func (c *Client) UpdateEnterpriseRulesetWithBody(ctx context.Context, enterprise
 // Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateEnterpriseRulesetRequest(c.Server, enterprise, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListTrustDomains List the SPIFFE trust domains the enterprise trusts
+//
+// Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
+func (c *Client) ListTrustDomains(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTrustDomainsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTrustDomainWithBody Trust a SPIFFE trust domain
+//
+// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+// a JWT-SVID for that ID, signed by one of the domain's keys and
+// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+// must resolve to a public address unless the operator allows private
+// ones.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+func (c *Client) CreateTrustDomainWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTrustDomainRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTrustDomain Trust a SPIFFE trust domain
+//
+// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+// a JWT-SVID for that ID, signed by one of the domain's keys and
+// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+// must resolve to a public address unless the operator allows private
+// ones.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+func (c *Client) CreateTrustDomain(ctx context.Context, enterprise EnterpriseParam, body CreateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTrustDomainRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteTrustDomain Stop trusting a trust domain
+//
+// Revokes the SVIDs Hagane accepted from it at once.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/trust-domains/{trust_domain} (the `DeleteTrustDomain` operationId).
+func (c *Client) DeleteTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteTrustDomainRequest(c.Server, enterprise, trustDomain)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTrustDomain Get a trust domain
+//
+// Corresponds with GET /enterprises/{enterprise}/trust-domains/{trust_domain} (the `GetTrustDomain` operationId).
+func (c *Client) GetTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTrustDomainRequest(c.Server, enterprise, trustDomain)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateTrustDomainWithBody Change a trust domain's bundle
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+func (c *Client) UpdateTrustDomainWithBody(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTrustDomainRequestWithBody(c.Server, enterprise, trustDomain, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateTrustDomain Change a trust domain's bundle
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+func (c *Client) UpdateTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTrustDomainRequest(c.Server, enterprise, trustDomain, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7852,6 +8163,223 @@ func NewUpdateEnterpriseRulesetRequestWithBody(server string, enterprise Enterpr
 	}
 
 	operationPath := "/enterprises/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListTrustDomainsRequest constructs an http.Request for the ListTrustDomains method
+func NewListTrustDomainsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/trust-domains"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateTrustDomainRequest calls the generic CreateTrustDomain builder with application/json body
+func NewCreateTrustDomainRequest(server string, enterprise EnterpriseParam, body CreateTrustDomainJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTrustDomainRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateTrustDomainRequestWithBody constructs an http.Request for the CreateTrustDomain method, with any body, and a specified content type
+func NewCreateTrustDomainRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/trust-domains"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteTrustDomainRequest constructs an http.Request for the DeleteTrustDomain method
+func NewDeleteTrustDomainRequest(server string, enterprise EnterpriseParam, trustDomain TrustDomainParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "trust_domain", trustDomain, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/trust-domains/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTrustDomainRequest constructs an http.Request for the GetTrustDomain method
+func NewGetTrustDomainRequest(server string, enterprise EnterpriseParam, trustDomain TrustDomainParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "trust_domain", trustDomain, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/trust-domains/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateTrustDomainRequest calls the generic UpdateTrustDomain builder with application/json body
+func NewUpdateTrustDomainRequest(server string, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateTrustDomainRequestWithBody(server, enterprise, trustDomain, "application/json", bodyReader)
+}
+
+// NewUpdateTrustDomainRequestWithBody constructs an http.Request for the UpdateTrustDomain method, with any body, and a specified content type
+func NewUpdateTrustDomainRequestWithBody(server string, enterprise EnterpriseParam, trustDomain TrustDomainParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "trust_domain", trustDomain, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/trust-domains/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -13536,6 +14064,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
 
+	// ListTrustDomainsWithResponse List the SPIFFE trust domains the enterprise trusts
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
+	ListTrustDomainsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListTrustDomainsResponse, error)
+
+	// CreateTrustDomainWithBodyWithResponse Trust a SPIFFE trust domain
+	//
+	// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+	// a JWT-SVID for that ID, signed by one of the domain's keys and
+	// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+	// must resolve to a public address unless the operator allows private
+	// ones.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+	CreateTrustDomainWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTrustDomainResponse, error)
+
+	// CreateTrustDomainWithResponse Trust a SPIFFE trust domain
+	//
+	// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+	// a JWT-SVID for that ID, signed by one of the domain's keys and
+	// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+	// must resolve to a public address unless the operator allows private
+	// ones.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+	CreateTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTrustDomainResponse, error)
+
+	// DeleteTrustDomainWithResponse Stop trusting a trust domain
+	//
+	// Revokes the SVIDs Hagane accepted from it at once.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/trust-domains/{trust_domain} (the `DeleteTrustDomain` operationId).
+	DeleteTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*DeleteTrustDomainResponse, error)
+
+	// GetTrustDomainWithResponse Get a trust domain
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/trust-domains/{trust_domain} (the `GetTrustDomain` operationId).
+	GetTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*GetTrustDomainResponse, error)
+
+	// UpdateTrustDomainWithBodyWithResponse Change a trust domain's bundle
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+	UpdateTrustDomainWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTrustDomainResponse, error)
+
+	// UpdateTrustDomainWithResponse Change a trust domain's bundle
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+	UpdateTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTrustDomainResponse, error)
+
 	// ListAgentsWithResponse List the org's agents
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -15979,6 +16570,295 @@ func (r UpdateEnterpriseRulesetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTrustDomainsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TrustDomainPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTrustDomainsResponse) GetJSON200() *TrustDomainPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListTrustDomainsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListTrustDomainsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTrustDomainsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTrustDomainsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTrustDomainsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTrustDomainsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateTrustDomainResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TrustDomain
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateTrustDomainResponse) GetJSON201() *TrustDomain {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateTrustDomainResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateTrustDomainResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateTrustDomainResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateTrustDomainResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateTrustDomainResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateTrustDomainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateTrustDomainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateTrustDomainResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteTrustDomainResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteTrustDomainResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteTrustDomainResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteTrustDomainResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteTrustDomainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteTrustDomainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteTrustDomainResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTrustDomainResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TrustDomain
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTrustDomainResponse) GetJSON200() *TrustDomain {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetTrustDomainResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetTrustDomainResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTrustDomainResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTrustDomainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTrustDomainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTrustDomainResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateTrustDomainResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TrustDomain
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateTrustDomainResponse) GetJSON200() *TrustDomain {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateTrustDomainResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateTrustDomainResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateTrustDomainResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateTrustDomainResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateTrustDomainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateTrustDomainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateTrustDomainResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21735,6 +22615,111 @@ func (c *ClientWithResponses) UpdateEnterpriseRulesetWithResponse(ctx context.Co
 	return ParseUpdateEnterpriseRulesetResponse(rsp)
 }
 
+// ListTrustDomainsWithResponse List the SPIFFE trust domains the enterprise trusts
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
+func (c *ClientWithResponses) ListTrustDomainsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListTrustDomainsResponse, error) {
+	rsp, err := c.ListTrustDomains(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTrustDomainsResponse(rsp)
+}
+
+// CreateTrustDomainWithBodyWithResponse Trust a SPIFFE trust domain
+//
+// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+// a JWT-SVID for that ID, signed by one of the domain's keys and
+// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+// must resolve to a public address unless the operator allows private
+// ones.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+func (c *ClientWithResponses) CreateTrustDomainWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTrustDomainResponse, error) {
+	rsp, err := c.CreateTrustDomainWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTrustDomainResponse(rsp)
+}
+
+// CreateTrustDomainWithResponse Trust a SPIFFE trust domain
+//
+// Its bots bound to a SPIFFE ID in the domain may then authenticate with
+// a JWT-SVID for that ID, signed by one of the domain's keys and
+// addressed to Hagane (aud), as their bearer token. The bundle endpoint
+// must resolve to a public address unless the operator allows private
+// ones.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/trust-domains (the `CreateTrustDomain` operationId).
+func (c *ClientWithResponses) CreateTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTrustDomainResponse, error) {
+	rsp, err := c.CreateTrustDomain(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTrustDomainResponse(rsp)
+}
+
+// DeleteTrustDomainWithResponse Stop trusting a trust domain
+//
+// Revokes the SVIDs Hagane accepted from it at once.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/trust-domains/{trust_domain} (the `DeleteTrustDomain` operationId).
+func (c *ClientWithResponses) DeleteTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*DeleteTrustDomainResponse, error) {
+	rsp, err := c.DeleteTrustDomain(ctx, enterprise, trustDomain, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteTrustDomainResponse(rsp)
+}
+
+// GetTrustDomainWithResponse Get a trust domain
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/trust-domains/{trust_domain} (the `GetTrustDomain` operationId).
+func (c *ClientWithResponses) GetTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, reqEditors ...RequestEditorFn) (*GetTrustDomainResponse, error) {
+	rsp, err := c.GetTrustDomain(ctx, enterprise, trustDomain, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTrustDomainResponse(rsp)
+}
+
+// UpdateTrustDomainWithBodyWithResponse Change a trust domain's bundle
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+func (c *ClientWithResponses) UpdateTrustDomainWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTrustDomainResponse, error) {
+	rsp, err := c.UpdateTrustDomainWithBody(ctx, enterprise, trustDomain, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTrustDomainResponse(rsp)
+}
+
+// UpdateTrustDomainWithResponse Change a trust domain's bundle
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
+func (c *ClientWithResponses) UpdateTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTrustDomainResponse, error) {
+	rsp, err := c.UpdateTrustDomain(ctx, enterprise, trustDomain, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTrustDomainResponse(rsp)
+}
+
 // ListAgentsWithResponse List the org's agents
 //
 // Returns a wrapper object for the known response body format(s).
@@ -24503,6 +25488,223 @@ func ParseUpdateEnterpriseRulesetResponse(rsp *http.Response) (*UpdateEnterprise
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTrustDomainsResponse parses an HTTP response from a ListTrustDomainsWithResponse call
+func ParseListTrustDomainsResponse(rsp *http.Response) (*ListTrustDomainsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTrustDomainsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TrustDomainPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateTrustDomainResponse parses an HTTP response from a CreateTrustDomainWithResponse call
+func ParseCreateTrustDomainResponse(rsp *http.Response) (*CreateTrustDomainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateTrustDomainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TrustDomain
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteTrustDomainResponse parses an HTTP response from a DeleteTrustDomainWithResponse call
+func ParseDeleteTrustDomainResponse(rsp *http.Response) (*DeleteTrustDomainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteTrustDomainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTrustDomainResponse parses an HTTP response from a GetTrustDomainWithResponse call
+func ParseGetTrustDomainResponse(rsp *http.Response) (*GetTrustDomainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTrustDomainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TrustDomain
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateTrustDomainResponse parses an HTTP response from a UpdateTrustDomainWithResponse call
+func ParseUpdateTrustDomainResponse(rsp *http.Response) (*UpdateTrustDomainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateTrustDomainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TrustDomain
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

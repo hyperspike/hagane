@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -38,6 +40,7 @@ type Server struct {
 	clock  func() time.Time
 	skew   atomic.Int64 // Advance, for expiry tests
 	issuer *issuer.Issuer
+	spiffe *spiffe.Verifier
 }
 
 // Options configure a Server.
@@ -46,11 +49,13 @@ type Options struct {
 	Now func() time.Time
 	// Issuer signs git tokens; without one, createGitToken is 503.
 	Issuer *issuer.Issuer
+	// SPIFFE verifies bots' JWT-SVIDs; without one, none is accepted.
+	SPIFFE *spiffe.Verifier
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer}
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -111,6 +116,20 @@ func validator(prefix string) func(http.Handler) http.Handler {
 // so a probe learns nothing).
 func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *Credential, error) {
 	row, err := s.store.Queries().Authenticate(ctx, db.AuthenticateParams{SecretHash: hashSecret(secret), At: s.now()})
+	if store.NotFound(err) && s.spiffe != nil && spiffe.LooksLikeJWT(secret) {
+		// A JWT-SVID: verified once, then a credential like any other
+		// until it expires.
+		id, verr := s.spiffe.Verify(ctx, secret)
+		if verr != nil {
+			slog.Debug("spiffe: refused an SVID", "err", verr)
+			return nil, nil, nil
+		}
+		if _, err := s.store.Queries().RegisterSVID(ctx, db.RegisterSVIDParams{SpiffeID: id.ID, TrustDomain: id.TrustDomain,
+			SecretHash: hashSecret(secret), ExpiresAt: id.Expires, At: s.now()}); err != nil {
+			return nil, nil, err
+		}
+		row, err = s.store.Queries().Authenticate(ctx, db.AuthenticateParams{SecretHash: hashSecret(secret), At: s.now()})
+	}
 	if store.NotFound(err) {
 		return nil, nil, nil
 	}
@@ -151,7 +170,7 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 				return
 			}
 			// A session cookie's secret is not a bearer token.
-			if p == nil || c.Kind != "token" {
+			if p == nil || (c.Kind != "token" && c.Kind != "svid") {
 				writeProblem(w, r, problem(http.StatusUnauthorized, "unauthenticated", "Invalid token."))
 				return
 			}

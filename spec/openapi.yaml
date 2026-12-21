@@ -151,6 +151,10 @@ paths:
     $ref: paths/org-audit-log.yaml
   /orgs/{org}/audit-log/export:
     $ref: paths/org-audit-export.yaml
+  /enterprises/{enterprise}/trust-domains:
+    $ref: paths/enterprise-trust-domains.yaml
+  /enterprises/{enterprise}/trust-domains/{trust_domain}:
+    $ref: paths/enterprise-trust-domain.yaml
   /enterprises/{enterprise}/rulesets:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
@@ -298,6 +302,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    TrustDomainParam:
+      name: trust_domain
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9._-]{1,255}$'}
     StreamIDParam:
       name: stream_id
       in: path
@@ -642,6 +651,18 @@ components:
       $ref: components/workloads.yaml#/CreateWorkloadToken
     NewWorkloadToken:
       $ref: components/workloads.yaml#/NewWorkloadToken
+    TrustDomain:
+      $ref: components/spiffe.yaml#/TrustDomain
+    TrustDomainKey:
+      $ref: components/spiffe.yaml#/TrustDomainKey
+    TrustDomainPage:
+      $ref: components/spiffe.yaml#/TrustDomainPage
+    JWKS:
+      $ref: components/spiffe.yaml#/JWKS
+    CreateTrustDomain:
+      $ref: components/spiffe.yaml#/CreateTrustDomain
+    UpdateTrustDomain:
+      $ref: components/spiffe.yaml#/UpdateTrustDomain
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:
