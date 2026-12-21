@@ -41,7 +41,10 @@ function go() {
       <header class="box-header">
         <h2 id="orgs-h" class="h2">Your organizations</h2>
         <span class="spacer" />
-        <RouterLink v-if="canCreate" :to="{ name: 'new-repo' }" class="btn btn-small btn-primary"><Icon name="plus" />New repository</RouterLink>
+        <span class="field-row">
+          <RouterLink :to="{ name: 'new-org' }" class="btn btn-small"><Icon name="organization" />New organization</RouterLink>
+          <RouterLink v-if="canCreate" :to="{ name: 'new-repo' }" class="btn btn-small btn-primary"><Icon name="plus" />New repository</RouterLink>
+        </span>
       </header>
       <ErrorState v-if="orgs.error" :error="orgs.error" />
       <Loading v-else-if="orgs.loading" />

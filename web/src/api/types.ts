@@ -44,3 +44,5 @@ export type CombinedStatus = S["CombinedStatus"];
 export type Webhook = S["Webhook"];
 export type WebhookDelivery = S["WebhookDelivery"];
 export type MergeQueueEntry = S["MergeQueueEntry"];
+export type TeamMember = S["TeamMember"];
+export type OrgMember = S["OrgMember"];

@@ -12,7 +12,7 @@ import { call } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
 import { useRepo } from "@/lib/repo";
-import { session } from "@/lib/session";
+import { useRoleNames } from "@/lib/roles";
 
 defineProps<{ canWrite: boolean }>();
 const { ref: repoRef } = useRepo();
@@ -20,16 +20,7 @@ const list = usePaged(repoRef, (cursor) =>
   call(api.GET("/repos/{owner}/{repo}/collaborators", { params: { path: repoRef.value, query: { limit: 50, ...(cursor ? { cursor } : {}) } } })),
 );
 
-// Built-in repo roles, then the enterprise's own.
-const roles = ref(["read", "write", "maintain", "admin"]);
-if (session.user?.enterprise) {
-  void call(api.GET("/enterprises/{enterprise}/roles", { params: { path: { enterprise: session.user.enterprise }, query: { level: "repo", limit: 100 } } }))
-    .then((p) => {
-      const custom = p.items.filter((r) => !r.builtin).map((r) => r.name);
-      roles.value = [...roles.value, ...custom];
-    })
-    .catch(() => {});
-}
+const roles = useRoleNames("repo");
 
 const login = ref("");
 const role = ref("write");

@@ -590,3 +590,52 @@ fieldset.field > legend {
 .tk-gd {
   color: var(--color-syntax-gd);
 }
+
+/* Settings pages: a menu of sections beside the section (repo and org). */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-default);
+  color: var(--color-text-default);
+  text-decoration: none;
+}
+
+.settings-nav a:hover {
+  background: var(--color-surface-inset);
+}
+
+.settings-nav a.on {
+  background: var(--color-surface-inset);
+  box-shadow: inset 2px 0 0 var(--color-accent-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+.settings-main {
+  max-width: 960px;
+}
+
+@media (max-width: 767.98px) {
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

@@ -14,7 +14,8 @@ import ProfileView from "@/components/ProfileView.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
-import { param, repoLink } from "@/lib/links";
+import { orgSettingsLink, param, repoLink } from "@/lib/links";
+import { ORG_SETTINGS_PERMS } from "@/lib/org";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
 
@@ -25,6 +26,7 @@ const canProfile = computed(() => !!info.data?.viewer_permissions.includes("org.
 function changed(url: string | undefined) {
   if (info.data) info.data = withAvatar(info.data, url);
 }
+const canSettings = computed(() => ORG_SETTINGS_PERMS.some((p) => info.data?.viewer_permissions.includes(p)));
 const canCreate = computed(() => !!info.data?.viewer_permissions.includes("org.repos.create"));
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
 const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : "repos"));
@@ -60,7 +62,10 @@ const teams = usePaged(
             {{ info.data?.name || org }}
             <span v-if="info.data?.name && info.data.name !== info.data.login" class="login muted">{{ info.data.login }}</span>
           </h1>
-          <RouterLink v-if="canCreate" :to="{ name: 'new-repo', query: { org } }" class="btn btn-primary btn-small new"><Icon name="plus" />New repository</RouterLink>
+          <span class="new field-row">
+            <RouterLink v-if="canSettings" :to="orgSettingsLink(org)" class="btn btn-small"><Icon name="gear" />Settings</RouterLink>
+            <RouterLink v-if="canCreate" :to="{ name: 'new-repo', query: { org } }" class="btn btn-primary btn-small"><Icon name="plus" />New repository</RouterLink>
+          </span>
           <AvatarEditor v-if="canProfile" class="edit" :target="{ kind: 'org', org }" :has="!!info.data?.avatar_url" @changed="changed" />
         </div>
         <nav class="tabs" aria-label="Organization">

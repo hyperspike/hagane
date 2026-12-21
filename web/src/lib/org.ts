@@ -1,0 +1,21 @@
+// The org whose settings are open, loaded once by the layout and shared
+// with its sections.
+import { inject, provide, type ComputedRef, type InjectionKey } from "vue";
+import type { Organization } from "@/api/types";
+import type { Loaded } from "@/lib/load";
+
+export interface OrgContext {
+  login: ComputedRef<string>;
+  org: Loaded<Organization>;
+  can: (permission: string) => boolean;
+}
+const KEY: InjectionKey<OrgContext> = Symbol("org");
+export const provideOrg = (c: OrgContext) => provide(KEY, c);
+export function useOrg(): OrgContext {
+  const c = inject(KEY);
+  if (!c) throw new Error("useOrg outside the org settings");
+  return c;
+}
+
+/** Any of these opens an org's settings; each section asks for its own. */
+export const ORG_SETTINGS_PERMS = ["org.delete", "org.members.read", "org.teams.read", "org.webhooks.read"];

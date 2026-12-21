@@ -10,6 +10,20 @@ export const router = createRouter({
     { path: "/", name: "home", component: () => import("@/pages/HomePage.vue") },
     { path: "/login", name: "login", component: () => import("@/pages/LoginPage.vue") },
     { path: "/new", name: "new-repo", component: () => import("@/pages/NewRepoPage.vue") },
+    { path: "/organizations/new", name: "new-org", component: () => import("@/pages/NewOrgPage.vue") },
+    {
+      path: "/organizations/:org/settings",
+      component: () => import("@/pages/org/OrgSettingsLayout.vue"),
+      children: [
+        { path: "", name: "org-settings", component: () => import("@/pages/org/OrgGeneral.vue") },
+        { path: "members", name: "org-members", component: () => import("@/pages/org/OrgMembers.vue") },
+        { path: "teams", name: "org-teams", component: () => import("@/pages/org/OrgTeams.vue") },
+        { path: "teams/:team", name: "org-team", component: () => import("@/pages/org/OrgTeam.vue") },
+        { path: "hooks", name: "org-hooks", component: () => import("@/pages/org/OrgHooks.vue") },
+        { path: "hooks/new", name: "org-hook-new", component: () => import("@/pages/org/OrgHook.vue") },
+        { path: "hooks/:id", name: "org-hook", component: () => import("@/pages/org/OrgHook.vue") },
+      ],
+    },
     { path: "/:owner", name: "owner", component: () => import("@/pages/OwnerPage.vue") },
     {
       path: "/:owner/:repo",

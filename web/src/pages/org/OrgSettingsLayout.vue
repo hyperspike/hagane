@@ -1,0 +1,85 @@
+<script setup lang="ts">
+// An org's settings: its name and picture above, a menu of the sections
+// the viewer may see, and the section.
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+import { api } from "@/api/client";
+import Avatar from "@/components/Avatar.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import Loading from "@/components/Loading.vue";
+import { orgSettingsLink, ownerLink, param } from "@/lib/links";
+import { ApiError, call, useLoad } from "@/lib/load";
+import { ORG_SETTINGS_PERMS, provideOrg } from "@/lib/org";
+
+const route = useRoute();
+const login = computed(() => param(route.params.org));
+const org = useLoad(login, () => call(api.GET("/orgs/{org}", { params: { path: { org: login.value } } })));
+const can = (p: string) => !!org.data?.viewer_permissions.includes(p);
+provideOrg({ login, org, can });
+
+const sections = computed(() =>
+  [
+    { key: "", label: "General", icon: "gear", show: can("org.delete") || can("org.profile.write") },
+    { key: "members", label: "Members", icon: "person", show: can("org.members.read") },
+    { key: "teams", label: "Teams", icon: "people", show: can("org.teams.read") },
+    { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
+  ].filter((s) => s.show) as { key: "" | "members" | "teams" | "hooks"; label: string; icon: "gear" | "person" | "people" | "webhook" }[],
+);
+const section = computed(() => {
+  const n = String(route.name);
+  return n === "org-team" ? "teams" : n.startsWith("org-hook") ? "hooks" : n === "org-settings" ? "" : n.replace("org-", "");
+});
+const allowed = computed(() => sections.value.some((s) => s.key === section.value));
+const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this organization's settings." });
+const any = computed(() => ORG_SETTINGS_PERMS.some(can));
+</script>
+
+<template>
+  <div class="container page stack">
+    <ErrorState v-if="org.error" :error="org.error" />
+    <Loading v-else-if="!org.data" />
+    <template v-else>
+      <header class="org-head">
+        <Avatar :name="org.data.login" :src="org.data.avatar_url" :size="32" square />
+        <h1 class="h1">
+          <RouterLink :to="ownerLink(org.data.login)" class="link-plain">{{ org.data.name || org.data.login }}</RouterLink>
+          <span class="muted"> · Settings</span>
+        </h1>
+      </header>
+      <ErrorState v-if="!any" :error="denied" />
+      <div v-else class="settings-layout">
+        <nav class="settings-nav" aria-label="Organization settings">
+          <RouterLink
+            v-for="s in sections"
+            :key="s.key"
+            :to="orgSettingsLink(org.data.login, s.key)"
+            :class="{ on: section === s.key }"
+            :aria-current="section === s.key ? 'page' : undefined"
+          >
+            <Icon :name="s.icon" />{{ s.label }}
+          </RouterLink>
+        </nav>
+        <div class="settings-main">
+          <RouterView v-if="allowed" />
+          <ErrorState v-else :error="denied" />
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.org-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.h1 {
+  margin: 0;
+  font-size: var(--font-size-h2);
+  font-weight: normal;
+}
+
+</style>
