@@ -2540,6 +2540,39 @@ func (q *Queries) CodeResolutionByLanguage(ctx context.Context, graphID uuid.UUI
 	return items, nil
 }
 
+const codeStdImports = `-- name: CodeStdImports :many
+SELECT key, file_path, attrs FROM code_nodes
+WHERE graph_id = $1 AND kind = 'file' AND language = 'go' AND attrs ? 'std_imports'
+`
+
+type CodeStdImportsRow struct {
+	Key      string
+	FilePath string
+	Attrs    []byte
+}
+
+// Go file nodes with standard library imports (attrs.std_imports), for
+// std: rule patterns.
+func (q *Queries) CodeStdImports(ctx context.Context, graphID uuid.UUID) ([]CodeStdImportsRow, error) {
+	rows, err := q.db.Query(ctx, codeStdImports, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeStdImportsRow
+	for rows.Next() {
+		var i CodeStdImportsRow
+		if err := rows.Scan(&i.Key, &i.FilePath, &i.Attrs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countSimilarityCandidates = `-- name: CountSimilarityCandidates :one
 SELECT count(*)::bigint FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = $1
 WHERE n.graph_id = $2 AND n.kind = ANY($3::text[])

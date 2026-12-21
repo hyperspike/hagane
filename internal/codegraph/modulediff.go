@@ -131,7 +131,7 @@ func DiffModuleGraphs(base, head ModuleGraph, changed []FileDiff, rules []Rule, 
 		if m := mods[k]; m != nil {
 			return m
 		}
-		m := &DiffModule{Key: k, Status: DiffUnchanged, External: strings.HasPrefix(k, depPrefixKey)}
+		m := &DiffModule{Key: k, Status: DiffUnchanged, External: external(k)}
 		switch {
 		case hm[k] && !bm[k]:
 			m.Status = DiffAdded

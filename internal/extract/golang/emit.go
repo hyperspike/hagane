@@ -279,6 +279,12 @@ func (e *emitter) emitUnit(u *unit) {
 		if test {
 			attrs = map[string]any{"test": true}
 		}
+		if std := e.stdImports(f); len(std) > 0 {
+			if attrs == nil {
+				attrs = map[string]any{}
+			}
+			attrs[codegraph.AttrStdImports] = std
+		}
 		// "// Code generated ... DO NOT EDIT." marks sqlc, protoc and
 		// similar output: real code, but not where people make changes.
 		if ast.IsGenerated(f) {
@@ -309,6 +315,39 @@ func (e *emitter) emitUnit(u *unit) {
 	}
 	e.gormUnit(u)
 	e.xormUnit(u)
+}
+
+// Bounds on a file's AttrStdImports, so it stays well under the server's
+// attrs limit (16 KiB, which fails the whole ingest) whatever a file
+// imports: the standard library has about 300 packages and no path near
+// 64 bytes.
+const (
+	maxStdImports   = 128
+	maxStdImportLen = 64
+)
+
+// stdImports lists f's standard library imports as "path:line", in
+// source order, each path once (codegraph.AttrStdImports). An import path
+// whose first element has no dot and is not in the corpus is the standard
+// library's, as for dependencies above; cgo's "C" is not a package.
+func (e *emitter) stdImports(f *ast.File) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, imp := range f.Imports {
+		ip, err := strconv.Unquote(imp.Path.Value)
+		if err != nil || ip == "C" || ip == "" || len(ip) > maxStdImportLen || seen[ip] || len(out) == maxStdImports {
+			continue
+		}
+		seen[ip] = true
+		if _, inCorpus := e.s.pkgs[ip]; inCorpus {
+			continue
+		}
+		if first, _, _ := strings.Cut(ip, "/"); strings.Contains(first, ".") {
+			continue
+		}
+		out = append(out, ip+":"+strconv.Itoa(e.line(imp.Pos())))
+	}
+	return out
 }
 
 // declSpan maps a source range to the key of the declaration covering it,

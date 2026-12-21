@@ -4,3 +4,4 @@ forbid internal/memory -> internal/mcp            # AGENTS.md: the engine has no
 forbid internal/memory -> dep:go:github.com/modelcontextprotocol/*
 allow  dep:go:github.com/modelcontextprotocol/* <- internal/mcp internal/client
 acyclic internal/**
+allow  std:go:os/exec <- cmd/codeboard-shim internal/shim research/**   # imports half of TestNoProcessExecution

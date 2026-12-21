@@ -796,3 +796,9 @@ FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]) AND attr
 -- name: CodeCargoPackages :many
 SELECT key, file_path FROM code_nodes
 WHERE graph_id = @graph_id AND kind = 'package' AND (file_path = 'Cargo.toml' OR file_path LIKE '%/Cargo.toml');
+
+-- Go file nodes with standard library imports (attrs.std_imports), for
+-- std: rule patterns.
+-- name: CodeStdImports :many
+SELECT key, file_path, attrs FROM code_nodes
+WHERE graph_id = @graph_id AND kind = 'file' AND language = 'go' AND attrs ? 'std_imports';

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -320,5 +321,36 @@ func TestCodeGraphRustCrateRules(t *testing.T) {
 	}
 	if len(rep.Rules) != 2 || rep.Rules[0].Status != codegraph.RuleViolated || rep.Rules[0].Total != 2 || rep.Rules[1].Status != codegraph.RuleHolds {
 		t.Fatalf("rules %+v", rep.Rules)
+	}
+}
+
+// TestCodeGraphStdRules: graph_rules sees the standard library imports
+// stored on Go file nodes as std:go: modules, and graph_cycles and module
+// diffs do not.
+func TestCodeGraphStdRules(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	gofile := func(pkg, p string, test bool, std ...string) codegraph.File {
+		attrs := map[string]any{codegraph.AttrStdImports: std}
+		if test {
+			attrs["test"] = true
+		}
+		return codegraph.File{Path: p, Language: "go", Nodes: []codegraph.Node{{Key: pkg, Kind: "package", Name: path.Base(pkg)},
+			{Key: p, Kind: "file", Name: path.Base(p), Attrs: attrs}},
+			Edges: []codegraph.Edge{{Src: pkg, Dst: p, Kind: "contains", Provenance: codegraph.ProvenanceExtracted}}}
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{
+		gofile("internal/mirror", "internal/mirror/m.go", false, "strings:3", "os/exec:4"),
+		gofile("internal/shim", "internal/shim/s.go", false, "os/exec:2"),
+		gofile("internal/api", "internal/api/a_test.go", true, "os/exec:5"),
+		rules.File("allow std:go:os/exec <- internal/shim\nforbid internal/** -> std:go:unsafe\n")}})
+	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rep.Rules
+	if len(r) != 2 || r[0].Status != codegraph.RuleViolated || r[0].Total != 1 || r[0].Violations[0].From != "internal/mirror" ||
+		r[0].Violations[0].Path[0].File != "internal/mirror/m.go" || r[0].Violations[0].Path[0].Line != 4 || r[1].Status != codegraph.RuleHolds {
+		t.Fatalf("rules %+v", r)
 	}
 }

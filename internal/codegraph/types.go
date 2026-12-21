@@ -86,6 +86,13 @@ const (
 	AttrNesting = "nesting"
 )
 
+// AttrStdImports, on a file node, lists the file's imports of its
+// language's standard library as "path:line" strings ("os/exec:12"). They
+// are not edges: they would more than double the import edges and make
+// strings or context the graph's largest hubs, for the sake of rules alone
+// (docs/decisions/code-graph-rules.md, "Standard library imports").
+const AttrStdImports = "std_imports"
+
 // File is everything the extractor produced for one file.
 type File struct {
 	// Path is repository-relative, slash-separated and clean.

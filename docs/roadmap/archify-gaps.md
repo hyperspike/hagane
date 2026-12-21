@@ -13,7 +13,9 @@ website (benchmark pages, a client-side Mermaid editor) and governance,
 not the Skill, its rules or its languages.
 
 Baselines for findings and hotspots (section 4) were built 2026-12-21.
-Unresolved imports
+So were rules over Rust crates (`crate:api`) and Go standard library
+packages (`std:go:os/exec`), see
+[architecture rules](../decisions/code-graph-rules.md). Unresolved imports
 (section 6) are counted for Python and TypeScript relative imports since
 2026-12-21; other languages are not yet counted.
 

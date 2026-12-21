@@ -131,6 +131,24 @@ func moduleGraph(ctx context.Context, q *db.Queries, g Graph) (ModuleGraph, erro
 		}
 		mg.Edges = append(mg.Edges, ModuleEdge{From: from, To: to, File: r.OriginPath, Line: intOf(r.Line), Test: a.Test})
 	}
+	std, err := q.CodeStdImports(ctx, g.ID)
+	if err != nil {
+		return mg, err
+	}
+	for _, r := range std {
+		var a struct {
+			Test bool `json:"test"`
+			Std  any  `json:"std_imports"`
+		}
+		if json.Unmarshal(r.Attrs, &a) != nil {
+			continue
+		}
+		from := r.Key
+		if u, ok := unit[from]; ok {
+			from = u
+		}
+		mg.Std = append(mg.Std, StdImportEdges("go", from, r.FilePath, a.Test, a.Std)...)
+	}
 	cargo, err := q.CodeCargoPackages(ctx, g.ID)
 	if err != nil {
 		return mg, err

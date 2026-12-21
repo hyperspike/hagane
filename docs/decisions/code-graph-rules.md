@@ -81,8 +81,9 @@ even short paths are slow under RLS.)
 - **Dependency nodes.** Imports of modules outside the repository resolve
   to nodes such as `dep:go:github.com/modelcontextprotocol/go-sdk`. Only
   `internal/client` and `internal/mcp` import it today (`go list`).
-- **Standard library imports are not in the graph.** `os/exec` has no
-  node, so `TestNoProcessExecution` cannot be expressed as a rule yet.
+- **Standard library imports were not in the graph.** `os/exec` had no
+  node, so `TestNoProcessExecution` could not be expressed as a rule.
+  They now are, for rules only (see "Standard library imports").
 - **Repository configuration.** `.codeboard/config` holds `key = value`
   lines (`repoConfigValue`, read from the commit, inside the root only).
   `codeboard:mirrors` (`co-change.md`) is the precedent for authors marking
@@ -116,7 +117,9 @@ There are three kinds of rule:
   makes `graph_cycles` enforceable for part of a repository.
 
 Patterns are globs over module keys: a Go package, another language's
-file, or `dep:ecosystem:name`. They match what `graph_cycles` already
+file, `dep:ecosystem:name`, `crate:NAME` (a Rust crate) or
+`std:go:path` (a Go standard library package; see "Standard library
+imports"). They match what `graph_cycles` already
 treats as modules. Test code is left out, as it is for cycles, unless a
 rule says `with tests`.
 
@@ -297,6 +300,57 @@ into packages, was the alternative. It was rejected because rules could
 then no longer reach inside a crate. A `crate:` pattern that matches no
 module makes the rule invalid, as a path pattern does.
 
+### Standard library imports
+
+Built 2026-12-21, extractor `codeboard/112`, for Go. A pattern
+`std:go:PATH` matches a Go standard library package:
+
+```
+allow  std:go:os/exec <- cmd/codeboard-shim internal/shim research/**
+forbid internal/memory -> std:go:net/**
+```
+
+This repository's `.codeboard/rules` now holds the first rule, the
+imports half of `TestNoProcessExecution`. The test stays, because it
+also forbids calls such as `syscall.Exec`, which a rule over imports
+cannot see.
+
+The open question was how many edges recording them would add.
+`research/scripts/stdlib-import-count` measured this repository on
+2026-12-21:
+- 4,054 file-level standard library imports (1,486 from tests) of 89
+  packages;
+- against 3,311 `imports` edges and 149,000 edges in all.
+
+As edges they would more than double the imports. They would also make
+`strings` (525 files) and `context` (431) the largest hubs, and pull
+communities around them. Dependency nodes were no option either:
+migration `00047` fetches every Go `dependency` node as a reference
+graph, and advisories and upgrade impact read them.
+
+So they are a file attribute, `attrs.std_imports`, a list of
+`"path:line"`. A rule check reads it from the extraction on the client
+and with `CodeStdImports` on the server. It becomes `ModuleGraph.Std`:
+- edges from the file's module (its package) to `std:go:PATH` modules;
+- read only by the rule evaluator;
+- left out of cycles, module diffs, diagrams and the report.
+
+Three details:
+- **A `std:` pattern that matches nothing does not make a rule
+  invalid.** `forbid … -> std:go:os/exec` holds best where nothing imports
+  it. A misspelt package then passes; path patterns keep the loud
+  failure.
+- **Bounds.** Each path is listed once, paths over 64 bytes are skipped,
+  and at most 128 are kept per file. A file cannot then push its
+  attributes past the 16 KiB limit, which would fail the whole ingest.
+- **Not shown.** `graph_node` and other views do not show the list, and
+  `graph_neighbors` cannot answer who imports `os/exec`. `graph_rules`
+  can, with a rule.
+
+Other languages' standard libraries (Python's `subprocess`, Rust's
+`std::process`) can use the same attribute, with their ecosystem in the
+key.
+
 ## MCP prompts: asking the questions
 
 Built 2026-12-21 as the table below describes. Arguments are filled in as
@@ -352,9 +406,9 @@ knowledge, so they belong in the server.
 
 ## Open questions
 
-- **Standard library imports.** Recording them (as `dep:go:std/os/exec`,
-  say) would let `TestNoProcessExecution` become a rule. How many edges
-  would that add?
+- **Standard library imports.** Answered 2026-12-21: about 4,000
+  edges in this repository. Recorded as a file attribute instead (see
+  "Standard library imports").
 - **Rules beyond imports.** For example, "no route reaches
   `internal/postgres/db` without passing `internal/memory`". That is a
   path constraint over calls, closer to findings' graph rules (built:

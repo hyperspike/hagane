@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -345,6 +346,11 @@ type ModuleGraph struct {
 	// others the caller knows of (packages without imports). Sorted.
 	Modules []string
 	Edges   []ModuleEdge
+	// Std are imports of the standard library (StdImportEdges): edges to
+	// std:<ecosystem>:<path> modules that only rules see. Module diffs,
+	// diagrams and the report leave them out; strings and context would
+	// crowd out every other module.
+	Std []ModuleEdge
 	// Crates maps each Rust file module to its crate's name, for crate:
 	// patterns (RustCrates).
 	Crates map[string]string
@@ -498,7 +504,7 @@ func newRuleEval(g ModuleGraph) *ruleEval {
 		add(m)
 	}
 	var prod, all []importEdge
-	for _, e := range g.Edges {
+	for _, e := range slices.Concat(g.Edges, g.Std) {
 		add(e.From)
 		add(e.To)
 		if e.From == e.To {
@@ -548,8 +554,14 @@ func (ev *ruleEval) matching(patterns []string) []string {
 
 // unmatched names the first pattern that matches no module: a rule about a
 // renamed package should fail loudly, not pass forever.
+//
+// A std: pattern is exempt: a rule forbidding os/exec holds best where no
+// module imports it.
 func (ev *ruleEval) unmatched(patterns []string) string {
 	for _, p := range patterns {
+		if strings.HasPrefix(p, StdPrefix) {
+			continue
+		}
 		if !slices.ContainsFunc(ev.modules, func(m string) bool { return matchCrate(ev.crates, p, m) }) {
 			return p
 		}
@@ -673,6 +685,49 @@ func RuleSourceSkipped(key, language string, manifest bool) bool {
 // depPrefixKey is how dependency node keys start (extract.DependencyKey).
 const depPrefixKey = "dep:"
 
+// StdPrefix starts the module key of a standard library package:
+// std:go:os/exec (StdKey).
+const StdPrefix = "std:"
+
+// StdKey is the module key of package p of ecosystem eco's standard
+// library.
+func StdKey(eco, p string) string { return StdPrefix + eco + ":" + p }
+
+// external reports whether module key m is outside the repository: a
+// dependency or a standard library package.
+func external(m string) bool {
+	return strings.HasPrefix(m, depPrefixKey) || strings.HasPrefix(m, StdPrefix)
+}
+
+// StdImportEdges are the edges from module from (a file, or the package it
+// is folded into) to the standard library packages a file's
+// AttrStdImports value v lists, in ecosystem eco, made at file. v is a
+// []string from an extraction or a []any after JSON; malformed entries are
+// skipped.
+func StdImportEdges(eco, from, file string, test bool, v any) []ModuleEdge {
+	var items []string
+	switch x := v.(type) {
+	case []string:
+		items = x
+	case []any:
+		for _, i := range x {
+			if s, ok := i.(string); ok {
+				items = append(items, s)
+			}
+		}
+	}
+	var out []ModuleEdge
+	for _, it := range items {
+		p, l, ok := strings.Cut(it, ":")
+		line, err := strconv.Atoi(l)
+		if !ok || p == "" || err != nil || line < 0 {
+			continue
+		}
+		out = append(out, ModuleEdge{From: from, To: StdKey(eco, p), File: file, Line: line, Test: test})
+	}
+	return out
+}
+
 // ModuleGraphFromFiles builds the module graph from an extraction, as the
 // server builds it from the stored graph (moduleGraph), so the client's
 // rules check and graph_rules agree.
@@ -722,6 +777,20 @@ func ModuleGraphFromFiles(files []File) ModuleGraph {
 				to = u
 			}
 			g.Edges = append(g.Edges, ModuleEdge{From: from, To: to, File: f.Path, Line: e.Line, Test: src.test})
+		}
+	}
+	for _, f := range files {
+		if f.Language != "go" {
+			continue
+		}
+		for _, n := range f.Nodes {
+			if v, ok := n.Attrs[AttrStdImports]; ok && n.Kind == "file" {
+				from := n.Key
+				if u, ok := unit[from]; ok {
+					from = u
+				}
+				g.Std = append(g.Std, StdImportEdges("go", from, f.Path, nodes[n.Key].test, v)...)
+			}
 		}
 	}
 	slices.Sort(g.Modules)
@@ -866,7 +935,7 @@ func Unmapped(rules []Rule, g ModuleGraph) []string {
 		return nil
 	}
 	owned := func(m string) bool { return c.owner[m] != "" }
-	free := func(m string) bool { return !owned(m) && !strings.HasPrefix(m, depPrefixKey) }
+	free := func(m string) bool { return !owned(m) && !external(m) }
 	found := map[string]bool{}
 	for from, es := range ev.adj[1] {
 		for _, e := range es {
