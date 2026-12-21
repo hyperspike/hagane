@@ -1,9 +1,21 @@
 <script setup lang="ts">
-// Until GET /user/repos and /user/orgs exist there is no dashboard to
-// show; this page goes to an org or repo by name.
-import { ref } from "vue";
+// Signed in: your organizations, and a new repository if you may make one.
+// For everyone: go to an org or repo by name.
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
+import Avatar from "@/components/Avatar.vue";
+import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
+import Loading from "@/components/Loading.vue";
+import { useLoad } from "@/lib/load";
+import { myOrgs } from "@/lib/orgs";
+import { session } from "@/lib/session";
+
+const orgs = useLoad(
+  () => session.user?.login ?? "",
+  () => (session.user ? myOrgs() : Promise.resolve([])),
+);
+const canCreate = computed(() => !!orgs.data?.some((o) => o.viewer_permissions.includes("org.repos.create")));
 
 const router = useRouter();
 const target = ref("");
@@ -25,6 +37,23 @@ function go() {
         <button type="submit" class="btn btn-primary"><Icon name="arrow-left" class="flip" />Go</button>
       </div>
     </form>
+    <section v-if="session.user" class="box orgs" aria-labelledby="orgs-h">
+      <header class="box-header">
+        <h2 id="orgs-h" class="h2">Your organizations</h2>
+        <span class="spacer" />
+        <RouterLink v-if="canCreate" :to="{ name: 'new-repo' }" class="btn btn-small btn-primary"><Icon name="plus" />New repository</RouterLink>
+      </header>
+      <ErrorState v-if="orgs.error" :error="orgs.error" />
+      <Loading v-else-if="orgs.loading" />
+      <p v-else-if="!orgs.data?.length" class="box-row muted">You aren't a member of any organization.</p>
+      <ul v-else class="list">
+        <li v-for="o in orgs.data" :key="o.id" class="box-row">
+          <Avatar :name="o.login" :src="o.avatar_url" :size="24" />
+          <RouterLink :to="{ name: 'owner', params: { owner: o.login } }" class="name">{{ o.login }}</RouterLink>
+          <span v-if="o.name && o.name !== o.login" class="muted ellipsis">{{ o.name }}</span>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
 
@@ -55,6 +84,31 @@ function go() {
 
 .row {
   flex-wrap: nowrap;
+}
+
+.orgs {
+  width: min(640px, 100%);
+}
+
+.h2 {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface-page);
+  border-radius: 0 0 var(--radius-default) var(--radius-default);
+}
+
+.name {
+  font-weight: var(--font-weight-medium);
 }
 
 .flip {

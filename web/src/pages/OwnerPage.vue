@@ -25,6 +25,7 @@ const canProfile = computed(() => !!info.data?.viewer_permissions.includes("org.
 function changed(url: string | undefined) {
   if (info.data) info.data = withAvatar(info.data, url);
 }
+const canCreate = computed(() => !!info.data?.viewer_permissions.includes("org.repos.create"));
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
 const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : "repos"));
 
@@ -59,6 +60,7 @@ const teams = usePaged(
             {{ info.data?.name || org }}
             <span v-if="info.data?.name && info.data.name !== info.data.login" class="login muted">{{ info.data.login }}</span>
           </h1>
+          <RouterLink v-if="canCreate" :to="{ name: 'new-repo', query: { org } }" class="btn btn-primary btn-small new"><Icon name="plus" />New repository</RouterLink>
           <AvatarEditor v-if="canProfile" class="edit" :target="{ kind: 'org', org }" :has="!!info.data?.avatar_url" @changed="changed" />
         </div>
         <nav class="tabs" aria-label="Organization">
@@ -125,6 +127,14 @@ const teams = usePaged(
   gap: var(--space-3);
   padding-top: var(--space-4);
   padding-bottom: var(--space-2);
+}
+
+.new {
+  margin-left: auto;
+}
+
+.new + .edit {
+  margin-left: 0;
 }
 
 .edit {

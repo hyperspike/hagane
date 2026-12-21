@@ -26,3 +26,4 @@ export type FileStat = S["FileStat"];
 export type FileDiff = S["FileDiff"];
 export type BlameView = S["BlameView"];
 export type Problem = S["Problem"];
+export type Visibility = S["Visibility"];

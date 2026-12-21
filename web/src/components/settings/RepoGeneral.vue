@@ -11,8 +11,14 @@ import { useRepo } from "@/lib/repo";
 const { ref: repoRef, repo } = useRepo();
 const router = useRouter();
 const form = reactive({ name: "", description: "", topics: "", visibility: "private" as Repository["visibility"], default_branch: "" });
+// The form follows the repo as loaded, but a reload of it (the layout
+// refetches) never overwrites what has been typed and not saved.
+let shown = { ...form };
 function reset(r: Repository) {
+  const dirty = (Object.keys(form) as (keyof typeof form)[]).some((k) => form[k] !== shown[k]);
+  if (dirty) return;
   Object.assign(form, { name: r.name, description: r.description ?? "", topics: (r.topics ?? []).join(" "), visibility: r.visibility, default_branch: r.default_branch });
+  shown = { ...form };
 }
 watch(() => repo.data, (r) => r && reset(r), { immediate: true });
 
@@ -55,6 +61,7 @@ async function save() {
       const t = await call(api.PUT("/repos/{owner}/{repo}/topics", { params: { path: at }, body: { topics: topicList.value } }));
       next = { ...next, topics: t.topics };
     }
+    shown = { ...form };
     repo.data = { ...next, viewer_permissions: r.viewer_permissions ?? [] };
     status.value = "Saved.";
     if (next.name !== r.name) await router.replace({ name: "settings", params: at });
@@ -88,7 +95,7 @@ async function save() {
         <legend class="label">Visibility</legend>
         <label v-for="v in visibilities" :key="v.value" class="choice">
           <input v-model="form.visibility" type="radio" name="visibility" :value="v.value" />
-          <span><span class="strong">{{ v.label }}</span><br /><span class="help">{{ v.help }}</span></span>
+          <span><span class="strong">{{ v.label }}</span><span class="help">{{ v.help }}</span></span>
         </label>
       </fieldset>
       <div class="field">
@@ -105,11 +112,3 @@ async function save() {
     </form>
   </section>
 </template>
-
-<style scoped>
-fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-</style>

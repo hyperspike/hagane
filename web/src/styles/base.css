@@ -445,6 +445,27 @@ textarea.input {
   margin-top: 3px;
 }
 
+.choice > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.choice .help {
+  color: var(--color-text-muted);
+}
+
+fieldset.field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+fieldset.field > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+
 .form-actions {
   display: flex;
   align-items: center;
