@@ -227,6 +227,9 @@ func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdat
 		if u.New != "" && !r.has(u.New) {
 			return problem(http.StatusBadRequest, "no_such_commit", "No such commit.")
 		}
+		if u.New == "" && u.Name == r.head {
+			return problem(http.StatusConflict, "failed_precondition", "the default branch can't be deleted")
+		}
 	}
 	for _, u := range updates {
 		if u.New == "" {

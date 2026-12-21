@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -478,23 +479,54 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 	if !ok {
 		return nil, notFound()
 	}
-	// One ref transaction: the new name must be absent and the old one
-	// unmoved.
-	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: req.Body.NewName, New: c}, RefUpdate{Name: req.Branch, Old: c})
-	if errors.Is(err, ErrRefConflict) {
-		return nil, problem(http.StatusConflict, "exists", "A branch with the new name exists.")
+	gctx := ctx
+	created := RefUpdate{Name: req.Body.NewName, New: c}
+	conflict := func(err error) error {
+		if errors.Is(err, ErrRefConflict) {
+			return problem(http.StatusConflict, "exists", "A branch with the new name exists.")
+		}
+		return gitError(err)
 	}
-	if err != nil {
+	if r.DefaultBranch != req.Branch {
+		// One ref transaction: the new name must be absent and the old one
+		// unmoved.
+		if err := s.git.UpdateRefs(gctx, r.key(), created, RefUpdate{Name: req.Branch, Old: c}); err != nil {
+			return nil, conflict(err)
+		}
+		return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, nil
+	}
+	// gitdb, as git, won't delete the branch HEAD names, so the default
+	// branch moves in three steps: the new branch, HEAD, then the old
+	// branch. A failure undoes the steps before it, as far as it can.
+	if err := q(ctx).SetDefaultBranch(ctx, db.SetDefaultBranchParams{ID: uuid.MustParse(r.ID), DefaultBranch: req.Body.NewName,
+		Now: s.now()}); err != nil {
+		return nil, internalError(err)
+	}
+	if err := s.git.UpdateRefs(gctx, r.key(), created); err != nil {
+		return nil, conflict(err)
+	}
+	undo := func(head bool) {
+		uctx := context.WithoutCancel(gctx)
+		if head {
+			if err := s.git.SetHead(uctx, r.key(), req.Branch); err != nil {
+				slog.Error("rename branch: put HEAD back", "repo", r.ID, "branch", req.Branch, "err", err)
+				return // the new branch is HEAD's: leave it
+			}
+		}
+		if err := s.git.UpdateRefs(uctx, r.key(), RefUpdate{Name: req.Body.NewName, Old: c}); err != nil {
+			slog.Error("rename branch: remove the new branch", "repo", r.ID, "branch", req.Body.NewName, "err", err)
+		}
+	}
+	if err := s.git.SetHead(gctx, r.key(), req.Body.NewName); err != nil {
+		undo(false)
 		return nil, gitError(err)
 	}
-	if r.DefaultBranch == req.Branch {
-		if err := q(ctx).SetDefaultBranch(ctx, db.SetDefaultBranchParams{ID: uuid.MustParse(r.ID), DefaultBranch: req.Body.NewName,
-			Now: s.now()}); err != nil {
-			return nil, internalError(err)
+	if err := s.git.UpdateRefs(gctx, r.key(), RefUpdate{Name: req.Branch, Old: c}); err != nil {
+		undo(true)
+		if errors.Is(err, ErrRefConflict) {
+			return nil, problem(http.StatusConflict, "moved", "The branch moved while it was renamed. Try again.")
 		}
-		if err := s.git.SetHead(ctx, r.key(), req.Body.NewName); err != nil {
-			return nil, gitError(err)
-		}
+		return nil, gitError(err)
 	}
 	return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, nil
 }
