@@ -147,3 +147,33 @@ func TestPullRequestRule(t *testing.T) {
 		t.Errorf("PullRequests %+v", got)
 	}
 }
+
+func TestCommitHits(t *testing.T) {
+	repo := Repo{Name: "widgets", DefaultBranch: "main"}
+	sets := []Ruleset{
+		{ID: "1", Name: "linear", Level: "repo", Target: "branch", Enforcement: "active", RefInclude: []string{"main"},
+			Rules: []string{RequiredLinearHistory}},
+		{ID: "2", Name: "try", Level: "org", Target: "branch", Enforcement: "evaluate", RefInclude: []string{"~ALL"}, RepoInclude: []string{"~ALL"},
+			Rules: []string{RequiredLinearHistory, Deletion}},
+	}
+	b, e := CommitHits(sets, repo, "refs/heads/main", false)
+	if len(b) != 1 || b[0].RulesetID != "1" || len(e) != 1 || e[0].RulesetID != "2" {
+		t.Fatalf("main: %+v %+v", b, e)
+	}
+	if b, e := CommitHits(sets, repo, "refs/heads/dev", false); len(b) != 0 || len(e) != 1 {
+		t.Fatalf("dev: %+v %+v", b, e)
+	}
+	// It refuses no ref change by itself.
+	for _, op := range []Op{Create, Update, Write, ForcePush, Merge} {
+		if b, _ := Check(sets[:1], repo, "refs/heads/main", op, false); len(b) > 0 {
+			t.Errorf("refused %s", op)
+		}
+	}
+	sets[0].Bypassed = true
+	if _, ok := LinearHistory(sets, repo, "refs/heads/main", false); ok {
+		t.Error("a bypass actor's merge is held to it")
+	}
+	if _, ok := LinearHistory(sets, repo, "refs/heads/main", true); !ok {
+		t.Error("an agent isn't a bypass actor")
+	}
+}

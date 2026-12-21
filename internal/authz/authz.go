@@ -142,9 +142,37 @@ func (p *Provider) rules(ctx context.Context, who int64, req *authzv1.CheckReque
 // who, auditing evaluate-mode hits. It says whether op may go ahead and,
 // if not, why.
 func (p *Provider) decideRules(ctx context.Context, who, repoID int64, ref string, op rules.Op, row db.GitdbCheckRow) (bool, string, error) {
+	sets, repo, err := p.rulesets(ctx, who, repoID, row)
+	if err != nil || len(sets) == 0 {
+		return err == nil, "", err
+	}
+	blocking, evaluated := rules.Check(sets, repo, ref, op, row.Kind == "agent")
+	if err := p.auditEvaluated(ctx, who, repoID, op.String(), ref, evaluated); err != nil {
+		return false, "", err
+	}
+	if len(blocking) > 0 {
+		return false, blocking[0].Message(), nil
+	}
+	return true, "", nil
+}
+
+// auditEvaluated records evaluate-mode hits, as a request does.
+func (p *Provider) auditEvaluated(ctx context.Context, who, repoID int64, op, ref string, hits []rules.Hit) error {
+	for _, h := range hits {
+		id, _ := uuid.Parse(h.RulesetID)
+		if err := p.q.AuditRulesetEvaluated(ctx, db.AuditRulesetEvaluatedParams{Principal: who, Repo: repoID,
+			RulesetID: id, Op: op, Ref: ref, Rule: h.Rule, At: time.Now().UTC()}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rulesets are the rulesets on a repo, as who sees them (bypass marked).
+func (p *Provider) rulesets(ctx context.Context, who, repoID int64, row db.GitdbCheckRow) ([]rules.Ruleset, rules.Repo, error) {
 	rows, err := p.q.GitdbRulesets(ctx, db.GitdbRulesetsParams{Principal: who, Repo: repoID})
 	if err != nil || len(rows) == 0 {
-		return err == nil, "", err
+		return nil, rules.Repo{}, err
 	}
 	sets := make([]rules.Ruleset, 0, len(rows))
 	for _, r := range rows {
@@ -156,19 +184,7 @@ func (p *Provider) decideRules(ctx context.Context, who, repoID int64, ref strin
 		rs.SetParams(ps)
 		sets = append(sets, rs)
 	}
-	repo := rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}
-	blocking, evaluated := rules.Check(sets, repo, ref, op, row.Kind == "agent")
-	for _, h := range evaluated {
-		id, _ := uuid.Parse(h.RulesetID)
-		if err := p.q.AuditRulesetEvaluated(ctx, db.AuditRulesetEvaluatedParams{Principal: who, Repo: repoID,
-			RulesetID: id, Op: op.String(), Ref: ref, Rule: h.Rule, At: time.Now().UTC()}); err != nil {
-			return false, "", err
-		}
-	}
-	if len(blocking) > 0 {
-		return false, blocking[0].Message(), nil
-	}
-	return true, "", nil
+	return sets, rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}, nil
 }
 
 func (p *Provider) allow() *authzv1.CheckResponse {

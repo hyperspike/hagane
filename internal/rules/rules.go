@@ -71,10 +71,14 @@ const (
 	// branch's merge queue, where its required checks run on the branch's
 	// tip with the entries ahead of it merged; mergePull is refused.
 	MergeQueue = "merge_queue"
+	// RequiredLinearHistory: no merge commits reach a matching branch, by
+	// push or by merging (a pull request merges by squash or rebase).
+	RequiredLinearHistory = "required_linear_history"
 )
 
 // Types are the rule types, for validation.
-var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue}
+var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
+	RequiredLinearHistory}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -285,6 +289,51 @@ var describe = map[string]string{
 	NonFastForward: "the ref can't be force-pushed",
 	Agents:         "agents can't change the ref",
 	PullRequest:    "the ref changes only through a pull request",
+	// What commit rules say of a commit.
+	RequiredLinearHistory: "the branch takes no merge commits",
+}
+
+// CommitRules are the rules that read what a write adds, not just the
+// ref: required_linear_history.
+var CommitRules = []string{RequiredLinearHistory}
+
+// CommitHits are the commit rules that apply to a write of ref, split as
+// Check splits them: those that block, and evaluate-mode ones that only
+// report. The caller reads the commits only if there are any.
+func CommitHits(sets []Ruleset, repo Repo, ref string, agent bool) (blocking, evaluated []Hit) {
+	for _, rs := range sets {
+		if !Applies(rs, repo, ref) {
+			continue
+		}
+		for _, rule := range rs.Rules {
+			if !slices.Contains(CommitRules, rule) {
+				continue
+			}
+			h := Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: rule, Evaluate: rs.Enforcement == "evaluate"}
+			switch {
+			case h.Evaluate:
+				if !rs.Bypassed || agent {
+					evaluated = append(evaluated, h)
+				}
+			case rs.Bypassed && !agent:
+			default:
+				blocking = append(blocking, h)
+			}
+		}
+	}
+	return blocking, evaluated
+}
+
+// LinearHistory says whether the rules that block a merge into ref need
+// it linear: a merge-method merge is refused, squash and rebase aren't.
+func LinearHistory(sets []Ruleset, repo Repo, ref string, agent bool) (Hit, bool) {
+	blocking, _ := CommitHits(sets, repo, ref, agent)
+	for _, h := range blocking {
+		if h.Rule == RequiredLinearHistory {
+			return h, true
+		}
+	}
+	return Hit{}, false
 }
 
 // Repo is what a ruleset's conditions see of the repo.

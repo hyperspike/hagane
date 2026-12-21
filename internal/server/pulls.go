@@ -695,6 +695,9 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	if err := s.checkRules(ctx, sc.repo, fullRef(p.BaseRef), rules.Merge, "mergePull"); err != nil {
 		return nil, err
 	}
+	if err := s.linearCheck(ctx, sc.repo, fullRef(p.BaseRef), string(method), base, head, "mergePull"); err != nil {
+		return nil, err
+	}
 	if b.DeleteBranch {
 		if p.HeadRef == sc.repo.DefaultBranch {
 			return nil, problem(http.StatusConflict, "default_branch", "The default branch can't be deleted.")
@@ -807,6 +810,11 @@ func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchR
 	hr, err := s.headForWrite(ctx, sc, p)
 	if err != nil {
 		return nil, err
+	}
+	if !rebase {
+		if err := s.linearCheck(ctx, hr, fullRef(p.HeadRef), string(api.MergeMethodMerge), "", "", "updatePullBranch"); err != nil {
+			return nil, err
+		}
 	}
 	if hr.ID != sc.repo.ID {
 		if ok, err := s.canPush(ctx, sc, hr); err != nil {

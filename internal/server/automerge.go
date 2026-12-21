@@ -50,6 +50,12 @@ func (s *Server) EnablePullAutoMerge(ctx context.Context, req api.EnablePullAuto
 	if cred == nil {
 		return nil, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")
 	}
+	// A merge commit the base refuses would only fail later: refuse it now.
+	if method == api.MergeMethodMerge {
+		if err := s.linearCheck(ctx, sc.repo, fullRef(p.BaseRef), string(method), "", "", "enablePullAutoMerge"); err != nil {
+			return nil, err
+		}
+	}
 	credID := uuid.MustParse(cred.ID)
 	if _, err := q(ctx).EnableAutoMerge(ctx, db.EnableAutoMergeParams{IssueID: i.ID, RepoID: sc.rid, EnabledBy: uuid.MustParse(sc.p.ID),
 		CredentialID: &credID, CredentialKind: cred.Kind, Method: string(method), CommitTitle: b.CommitTitle,

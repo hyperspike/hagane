@@ -824,14 +824,15 @@ func (e RulesetEnforcement) Valid() bool {
 
 // Defines values for RulesetRuleType.
 const (
-	Agents               RulesetRuleType = "agents"
-	Creation             RulesetRuleType = "creation"
-	Deletion             RulesetRuleType = "deletion"
-	NonFastForward       RulesetRuleType = "non_fast_forward"
-	PullRequest          RulesetRuleType = "pull_request"
-	RequiredStatusChecks RulesetRuleType = "required_status_checks"
-	RuleMergeQueue       RulesetRuleType = "merge_queue"
-	Update               RulesetRuleType = "update"
+	Agents                RulesetRuleType = "agents"
+	Creation              RulesetRuleType = "creation"
+	Deletion              RulesetRuleType = "deletion"
+	NonFastForward        RulesetRuleType = "non_fast_forward"
+	PullRequest           RulesetRuleType = "pull_request"
+	RequiredLinearHistory RulesetRuleType = "required_linear_history"
+	RequiredStatusChecks  RulesetRuleType = "required_status_checks"
+	RuleMergeQueue        RulesetRuleType = "merge_queue"
+	Update                RulesetRuleType = "update"
 )
 
 // Valid indicates whether the value is a known member of the RulesetRuleType enum.
@@ -846,6 +847,8 @@ func (e RulesetRuleType) Valid() bool {
 	case NonFastForward:
 		return true
 	case PullRequest:
+		return true
+	case RequiredLinearHistory:
 		return true
 	case RequiredStatusChecks:
 		return true
@@ -3709,7 +3712,9 @@ type RulesetRule struct {
 	// matching branch merges only once the statuses its parameters name
 	// succeed on its head (it refuses no push). merge_queue: a pull request
 	// into a matching branch merges through the branch's merge queue
-	// (enqueuePull), not mergePull. Over git, creation and update are told apart
+	// (enqueuePull), not mergePull. required_linear_history: no merge
+	// commits reach a matching branch: a push carrying one is refused, and
+	// a pull request merges into it by squash or rebase. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -3724,7 +3729,9 @@ type RulesetRule struct {
 // matching branch merges only once the statuses its parameters name
 // succeed on its head (it refuses no push). merge_queue: a pull request
 // into a matching branch merges through the branch's merge queue
-// (enqueuePull), not mergePull. Over git, creation and update are told apart
+// (enqueuePull), not mergePull. required_linear_history: no merge
+// commits reach a matching branch: a push carrying one is refused, and
+// a pull request merges into it by squash or rebase. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string

@@ -57,6 +57,11 @@ func (s *Server) EnqueuePull(ctx context.Context, req api.EnqueuePullRequestObje
 	if qr == nil {
 		return nil, problem(http.StatusConflict, "no_merge_queue", p.BaseRef+" has no merge queue: merge the pull request instead.")
 	}
+	if qr.Params.Method == string(api.MergeMethodMerge) {
+		if err := s.linearCheck(ctx, sc.repo, fullRef(p.BaseRef), qr.Params.Method, "", "", "enqueuePull"); err != nil {
+			return nil, err
+		}
+	}
 	cur, err := s.pullAPI(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
