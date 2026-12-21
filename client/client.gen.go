@@ -1594,6 +1594,19 @@ type OrgMemberPage struct {
 	NextCursor *string     `json:"next_cursor"`
 }
 
+// Organization defines model for Organization.
+type Organization struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Login     string             `json:"login"`
+
+	// Name The display name; empty when none is set.
+	Name string `json:"name"`
+
+	// ViewerPermissions The caller's org-level permissions (permissions.yaml), so a client can show only what will work.
+	ViewerPermissions []string `json:"viewer_permissions"`
+}
+
 // OwnerRef defines model for OwnerRef.
 type OwnerRef struct {
 	Id    openapi_types.UUID `json:"id"`
@@ -1684,6 +1697,11 @@ type Repository struct {
 	Owner        OwnerRef               `json:"owner"`
 	Topics       *[]string              `json:"topics,omitempty"`
 	UpdatedAt    time.Time              `json:"updated_at"`
+
+	// ViewerPermissions The caller's repo permissions (permissions.yaml), so a client can
+	// show only what will work. Only on getRepository and
+	// getRepositoryById, not in lists.
+	ViewerPermissions *[]string `json:"viewer_permissions,omitempty"`
 
 	// Visibility public: anyone. limited: any signed-in user in the cell. internal: any
 	// member of the enterprise. private: org members with a role on the repo.
@@ -3452,6 +3470,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
 	DeleteOrganization(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrganization Get an org
+	//
+	// The org page's header. Everyone, signed in or not, can see an org.
+	//
+	// Corresponds with GET /orgs/{org} (the `GetOrganization` operationId).
+	GetOrganization(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAgents List the org's agents
 	//
@@ -5318,6 +5343,23 @@ func (c *Client) ListIdentityProviders(ctx context.Context, reqEditors ...Reques
 // Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
 func (c *Client) DeleteOrganization(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteOrganizationRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrganization Get an org
+//
+// The org page's header. Everyone, signed in or not, can see an org.
+//
+// Corresponds with GET /orgs/{org} (the `GetOrganization` operationId).
+func (c *Client) GetOrganization(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrganizationRequest(c.Server, org)
 	if err != nil {
 		return nil, err
 	}
@@ -9466,6 +9508,40 @@ func NewDeleteOrganizationRequest(server string, org OrgParam) (*http.Request, e
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrganizationRequest constructs an http.Request for the GetOrganization method
+func NewGetOrganizationRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -15548,6 +15624,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
 	DeleteOrganizationWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrganizationResponse, error)
 
+	// GetOrganizationWithResponse Get an org
+	//
+	// The org page's header. Everyone, signed in or not, can see an org.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org} (the `GetOrganization` operationId).
+	GetOrganizationWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationResponse, error)
+
 	// ListAgentsWithResponse List the org's agents
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -18874,6 +18959,61 @@ func (r DeleteOrganizationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteOrganizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrganizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Organization
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrganizationResponse) GetJSON200() *Organization {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrganizationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrganizationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrganizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrganizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrganizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrganizationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -25115,6 +25255,21 @@ func (c *ClientWithResponses) DeleteOrganizationWithResponse(ctx context.Context
 	return ParseDeleteOrganizationResponse(rsp)
 }
 
+// GetOrganizationWithResponse Get an org
+//
+// The org page's header. Everyone, signed in or not, can see an org.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org} (the `GetOrganization` operationId).
+func (c *ClientWithResponses) GetOrganizationWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationResponse, error) {
+	rsp, err := c.GetOrganization(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrganizationResponse(rsp)
+}
+
 // ListAgentsWithResponse List the org's agents
 //
 // Returns a wrapper object for the known response body format(s).
@@ -28579,6 +28734,46 @@ func ParseDeleteOrganizationResponse(rsp *http.Response) (*DeleteOrganizationRes
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrganizationResponse parses an HTTP response from a GetOrganizationWithResponse call
+func ParseGetOrganizationResponse(rsp *http.Response) (*GetOrganizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrganizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Organization
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

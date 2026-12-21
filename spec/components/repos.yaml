@@ -35,6 +35,13 @@ Repository:
       description: Set while the repo is soft-deleted and restorable.
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
+    viewer_permissions:
+      type: array
+      items: {type: string}
+      description: |
+        The caller's repo permissions (permissions.yaml), so a client can
+        show only what will work. Only on getRepository and
+        getRepositoryById, not in lists.
 RepositoryPage:
   type: object
   required: [items]

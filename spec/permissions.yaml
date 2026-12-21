@@ -59,6 +59,9 @@ permissions:
   repo.properties.write:
     resource: repo
     description: Set custom properties. A policy change, so admin-only by default.
+  org.read:
+    resource: org
+    description: See the org's profile.
   org.repos.list:
     resource: org
     description: List the org's repos (results are still filtered by visibility).
@@ -177,7 +180,7 @@ permissions:
 # only ever narrow.
 scopes:
   repo:read:
-    permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.repos.list, user.git.token]
+    permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
     permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read]
@@ -186,7 +189,7 @@ scopes:
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
                   repo.properties.write, repo.collaborators.write, repo.rulesets.write]
   org:repos:
-    permissions: [org.repos.list, org.repos.create, org.transfers.respond]
+    permissions: [org.read, org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
     permissions: [org.members.read]
   org:members:
@@ -246,7 +249,7 @@ roles:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
     viewer:
-      permissions: [org.repos.list]
+      permissions: [org.read, org.repos.list]
     # A team member is a member of the team's org too.
     member:
       extends: viewer

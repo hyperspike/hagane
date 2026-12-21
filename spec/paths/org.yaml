@@ -1,5 +1,21 @@
 parameters:
   - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrganization
+  summary: Get an org
+  description: The org page's header. Everyone, signed in or not, can see an org.
+  tags: [members]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The org.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 delete:
   operationId: deleteOrganization
   summary: Delete an org

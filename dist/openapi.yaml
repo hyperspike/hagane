@@ -119,6 +119,26 @@ paths:
   /orgs/{org}:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrganization
+      summary: Get an org
+      description: The org page's header. Everyone, signed in or not, can see an org.
+      tags:
+        - members
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The org.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
     delete:
       operationId: deleteOrganization
       summary: Delete an org
@@ -4433,6 +4453,14 @@ components:
         updated_at:
           type: string
           format: date-time
+        viewer_permissions:
+          type: array
+          items:
+            type: string
+          description: |
+            The caller's repo permissions (permissions.yaml), so a client can
+            show only what will work. Only on getRepository and
+            getRepositoryById, not in lists.
     RepositoryPage:
       type: object
       required:
@@ -4854,6 +4882,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/IdentityProvider'
+    Organization:
+      type: object
+      required:
+        - id
+        - login
+        - name
+        - created_at
+        - viewer_permissions
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        name:
+          type: string
+          description: The display name; empty when none is set.
+        created_at:
+          type: string
+          format: date-time
+        viewer_permissions:
+          type: array
+          items:
+            type: string
+          description: The caller's org-level permissions (permissions.yaml), so a client can show only what will work.
     CommitPage:
       type: object
       required:

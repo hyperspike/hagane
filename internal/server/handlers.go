@@ -121,12 +121,16 @@ func limitOr(l api.LimitParam) int {
 
 func (s *Server) GetRepository(ctx context.Context, _ api.GetRepositoryRequestObject) (api.GetRepositoryResponseObject, error) {
 	r := s.repoFrom(ctx)
-	return api.GetRepository200JSONResponse{Body: s.toAPI(r), Headers: api.GetRepository200ResponseHeaders{ETag: etag(r)}}, nil
+	body := s.toAPI(r)
+	body.ViewerPermissions = repoPermissions(viewerPermissions(ctx))
+	return api.GetRepository200JSONResponse{Body: body, Headers: api.GetRepository200ResponseHeaders{ETag: etag(r)}}, nil
 }
 
 func (s *Server) GetRepositoryById(ctx context.Context, _ api.GetRepositoryByIdRequestObject) (api.GetRepositoryByIdResponseObject, error) {
 	r := s.repoFrom(ctx)
-	return api.GetRepositoryById200JSONResponse{Body: s.toAPI(r), Headers: api.GetRepositoryById200ResponseHeaders{ETag: etag(r)}}, nil
+	body := s.toAPI(r)
+	body.ViewerPermissions = repoPermissions(viewerPermissions(ctx))
+	return api.GetRepositoryById200JSONResponse{Body: body, Headers: api.GetRepositoryById200ResponseHeaders{ETag: etag(r)}}, nil
 }
 
 // ListOrgRepositories filters by visibility and permission in the query

@@ -94,7 +94,7 @@ paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
   /orgs/{org}:
-    $ref: paths/org-delete.yaml
+    $ref: paths/org.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
   /orgs/{org}/teams:
@@ -556,6 +556,8 @@ components:
       $ref: components/users.yaml#/IdentityProvider
     IdentityProviderList:
       $ref: components/users.yaml#/IdentityProviderList
+    Organization:
+      $ref: components/users.yaml#/Organization
     CommitPage:
       $ref: components/code.yaml#/CommitPage
     Tag:

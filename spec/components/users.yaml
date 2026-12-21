@@ -19,3 +19,15 @@ IdentityProviderList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/IdentityProvider'}}
+Organization:
+  type: object
+  required: [id, login, name, created_at, viewer_permissions]
+  properties:
+    id: {type: string, format: uuid}
+    login: {type: string}
+    name: {type: string, description: The display name; empty when none is set.}
+    created_at: {type: string, format: date-time}
+    viewer_permissions:
+      type: array
+      items: {type: string}
+      description: The caller's org-level permissions (permissions.yaml), so a client can show only what will work.

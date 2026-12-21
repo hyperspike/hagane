@@ -51,7 +51,18 @@ const (
 	approvalKey
 	txKey
 	asServiceKey
+	viewerKey // the caller's effective permissions on the request's repo or org
 )
+
+// viewerPermissions is what authorize found the caller may do on the
+// request's repo or org.
+func viewerPermissions(ctx context.Context) []string {
+	p, _ := ctx.Value(viewerKey).([]string)
+	if p == nil {
+		return []string{}
+	}
+	return p
+}
 
 // GitdbUser is the gitdb user the request's gitdb calls act for, so gitdb
 // records who did a write next to Hagane's service account: "" for an
@@ -157,6 +168,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, internalError(err)
 			}
 			ctx = context.WithValue(ctx, repoKey, fromGetRepo(row))
+			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 		case "org":
 			a, err := q(ctx).AuthorizeOrg(ctx, r.PathValue("org"))
 			if store.NotFound(err) {
@@ -168,6 +180,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if !slices.Contains(a.Effective, meta.Permission) {
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
+			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 		case "team":
 			a, err := q(ctx).AuthorizeTeam(ctx, db.AuthorizeTeamParams{OrgLogin: r.PathValue("org"), Slug: r.PathValue("team")})
 			if store.NotFound(err) {

@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 )
 
@@ -33,4 +35,39 @@ func (s *Server) ListIdentityProviders(ctx context.Context, _ api.ListIdentityPr
 		out.Items = append(out.Items, api.IdentityProvider{Slug: r.Slug, Name: r.DisplayName, Url: "/login/" + r.Slug})
 	}
 	return api.ListIdentityProviders200JSONResponse(out), nil
+}
+
+// repoPermissions keeps the repo-level ones (the effective set can carry
+// others, such as an org role's), sorted.
+func repoPermissions(perms []string) []string {
+	out := []string{}
+	for _, p := range perms {
+		if specmeta.Permissions[p] == "repo" {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *Server) GetOrganization(ctx context.Context, req api.GetOrganizationRequestObject) (api.GetOrganizationResponseObject, error) {
+	a, err := q(ctx).AuthorizeOrg(ctx, req.Org)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	o, err := q(ctx).GetOrg(ctx, a.OrgID)
+	if store.NotFound(err) {
+		return nil, notFound()
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	perms := []string{}
+	for _, p := range viewerPermissions(ctx) {
+		if specmeta.Permissions[p] == "org" {
+			perms = append(perms, p)
+		}
+	}
+	slices.Sort(perms)
+	return api.GetOrganization200JSONResponse{Id: o.ID, Login: o.Login, Name: o.Name, CreatedAt: o.CreatedAt, ViewerPermissions: perms}, nil
 }

@@ -951,6 +951,41 @@
     }
   },
   {
+    "name": "get_organization",
+    "title": "Get an org",
+    "description": "Get an org. The org page's header. Everyone, signed in or not, can see an org.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrganization",
+      "method": "GET",
+      "path": "/orgs/{org}"
+    }
+  },
+  {
     "name": "get_properties",
     "title": "Get a repository's custom properties",
     "description": "Get a repository's custom properties.",

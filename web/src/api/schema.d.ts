@@ -32,7 +32,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get an org
+         * @description The org page's header. Everyone, signed in or not, can see an org.
+         */
+        get: operations["getOrganization"];
         put?: never;
         post?: never;
         /**
@@ -2062,6 +2066,12 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description The caller's repo permissions (permissions.yaml), so a client can
+             *     show only what will work. Only on getRepository and
+             *     getRepositoryById, not in lists.
+             */
+            viewer_permissions?: string[];
         };
         RepositoryPage: {
             items: components["schemas"]["Repository"][];
@@ -2256,6 +2266,17 @@ export interface components {
         };
         IdentityProviderList: {
             items: components["schemas"]["IdentityProvider"][];
+        };
+        Organization: {
+            /** Format: uuid */
+            id: string;
+            login: string;
+            /** @description The display name; empty when none is set. */
+            name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The caller's org-level permissions (permissions.yaml), so a client can show only what will work. */
+            viewer_permissions: string[];
         };
         CommitPage: {
             items: components["schemas"]["GitCommit"][];
@@ -3278,6 +3299,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Repository"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The org. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

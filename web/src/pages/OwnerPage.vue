@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// An org: its repositories and teams. User profiles wait for GET /users/{login}.
+// An org: its repositories, and its teams for those who may see them.
+// User profiles wait for GET /users/{login}.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
@@ -11,34 +12,45 @@ import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
 import { param, repoLink } from "@/lib/links";
-import { call } from "@/lib/load";
+import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
 
 const route = useRoute();
 const org = computed(() => param(route.params.owner));
-const tab = computed(() => (route.query.tab === "teams" ? "teams" : "repos"));
+const info = useLoad(org, () => call(api.GET("/orgs/{org}", { params: { path: { org: org.value } } })));
+const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
+const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : "repos"));
 
 const repos = usePaged(org, (cursor) =>
   call(api.GET("/orgs/{org}/repos", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } })),
 );
-const teams = usePaged(org, (cursor) =>
-  call(api.GET("/orgs/{org}/teams", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } })),
+// Teams load only when shown: most callers may not list them.
+const teams = usePaged(
+  () => (tab.value === "teams" ? org.value : ""),
+  (cursor) =>
+    tab.value === "teams"
+      ? call(api.GET("/orgs/{org}/teams", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
+      : Promise.resolve({ items: [] }),
 );
 </script>
 
 <template>
-  <div class="owner">
+  <div v-if="info.error" class="container page"><ErrorState :error="info.error" /></div>
+  <div v-else class="owner">
     <div class="owner-header">
       <div class="container">
         <div class="title-row">
           <Avatar :name="org" :size="56" />
-          <h1 class="title">{{ org }}</h1>
+          <h1 class="title">
+            {{ info.data?.name || org }}
+            <span v-if="info.data?.name && info.data.name !== info.data.login" class="login muted">{{ info.data.login }}</span>
+          </h1>
         </div>
         <nav class="tabs" aria-label="Organization">
           <RouterLink :to="{ query: {} }" class="tab" :class="{ active: tab === 'repos' }" :aria-current="tab === 'repos' ? 'page' : undefined">
             <Icon name="repo" />Repositories
           </RouterLink>
-          <RouterLink :to="{ query: { tab: 'teams' } }" class="tab" :class="{ active: tab === 'teams' }" :aria-current="tab === 'teams' ? 'page' : undefined">
+          <RouterLink v-if="canTeams" :to="{ query: { tab: 'teams' } }" class="tab" :class="{ active: tab === 'teams' }" :aria-current="tab === 'teams' ? 'page' : undefined">
             <Icon name="people" />Teams
           </RouterLink>
         </nav>
@@ -127,5 +139,10 @@ const teams = usePaged(org, (cursor) =>
 .repo-name {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
+}
+.login {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-regular);
+  margin-left: var(--space-2);
 }
 </style>

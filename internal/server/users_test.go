@@ -61,3 +61,57 @@ func TestIdentityProviders(t *testing.T) {
 		}
 	}
 }
+
+// A client learns what it may do, as the server will judge it: by role,
+// narrowed by the credential.
+func TestViewerPermissions(t *testing.T) {
+	h := newHarness(t)
+	perms := func(tok, repo string) string {
+		t.Helper()
+		r, err := h.as(tok).GetRepositoryWithResponse(ctx, "acme", repo)
+		if err != nil || r.StatusCode() != 200 {
+			t.Fatalf("%s %s: %v %d %s", tok, repo, err, r.StatusCode(), r.Body)
+		}
+		return strings.Join(val(r.JSON200.ViewerPermissions), " ")
+	}
+	if got := perms(fixture.TokenBob, "widgets"); !strings.Contains(got, "repo.branches.write") || strings.Contains(got, "repo.delete") {
+		t.Errorf("bob on widgets: %s", got)
+	}
+	if got := perms(fixture.TokenBobReadOnly, "widgets"); strings.Contains(got, "repo.branches.write") || !strings.Contains(got, "repo.contents.read") {
+		t.Errorf("bob's repo:read token on widgets: %s", got)
+	}
+	if got := perms(fixture.TokenAlice, "widgets"); !strings.Contains(got, "repo.delete") || strings.Contains(got, "org.") {
+		t.Errorf("alice on widgets: %s", got)
+	}
+	// Lists leave it out: it is per repo and costs a check each.
+	l, _ := h.as(fixture.TokenBob).ListOrgRepositoriesWithResponse(ctx, "acme", nil)
+	if l.StatusCode() != 200 || l.JSON200.Items[0].ViewerPermissions != nil {
+		t.Fatalf("list: %d %s", l.StatusCode(), l.Body)
+	}
+}
+
+func TestGetOrganization(t *testing.T) {
+	h := newHarness(t)
+	get := func(tok string) *client.GetOrganizationResponse {
+		t.Helper()
+		r, err := h.as(tok).GetOrganizationWithResponse(ctx, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// Anyone, signed in or not, sees the org; what they may do differs.
+	anon := get("")
+	if anon.StatusCode() != 200 || anon.JSON200.Login != "acme" || strings.Join(anon.JSON200.ViewerPermissions, " ") != "org.read org.repos.list" {
+		t.Fatalf("anonymous: %d %s", anon.StatusCode(), anon.Body)
+	}
+	if r := get(fixture.TokenAlice); !strings.Contains(strings.Join(r.JSON200.ViewerPermissions, " "), "org.repos.create") {
+		t.Errorf("alice (owner): %s", r.Body)
+	}
+	if r := get(fixture.TokenBob); strings.Contains(strings.Join(r.JSON200.ViewerPermissions, " "), "org.repos.create") {
+		t.Errorf("bob: %s", r.Body)
+	}
+	if r, _ := h.as("").GetOrganizationWithResponse(ctx, "nope"); r.StatusCode() != 404 {
+		t.Errorf("no such org: %d", r.StatusCode())
+	}
+}
