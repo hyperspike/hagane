@@ -55,6 +55,9 @@ type Syncer struct {
 	reportMu     sync.Mutex
 	reportCancel context.CancelFunc
 	reportDone   chan struct{} // closed when the latest report write ends
+	// ModCache is the Go module cache analysis reads third-party types
+	// from (GoModCache); "" leaves them unknown.
+	ModCache string
 }
 
 // Outcome reports one sync.
@@ -223,7 +226,7 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 			if d := s.importDecisions(ctx, head, fsys, o.Force); !d.empty() {
 				out.Decisions = &d
 			}
-			out.Analysis = s.analyzeAfterIngest(ctx, head)
+			out.Analysis = s.analyzeAfterIngest(ctx, head, files)
 			return out, nil
 		case !errors.As(err, &conflict):
 			return out, err

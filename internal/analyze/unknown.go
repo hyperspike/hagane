@@ -220,7 +220,15 @@ func invalidIn(t types.Type, memo map[types.Type]bool) bool {
 	case *types.Map:
 		v = invalidIn(x.Key(), memo) || invalidIn(x.Elem(), memo)
 	case *types.Named:
-		v = invalidIn(x.Underlying(), memo)
+		// A named struct or interface is known even when a field or method
+		// is not: using that field or method is itself unknown. Following
+		// them would make every type that holds a third-party value
+		// unknown, and with it most of a package.
+		switch x.Underlying().(type) {
+		case *types.Struct, *types.Interface:
+		default:
+			v = invalidIn(x.Underlying(), memo)
+		}
 		for i := 0; !v && i < x.TypeArgs().Len(); i++ {
 			v = invalidIn(x.TypeArgs().At(i), memo)
 		}

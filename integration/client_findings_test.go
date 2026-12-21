@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,13 +61,16 @@ func TestClientUploadsFindings(t *testing.T) {
 
 // TestSyncAnalyzes: in a repository whose .codeboard/config says
 // "analyze = on", each sync that ingests a commit analyses its Go code and
-// its other source files and uploads the findings as codeboard-go and
-// codeboard-source; the next commit's fix shows as
+// its other source files and graph, and uploads the findings as
+// codeboard-go, codeboard-source and codeboard-graph; the next commit's fix shows as
 // fixed. CODEBOARD_CLIENT_ANALYZE=off (NoAnalyze) and repositories that do
 // not opt in are left alone.
 func TestSyncAnalyzes(t *testing.T) {
 	e := newGraphEnv(t, 0)
 	g := newGitRepo(t)
+	web := "package web\n\nimport (\n\t\"net/http\"\n\t\"os/exec\"\n)\n\n" +
+		"func Register(mux *http.ServeMux) { mux.HandleFunc(\"GET /run\", run) }\n\n" +
+		"func run(w http.ResponseWriter, r *http.Request) {\n\t_ = exec.Command(\"sh\", \"-c\", \"echo \"+r.URL.Query().Get(\"x\")).Run()\n}\n"
 	insecure := "package net\n\nimport \"crypto/tls\"\n\nfunc Config() *tls.Config {\n\treturn &tls.Config{InsecureSkipVerify: true}\n}\n"
 	g.write("net/tls.go", insecure)
 	g.commit("first")
@@ -86,9 +90,12 @@ func TestSyncAnalyzes(t *testing.T) {
 
 	g.write("net/more.go", "package net\n\nfunc More() {}\n")
 	g.write("tools/run.py", "import subprocess\n\n\ndef run(name):\n    subprocess.run(\"echo \" + name, shell=True)\n")
+	g.write("web/web.go", web)
 	g.commit("more")
 	out := mustSync(t, s, "ingested")
-	if a := out.Analysis; a == nil || a.Error != "" || a.Findings != 2 {
+	// TLS, the shell script in web.go, again as reached from its route,
+	// and the Python one.
+	if a := out.Analysis; a == nil || a.Error != "" || a.Findings != 4 {
 		t.Fatalf("analysis: %+v", a)
 	}
 	env := &mcpEnv{url: e.url + "/mcp", tr: e.tree}
@@ -101,7 +108,7 @@ func TestSyncAnalyzes(t *testing.T) {
 		res = r
 	}
 	fs, _ := res["findings"].([]any)
-	if isErr || len(fs) != 1 {
+	if isErr || len(fs) != 2 {
 		t.Fatalf("graph_findings: %v", res)
 	}
 	if f := fs[0].(map[string]any); f["rule_id"] != "tls-insecure-skip-verify" || f["node"] != "net::Config" || f["category"] != "security" {
@@ -117,10 +124,20 @@ func TestSyncAnalyzes(t *testing.T) {
 		t.Fatalf("graph_findings codeboard-source: %v", res)
 	}
 
+	res, isErr = call(t, cs, "graph_findings", map[string]any{"tool": "codeboard-graph"})
+	if r, ok := res["result"].(map[string]any); ok {
+		res = r
+	}
+	if fs, _ := res["findings"].([]any); isErr || len(fs) != 1 || fs[0].(map[string]any)["rule_id"] != "entry-reaches-shell-command-built" ||
+		!strings.Contains(fmt.Sprint(fs[0].(map[string]any)["message"]), "route GET /run: run") {
+		t.Fatalf("graph_findings codeboard-graph: %v", res)
+	}
+
 	g.write("net/tls.go", strings.Replace(insecure, "true", "false", 1))
 	g.write("tools/run.py", "import subprocess\n\n\ndef run(name):\n    subprocess.run([\"echo\", name])\n")
+	g.write("web/web.go", strings.Replace(web, `"sh", "-c", "echo "+`, `"echo", `, 1))
 	g.commit("fix")
-	if a := mustSync(t, s, "ingested").Analysis; a == nil || a.Findings != 0 || a.Fixed != 2 {
+	if a := mustSync(t, s, "ingested").Analysis; a == nil || a.Findings != 0 || a.Fixed != 4 {
 		t.Fatalf("after the fix: %+v", a)
 	}
 }

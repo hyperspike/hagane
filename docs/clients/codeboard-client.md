@@ -279,9 +279,16 @@ For Python, JavaScript and TypeScript, Java, Kotlin, C#, Rust and shell
 scripts: security rules on tree-sitter syntax (TLS verification turned
 off, SQL or shell commands built from non-constant values, `eval` of
 non-constant code, unsafe deserialisation in Python, and `curl | sh` in
-shell scripts). `codeboard client findings analyze` prints what they find
-at the checked-out commit, and `--upload` sends it as the `codeboard-go`
-and `codeboard-source` tools. To analyse after every sync that ingests a
+shell scripts). Over the graph: those findings again when a route, rpc,
+OpenAPI operation or MCP tool reaches them, with the call chain; SQL
+written by hand that a request reaches, in repositories that use sqlc;
+and secret-named variables that deployment configuration sets but no
+code reads. Types from third-party Go modules are read from your Go
+module cache when it holds the version `go.sum` pins
+(`CODEBOARD_CLIENT_ANALYZE_DEPS=off` stops that); nothing is downloaded.
+`codeboard client findings analyze` prints what they find at the
+checked-out commit, and `--upload` sends it as the `codeboard-go`,
+`codeboard-source` and `codeboard-graph` tools. To analyse after every sync that ingests a
 commit, opt the repository in, in `.codeboard/config`:
 
 ```

@@ -7,8 +7,8 @@ findings as a todo source (`todos.md`), findings in `graph_node`,
 `graph_affected`, `graph_report` and `graph_diff` for writers, history
 (migration 00059), the style opt-in (migration 00060), and option 1's Go
 analysers in the client (`internal/analyze`) with the standard library's
-types, and tree-sitter security rules for other languages. Not built:
-graph rules. See "What was built".
+types (and third-party types from the module cache), tree-sitter security
+rules for other languages, and graph rules. See "What was built".
 
 ## Context
 
@@ -210,8 +210,23 @@ repository. Tree-sitter query rules and graph rules come later.
   failure is logged and never fails the sync. A small driver runs each
   pass and what it requires, with facts kept within the package.
   - The extractor knows the standard library's types (embedded export
-    data, `code-extraction.md`); other imports outside the repository
-    are empty packages. Before vet's passes run, every expression
+    data, `code-extraction.md`). For analysis only, required modules'
+    types come from the Go module cache (`GOMODCACHE`, else GOPATH's,
+    each also from `go env -w`'s file, else `~/go/pkg/mod`; found without
+    running the go command, and `CODEBOARD_CLIENT_ANALYZE_DEPS=off` turns
+    it off). A module is read only when the cache's `.ziphash` of it is
+    the hash the repository's `go.sum` records, so every machine that
+    has it reads the same source; versions are the importing module's
+    `go.mod` requirements and replacements, or its `vendor` directory.
+    Dependency packages are type-checked without function bodies or
+    test files, with the same fixed build context. Nothing is fetched:
+    a module that is missing (or whose hash differs) stays an empty
+    package, with one warning. The graph never uses these types, so it
+    does not depend on what a machine has cached; findings do, so two
+    machines with different caches can disagree about a finding that
+    touches a missing module, and the next upload says it was
+    introduced or fixed.
+  - Other imports are empty packages. Before vet's passes run, every expression
     go/types could not check is given an invalid type (passes read
     `TypesInfo.Types[e].Type` and would dereference nil), and a
     diagnostic whose expression touches a type that is or contains an
@@ -289,20 +304,72 @@ repository. Tree-sitter query rules and graph rules come later.
     deliberate (`code-eval` in template compilers is about 190). On this
     repository: one, an `eval "$var=$pw"` in a dev script; 0.15 seconds
     for 52 files.
-- The whole analysis of this repository (both tools) took 2.1 seconds;
-  the binary grew 2.4 MB (82.0 to 84.5 MB stripped) for the embedded
-  types, the added passes and these rules.
-- Not built: graph rules (a path from a handler to SQL not written with
-  sqlc).
+- **Graph rules** (`internal/analyze/graph.go`, tool `codeboard-graph`,
+  version 1), over the commit's whole extraction across languages (a
+  sync passes the one it just made; `findings analyze` extracts again).
+  Entry points are HTTP routes (the handlers they call), the
+  implementations of protobuf rpcs and OpenAPI operations, and MCP
+  tools, none in tests. A breadth-first walk over `calls`, `invokes` and
+  `indirect_call` edges between functions and methods that are neither
+  tests nor generated gives each reached function its shortest chain
+  from the nearest entry, in key order, so the chain is the same on
+  every run; messages show it, shortened past six steps.
+  - `entry-reaches-<rule>` for `sql-string-built`, `shell-command-built`,
+    `code-eval` and `unsafe-deserialization`: the commit's own finding of
+    that rule (Go or source, not suppressed), inside a function a request
+    reaches, again at its level, with the chain. The finding says what
+    is wrong, this one that a request leads to it.
+  - `entry-reaches-raw-sql` (security, warning), only in a repository
+    with an `sqlc.yaml`, `sqlc.yml` or `sqlc.json`: a reached function
+    whose own SQL names a table or view, so it bypasses the generated
+    queries. Without sqlc, hand-written SQL is how a repository works
+    and is not reported.
+  - `secret-configured-unread` (correctness, warning): a secret-named
+    variable (`PASSWORD`, `SECRET`, `TOKEN`, `API_KEY`, ...) that
+    deployment configuration sets but no code reads, with the read name
+    within two edits when there is one (a misspelling). Configuration
+    means compose, Kubernetes, Helm, dotenv files and Dockerfiles, not
+    CI workflows (their variables are for actions and tools), tests or
+    scripts. A configuring node counts only when it also sets a variable
+    the code does read, so a database image's `POSTGRES_PASSWORD` is not
+    reported.
+  - Measured on 2026-12-21: this repository has eight
+    `entry-reaches-raw-sql` findings, all real: portal sessions, login
+    states, `IsOrgOwner`, vector search and semantic graph search write
+    parameterised SQL by hand. owncast (sqlc) has eight of the same kind.
+    forgejo has seven `entry-reaches-sql-string-built` (table names
+    formatted into statements, reached from API routes) and memos 73
+    (WHERE clauses joined from fragments, reached from its rpcs). The
+    first secret rule, before CI workflows, tests and scripts were left
+    out, reported argo-cd's registry and signing tokens, owncast's
+    `GH_TOKEN` and a memos test's `t.Setenv`; after, it reported nothing
+    on those or on 16 other repositories with compose files.
+- Third-party types, measured on 2026-12-21 with this machine's module
+  cache: 616 dependency packages type-checked for this repository, 1.2
+  seconds more (3.3 in all); printf then fails in no package (24
+  before) and SSA in one (6). New findings, all real: one in go-git's
+  tests (`from == nil && to == nil` after both were checked), two in
+  forgejo (`err` checked again after nothing set it). A first version
+  counted a named struct with a field of unknown type as unknown, which
+  made most of a package unknown; named structs and interfaces now
+  count as known, and only the use of the unknown field is.
+- The whole analysis of this repository took 2.1 seconds with the Go and
+  source tools and no module cache; with the cache and the graph rules
+  (on the sync's extraction), about 3.5. `findings analyze`, which
+  extracts the commit again, took 7.1. The binary grew 2.4 MB (82.0 to
+  84.5 MB stripped) for the embedded types, the added passes and the
+  source rules.
+- Not built: data flow (a route parameter that reaches the built SQL,
+  rather than a route that reaches the function), and other entry points
+  (CLI commands, queue consumers, scheduled jobs).
 
 ## Open questions
 
 - Whether `code-eval` and `unsafe-deserialization` should be level note:
   most of what they find is deliberate.
-- Whether to load third-party types too (the module cache when present
-  breaks determinism across clients; export data per module version
-  would have to come from the server), which would let printf and
-  nilness run everywhere and unusedwrite at all.
+- Whether the server should serve dependency source it already fetched
+  (`reference-graphs.md`) to clients that lack a module, so every
+  client analyses with the same types.
 - Whether gosec's rules are reachable as analyzers, or whether its value
   is reached through SARIF import only.
 - Whether a finding can become a memory (for example "this rule is a

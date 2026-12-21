@@ -168,6 +168,8 @@ type state struct {
 	// std serves the standard library's types (stdlib.go).
 	std       stdImporter
 	stdWarned bool
+	// deps, when set, reads required modules' types (modules.go).
+	deps *depLoader
 	// fullInfo records everything go/types can in each unit's Info, as
 	// analysers need (TypeChecked); extraction needs less.
 	fullInfo bool
@@ -426,12 +428,15 @@ type Package struct {
 }
 
 // TypeChecked parses and type-checks the corpus's Go packages as Extract
-// does, with complete type information, for analysers.
-func TypeChecked(ctx context.Context, opts extract.Options) ([]Package, []string, error) {
+// does, with complete type information, for analysers. With deps, the
+// required modules' types are read too (Deps); Extract never reads them,
+// so the graph does not depend on what a machine has cached.
+func TypeChecked(ctx context.Context, opts extract.Options, deps Deps) ([]Package, []string, error) {
 	s, importPaths, err := load(ctx, opts)
 	if err != nil {
 		return nil, nil, err
 	}
+	s.deps = newDepLoader(s, deps)
 	var out []Package
 	add := func(u *unit) {
 		if u.pkg != nil && len(u.files) > 0 {
@@ -454,6 +459,9 @@ func TypeChecked(ctx context.Context, opts extract.Options) ([]Package, []string
 			add(s.check(dirID(p.dir)+"_test", ip+"_test", p.xtests))
 		}
 		s.fullInfo = false
+	}
+	if sum := s.deps.summary(); sum != "" {
+		s.warnf("%s", sum)
 	}
 	return out, s.warnings, nil
 }
@@ -498,8 +506,12 @@ func (s *state) check(id, importPath string, paths []string) *unit {
 		u.files = append(u.files, s.parsed[p])
 		u.paths = append(u.paths, p)
 	}
+	modDir := ""
+	if len(paths) > 0 {
+		modDir, _ = s.moduleDirOf(path.Dir(paths[0]))
+	}
 	conf := types.Config{
-		Importer:                 importerFunc(s.importPkg),
+		Importer:                 importerFunc(func(p string) (*types.Package, error) { return s.importFrom(modDir, p) }),
 		Error:                    func(error) {},
 		FakeImportC:              true,
 		DisableUnusedImportCheck: true,
@@ -512,28 +524,6 @@ func (s *state) check(id, importPath string, paths []string) *unit {
 type importerFunc func(path string) (*types.Package, error)
 
 func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }
-
-// importPkg serves corpus packages type-checked from source, the standard
-// library from the embedded export data, and an empty, complete package for
-// anything else.
-func (s *state) importPkg(importPath string) (*types.Package, error) {
-	if _, ok := s.pkgs[importPath]; ok {
-		if tp, err := s.lib(importPath); err == nil && tp != nil {
-			return tp, nil
-		}
-	}
-	if tp, err := s.std.load(importPath); err != nil {
-		if !s.stdWarned {
-			s.stdWarned = true
-			s.warnf("standard library types: %v", err)
-		}
-	} else if tp != nil {
-		return tp, nil
-	}
-	tp := types.NewPackage(importPath, guessName(importPath))
-	tp.MarkComplete()
-	return tp, nil
-}
 
 // guessName is the conventional package name for an import path: its last
 // element, skipping a major-version suffix and gopkg.in's .vN.

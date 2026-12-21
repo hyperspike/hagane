@@ -44,8 +44,10 @@ import (
 	"golang.org/x/tools/go/analysis/passes/unusedresult"
 	"golang.org/x/tools/go/analysis/passes/waitgroup"
 
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/languages"
 	"vouchersecurity.com/codeboard/internal/findings"
 )
 
@@ -108,11 +110,21 @@ type Result struct {
 	Warnings []string
 }
 
+// Options are an analysis's inputs besides the commit's files.
+type Options struct {
+	// ModCache is the Go module cache to read required modules' types
+	// from (golang.Deps); empty leaves them unknown.
+	ModCache string
+	// Files is the commit's extraction, as a sync made it, for the graph
+	// rules; nil extracts the commit with every language's extractor.
+	Files []codegraph.File
+}
+
 // Go analyses the Go packages of opts (a commit's files, as extraction
 // reads them).
-func Go(ctx context.Context, opts extract.Options) (Result, error) {
+func Go(ctx context.Context, opts extract.Options, o Options) (Result, error) {
 	start := time.Now()
-	pkgs, warnings, err := golang.TypeChecked(ctx, opts)
+	pkgs, warnings, err := golang.TypeChecked(ctx, opts, golang.Deps{ModCache: o.ModCache})
 	if err != nil {
 		return Result{}, err
 	}
@@ -231,11 +243,11 @@ type Commit struct {
 	Warnings []string
 }
 
-// All analyses a commit's Go packages (tool Tool) and its other source
-// files (tool SourceTool).
-func All(ctx context.Context, opts extract.Options) (Commit, error) {
+// All analyses a commit's Go packages (tool Tool), its other source files
+// (tool SourceTool) and its graph (tool GraphTool).
+func All(ctx context.Context, opts extract.Options, o Options) (Commit, error) {
 	start := time.Now()
-	g, err := Go(ctx, opts)
+	g, err := Go(ctx, opts, o)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -243,9 +255,19 @@ func All(ctx context.Context, opts extract.Options) (Commit, error) {
 	if err != nil {
 		return Commit{}, err
 	}
+	warnings = append(g.Warnings, warnings...)
+	graph := o.Files
+	if graph == nil {
+		res, err := extract.Extract(ctx, opts, languages.All()...)
+		if err != nil {
+			return Commit{}, err
+		}
+		graph = res.Files
+		warnings = append(warnings, res.Warnings...)
+	}
 	return Commit{
-		Runs:     []findings.Run{g.Run, {Tool: SourceTool, Version: SourceVersion, Findings: src}},
-		Packages: g.Packages, Files: files, Duration: time.Since(start),
-		Warnings: append(g.Warnings, warnings...),
+		Runs: []findings.Run{g.Run, {Tool: SourceTool, Version: SourceVersion, Findings: src},
+			{Tool: GraphTool, Version: GraphVersion, Findings: Graph(opts, graph, slices.Concat(g.Run.Findings, src))}},
+		Packages: g.Packages, Files: files, Duration: time.Since(start), Warnings: warnings,
 	}, nil
 }

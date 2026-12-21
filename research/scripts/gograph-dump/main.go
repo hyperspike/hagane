@@ -1,8 +1,9 @@
 // Command gograph-dump writes the Go extractor's nodes, edges and refs for
 // a directory as sorted lines, to compare two versions of the extractor
-// (for example with and without the standard library's types).
+// (for example with and without the standard library's types). With
+// "all", it runs every language's extractor and links them.
 //
-//	go run ./research/scripts/gograph-dump DIR > out.txt
+//	go run ./research/scripts/gograph-dump DIR [all] > out.txt
 package main
 
 import (
@@ -12,12 +13,27 @@ import (
 	"os"
 	"slices"
 
+	"vouchersecurity.com/codeboard/internal/codegraph"
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
+	"vouchersecurity.com/codeboard/internal/extract/languages"
 )
 
 func main() {
-	files, refs, warnings, err := golang.Extractor{}.ExtractRefs(context.Background(), extract.Options{Root: os.Args[1]})
+	var (
+		files    []codegraph.File
+		refs     []extract.Ref
+		warnings []string
+		err      error
+	)
+	if len(os.Args) > 2 && os.Args[2] == "all" {
+		// Every language, linked, as the client's sync extracts.
+		var res *extract.Result
+		res, err = extract.Extract(context.Background(), extract.Options{Root: os.Args[1]}, languages.All()...)
+		files, warnings = res.Files, res.Warnings
+	} else {
+		files, refs, warnings, err = golang.Extractor{}.ExtractRefs(context.Background(), extract.Options{Root: os.Args[1]})
+	}
 	if err != nil {
 		log.Fatal(err)
 	}

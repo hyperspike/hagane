@@ -308,8 +308,9 @@ knowledge, so they belong in the server.
   would that add?
 - **Rules beyond imports.** For example, "no route reaches
   `internal/postgres/db` without passing `internal/memory`". That is a
-  path constraint over calls, closer to findings' "graph rules", and much
-  more expensive. Imports first.
+  path constraint over calls, closer to findings' graph rules (built:
+  `code-graph-findings.md`, which walk calls from entry points on the
+  client), and much more expensive on the server. Imports first.
 - **Exemptions.** `noexec_test.go` has an exemption list. Is
   `allow`-style listing enough, or does `forbid` need `except`?
 - **Rule nodes from prose.** Could the five prose statements of this

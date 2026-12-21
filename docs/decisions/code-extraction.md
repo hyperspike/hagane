@@ -43,7 +43,8 @@ extracted/inferred provenance on every edge.
     (measured 2026-12-21; x/tools gained 377, pgx 194, go-git 243).
     A test fails when the archive's Go minor version is not `go.mod`'s.
   - Other imports from outside the repository are empty stand-in
-    packages. No module download, `go` command or network is needed,
+    packages. (Analysis, not extraction, may read them from the module
+    cache: `code-graph-findings.md`.) No module download, `go` command or network is needed,
     and edges into dependencies are simply not emitted. Uses of third-party symbols the
     syntax names (`pkg.Name`, `pkg.T{Field: v}`) are recorded as
     external references instead (`reference-graphs.md`, step 2).

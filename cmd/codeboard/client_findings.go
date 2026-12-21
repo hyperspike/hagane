@@ -67,7 +67,7 @@ func clientFindingsAnalyze(ctx context.Context, args []string, stdout, stderr io
 	if err != nil {
 		return err
 	}
-	res, err := client.AnalyzeCommit(ctx, repo, head.Commit)
+	res, err := client.AnalyzeCommit(ctx, repo, head.Commit, client.GoModCache(os.Getenv), nil)
 	if err != nil {
 		return err
 	}
