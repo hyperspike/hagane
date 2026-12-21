@@ -128,6 +128,11 @@ type rawUse struct {
 type modDecl struct {
 	name, pathAttr string
 	inline         []string
+	line           int
+	// unsure is set when an attribute other than a literal #[path] may
+	// choose the file (cfg_attr(..., path = ...)): a missing file is then
+	// not counted as an unresolved import.
+	unsure bool
 }
 
 // node is a module file's place in its crate's module tree.
@@ -267,6 +272,11 @@ func (t *tree) walk(file, root, crate string, modPath []string, parent string) {
 			child = path.Join(inlineDir, md.name, "mod.rs")
 		}
 		if t.files[child] == nil {
+			// `mod x;` with no file: rustc would refuse it, so the graph
+			// misses a module (codegraph.AttrUnresolvedImports).
+			if !md.unsure {
+				r.mod.MissingImports = append(r.mod.MissingImports, md.line)
+			}
 			continue
 		}
 		if len(md.inline) == 0 {
@@ -649,7 +659,9 @@ func (f *file) item(it ts.Node, scope *resolve.Def, inline []string, attrs []ts.
 		name := it.ChildByField("name").Text()
 		body := it.ChildByField("body")
 		if body.IsNull() {
-			f.r.modDecl = append(f.r.modDecl, modDecl{name: name, pathAttr: pathAttr(attrs), inline: inline})
+			pa := pathAttr(attrs)
+			unsure := pa == "" && slices.ContainsFunc(attrs, func(a ts.Node) bool { return strings.Contains(a.Text(), "path") })
+			f.r.modDecl = append(f.r.modDecl, modDecl{name: name, pathAttr: pa, inline: inline, line: it.StartLine(), unsure: unsure})
 			return
 		}
 		d := f.def(it, scope, "module", name, body)

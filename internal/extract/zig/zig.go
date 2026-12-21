@@ -78,6 +78,19 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			files = append(files, f)
 		}
 	}
+	walked := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		walked[p] = true
+	}
+	for _, f := range files {
+		for _, p := range f.paths {
+			// @import("x.zig") of no file in the repository
+			// (codegraph.AttrUnresolvedImports).
+			if !walked[p.file] {
+				f.mod.MissingImports = append(f.mod.MissingImports, p.line)
+			}
+		}
+	}
 	pk := newPackages(files)
 	var mods []*resolve.Module
 	var refs []extract.Ref
@@ -108,6 +121,9 @@ type file struct {
 	zon   *manifest
 	// imported are the import bindings by local name, for aliases.
 	imported map[string]*resolve.Import
+	// paths are the @import paths of repository files, for counting
+	// those that match no file.
+	paths []pathImport
 }
 
 type pkgImport struct {
@@ -383,12 +399,21 @@ func (f *file) importOf(n ts.Node, local string) *resolve.Import {
 	switch {
 	case strings.HasSuffix(target, ".zig") || strings.HasSuffix(target, ".zon"):
 		imp.File = relPath(path.Dir(f.rel), target)
+		if imp.File != "" {
+			f.paths = append(f.paths, pathImport{imp.File, imp.Line})
+		}
 	case target == "std" || target == "builtin" || target == "root":
 	default:
 		f.pkgs = append(f.pkgs, pkgImport{imp: imp, name: target})
 	}
 	f.bind(imp)
 	return imp
+}
+
+// pathImport is an @import of a file path, and its line.
+type pathImport struct {
+	file string
+	line int
 }
 
 // importLocal is the binding name of an import used in place.

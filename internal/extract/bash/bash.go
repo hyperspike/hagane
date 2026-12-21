@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
@@ -67,6 +68,11 @@ func IsScript(fsys fs.FS, rel string) bool {
 	return shebang.Match(line)
 }
 
+// hiddenPath reports whether an element of p starts with a dot.
+func hiddenPath(p string) bool {
+	return slices.ContainsFunc(strings.Split(p, "/"), func(e string) bool { return strings.HasPrefix(e, ".") })
+}
+
 // ExtractRefs implements extract.Linker.
 func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codegraph.File, []extract.Ref, []string, error) {
 	fsys := extract.FSOf(opts)
@@ -113,6 +119,13 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			continue
 		}
 		for _, s := range r.sources {
+			// A sourced path in the repository that is no file there
+			// (codegraph.AttrUnresolvedImports). ~ is the user's home, and
+			// a hidden element (.env, .local/env) is usually local,
+			// untracked configuration.
+			if !exists(s.path) && !strings.HasPrefix(s.path, "~") && !hiddenPath(s.path) {
+				r.mod.MissingImports = append(r.mod.MissingImports, s.line)
+			}
 			if parsed[s.path] {
 				r.mod.Imports = append(r.mod.Imports, &resolve.Import{Line: s.line, File: s.path, Star: true})
 			} else {

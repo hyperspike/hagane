@@ -13,7 +13,7 @@ func sample() Snapshot {
 		Nodes: []Node{
 			{Key: "cart::New", Kind: "function", Name: "New", QualifiedName: "cart.New", Signature: "func New() *Cart", File: 0, Start: 3, End: 5,
 				Calls: 2, Complexity: 14, Nesting: 3},
-			{Key: "README.md", Kind: "file", Name: "README.md", File: 1},
+			{Key: "README.md", Kind: "file", Name: "README.md", File: 1, Calls: 4, Imports: 3},
 			{Key: "cart::Cart", Kind: "struct", Name: "Cart", QualifiedName: "cart.Cart", Summary: "Cart holds items.", File: 0, Start: 7, End: 7,
 				Test: "test\x00go\x00TestCart"},
 		}}
@@ -53,6 +53,10 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if f := ix.File(0); f != sample().Files[0] {
 		t.Errorf("file %+v", f)
+	}
+	// A file node's measures word holds its unresolved imports.
+	if r, _ := ix.Find("README.md"); ix.Node(r) != sample().Nodes[1] {
+		t.Errorf("file node %+v, want %+v", ix.Node(r), sample().Nodes[1])
 	}
 	j, _ := ix.Find("cart::Cart")
 	if n := ix.Node(j); n.Test != "test\x00go\x00TestCart" || n.Summary != "Cart holds items." {

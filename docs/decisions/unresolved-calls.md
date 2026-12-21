@@ -70,11 +70,24 @@ Swift code has 34,626 dropped calls, and its generated protobuf
       it may define the name;
     - imports of dependencies, since a front end cannot tell a missing
       dependency from one it does not see.
-  - The other front ends with relative imports (Rust `crate::` and
-    `super::`, Zig, Bash `source`) do not count them yet.
-  - The client's local index does not store the count, so `graph_find`
-    answered locally leaves it out.
-  - Measured on this repository: 0 in 40 TypeScript and Python files.
+  - Rust, Zig and Bash followed on 2026-12-21 (extractor `codeboard/113`).
+    - Rust counts `mod x;` with no file. A `use crate::a::b` names an
+      item, not a file, and a path that stops short may name a real item,
+      so `use` paths are not counted. A `mod` that a `cfg_attr(…, path =
+      …)` may place is not counted either.
+    - Zig counts `@import("x.zig")` (or `.zon`) of no file in the
+      repository. `std`, packages and paths leaving the repository are
+      not counted.
+    - Bash counts `source` and `.` of a repository path that is no file.
+      Not counted: paths it cannot evaluate, `~`, and paths with a hidden
+      element (`.env`, `.local/env`), which are usually local, untracked
+      configuration.
+  - The client's local index stores the count too, so a `graph_find`
+    answered locally shows it. It sits in the file node's measures word,
+    which a file never otherwise uses, so the index format is unchanged.
+  - Measured on this repository: 0 in 40 TypeScript and Python files. In
+    its 13 Bash scripts, 3 before hidden paths were left out (`source
+    .local/env`), 0 after.
 - Go functions passed as values: a function with incoming `references`
   edges may be called through a function value elsewhere. Marking those is
   a possible refinement.

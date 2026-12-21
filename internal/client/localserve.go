@@ -231,7 +231,7 @@ func nodeViewAt(v *localView, i int, short bool) codegraph.NodeView {
 		}
 		nv.Test = &codegraph.TestInfo{Kind: parts[0], Framework: parts[1], ID: parts[2]}
 	}
-	nv.Complexity, nv.Nesting = ix.Measures(i)
+	nv.Complexity, nv.Nesting, nv.UnresolvedImports = ix.Measures(i)
 	if c := ix.Calls(i); c > 0 {
 		if n.Kind == "file" && n.Key == nv.File {
 			nv.UnresolvedCalls = c

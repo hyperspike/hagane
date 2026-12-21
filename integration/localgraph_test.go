@@ -40,6 +40,8 @@ func TestLocalGraphMatchesServer(t *testing.T) {
 		"// NewServer is not New.\nfunc NewServer() {}\n\nfunc New() {}\n")
 	g.write("api/handlers/cart.go", "package handlers\n\nimport \"example.com/shop/cart\"\n\nfunc AddToCart(c *cart.Cart) { c.Add(cart.Item{}) }\n")
 	g.write("README.md", "# Shop\n\n## Setup\n\nRun it.\n\n## Usage\n\nCall New.\n")
+	g.write("tools/__init__.py", "")
+	g.write("tools/gen.py", "from .gone import thing\n\ndef gen():\n    return thing\n")
 	g.commit("first")
 
 	s := e.syncer(t, g, t.TempDir())
@@ -128,6 +130,12 @@ func TestLocalGraphMatchesServer(t *testing.T) {
 		!strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"unresolved_calls": 1`) {
 		t.Errorf("graph_find cart.go: want unresolved_calls 1 locally; served %v", ok)
 	}
+	// So did the fixture's relative import of no file.
+	if res, ok := local.Serve(ctx, "graph_find", with(map[string]any{"query": "gen.py"})); !ok ||
+		!strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"unresolved_imports": 1`) {
+		t.Errorf("graph_find gen.py: want unresolved_imports 1 locally; served %v", ok)
+	}
+	same("graph_find", map[string]any{"query": "gen.py"})
 	for _, a := range []map[string]any{
 		{"query": "new"},              // exact names in two packages, then prefixes
 		{"query": "New"},              // case-insensitive

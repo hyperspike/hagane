@@ -458,7 +458,7 @@ func buildSnapshot(commit string, files []codegraph.File, fsys fs.FS) (graphinde
 			Signature: n.Signature, Summary: n.Summary, File: fileIdx[n.File], Start: n.StartLine, End: n.EndLine,
 			Calls: n.UnlinkedCalls, Complexity: n.Complexity, Nesting: n.Nesting}
 		if n.Kind == "file" && n.Key == n.File {
-			gn.Calls = n.UnresolvedCalls
+			gn.Calls, gn.Imports = n.UnresolvedCalls, n.UnresolvedImports
 		}
 		if n.Test != nil {
 			gn.Test = n.Test.Kind + "\x00" + n.Test.Framework + "\x00" + n.Test.ID
