@@ -58,7 +58,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - the session is the `__Host-session` cookie (Secure, HttpOnly, SameSite=Lax), which only `/api/ui` reads. It ends at the IdP's lifetime (12h by default), after its idle timeout (2h), at `POST /logout`, or when the IdP is disabled;
 - every sign-in, refused sign-in and sign-out is audited with the IdP's `amr` and `acr`, the source address and the user agent.
 
-Not yet: an API to manage IdPs (the CLI only adds them), client secrets in a secret store (they sit in the table), per-org SSO enforcement and required `acr`, and honouring a trusted proxy's forwarded address.
+Not yet: an API to manage IdPs (the CLI only adds them), client secrets in a secret store (they sit in the table), and per-org SSO enforcement and required `acr`.
 
 **Provisioning (SCIM 2.0).** An IdP provisions its enterprise's people at `/scim/v2` with a bearer token of its own (`hagane scim-token <idp>`, as the schema owner; an earlier token keeps working for a day, so rotating breaks nothing). It sees and changes only the users and groups it provisioned. Filters are `attribute eq "value"` (`userName`, `externalId` or `id` on users; `displayName`, `externalId` or `id` on groups), which is what Entra and Okta send; PATCH takes both their styles (paths with string booleans, or a value object). Bulk, sorting and ETags aren't offered.
 - **Users.** A user's login is its `userName`, or the part before `@`, and doesn't change. It signs in as its `externalId`, which is required: the IdP's immutable id for the person (Entra's objectId, Okta's user id), as its ID tokens carry it in the IdP's `subject_claim`. Never the `userName`: an IdP can give an email address to someone else, who would then sign in to the account it used to name. A person already linked to that subject (who signed in before SCIM) is adopted, not duplicated. Attributes Hagane doesn't keep are ignored.
@@ -158,7 +158,9 @@ The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) o
 - **retention** (`PUT .../audit-log/settings`, `{"retention_days": 400}`, at least 30, null to keep everything) removes records older than that, but only up to an anchored record that every enabled stream has delivered. The chain then verifies from the first record kept, against that anchor (`first_seq` in verify). Each removal is itself audited (`audit.pruned`). Without anchors nothing is removed;
 - several replicas can run the worker: each job takes a transaction-scoped advisory lock first.
 
-Not yet: the Iceberg export, KMS-encrypted stream secrets, and honouring a trusted proxy's forwarded address for `source_ip`.
+Not yet: the Iceberg export, and KMS-encrypted stream secrets.
+
+**Behind a proxy.** `HAGANE_TRUSTED_PROXIES` lists the proxies (CIDRs or addresses) whose `X-Forwarded-For` names the client, for the audit log's `source_ip` and sign-in records. The header is read right to left, skipping the trusted proxies' own addresses, and the first address that isn't one is the client. Anything to its left was written by the client and is ignored, as is the header from a peer that isn't trusted. Unset, the peer is the client. Trusting every address (`0.0.0.0/0`) is refused.
 
 **Deleting an org.** `DELETE /api/v1/orgs/{org}` (its owners; a token needs the `org:delete` scope, which no other scope includes) soft-deletes the org with its live repos, bots and agents, and revokes the bots' and agents' tokens. Nothing of it is reachable over the API or git. The enterprise's owners see deleted orgs (`GET /enterprises/{enterprise}/deleted-orgs`) and may restore one (`POST .../deleted-orgs/{org}/restore`, `enterprise.orgs.restore`) until its retention passes. It comes back with exactly what was deleted with it; tokens stay revoked.
 

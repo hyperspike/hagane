@@ -390,8 +390,8 @@ func returnTo(s string) string {
 	return s
 }
 
-// sourceIP is the peer's address. Behind a proxy, the proxy's: a trusted
-// forwarded-for setting comes with the deployment work.
+// sourceIP is the caller's address: behind a trusted proxy, the client's,
+// as clientip's middleware put it in RemoteAddr.
 func sourceIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

@@ -51,6 +51,10 @@
 //	HAGANE_AUDIT_STREAM_ALLOW_PRIVATE
 //	                             "1" lets audit streams reach private and
 //	                             loopback addresses (otherwise refused)
+//	HAGANE_TRUSTED_PROXIES       comma-separated proxies (CIDRs or addresses)
+//	                             whose X-Forwarded-For names the client, for
+//	                             sign-in and audit source addresses (none:
+//	                             the peer is the client)
 //	HAGANE_SPIFFE_AUDIENCE       the aud bots' JWT-SVIDs must name (default
 //	                             HAGANE_BASE_URL)
 //	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
@@ -91,6 +95,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/authz"
+	"github.com/hyperspike/hagane/internal/clientip"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
@@ -273,7 +278,11 @@ func serve(ctx context.Context, args []string) error {
 	}
 	go purge.New(pool, purger, nil).Run(ctx, time.Hour)
 
-	hs := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{Addr: addr, Handler: proxies.Middleware(mux), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

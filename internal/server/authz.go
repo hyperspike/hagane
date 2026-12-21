@@ -271,8 +271,8 @@ func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string)
 	return q(ctx).InsertAudit(ctx, arg)
 }
 
-// sourceIP is the caller's address. A trusted proxy's forwarded address
-// isn't honoured yet, so behind one this is the proxy's.
+// sourceIP is the caller's address: behind a trusted proxy, the client's,
+// as clientip's middleware put it in RemoteAddr.
 func sourceIP(r *http.Request) string {
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host
