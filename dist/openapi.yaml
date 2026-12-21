@@ -151,6 +151,36 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateOrganization
+      summary: Update an org
+      description: Sets the org's display name; an empty one clears it. The login doesn't change.
+      tags:
+        - members
+      x-permission: org.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganization'
+      responses:
+        '200':
+          description: The org.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
     delete:
       operationId: deleteOrganization
       summary: Delete an org
@@ -10035,6 +10065,7 @@ components:
         - display_name
         - kind
         - enterprise
+        - enterprise_permissions
       properties:
         login:
           type: string
@@ -10056,6 +10087,13 @@ components:
         avatar_url:
           type: string
           description: The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+        enterprise_permissions:
+          type: array
+          items:
+            type: string
+          description: |
+            What the caller may do across its enterprise, as the token's scopes
+            allow (enterprise.orgs.create shows "New organization"); sorted.
     AvatarRef:
       type: object
       required:
@@ -10156,6 +10194,14 @@ components:
           type: string
           maxLength: 255
           description: The display name.
+    UpdateOrganization:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          description: The display name; empty clears it. Absent leaves it.
+          x-go-type-skip-optional-pointer: false
     OrganizationPage:
       type: object
       required:

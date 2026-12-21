@@ -52,7 +52,11 @@ export interface paths {
         delete: operations["deleteOrganization"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update an org
+         * @description Sets the org's display name; an empty one clears it. The login doesn't change.
+         */
+        patch: operations["updateOrganization"];
         trace?: never;
     };
     "/orgs/{org}/avatar": {
@@ -4715,6 +4719,11 @@ export interface components {
             on_behalf_of?: string;
             /** @description The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set. */
             avatar_url?: string;
+            /**
+             * @description What the caller may do across its enterprise, as the token's scopes
+             *     allow (enterprise.orgs.create shows "New organization"); sorted.
+             */
+            enterprise_permissions: string[];
         };
         AvatarRef: {
             /** @description The new avatar's URL, which carries its hash. */
@@ -4759,6 +4768,10 @@ export interface components {
         CreateOrganization: {
             login: string;
             /** @description The display name. */
+            name?: string;
+        };
+        UpdateOrganization: {
+            /** @description The display name; empty clears it. Absent leaves it. */
             name?: string;
         };
         OrganizationPage: {
@@ -6086,6 +6099,35 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganization"];
+            };
+        };
+        responses: {
+            /** @description The org. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

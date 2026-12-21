@@ -23,9 +23,46 @@ func (s *Server) GetAuthenticatedUser(ctx context.Context, _ api.GetAuthenticate
 	if err != nil {
 		return nil, internalError(err)
 	}
+	// The enterprise's permissions as authorize would find them for an
+	// enterprise operation: held, narrowed by the token's scopes.
+	ent, err := q(ctx).AuthorizeEnterprise(ctx, row.Enterprise)
+	if err != nil && !store.NotFound(err) {
+		return nil, internalError(err)
+	}
+	perms := []string{}
+	for _, p := range ent.Effective {
+		if specmeta.Permissions[p] == "enterprise" {
+			perms = append(perms, p)
+		}
+	}
+	slices.Sort(perms)
 	return api.GetAuthenticatedUser200JSONResponse(api.AuthenticatedUser{Login: row.Login, DisplayName: row.DisplayName,
 		Kind: api.AuthenticatedUserKind(row.Kind), Enterprise: row.Enterprise, OnBehalfOf: row.OnBehalfOf,
-		AvatarUrl: userAvatarURL(ctx, row.Login, row.AvatarHash)}), nil
+		AvatarUrl: userAvatarURL(ctx, row.Login, row.AvatarHash), EnterprisePermissions: perms}), nil
+}
+
+// UpdateOrganization sets the display name; authorize checked
+// org.profile.write, and the function checks it again.
+func (s *Server) UpdateOrganization(ctx context.Context, req api.UpdateOrganizationRequestObject) (api.UpdateOrganizationResponseObject, error) {
+	a, err := q(ctx).AuthorizeOrg(ctx, req.Org)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	st := stateFrom(ctx)
+	st.resource = "org:" + req.Org
+	if n := req.Body.Name; n != nil {
+		name := strings.TrimSpace(*n)
+		was, err := q(ctx).UpdateOrgName(ctx, db.UpdateOrgNameParams{OrgID: a.OrgID, Name: name})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		st.detail = map[string]any{"org": req.Org, "name": name, "was": was}
+	}
+	got, err := s.GetOrganization(ctx, api.GetOrganizationRequestObject{Org: req.Org})
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateOrganization200JSONResponse(got.(api.GetOrganization200JSONResponse)), nil
 }
 
 // GetUser: RLS keeps principals to the caller's enterprise, so someone

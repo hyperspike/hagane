@@ -1,6 +1,6 @@
 AuthenticatedUser:
   type: object
-  required: [login, display_name, kind, enterprise]
+  required: [login, display_name, kind, enterprise, enterprise_permissions]
   properties:
     login: {type: string}
     display_name: {type: string, description: Empty when the IdP and SCIM gave none.}
@@ -8,6 +8,12 @@ AuthenticatedUser:
     enterprise: {type: string, description: The enterprise's slug.}
     on_behalf_of: {type: string, description: 'For an agent: the login of the human it acts for.'}
     avatar_url: {type: string, description: 'The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.'}
+    enterprise_permissions:
+      type: array
+      items: {type: string}
+      description: |
+        What the caller may do across its enterprise, as the token's scopes
+        allow (enterprise.orgs.create shows "New organization"); sorted.
 IdentityProvider:
   type: object
   required: [slug, name, url]
@@ -39,6 +45,14 @@ CreateOrganization:
   properties:
     login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'}
     name: {type: string, maxLength: 255, description: The display name.}
+UpdateOrganization:
+  type: object
+  properties:
+    name:
+      type: string
+      maxLength: 255
+      description: The display name; empty clears it. Absent leaves it.
+      x-go-type-skip-optional-pointer: false
 OrganizationPage:
   type: object
   required: [items]

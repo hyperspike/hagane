@@ -102,3 +102,19 @@ func (q *Queries) MyOrgPerms(ctx context.Context, orgID uuid.UUID) ([]string, er
 	err := row.Scan(&perms)
 	return perms, err
 }
+
+const updateOrgName = `-- name: UpdateOrgName :one
+SELECT hagane_update_org_name($1::uuid, $2::text)::text AS was
+`
+
+type UpdateOrgNameParams struct {
+	OrgID uuid.UUID
+	Name  string
+}
+
+func (q *Queries) UpdateOrgName(ctx context.Context, arg UpdateOrgNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateOrgName, arg.OrgID, arg.Name)
+	var was string
+	err := row.Scan(&was)
+	return was, err
+}

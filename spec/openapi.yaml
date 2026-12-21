@@ -994,6 +994,8 @@ components:
       $ref: components/users.yaml#/Organization
     CreateOrganization:
       $ref: components/users.yaml#/CreateOrganization
+    UpdateOrganization:
+      $ref: components/users.yaml#/UpdateOrganization
     OrganizationPage:
       $ref: components/users.yaml#/OrganizationPage
     CommitPage:

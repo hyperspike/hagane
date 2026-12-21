@@ -16,6 +16,29 @@ get:
           schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateOrganization
+  summary: Update an org
+  description: Sets the org's display name; an empty one clears it. The login doesn't change.
+  tags: [members]
+  x-permission: org.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateOrganization'}
+  responses:
+    '200':
+      description: The org.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 delete:
   operationId: deleteOrganization
   summary: Delete an org

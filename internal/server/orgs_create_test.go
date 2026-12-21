@@ -51,3 +51,42 @@ func TestCreateOrganization(t *testing.T) {
 		t.Fatal("no org.created audit record")
 	}
 }
+
+// TestOrgProfile: owners rename an org; members don't. The signed-in
+// user's enterprise permissions say who may create orgs, and the web
+// app's top-level names are reserved.
+func TestOrgProfile(t *testing.T) {
+	h := newHarness(t)
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	name := "Acme, Inc."
+	u, err := alice.UpdateOrganizationWithResponse(ctx, "acme", client.UpdateOrganization{Name: &name})
+	want(t, "rename", u, err, 200)
+	if u.JSON200.Name != name {
+		t.Fatalf("name %q", u.JSON200.Name)
+	}
+	u, err = bob.UpdateOrganizationWithResponse(ctx, "acme", client.UpdateOrganization{Name: &name})
+	want(t, "a member renames", u, err, 403)
+	found := false
+	for _, a := range h.srv.Audit(t) {
+		found = found || (a.Event == "org.updated" && a.Actor == "alice")
+	}
+	if !found {
+		t.Fatal("no org.updated record")
+	}
+
+	me, err := alice.GetAuthenticatedUserWithResponse(ctx)
+	want(t, "alice", me, err, 200)
+	if !slices.Contains(me.JSON200.EnterprisePermissions, "enterprise.orgs.create") {
+		t.Fatalf("alice's %v", me.JSON200.EnterprisePermissions)
+	}
+	me, err = bob.GetAuthenticatedUserWithResponse(ctx)
+	want(t, "bob", me, err, 200)
+	if slices.Contains(me.JSON200.EnterprisePermissions, "enterprise.orgs.create") {
+		t.Fatalf("bob's %v", me.JSON200.EnterprisePermissions)
+	}
+
+	for _, n := range []string{"organizations", "enterprises", "login", "new"} {
+		c, err := alice.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: n})
+		want(t, n, c, err, 409)
+	}
+}

@@ -18,3 +18,6 @@ SELECT hagane_create_org(sqlc.arg(enterprise_id)::uuid, sqlc.arg(login)::text, s
 
 -- name: MyOrgPerms :one
 SELECT hagane_principal_org_perms(hagane_current_principal(), sqlc.arg(org_id)::uuid)::text[] AS perms;
+
+-- name: UpdateOrgName :one
+SELECT hagane_update_org_name(sqlc.arg(org_id)::uuid, sqlc.arg(name)::text)::text AS was;
