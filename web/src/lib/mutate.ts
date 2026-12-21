@@ -1,6 +1,6 @@
 // Writes from the SPA: a problem's detail for the person, and the repo's
 // ETag for updateRepository's If-Match.
-import { api, settled } from "@/api/client";
+import { api, settled, type Approval } from "@/api/client";
 import type { Problem, Repository, UpdateRepository } from "@/api/types";
 import type { RepoRef } from "./links";
 import { ApiError } from "./load";
@@ -23,4 +23,11 @@ export async function updateRepo(r: RepoRef, body: UpdateRepository): Promise<Re
   const res = await api.PATCH("/repos/{owner}/{repo}", { params: { path: r, header: { "If-Match": etag } }, body });
   if (res.error !== undefined || !res.data) throw new ApiError(res.response.status, res.error as Partial<Problem> | undefined);
   return settled(res);
+}
+
+/** call() for operations that may answer an agent's 202 Approval, which the SPA never gets. */
+export async function callSettled<T>(p: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<Exclude<T, Approval>> {
+  const r = await p;
+  if (r.error !== undefined || r.data === undefined) throw new ApiError(r.response.status, r.error as Partial<Problem> | undefined);
+  return settled(r);
 }
