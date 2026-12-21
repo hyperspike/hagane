@@ -85,6 +85,16 @@ Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL
 
 - teams nest: a team may have a parent in its org (`"parent": "eng"` on creating or updating it). Members of a team hold the repo roles of every team above it, but aren't members of those teams. Only org owners move a team, since that changes access. The tree can't loop, nests at most 8 deep, and a team with child teams can't be deleted until they're moved or deleted.
 
+**Rulesets** are the skeleton of the rules engine (`internal/rules`). A ruleset belongs to the enterprise (`/api/v1/enterprises/{enterprise}/rulesets`), an org (`/orgs/{org}/rulesets`) or a repo (`/repos/{owner}/{repo}/rulesets`). It restricts what may happen to the branches or tags it matches, in the repos it matches:
+- rules: `update` (nobody may create or update a matching ref), `deletion`, `non_fast_forward` (no force-push) and `agents` (agents may not change a matching ref);
+- conditions are globs on the ref name, plus `~DEFAULT_BRANCH` and `~ALL`. An org's or enterprise's ruleset also names its repos (`repository_name`, case-insensitive). A repo's own ruleset follows the repo through a transfer;
+- every layer applies, so the most restrictive wins. A ruleset's bypass actors are exempt from it alone. An actor is a user or bot, a team of the repo's org, or a repo role (whoever holds all of its permissions on the repo). Agents never bypass;
+- `enforcement` is `active`, `disabled` or `evaluate`. Evaluate refuses nothing and audits what it would have refused (`ruleset.evaluated`), so a policy can be tried first;
+- the same rules hold over git and the API. Hagane's branch writes check them before calling gitdb, and gitdb's AuthzProvider checks every ref write it asks about (WRITE, FORCE_PUSH, DELETE_REF with a ref). A change to a ruleset tells gitdb at once. A refused API write is a 403 `ruleset_violation`, and over git the push is refused with the ruleset's name;
+- `GET /repos/{owner}/{repo}/rules?ref=` lists what applies to a ref from every layer, and whether you bypass it, for anyone who can read the code. The enterprise's owners manage its rulesets, an org's owners the org's, and a repo's admins the repo's (maintainers can read them).
+
+Not yet: a `creation` rule (gitdb's Check doesn't tell a create from an update; that needs its PolicyHook, which sees old and new ids), rules that read commits (linear history, signatures, required reviews and checks, which come with S3), and targeting by custom properties.
+
 **Transfers.** A repo moves to another org of its enterprise in two steps, as in gitdb:
 - its admin offers it (`POST /api/v1/repos/{owner}/{repo}/transfer` with `{"new_owner": "beta"}`), and can withdraw the offer (`DELETE` on the same path);
 - the new org's owners (`org.transfers.respond`) see the offer (`GET /api/v1/orgs/{org}/transfers`) and accept or decline it (`POST .../transfers/{id}/accept` or `/reject`). An offerer who may accept for the new org completes the transfer in one call.

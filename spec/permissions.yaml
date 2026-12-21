@@ -48,6 +48,12 @@ permissions:
   repo.collaborators.write:
     resource: repo
     description: Give org members a role on the repo, or take it away (only roles you hold).
+  repo.rulesets.read:
+    resource: repo
+    description: See the repo's own rulesets.
+  repo.rulesets.write:
+    resource: repo
+    description: Create, change and delete the repo's own rulesets. A policy change, so admin-only by default.
   repo.properties.write:
     resource: repo
     description: Set custom properties. A policy change, so admin-only by default.
@@ -63,6 +69,12 @@ permissions:
   org.members.write:
     resource: org
     description: Add and remove the org's members and change their org role (only roles you hold).
+  org.rulesets.read:
+    resource: org
+    description: See the org's rulesets.
+  org.rulesets.write:
+    resource: org
+    description: Create, change and delete the org's rulesets, which apply to its repos.
   org.teams.read:
     resource: org
     description: See the org's teams, their members and their repositories.
@@ -84,6 +96,12 @@ permissions:
   enterprise.roles.write:
     resource: enterprise
     description: Create, change and delete the enterprise's custom roles.
+  enterprise.rulesets.read:
+    resource: enterprise
+    description: See the enterprise's rulesets.
+  enterprise.rulesets.write:
+    resource: enterprise
+    description: Create, change and delete the enterprise's rulesets, which apply to every org's repos.
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
@@ -106,11 +124,11 @@ scopes:
     permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
-    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read]
+    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read]
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
-                  repo.properties.write, repo.collaborators.write]
+                  repo.properties.write, repo.collaborators.write, repo.rulesets.write]
   org:repos:
     permissions: [org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
@@ -118,16 +136,18 @@ scopes:
   org:members:
     extends: org:members:read
     permissions: [org.members.write]
+  org:rulesets:
+    permissions: [org.rulesets.read, org.rulesets.write]
   org:teams:read:
     permissions: [org.teams.read]
   org:teams:
     extends: org:teams:read
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
-    permissions: [enterprise.roles.read]
+    permissions: [enterprise.roles.read, enterprise.rulesets.read]
   enterprise:admin:
     extends: enterprise:read
-    permissions: [enterprise.roles.write]
+    permissions: [enterprise.roles.write, enterprise.rulesets.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -142,11 +162,11 @@ roles:
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read]
     maintain:
       extends: write
-      permissions: [repo.settings.write]
+      permissions: [repo.settings.write, repo.rulesets.read]
     admin:
       extends: maintain
       permissions: [repo.delete, repo.restore, repo.transfer,
-                    repo.properties.write, repo.collaborators.write]
+                    repo.properties.write, repo.collaborators.write, repo.rulesets.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
@@ -158,7 +178,8 @@ roles:
       permissions: [org.teams.read, org.members.read]
     owner:
       extends: member
-      permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write]
+      permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
+                    org.rulesets.read, org.rulesets.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.
@@ -171,4 +192,4 @@ roles:
     # Made with `hagane enterprise-owner`.
     owner:
       extends: member
-      permissions: [enterprise.roles.write]
+      permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write]

@@ -1,0 +1,536 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/rules"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Rulesets: the rules engine's skeleton. The same handlers serve the three
+// layers, enterprise, org and repo; RLS lets only the layer's write
+// permission change one (hagane_ruleset_writable). Branch writes through
+// the API check the rules here (checkRules), and gitdb's AuthzProvider
+// checks them on every git write, so the two agree.
+
+// layer is the level a ruleset request is at.
+type layer struct {
+	level    string // enterprise, org or repo
+	eid      uuid.UUID
+	oid, rid *uuid.UUID
+	source   string
+	repoOrg  uuid.UUID // a repo's org, for team bypass actors
+}
+
+func enterpriseLayer(ctx context.Context, slug string) (layer, error) {
+	eid, err := enterpriseID(ctx, slug)
+	return layer{level: "enterprise", eid: eid, source: slug}, err
+}
+
+func orgLayer(ctx context.Context, org string) (layer, error) {
+	oid, err := orgID(ctx, org)
+	if err != nil {
+		return layer{}, err
+	}
+	eid, err := q(ctx).OrgEnterprise(ctx, oid)
+	if err != nil {
+		return layer{}, internalError(err)
+	}
+	return layer{level: "org", eid: eid, oid: &oid, source: org, repoOrg: oid}, nil
+}
+
+func (s *Server) repoLayer(ctx context.Context) layer {
+	r := s.repoFrom(ctx)
+	rid := uuid.MustParse(r.ID)
+	return layer{level: "repo", eid: uuid.MustParse(r.Enterprise), rid: &rid, source: r.Owner + "/" + r.Name,
+		repoOrg: uuid.MustParse(r.OrgID)}
+}
+
+type bypassActor struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
+	out := api.Ruleset{Id: r.ID, Name: r.Name, Level: api.RulesetLevel(l.level), Source: l.source,
+		Target: api.RulesetTarget(r.Target), Enforcement: api.RulesetEnforcement(r.Enforcement),
+		Conditions: api.RulesetConditions{RefName: api.PatternCondition{Include: r.RefInclude, Exclude: r.RefExclude}},
+		Rules:      []api.RulesetRule{}, BypassActors: []api.BypassActor{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	if len(r.RepoInclude) > 0 {
+		out.Conditions.RepositoryName = api.PatternCondition{Include: r.RepoInclude, Exclude: r.RepoExclude}
+	}
+	var types []string
+	_ = json.Unmarshal(r.Rules, &types)
+	for _, t := range types {
+		out.Rules = append(out.Rules, api.RulesetRule{Type: api.RulesetRuleType(t)})
+	}
+	var actors []bypassActor
+	_ = json.Unmarshal(r.Bypass, &actors)
+	for _, a := range actors {
+		out.BypassActors = append(out.BypassActors, api.BypassActor{Kind: api.BypassActorKind(a.Kind), Name: a.Name})
+	}
+	return out
+}
+
+func (l layer) params(id *uuid.UUID) db.ListRulesetsParams {
+	return db.ListRulesetsParams{EnterpriseID: l.eid, Level: l.level, OrgID: l.oid, RepoID: l.rid, ID: id}
+}
+
+func listRulesets(ctx context.Context, l layer, cursor api.CursorParam, lim api.LimitParam) (api.RulesetPage, error) {
+	after, err := cursorOr(cursor)
+	if err != nil {
+		return api.RulesetPage{}, err
+	}
+	arg := l.params(nil)
+	if after != "" {
+		at, id, _ := strings.Cut(after, "\x00")
+		t, terr := time.Parse(time.RFC3339Nano, at)
+		u, uerr := uuid.Parse(id)
+		if terr != nil || uerr != nil {
+			return api.RulesetPage{}, problem(http.StatusBadRequest, "invalid_cursor", "The cursor is not one this API issued.")
+		}
+		arg.AfterAt, arg.AfterID = t, u
+	}
+	limit := limitOr(lim)
+	arg.Lim = int32(limit + 1)
+	rows, err := q(ctx).ListRulesets(ctx, arg)
+	if err != nil {
+		return api.RulesetPage{}, internalError(err)
+	}
+	page := api.RulesetPage{Items: []api.Ruleset{}}
+	for i, r := range rows {
+		if i == limit {
+			last := rows[limit-1]
+			page.NextCursor = encodeCursor(last.CreatedAt.Format(time.RFC3339Nano) + "\x00" + last.ID.String())
+			break
+		}
+		page.Items = append(page.Items, rulesetAPI(l, r))
+	}
+	return page, nil
+}
+
+func getRuleset(ctx context.Context, l layer, id uuid.UUID) (db.Ruleset, error) {
+	arg := l.params(&id)
+	arg.Lim = 1
+	rows, err := q(ctx).ListRulesets(ctx, arg)
+	if err != nil {
+		return db.Ruleset{}, internalError(err)
+	}
+	if len(rows) == 0 {
+		return db.Ruleset{}, problem(http.StatusNotFound, "not_found", "No such ruleset here.")
+	}
+	return rows[0], nil
+}
+
+// rulesetFields is a ruleset's settable fields, checked.
+type rulesetFields struct {
+	name, target, enforcement string
+	refInclude, refExclude    []string
+	repoInclude, repoExclude  []string
+	rules, bypass             []byte
+}
+
+func invalid(field, msg string) *Problem {
+	return &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: msg,
+		Errors: []FieldError{{Field: field, Message: msg}}}
+}
+
+func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetConditions, rs *[]api.RulesetRule, actors *[]api.BypassActor) error {
+	if cond != nil {
+		for _, p := range append(slices.Clone(cond.RefName.Include), cond.RefName.Exclude...) {
+			if !rules.ValidPattern(p) {
+				return invalid("conditions.ref_name", "not a pattern: "+p)
+			}
+		}
+		rn := cond.RepositoryName
+		if l.level == "repo" && (len(rn.Include) > 0 || len(rn.Exclude) > 0) {
+			return invalid("conditions.repository_name", "a repo's own ruleset has no repository condition")
+		}
+		if l.level != "repo" && len(rn.Include) == 0 {
+			return invalid("conditions.repository_name", "an org's or enterprise's ruleset names its repos (~ALL for every one)")
+		}
+		for _, p := range append(slices.Clone(rn.Include), rn.Exclude...) {
+			if !rules.ValidPattern(p) || p == "~DEFAULT_BRANCH" {
+				return invalid("conditions.repository_name", "not a repository pattern: "+p)
+			}
+		}
+		f.refInclude, f.refExclude = cond.RefName.Include, orEmpty(cond.RefName.Exclude)
+		f.repoInclude, f.repoExclude = orEmpty(rn.Include), orEmpty(rn.Exclude)
+	}
+	if rs != nil {
+		var types []string
+		for _, r := range *rs {
+			if !slices.Contains(types, string(r.Type)) {
+				types = append(types, string(r.Type))
+			}
+		}
+		f.rules, _ = json.Marshal(types)
+	}
+	if actors != nil {
+		out := []bypassActor{}
+		for _, a := range *actors {
+			if err := checkActor(ctx, l, a); err != nil {
+				return err
+			}
+			out = append(out, bypassActor{Kind: string(a.Kind), Name: a.Name})
+		}
+		f.bypass, _ = json.Marshal(out)
+	}
+	return nil
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// checkActor checks a bypass actor names something that exists: a repo
+// role of the enterprise, a user or bot of it, and at the org and repo
+// levels a team of the org.
+func checkActor(ctx context.Context, l layer, a api.BypassActor) error {
+	switch a.Kind {
+	case api.BypassActorKindRole:
+		_, err := q(ctx).FindRole(ctx, db.FindRoleParams{Level: "repo", Name: a.Name, EnterpriseID: l.eid})
+		if store.NotFound(err) {
+			return invalid("bypass_actors", "no repo role is named "+a.Name)
+		}
+		return dbErr(err)
+	case api.BypassActorKindUser:
+		_, err := q(ctx).FindPrincipalIn(ctx, db.FindPrincipalInParams{EnterpriseID: l.eid, Login: a.Name})
+		if store.NotFound(err) {
+			return invalid("bypass_actors", "no user or bot is named "+a.Name)
+		}
+		return dbErr(err)
+	case api.BypassActorKindTeam:
+		if l.level == "enterprise" {
+			return nil // a team of whichever org the repo is in
+		}
+		rows, err := q(ctx).ListTeams(ctx, db.ListTeamsParams{OrgID: l.repoOrg, Slug: a.Name, Lim: 1})
+		if err != nil {
+			return internalError(err)
+		}
+		if len(rows) == 0 {
+			return invalid("bypass_actors", "the org has no team "+a.Name)
+		}
+	}
+	return nil
+}
+
+func dbErr(err error) error {
+	if err != nil {
+		return internalError(err)
+	}
+	return nil
+}
+
+func (s *Server) createRuleset(ctx context.Context, l layer, b *api.CreateRuleset) (api.Ruleset, error) {
+	f := rulesetFields{name: b.Name, target: string(b.Target), enforcement: string(b.Enforcement)}
+	actors := b.BypassActors
+	if err := f.set(ctx, l, &b.Conditions, &b.Rules, &actors); err != nil {
+		return api.Ruleset{}, err
+	}
+	id, err := q(ctx).CreateRuleset(ctx, db.CreateRulesetParams{EnterpriseID: l.eid, OrgID: l.oid, RepoID: l.rid,
+		Name: f.name, Target: f.target, Enforcement: f.enforcement, RefInclude: f.refInclude, RefExclude: f.refExclude,
+		RepoInclude: f.repoInclude, RepoExclude: f.repoExclude, Rules: f.rules, Bypass: f.bypass, Now: s.now()})
+	if err != nil {
+		return api.Ruleset{}, internalError(err)
+	}
+	r, err := getRuleset(ctx, l, id)
+	if err != nil {
+		return api.Ruleset{}, err
+	}
+	out := rulesetAPI(l, r)
+	audited := stateFrom(ctx)
+	audited.resource, audited.detail = "ruleset:"+id.String(), map[string]any{"ruleset": out}
+	return out, nil
+}
+
+func (s *Server) updateRuleset(ctx context.Context, l layer, id uuid.UUID, b *api.UpdateRuleset) (api.Ruleset, error) {
+	r, err := getRuleset(ctx, l, id)
+	if err != nil {
+		return api.Ruleset{}, err
+	}
+	was := rulesetAPI(l, r)
+	f := rulesetFields{name: r.Name, target: r.Target, enforcement: r.Enforcement, refInclude: r.RefInclude,
+		refExclude: r.RefExclude, repoInclude: r.RepoInclude, repoExclude: r.RepoExclude, rules: r.Rules, bypass: r.Bypass}
+	if b.Name != nil {
+		f.name = *b.Name
+	}
+	if b.Target != nil {
+		f.target = string(*b.Target)
+	}
+	if b.Enforcement != nil {
+		f.enforcement = string(*b.Enforcement)
+	}
+	if err := f.set(ctx, l, b.Conditions, b.Rules, b.BypassActors); err != nil {
+		return api.Ruleset{}, err
+	}
+	if err := q(ctx).UpdateRuleset(ctx, db.UpdateRulesetParams{ID: id, Name: f.name, Target: f.target, Enforcement: f.enforcement,
+		RefInclude: f.refInclude, RefExclude: f.refExclude, RepoInclude: f.repoInclude, RepoExclude: f.repoExclude,
+		Rules: f.rules, Bypass: f.bypass, Now: s.now()}); err != nil {
+		return api.Ruleset{}, internalError(err)
+	}
+	r, err = getRuleset(ctx, l, id)
+	if err != nil {
+		return api.Ruleset{}, err
+	}
+	out := rulesetAPI(l, r)
+	audited := stateFrom(ctx)
+	audited.resource, audited.detail = "ruleset:"+id.String(), map[string]any{"ruleset": out, "was": was}
+	return out, nil
+}
+
+func (s *Server) deleteRuleset(ctx context.Context, l layer, id uuid.UUID) error {
+	r, err := getRuleset(ctx, l, id)
+	if err != nil {
+		return err
+	}
+	if err := q(ctx).DeleteRuleset(ctx, db.DeleteRulesetParams{ID: id, Now: s.now()}); err != nil {
+		return internalError(err)
+	}
+	audited := stateFrom(ctx)
+	audited.resource, audited.detail = "ruleset:"+id.String(), map[string]any{"ruleset": rulesetAPI(l, r)}
+	return nil
+}
+
+// --- the generated handlers, per layer ---
+
+func (s *Server) ListEnterpriseRulesets(ctx context.Context, req api.ListEnterpriseRulesetsRequestObject) (api.ListEnterpriseRulesetsResponseObject, error) {
+	l, err := enterpriseLayer(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	p, err := listRulesets(ctx, l, req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListEnterpriseRulesets200JSONResponse(p), nil
+}
+
+func (s *Server) CreateEnterpriseRuleset(ctx context.Context, req api.CreateEnterpriseRulesetRequestObject) (api.CreateEnterpriseRulesetResponseObject, error) {
+	l, err := enterpriseLayer(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.createRuleset(ctx, l, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateEnterpriseRuleset201JSONResponse(out), nil
+}
+
+func (s *Server) GetEnterpriseRuleset(ctx context.Context, req api.GetEnterpriseRulesetRequestObject) (api.GetEnterpriseRulesetResponseObject, error) {
+	l, err := enterpriseLayer(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	r, err := getRuleset(ctx, l, req.RulesetId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetEnterpriseRuleset200JSONResponse(rulesetAPI(l, r)), nil
+}
+
+func (s *Server) UpdateEnterpriseRuleset(ctx context.Context, req api.UpdateEnterpriseRulesetRequestObject) (api.UpdateEnterpriseRulesetResponseObject, error) {
+	l, err := enterpriseLayer(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.updateRuleset(ctx, l, req.RulesetId, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateEnterpriseRuleset200JSONResponse(out), nil
+}
+
+func (s *Server) DeleteEnterpriseRuleset(ctx context.Context, req api.DeleteEnterpriseRulesetRequestObject) (api.DeleteEnterpriseRulesetResponseObject, error) {
+	l, err := enterpriseLayer(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deleteRuleset(ctx, l, req.RulesetId); err != nil {
+		return nil, err
+	}
+	return api.DeleteEnterpriseRuleset204Response{}, nil
+}
+
+func (s *Server) ListOrgRulesets(ctx context.Context, req api.ListOrgRulesetsRequestObject) (api.ListOrgRulesetsResponseObject, error) {
+	l, err := orgLayer(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	p, err := listRulesets(ctx, l, req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListOrgRulesets200JSONResponse(p), nil
+}
+
+func (s *Server) CreateOrgRuleset(ctx context.Context, req api.CreateOrgRulesetRequestObject) (api.CreateOrgRulesetResponseObject, error) {
+	l, err := orgLayer(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.createRuleset(ctx, l, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateOrgRuleset201JSONResponse(out), nil
+}
+
+func (s *Server) GetOrgRuleset(ctx context.Context, req api.GetOrgRulesetRequestObject) (api.GetOrgRulesetResponseObject, error) {
+	l, err := orgLayer(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	r, err := getRuleset(ctx, l, req.RulesetId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetOrgRuleset200JSONResponse(rulesetAPI(l, r)), nil
+}
+
+func (s *Server) UpdateOrgRuleset(ctx context.Context, req api.UpdateOrgRulesetRequestObject) (api.UpdateOrgRulesetResponseObject, error) {
+	l, err := orgLayer(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.updateRuleset(ctx, l, req.RulesetId, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateOrgRuleset200JSONResponse(out), nil
+}
+
+func (s *Server) DeleteOrgRuleset(ctx context.Context, req api.DeleteOrgRulesetRequestObject) (api.DeleteOrgRulesetResponseObject, error) {
+	l, err := orgLayer(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deleteRuleset(ctx, l, req.RulesetId); err != nil {
+		return nil, err
+	}
+	return api.DeleteOrgRuleset204Response{}, nil
+}
+
+func (s *Server) ListRepoRulesets(ctx context.Context, req api.ListRepoRulesetsRequestObject) (api.ListRepoRulesetsResponseObject, error) {
+	p, err := listRulesets(ctx, s.repoLayer(ctx), req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListRepoRulesets200JSONResponse(p), nil
+}
+
+func (s *Server) CreateRepoRuleset(ctx context.Context, req api.CreateRepoRulesetRequestObject) (api.CreateRepoRulesetResponseObject, error) {
+	out, err := s.createRuleset(ctx, s.repoLayer(ctx), req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateRepoRuleset201JSONResponse(out), nil
+}
+
+func (s *Server) GetRepoRuleset(ctx context.Context, req api.GetRepoRulesetRequestObject) (api.GetRepoRulesetResponseObject, error) {
+	l := s.repoLayer(ctx)
+	r, err := getRuleset(ctx, l, req.RulesetId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetRepoRuleset200JSONResponse(rulesetAPI(l, r)), nil
+}
+
+func (s *Server) UpdateRepoRuleset(ctx context.Context, req api.UpdateRepoRulesetRequestObject) (api.UpdateRepoRulesetResponseObject, error) {
+	out, err := s.updateRuleset(ctx, s.repoLayer(ctx), req.RulesetId, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateRepoRuleset200JSONResponse(out), nil
+}
+
+func (s *Server) DeleteRepoRuleset(ctx context.Context, req api.DeleteRepoRulesetRequestObject) (api.DeleteRepoRulesetResponseObject, error) {
+	if err := s.deleteRuleset(ctx, s.repoLayer(ctx), req.RulesetId); err != nil {
+		return nil, err
+	}
+	return api.DeleteRepoRuleset204Response{}, nil
+}
+
+// --- applying them ---
+
+// repoRulesets turns the store's candidate rulesets into the engine's.
+func repoRulesets(rows []db.RepoRulesetsRow) []rules.Ruleset {
+	out := make([]rules.Ruleset, 0, len(rows))
+	for _, r := range rows {
+		rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
+			RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude,
+			Bypassed: r.Bypassed}
+		_ = json.Unmarshal(r.Rules, &rs.Rules)
+		out = append(out, rs)
+	}
+	return out
+}
+
+// fullRef is a branch's ref name; a full ref name stays as it is.
+func fullRef(name string) string {
+	if strings.HasPrefix(name, "refs/") {
+		return name
+	}
+	return "refs/heads/" + name
+}
+
+// checkRules applies the repo's rulesets to an API write of a ref: 403
+// ruleset_violation when one refuses it. Evaluate-mode hits are audited
+// (in the request's transaction, so a refused request leaves none).
+func (s *Server) checkRules(ctx context.Context, r *repoRow, ref string, op rules.Op, operation string) error {
+	rows, err := q(ctx).RepoRulesets(ctx, uuid.MustParse(r.ID))
+	if err != nil {
+		return internalError(err)
+	}
+	p := principalFrom(ctx)
+	agent := p != nil && p.Kind == "agent"
+	blocking, evaluated := rules.Check(repoRulesets(rows), rules.Repo{Name: r.Name, DefaultBranch: r.DefaultBranch}, ref, op, agent)
+	for _, h := range evaluated {
+		if err := s.record(ctx, AuditRecord{Event: "ruleset.evaluated", Operation: operation, Resource: "repo:" + r.ID,
+			Detail: map[string]any{"ruleset": h.RulesetID, "op": op.String(), "ref": ref, "rule": h.Rule}}, ""); err != nil {
+			return internalError(err)
+		}
+	}
+	if len(blocking) > 0 {
+		msgs := make([]string, len(blocking))
+		for i, h := range blocking {
+			msgs[i] = h.Message()
+		}
+		return problem(http.StatusForbidden, "ruleset_violation", strings.Join(msgs, "; ")+".")
+	}
+	return nil
+}
+
+func (s *Server) GetRulesForRef(ctx context.Context, req api.GetRulesForRefRequestObject) (api.GetRulesForRefResponseObject, error) {
+	r := s.repoFrom(ctx)
+	ref := fullRef(req.Params.Ref)
+	rows, err := q(ctx).RepoRulesets(ctx, uuid.MustParse(r.ID))
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.RefRules{Ref: ref, Rules: []api.AppliedRule{}}
+	repo := rules.Repo{Name: r.Name, DefaultBranch: r.DefaultBranch}
+	for _, rs := range repoRulesets(rows) {
+		if !rules.Applies(rs, repo, ref) {
+			continue
+		}
+		for _, t := range rs.Rules {
+			out.Rules = append(out.Rules, api.AppliedRule{Type: t, RulesetId: uuid.MustParse(rs.ID), Ruleset: rs.Name,
+				Level: api.AppliedRuleLevel(rs.Level), Enforcement: api.AppliedRuleEnforcement(rs.Enforcement), Bypassed: rs.Bypassed})
+		}
+	}
+	return api.GetRulesForRef200JSONResponse(out), nil
+}

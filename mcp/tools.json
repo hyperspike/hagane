@@ -705,6 +705,51 @@
     }
   },
   {
+    "name": "get_enterprise_ruleset",
+    "title": "Get one of the enterprise's rulesets",
+    "description": "Get one of the enterprise's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "ruleset_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "ruleset_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "ruleset_id": {
+          "in": "path",
+          "name": "ruleset_id"
+        }
+      },
+      "id": "getEnterpriseRuleset",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/rulesets/{ruleset_id}"
+    }
+  },
+  {
     "name": "get_org_member",
     "title": "Get an org member",
     "description": "Get an org member.",
@@ -747,6 +792,50 @@
       "id": "getOrgMember",
       "method": "GET",
       "path": "/orgs/{org}/members/{login}"
+    }
+  },
+  {
+    "name": "get_org_ruleset",
+    "title": "Get one of the org's rulesets",
+    "description": "Get one of the org's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ruleset_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "ruleset_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "ruleset_id": {
+          "in": "path",
+          "name": "ruleset_id"
+        }
+      },
+      "id": "getOrgRuleset",
+      "method": "GET",
+      "path": "/orgs/{org}/rulesets/{ruleset_id}"
     }
   },
   {
@@ -866,6 +955,60 @@
       "id": "getRawBlob",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/raw"
+    }
+  },
+  {
+    "name": "get_repo_ruleset",
+    "title": "Get one of the repo's rulesets",
+    "description": "Get one of the repo's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "ruleset_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "ruleset_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "ruleset_id": {
+          "in": "path",
+          "name": "ruleset_id"
+        }
+      },
+      "id": "getRepoRuleset",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
     }
   },
   {
@@ -1006,6 +1149,62 @@
       "id": "getRole",
       "method": "GET",
       "path": "/enterprises/{enterprise}/roles/{level}/{role}"
+    }
+  },
+  {
+    "name": "get_rules_for_ref",
+    "title": "The rules that apply to a ref",
+    "description": "The rules that apply to a ref. From every layer: the enterprise's, the org's and the repo's own\nrulesets, active and in evaluate mode, with whether you bypass each.\nAnyone who can read the code can see what protects it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A full ref name (refs/heads/..., refs/tags/...), or a branch name.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "ref",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRulesForRef",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/rules"
     }
   },
   {
@@ -1430,6 +1629,61 @@
     }
   },
   {
+    "name": "list_enterprise_rulesets",
+    "title": "List the enterprise's rulesets",
+    "description": "List the enterprise's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listEnterpriseRulesets",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/rulesets"
+    }
+  },
+  {
     "name": "list_forks",
     "title": "List forks visible to the caller",
     "description": "List forks visible to the caller.",
@@ -1727,6 +1981,60 @@
     }
   },
   {
+    "name": "list_org_rulesets",
+    "title": "List the org's rulesets",
+    "description": "List the org's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgRulesets",
+      "method": "GET",
+      "path": "/orgs/{org}/rulesets"
+    }
+  },
+  {
     "name": "list_org_transfers",
     "title": "List the repositories offered to an org",
     "description": "List the repositories offered to an org. Pending offers, oldest first.",
@@ -1778,6 +2086,70 @@
       "id": "listOrgTransfers",
       "method": "GET",
       "path": "/orgs/{org}/transfers"
+    }
+  },
+  {
+    "name": "list_repo_rulesets",
+    "title": "List the repo's rulesets",
+    "description": "List the repo's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoRulesets",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/rulesets"
     }
   },
   {

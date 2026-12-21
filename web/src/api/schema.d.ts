@@ -430,6 +430,173 @@ export interface paths {
         patch: operations["updateRole"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the enterprise's rulesets */
+        get: operations["listEnterpriseRulesets"];
+        put?: never;
+        /**
+         * Create a ruleset for the enterprise
+         * @description Applies to every repo of every org in the enterprise.
+         */
+        post: operations["createEnterpriseRuleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/rulesets/{ruleset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get one of the enterprise's rulesets */
+        get: operations["getEnterpriseRuleset"];
+        put?: never;
+        post?: never;
+        /** Delete one of the enterprise's rulesets */
+        delete: operations["deleteEnterpriseRuleset"];
+        options?: never;
+        head?: never;
+        /** Change one of the enterprise's rulesets */
+        patch: operations["updateEnterpriseRuleset"];
+        trace?: never;
+    };
+    "/orgs/{org}/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the org's rulesets */
+        get: operations["listOrgRulesets"];
+        put?: never;
+        /**
+         * Create a ruleset for the org
+         * @description Applies to the org's repos.
+         */
+        post: operations["createOrgRuleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/rulesets/{ruleset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get one of the org's rulesets */
+        get: operations["getOrgRuleset"];
+        put?: never;
+        post?: never;
+        /** Delete one of the org's rulesets */
+        delete: operations["deleteOrgRuleset"];
+        options?: never;
+        head?: never;
+        /** Change one of the org's rulesets */
+        patch: operations["updateOrgRuleset"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** List the repo's rulesets */
+        get: operations["listRepoRulesets"];
+        put?: never;
+        /**
+         * Create a ruleset for the repo
+         * @description Applies to the repo, and follows it through a transfer.
+         */
+        post: operations["createRepoRuleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/rulesets/{ruleset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get one of the repo's rulesets */
+        get: operations["getRepoRuleset"];
+        put?: never;
+        post?: never;
+        /** Delete one of the repo's rulesets */
+        delete: operations["deleteRepoRuleset"];
+        options?: never;
+        head?: never;
+        /** Change one of the repo's rulesets */
+        patch: operations["updateRepoRuleset"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The rules that apply to a ref
+         * @description From every layer: the enterprise's, the org's and the repo's own
+         *     rulesets, active and in evaluate mode, with whether you bypass each.
+         *     Anyone who can read the code can see what protects it.
+         */
+        get: operations["getRulesForRef"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/repos": {
         parameters: {
             query?: never;
@@ -1624,6 +1791,105 @@ export interface components {
             permissions?: string[];
             repo_role?: string;
         };
+        Ruleset: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            level: "enterprise" | "org" | "repo";
+            /** @description Whose it is: the enterprise's slug, the org's login, or owner/repo. */
+            source: string;
+            target: components["schemas"]["RulesetTarget"];
+            enforcement: components["schemas"]["RulesetEnforcement"];
+            conditions: components["schemas"]["RulesetConditions"];
+            rules: components["schemas"]["RulesetRule"][];
+            bypass_actors: components["schemas"]["BypassActor"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @enum {string} */
+        RulesetTarget: "branch" | "tag";
+        /**
+         * @description active refuses; evaluate refuses nothing, and audits what it would have
+         *     refused (ruleset.evaluated), to try a policy first; disabled does nothing.
+         * @enum {string}
+         */
+        RulesetEnforcement: "active" | "evaluate" | "disabled";
+        RulesetConditions: {
+            ref_name: components["schemas"]["PatternCondition"];
+            /** @description Which of the org's or enterprise's repos it applies to (not on a repo's own ruleset). Names match case-insensitively. */
+            repository_name?: components["schemas"]["PatternCondition"];
+        };
+        /**
+         * @description Globs: * matches within one path segment, ** across them, ? one
+         *     character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
+         *     matches everything. Ref patterns match the branch or tag name, without
+         *     refs/heads/ or refs/tags/.
+         */
+        PatternCondition: {
+            include: string[];
+            exclude?: string[];
+        };
+        RulesetRule: {
+            /**
+             * @description update: nobody may create or update a matching ref. deletion: nobody
+             *     may delete one. non_fast_forward: nobody may force-push one. agents:
+             *     agents may not create, update or delete one.
+             * @enum {string}
+             */
+            type: "update" | "deletion" | "non_fast_forward" | "agents";
+        };
+        /** @description Exempt from this ruleset. Agents never are. */
+        BypassActor: {
+            /**
+             * @description user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
+             * @enum {string}
+             */
+            kind: "user" | "team" | "role";
+            name: string;
+        };
+        RulesetPage: {
+            items: components["schemas"]["Ruleset"][];
+            next_cursor?: string | null;
+        };
+        CreateRuleset: {
+            name: string;
+            /** @default branch */
+            target: components["schemas"]["RulesetTarget"];
+            /** @default active */
+            enforcement: components["schemas"]["RulesetEnforcement"];
+            conditions: components["schemas"]["RulesetConditions"];
+            rules: components["schemas"]["RulesetRule"][];
+            bypass_actors?: components["schemas"]["BypassActor"][];
+        };
+        /** @description A partial update; a list given replaces the list. */
+        UpdateRuleset: {
+            name?: string;
+            target?: components["schemas"]["RulesetTarget"];
+            enforcement?: components["schemas"]["RulesetEnforcement"];
+            conditions?: components["schemas"]["RulesetConditions"];
+            rules?: components["schemas"]["RulesetRule"][];
+            bypass_actors?: components["schemas"]["BypassActor"][];
+        };
+        AppliedRule: {
+            type: string;
+            /** Format: uuid */
+            ruleset_id: string;
+            ruleset: string;
+            /** @enum {string} */
+            level: "enterprise" | "org" | "repo";
+            /** @enum {string} */
+            enforcement: "active" | "evaluate";
+            /** @description You are one of its bypass actors. */
+            bypassed: boolean;
+        };
+        RefRules: {
+            /** @description The full ref name. */
+            ref: string;
+            rules: components["schemas"]["AppliedRule"][];
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -1745,6 +2011,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        RulesetIDParam: string;
         RepoIDParam: string;
         /** @description Branch name. A name containing `/` is sent with each `/` escaped as `%2F`. */
         BranchParam: string;
@@ -2616,6 +2883,455 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseRulesets: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rulesets, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesetPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createEnterpriseRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRuleset"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ruleset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteEnterpriseRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateEnterpriseRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRuleset"];
+            };
+        };
+        responses: {
+            /** @description The ruleset, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgRulesets: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rulesets, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesetPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRuleset"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ruleset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRuleset"];
+            };
+        };
+        responses: {
+            /** @description The ruleset, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoRulesets: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rulesets, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesetPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRuleset"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ruleset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRepoRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                ruleset_id: components["parameters"]["RulesetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRuleset"];
+            };
+        };
+        responses: {
+            /** @description The ruleset, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRulesForRef: {
+        parameters: {
+            query: {
+                /** @description A full ref name (refs/heads/..., refs/tags/...), or a branch name. */
+                ref: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefRules"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

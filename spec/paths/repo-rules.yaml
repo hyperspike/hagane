@@ -1,0 +1,28 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getRulesForRef
+  summary: The rules that apply to a ref
+  description: |
+    From every layer: the enterprise's, the org's and the repo's own
+    rulesets, active and in evaluate mode, with whether you bypass each.
+    Anyone who can read the code can see what protects it.
+  tags: [rulesets]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: ref
+      in: query
+      required: true
+      description: A full ref name (refs/heads/..., refs/tags/...), or a branch name.
+      schema: {type: string, minLength: 1, maxLength: 255}
+  responses:
+    '200':
+      description: The rules.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RefRules'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

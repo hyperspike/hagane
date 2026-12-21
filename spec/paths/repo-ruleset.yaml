@@ -1,0 +1,53 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/RulesetIDParam'
+get:
+  operationId: getRepoRuleset
+  summary: Get one of the repo's rulesets
+  tags: [rulesets]
+  x-permission: repo.rulesets.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The ruleset.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Ruleset'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateRepoRuleset
+  summary: Change one of the repo's rulesets
+  tags: [rulesets]
+  x-permission: repo.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: ruleset.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateRuleset'}
+  responses:
+    '200':
+      description: The ruleset, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Ruleset'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRepoRuleset
+  summary: Delete one of the repo's rulesets
+  tags: [rulesets]
+  x-permission: repo.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: ruleset.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

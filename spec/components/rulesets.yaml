@@ -1,0 +1,117 @@
+Ruleset:
+  type: object
+  required: [id, name, level, source, target, enforcement, conditions, rules, bypass_actors, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    level: {type: string, enum: [enterprise, org, repo]}
+    source: {type: string, description: 'Whose it is: the enterprise''s slug, the org''s login, or owner/repo.'}
+    target: {$ref: '#/RulesetTarget'}
+    enforcement: {$ref: '#/RulesetEnforcement'}
+    conditions: {$ref: '#/RulesetConditions'}
+    rules: {type: array, items: {$ref: '#/RulesetRule'}}
+    bypass_actors: {type: array, items: {$ref: '#/BypassActor'}}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+RulesetTarget:
+  type: string
+  enum: [branch, tag]
+RulesetEnforcement:
+  type: string
+  enum: [active, evaluate, disabled]
+  description: |
+    active refuses; evaluate refuses nothing, and audits what it would have
+    refused (ruleset.evaluated), to try a policy first; disabled does nothing.
+RulesetConditions:
+  type: object
+  required: [ref_name]
+  properties:
+    ref_name: {$ref: '#/PatternCondition'}
+    repository_name:
+      allOf: [{$ref: '#/PatternCondition'}]
+      description: 'Which of the org''s or enterprise''s repos it applies to (not on a repo''s own ruleset). Names match case-insensitively.'
+PatternCondition:
+  type: object
+  required: [include]
+  description: |
+    Globs: * matches within one path segment, ** across them, ? one
+    character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
+    matches everything. Ref patterns match the branch or tag name, without
+    refs/heads/ or refs/tags/.
+  properties:
+    include: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 255}}
+    exclude: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 255}}
+RulesetRule:
+  type: object
+  required: [type]
+  properties:
+    type:
+      type: string
+      enum: [update, deletion, non_fast_forward, agents]
+      description: |
+        update: nobody may create or update a matching ref. deletion: nobody
+        may delete one. non_fast_forward: nobody may force-push one. agents:
+        agents may not create, update or delete one.
+BypassActor:
+  type: object
+  required: [kind, name]
+  description: Exempt from this ruleset. Agents never are.
+  properties:
+    kind:
+      type: string
+      enum: [user, team, role]
+      description: 'user: a user or bot, by login. team: a team of the repo''s org, by slug. role: a repo role; who holds all its permissions on the repo.'
+    name: {type: string, minLength: 1, maxLength: 100}
+RulesetPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Ruleset'}}
+    next_cursor: {type: string, nullable: true}
+CreateRuleset:
+  type: object
+  required: [name, conditions, rules]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100}
+    target:
+      allOf: [{$ref: '#/RulesetTarget'}]
+      default: branch
+    enforcement:
+      allOf: [{$ref: '#/RulesetEnforcement'}]
+      default: active
+    conditions: {$ref: '#/RulesetConditions'}
+    rules: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/RulesetRule'}}
+    bypass_actors: {type: array, maxItems: 50, items: {$ref: '#/BypassActor'}}
+UpdateRuleset:
+  type: object
+  description: A partial update; a list given replaces the list.
+  minProperties: 1
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100, x-go-type-skip-optional-pointer: false}
+    target:
+      allOf: [{$ref: '#/RulesetTarget'}]
+      x-go-type-skip-optional-pointer: false
+    enforcement:
+      allOf: [{$ref: '#/RulesetEnforcement'}]
+      x-go-type-skip-optional-pointer: false
+    conditions:
+      allOf: [{$ref: '#/RulesetConditions'}]
+      x-go-type-skip-optional-pointer: false
+    rules: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/RulesetRule'}, x-go-type-skip-optional-pointer: false}
+    bypass_actors: {type: array, maxItems: 50, items: {$ref: '#/BypassActor'}, x-go-type-skip-optional-pointer: false}
+AppliedRule:
+  type: object
+  required: [type, ruleset_id, ruleset, level, enforcement, bypassed]
+  properties:
+    type: {type: string}
+    ruleset_id: {type: string, format: uuid}
+    ruleset: {type: string}
+    level: {type: string, enum: [enterprise, org, repo]}
+    enforcement: {type: string, enum: [active, evaluate]}
+    bypassed: {type: boolean, description: 'You are one of its bypass actors.'}
+RefRules:
+  type: object
+  required: [ref, rules]
+  properties:
+    ref: {type: string, description: 'The full ref name.'}
+    rules: {type: array, items: {$ref: '#/AppliedRule'}}

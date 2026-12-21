@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -409,6 +410,9 @@ func (s *Server) CreateBranch(ctx context.Context, req api.CreateBranchRequestOb
 		}
 		commit = b.From
 	}
+	if err := s.checkRules(ctx, r, fullRef(b.Name), rules.Write, "createBranch"); err != nil {
+		return nil, err
+	}
 	// Old "" means the branch must not exist: gitdb's CAS refuses otherwise.
 	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: b.Name, New: commit})
 	if errors.Is(err, ErrRefConflict) {
@@ -435,6 +439,9 @@ func (s *Server) DeleteBranch(ctx context.Context, req api.DeleteBranchRequestOb
 	if req.Branch == r.DefaultBranch {
 		return nil, problem(http.StatusConflict, "default_branch", "The default branch can't be deleted.")
 	}
+	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Delete, "deleteBranch"); err != nil {
+		return nil, err
+	}
 	// The tombstone first: if gitdb refuses, the transaction rolls it back.
 	if err := q(ctx).PutDeletedBranch(ctx, db.PutDeletedBranchParams{RepoID: uuid.MustParse(r.ID), Name: req.Branch,
 		CommitID: c, DeletedAt: s.now()}); err != nil {
@@ -454,6 +461,9 @@ func (s *Server) RestoreBranch(ctx context.Context, req api.RestoreBranchRequest
 	}
 	if err != nil {
 		return nil, internalError(err)
+	}
+	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Write, "restoreBranch"); err != nil {
+		return nil, err
 	}
 	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: req.Branch, New: t.CommitID})
 	if errors.Is(err, ErrRefConflict) {
@@ -479,6 +489,14 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 	}
 	if !ok {
 		return nil, notFound()
+	}
+	// gitdb sees the service account here, so the rules are checked now: a
+	// rename deletes the old name and creates the new one.
+	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Delete, "renameBranch"); err != nil {
+		return nil, err
+	}
+	if err := s.checkRules(ctx, r, fullRef(req.Body.NewName), rules.Write, "renameBranch"); err != nil {
+		return nil, err
 	}
 	// As the service account: see AsService.
 	gctx := AsService(ctx)

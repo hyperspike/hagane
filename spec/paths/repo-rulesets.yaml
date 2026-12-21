@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listRepoRulesets
+  summary: List the repo's rulesets
+  tags: [rulesets]
+  x-permission: repo.rulesets.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of rulesets, oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RulesetPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createRepoRuleset
+  summary: Create a ruleset for the repo
+  description: Applies to the repo, and follows it through a transfer.
+  tags: [rulesets]
+  x-permission: repo.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: ruleset.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateRuleset'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Ruleset'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,218 @@
+// Package rules is the skeleton of Hagane's layered rules engine: rulesets
+// at the enterprise, org and repo levels that restrict what may happen to
+// matching refs. Every layer applies, so the most restrictive wins; a
+// ruleset's bypass actors are exempt from it alone, and agents never are.
+// A ruleset in evaluate mode blocks nothing: its would-be violations are
+// reported (and audited) so a policy can be tried before it is enforced.
+//
+// The store selects the rulesets that may apply to a repo and works out
+// whether the caller bypasses each (hagane_repo_rulesets); this package
+// matches refs and repo names and decides. Hagane's API asks it before a
+// branch write, and the gitdb AuthzProvider asks it on every ref write
+// gitdb checks, so git pushes and API writes meet the same rules.
+package rules
+
+import (
+	"strings"
+)
+
+// Op is what is being done to a ref.
+type Op int
+
+const (
+	// Write creates or updates a ref (gitdb's OP_WRITE, which doesn't
+	// tell the two apart).
+	Write Op = iota
+	// ForcePush updates a ref in a way that doesn't fast-forward.
+	ForcePush
+	// Delete deletes a ref.
+	Delete
+)
+
+func (o Op) String() string {
+	return [...]string{"write", "force_push", "delete"}[o]
+}
+
+// Rule types.
+const (
+	// Update: nobody may create or update a matching ref.
+	Update = "update"
+	// Deletion: nobody may delete a matching ref.
+	Deletion = "deletion"
+	// NonFastForward: nobody may force-push a matching ref.
+	NonFastForward = "non_fast_forward"
+	// Agents: agents may not create, update or delete a matching ref.
+	Agents = "agents"
+)
+
+// Types are the rule types, for validation.
+var Types = []string{Update, Deletion, NonFastForward, Agents}
+
+// Ruleset is a ruleset as it applies to one caller on one repo.
+type Ruleset struct {
+	ID, Name, Level          string // level: enterprise, org or repo
+	Target                   string // branch or tag
+	Enforcement              string // active or evaluate (disabled ones aren't loaded)
+	RefInclude, RefExclude   []string
+	RepoInclude, RepoExclude []string
+	Rules                    []string // rule types
+	Bypassed                 bool     // the caller is one of its bypass actors
+}
+
+// Hit is a rule that refuses (or, evaluated, would refuse) an operation.
+type Hit struct {
+	RulesetID, Ruleset, Level, Rule string
+	Evaluate                        bool
+}
+
+// Message is a hit as the caller is told it.
+func (h Hit) Message() string {
+	return "ruleset " + h.Ruleset + " (" + h.Level + "): " + describe[h.Rule]
+}
+
+var describe = map[string]string{
+	Update:         "the ref can't be created or updated",
+	Deletion:       "the ref can't be deleted",
+	NonFastForward: "the ref can't be force-pushed",
+	Agents:         "agents can't change the ref",
+}
+
+// Repo is what a ruleset's conditions see of the repo.
+type Repo struct {
+	Name, DefaultBranch string
+}
+
+// Check returns the rules that refuse op on ref (blocking) and those in
+// evaluate mode that would (evaluated). agent says the caller is an agent.
+// ref is a full ref name; one outside refs/heads/ and refs/tags/ matches
+// no ruleset.
+func Check(sets []Ruleset, repo Repo, ref string, op Op, agent bool) (blocking, evaluated []Hit) {
+	for _, rs := range sets {
+		if !Applies(rs, repo, ref) {
+			continue
+		}
+		for _, rule := range rs.Rules {
+			if !refuses(rule, op, agent) {
+				continue
+			}
+			h := Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: rule, Evaluate: rs.Enforcement == "evaluate"}
+			switch {
+			case h.Evaluate:
+				// Reported even for a bypass actor: evaluate shows what
+				// enforcing it would do, and bypass would still apply.
+				if !rs.Bypassed || agent {
+					evaluated = append(evaluated, h)
+				}
+			case rs.Bypassed && !agent:
+			default:
+				blocking = append(blocking, h)
+			}
+		}
+	}
+	return blocking, evaluated
+}
+
+func refuses(rule string, op Op, agent bool) bool {
+	switch rule {
+	case Update:
+		return op == Write || op == ForcePush
+	case Deletion:
+		return op == Delete
+	case NonFastForward:
+		return op == ForcePush
+	case Agents:
+		return agent
+	}
+	return false
+}
+
+// Applies says whether the ruleset's conditions match the repo and ref.
+func Applies(rs Ruleset, repo Repo, ref string) bool {
+	var prefix string
+	switch rs.Target {
+	case "branch":
+		prefix = "refs/heads/"
+	case "tag":
+		prefix = "refs/tags/"
+	default:
+		return false
+	}
+	name, ok := strings.CutPrefix(ref, prefix)
+	if !ok || name == "" {
+		return false
+	}
+	if rs.Level != "repo" && !matchAny(rs.RepoInclude, repo.Name, "", true) {
+		return false
+	}
+	if matchAny(rs.RepoExclude, repo.Name, "", true) {
+		return false
+	}
+	def := ""
+	if rs.Target == "branch" {
+		def = repo.DefaultBranch
+	}
+	return matchAny(rs.RefInclude, name, def, false) && !matchAny(rs.RefExclude, name, def, false)
+}
+
+// matchAny matches name against patterns: ~ALL matches everything, and
+// ~DEFAULT_BRANCH the default branch. Repo names match case-insensitively.
+func matchAny(patterns []string, name, def string, fold bool) bool {
+	for _, p := range patterns {
+		switch {
+		case p == "~ALL":
+			return true
+		case p == "~DEFAULT_BRANCH":
+			if def != "" && name == def {
+				return true
+			}
+		case fold && Match(strings.ToLower(p), strings.ToLower(name)):
+			return true
+		case !fold && Match(p, name):
+			return true
+		}
+	}
+	return false
+}
+
+// Match is a glob: * matches any run of characters but /, ** any run at
+// all, ? one character but /. Everything else matches itself.
+func Match(pattern, name string) bool {
+	if pattern == "" {
+		return name == ""
+	}
+	switch {
+	case strings.HasPrefix(pattern, "**"):
+		rest := strings.TrimLeft(pattern, "*")
+		for i := 0; i <= len(name); i++ {
+			if Match(rest, name[i:]) {
+				return true
+			}
+		}
+		return false
+	case pattern[0] == '*':
+		for i := 0; i <= len(name); i++ {
+			if Match(pattern[1:], name[i:]) {
+				return true
+			}
+			if i < len(name) && name[i] == '/' {
+				return false
+			}
+		}
+		return false
+	case name == "":
+		return false
+	case pattern[0] == '?':
+		return name[0] != '/' && Match(pattern[1:], name[1:])
+	default:
+		return pattern[0] == name[0] && Match(pattern[1:], name[1:])
+	}
+}
+
+// ValidPattern says p is a pattern Match can use: non-empty, and either a
+// special (~ALL, ~DEFAULT_BRANCH) or free of ~.
+func ValidPattern(p string) bool {
+	if p == "~ALL" || p == "~DEFAULT_BRANCH" {
+		return true
+	}
+	return p != "" && !strings.Contains(p, "~") && len(p) <= 255
+}

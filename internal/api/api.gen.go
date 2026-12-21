@@ -25,6 +25,45 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AppliedRuleEnforcement.
+const (
+	AppliedRuleEnforcementActive   AppliedRuleEnforcement = "active"
+	AppliedRuleEnforcementEvaluate AppliedRuleEnforcement = "evaluate"
+)
+
+// Valid indicates whether the value is a known member of the AppliedRuleEnforcement enum.
+func (e AppliedRuleEnforcement) Valid() bool {
+	switch e {
+	case AppliedRuleEnforcementActive:
+		return true
+	case AppliedRuleEnforcementEvaluate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppliedRuleLevel.
+const (
+	AppliedRuleLevelEnterprise AppliedRuleLevel = "enterprise"
+	AppliedRuleLevelOrg        AppliedRuleLevel = "org"
+	AppliedRuleLevelRepo       AppliedRuleLevel = "repo"
+)
+
+// Valid indicates whether the value is a known member of the AppliedRuleLevel enum.
+func (e AppliedRuleLevel) Valid() bool {
+	switch e {
+	case AppliedRuleLevelEnterprise:
+		return true
+	case AppliedRuleLevelOrg:
+		return true
+	case AppliedRuleLevelRepo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApprovalState.
 const (
 	ApprovalStateApproved ApprovalState = "approved"
@@ -67,6 +106,27 @@ func (e BlobViewMode) Valid() bool {
 	case BlobViewModeN100755:
 		return true
 	case BlobViewModeN120000:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BypassActorKind.
+const (
+	BypassActorKindRole BypassActorKind = "role"
+	BypassActorKindTeam BypassActorKind = "team"
+	BypassActorKindUser BypassActorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the BypassActorKind enum.
+func (e BypassActorKind) Valid() bool {
+	switch e {
+	case BypassActorKindRole:
+		return true
+	case BypassActorKindTeam:
+		return true
+	case BypassActorKindUser:
 		return true
 	default:
 		return false
@@ -307,6 +367,90 @@ func (e RoleLevel) Valid() bool {
 	}
 }
 
+// Defines values for RulesetLevel.
+const (
+	RulesetLevelEnterprise RulesetLevel = "enterprise"
+	RulesetLevelOrg        RulesetLevel = "org"
+	RulesetLevelRepo       RulesetLevel = "repo"
+)
+
+// Valid indicates whether the value is a known member of the RulesetLevel enum.
+func (e RulesetLevel) Valid() bool {
+	switch e {
+	case RulesetLevelEnterprise:
+		return true
+	case RulesetLevelOrg:
+		return true
+	case RulesetLevelRepo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RulesetEnforcement.
+const (
+	RulesetEnforcementActive   RulesetEnforcement = "active"
+	RulesetEnforcementDisabled RulesetEnforcement = "disabled"
+	RulesetEnforcementEvaluate RulesetEnforcement = "evaluate"
+)
+
+// Valid indicates whether the value is a known member of the RulesetEnforcement enum.
+func (e RulesetEnforcement) Valid() bool {
+	switch e {
+	case RulesetEnforcementActive:
+		return true
+	case RulesetEnforcementDisabled:
+		return true
+	case RulesetEnforcementEvaluate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RulesetRuleType.
+const (
+	Agents         RulesetRuleType = "agents"
+	Deletion       RulesetRuleType = "deletion"
+	NonFastForward RulesetRuleType = "non_fast_forward"
+	Update         RulesetRuleType = "update"
+)
+
+// Valid indicates whether the value is a known member of the RulesetRuleType enum.
+func (e RulesetRuleType) Valid() bool {
+	switch e {
+	case Agents:
+		return true
+	case Deletion:
+		return true
+	case NonFastForward:
+		return true
+	case Update:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RulesetTarget.
+const (
+	RulesetTargetBranch RulesetTarget = "branch"
+	RulesetTargetTag    RulesetTarget = "tag"
+)
+
+// Valid indicates whether the value is a known member of the RulesetTarget enum.
+func (e RulesetTarget) Valid() bool {
+	switch e {
+	case RulesetTargetBranch:
+		return true
+	case RulesetTargetTag:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamMemberKind.
 const (
 	TeamMemberKindBot  TeamMemberKind = "bot"
@@ -514,6 +658,23 @@ type AcceptTransfer struct {
 	Teams []TransferTeam `json:"teams,omitempty,omitzero"`
 }
 
+// AppliedRule defines model for AppliedRule.
+type AppliedRule struct {
+	// Bypassed You are one of its bypass actors.
+	Bypassed    bool                   `json:"bypassed"`
+	Enforcement AppliedRuleEnforcement `json:"enforcement"`
+	Level       AppliedRuleLevel       `json:"level"`
+	Ruleset     string                 `json:"ruleset"`
+	RulesetId   openapi_types.UUID     `json:"ruleset_id"`
+	Type        string                 `json:"type"`
+}
+
+// AppliedRuleEnforcement defines model for AppliedRule.Enforcement.
+type AppliedRuleEnforcement string
+
+// AppliedRuleLevel defines model for AppliedRule.Level.
+type AppliedRuleLevel string
+
 // Approval defines model for Approval.
 type Approval struct {
 	Agent string `json:"agent"`
@@ -614,6 +775,16 @@ type BranchPage struct {
 	Items      []Branch `json:"items"`
 	NextCursor string   `json:"next_cursor,omitzero"`
 }
+
+// BypassActor Exempt from this ruleset. Agents never are.
+type BypassActor struct {
+	// Kind user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
+	Kind BypassActorKind `json:"kind"`
+	Name string          `json:"name"`
+}
+
+// BypassActorKind user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
+type BypassActorKind string
 
 // Collaborator defines model for Collaborator.
 type Collaborator struct {
@@ -734,6 +905,16 @@ type CreateRole struct {
 
 // CreateRoleLevel defines model for CreateRole.Level.
 type CreateRoleLevel string
+
+// CreateRuleset defines model for CreateRuleset.
+type CreateRuleset struct {
+	BypassActors []BypassActor      `json:"bypass_actors,omitempty,omitzero"`
+	Conditions   RulesetConditions  `json:"conditions"`
+	Enforcement  RulesetEnforcement `json:"enforcement,omitempty,omitzero"`
+	Name         string             `json:"name"`
+	Rules        []RulesetRule      `json:"rules"`
+	Target       RulesetTarget      `json:"target,omitempty,omitzero"`
+}
 
 // CreateTeam defines model for CreateTeam.
 type CreateTeam struct {
@@ -921,6 +1102,15 @@ type OwnerRef struct {
 // OwnerRefKind defines model for OwnerRef.Kind.
 type OwnerRefKind string
 
+// PatternCondition Globs: * matches within one path segment, ** across them, ? one
+// character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
+// matches everything. Ref patterns match the branch or tag name, without
+// refs/heads/ or refs/tags/.
+type PatternCondition struct {
+	Exclude []string `json:"exclude,omitempty,omitzero"`
+	Include []string `json:"include"`
+}
+
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
 	// Code A stable machine-readable code, e.g. `agent_approval_required`.
@@ -954,6 +1144,13 @@ type Properties2 = []string
 // Properties_AdditionalProperties defines model for Properties.AdditionalProperties.
 type Properties_AdditionalProperties struct {
 	union json.RawMessage
+}
+
+// RefRules defines model for RefRules.
+type RefRules struct {
+	// Ref The full ref name.
+	Ref   string        `json:"ref"`
+	Rules []AppliedRule `json:"rules"`
 }
 
 // RenameBranch defines model for RenameBranch.
@@ -1025,6 +1222,67 @@ type RolePage struct {
 	Items      []Role `json:"items"`
 	NextCursor string `json:"next_cursor,omitzero"`
 }
+
+// Ruleset defines model for Ruleset.
+type Ruleset struct {
+	BypassActors []BypassActor     `json:"bypass_actors"`
+	Conditions   RulesetConditions `json:"conditions"`
+	CreatedAt    time.Time         `json:"created_at"`
+
+	// Enforcement active refuses; evaluate refuses nothing, and audits what it would have
+	// refused (ruleset.evaluated), to try a policy first; disabled does nothing.
+	Enforcement RulesetEnforcement `json:"enforcement"`
+	Id          openapi_types.UUID `json:"id"`
+	Level       RulesetLevel       `json:"level"`
+	Name        string             `json:"name"`
+	Rules       []RulesetRule      `json:"rules"`
+
+	// Source Whose it is: the enterprise's slug, the org's login, or owner/repo.
+	Source    string        `json:"source"`
+	Target    RulesetTarget `json:"target"`
+	UpdatedAt time.Time     `json:"updated_at"`
+}
+
+// RulesetLevel defines model for Ruleset.Level.
+type RulesetLevel string
+
+// RulesetConditions defines model for RulesetConditions.
+type RulesetConditions struct {
+	// RefName Globs: * matches within one path segment, ** across them, ? one
+	// character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
+	// matches everything. Ref patterns match the branch or tag name, without
+	// refs/heads/ or refs/tags/.
+	RefName PatternCondition `json:"ref_name"`
+
+	// RepositoryName Which of the org's or enterprise's repos it applies to (not on a repo's own ruleset). Names match case-insensitively.
+	RepositoryName PatternCondition `json:"repository_name,omitempty,omitzero"`
+}
+
+// RulesetEnforcement active refuses; evaluate refuses nothing, and audits what it would have
+// refused (ruleset.evaluated), to try a policy first; disabled does nothing.
+type RulesetEnforcement string
+
+// RulesetPage defines model for RulesetPage.
+type RulesetPage struct {
+	Items      []Ruleset `json:"items"`
+	NextCursor string    `json:"next_cursor,omitzero"`
+}
+
+// RulesetRule defines model for RulesetRule.
+type RulesetRule struct {
+	// Type update: nobody may create or update a matching ref. deletion: nobody
+	// may delete one. non_fast_forward: nobody may force-push one. agents:
+	// agents may not create, update or delete one.
+	Type RulesetRuleType `json:"type"`
+}
+
+// RulesetRuleType update: nobody may create or update a matching ref. deletion: nobody
+// may delete one. non_fast_forward: nobody may force-push one. agents:
+// agents may not create, update or delete one.
+type RulesetRuleType string
+
+// RulesetTarget defines model for RulesetTarget.
+type RulesetTarget string
 
 // SetCollaborator defines model for SetCollaborator.
 type SetCollaborator struct {
@@ -1247,6 +1505,16 @@ type UpdateRole struct {
 	RepoRole    *string   `json:"repo_role,omitempty"`
 }
 
+// UpdateRuleset A partial update; a list given replaces the list.
+type UpdateRuleset struct {
+	BypassActors *[]BypassActor      `json:"bypass_actors,omitempty"`
+	Conditions   *RulesetConditions  `json:"conditions,omitempty"`
+	Enforcement  *RulesetEnforcement `json:"enforcement,omitempty"`
+	Name         *string             `json:"name,omitempty"`
+	Rules        *[]RulesetRule      `json:"rules,omitempty"`
+	Target       *RulesetTarget      `json:"target,omitempty"`
+}
+
 // UpdateTeam A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that empty values can be set, not mistaken for absent.
 type UpdateTeam struct {
@@ -1321,6 +1589,9 @@ type RoleLevelParam = RoleLevel
 // RoleNameParam defines model for RoleNameParam.
 type RoleNameParam = string
 
+// RulesetIDParam defines model for RulesetIDParam.
+type RulesetIDParam = openapi_types.UUID
+
 // TeamParam defines model for TeamParam.
 type TeamParam = string
 
@@ -1349,6 +1620,13 @@ type PreconditionFailedResponse = Problem
 type ListRolesParams struct {
 	Level RoleLevel `form:"level,omitempty" json:"level,omitempty,omitzero"`
 
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor CursorParam `form:"cursor,omitempty" json:"cursor,omitempty,omitzero"`
+	Limit  LimitParam  `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+}
+
+// ListEnterpriseRulesetsParams defines parameters for ListEnterpriseRulesets.
+type ListEnterpriseRulesetsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor CursorParam `form:"cursor,omitempty" json:"cursor,omitempty,omitzero"`
 	Limit  LimitParam  `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
@@ -1388,6 +1666,13 @@ type CreateOrgRepositoryParams struct {
 
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey IdempotencyKeyParam `json:"Idempotency-Key,omitempty,omitzero"`
+}
+
+// ListOrgRulesetsParams defines parameters for ListOrgRulesets.
+type ListOrgRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor CursorParam `form:"cursor,omitempty" json:"cursor,omitempty,omitzero"`
+	Limit  LimitParam  `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
 }
 
 // ListTeamsParams defines parameters for ListTeams.
@@ -1548,6 +1833,19 @@ type GetRawBlobParams struct {
 	IfNoneMatch IfNoneMatchParam `json:"If-None-Match,omitempty,omitzero"`
 }
 
+// GetRulesForRefParams defines parameters for GetRulesForRef.
+type GetRulesForRefParams struct {
+	// Ref A full ref name (refs/heads/..., refs/tags/...), or a branch name.
+	Ref string `form:"ref" json:"ref"`
+}
+
+// ListRepoRulesetsParams defines parameters for ListRepoRulesets.
+type ListRepoRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor CursorParam `form:"cursor,omitempty" json:"cursor,omitempty,omitzero"`
+	Limit  LimitParam  `form:"limit,omitempty" json:"limit,omitempty,omitzero"`
+}
+
 // TransferRepositoryParams defines parameters for TransferRepository.
 type TransferRepositoryParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
@@ -1602,11 +1900,23 @@ type CreateRoleJSONRequestBody = CreateRole
 // UpdateRoleJSONRequestBody defines body for UpdateRole for application/json ContentType.
 type UpdateRoleJSONRequestBody = UpdateRole
 
+// CreateEnterpriseRulesetJSONRequestBody defines body for CreateEnterpriseRuleset for application/json ContentType.
+type CreateEnterpriseRulesetJSONRequestBody = CreateRuleset
+
+// UpdateEnterpriseRulesetJSONRequestBody defines body for UpdateEnterpriseRuleset for application/json ContentType.
+type UpdateEnterpriseRulesetJSONRequestBody = UpdateRuleset
+
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
 
 // CreateOrgRepositoryJSONRequestBody defines body for CreateOrgRepository for application/json ContentType.
 type CreateOrgRepositoryJSONRequestBody = CreateRepository
+
+// CreateOrgRulesetJSONRequestBody defines body for CreateOrgRuleset for application/json ContentType.
+type CreateOrgRulesetJSONRequestBody = CreateRuleset
+
+// UpdateOrgRulesetJSONRequestBody defines body for UpdateOrgRuleset for application/json ContentType.
+type UpdateOrgRulesetJSONRequestBody = UpdateRuleset
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = CreateTeam
@@ -1643,6 +1953,12 @@ type CreateForkJSONRequestBody = CreateFork
 
 // ReplacePropertiesJSONRequestBody defines body for ReplaceProperties for application/json ContentType.
 type ReplacePropertiesJSONRequestBody = Properties
+
+// CreateRepoRulesetJSONRequestBody defines body for CreateRepoRuleset for application/json ContentType.
+type CreateRepoRulesetJSONRequestBody = CreateRuleset
+
+// UpdateRepoRulesetJSONRequestBody defines body for UpdateRepoRuleset for application/json ContentType.
+type UpdateRepoRulesetJSONRequestBody = UpdateRuleset
 
 // ReplaceTopicsJSONRequestBody defines body for ReplaceTopics for application/json ContentType.
 type ReplaceTopicsJSONRequestBody = Topics
@@ -1770,6 +2086,21 @@ type ServerInterface interface {
 	// UpdateRole Change a custom role
 	// (PATCH /enterprises/{enterprise}/roles/{level}/{role})
 	UpdateRole(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, level RoleLevelParam, role RoleNameParam)
+	// ListEnterpriseRulesets List the enterprise's rulesets
+	// (GET /enterprises/{enterprise}/rulesets)
+	ListEnterpriseRulesets(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, params ListEnterpriseRulesetsParams)
+	// CreateEnterpriseRuleset Create a ruleset for the enterprise
+	// (POST /enterprises/{enterprise}/rulesets)
+	CreateEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam)
+	// DeleteEnterpriseRuleset Delete one of the enterprise's rulesets
+	// (DELETE /enterprises/{enterprise}/rulesets/{ruleset_id})
+	DeleteEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, rulesetId RulesetIDParam)
+	// GetEnterpriseRuleset Get one of the enterprise's rulesets
+	// (GET /enterprises/{enterprise}/rulesets/{ruleset_id})
+	GetEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, rulesetId RulesetIDParam)
+	// UpdateEnterpriseRuleset Change one of the enterprise's rulesets
+	// (PATCH /enterprises/{enterprise}/rulesets/{ruleset_id})
+	UpdateEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, rulesetId RulesetIDParam)
 	// ListOrgIdpGroups List the IdP groups a team in the org can link to
 	// (GET /orgs/{org}/idp-groups)
 	ListOrgIdpGroups(w http.ResponseWriter, r *http.Request, org OrgParam, params ListOrgIdpGroupsParams)
@@ -1791,6 +2122,21 @@ type ServerInterface interface {
 	// CreateOrgRepository Create a repository in an org
 	// (POST /orgs/{org}/repos)
 	CreateOrgRepository(w http.ResponseWriter, r *http.Request, org OrgParam, params CreateOrgRepositoryParams)
+	// ListOrgRulesets List the org's rulesets
+	// (GET /orgs/{org}/rulesets)
+	ListOrgRulesets(w http.ResponseWriter, r *http.Request, org OrgParam, params ListOrgRulesetsParams)
+	// CreateOrgRuleset Create a ruleset for the org
+	// (POST /orgs/{org}/rulesets)
+	CreateOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam)
+	// DeleteOrgRuleset Delete one of the org's rulesets
+	// (DELETE /orgs/{org}/rulesets/{ruleset_id})
+	DeleteOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam, rulesetId RulesetIDParam)
+	// GetOrgRuleset Get one of the org's rulesets
+	// (GET /orgs/{org}/rulesets/{ruleset_id})
+	GetOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam, rulesetId RulesetIDParam)
+	// UpdateOrgRuleset Change one of the org's rulesets
+	// (PATCH /orgs/{org}/rulesets/{ruleset_id})
+	UpdateOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam, rulesetId RulesetIDParam)
 	// ListTeams List an org's teams
 	// (GET /orgs/{org}/teams)
 	ListTeams(w http.ResponseWriter, r *http.Request, org OrgParam, params ListTeamsParams)
@@ -1911,6 +2257,24 @@ type ServerInterface interface {
 	// RestoreRepository Restore a soft-deleted repository
 	// (POST /repos/{owner}/{repo}/restore)
 	RestoreRepository(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam)
+	// GetRulesForRef The rules that apply to a ref
+	// (GET /repos/{owner}/{repo}/rules)
+	GetRulesForRef(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetRulesForRefParams)
+	// ListRepoRulesets List the repo's rulesets
+	// (GET /repos/{owner}/{repo}/rulesets)
+	ListRepoRulesets(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListRepoRulesetsParams)
+	// CreateRepoRuleset Create a ruleset for the repo
+	// (POST /repos/{owner}/{repo}/rulesets)
+	CreateRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam)
+	// DeleteRepoRuleset Delete one of the repo's rulesets
+	// (DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id})
+	DeleteRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam)
+	// GetRepoRuleset Get one of the repo's rulesets
+	// (GET /repos/{owner}/{repo}/rulesets/{ruleset_id})
+	GetRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam)
+	// UpdateRepoRuleset Change one of the repo's rulesets
+	// (PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id})
+	UpdateRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam)
 	// GetTopics Get a repository's topics
 	// (GET /repos/{owner}/{repo}/topics)
 	GetTopics(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam)
@@ -2244,6 +2608,192 @@ func (siw *ServerInterfaceWrapper) UpdateRole(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateRole(w, r, enterprise, level, role)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEnterpriseRulesets operation middleware
+func (siw *ServerInterfaceWrapper) ListEnterpriseRulesets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "enterprise" -------------
+	var enterprise EnterpriseParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enterprise", r.PathValue("enterprise"), &enterprise, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enterprise", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEnterpriseRulesetsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEnterpriseRulesets(w, r, enterprise, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEnterpriseRuleset operation middleware
+func (siw *ServerInterfaceWrapper) CreateEnterpriseRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "enterprise" -------------
+	var enterprise EnterpriseParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enterprise", r.PathValue("enterprise"), &enterprise, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enterprise", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEnterpriseRuleset(w, r, enterprise)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEnterpriseRuleset operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEnterpriseRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "enterprise" -------------
+	var enterprise EnterpriseParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enterprise", r.PathValue("enterprise"), &enterprise, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enterprise", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEnterpriseRuleset(w, r, enterprise, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEnterpriseRuleset operation middleware
+func (siw *ServerInterfaceWrapper) GetEnterpriseRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "enterprise" -------------
+	var enterprise EnterpriseParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enterprise", r.PathValue("enterprise"), &enterprise, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enterprise", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEnterpriseRuleset(w, r, enterprise, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateEnterpriseRuleset operation middleware
+func (siw *ServerInterfaceWrapper) UpdateEnterpriseRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "enterprise" -------------
+	var enterprise EnterpriseParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enterprise", r.PathValue("enterprise"), &enterprise, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enterprise", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateEnterpriseRuleset(w, r, enterprise, rulesetId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2596,6 +3146,192 @@ func (siw *ServerInterfaceWrapper) CreateOrgRepository(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateOrgRepository(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrgRulesets operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgRulesets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrgRulesetsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgRulesets(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrgRuleset operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrgRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrgRuleset(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrgRuleset operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrgRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrgRuleset(w, r, org, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrgRuleset operation middleware
+func (siw *ServerInterfaceWrapper) GetOrgRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrgRuleset(w, r, org, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrgRuleset operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrgRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrgRuleset(w, r, org, rulesetId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4769,6 +5505,288 @@ func (siw *ServerInterfaceWrapper) RestoreRepository(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetRulesForRef operation middleware
+func (siw *ServerInterfaceWrapper) GetRulesForRef(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRulesForRefParams
+
+	// ------------- Required query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRulesForRef(w, r, owner, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoRulesets operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoRulesets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepoRulesetsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoRulesets(w, r, owner, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRepoRuleset operation middleware
+func (siw *ServerInterfaceWrapper) CreateRepoRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRepoRuleset(w, r, owner, repo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRepoRuleset operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRepoRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRepoRuleset(w, r, owner, repo, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepoRuleset operation middleware
+func (siw *ServerInterfaceWrapper) GetRepoRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepoRuleset(w, r, owner, repo, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRepoRuleset operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRepoRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ruleset_id" -------------
+	var rulesetId RulesetIDParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset_id", r.PathValue("ruleset_id"), &rulesetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRepoRuleset(w, r, owner, repo, rulesetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTopics operation middleware
 func (siw *ServerInterfaceWrapper) GetTopics(w http.ResponseWriter, r *http.Request) {
 
@@ -5346,6 +6364,22 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/enterprises/{enterprise}/roles/{level}/{role}", wrapper.DeleteRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/enterprises/{enterprise}/roles/{level}/{role}", wrapper.GetRole)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/enterprises/{enterprise}/roles/{level}/{role}", wrapper.UpdateRole)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/enterprises/{enterprise}/rulesets", wrapper.ListEnterpriseRulesets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/enterprises/{enterprise}/rulesets", wrapper.CreateEnterpriseRuleset)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/enterprises/{enterprise}/rulesets/{ruleset_id}", wrapper.DeleteEnterpriseRuleset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/enterprises/{enterprise}/rulesets/{ruleset_id}", wrapper.GetEnterpriseRuleset)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/enterprises/{enterprise}/rulesets/{ruleset_id}", wrapper.UpdateEnterpriseRuleset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/rulesets", wrapper.ListOrgRulesets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/rulesets", wrapper.CreateOrgRuleset)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/rulesets/{ruleset_id}", wrapper.DeleteOrgRuleset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/rulesets/{ruleset_id}", wrapper.GetOrgRuleset)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/rulesets/{ruleset_id}", wrapper.UpdateOrgRuleset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/rulesets", wrapper.ListRepoRulesets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repos/{owner}/{repo}/rulesets", wrapper.CreateRepoRuleset)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/repos/{owner}/{repo}/rulesets/{ruleset_id}", wrapper.DeleteRepoRuleset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/rulesets/{ruleset_id}", wrapper.GetRepoRuleset)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/repos/{owner}/{repo}/rulesets/{ruleset_id}", wrapper.UpdateRepoRuleset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/rules", wrapper.GetRulesForRef)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/user/repos", wrapper.CreateUserRepository)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/repos/{owner}/{repo}", wrapper.DeleteRepository)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}", wrapper.GetRepository)
@@ -5968,6 +7002,313 @@ func (response UpdateRoledefaultApplicationProblemPlusJSONResponse) VisitUpdateR
 	return err
 }
 
+type ListEnterpriseRulesetsRequestObject struct {
+	Enterprise EnterpriseParam `json:"enterprise"`
+	Params     ListEnterpriseRulesetsParams
+}
+
+type ListEnterpriseRulesetsResponseObject interface {
+	VisitListEnterpriseRulesetsResponse(w http.ResponseWriter) error
+}
+
+type ListEnterpriseRulesets200JSONResponse RulesetPage
+
+func (response ListEnterpriseRulesets200JSONResponse) VisitListEnterpriseRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEnterpriseRulesets404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response ListEnterpriseRulesets404ApplicationProblemPlusJSONResponse) VisitListEnterpriseRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEnterpriseRulesetsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListEnterpriseRulesetsdefaultApplicationProblemPlusJSONResponse) VisitListEnterpriseRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEnterpriseRulesetRequestObject struct {
+	Enterprise EnterpriseParam `json:"enterprise"`
+	Body       *CreateEnterpriseRulesetJSONRequestBody
+}
+
+type CreateEnterpriseRulesetResponseObject interface {
+	VisitCreateEnterpriseRulesetResponse(w http.ResponseWriter) error
+}
+
+type CreateEnterpriseRuleset201JSONResponse Ruleset
+
+func (response CreateEnterpriseRuleset201JSONResponse) VisitCreateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEnterpriseRuleset400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CreateEnterpriseRuleset400ApplicationProblemPlusJSONResponse) VisitCreateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEnterpriseRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CreateEnterpriseRuleset404ApplicationProblemPlusJSONResponse) VisitCreateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse) VisitCreateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEnterpriseRulesetRequestObject struct {
+	Enterprise EnterpriseParam `json:"enterprise"`
+	RulesetId  RulesetIDParam  `json:"ruleset_id"`
+}
+
+type DeleteEnterpriseRulesetResponseObject interface {
+	VisitDeleteEnterpriseRulesetResponse(w http.ResponseWriter) error
+}
+
+type DeleteEnterpriseRuleset204Response struct {
+}
+
+func (response DeleteEnterpriseRuleset204Response) VisitDeleteEnterpriseRulesetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEnterpriseRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteEnterpriseRuleset404ApplicationProblemPlusJSONResponse) VisitDeleteEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse) VisitDeleteEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnterpriseRulesetRequestObject struct {
+	Enterprise EnterpriseParam `json:"enterprise"`
+	RulesetId  RulesetIDParam  `json:"ruleset_id"`
+}
+
+type GetEnterpriseRulesetResponseObject interface {
+	VisitGetEnterpriseRulesetResponse(w http.ResponseWriter) error
+}
+
+type GetEnterpriseRuleset200JSONResponse Ruleset
+
+func (response GetEnterpriseRuleset200JSONResponse) VisitGetEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnterpriseRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetEnterpriseRuleset404ApplicationProblemPlusJSONResponse) VisitGetEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse) VisitGetEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEnterpriseRulesetRequestObject struct {
+	Enterprise EnterpriseParam `json:"enterprise"`
+	RulesetId  RulesetIDParam  `json:"ruleset_id"`
+	Body       *UpdateEnterpriseRulesetJSONRequestBody
+}
+
+type UpdateEnterpriseRulesetResponseObject interface {
+	VisitUpdateEnterpriseRulesetResponse(w http.ResponseWriter) error
+}
+
+type UpdateEnterpriseRuleset200JSONResponse Ruleset
+
+func (response UpdateEnterpriseRuleset200JSONResponse) VisitUpdateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEnterpriseRuleset400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateEnterpriseRuleset400ApplicationProblemPlusJSONResponse) VisitUpdateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEnterpriseRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateEnterpriseRuleset404ApplicationProblemPlusJSONResponse) VisitUpdateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateEnterpriseRulesetdefaultApplicationProblemPlusJSONResponse) VisitUpdateEnterpriseRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrgIdpGroupsRequestObject struct {
 	Org    OrgParam `json:"org"`
 	Params ListOrgIdpGroupsParams
@@ -6462,6 +7803,313 @@ type CreateOrgRepositorydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateOrgRepositorydefaultApplicationProblemPlusJSONResponse) VisitCreateOrgRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgRulesetsRequestObject struct {
+	Org    OrgParam `json:"org"`
+	Params ListOrgRulesetsParams
+}
+
+type ListOrgRulesetsResponseObject interface {
+	VisitListOrgRulesetsResponse(w http.ResponseWriter) error
+}
+
+type ListOrgRulesets200JSONResponse RulesetPage
+
+func (response ListOrgRulesets200JSONResponse) VisitListOrgRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgRulesets404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrgRulesets404ApplicationProblemPlusJSONResponse) VisitListOrgRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgRulesetsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListOrgRulesetsdefaultApplicationProblemPlusJSONResponse) VisitListOrgRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrgRulesetRequestObject struct {
+	Org  OrgParam `json:"org"`
+	Body *CreateOrgRulesetJSONRequestBody
+}
+
+type CreateOrgRulesetResponseObject interface {
+	VisitCreateOrgRulesetResponse(w http.ResponseWriter) error
+}
+
+type CreateOrgRuleset201JSONResponse Ruleset
+
+func (response CreateOrgRuleset201JSONResponse) VisitCreateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrgRuleset400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CreateOrgRuleset400ApplicationProblemPlusJSONResponse) VisitCreateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrgRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CreateOrgRuleset404ApplicationProblemPlusJSONResponse) VisitCreateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrgRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateOrgRulesetdefaultApplicationProblemPlusJSONResponse) VisitCreateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrgRulesetRequestObject struct {
+	Org       OrgParam       `json:"org"`
+	RulesetId RulesetIDParam `json:"ruleset_id"`
+}
+
+type DeleteOrgRulesetResponseObject interface {
+	VisitDeleteOrgRulesetResponse(w http.ResponseWriter) error
+}
+
+type DeleteOrgRuleset204Response struct {
+}
+
+func (response DeleteOrgRuleset204Response) VisitDeleteOrgRulesetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOrgRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteOrgRuleset404ApplicationProblemPlusJSONResponse) VisitDeleteOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrgRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteOrgRulesetdefaultApplicationProblemPlusJSONResponse) VisitDeleteOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgRulesetRequestObject struct {
+	Org       OrgParam       `json:"org"`
+	RulesetId RulesetIDParam `json:"ruleset_id"`
+}
+
+type GetOrgRulesetResponseObject interface {
+	VisitGetOrgRulesetResponse(w http.ResponseWriter) error
+}
+
+type GetOrgRuleset200JSONResponse Ruleset
+
+func (response GetOrgRuleset200JSONResponse) VisitGetOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetOrgRuleset404ApplicationProblemPlusJSONResponse) VisitGetOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOrgRulesetdefaultApplicationProblemPlusJSONResponse) VisitGetOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrgRulesetRequestObject struct {
+	Org       OrgParam       `json:"org"`
+	RulesetId RulesetIDParam `json:"ruleset_id"`
+	Body      *UpdateOrgRulesetJSONRequestBody
+}
+
+type UpdateOrgRulesetResponseObject interface {
+	VisitUpdateOrgRulesetResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrgRuleset200JSONResponse Ruleset
+
+func (response UpdateOrgRuleset200JSONResponse) VisitUpdateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrgRuleset400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateOrgRuleset400ApplicationProblemPlusJSONResponse) VisitUpdateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrgRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateOrgRuleset404ApplicationProblemPlusJSONResponse) VisitUpdateOrgRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrgRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateOrgRulesetdefaultApplicationProblemPlusJSONResponse) VisitUpdateOrgRulesetResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -9468,6 +11116,375 @@ func (response RestoreRepositorydefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetRulesForRefRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params GetRulesForRefParams
+}
+
+type GetRulesForRefResponseObject interface {
+	VisitGetRulesForRefResponse(w http.ResponseWriter) error
+}
+
+type GetRulesForRef200JSONResponse RefRules
+
+func (response GetRulesForRef200JSONResponse) VisitGetRulesForRefResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRulesForRef404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetRulesForRef404ApplicationProblemPlusJSONResponse) VisitGetRulesForRefResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRulesForRefdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRulesForRefdefaultApplicationProblemPlusJSONResponse) VisitGetRulesForRefResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoRulesetsRequestObject struct {
+	Owner  OwnerParam `json:"owner"`
+	Repo   RepoParam  `json:"repo"`
+	Params ListRepoRulesetsParams
+}
+
+type ListRepoRulesetsResponseObject interface {
+	VisitListRepoRulesetsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoRulesets200JSONResponse RulesetPage
+
+func (response ListRepoRulesets200JSONResponse) VisitListRepoRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoRulesets404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepoRulesets404ApplicationProblemPlusJSONResponse) VisitListRepoRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoRulesetsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRepoRulesetsdefaultApplicationProblemPlusJSONResponse) VisitListRepoRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoRulesetRequestObject struct {
+	Owner OwnerParam `json:"owner"`
+	Repo  RepoParam  `json:"repo"`
+	Body  *CreateRepoRulesetJSONRequestBody
+}
+
+type CreateRepoRulesetResponseObject interface {
+	VisitCreateRepoRulesetResponse(w http.ResponseWriter) error
+}
+
+type CreateRepoRuleset201JSONResponse Ruleset
+
+func (response CreateRepoRuleset201JSONResponse) VisitCreateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoRuleset400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CreateRepoRuleset400ApplicationProblemPlusJSONResponse) VisitCreateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response CreateRepoRuleset404ApplicationProblemPlusJSONResponse) VisitCreateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateRepoRulesetdefaultApplicationProblemPlusJSONResponse) VisitCreateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoRulesetRequestObject struct {
+	Owner     OwnerParam     `json:"owner"`
+	Repo      RepoParam      `json:"repo"`
+	RulesetId RulesetIDParam `json:"ruleset_id"`
+}
+
+type DeleteRepoRulesetResponseObject interface {
+	VisitDeleteRepoRulesetResponse(w http.ResponseWriter) error
+}
+
+type DeleteRepoRuleset204Response struct {
+}
+
+func (response DeleteRepoRuleset204Response) VisitDeleteRepoRulesetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRepoRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteRepoRuleset404ApplicationProblemPlusJSONResponse) VisitDeleteRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteRepoRulesetdefaultApplicationProblemPlusJSONResponse) VisitDeleteRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoRulesetRequestObject struct {
+	Owner     OwnerParam     `json:"owner"`
+	Repo      RepoParam      `json:"repo"`
+	RulesetId RulesetIDParam `json:"ruleset_id"`
+}
+
+type GetRepoRulesetResponseObject interface {
+	VisitGetRepoRulesetResponse(w http.ResponseWriter) error
+}
+
+type GetRepoRuleset200JSONResponse Ruleset
+
+func (response GetRepoRuleset200JSONResponse) VisitGetRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepoRuleset404ApplicationProblemPlusJSONResponse) VisitGetRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRepoRulesetdefaultApplicationProblemPlusJSONResponse) VisitGetRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRepoRulesetRequestObject struct {
+	Owner     OwnerParam     `json:"owner"`
+	Repo      RepoParam      `json:"repo"`
+	RulesetId RulesetIDParam `json:"ruleset_id"`
+	Body      *UpdateRepoRulesetJSONRequestBody
+}
+
+type UpdateRepoRulesetResponseObject interface {
+	VisitUpdateRepoRulesetResponse(w http.ResponseWriter) error
+}
+
+type UpdateRepoRuleset200JSONResponse Ruleset
+
+func (response UpdateRepoRuleset200JSONResponse) VisitUpdateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRepoRuleset400ApplicationProblemPlusJSONResponse struct {
+	BadRequestResponseApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateRepoRuleset400ApplicationProblemPlusJSONResponse) VisitUpdateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRepoRuleset404ApplicationProblemPlusJSONResponse struct {
+	NotFoundResponseApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateRepoRuleset404ApplicationProblemPlusJSONResponse) VisitUpdateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundResponseApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRepoRulesetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateRepoRulesetdefaultApplicationProblemPlusJSONResponse) VisitUpdateRepoRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTopicsRequestObject struct {
 	Owner OwnerParam `json:"owner"`
 	Repo  RepoParam  `json:"repo"`
@@ -10137,6 +12154,21 @@ type StrictServerInterface interface {
 	// UpdateRole Change a custom role
 	// (PATCH /enterprises/{enterprise}/roles/{level}/{role})
 	UpdateRole(ctx context.Context, request UpdateRoleRequestObject) (UpdateRoleResponseObject, error)
+	// ListEnterpriseRulesets List the enterprise's rulesets
+	// (GET /enterprises/{enterprise}/rulesets)
+	ListEnterpriseRulesets(ctx context.Context, request ListEnterpriseRulesetsRequestObject) (ListEnterpriseRulesetsResponseObject, error)
+	// CreateEnterpriseRuleset Create a ruleset for the enterprise
+	// (POST /enterprises/{enterprise}/rulesets)
+	CreateEnterpriseRuleset(ctx context.Context, request CreateEnterpriseRulesetRequestObject) (CreateEnterpriseRulesetResponseObject, error)
+	// DeleteEnterpriseRuleset Delete one of the enterprise's rulesets
+	// (DELETE /enterprises/{enterprise}/rulesets/{ruleset_id})
+	DeleteEnterpriseRuleset(ctx context.Context, request DeleteEnterpriseRulesetRequestObject) (DeleteEnterpriseRulesetResponseObject, error)
+	// GetEnterpriseRuleset Get one of the enterprise's rulesets
+	// (GET /enterprises/{enterprise}/rulesets/{ruleset_id})
+	GetEnterpriseRuleset(ctx context.Context, request GetEnterpriseRulesetRequestObject) (GetEnterpriseRulesetResponseObject, error)
+	// UpdateEnterpriseRuleset Change one of the enterprise's rulesets
+	// (PATCH /enterprises/{enterprise}/rulesets/{ruleset_id})
+	UpdateEnterpriseRuleset(ctx context.Context, request UpdateEnterpriseRulesetRequestObject) (UpdateEnterpriseRulesetResponseObject, error)
 	// ListOrgIdpGroups List the IdP groups a team in the org can link to
 	// (GET /orgs/{org}/idp-groups)
 	ListOrgIdpGroups(ctx context.Context, request ListOrgIdpGroupsRequestObject) (ListOrgIdpGroupsResponseObject, error)
@@ -10158,6 +12190,21 @@ type StrictServerInterface interface {
 	// CreateOrgRepository Create a repository in an org
 	// (POST /orgs/{org}/repos)
 	CreateOrgRepository(ctx context.Context, request CreateOrgRepositoryRequestObject) (CreateOrgRepositoryResponseObject, error)
+	// ListOrgRulesets List the org's rulesets
+	// (GET /orgs/{org}/rulesets)
+	ListOrgRulesets(ctx context.Context, request ListOrgRulesetsRequestObject) (ListOrgRulesetsResponseObject, error)
+	// CreateOrgRuleset Create a ruleset for the org
+	// (POST /orgs/{org}/rulesets)
+	CreateOrgRuleset(ctx context.Context, request CreateOrgRulesetRequestObject) (CreateOrgRulesetResponseObject, error)
+	// DeleteOrgRuleset Delete one of the org's rulesets
+	// (DELETE /orgs/{org}/rulesets/{ruleset_id})
+	DeleteOrgRuleset(ctx context.Context, request DeleteOrgRulesetRequestObject) (DeleteOrgRulesetResponseObject, error)
+	// GetOrgRuleset Get one of the org's rulesets
+	// (GET /orgs/{org}/rulesets/{ruleset_id})
+	GetOrgRuleset(ctx context.Context, request GetOrgRulesetRequestObject) (GetOrgRulesetResponseObject, error)
+	// UpdateOrgRuleset Change one of the org's rulesets
+	// (PATCH /orgs/{org}/rulesets/{ruleset_id})
+	UpdateOrgRuleset(ctx context.Context, request UpdateOrgRulesetRequestObject) (UpdateOrgRulesetResponseObject, error)
 	// ListTeams List an org's teams
 	// (GET /orgs/{org}/teams)
 	ListTeams(ctx context.Context, request ListTeamsRequestObject) (ListTeamsResponseObject, error)
@@ -10278,6 +12325,24 @@ type StrictServerInterface interface {
 	// RestoreRepository Restore a soft-deleted repository
 	// (POST /repos/{owner}/{repo}/restore)
 	RestoreRepository(ctx context.Context, request RestoreRepositoryRequestObject) (RestoreRepositoryResponseObject, error)
+	// GetRulesForRef The rules that apply to a ref
+	// (GET /repos/{owner}/{repo}/rules)
+	GetRulesForRef(ctx context.Context, request GetRulesForRefRequestObject) (GetRulesForRefResponseObject, error)
+	// ListRepoRulesets List the repo's rulesets
+	// (GET /repos/{owner}/{repo}/rulesets)
+	ListRepoRulesets(ctx context.Context, request ListRepoRulesetsRequestObject) (ListRepoRulesetsResponseObject, error)
+	// CreateRepoRuleset Create a ruleset for the repo
+	// (POST /repos/{owner}/{repo}/rulesets)
+	CreateRepoRuleset(ctx context.Context, request CreateRepoRulesetRequestObject) (CreateRepoRulesetResponseObject, error)
+	// DeleteRepoRuleset Delete one of the repo's rulesets
+	// (DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id})
+	DeleteRepoRuleset(ctx context.Context, request DeleteRepoRulesetRequestObject) (DeleteRepoRulesetResponseObject, error)
+	// GetRepoRuleset Get one of the repo's rulesets
+	// (GET /repos/{owner}/{repo}/rulesets/{ruleset_id})
+	GetRepoRuleset(ctx context.Context, request GetRepoRulesetRequestObject) (GetRepoRulesetResponseObject, error)
+	// UpdateRepoRuleset Change one of the repo's rulesets
+	// (PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id})
+	UpdateRepoRuleset(ctx context.Context, request UpdateRepoRulesetRequestObject) (UpdateRepoRulesetResponseObject, error)
 	// GetTopics Get a repository's topics
 	// (GET /repos/{owner}/{repo}/topics)
 	GetTopics(ctx context.Context, request GetTopicsRequestObject) (GetTopicsResponseObject, error)
@@ -10598,6 +12663,154 @@ func (sh *strictHandler) UpdateRole(w http.ResponseWriter, r *http.Request, ente
 	}
 }
 
+// ListEnterpriseRulesets operation middleware
+func (sh *strictHandler) ListEnterpriseRulesets(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, params ListEnterpriseRulesetsParams) {
+	var request ListEnterpriseRulesetsRequestObject
+
+	request.Enterprise = enterprise
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEnterpriseRulesets(ctx, request.(ListEnterpriseRulesetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEnterpriseRulesets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEnterpriseRulesetsResponseObject); ok {
+		if err := validResponse.VisitListEnterpriseRulesetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEnterpriseRuleset operation middleware
+func (sh *strictHandler) CreateEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam) {
+	var request CreateEnterpriseRulesetRequestObject
+
+	request.Enterprise = enterprise
+
+	var body CreateEnterpriseRulesetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateEnterpriseRuleset(ctx, request.(CreateEnterpriseRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEnterpriseRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEnterpriseRulesetResponseObject); ok {
+		if err := validResponse.VisitCreateEnterpriseRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEnterpriseRuleset operation middleware
+func (sh *strictHandler) DeleteEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, rulesetId RulesetIDParam) {
+	var request DeleteEnterpriseRulesetRequestObject
+
+	request.Enterprise = enterprise
+	request.RulesetId = rulesetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteEnterpriseRuleset(ctx, request.(DeleteEnterpriseRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEnterpriseRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEnterpriseRulesetResponseObject); ok {
+		if err := validResponse.VisitDeleteEnterpriseRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEnterpriseRuleset operation middleware
+func (sh *strictHandler) GetEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, rulesetId RulesetIDParam) {
+	var request GetEnterpriseRulesetRequestObject
+
+	request.Enterprise = enterprise
+	request.RulesetId = rulesetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetEnterpriseRuleset(ctx, request.(GetEnterpriseRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEnterpriseRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEnterpriseRulesetResponseObject); ok {
+		if err := validResponse.VisitGetEnterpriseRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateEnterpriseRuleset operation middleware
+func (sh *strictHandler) UpdateEnterpriseRuleset(w http.ResponseWriter, r *http.Request, enterprise EnterpriseParam, rulesetId RulesetIDParam) {
+	var request UpdateEnterpriseRulesetRequestObject
+
+	request.Enterprise = enterprise
+	request.RulesetId = rulesetId
+
+	var body UpdateEnterpriseRulesetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateEnterpriseRuleset(ctx, request.(UpdateEnterpriseRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateEnterpriseRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateEnterpriseRulesetResponseObject); ok {
+		if err := validResponse.VisitUpdateEnterpriseRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOrgIdpGroups operation middleware
 func (sh *strictHandler) ListOrgIdpGroups(w http.ResponseWriter, r *http.Request, org OrgParam, params ListOrgIdpGroupsParams) {
 	var request ListOrgIdpGroupsRequestObject
@@ -10797,6 +13010,154 @@ func (sh *strictHandler) CreateOrgRepository(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateOrgRepositoryResponseObject); ok {
 		if err := validResponse.VisitCreateOrgRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrgRulesets operation middleware
+func (sh *strictHandler) ListOrgRulesets(w http.ResponseWriter, r *http.Request, org OrgParam, params ListOrgRulesetsParams) {
+	var request ListOrgRulesetsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOrgRulesets(ctx, request.(ListOrgRulesetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrgRulesets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrgRulesetsResponseObject); ok {
+		if err := validResponse.VisitListOrgRulesetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrgRuleset operation middleware
+func (sh *strictHandler) CreateOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam) {
+	var request CreateOrgRulesetRequestObject
+
+	request.Org = org
+
+	var body CreateOrgRulesetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateOrgRuleset(ctx, request.(CreateOrgRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrgRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrgRulesetResponseObject); ok {
+		if err := validResponse.VisitCreateOrgRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOrgRuleset operation middleware
+func (sh *strictHandler) DeleteOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam, rulesetId RulesetIDParam) {
+	var request DeleteOrgRulesetRequestObject
+
+	request.Org = org
+	request.RulesetId = rulesetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteOrgRuleset(ctx, request.(DeleteOrgRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOrgRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOrgRulesetResponseObject); ok {
+		if err := validResponse.VisitDeleteOrgRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrgRuleset operation middleware
+func (sh *strictHandler) GetOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam, rulesetId RulesetIDParam) {
+	var request GetOrgRulesetRequestObject
+
+	request.Org = org
+	request.RulesetId = rulesetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrgRuleset(ctx, request.(GetOrgRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrgRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrgRulesetResponseObject); ok {
+		if err := validResponse.VisitGetOrgRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrgRuleset operation middleware
+func (sh *strictHandler) UpdateOrgRuleset(w http.ResponseWriter, r *http.Request, org OrgParam, rulesetId RulesetIDParam) {
+	var request UpdateOrgRulesetRequestObject
+
+	request.Org = org
+	request.RulesetId = rulesetId
+
+	var body UpdateOrgRulesetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateOrgRuleset(ctx, request.(UpdateOrgRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrgRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrgRulesetResponseObject); ok {
+		if err := validResponse.VisitUpdateOrgRulesetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -12003,6 +14364,187 @@ func (sh *strictHandler) RestoreRepository(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// GetRulesForRef operation middleware
+func (sh *strictHandler) GetRulesForRef(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params GetRulesForRefParams) {
+	var request GetRulesForRefRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRulesForRef(ctx, request.(GetRulesForRefRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRulesForRef")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRulesForRefResponseObject); ok {
+		if err := validResponse.VisitGetRulesForRefResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoRulesets operation middleware
+func (sh *strictHandler) ListRepoRulesets(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, params ListRepoRulesetsParams) {
+	var request ListRepoRulesetsRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoRulesets(ctx, request.(ListRepoRulesetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoRulesets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoRulesetsResponseObject); ok {
+		if err := validResponse.VisitListRepoRulesetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRepoRuleset operation middleware
+func (sh *strictHandler) CreateRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam) {
+	var request CreateRepoRulesetRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+
+	var body CreateRepoRulesetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRepoRuleset(ctx, request.(CreateRepoRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRepoRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRepoRulesetResponseObject); ok {
+		if err := validResponse.VisitCreateRepoRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRepoRuleset operation middleware
+func (sh *strictHandler) DeleteRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam) {
+	var request DeleteRepoRulesetRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.RulesetId = rulesetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRepoRuleset(ctx, request.(DeleteRepoRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRepoRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRepoRulesetResponseObject); ok {
+		if err := validResponse.VisitDeleteRepoRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepoRuleset operation middleware
+func (sh *strictHandler) GetRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam) {
+	var request GetRepoRulesetRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.RulesetId = rulesetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepoRuleset(ctx, request.(GetRepoRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepoRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepoRulesetResponseObject); ok {
+		if err := validResponse.VisitGetRepoRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRepoRuleset operation middleware
+func (sh *strictHandler) UpdateRepoRuleset(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam) {
+	var request UpdateRepoRulesetRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.RulesetId = rulesetId
+
+	var body UpdateRepoRulesetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRepoRuleset(ctx, request.(UpdateRepoRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRepoRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRepoRulesetResponseObject); ok {
+		if err := validResponse.VisitUpdateRepoRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetTopics operation middleware
 func (sh *strictHandler) GetTopics(w http.ResponseWriter, r *http.Request, owner OwnerParam, repo RepoParam) {
 	var request GetTopicsRequestObject
@@ -12278,237 +14820,269 @@ func (sh *strictHandler) CreateUserRepository(w http.ResponseWriter, r *http.Req
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"3Ye7/z8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

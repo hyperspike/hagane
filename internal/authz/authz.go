@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	authzv1 "github.com/hyperspike/gitdb/api/gen/gitdb/authz/v1"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
@@ -31,6 +32,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -90,10 +92,64 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
 	}
 	allow, reason := Decide(req.GetOp(), req.GetRef(), row)
+	if allow {
+		allow, reason, err = p.rules(ctx, who, req, row)
+		if err != nil {
+			slog.Error("authz: rulesets", "err", err)
+			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		}
+	}
 	if !allow {
 		return &authzv1.CheckResponse{Allow: false, Reason: reason, Ttl: durationpb.New(p.opt.TTL)}, nil
 	}
 	return p.allow(), nil
+}
+
+// rules applies the repo's rulesets to a ref write gitdb asks about, as
+// Hagane's API does to its own (internal/rules). A write with no ref (a
+// push's admission) is decided ref by ref later. Evaluate-mode hits are
+// audited: once per answer gitdb didn't have cached, so a push may log a
+// hit at admission and again on the check right before it commits.
+func (p *Provider) rules(ctx context.Context, who int64, req *authzv1.CheckRequest, row db.GitdbCheckRow) (bool, string, error) {
+	var op rules.Op
+	switch req.GetOp() {
+	case authzv1.Op_OP_WRITE:
+		op = rules.Write
+	case authzv1.Op_OP_FORCE_PUSH:
+		op = rules.ForcePush
+	case authzv1.Op_OP_DELETE_REF:
+		op = rules.Delete
+	default:
+		return true, "", nil
+	}
+	if req.GetRef() == "" || who == 0 {
+		return true, "", nil
+	}
+	rows, err := p.q.GitdbRulesets(ctx, db.GitdbRulesetsParams{Principal: who, Repo: req.GetRepositoryId()})
+	if err != nil || len(rows) == 0 {
+		return err == nil, "", err
+	}
+	sets := make([]rules.Ruleset, 0, len(rows))
+	for _, r := range rows {
+		rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
+			RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude,
+			Bypassed: r.Bypassed}
+		_ = json.Unmarshal(r.Rules, &rs.Rules)
+		sets = append(sets, rs)
+	}
+	repo := rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}
+	blocking, evaluated := rules.Check(sets, repo, req.GetRef(), op, row.Kind == "agent")
+	for _, h := range evaluated {
+		id, _ := uuid.Parse(h.RulesetID)
+		if err := p.q.AuditRulesetEvaluated(ctx, db.AuditRulesetEvaluatedParams{Principal: who, Repo: req.GetRepositoryId(),
+			RulesetID: id, Op: op.String(), Ref: req.GetRef(), Rule: h.Rule, At: time.Now().UTC()}); err != nil {
+			return false, "", err
+		}
+	}
+	if len(blocking) > 0 {
+		return false, blocking[0].Message(), nil
+	}
+	return true, "", nil
 }
 
 func (p *Provider) allow() *authzv1.CheckResponse {

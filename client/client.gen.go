@@ -17,6 +17,45 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AppliedRuleEnforcement.
+const (
+	AppliedRuleEnforcementActive   AppliedRuleEnforcement = "active"
+	AppliedRuleEnforcementEvaluate AppliedRuleEnforcement = "evaluate"
+)
+
+// Valid indicates whether the value is a known member of the AppliedRuleEnforcement enum.
+func (e AppliedRuleEnforcement) Valid() bool {
+	switch e {
+	case AppliedRuleEnforcementActive:
+		return true
+	case AppliedRuleEnforcementEvaluate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppliedRuleLevel.
+const (
+	AppliedRuleLevelEnterprise AppliedRuleLevel = "enterprise"
+	AppliedRuleLevelOrg        AppliedRuleLevel = "org"
+	AppliedRuleLevelRepo       AppliedRuleLevel = "repo"
+)
+
+// Valid indicates whether the value is a known member of the AppliedRuleLevel enum.
+func (e AppliedRuleLevel) Valid() bool {
+	switch e {
+	case AppliedRuleLevelEnterprise:
+		return true
+	case AppliedRuleLevelOrg:
+		return true
+	case AppliedRuleLevelRepo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApprovalState.
 const (
 	ApprovalStateApproved ApprovalState = "approved"
@@ -59,6 +98,27 @@ func (e BlobViewMode) Valid() bool {
 	case BlobViewModeN100755:
 		return true
 	case BlobViewModeN120000:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BypassActorKind.
+const (
+	BypassActorKindRole BypassActorKind = "role"
+	BypassActorKindTeam BypassActorKind = "team"
+	BypassActorKindUser BypassActorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the BypassActorKind enum.
+func (e BypassActorKind) Valid() bool {
+	switch e {
+	case BypassActorKindRole:
+		return true
+	case BypassActorKindTeam:
+		return true
+	case BypassActorKindUser:
 		return true
 	default:
 		return false
@@ -299,6 +359,90 @@ func (e RoleLevel) Valid() bool {
 	}
 }
 
+// Defines values for RulesetLevel.
+const (
+	RulesetLevelEnterprise RulesetLevel = "enterprise"
+	RulesetLevelOrg        RulesetLevel = "org"
+	RulesetLevelRepo       RulesetLevel = "repo"
+)
+
+// Valid indicates whether the value is a known member of the RulesetLevel enum.
+func (e RulesetLevel) Valid() bool {
+	switch e {
+	case RulesetLevelEnterprise:
+		return true
+	case RulesetLevelOrg:
+		return true
+	case RulesetLevelRepo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RulesetEnforcement.
+const (
+	RulesetEnforcementActive   RulesetEnforcement = "active"
+	RulesetEnforcementDisabled RulesetEnforcement = "disabled"
+	RulesetEnforcementEvaluate RulesetEnforcement = "evaluate"
+)
+
+// Valid indicates whether the value is a known member of the RulesetEnforcement enum.
+func (e RulesetEnforcement) Valid() bool {
+	switch e {
+	case RulesetEnforcementActive:
+		return true
+	case RulesetEnforcementDisabled:
+		return true
+	case RulesetEnforcementEvaluate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RulesetRuleType.
+const (
+	Agents         RulesetRuleType = "agents"
+	Deletion       RulesetRuleType = "deletion"
+	NonFastForward RulesetRuleType = "non_fast_forward"
+	Update         RulesetRuleType = "update"
+)
+
+// Valid indicates whether the value is a known member of the RulesetRuleType enum.
+func (e RulesetRuleType) Valid() bool {
+	switch e {
+	case Agents:
+		return true
+	case Deletion:
+		return true
+	case NonFastForward:
+		return true
+	case Update:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RulesetTarget.
+const (
+	RulesetTargetBranch RulesetTarget = "branch"
+	RulesetTargetTag    RulesetTarget = "tag"
+)
+
+// Valid indicates whether the value is a known member of the RulesetTarget enum.
+func (e RulesetTarget) Valid() bool {
+	switch e {
+	case RulesetTargetBranch:
+		return true
+	case RulesetTargetTag:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamMemberKind.
 const (
 	TeamMemberKindBot  TeamMemberKind = "bot"
@@ -506,6 +650,23 @@ type AcceptTransfer struct {
 	Teams *[]TransferTeam `json:"teams,omitempty"`
 }
 
+// AppliedRule defines model for AppliedRule.
+type AppliedRule struct {
+	// Bypassed You are one of its bypass actors.
+	Bypassed    bool                   `json:"bypassed"`
+	Enforcement AppliedRuleEnforcement `json:"enforcement"`
+	Level       AppliedRuleLevel       `json:"level"`
+	Ruleset     string                 `json:"ruleset"`
+	RulesetId   openapi_types.UUID     `json:"ruleset_id"`
+	Type        string                 `json:"type"`
+}
+
+// AppliedRuleEnforcement defines model for AppliedRule.Enforcement.
+type AppliedRuleEnforcement string
+
+// AppliedRuleLevel defines model for AppliedRule.Level.
+type AppliedRuleLevel string
+
 // Approval defines model for Approval.
 type Approval struct {
 	Agent string `json:"agent"`
@@ -606,6 +767,16 @@ type BranchPage struct {
 	Items      []Branch `json:"items"`
 	NextCursor *string  `json:"next_cursor"`
 }
+
+// BypassActor Exempt from this ruleset. Agents never are.
+type BypassActor struct {
+	// Kind user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
+	Kind BypassActorKind `json:"kind"`
+	Name string          `json:"name"`
+}
+
+// BypassActorKind user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
+type BypassActorKind string
 
 // Collaborator defines model for Collaborator.
 type Collaborator struct {
@@ -726,6 +897,16 @@ type CreateRole struct {
 
 // CreateRoleLevel defines model for CreateRole.Level.
 type CreateRoleLevel string
+
+// CreateRuleset defines model for CreateRuleset.
+type CreateRuleset struct {
+	BypassActors *[]BypassActor      `json:"bypass_actors,omitempty"`
+	Conditions   RulesetConditions   `json:"conditions"`
+	Enforcement  *RulesetEnforcement `json:"enforcement,omitempty"`
+	Name         string              `json:"name"`
+	Rules        []RulesetRule       `json:"rules"`
+	Target       *RulesetTarget      `json:"target,omitempty"`
+}
 
 // CreateTeam defines model for CreateTeam.
 type CreateTeam struct {
@@ -913,6 +1094,15 @@ type OwnerRef struct {
 // OwnerRefKind defines model for OwnerRef.Kind.
 type OwnerRefKind string
 
+// PatternCondition Globs: * matches within one path segment, ** across them, ? one
+// character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
+// matches everything. Ref patterns match the branch or tag name, without
+// refs/heads/ or refs/tags/.
+type PatternCondition struct {
+	Exclude *[]string `json:"exclude,omitempty"`
+	Include []string  `json:"include"`
+}
+
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
 	// Code A stable machine-readable code, e.g. `agent_approval_required`.
@@ -946,6 +1136,13 @@ type Properties2 = []string
 // Properties_AdditionalProperties defines model for Properties.AdditionalProperties.
 type Properties_AdditionalProperties struct {
 	union json.RawMessage
+}
+
+// RefRules defines model for RefRules.
+type RefRules struct {
+	// Ref The full ref name.
+	Ref   string        `json:"ref"`
+	Rules []AppliedRule `json:"rules"`
 }
 
 // RenameBranch defines model for RenameBranch.
@@ -1017,6 +1214,67 @@ type RolePage struct {
 	Items      []Role  `json:"items"`
 	NextCursor *string `json:"next_cursor"`
 }
+
+// Ruleset defines model for Ruleset.
+type Ruleset struct {
+	BypassActors []BypassActor     `json:"bypass_actors"`
+	Conditions   RulesetConditions `json:"conditions"`
+	CreatedAt    time.Time         `json:"created_at"`
+
+	// Enforcement active refuses; evaluate refuses nothing, and audits what it would have
+	// refused (ruleset.evaluated), to try a policy first; disabled does nothing.
+	Enforcement RulesetEnforcement `json:"enforcement"`
+	Id          openapi_types.UUID `json:"id"`
+	Level       RulesetLevel       `json:"level"`
+	Name        string             `json:"name"`
+	Rules       []RulesetRule      `json:"rules"`
+
+	// Source Whose it is: the enterprise's slug, the org's login, or owner/repo.
+	Source    string        `json:"source"`
+	Target    RulesetTarget `json:"target"`
+	UpdatedAt time.Time     `json:"updated_at"`
+}
+
+// RulesetLevel defines model for Ruleset.Level.
+type RulesetLevel string
+
+// RulesetConditions defines model for RulesetConditions.
+type RulesetConditions struct {
+	// RefName Globs: * matches within one path segment, ** across them, ? one
+	// character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
+	// matches everything. Ref patterns match the branch or tag name, without
+	// refs/heads/ or refs/tags/.
+	RefName PatternCondition `json:"ref_name"`
+
+	// RepositoryName Which of the org's or enterprise's repos it applies to (not on a repo's own ruleset). Names match case-insensitively.
+	RepositoryName *PatternCondition `json:"repository_name,omitempty"`
+}
+
+// RulesetEnforcement active refuses; evaluate refuses nothing, and audits what it would have
+// refused (ruleset.evaluated), to try a policy first; disabled does nothing.
+type RulesetEnforcement string
+
+// RulesetPage defines model for RulesetPage.
+type RulesetPage struct {
+	Items      []Ruleset `json:"items"`
+	NextCursor *string   `json:"next_cursor"`
+}
+
+// RulesetRule defines model for RulesetRule.
+type RulesetRule struct {
+	// Type update: nobody may create or update a matching ref. deletion: nobody
+	// may delete one. non_fast_forward: nobody may force-push one. agents:
+	// agents may not create, update or delete one.
+	Type RulesetRuleType `json:"type"`
+}
+
+// RulesetRuleType update: nobody may create or update a matching ref. deletion: nobody
+// may delete one. non_fast_forward: nobody may force-push one. agents:
+// agents may not create, update or delete one.
+type RulesetRuleType string
+
+// RulesetTarget defines model for RulesetTarget.
+type RulesetTarget string
 
 // SetCollaborator defines model for SetCollaborator.
 type SetCollaborator struct {
@@ -1239,6 +1497,16 @@ type UpdateRole struct {
 	RepoRole    *string   `json:"repo_role,omitempty"`
 }
 
+// UpdateRuleset A partial update; a list given replaces the list.
+type UpdateRuleset struct {
+	BypassActors *[]BypassActor      `json:"bypass_actors,omitempty"`
+	Conditions   *RulesetConditions  `json:"conditions,omitempty"`
+	Enforcement  *RulesetEnforcement `json:"enforcement,omitempty"`
+	Name         *string             `json:"name,omitempty"`
+	Rules        *[]RulesetRule      `json:"rules,omitempty"`
+	Target       *RulesetTarget      `json:"target,omitempty"`
+}
+
 // UpdateTeam A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that empty values can be set, not mistaken for absent.
 type UpdateTeam struct {
@@ -1313,6 +1581,9 @@ type RoleLevelParam = RoleLevel
 // RoleNameParam defines model for RoleNameParam.
 type RoleNameParam = string
 
+// RulesetIDParam defines model for RulesetIDParam.
+type RulesetIDParam = openapi_types.UUID
+
 // TeamParam defines model for TeamParam.
 type TeamParam = string
 
@@ -1341,6 +1612,13 @@ type PreconditionFailedResponse = Problem
 type ListRolesParams struct {
 	Level *RoleLevel `form:"level,omitempty" json:"level,omitempty"`
 
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEnterpriseRulesetsParams defines parameters for ListEnterpriseRulesets.
+type ListEnterpriseRulesetsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1380,6 +1658,13 @@ type CreateOrgRepositoryParams struct {
 
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
+}
+
+// ListOrgRulesetsParams defines parameters for ListOrgRulesets.
+type ListOrgRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListTeamsParams defines parameters for ListTeams.
@@ -1540,6 +1825,19 @@ type GetRawBlobParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// GetRulesForRefParams defines parameters for GetRulesForRef.
+type GetRulesForRefParams struct {
+	// Ref A full ref name (refs/heads/..., refs/tags/...), or a branch name.
+	Ref string `form:"ref" json:"ref"`
+}
+
+// ListRepoRulesetsParams defines parameters for ListRepoRulesets.
+type ListRepoRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // TransferRepositoryParams defines parameters for TransferRepository.
 type TransferRepositoryParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
@@ -1594,11 +1892,23 @@ type CreateRoleJSONRequestBody = CreateRole
 // UpdateRoleJSONRequestBody defines body for UpdateRole for application/json ContentType.
 type UpdateRoleJSONRequestBody = UpdateRole
 
+// CreateEnterpriseRulesetJSONRequestBody defines body for CreateEnterpriseRuleset for application/json ContentType.
+type CreateEnterpriseRulesetJSONRequestBody = CreateRuleset
+
+// UpdateEnterpriseRulesetJSONRequestBody defines body for UpdateEnterpriseRuleset for application/json ContentType.
+type UpdateEnterpriseRulesetJSONRequestBody = UpdateRuleset
+
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
 
 // CreateOrgRepositoryJSONRequestBody defines body for CreateOrgRepository for application/json ContentType.
 type CreateOrgRepositoryJSONRequestBody = CreateRepository
+
+// CreateOrgRulesetJSONRequestBody defines body for CreateOrgRuleset for application/json ContentType.
+type CreateOrgRulesetJSONRequestBody = CreateRuleset
+
+// UpdateOrgRulesetJSONRequestBody defines body for UpdateOrgRuleset for application/json ContentType.
+type UpdateOrgRulesetJSONRequestBody = UpdateRuleset
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = CreateTeam
@@ -1635,6 +1945,12 @@ type CreateForkJSONRequestBody = CreateFork
 
 // ReplacePropertiesJSONRequestBody defines body for ReplaceProperties for application/json ContentType.
 type ReplacePropertiesJSONRequestBody = Properties
+
+// CreateRepoRulesetJSONRequestBody defines body for CreateRepoRuleset for application/json ContentType.
+type CreateRepoRulesetJSONRequestBody = CreateRuleset
+
+// UpdateRepoRulesetJSONRequestBody defines body for UpdateRepoRuleset for application/json ContentType.
+type UpdateRepoRulesetJSONRequestBody = UpdateRuleset
 
 // ReplaceTopicsJSONRequestBody defines body for ReplaceTopics for application/json ContentType.
 type ReplaceTopicsJSONRequestBody = Topics
@@ -1914,6 +2230,53 @@ type ClientInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/roles/{level}/{role} (the `UpdateRole` operationId).
 	UpdateRole(ctx context.Context, enterprise EnterpriseParam, level RoleLevelParam, role RoleNameParam, body UpdateRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseRulesets List the enterprise's rulesets
+	//
+	// Corresponds with GET /enterprises/{enterprise}/rulesets (the `ListEnterpriseRulesets` operationId).
+	ListEnterpriseRulesets(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseRulesetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseRulesetWithBody Create a ruleset for the enterprise
+	//
+	// Applies to every repo of every org in the enterprise.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+	CreateEnterpriseRulesetWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseRuleset Create a ruleset for the enterprise
+	//
+	// Applies to every repo of every org in the enterprise.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+	CreateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteEnterpriseRuleset Delete one of the enterprise's rulesets
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/rulesets/{ruleset_id} (the `DeleteEnterpriseRuleset` operationId).
+	DeleteEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseRuleset Get one of the enterprise's rulesets
+	//
+	// Corresponds with GET /enterprises/{enterprise}/rulesets/{ruleset_id} (the `GetEnterpriseRuleset` operationId).
+	GetEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseRulesetWithBody Change one of the enterprise's rulesets
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+	UpdateEnterpriseRulesetWithBody(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseRuleset Change one of the enterprise's rulesets
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+	UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgIdpGroups List the IdP groups a team in the org can link to
 	//
 	// The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -1985,6 +2348,53 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/repos (the `CreateOrgRepository` operationId).
 	CreateOrgRepository(ctx context.Context, org OrgParam, params *CreateOrgRepositoryParams, body CreateOrgRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgRulesets List the org's rulesets
+	//
+	// Corresponds with GET /orgs/{org}/rulesets (the `ListOrgRulesets` operationId).
+	ListOrgRulesets(ctx context.Context, org OrgParam, params *ListOrgRulesetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgRulesetWithBody Create a ruleset for the org
+	//
+	// Applies to the org's repos.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+	CreateOrgRulesetWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgRuleset Create a ruleset for the org
+	//
+	// Applies to the org's repos.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+	CreateOrgRuleset(ctx context.Context, org OrgParam, body CreateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgRuleset Delete one of the org's rulesets
+	//
+	// Corresponds with DELETE /orgs/{org}/rulesets/{ruleset_id} (the `DeleteOrgRuleset` operationId).
+	DeleteOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgRuleset Get one of the org's rulesets
+	//
+	// Corresponds with GET /orgs/{org}/rulesets/{ruleset_id} (the `GetOrgRuleset` operationId).
+	GetOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgRulesetWithBody Change one of the org's rulesets
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+	UpdateOrgRulesetWithBody(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgRuleset Change one of the org's rulesets
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+	UpdateOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTeams List an org's teams
 	//
@@ -2383,6 +2793,62 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/restore (the `RestoreRepository` operationId).
 	RestoreRepository(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRulesForRef The rules that apply to a ref
+	//
+	// From every layer: the enterprise's, the org's and the repo's own
+	// rulesets, active and in evaluate mode, with whether you bypass each.
+	// Anyone who can read the code can see what protects it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rules (the `GetRulesForRef` operationId).
+	GetRulesForRef(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRulesForRefParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoRulesets List the repo's rulesets
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rulesets (the `ListRepoRulesets` operationId).
+	ListRepoRulesets(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRulesetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoRulesetWithBody Create a ruleset for the repo
+	//
+	// Applies to the repo, and follows it through a transfer.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+	CreateRepoRulesetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoRuleset Create a ruleset for the repo
+	//
+	// Applies to the repo, and follows it through a transfer.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+	CreateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoRuleset Delete one of the repo's rulesets
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `DeleteRepoRuleset` operationId).
+	DeleteRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoRuleset Get one of the repo's rulesets
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `GetRepoRuleset` operationId).
+	GetRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoRulesetWithBody Change one of the repo's rulesets
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+	UpdateRepoRulesetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoRuleset Change one of the repo's rulesets
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+	UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetTopics Get a repository's topics
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/topics (the `GetTopics` operationId).
@@ -2718,6 +3184,123 @@ func (c *Client) UpdateRole(ctx context.Context, enterprise EnterpriseParam, lev
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseRulesets List the enterprise's rulesets
+//
+// Corresponds with GET /enterprises/{enterprise}/rulesets (the `ListEnterpriseRulesets` operationId).
+func (c *Client) ListEnterpriseRulesets(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseRulesetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseRulesetsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseRulesetWithBody Create a ruleset for the enterprise
+//
+// Applies to every repo of every org in the enterprise.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+func (c *Client) CreateEnterpriseRulesetWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseRulesetRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseRuleset Create a ruleset for the enterprise
+//
+// Applies to every repo of every org in the enterprise.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+func (c *Client) CreateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseRulesetRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteEnterpriseRuleset Delete one of the enterprise's rulesets
+//
+// Corresponds with DELETE /enterprises/{enterprise}/rulesets/{ruleset_id} (the `DeleteEnterpriseRuleset` operationId).
+func (c *Client) DeleteEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteEnterpriseRulesetRequest(c.Server, enterprise, rulesetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseRuleset Get one of the enterprise's rulesets
+//
+// Corresponds with GET /enterprises/{enterprise}/rulesets/{ruleset_id} (the `GetEnterpriseRuleset` operationId).
+func (c *Client) GetEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseRulesetRequest(c.Server, enterprise, rulesetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseRulesetWithBody Change one of the enterprise's rulesets
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+func (c *Client) UpdateEnterpriseRulesetWithBody(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseRulesetRequestWithBody(c.Server, enterprise, rulesetId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseRuleset Change one of the enterprise's rulesets
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseRulesetRequest(c.Server, enterprise, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgIdpGroups List the IdP groups a team in the org can link to
 //
 // The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -2870,6 +3453,123 @@ func (c *Client) CreateOrgRepositoryWithBody(ctx context.Context, org OrgParam, 
 // Corresponds with POST /orgs/{org}/repos (the `CreateOrgRepository` operationId).
 func (c *Client) CreateOrgRepository(ctx context.Context, org OrgParam, params *CreateOrgRepositoryParams, body CreateOrgRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateOrgRepositoryRequest(c.Server, org, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgRulesets List the org's rulesets
+//
+// Corresponds with GET /orgs/{org}/rulesets (the `ListOrgRulesets` operationId).
+func (c *Client) ListOrgRulesets(ctx context.Context, org OrgParam, params *ListOrgRulesetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgRulesetsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgRulesetWithBody Create a ruleset for the org
+//
+// Applies to the org's repos.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+func (c *Client) CreateOrgRulesetWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgRulesetRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgRuleset Create a ruleset for the org
+//
+// Applies to the org's repos.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+func (c *Client) CreateOrgRuleset(ctx context.Context, org OrgParam, body CreateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgRulesetRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgRuleset Delete one of the org's rulesets
+//
+// Corresponds with DELETE /orgs/{org}/rulesets/{ruleset_id} (the `DeleteOrgRuleset` operationId).
+func (c *Client) DeleteOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgRulesetRequest(c.Server, org, rulesetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgRuleset Get one of the org's rulesets
+//
+// Corresponds with GET /orgs/{org}/rulesets/{ruleset_id} (the `GetOrgRuleset` operationId).
+func (c *Client) GetOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgRulesetRequest(c.Server, org, rulesetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgRulesetWithBody Change one of the org's rulesets
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+func (c *Client) UpdateOrgRulesetWithBody(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgRulesetRequestWithBody(c.Server, org, rulesetId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgRuleset Change one of the org's rulesets
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+func (c *Client) UpdateOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgRulesetRequest(c.Server, org, rulesetId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3797,6 +4497,142 @@ func (c *Client) RestoreRepository(ctx context.Context, owner OwnerParam, repo R
 	return c.Client.Do(req)
 }
 
+// GetRulesForRef The rules that apply to a ref
+//
+// From every layer: the enterprise's, the org's and the repo's own
+// rulesets, active and in evaluate mode, with whether you bypass each.
+// Anyone who can read the code can see what protects it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/rules (the `GetRulesForRef` operationId).
+func (c *Client) GetRulesForRef(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRulesForRefParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRulesForRefRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoRulesets List the repo's rulesets
+//
+// Corresponds with GET /repos/{owner}/{repo}/rulesets (the `ListRepoRulesets` operationId).
+func (c *Client) ListRepoRulesets(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRulesetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoRulesetsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoRulesetWithBody Create a ruleset for the repo
+//
+// Applies to the repo, and follows it through a transfer.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+func (c *Client) CreateRepoRulesetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoRulesetRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoRuleset Create a ruleset for the repo
+//
+// Applies to the repo, and follows it through a transfer.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+func (c *Client) CreateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoRulesetRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoRuleset Delete one of the repo's rulesets
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `DeleteRepoRuleset` operationId).
+func (c *Client) DeleteRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoRulesetRequest(c.Server, owner, repo, rulesetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoRuleset Get one of the repo's rulesets
+//
+// Corresponds with GET /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `GetRepoRuleset` operationId).
+func (c *Client) GetRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoRulesetRequest(c.Server, owner, repo, rulesetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoRulesetWithBody Change one of the repo's rulesets
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+func (c *Client) UpdateRepoRulesetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoRulesetRequestWithBody(c.Server, owner, repo, rulesetId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoRuleset Change one of the repo's rulesets
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+func (c *Client) UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoRulesetRequest(c.Server, owner, repo, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetTopics Get a repository's topics
 //
 // Corresponds with GET /repos/{owner}/{repo}/topics (the `GetTopics` operationId).
@@ -4454,6 +5290,262 @@ func NewUpdateRoleRequestWithBody(server string, enterprise EnterpriseParam, lev
 	return req, nil
 }
 
+// NewListEnterpriseRulesetsRequest constructs an http.Request for the ListEnterpriseRulesets method
+func NewListEnterpriseRulesetsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseRulesetsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rulesets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateEnterpriseRulesetRequest calls the generic CreateEnterpriseRuleset builder with application/json body
+func NewCreateEnterpriseRulesetRequest(server string, enterprise EnterpriseParam, body CreateEnterpriseRulesetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEnterpriseRulesetRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateEnterpriseRulesetRequestWithBody constructs an http.Request for the CreateEnterpriseRuleset method, with any body, and a specified content type
+func NewCreateEnterpriseRulesetRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rulesets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteEnterpriseRulesetRequest constructs an http.Request for the DeleteEnterpriseRuleset method
+func NewDeleteEnterpriseRulesetRequest(server string, enterprise EnterpriseParam, rulesetId RulesetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseRulesetRequest constructs an http.Request for the GetEnterpriseRuleset method
+func NewGetEnterpriseRulesetRequest(server string, enterprise EnterpriseParam, rulesetId RulesetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEnterpriseRulesetRequest calls the generic UpdateEnterpriseRuleset builder with application/json body
+func NewUpdateEnterpriseRulesetRequest(server string, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEnterpriseRulesetRequestWithBody(server, enterprise, rulesetId, "application/json", bodyReader)
+}
+
+// NewUpdateEnterpriseRulesetRequestWithBody constructs an http.Request for the UpdateEnterpriseRuleset method, with any body, and a specified content type
+func NewUpdateEnterpriseRulesetRequestWithBody(server string, enterprise EnterpriseParam, rulesetId RulesetIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListOrgIdpGroupsRequest constructs an http.Request for the ListOrgIdpGroups method
 func NewListOrgIdpGroupsRequest(server string, org OrgParam, params *ListOrgIdpGroupsParams) (*http.Request, error) {
 	var err error
@@ -4890,6 +5982,262 @@ func NewCreateOrgRepositoryRequestWithBody(server string, org OrgParam, params *
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewListOrgRulesetsRequest constructs an http.Request for the ListOrgRulesets method
+func NewListOrgRulesetsRequest(server string, org OrgParam, params *ListOrgRulesetsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/rulesets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgRulesetRequest calls the generic CreateOrgRuleset builder with application/json body
+func NewCreateOrgRulesetRequest(server string, org OrgParam, body CreateOrgRulesetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgRulesetRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgRulesetRequestWithBody constructs an http.Request for the CreateOrgRuleset method, with any body, and a specified content type
+func NewCreateOrgRulesetRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/rulesets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgRulesetRequest constructs an http.Request for the DeleteOrgRuleset method
+func NewDeleteOrgRulesetRequest(server string, org OrgParam, rulesetId RulesetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgRulesetRequest constructs an http.Request for the GetOrgRuleset method
+func NewGetOrgRulesetRequest(server string, org OrgParam, rulesetId RulesetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgRulesetRequest calls the generic UpdateOrgRuleset builder with application/json body
+func NewUpdateOrgRulesetRequest(server string, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgRulesetRequestWithBody(server, org, rulesetId, "application/json", bodyReader)
+}
+
+// NewUpdateOrgRulesetRequestWithBody constructs an http.Request for the UpdateOrgRuleset method, with any body, and a specified content type
+func NewUpdateOrgRulesetRequestWithBody(server string, org OrgParam, rulesetId RulesetIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/rulesets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -7438,6 +8786,361 @@ func NewRestoreRepositoryRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewGetRulesForRefRequest constructs an http.Request for the GetRulesForRef method
+func NewGetRulesForRefRequest(server string, owner OwnerParam, repo RepoParam, params *GetRulesForRefParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRepoRulesetsRequest constructs an http.Request for the ListRepoRulesets method
+func NewListRepoRulesetsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoRulesetsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rulesets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoRulesetRequest calls the generic CreateRepoRuleset builder with application/json body
+func NewCreateRepoRulesetRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoRulesetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoRulesetRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoRulesetRequestWithBody constructs an http.Request for the CreateRepoRuleset method, with any body, and a specified content type
+func NewCreateRepoRulesetRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rulesets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoRulesetRequest constructs an http.Request for the DeleteRepoRuleset method
+func NewDeleteRepoRulesetRequest(server string, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rulesets/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepoRulesetRequest constructs an http.Request for the GetRepoRuleset method
+func NewGetRepoRulesetRequest(server string, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rulesets/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRepoRulesetRequest calls the generic UpdateRepoRuleset builder with application/json body
+func NewUpdateRepoRulesetRequest(server string, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRepoRulesetRequestWithBody(server, owner, repo, rulesetId, "application/json", bodyReader)
+}
+
+// NewUpdateRepoRulesetRequestWithBody constructs an http.Request for the UpdateRepoRuleset method, with any body, and a specified content type
+func NewUpdateRepoRulesetRequestWithBody(server string, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ruleset_id", rulesetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rulesets/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetTopicsRequest constructs an http.Request for the GetTopics method
 func NewGetTopicsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -8137,6 +9840,59 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/roles/{level}/{role} (the `UpdateRole` operationId).
 	UpdateRoleWithResponse(ctx context.Context, enterprise EnterpriseParam, level RoleLevelParam, role RoleNameParam, body UpdateRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRoleResponse, error)
 
+	// ListEnterpriseRulesetsWithResponse List the enterprise's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/rulesets (the `ListEnterpriseRulesets` operationId).
+	ListEnterpriseRulesetsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseRulesetsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseRulesetsResponse, error)
+
+	// CreateEnterpriseRulesetWithBodyWithResponse Create a ruleset for the enterprise
+	//
+	// Applies to every repo of every org in the enterprise.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+	CreateEnterpriseRulesetWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseRulesetResponse, error)
+
+	// CreateEnterpriseRulesetWithResponse Create a ruleset for the enterprise
+	//
+	// Applies to every repo of every org in the enterprise.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+	CreateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseRulesetResponse, error)
+
+	// DeleteEnterpriseRulesetWithResponse Delete one of the enterprise's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/rulesets/{ruleset_id} (the `DeleteEnterpriseRuleset` operationId).
+	DeleteEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*DeleteEnterpriseRulesetResponse, error)
+
+	// GetEnterpriseRulesetWithResponse Get one of the enterprise's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/rulesets/{ruleset_id} (the `GetEnterpriseRuleset` operationId).
+	GetEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*GetEnterpriseRulesetResponse, error)
+
+	// UpdateEnterpriseRulesetWithBodyWithResponse Change one of the enterprise's rulesets
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+	UpdateEnterpriseRulesetWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
+
+	// UpdateEnterpriseRulesetWithResponse Change one of the enterprise's rulesets
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+	UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
+
 	// ListOrgIdpGroupsWithResponse List the IdP groups a team in the org can link to
 	//
 	// The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -8218,6 +9974,59 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/repos (the `CreateOrgRepository` operationId).
 	CreateOrgRepositoryWithResponse(ctx context.Context, org OrgParam, params *CreateOrgRepositoryParams, body CreateOrgRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgRepositoryResponse, error)
+
+	// ListOrgRulesetsWithResponse List the org's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/rulesets (the `ListOrgRulesets` operationId).
+	ListOrgRulesetsWithResponse(ctx context.Context, org OrgParam, params *ListOrgRulesetsParams, reqEditors ...RequestEditorFn) (*ListOrgRulesetsResponse, error)
+
+	// CreateOrgRulesetWithBodyWithResponse Create a ruleset for the org
+	//
+	// Applies to the org's repos.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+	CreateOrgRulesetWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgRulesetResponse, error)
+
+	// CreateOrgRulesetWithResponse Create a ruleset for the org
+	//
+	// Applies to the org's repos.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+	CreateOrgRulesetWithResponse(ctx context.Context, org OrgParam, body CreateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgRulesetResponse, error)
+
+	// DeleteOrgRulesetWithResponse Delete one of the org's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/rulesets/{ruleset_id} (the `DeleteOrgRuleset` operationId).
+	DeleteOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRulesetResponse, error)
+
+	// GetOrgRulesetWithResponse Get one of the org's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/rulesets/{ruleset_id} (the `GetOrgRuleset` operationId).
+	GetOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*GetOrgRulesetResponse, error)
+
+	// UpdateOrgRulesetWithBodyWithResponse Change one of the org's rulesets
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+	UpdateOrgRulesetWithBodyWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgRulesetResponse, error)
+
+	// UpdateOrgRulesetWithResponse Change one of the org's rulesets
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+	UpdateOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgRulesetResponse, error)
 
 	// ListTeamsWithResponse List an org's teams
 	//
@@ -8671,6 +10480,70 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/restore (the `RestoreRepository` operationId).
 	RestoreRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*RestoreRepositoryResponse, error)
+
+	// GetRulesForRefWithResponse The rules that apply to a ref
+	//
+	// From every layer: the enterprise's, the org's and the repo's own
+	// rulesets, active and in evaluate mode, with whether you bypass each.
+	// Anyone who can read the code can see what protects it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rules (the `GetRulesForRef` operationId).
+	GetRulesForRefWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRulesForRefParams, reqEditors ...RequestEditorFn) (*GetRulesForRefResponse, error)
+
+	// ListRepoRulesetsWithResponse List the repo's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rulesets (the `ListRepoRulesets` operationId).
+	ListRepoRulesetsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRulesetsParams, reqEditors ...RequestEditorFn) (*ListRepoRulesetsResponse, error)
+
+	// CreateRepoRulesetWithBodyWithResponse Create a ruleset for the repo
+	//
+	// Applies to the repo, and follows it through a transfer.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+	CreateRepoRulesetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoRulesetResponse, error)
+
+	// CreateRepoRulesetWithResponse Create a ruleset for the repo
+	//
+	// Applies to the repo, and follows it through a transfer.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+	CreateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoRulesetResponse, error)
+
+	// DeleteRepoRulesetWithResponse Delete one of the repo's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `DeleteRepoRuleset` operationId).
+	DeleteRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRulesetResponse, error)
+
+	// GetRepoRulesetWithResponse Get one of the repo's rulesets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `GetRepoRuleset` operationId).
+	GetRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*GetRepoRulesetResponse, error)
+
+	// UpdateRepoRulesetWithBodyWithResponse Change one of the repo's rulesets
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+	UpdateRepoRulesetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error)
+
+	// UpdateRepoRulesetWithResponse Change one of the repo's rulesets
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+	UpdateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error)
 
 	// GetTopicsWithResponse Get a repository's topics
 	//
@@ -9275,6 +11148,288 @@ func (r UpdateRoleResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseRulesetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RulesetPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseRulesetsResponse) GetJSON200() *RulesetPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseRulesetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseRulesetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseRulesetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseRulesetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseRulesetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseRulesetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateEnterpriseRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Ruleset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateEnterpriseRulesetResponse) GetJSON201() *Ruleset {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateEnterpriseRulesetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateEnterpriseRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateEnterpriseRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateEnterpriseRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEnterpriseRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEnterpriseRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteEnterpriseRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteEnterpriseRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteEnterpriseRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteEnterpriseRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteEnterpriseRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteEnterpriseRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ruleset
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseRulesetResponse) GetJSON200() *Ruleset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateEnterpriseRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ruleset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateEnterpriseRulesetResponse) GetJSON200() *Ruleset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateEnterpriseRulesetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateEnterpriseRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateEnterpriseRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateEnterpriseRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEnterpriseRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEnterpriseRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgIdpGroupsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9703,6 +11858,288 @@ func (r CreateOrgRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateOrgRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgRulesetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RulesetPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgRulesetsResponse) GetJSON200() *RulesetPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgRulesetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgRulesetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgRulesetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgRulesetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgRulesetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgRulesetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Ruleset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgRulesetResponse) GetJSON201() *Ruleset {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgRulesetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ruleset
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgRulesetResponse) GetJSON200() *Ruleset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ruleset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgRulesetResponse) GetJSON200() *Ruleset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgRulesetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgRulesetResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12188,6 +14625,343 @@ func (r RestoreRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type GetRulesForRefResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RefRules
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRulesForRefResponse) GetJSON200() *RefRules {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRulesForRefResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRulesForRefResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRulesForRefResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRulesForRefResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRulesForRefResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRulesForRefResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoRulesetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RulesetPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoRulesetsResponse) GetJSON200() *RulesetPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoRulesetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoRulesetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoRulesetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoRulesetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoRulesetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoRulesetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Ruleset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoRulesetResponse) GetJSON201() *Ruleset {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoRulesetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ruleset
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoRulesetResponse) GetJSON200() *Ruleset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRepoRulesetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ruleset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRepoRulesetResponse) GetJSON200() *Ruleset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateRepoRulesetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateRepoRulesetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateRepoRulesetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRepoRulesetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRepoRulesetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRepoRulesetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRepoRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTopicsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12924,6 +15698,101 @@ func (c *ClientWithResponses) UpdateRoleWithResponse(ctx context.Context, enterp
 	return ParseUpdateRoleResponse(rsp)
 }
 
+// ListEnterpriseRulesetsWithResponse List the enterprise's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/rulesets (the `ListEnterpriseRulesets` operationId).
+func (c *ClientWithResponses) ListEnterpriseRulesetsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseRulesetsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseRulesetsResponse, error) {
+	rsp, err := c.ListEnterpriseRulesets(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseRulesetsResponse(rsp)
+}
+
+// CreateEnterpriseRulesetWithBodyWithResponse Create a ruleset for the enterprise
+//
+// Applies to every repo of every org in the enterprise.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+func (c *ClientWithResponses) CreateEnterpriseRulesetWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseRulesetResponse, error) {
+	rsp, err := c.CreateEnterpriseRulesetWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseRulesetResponse(rsp)
+}
+
+// CreateEnterpriseRulesetWithResponse Create a ruleset for the enterprise
+//
+// Applies to every repo of every org in the enterprise.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/rulesets (the `CreateEnterpriseRuleset` operationId).
+func (c *ClientWithResponses) CreateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseRulesetResponse, error) {
+	rsp, err := c.CreateEnterpriseRuleset(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseRulesetResponse(rsp)
+}
+
+// DeleteEnterpriseRulesetWithResponse Delete one of the enterprise's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/rulesets/{ruleset_id} (the `DeleteEnterpriseRuleset` operationId).
+func (c *ClientWithResponses) DeleteEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*DeleteEnterpriseRulesetResponse, error) {
+	rsp, err := c.DeleteEnterpriseRuleset(ctx, enterprise, rulesetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteEnterpriseRulesetResponse(rsp)
+}
+
+// GetEnterpriseRulesetWithResponse Get one of the enterprise's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/rulesets/{ruleset_id} (the `GetEnterpriseRuleset` operationId).
+func (c *ClientWithResponses) GetEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*GetEnterpriseRulesetResponse, error) {
+	rsp, err := c.GetEnterpriseRuleset(ctx, enterprise, rulesetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseRulesetResponse(rsp)
+}
+
+// UpdateEnterpriseRulesetWithBodyWithResponse Change one of the enterprise's rulesets
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseRulesetWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error) {
+	rsp, err := c.UpdateEnterpriseRulesetWithBody(ctx, enterprise, rulesetId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseRulesetResponse(rsp)
+}
+
+// UpdateEnterpriseRulesetWithResponse Change one of the enterprise's rulesets
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error) {
+	rsp, err := c.UpdateEnterpriseRuleset(ctx, enterprise, rulesetId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseRulesetResponse(rsp)
+}
+
 // ListOrgIdpGroupsWithResponse List the IdP groups a team in the org can link to
 //
 // The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -13058,6 +15927,101 @@ func (c *ClientWithResponses) CreateOrgRepositoryWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseCreateOrgRepositoryResponse(rsp)
+}
+
+// ListOrgRulesetsWithResponse List the org's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/rulesets (the `ListOrgRulesets` operationId).
+func (c *ClientWithResponses) ListOrgRulesetsWithResponse(ctx context.Context, org OrgParam, params *ListOrgRulesetsParams, reqEditors ...RequestEditorFn) (*ListOrgRulesetsResponse, error) {
+	rsp, err := c.ListOrgRulesets(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgRulesetsResponse(rsp)
+}
+
+// CreateOrgRulesetWithBodyWithResponse Create a ruleset for the org
+//
+// Applies to the org's repos.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+func (c *ClientWithResponses) CreateOrgRulesetWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgRulesetResponse, error) {
+	rsp, err := c.CreateOrgRulesetWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgRulesetResponse(rsp)
+}
+
+// CreateOrgRulesetWithResponse Create a ruleset for the org
+//
+// Applies to the org's repos.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/rulesets (the `CreateOrgRuleset` operationId).
+func (c *ClientWithResponses) CreateOrgRulesetWithResponse(ctx context.Context, org OrgParam, body CreateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgRulesetResponse, error) {
+	rsp, err := c.CreateOrgRuleset(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgRulesetResponse(rsp)
+}
+
+// DeleteOrgRulesetWithResponse Delete one of the org's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/rulesets/{ruleset_id} (the `DeleteOrgRuleset` operationId).
+func (c *ClientWithResponses) DeleteOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRulesetResponse, error) {
+	rsp, err := c.DeleteOrgRuleset(ctx, org, rulesetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgRulesetResponse(rsp)
+}
+
+// GetOrgRulesetWithResponse Get one of the org's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/rulesets/{ruleset_id} (the `GetOrgRuleset` operationId).
+func (c *ClientWithResponses) GetOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*GetOrgRulesetResponse, error) {
+	rsp, err := c.GetOrgRuleset(ctx, org, rulesetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgRulesetResponse(rsp)
+}
+
+// UpdateOrgRulesetWithBodyWithResponse Change one of the org's rulesets
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+func (c *ClientWithResponses) UpdateOrgRulesetWithBodyWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgRulesetResponse, error) {
+	rsp, err := c.UpdateOrgRulesetWithBody(ctx, org, rulesetId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgRulesetResponse(rsp)
+}
+
+// UpdateOrgRulesetWithResponse Change one of the org's rulesets
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
+func (c *ClientWithResponses) UpdateOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgRulesetResponse, error) {
+	rsp, err := c.UpdateOrgRuleset(ctx, org, rulesetId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgRulesetResponse(rsp)
 }
 
 // ListTeamsWithResponse List an org's teams
@@ -13825,6 +16789,118 @@ func (c *ClientWithResponses) RestoreRepositoryWithResponse(ctx context.Context,
 	return ParseRestoreRepositoryResponse(rsp)
 }
 
+// GetRulesForRefWithResponse The rules that apply to a ref
+//
+// From every layer: the enterprise's, the org's and the repo's own
+// rulesets, active and in evaluate mode, with whether you bypass each.
+// Anyone who can read the code can see what protects it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/rules (the `GetRulesForRef` operationId).
+func (c *ClientWithResponses) GetRulesForRefWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRulesForRefParams, reqEditors ...RequestEditorFn) (*GetRulesForRefResponse, error) {
+	rsp, err := c.GetRulesForRef(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRulesForRefResponse(rsp)
+}
+
+// ListRepoRulesetsWithResponse List the repo's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/rulesets (the `ListRepoRulesets` operationId).
+func (c *ClientWithResponses) ListRepoRulesetsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRulesetsParams, reqEditors ...RequestEditorFn) (*ListRepoRulesetsResponse, error) {
+	rsp, err := c.ListRepoRulesets(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoRulesetsResponse(rsp)
+}
+
+// CreateRepoRulesetWithBodyWithResponse Create a ruleset for the repo
+//
+// Applies to the repo, and follows it through a transfer.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+func (c *ClientWithResponses) CreateRepoRulesetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoRulesetResponse, error) {
+	rsp, err := c.CreateRepoRulesetWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoRulesetResponse(rsp)
+}
+
+// CreateRepoRulesetWithResponse Create a ruleset for the repo
+//
+// Applies to the repo, and follows it through a transfer.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/rulesets (the `CreateRepoRuleset` operationId).
+func (c *ClientWithResponses) CreateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoRulesetResponse, error) {
+	rsp, err := c.CreateRepoRuleset(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoRulesetResponse(rsp)
+}
+
+// DeleteRepoRulesetWithResponse Delete one of the repo's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `DeleteRepoRuleset` operationId).
+func (c *ClientWithResponses) DeleteRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRulesetResponse, error) {
+	rsp, err := c.DeleteRepoRuleset(ctx, owner, repo, rulesetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoRulesetResponse(rsp)
+}
+
+// GetRepoRulesetWithResponse Get one of the repo's rulesets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `GetRepoRuleset` operationId).
+func (c *ClientWithResponses) GetRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, reqEditors ...RequestEditorFn) (*GetRepoRulesetResponse, error) {
+	rsp, err := c.GetRepoRuleset(ctx, owner, repo, rulesetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoRulesetResponse(rsp)
+}
+
+// UpdateRepoRulesetWithBodyWithResponse Change one of the repo's rulesets
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+func (c *ClientWithResponses) UpdateRepoRulesetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error) {
+	rsp, err := c.UpdateRepoRulesetWithBody(ctx, owner, repo, rulesetId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoRulesetResponse(rsp)
+}
+
+// UpdateRepoRulesetWithResponse Change one of the repo's rulesets
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
+func (c *ClientWithResponses) UpdateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error) {
+	rsp, err := c.UpdateRepoRuleset(ctx, owner, repo, rulesetId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoRulesetResponse(rsp)
+}
+
 // GetTopicsWithResponse Get a repository's topics
 //
 // Returns a wrapper object for the known response body format(s).
@@ -14388,6 +17464,216 @@ func ParseUpdateRoleResponse(rsp *http.Response) (*UpdateRoleResponse, error) {
 	return response, nil
 }
 
+// ParseListEnterpriseRulesetsResponse parses an HTTP response from a ListEnterpriseRulesetsWithResponse call
+func ParseListEnterpriseRulesetsResponse(rsp *http.Response) (*ListEnterpriseRulesetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseRulesetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RulesetPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateEnterpriseRulesetResponse parses an HTTP response from a CreateEnterpriseRulesetWithResponse call
+func ParseCreateEnterpriseRulesetResponse(rsp *http.Response) (*CreateEnterpriseRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEnterpriseRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteEnterpriseRulesetResponse parses an HTTP response from a DeleteEnterpriseRulesetWithResponse call
+func ParseDeleteEnterpriseRulesetResponse(rsp *http.Response) (*DeleteEnterpriseRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteEnterpriseRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseRulesetResponse parses an HTTP response from a GetEnterpriseRulesetWithResponse call
+func ParseGetEnterpriseRulesetResponse(rsp *http.Response) (*GetEnterpriseRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEnterpriseRulesetResponse parses an HTTP response from a UpdateEnterpriseRulesetWithResponse call
+func ParseUpdateEnterpriseRulesetResponse(rsp *http.Response) (*UpdateEnterpriseRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEnterpriseRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgIdpGroupsResponse parses an HTTP response from a ListOrgIdpGroupsWithResponse call
 func ParseListOrgIdpGroupsResponse(rsp *http.Response) (*ListOrgIdpGroupsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14724,6 +18010,216 @@ func ParseCreateOrgRepositoryResponse(rsp *http.Response) (*CreateOrgRepositoryR
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListOrgRulesetsResponse parses an HTTP response from a ListOrgRulesetsWithResponse call
+func ParseListOrgRulesetsResponse(rsp *http.Response) (*ListOrgRulesetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgRulesetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RulesetPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgRulesetResponse parses an HTTP response from a CreateOrgRulesetWithResponse call
+func ParseCreateOrgRulesetResponse(rsp *http.Response) (*CreateOrgRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgRulesetResponse parses an HTTP response from a DeleteOrgRulesetWithResponse call
+func ParseDeleteOrgRulesetResponse(rsp *http.Response) (*DeleteOrgRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgRulesetResponse parses an HTTP response from a GetOrgRulesetWithResponse call
+func ParseGetOrgRulesetResponse(rsp *http.Response) (*GetOrgRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgRulesetResponse parses an HTTP response from a UpdateOrgRulesetWithResponse call
+func ParseUpdateOrgRulesetResponse(rsp *http.Response) (*UpdateOrgRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -16754,6 +20250,256 @@ func ParseRestoreRepositoryResponse(rsp *http.Response) (*RestoreRepositoryRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRulesForRefResponse parses an HTTP response from a GetRulesForRefWithResponse call
+func ParseGetRulesForRefResponse(rsp *http.Response) (*GetRulesForRefResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRulesForRefResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RefRules
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoRulesetsResponse parses an HTTP response from a ListRepoRulesetsWithResponse call
+func ParseListRepoRulesetsResponse(rsp *http.Response) (*ListRepoRulesetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoRulesetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RulesetPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoRulesetResponse parses an HTTP response from a CreateRepoRulesetWithResponse call
+func ParseCreateRepoRulesetResponse(rsp *http.Response) (*CreateRepoRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoRulesetResponse parses an HTTP response from a DeleteRepoRulesetWithResponse call
+func ParseDeleteRepoRulesetResponse(rsp *http.Response) (*DeleteRepoRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoRulesetResponse parses an HTTP response from a GetRepoRulesetWithResponse call
+func ParseGetRepoRulesetResponse(rsp *http.Response) (*GetRepoRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRepoRulesetResponse parses an HTTP response from a UpdateRepoRulesetWithResponse call
+func ParseUpdateRepoRulesetResponse(rsp *http.Response) (*UpdateRepoRulesetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRepoRulesetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ruleset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

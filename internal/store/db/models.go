@@ -234,6 +234,26 @@ type RolePermission struct {
 	Permission string
 }
 
+type Ruleset struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	Name         string
+	Target       string
+	Enforcement  string
+	RefInclude   []string
+	RefExclude   []string
+	RepoInclude  []string
+	RepoExclude  []string
+	Rules        []byte
+	Bypass       []byte
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    *time.Time
+}
+
 type ScimToken struct {
 	ID         uuid.UUID
 	ProviderID uuid.UUID

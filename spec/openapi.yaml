@@ -50,6 +50,12 @@ tags:
       Roles are data: sets of the catalogue's permissions (permissions.yaml).
       Built-in roles are presets from the spec; an enterprise adds its own repo
       and org roles, which are given exactly as built-in ones are.
+  - name: rulesets
+    description: |
+      The rules engine: rulesets at the enterprise, org and repo levels
+      restrict what may happen to the refs they match, over git and the API
+      alike. Every layer applies, so the most restrictive wins; a ruleset's
+      bypass actors are exempt from it alone, and agents never are.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -96,6 +102,20 @@ paths:
     $ref: paths/enterprise-roles.yaml
   /enterprises/{enterprise}/roles/{level}/{role}:
     $ref: paths/enterprise-role.yaml
+  /enterprises/{enterprise}/rulesets:
+    $ref: paths/enterprise-rulesets.yaml
+  /enterprises/{enterprise}/rulesets/{ruleset_id}:
+    $ref: paths/enterprise-ruleset.yaml
+  /orgs/{org}/rulesets:
+    $ref: paths/org-rulesets.yaml
+  /orgs/{org}/rulesets/{ruleset_id}:
+    $ref: paths/org-ruleset.yaml
+  /repos/{owner}/{repo}/rulesets:
+    $ref: paths/repo-rulesets.yaml
+  /repos/{owner}/{repo}/rulesets/{ruleset_id}:
+    $ref: paths/repo-ruleset.yaml
+  /repos/{owner}/{repo}/rules:
+    $ref: paths/repo-rules.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -168,10 +188,11 @@ components:
             org:repos: List and create org repositories; accept repositories offered to the org.
             org:members:read: See an org's members.
             org:members: Manage an org's members and their org roles.
+            org:rulesets: See and manage an org's rulesets.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
-            enterprise:read: See the enterprise's roles.
-            enterprise:admin: Manage the enterprise's custom roles.
+            enterprise:read: See the enterprise's roles and rulesets.
+            enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -224,6 +245,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    RulesetIDParam:
+      name: ruleset_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     RepoIDParam:
       name: repo_id
       in: path
@@ -477,6 +503,30 @@ components:
       $ref: components/roles.yaml#/CreateRole
     UpdateRole:
       $ref: components/roles.yaml#/UpdateRole
+    Ruleset:
+      $ref: components/rulesets.yaml#/Ruleset
+    RulesetTarget:
+      $ref: components/rulesets.yaml#/RulesetTarget
+    RulesetEnforcement:
+      $ref: components/rulesets.yaml#/RulesetEnforcement
+    RulesetConditions:
+      $ref: components/rulesets.yaml#/RulesetConditions
+    PatternCondition:
+      $ref: components/rulesets.yaml#/PatternCondition
+    RulesetRule:
+      $ref: components/rulesets.yaml#/RulesetRule
+    BypassActor:
+      $ref: components/rulesets.yaml#/BypassActor
+    RulesetPage:
+      $ref: components/rulesets.yaml#/RulesetPage
+    CreateRuleset:
+      $ref: components/rulesets.yaml#/CreateRuleset
+    UpdateRuleset:
+      $ref: components/rulesets.yaml#/UpdateRuleset
+    AppliedRule:
+      $ref: components/rulesets.yaml#/AppliedRule
+    RefRules:
+      $ref: components/rulesets.yaml#/RefRules
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:
