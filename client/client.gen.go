@@ -932,6 +932,7 @@ const (
 	NonFastForward        RulesetRuleType = "non_fast_forward"
 	PullRequest           RulesetRuleType = "pull_request"
 	RequiredLinearHistory RulesetRuleType = "required_linear_history"
+	RequiredSignatures    RulesetRuleType = "required_signatures"
 	RequiredStatusChecks  RulesetRuleType = "required_status_checks"
 	RuleMergeQueue        RulesetRuleType = "merge_queue"
 	Update                RulesetRuleType = "update"
@@ -951,6 +952,8 @@ func (e RulesetRuleType) Valid() bool {
 	case PullRequest:
 		return true
 	case RequiredLinearHistory:
+		return true
+	case RequiredSignatures:
 		return true
 	case RequiredStatusChecks:
 		return true
@@ -3925,7 +3928,10 @@ type RulesetRule struct {
 	// into a matching branch merges through the branch's merge queue
 	// (enqueuePull), not mergePull. required_linear_history: no merge
 	// commits reach a matching branch: a push carrying one is refused, and
-	// a pull request merges into it by squash or rebase. Over git, creation and update are told apart
+	// a pull request merges into it by squash or rebase. required_signatures:
+	// every commit that reaches a matching branch has a verified
+	// signature (see CommitVerification); what Hagane writes onto it must
+	// be signed by gitdb, so its signing must be on. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -3942,7 +3948,10 @@ type RulesetRule struct {
 // into a matching branch merges through the branch's merge queue
 // (enqueuePull), not mergePull. required_linear_history: no merge
 // commits reach a matching branch: a push carrying one is refused, and
-// a pull request merges into it by squash or rebase. Over git, creation and update are told apart
+// a pull request merges into it by squash or rebase. required_signatures:
+// every commit that reaches a matching branch has a verified
+// signature (see CommitVerification); what Hagane writes onto it must
+// be signed by gitdb, so its signing must be on. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string

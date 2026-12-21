@@ -59,3 +59,11 @@ SELECT hagane_audit_ruleset_evaluated(sqlc.arg(principal)::bigint, sqlc.arg(repo
 -- A live user or bot of the enterprise, by login.
 SELECT id FROM principals
 WHERE enterprise_id = sqlc.arg(enterprise_id) AND lower(login) = lower(sqlc.arg(login)) AND kind IN ('user', 'bot') AND deleted_at IS NULL;
+
+-- name: GitdbServiceRulesets :many
+-- The rulesets on a repo for Hagane's own writes, which bypass none.
+SELECT id::uuid AS id, name::text AS name, level::text AS level, target::text AS target,
+  enforcement::text AS enforcement, ref_include::text[] AS ref_include, ref_exclude::text[] AS ref_exclude,
+  repo_include::text[] AS repo_include, repo_exclude::text[] AS repo_exclude, rules::jsonb AS rules,
+  bypassed::boolean AS bypassed, repo_name::text AS repo_name, default_branch::text AS default_branch
+FROM hagane_gitdb_service_rulesets(sqlc.arg(repo)::bigint);

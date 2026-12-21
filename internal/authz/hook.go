@@ -3,7 +3,9 @@ package authz
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
+	"time"
 	"strings"
 
 	"google.golang.org/grpc"
@@ -13,6 +15,7 @@ import (
 	hookv1 "github.com/hyperspike/gitdb/api/gen/gitdb/hook/v1"
 
 	"github.com/hyperspike/hagane/internal/rules"
+	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -62,8 +65,11 @@ func zeroOID(oid string) bool {
 
 func (p *Provider) checkPush(ctx context.Context, push *hookv1.Push, objs objects) ([]*hookv1.Rejection, error) {
 	who := push.GetPusherId()
-	if who == 0 || who == p.forge.Load() {
+	if who == 0 {
 		return nil, nil
+	}
+	if who == p.forge.Load() {
+		return p.checkForgeWrite(ctx, push, objs)
 	}
 	row, err := p.q.GitdbCheck(ctx, db.GitdbCheckParams{Principal: who, Repo: push.GetRepoId()})
 	if err != nil {
@@ -91,7 +97,12 @@ func (p *Provider) checkPush(ctx context.Context, push *hookv1.Push, objs object
 			rej = append(rej, &hookv1.Rejection{RefName: u.GetRefName(), Message: reason})
 			continue
 		}
-		if reason, err := p.checkCommits(ctx, push, u, row, objs); err != nil {
+		sets, repo, err := p.rulesets(ctx, who, push.GetRepoId(), row)
+		if err != nil {
+			return nil, err
+		}
+		c := commitCheck{p: p, push: push, objs: objs, sets: sets, repo: repo, agent: row.Kind == "agent", auditAs: who}
+		if reason, err := c.check(ctx, u, rules.CommitRules); err != nil {
 			return nil, err
 		} else if reason != "" {
 			rej = append(rej, &hookv1.Rejection{RefName: u.GetRefName(), Message: reason})
@@ -100,66 +111,172 @@ func (p *Provider) checkPush(ctx context.Context, push *hookv1.Push, objs object
 	return rej, nil
 }
 
-// checkCommits applies the commit rules (required_linear_history) to what
-// an update brings onto the ref: every commit from its new tip that the
-// ref didn't have, the push's own and those already in the repo alike (a
-// branch moved to another's commits is checked as a push of them would be).
-func (p *Provider) checkCommits(ctx context.Context, push *hookv1.Push, u *hookv1.RefUpdate, row db.GitdbCheckRow, objs objects) (string, error) {
-	sets, repo, err := p.rulesets(ctx, push.GetPusherId(), push.GetRepoId(), row)
-	if err != nil || len(sets) == 0 {
-		return "", err
+// checkForgeWrite checks what Hagane's own writes bring onto a branch
+// against required_signatures. Hagane applied every other rule before
+// asking gitdb; this one only the written commits show, as gitdb signs
+// them when it writes them. Acting for a user, the user's bypass counts;
+// acting for no one, nobody bypasses.
+func (p *Provider) checkForgeWrite(ctx context.Context, push *hookv1.Push, objs objects) ([]*hookv1.Rejection, error) {
+	c := commitCheck{p: p, push: push, objs: objs}
+	if actor := push.GetActingForId(); actor != 0 {
+		row, err := p.q.GitdbCheck(ctx, db.GitdbCheckParams{Principal: actor, Repo: push.GetRepoId()})
+		if err != nil {
+			return nil, err
+		}
+		if !row.Known || !row.RepoFound {
+			return nil, nil
+		}
+		if c.sets, c.repo, err = p.rulesets(ctx, actor, push.GetRepoId(), row); err != nil {
+			return nil, err
+		}
+		c.agent, c.auditAs = row.Kind == "agent", actor
+	} else {
+		rows, err := p.q.GitdbServiceRulesets(ctx, push.GetRepoId())
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
+				RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude}
+			var ps rules.Params
+			rs.Rules, ps = rules.ParseRules(r.Rules)
+			rs.SetParams(ps)
+			c.sets = append(c.sets, rs)
+			c.repo = rules.Repo{Name: r.RepoName, DefaultBranch: r.DefaultBranch}
+		}
 	}
-	blocking, evaluated := rules.CommitHits(sets, repo, u.GetRefName(), row.Kind == "agent")
-	if len(blocking) == 0 && len(evaluated) == 0 {
+	var rej []*hookv1.Rejection
+	for _, u := range push.GetUpdates() {
+		if zeroOID(u.GetNewOid()) {
+			continue
+		}
+		reason, err := c.check(ctx, u, []string{rules.RequiredSignatures})
+		if err != nil {
+			return nil, err
+		}
+		if reason != "" {
+			rej = append(rej, &hookv1.Rejection{RefName: u.GetRefName(), Message: reason})
+		}
+	}
+	return rej, nil
+}
+
+// commitCheck applies commit rules to a push's updates.
+type commitCheck struct {
+	p     *Provider
+	push  *hookv1.Push
+	objs  objects
+	sets  []rules.Ruleset
+	repo  rules.Repo
+	agent bool
+	// auditAs is who evaluate-mode hits are audited for; 0 audits none
+	// (Hagane's own writes, for no one).
+	auditAs int64
+}
+
+// check applies the commit rules in want to what an update brings onto
+// its ref: every commit from its new tip that the ref didn't have, the
+// push's own and those already in the repo alike (a branch moved to
+// another's commits is checked as a push of them would be). It says why
+// the update is refused, or "".
+func (c commitCheck) check(ctx context.Context, u *hookv1.RefUpdate, want []string) (string, error) {
+	hits := map[string][2][]rules.Hit{}
+	var need []string
+	for _, rule := range want {
+		b, e := rules.CommitHitsFor(c.sets, c.repo, u.GetRefName(), c.agent, rule)
+		if len(b) > 0 || len(e) > 0 {
+			hits[rule] = [2][]rules.Hit{b, e}
+			need = append(need, rule)
+		}
+	}
+	if len(need) == 0 {
 		return "", nil
 	}
-	why, err := p.walkAdded(ctx, push.GetRepoId(), u, row, objs)
-	if err != nil || why == "" {
+	whys, err := c.walk(ctx, u, need)
+	if err != nil {
 		return "", err
 	}
-	if err := p.auditEvaluated(ctx, push.GetPusherId(), push.GetRepoId(), "update", u.GetRefName(), evaluated); err != nil {
-		return "", err
+	var refuse []string
+	for _, rule := range need {
+		why := whys[rule]
+		if why == "" {
+			continue
+		}
+		h := hits[rule]
+		if c.auditAs != 0 {
+			if err := c.p.auditEvaluated(ctx, c.auditAs, c.push.GetRepoId(), "update", u.GetRefName(), h[1]); err != nil {
+				return "", err
+			}
+		}
+		if len(h[0]) > 0 {
+			refuse = append(refuse, h[0][0].Message()+" ("+why+")")
+		}
 	}
-	if len(blocking) == 0 {
-		return "", nil
-	}
-	return blocking[0].Message() + " (" + why + ")", nil
+	return strings.Join(refuse, "; "), nil
 }
 
 // maxWalk caps the commits a hook reads for one update.
 const maxWalk = 5000
 
-// walkAdded walks the commits an update brings onto its ref, newest first:
-// it says why the first offending one offends (a merge), or "" when none
-// does. It stops at the old tip and at what the ref already had (an
-// ancestor of the old tip), or for a new branch at what the default branch
-// has. A push's own commits are never ancestors, so only commits already
-// in the repo are asked about.
-func (p *Provider) walkAdded(ctx context.Context, repo int64, u *hookv1.RefUpdate, row db.GitdbCheckRow, objs objects) (string, error) {
-	hp := p.history.Load()
+// walk walks the commits an update brings onto its ref, newest first, and
+// says for each rule in need why the first offending commit offends, or
+// nothing when none does. It stops at the old tip and at what the ref
+// already had (an ancestor of the old tip), or for a new branch at what the
+// default branch has. A push's own commits are never ancestors, so only
+// commits already in the repo are asked about.
+func (c commitCheck) walk(ctx context.Context, u *hookv1.RefUpdate, need []string) (map[string]string, error) {
+	whys := map[string]string{}
+	all := func(why string) map[string]string {
+		for _, r := range need {
+			whys[r] = why
+		}
+		return whys
+	}
+	hp := c.p.history.Load()
 	if hp == nil {
-		return "nothing to check its commits with", nil
+		return all("nothing to check its commits with"), nil
 	}
 	h := *hp
+	repo := c.push.GetRepoId()
 	stop := u.GetOldOid()
 	if zeroOID(stop) {
 		stop = ""
-		if def := "refs/heads/" + row.DefaultBranch; row.DefaultBranch != "" && u.GetRefName() != def {
-			tip, ok, err := h.BranchTip(ctx, repo, row.DefaultBranch)
+		if def := "refs/heads/" + c.repo.DefaultBranch; c.repo.DefaultBranch != "" && u.GetRefName() != def {
+			tip, ok, err := h.BranchTip(ctx, repo, c.repo.DefaultBranch)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if ok {
 				stop = tip
 			}
 		}
 	}
-	fresh, err := objs.newCommits()
+	fresh, err := c.objs.newCommits()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	linear, signed := slices.Contains(need, rules.RequiredLinearHistory), slices.Contains(need, rules.RequiredSignatures)
+	var forge []signing.Key
+	if signed {
+		if forge, err = c.p.forgeKeys(ctx, h); err != nil {
+			return nil, err
+		}
+	}
+	lookup := func(ids []string) ([]signing.Owned, error) {
+		rows, err := c.p.q.GitdbCommitKeysFor(ctx, db.GitdbCommitKeysForParams{GitdbRepo: repo, Ids: ids})
+		if err != nil {
+			return nil, err
+		}
+		out := make([]signing.Owned, len(rows))
+		for i, r := range rows {
+			out[i] = signing.Owned{Key: signing.Key{Kind: r.Kind, Fingerprint: r.Fingerprint, KeyIDs: ids, Public: r.PublicKey},
+				Login: r.Login, Emails: r.Emails}
+		}
+		return out, nil
+	}
+	sha256 := c.push.GetObjectFormat() == "sha256"
 	seen, todo := map[string]bool{}, []string{u.GetNewOid()}
-	for len(todo) > 0 {
+	for len(todo) > 0 && (linear && whys[rules.RequiredLinearHistory] == "" || signed && whys[rules.RequiredSignatures] == "") {
 		oid := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if seen[oid] || oid == stop {
@@ -169,33 +286,46 @@ func (p *Provider) walkAdded(ctx context.Context, repo int64, u *hookv1.RefUpdat
 		if !fresh[oid] && stop != "" {
 			had, err := h.IsAncestor(ctx, repo, oid, stop)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if had {
 				continue
 			}
 		}
 		if len(seen) > maxWalk {
-			return "more than " + strconv.Itoa(maxWalk) + " commits to check: push them in smaller steps", nil
+			return all("more than " + strconv.Itoa(maxWalk) + " commits to check: push them in smaller steps"), nil
 		}
-		ps, err := objs.parents(oid)
+		raw, err := c.objs.read(oid)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		if len(ps) > 1 {
-			return oid[:min(12, len(oid))] + " is a merge", nil
+		short := oid[:min(12, len(oid))]
+		ps := commitParents(raw)
+		if linear && len(ps) > 1 && whys[rules.RequiredLinearHistory] == "" {
+			whys[rules.RequiredLinearHistory] = short + " is a merge"
+		}
+		if signed && whys[rules.RequiredSignatures] == "" {
+			sig, payload := signing.SplitCommit(raw, sha256)
+			res, err := signing.Check(sig, payload, forge, lookup, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			if !res.Verified {
+				whys[rules.RequiredSignatures] = short + " isn't verified: " + strings.ReplaceAll(res.Reason, "_", " ")
+			}
 		}
 		todo = append(todo, ps...)
 	}
-	return "", nil
+	return whys, nil
 }
 
 // objects reads the push's objects from gitdb.
 type objects interface {
 	// newCommits are the commits the push adds.
 	newCommits() (map[string]bool, error)
-	// parents reads a commit's parent ids, from the quarantine or the repo.
-	parents(oid string) ([]string, error)
+	// read reads a commit object, from the quarantine or the repo; nil
+	// when it's missing.
+	read(oid string) ([]byte, error)
 }
 
 // streamObjects asks for objects over the hook's stream, one request at a
@@ -233,7 +363,7 @@ func (o *streamObjects) newCommits() (map[string]bool, error) {
 	}
 }
 
-func (o *streamObjects) parents(oid string) ([]string, error) {
+func (o *streamObjects) read(oid string) ([]byte, error) {
 	if err := o.stream.Send(&hookv1.CheckResponse{Msg: &hookv1.CheckResponse_ReadObject{ReadObject: &hookv1.ReadObject{Oid: oid}}}); err != nil {
 		return nil, err
 	}
@@ -255,7 +385,7 @@ func (o *streamObjects) parents(oid string) ([]string, error) {
 			break
 		}
 	}
-	return commitParents(data), nil
+	return data, nil
 }
 
 // commitParents reads the parent lines of a commit object's header.

@@ -54,8 +54,8 @@ func (s *Server) linearCheckIn(ctx context.Context, r *repoRow, in RepoKey, ref,
 		return internalError(err)
 	}
 	p := principalFrom(ctx)
-	blocking, evaluated := rules.CommitHits(repoRulesets(rows), rules.Repo{Name: r.Name, DefaultBranch: r.DefaultBranch}, ref,
-		p != nil && p.Kind == "agent")
+	blocking, evaluated := rules.CommitHitsFor(repoRulesets(rows), rules.Repo{Name: r.Name, DefaultBranch: r.DefaultBranch}, ref,
+		p != nil && p.Kind == "agent", rules.RequiredLinearHistory)
 	if len(blocking) == 0 && len(evaluated) == 0 {
 		return nil
 	}

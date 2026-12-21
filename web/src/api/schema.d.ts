@@ -5381,12 +5381,15 @@ export interface components {
              *     into a matching branch merges through the branch's merge queue
              *     (enqueuePull), not mergePull. required_linear_history: no merge
              *     commits reach a matching branch: a push carrying one is refused, and
-             *     a pull request merges into it by squash or rebase. Over git, creation and update are told apart
+             *     a pull request merges into it by squash or rebase. required_signatures:
+             *     every commit that reaches a matching branch has a verified
+             *     signature (see CommitVerification); what Hagane writes onto it must
+             *     be signed by gitdb, so its signing must be on. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history";
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures";
             /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields) or the merge_queue rule's (the queue fields); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };

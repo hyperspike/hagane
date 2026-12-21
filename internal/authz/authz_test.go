@@ -100,6 +100,8 @@ type stackOptions struct {
 	reconciler bool
 	// hook has gitdb run Hagane's policy hook.
 	hook bool
+	// signing has gitdb sign what API writes make.
+	signing bool
 }
 
 func newStackOpts(t *testing.T, o stackOptions) *stack {
@@ -128,6 +130,9 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	gopt := gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), AuthzProvider: "unix://" + sock, Reconciler: o.reconciler}
 	if o.hook {
 		gopt.PolicyHook = "unix://" + sock
+	}
+	if o.signing {
+		gopt.SigningKeyDir = t.TempDir()
 	}
 	g := gitdbtest.Start(t, gopt)
 	prov.SetForge(g.ForgeID)

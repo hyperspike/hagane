@@ -74,11 +74,15 @@ const (
 	// RequiredLinearHistory: no merge commits reach a matching branch, by
 	// push or by merging (a pull request merges by squash or rebase).
 	RequiredLinearHistory = "required_linear_history"
+	// RequiredSignatures: every commit that reaches a matching branch has
+	// a verified signature: its pusher's, or gitdb's for what Hagane
+	// wrote.
+	RequiredSignatures = "required_signatures"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory}
+	RequiredLinearHistory, RequiredSignatures}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -291,11 +295,12 @@ var describe = map[string]string{
 	PullRequest:    "the ref changes only through a pull request",
 	// What commit rules say of a commit.
 	RequiredLinearHistory: "the branch takes no merge commits",
+	RequiredSignatures:    "the branch takes only commits with verified signatures",
 }
 
 // CommitRules are the rules that read what a write adds, not just the
 // ref: required_linear_history.
-var CommitRules = []string{RequiredLinearHistory}
+var CommitRules = []string{RequiredLinearHistory, RequiredSignatures}
 
 // CommitHits are the commit rules that apply to a write of ref, split as
 // Check splits them: those that block, and evaluate-mode ones that only
@@ -319,6 +324,22 @@ func CommitHits(sets []Ruleset, repo Repo, ref string, agent bool) (blocking, ev
 			default:
 				blocking = append(blocking, h)
 			}
+		}
+	}
+	return blocking, evaluated
+}
+
+// CommitHitsFor is CommitHits for one commit rule.
+func CommitHitsFor(sets []Ruleset, repo Repo, ref string, agent bool, rule string) (blocking, evaluated []Hit) {
+	b, e := CommitHits(sets, repo, ref, agent)
+	for _, h := range b {
+		if h.Rule == rule {
+			blocking = append(blocking, h)
+		}
+	}
+	for _, h := range e {
+		if h.Rule == rule {
+			evaluated = append(evaluated, h)
 		}
 	}
 	return blocking, evaluated

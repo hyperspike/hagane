@@ -33,6 +33,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/hyperspike/hagane/internal/rules"
+	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -74,6 +75,25 @@ func (p *Provider) SetForge(id int64) { p.forge.Store(id) }
 type History interface {
 	IsAncestor(ctx context.Context, repo int64, ancestor, descendant string) (bool, error)
 	BranchTip(ctx context.Context, repo int64, branch string) (string, bool, error)
+	// ForgeKeys are gitdb's signing keys, for required_signatures.
+	ForgeKeys(ctx context.Context) ([]signing.ForgeKey, error)
+}
+
+// forgeKeys are gitdb's signing keys as verification keys.
+func (p *Provider) forgeKeys(ctx context.Context, h History) ([]signing.Key, error) {
+	fks, err := h.ForgeKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []signing.Key
+	for _, f := range fks {
+		ks, err := f.Keys()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ks...)
+	}
+	return out, nil
 }
 
 // SetHistory sets where the hook reads a repo's history; without one,

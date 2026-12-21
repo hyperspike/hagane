@@ -185,6 +185,65 @@ func (q *Queries) GitdbRulesets(ctx context.Context, arg GitdbRulesetsParams) ([
 	return items, nil
 }
 
+const gitdbServiceRulesets = `-- name: GitdbServiceRulesets :many
+SELECT id::uuid AS id, name::text AS name, level::text AS level, target::text AS target,
+  enforcement::text AS enforcement, ref_include::text[] AS ref_include, ref_exclude::text[] AS ref_exclude,
+  repo_include::text[] AS repo_include, repo_exclude::text[] AS repo_exclude, rules::jsonb AS rules,
+  bypassed::boolean AS bypassed, repo_name::text AS repo_name, default_branch::text AS default_branch
+FROM hagane_gitdb_service_rulesets($1::bigint)
+`
+
+type GitdbServiceRulesetsRow struct {
+	ID            uuid.UUID
+	Name          string
+	Level         string
+	Target        string
+	Enforcement   string
+	RefInclude    []string
+	RefExclude    []string
+	RepoInclude   []string
+	RepoExclude   []string
+	Rules         []byte
+	Bypassed      bool
+	RepoName      string
+	DefaultBranch string
+}
+
+// The rulesets on a repo for Hagane's own writes, which bypass none.
+func (q *Queries) GitdbServiceRulesets(ctx context.Context, repo int64) ([]GitdbServiceRulesetsRow, error) {
+	rows, err := q.db.Query(ctx, gitdbServiceRulesets, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GitdbServiceRulesetsRow{}
+	for rows.Next() {
+		var i GitdbServiceRulesetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Level,
+			&i.Target,
+			&i.Enforcement,
+			&i.RefInclude,
+			&i.RefExclude,
+			&i.RepoInclude,
+			&i.RepoExclude,
+			&i.Rules,
+			&i.Bypassed,
+			&i.RepoName,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRulesets = `-- name: ListRulesets :many
 
 SELECT id, enterprise_id, org_id, repo_id, name, target, enforcement, ref_include, ref_exclude, repo_include, repo_exclude, rules, bypass, created_by, created_at, updated_at, deleted_at, prop_include, prop_exclude FROM rulesets

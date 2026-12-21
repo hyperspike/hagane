@@ -51,9 +51,9 @@ RulesetRule:
     type:
       type: string
       enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks, merge_queue,
-             required_linear_history]
+             required_linear_history, required_signatures]
       x-enum-varnames: [Creation, Update, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, RuleMergeQueue,
-                        RequiredLinearHistory]
+                        RequiredLinearHistory, RequiredSignatures]
       description: |
         creation: nobody may create a matching ref. update: nobody may move
         an existing one (merging included). deletion: nobody may delete one.
@@ -66,7 +66,10 @@ RulesetRule:
         into a matching branch merges through the branch's merge queue
         (enqueuePull), not mergePull. required_linear_history: no merge
         commits reach a matching branch: a push carrying one is refused, and
-        a pull request merges into it by squash or rebase. Over git, creation and update are told apart
+        a pull request merges into it by squash or rebase. required_signatures:
+        every commit that reaches a matching branch has a verified
+        signature (see CommitVerification); what Hagane writes onto it must
+        be signed by gitdb, so its signing must be on. Over git, creation and update are told apart
         only when gitdb runs Hagane's policy hook; without it, either
         refuses any write to a matching ref.
     parameters:
