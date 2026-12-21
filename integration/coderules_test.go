@@ -348,13 +348,14 @@ func TestCodeGraphStdRules(t *testing.T) {
 		{Path: "app/src/lib.rs", Language: "rust", Nodes: []codegraph.Node{{Key: "app/src/lib.rs", Kind: "file", Name: "lib.rs",
 			Attrs: map[string]any{codegraph.AttrStdImports: []string{"std/process:1"}}}}},
 		rules.File("allow std:go:os/exec <- internal/shim\nforbid internal/** -> std:go:unsafe\n" +
-			"forbid tools/** -> std:python:**\nforbid app/** -> std:rust:std/process\n")}})
+			"forbid tools/** -> std:python:**\nforbid app/** -> std:rust:std/process\n" +
+			"forbid internal/** -> std:go:os/exec except internal/mirror internal/shim\n")}})
 	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := rep.Rules
-	if len(r) != 4 || r[2].Status != codegraph.RuleViolated || r[2].Violations[0].Path[0].Line != 7 || r[3].Status != codegraph.RuleViolated ||
+	if len(r) != 5 || r[4].Status != codegraph.RuleHolds || len(r[4].Rule.Except) != 2 || r[2].Status != codegraph.RuleViolated || r[2].Violations[0].Path[0].Line != 7 || r[3].Status != codegraph.RuleViolated ||
 		r[0].Status != codegraph.RuleViolated || r[0].Total != 1 || r[0].Violations[0].From != "internal/mirror" ||
 		r[0].Violations[0].Path[0].File != "internal/mirror/m.go" || r[0].Violations[0].Path[0].Line != 4 || r[1].Status != codegraph.RuleHolds {
 		t.Fatalf("rules %+v", r)

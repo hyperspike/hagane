@@ -58,7 +58,7 @@ type stdNames struct {
 func StdPatternWarnings(rules []codegraph.Rule) []string {
 	var out []string
 	for _, r := range rules {
-		for _, p := range slices.Concat(r.From, r.To) {
+		for _, p := range slices.Concat(r.From, r.To, r.Except) {
 			if w := stdPatternWarning(p); w != "" {
 				out = append(out, fmt.Sprintf("%s:%d: %s", codegraph.RulesPath, r.Line, w))
 			}

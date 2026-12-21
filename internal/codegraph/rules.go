@@ -59,6 +59,10 @@ type Rule struct {
 	// depends, they are component names: From (one) may import To.
 	From []string `json:"from,omitempty"`
 	To   []string `json:"to,omitempty"`
+	// Except, on forbid, are module globs exempt from the rule: never
+	// checked as importers, and an import chain through one does not count
+	// (forbid internal/** -> std:go:os/exec except internal/shim).
+	Except []string `json:"except,omitempty"`
 	// WithTests counts imports from test code, which are otherwise left
 	// out, as they are for cycles.
 	WithTests bool   `json:"with_tests,omitempty"`
@@ -73,6 +77,9 @@ func (r Rule) ID() string {
 	id := r.Kind + " " + strings.Join(r.From, " ") + " > " + strings.Join(r.To, " ")
 	if r.Name != "" {
 		id = r.Kind + " " + r.Name + " " + strings.Join(r.From, " ")
+	}
+	if len(r.Except) > 0 {
+		id += " except " + strings.Join(r.Except, " ")
 	}
 	if r.WithTests {
 		id += " with tests"
@@ -112,6 +119,23 @@ func ParseRule(lineNo int, line string) (Rule, bool) {
 	if n := len(f); n >= 2 && f[n-2] == "with" && f[n-1] == "tests" {
 		r.WithTests = true
 		f = f[:n-2]
+	}
+	if i := slices.Index(f, "except"); i >= 0 {
+		r.Except = slices.Clone(f[i+1:])
+		f = f[:i]
+		// with tests may come before except, too.
+		if n := len(f); n >= 2 && f[n-2] == "with" && f[n-1] == "tests" {
+			r.WithTests = true
+			f = f[:n-2]
+		}
+		switch {
+		case len(f) == 0 || f[0] != "forbid":
+			r.Error = "except applies to forbid only: forbid A -> B except C"
+			return r, true
+		case len(r.Except) == 0 || slices.Contains(r.Except, "except"):
+			r.Error = "except needs patterns, once: forbid A -> B except C D"
+			return r, true
+		}
 	}
 	split := func(sep string) ([]string, []string, bool) {
 		i := slices.Index(f, sep)
@@ -177,7 +201,7 @@ func ParseRule(lineNo int, line string) (Rule, bool) {
 		r.Error = fmt.Sprintf("unknown rule kind %q: use forbid, allow, acyclic, component or depends", f[0])
 	}
 	if r.Error == "" {
-		for _, p := range append(slices.Clone(r.From), r.To...) {
+		for _, p := range slices.Concat(r.From, r.To, r.Except) {
 			if err := checkModuleGlob(p); err != nil {
 				r.Error = err.Error()
 				break
@@ -606,7 +630,7 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 	if first := ev.components.line[r.Name]; r.Kind == RuleComponent && first != r.Line {
 		return nil, fmt.Sprintf("component %s is already declared on line %d", r.Name, first)
 	}
-	for _, side := range [][]string{r.From, r.To} {
+	for _, side := range [][]string{r.From, r.To, r.Except} {
 		if p := ev.unmatched(side); p != "" {
 			return nil, fmt.Sprintf("pattern %q matches no module", p)
 		}
@@ -618,6 +642,9 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 	switch r.Kind {
 	case RuleForbidDirect:
 		for _, a := range ev.matching(r.From) {
+			if ev.matchAny(r.Except, a) {
+				continue
+			}
 			for _, e := range adj[a] {
 				if e.to != a && ev.matchAny(r.To, e.to) {
 					out = append(out, RuleViolation{Key: id + "|" + a + ">" + e.to, From: a, To: e.to, Path: []CycleHop{hop(e)}})
@@ -626,7 +653,11 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 		}
 	case RuleForbid:
 		for _, a := range ev.matching(r.From) {
-			for _, p := range reachable(adj, a, func(m string) bool { return m != a && ev.matchAny(r.To, m) }) {
+			if ev.matchAny(r.Except, a) {
+				continue
+			}
+			enter := func(m string) bool { return !ev.matchAny(r.Except, m) }
+			for _, p := range reachable(adj, a, func(m string) bool { return m != a && ev.matchAny(r.To, m) }, enter) {
 				b := p[len(p)-1].to
 				path := make([]CycleHop, len(p))
 				for i, e := range p {
@@ -670,7 +701,10 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 
 // reachable walks breadth-first from start and returns, for every module
 // target accepts, one shortest import chain to it, in the order reached.
-func reachable(adj map[string][]importEdge, start string, target func(string) bool) [][]importEdge {
+//
+// Modules enter rejects are reported when they are targets but not walked
+// through.
+func reachable(adj map[string][]importEdge, start string, target, enter func(string) bool) [][]importEdge {
 	prev := map[string]importEdge{}
 	visited := map[string]bool{start: true}
 	queue := []string{start}
@@ -684,7 +718,9 @@ func reachable(adj map[string][]importEdge, start string, target func(string) bo
 			}
 			visited[e.to] = true
 			prev[e.to] = e
-			queue = append(queue, e.to)
+			if enter(e.to) {
+				queue = append(queue, e.to)
+			}
 			if target(e.to) {
 				var p []importEdge
 				for x := e.to; x != start; x = prev[x].from {

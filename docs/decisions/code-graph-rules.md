@@ -111,6 +111,13 @@ There are three kinds of rule:
 - **`forbid A -> B`:** no module matching `A` reaches a module matching
   `B` through imports, directly or transitively. `forbid direct A -> B`
   checks direct imports only.
+- **`forbid A -> B except C ...`** (built 2026-12-21): as `forbid`, but
+  modules matching `C` are exempt. They are not checked as importers, and
+  a chain through one does not count, so the modules behind a trusted
+  boundary (`internal/shim`) may use it. A `C` that is itself a target
+  is still reported. `except` works with `forbid direct` too, `with tests`
+  may come before or after it, and it is part of the rule's identity, so
+  adding it re-baselines the rule.
 - **`allow B <- A1 A2 ...`:** only the listed modules may import `B`
   directly.
 - **`acyclic A`:** no import cycle among the modules matching `A`. This
@@ -308,12 +315,15 @@ Built 2026-12-21, extractor `codeboard/112`, for Go. A pattern
 `std:go:PATH` matches a Go standard library package:
 
 ```
-allow  std:go:os/exec <- cmd/codeboard-shim internal/shim research/**
+forbid cmd/** internal/** -> std:go:os/exec except cmd/codeboard-shim internal/shim
 forbid internal/memory -> std:go:net/**
 ```
 
 This repository's `.codeboard/rules` now holds the first rule, the
-imports half of `TestNoProcessExecution`. The test stays, because it
+imports half of `TestNoProcessExecution`. It was first an `allow` rule,
+which only checks direct imports and had to list `research/**`. With
+`except` it covers every package under `cmd` and `internal`, as the test
+does, transitively. The test stays, because it
 also forbids calls such as `syscall.Exec`, which a rule over imports
 cannot see.
 
@@ -448,8 +458,9 @@ knowledge, so they belong in the server.
   path constraint over calls, closer to findings' graph rules (built:
   `code-graph-findings.md`, which walk calls from entry points on the
   client), and much more expensive on the server. Imports first.
-- **Exemptions.** `noexec_test.go` has an exemption list. Is
-  `allow`-style listing enough, or does `forbid` need `except`?
+- **Exemptions.** Answered 2026-12-21: `forbid` takes `except`. `allow`
+  only checks direct imports and cannot say "everything here except
+  these", which is what `noexec_test.go`'s exemption list says.
 - **Rule nodes from prose.** Could the five prose statements of this
   repository's rule be proposed as rules automatically? Probably not: the
   phrasing varies too much. A prompt that asks the agent to draft

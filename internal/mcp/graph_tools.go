@@ -366,10 +366,13 @@ func (g *graphTools) register(s *mcp.Server) {
 		"through others, largest first, each with one shortest loop and the file and line of every import in it. Test code and Rust "+
 		"(whose crates Cargo already keeps acyclic) are left out."), g.cycles)
 	mcp.AddTool(s, add("graph_rules", "Check the repository's architecture rules (.codeboard/rules, versioned with the code): "+
-		"forbid A -> B (no module matching A reaches one matching B through imports; forbid direct: direct imports only), "+
+		"forbid A -> B (no module matching A reaches one matching B through imports; forbid direct: direct imports only; "+
+		"except C after it exempts importers matching C and chains through them), "+
 		"allow B <- A1 A2 (only those may import B), acyclic A, and declared components: component NAME PATTERN... with "+
 		"depends A -> B C, where a component is violated (drift) by a direct import into another component no depends line allows, or by "+
-		"a module another component already holds; unmapped lists modules no component holds. Each rule comes back holds, violated (with one shortest import chain per "+
+		"a module another component already holds; unmapped lists modules no component holds. Patterns are globs over module keys, "+
+		"dep:ECO:NAME, crate:NAME (a Rust crate) and std:ECO:PATH (Go, Python and Rust standard library imports, e.g. "+
+		"std:go:os/exec). Each rule comes back holds, violated (with one shortest import chain per "+
 		"violation, file and line per hop) or invalid (unparsable, or a pattern matching no module). With baseline, violations the baseline "+
 		"branch also has are marked in_baseline and only the others count as new. Check before adding an import across packages."), g.rules)
 	mcp.AddTool(s, add("graph_diff", "Compare two branches' code graphs of one repository: nodes added, removed or changed (signature or kind), "+
