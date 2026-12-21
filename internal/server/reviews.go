@@ -529,6 +529,17 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 	if err != nil {
 		return nil, err
 	}
+	// A new thread outside a review has its own place in the timeline (a
+	// review's threads are under its reviewed entry; replies, in their thread).
+	if !c.Pending && c.ReviewID == nil && c.InReplyTo == nil {
+		data := map[string]any{"comment_id": c.ID, "path": c.Path, "line": c.Line, "side": c.Side, "commit_sha": c.CommitSha}
+		if c.StartLine != nil {
+			data["start_line"] = *c.StartLine
+		}
+		if err := s.timeline(ctx, sc, i.ID, "line_commented", data); err != nil {
+			return nil, internalError(err)
+		}
+	}
 	pullAudited(ctx, i, map[string]any{"comment": c.ID, "path": c.Path, "line": c.Line, "pending": c.Pending})
 	if !c.Pending {
 		reviewEvent(ctx, "pull_review_comment.created", i.Number, map[string]any{"comment": out})

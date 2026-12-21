@@ -994,6 +994,7 @@ const (
 	TimelineDemilestoned          TimelineItemKind = "demilestoned"
 	TimelineHeadUpdated           TimelineItemKind = "head_updated"
 	TimelineLabeled               TimelineItemKind = "labeled"
+	TimelineLineCommented         TimelineItemKind = "line_commented"
 	TimelineLocked                TimelineItemKind = "locked"
 	TimelineMerged                TimelineItemKind = "merged"
 	TimelineMilestoned            TimelineItemKind = "milestoned"
@@ -1034,6 +1035,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineHeadUpdated:
 		return true
 	case TimelineLabeled:
+		return true
+	case TimelineLineCommented:
 		return true
 	case TimelineLocked:
 		return true
@@ -3910,7 +3913,10 @@ type TeamRole string
 // closed and reopened (state_reason), renamed (from, to), labeled and
 // unlabeled (label: name, color), assigned and unassigned (assignee:
 // login), milestoned and demilestoned (milestone: title), locked
-// (reason) and unlocked.
+// (reason) and unlocked. On a pull request, line_commented is a new
+// line-comment thread started outside a review: data comment_id, path,
+// line (start_line for a range), side and commit_sha; read the thread
+// with listPullReviewComments.
 type TimelineItem struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor   *PrincipalRef      `json:"actor,omitempty"`

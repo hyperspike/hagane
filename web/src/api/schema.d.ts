@@ -4398,13 +4398,16 @@ export interface components {
          *     closed and reopened (state_reason), renamed (from, to), labeled and
          *     unlabeled (label: name, color), assigned and unassigned (assignee:
          *     login), milestoned and demilestoned (milestone: title), locked
-         *     (reason) and unlocked.
+         *     (reason) and unlocked. On a pull request, line_commented is a new
+         *     line-comment thread started outside a review: data comment_id, path,
+         *     line (start_line for a range), side and commit_sha; read the thread
+         *     with listPullReviewComments.
          */
         TimelineItem: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
