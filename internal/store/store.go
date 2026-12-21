@@ -168,6 +168,12 @@ func IsUniqueViolation(err error, constraint string) bool {
 	return errors.As(err, &pe) && pe.Code == "23505" && (constraint == "" || pe.ConstraintName == constraint)
 }
 
+// IsCode says err is a PostgreSQL error with the SQLSTATE code.
+func IsCode(err error, code string) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == code
+}
+
 // NotFound says err is a query that returned no row.
 func NotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

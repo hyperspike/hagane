@@ -72,7 +72,18 @@ Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL
 - a team's repo list shows only the repos the caller can see;
 - deleting a team takes its access away at once. Its slug is then free for a new team, which starts empty.
 
-Not yet: nested teams, and teams in a repo transfer.
+Not yet: nested teams.
+
+**Transfers.** A repo moves to another org of its enterprise in two steps, as in gitdb:
+- its admin offers it (`POST /api/v1/repos/{owner}/{repo}/transfer` with `{"new_owner": "beta"}`), and can withdraw the offer (`DELETE` on the same path);
+- the new org's owners (`org.transfers.respond`) see the offer (`GET /api/v1/orgs/{org}/transfers`) and accept or decline it (`POST .../transfers/{id}/accept` or `/reject`). An offerer who may accept for the new org completes the transfer in one call.
+
+How it behaves:
+- gitdb holds the repo read-only while it's on offer, and the offer lapses after 7 days;
+- on accepting, the repo is the new org's in Hagane at once. gitdb's reconciler moves its git path within seconds, and the old path stops working;
+- the old org's teams lose their roles on the repo. The new org gives roles to its own teams on accepting (`{"teams": [{"team": "core", "role": "write"}]}`). People's own repo grants stay, and count only for members of the new org;
+- the repo keeps its name, so a repo by that name in the new org is a 409. Transfers out of the enterprise are refused.
+
 
 **gitdb asks Hagane.** With `HAGANE_AUTHZ_LISTEN` set, `hagane serve` also serves gitdb's AuthzProvider. gitdb's router then asks Hagane about every git fetch and push and every gitdb API call, and gitdb's own grants count for nothing:
 - principals and repos are named by gitdb's ids. `hagane sync-gitdb-users` creates Hagane's users and bots in gitdb and records their ids (agents act through Hagane's API). A re-run is safe: a user gitdb already has is looked up, and one a gitdb admin disabled stays disabled, with a warning. An account gitdb has and Hagane doesn't is refused;

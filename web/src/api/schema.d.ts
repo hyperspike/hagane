@@ -249,6 +249,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repositories offered to an org
+         * @description Pending offers, oldest first.
+         */
+        get: operations["listOrgTransfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/transfers/{transfer_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                transfer_id: components["parameters"]["TransferIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept a repository offered to the org */
+        post: operations["acceptRepositoryTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/transfers/{transfer_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                transfer_id: components["parameters"]["TransferIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a repository offered to the org */
+        post: operations["rejectRepositoryTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/repos": {
         parameters: {
             query?: never;
@@ -328,54 +390,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start a transfer to another owner
-         * @description Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+         * Offer the repository to another org
+         * @description Completes at once if the caller may accept for the new org
+         *     (org.transfers.respond); otherwise it waits for the new org to accept,
+         *     for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+         *     pending, or the new org has a repository by its name.
          */
         post: operations["transferRepository"];
-        /** Cancel a pending transfer */
+        /** Withdraw a pending offer */
         delete: operations["cancelRepositoryTransfer"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/repos/{owner}/{repo}/transfer/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description User or org login. */
-                owner: components["parameters"]["OwnerParam"];
-                repo: components["parameters"]["RepoParam"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Accept a pending transfer to you or your org */
-        post: operations["acceptRepositoryTransfer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/repos/{owner}/{repo}/transfer/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description User or org login. */
-                owner: components["parameters"]["OwnerParam"];
-                repo: components["parameters"]["RepoParam"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reject a pending transfer to you or your org */
-        post: operations["rejectRepositoryTransfer"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -966,23 +989,59 @@ export interface components {
             /** @enum {string} */
             kind: "user" | "org";
         };
+        /**
+         * @description An offer of a repository to another org of the enterprise. The
+         *     repository can't be pushed to while the offer stands. Once completed,
+         *     the repository is the new org's at once; its git URL follows when gitdb
+         *     has moved it, within seconds. Its teams' roles stay behind; members'
+         *     own grants still count for those who are members of the new org.
+         */
         Transfer: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             repository_id: string;
+            /** @description The repository's name, which it keeps. */
+            name: string;
             from: components["schemas"]["OwnerRef"];
             to: components["schemas"]["OwnerRef"];
-            teams?: string[];
+            /** @description The new org's teams given a role on it, once completed. */
+            teams: components["schemas"]["TransferTeam"][];
             /** @enum {string} */
-            state: "pending" | "accepted" | "rejected" | "cancelled" | "completed";
+            state: "pending" | "completed" | "cancelled" | "rejected" | "expired";
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description A pending offer lapses then.
+             */
+            expires_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
         };
         CreateTransfer: {
+            /** @description An org in the repository's enterprise. */
             new_owner: string;
-            /** @description Teams to grant in the new org. */
-            teams?: string[];
+            /**
+             * @description The new org's teams to give a role, when the transfer completes at
+             *     once (the caller may accept for the new org). Otherwise they are
+             *     the new org's to give when it accepts, and naming them is refused.
+             */
+            teams?: components["schemas"]["TransferTeam"][];
+        };
+        AcceptTransfer: {
+            /** @description The org's teams to give a role on the repository. */
+            teams?: components["schemas"]["TransferTeam"][];
+        };
+        TransferTeam: {
+            /** @description A team's slug in the new org. */
+            team: string;
+            /** @description A repo role. */
+            role: string;
+        };
+        TransferPage: {
+            items: components["schemas"]["Transfer"][];
+            next_cursor?: string | null;
         };
         CreateFork: {
             /** @description Fork into this org; omitted means the caller. */
@@ -1440,6 +1499,7 @@ export interface components {
         IfMatchParam: string;
         /** @description For agents, the approved Approval that unlocks this call. */
         ApprovalHeaderParam: string;
+        TransferIDParam: string;
         ApprovalIDParam: string;
         /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
         RefParam: string;
@@ -1956,6 +2016,89 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listOrgTransfers: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of pending transfers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    acceptRepositoryTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                transfer_id: components["parameters"]["TransferIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AcceptTransfer"];
+            };
+        };
+        responses: {
+            /** @description The completed transfer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfer"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rejectRepositoryTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                transfer_id: components["parameters"]["TransferIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     createUserRepository: {
         parameters: {
             query?: never;
@@ -2163,60 +2306,6 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
-            default: components["responses"]["ErrorResponse"];
-        };
-    };
-    acceptRepositoryTransfer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description User or org login. */
-                owner: components["parameters"]["OwnerParam"];
-                repo: components["parameters"]["RepoParam"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The transfer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Transfer"];
-                };
-            };
-            404: components["responses"]["NotFoundResponse"];
-            409: components["responses"]["ConflictResponse"];
-            default: components["responses"]["ErrorResponse"];
-        };
-    };
-    rejectRepositoryTransfer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description User or org login. */
-                owner: components["parameters"]["OwnerParam"];
-                repo: components["parameters"]["RepoParam"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The transfer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Transfer"];
-                };
-            };
-            404: components["responses"]["NotFoundResponse"];
-            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

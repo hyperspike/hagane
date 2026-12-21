@@ -1504,6 +1504,60 @@
     }
   },
   {
+    "name": "list_org_transfers",
+    "title": "List the repositories offered to an org",
+    "description": "List the repositories offered to an org. Pending offers, oldest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgTransfers",
+      "method": "GET",
+      "path": "/orgs/{org}/transfers"
+    }
+  },
+  {
     "name": "list_team_members",
     "title": "List a team's members",
     "description": "List a team's members. For a team linked to an IdP group, the group's members.",

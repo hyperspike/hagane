@@ -70,21 +70,57 @@ UpdateRepository:
     archived: {type: boolean, x-go-type-skip-optional-pointer: false}
 Transfer:
   type: object
-  required: [id, repository_id, from, to, state, created_at]
+  description: |
+    An offer of a repository to another org of the enterprise. The
+    repository can't be pushed to while the offer stands. Once completed,
+    the repository is the new org's at once; its git URL follows when gitdb
+    has moved it, within seconds. Its teams' roles stay behind; members'
+    own grants still count for those who are members of the new org.
+  required: [id, repository_id, name, from, to, teams, state, created_at, expires_at]
   properties:
     id: {type: string, format: uuid}
     repository_id: {type: string, format: uuid}
+    name: {type: string, description: 'The repository''s name, which it keeps.'}
     from: {$ref: '#/OwnerRef'}
     to: {$ref: '#/OwnerRef'}
-    teams: {type: array, items: {type: string}}
-    state: {type: string, enum: [pending, accepted, rejected, cancelled, completed]}
+    teams: {type: array, items: {$ref: '#/TransferTeam'}, description: 'The new org''s teams given a role on it, once completed.'}
+    state: {type: string, enum: [pending, completed, cancelled, rejected, expired]}
     created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time, description: A pending offer lapses then.}
+    decided_at: {type: string, format: date-time, nullable: true}
+TransferPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Transfer'}}
+    next_cursor: {type: string, nullable: true}
+TransferTeam:
+  type: object
+  required: [team, role]
+  properties:
+    team: {type: string, description: 'A team''s slug in the new org.'}
+    role: {type: string, minLength: 1, maxLength: 100, description: A repo role.}
 CreateTransfer:
   type: object
   required: [new_owner]
   properties:
-    new_owner: {type: string}
-    teams: {type: array, items: {type: string}, description: Teams to grant in the new org.}
+    new_owner: {type: string, description: 'An org in the repository''s enterprise.'}
+    teams:
+      type: array
+      maxItems: 50
+      items: {$ref: '#/TransferTeam'}
+      description: |
+        The new org's teams to give a role, when the transfer completes at
+        once (the caller may accept for the new org). Otherwise they are
+        the new org's to give when it accepts, and naming them is refused.
+AcceptTransfer:
+  type: object
+  properties:
+    teams:
+      type: array
+      maxItems: 50
+      items: {$ref: '#/TransferTeam'}
+      description: The org's teams to give a role on the repository.
 CreateFork:
   type: object
   properties:

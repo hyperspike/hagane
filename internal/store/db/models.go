@@ -197,6 +197,23 @@ type RepoGrant struct {
 	RoleID      uuid.UUID
 }
 
+type RepoTransfer struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	RepoName     string
+	GitdbID      *int64
+	FromOrg      uuid.UUID
+	ToOrg        uuid.UUID
+	OfferedBy    uuid.UUID
+	State        string
+	Teams        []byte
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	DecidedAt    *time.Time
+	DecidedBy    *uuid.UUID
+}
+
 type Role struct {
 	ID           uuid.UUID
 	EnterpriseID *uuid.UUID

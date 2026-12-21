@@ -513,6 +513,90 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/transfers:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgTransfers
+      summary: List the repositories offered to an org
+      description: Pending offers, oldest first.
+      tags:
+        - repos
+      x-permission: org.transfers.respond
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of pending transfers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/transfers/{transfer_id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TransferIDParam'
+    post:
+      operationId: acceptRepositoryTransfer
+      summary: Accept a repository offered to the org
+      tags:
+        - repos
+      x-permission: org.transfers.respond
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.transfer.accepted
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptTransfer'
+      responses:
+        '200':
+          description: The completed transfer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/transfers/{transfer_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TransferIDParam'
+    post:
+      operationId: rejectRepositoryTransfer
+      summary: Decline a repository offered to the org
+      tags:
+        - repos
+      x-permission: org.transfers.respond
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.transfer.rejected
+      responses:
+        '204':
+          description: Declined.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/repos:
     post:
       operationId: createUserRepository
@@ -666,8 +750,12 @@ paths:
       - $ref: '#/components/parameters/RepoParam'
     post:
       operationId: transferRepository
-      summary: Start a transfer to another owner
-      description: Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+      summary: Offer the repository to another org
+      description: |
+        Completes at once if the caller may accept for the new org
+        (org.transfers.respond); otherwise it waits for the new org to accept,
+        for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+        pending, or the new org has a repository by its name.
       tags:
         - repos
       x-permission: repo.transfer
@@ -700,7 +788,7 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
     delete:
       operationId: cancelRepositoryTransfer
-      summary: Cancel a pending transfer
+      summary: Withdraw a pending offer
       tags:
         - repos
       x-permission: repo.transfer
@@ -713,60 +801,6 @@ paths:
           description: Cancelled.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
-        default:
-          $ref: '#/components/responses/ErrorResponse'
-  /repos/{owner}/{repo}/transfer/accept:
-    parameters:
-      - $ref: '#/components/parameters/OwnerParam'
-      - $ref: '#/components/parameters/RepoParam'
-    post:
-      operationId: acceptRepositoryTransfer
-      summary: Accept a pending transfer to you or your org
-      tags:
-        - repos
-      x-permission: repo.transfer.respond
-      x-surface: both
-      x-agent: deny
-      x-audit:
-        event: repo.transfer.accepted
-      responses:
-        '200':
-          description: The transfer.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Transfer'
-        '404':
-          $ref: '#/components/responses/NotFoundResponse'
-        '409':
-          $ref: '#/components/responses/ConflictResponse'
-        default:
-          $ref: '#/components/responses/ErrorResponse'
-  /repos/{owner}/{repo}/transfer/reject:
-    parameters:
-      - $ref: '#/components/parameters/OwnerParam'
-      - $ref: '#/components/parameters/RepoParam'
-    post:
-      operationId: rejectRepositoryTransfer
-      summary: Reject a pending transfer to you or your org
-      tags:
-        - repos
-      x-permission: repo.transfer.respond
-      x-surface: both
-      x-agent: deny
-      x-audit:
-        event: repo.transfer.rejected
-      responses:
-        '200':
-          description: The transfer.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Transfer'
-        '404':
-          $ref: '#/components/responses/NotFoundResponse'
-        '409':
-          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/forks:
@@ -1648,7 +1682,7 @@ components:
             repo:read: Read repositories and code.
             repo:write: Write branches; fork.
             repo:admin: Administer repositories.
-            org:repos: List and create org repositories.
+            org:repos: List and create org repositories; accept repositories offered to the org.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             user:repos: Create your own repositories.
@@ -1740,6 +1774,13 @@ components:
       name: Approval-Id
       in: header
       description: For agents, the approved Approval that unlocks this call.
+      schema:
+        type: string
+        format: uuid
+    TransferIDParam:
+      name: transfer_id
+      in: path
+      required: true
       schema:
         type: string
         format: uuid
@@ -2066,13 +2107,22 @@ components:
             - org
     Transfer:
       type: object
+      description: |
+        An offer of a repository to another org of the enterprise. The
+        repository can't be pushed to while the offer stands. Once completed,
+        the repository is the new org's at once; its git URL follows when gitdb
+        has moved it, within seconds. Its teams' roles stay behind; members'
+        own grants still count for those who are members of the new org.
       required:
         - id
         - repository_id
+        - name
         - from
         - to
+        - teams
         - state
         - created_at
+        - expires_at
       properties:
         id:
           type: string
@@ -2080,6 +2130,9 @@ components:
         repository_id:
           type: string
           format: uuid
+        name:
+          type: string
+          description: The repository's name, which it keeps.
         from:
           $ref: '#/components/schemas/OwnerRef'
         to:
@@ -2087,18 +2140,27 @@ components:
         teams:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/TransferTeam'
+          description: The new org's teams given a role on it, once completed.
         state:
           type: string
           enum:
             - pending
-            - accepted
-            - rejected
-            - cancelled
             - completed
+            - cancelled
+            - rejected
+            - expired
         created_at:
           type: string
           format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: A pending offer lapses then.
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
     CreateTransfer:
       type: object
       required:
@@ -2106,11 +2168,51 @@ components:
       properties:
         new_owner:
           type: string
+          description: An org in the repository's enterprise.
         teams:
           type: array
+          maxItems: 50
           items:
-            type: string
-          description: Teams to grant in the new org.
+            $ref: '#/components/schemas/TransferTeam'
+          description: |
+            The new org's teams to give a role, when the transfer completes at
+            once (the caller may accept for the new org). Otherwise they are
+            the new org's to give when it accepts, and naming them is refused.
+    AcceptTransfer:
+      type: object
+      properties:
+        teams:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/TransferTeam'
+          description: The org's teams to give a role on the repository.
+    TransferTeam:
+      type: object
+      required:
+        - team
+        - role
+      properties:
+        team:
+          type: string
+          description: A team's slug in the new org.
+        role:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A repo role.
+    TransferPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transfer'
+        next_cursor:
+          type: string
+          nullable: true
     CreateFork:
       type: object
       properties:

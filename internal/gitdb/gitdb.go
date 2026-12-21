@@ -616,6 +616,34 @@ func (g *Git) RenameRepo(ctx context.Context, k server.RepoKey, to string, redir
 	return nil
 }
 
+// OfferTransfer offers the repo to toOrg under its own name, for gitdb's
+// default 7 days, and returns when the offer lapses.
+func (g *Git) OfferTransfer(ctx context.Context, k server.RepoKey, toOrg string) (time.Time, error) {
+	r, err := g.c.Admin.OfferTransfer(ctx, &adminv1.OfferTransferRequest{Repository: repoOf(k), ToOrg: toOrg})
+	if err != nil {
+		return time.Time{}, statusError(err)
+	}
+	return r.GetTransfer().GetExpiresAt().AsTime(), nil
+}
+
+// AcceptTransfer accepts the offer for toOrg; gitdb's reconciler then
+// moves the repo.
+func (g *Git) AcceptTransfer(ctx context.Context, k server.RepoKey, toOrg string) error {
+	if _, err := g.c.Admin.AcceptTransfer(ctx, &adminv1.AcceptTransferRequest{Org: toOrg, RepoId: k.GitdbID}); err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
+// CancelTransfer withdraws (org is the repo's) or declines (org is the
+// receiving one) an offer not yet accepted.
+func (g *Git) CancelTransfer(ctx context.Context, k server.RepoKey, org string) error {
+	if _, err := g.c.Admin.CancelTransfer(ctx, &adminv1.CancelTransferRequest{Org: org, RepoId: k.GitdbID}); err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
 // --- users ---
 
 // User is a gitdb user.

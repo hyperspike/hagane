@@ -60,6 +60,13 @@ type Git interface {
 	ListBranches(ctx context.Context, repo RepoKey, pageToken string, limit int) (refs []Ref, next string, err error)
 	Branch(ctx context.Context, repo RepoKey, name string) (commit string, ok bool, err error)
 	UpdateRefs(ctx context.Context, repo RepoKey, updates ...RefUpdate) error
+
+	// Transfers (AdminService, as the service account): an offer makes the
+	// repo read-only until it is accepted, cancelled or lapses (expires);
+	// once accepted, gitdb moves it to toOrg under its own name.
+	OfferTransfer(ctx context.Context, repo RepoKey, toOrg string) (expires time.Time, err error)
+	AcceptTransfer(ctx context.Context, repo RepoKey, toOrg string) error
+	CancelTransfer(ctx context.Context, repo RepoKey, org string) error
 }
 
 // RepoKey names a repo to gitdb: Hagane's id, and gitdb's own id once the

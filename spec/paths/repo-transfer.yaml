@@ -3,8 +3,12 @@ parameters:
   - $ref: '../openapi.yaml#/components/parameters/RepoParam'
 post:
   operationId: transferRepository
-  summary: Start a transfer to another owner
-  description: Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+  summary: Offer the repository to another org
+  description: |
+    Completes at once if the caller may accept for the new org
+    (org.transfers.respond); otherwise it waits for the new org to accept,
+    for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+    pending, or the new org has a repository by its name.
   tags: [repos]
   x-permission: repo.transfer
   x-surface: both
@@ -29,7 +33,7 @@ post:
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 delete:
   operationId: cancelRepositoryTransfer
-  summary: Cancel a pending transfer
+  summary: Withdraw a pending offer
   tags: [repos]
   x-permission: repo.transfer
   x-surface: both

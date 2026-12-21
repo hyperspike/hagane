@@ -253,9 +253,9 @@ func (e TeamRole) Valid() bool {
 
 // Defines values for TransferState.
 const (
-	TransferStateAccepted  TransferState = "accepted"
 	TransferStateCancelled TransferState = "cancelled"
 	TransferStateCompleted TransferState = "completed"
+	TransferStateExpired   TransferState = "expired"
 	TransferStatePending   TransferState = "pending"
 	TransferStateRejected  TransferState = "rejected"
 )
@@ -263,11 +263,11 @@ const (
 // Valid indicates whether the value is a known member of the TransferState enum.
 func (e TransferState) Valid() bool {
 	switch e {
-	case TransferStateAccepted:
-		return true
 	case TransferStateCancelled:
 		return true
 	case TransferStateCompleted:
+		return true
+	case TransferStateExpired:
 		return true
 	case TransferStatePending:
 		return true
@@ -414,6 +414,12 @@ func (e ListMyApprovalsParamsState) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AcceptTransfer defines model for AcceptTransfer.
+type AcceptTransfer struct {
+	// Teams The org's teams to give a role on the repository.
+	Teams *[]TransferTeam `json:"teams,omitempty"`
 }
 
 // Approval defines model for Approval.
@@ -609,10 +615,13 @@ type CreateTeam struct {
 
 // CreateTransfer defines model for CreateTransfer.
 type CreateTransfer struct {
+	// NewOwner An org in the repository's enterprise.
 	NewOwner string `json:"new_owner"`
 
-	// Teams Teams to grant in the new org.
-	Teams *[]string `json:"teams,omitempty"`
+	// Teams The new org's teams to give a role, when the transfer completes at
+	// once (the caller may accept for the new org). Otherwise they are
+	// the new org's to give when it accepts, and naming them is refused.
+	Teams *[]TransferTeam `json:"teams,omitempty"`
 }
 
 // FieldError defines model for FieldError.
@@ -929,19 +938,47 @@ type Topics struct {
 	Topics []string `json:"topics"`
 }
 
-// Transfer defines model for Transfer.
+// Transfer An offer of a repository to another org of the enterprise. The
+// repository can't be pushed to while the offer stands. Once completed,
+// the repository is the new org's at once; its git URL follows when gitdb
+// has moved it, within seconds. Its teams' roles stay behind; members'
+// own grants still count for those who are members of the new org.
 type Transfer struct {
-	CreatedAt    time.Time          `json:"created_at"`
-	From         OwnerRef           `json:"from"`
-	Id           openapi_types.UUID `json:"id"`
+	CreatedAt time.Time  `json:"created_at"`
+	DecidedAt *time.Time `json:"decided_at"`
+
+	// ExpiresAt A pending offer lapses then.
+	ExpiresAt time.Time          `json:"expires_at"`
+	From      OwnerRef           `json:"from"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Name The repository's name, which it keeps.
+	Name         string             `json:"name"`
 	RepositoryId openapi_types.UUID `json:"repository_id"`
 	State        TransferState      `json:"state"`
-	Teams        *[]string          `json:"teams,omitempty"`
-	To           OwnerRef           `json:"to"`
+
+	// Teams The new org's teams given a role on it, once completed.
+	Teams []TransferTeam `json:"teams"`
+	To    OwnerRef       `json:"to"`
 }
 
 // TransferState defines model for Transfer.State.
 type TransferState string
+
+// TransferPage defines model for TransferPage.
+type TransferPage struct {
+	Items      []Transfer `json:"items"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+// TransferTeam defines model for TransferTeam.
+type TransferTeam struct {
+	// Role A repo role.
+	Role string `json:"role"`
+
+	// Team A team's slug in the new org.
+	Team string `json:"team"`
+}
 
 // TreeEntry defines model for TreeEntry.
 type TreeEntry struct {
@@ -1072,6 +1109,9 @@ type RepoParam = string
 // TeamParam defines model for TeamParam.
 type TeamParam = string
 
+// TransferIDParam defines model for TransferIDParam.
+type TransferIDParam = openapi_types.UUID
+
 // ApprovalRequiredResponse defines model for ApprovalRequiredResponse.
 type ApprovalRequiredResponse = Approval
 
@@ -1135,6 +1175,13 @@ type ListTeamMembersParams struct {
 
 // ListTeamRepositoriesParams defines parameters for ListTeamRepositories.
 type ListTeamRepositoriesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgTransfersParams defines parameters for ListOrgTransfers.
+type ListOrgTransfersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1328,6 +1375,9 @@ type AddTeamMemberJSONRequestBody = SetTeamMember
 
 // SetTeamRepositoryJSONRequestBody defines body for SetTeamRepository for application/json ContentType.
 type SetTeamRepositoryJSONRequestBody = SetTeamRepository
+
+// AcceptRepositoryTransferJSONRequestBody defines body for AcceptRepositoryTransfer for application/json ContentType.
+type AcceptRepositoryTransferJSONRequestBody = AcceptTransfer
 
 // UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
 type UpdateRepositoryJSONRequestBody = UpdateRepository
@@ -1729,6 +1779,32 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 	SetTeamRepository(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgTransfers List the repositories offered to an org
+	//
+	// Pending offers, oldest first.
+	//
+	// Corresponds with GET /orgs/{org}/transfers (the `ListOrgTransfers` operationId).
+	ListOrgTransfers(ctx context.Context, org OrgParam, params *ListOrgTransfersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptRepositoryTransferWithBody Accept a repository offered to the org
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+	AcceptRepositoryTransferWithBody(ctx context.Context, org OrgParam, transferId TransferIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptRepositoryTransfer Accept a repository offered to the org
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+	AcceptRepositoryTransfer(ctx context.Context, org OrgParam, transferId TransferIDParam, body AcceptRepositoryTransferJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectRepositoryTransfer Decline a repository offered to the org
+	//
+	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
+	RejectRepositoryTransfer(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteRepository Soft-delete a repository
 	//
 	// The repository becomes restorable until the tenant's retention policy
@@ -1937,38 +2013,34 @@ type ClientInterface interface {
 	// Corresponds with PUT /repos/{owner}/{repo}/topics (the `ReplaceTopics` operationId).
 	ReplaceTopics(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplaceTopicsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelRepositoryTransfer Cancel a pending transfer
+	// CancelRepositoryTransfer Withdraw a pending offer
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/transfer (the `CancelRepositoryTransfer` operationId).
 	CancelRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferRepositoryWithBody Start a transfer to another owner
+	// TransferRepositoryWithBody Offer the repository to another org
 	//
-	// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+	// Completes at once if the caller may accept for the new org
+	// (org.transfers.respond); otherwise it waits for the new org to accept,
+	// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+	// pending, or the new org has a repository by its name.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/transfer (the `TransferRepository` operationId).
 	TransferRepositoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *TransferRepositoryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferRepository Start a transfer to another owner
+	// TransferRepository Offer the repository to another org
 	//
-	// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+	// Completes at once if the caller may accept for the new org
+	// (org.transfers.respond); otherwise it waits for the new org to accept,
+	// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+	// pending, or the new org has a repository by its name.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/transfer (the `TransferRepository` operationId).
 	TransferRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *TransferRepositoryParams, body TransferRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AcceptRepositoryTransfer Accept a pending transfer to you or your org
-	//
-	// Corresponds with POST /repos/{owner}/{repo}/transfer/accept (the `AcceptRepositoryTransfer` operationId).
-	AcceptRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RejectRepositoryTransfer Reject a pending transfer to you or your org
-	//
-	// Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
-	RejectRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTree Get a directory with its last commits
 	//
@@ -2514,6 +2586,72 @@ func (c *Client) SetTeamRepository(ctx context.Context, org OrgParam, team TeamP
 	return c.Client.Do(req)
 }
 
+// ListOrgTransfers List the repositories offered to an org
+//
+// Pending offers, oldest first.
+//
+// Corresponds with GET /orgs/{org}/transfers (the `ListOrgTransfers` operationId).
+func (c *Client) ListOrgTransfers(ctx context.Context, org OrgParam, params *ListOrgTransfersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgTransfersRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptRepositoryTransferWithBody Accept a repository offered to the org
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+func (c *Client) AcceptRepositoryTransferWithBody(ctx context.Context, org OrgParam, transferId TransferIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptRepositoryTransferRequestWithBody(c.Server, org, transferId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptRepositoryTransfer Accept a repository offered to the org
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+func (c *Client) AcceptRepositoryTransfer(ctx context.Context, org OrgParam, transferId TransferIDParam, body AcceptRepositoryTransferJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptRepositoryTransferRequest(c.Server, org, transferId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectRepositoryTransfer Decline a repository offered to the org
+//
+// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
+func (c *Client) RejectRepositoryTransfer(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectRepositoryTransferRequest(c.Server, org, transferId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteRepository Soft-delete a repository
 //
 // The repository becomes restorable until the tenant's retention policy
@@ -3012,7 +3150,7 @@ func (c *Client) ReplaceTopics(ctx context.Context, owner OwnerParam, repo RepoP
 	return c.Client.Do(req)
 }
 
-// CancelRepositoryTransfer Cancel a pending transfer
+// CancelRepositoryTransfer Withdraw a pending offer
 //
 // Corresponds with DELETE /repos/{owner}/{repo}/transfer (the `CancelRepositoryTransfer` operationId).
 func (c *Client) CancelRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3027,9 +3165,12 @@ func (c *Client) CancelRepositoryTransfer(ctx context.Context, owner OwnerParam,
 	return c.Client.Do(req)
 }
 
-// TransferRepositoryWithBody Start a transfer to another owner
+// TransferRepositoryWithBody Offer the repository to another org
 //
-// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+// Completes at once if the caller may accept for the new org
+// (org.transfers.respond); otherwise it waits for the new org to accept,
+// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+// pending, or the new org has a repository by its name.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3046,45 +3187,18 @@ func (c *Client) TransferRepositoryWithBody(ctx context.Context, owner OwnerPara
 	return c.Client.Do(req)
 }
 
-// TransferRepository Start a transfer to another owner
+// TransferRepository Offer the repository to another org
 //
-// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+// Completes at once if the caller may accept for the new org
+// (org.transfers.respond); otherwise it waits for the new org to accept,
+// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+// pending, or the new org has a repository by its name.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /repos/{owner}/{repo}/transfer (the `TransferRepository` operationId).
 func (c *Client) TransferRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *TransferRepositoryParams, body TransferRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTransferRepositoryRequest(c.Server, owner, repo, params, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AcceptRepositoryTransfer Accept a pending transfer to you or your org
-//
-// Corresponds with POST /repos/{owner}/{repo}/transfer/accept (the `AcceptRepositoryTransfer` operationId).
-func (c *Client) AcceptRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAcceptRepositoryTransferRequest(c.Server, owner, repo)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RejectRepositoryTransfer Reject a pending transfer to you or your org
-//
-// Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
-func (c *Client) RejectRepositoryTransfer(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRejectRepositoryTransferRequest(c.Server, owner, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -4311,6 +4425,174 @@ func NewSetTeamRepositoryRequestWithBody(server string, org OrgParam, team TeamP
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgTransfersRequest constructs an http.Request for the ListOrgTransfers method
+func NewListOrgTransfersRequest(server string, org OrgParam, params *ListOrgTransfersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/transfers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAcceptRepositoryTransferRequest calls the generic AcceptRepositoryTransfer builder with application/json body
+func NewAcceptRepositoryTransferRequest(server string, org OrgParam, transferId TransferIDParam, body AcceptRepositoryTransferJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAcceptRepositoryTransferRequestWithBody(server, org, transferId, "application/json", bodyReader)
+}
+
+// NewAcceptRepositoryTransferRequestWithBody constructs an http.Request for the AcceptRepositoryTransfer method, with any body, and a specified content type
+func NewAcceptRepositoryTransferRequestWithBody(server string, org OrgParam, transferId TransferIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "transfer_id", transferId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/transfers/" + pathParam1 + "/accept"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRejectRepositoryTransferRequest constructs an http.Request for the RejectRepositoryTransfer method
+func NewRejectRepositoryTransferRequest(server string, org OrgParam, transferId TransferIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "transfer_id", transferId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/transfers/" + pathParam1 + "/reject"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -5978,88 +6260,6 @@ func NewTransferRepositoryRequestWithBody(server string, owner OwnerParam, repo 
 	return req, nil
 }
 
-// NewAcceptRepositoryTransferRequest constructs an http.Request for the AcceptRepositoryTransfer method
-func NewAcceptRepositoryTransferRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/transfer/accept"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewRejectRepositoryTransferRequest constructs an http.Request for the RejectRepositoryTransfer method
-func NewRejectRepositoryTransferRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/transfer/reject"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
 // NewGetTreeRequest constructs an http.Request for the GetTree method
 func NewGetTreeRequest(server string, owner OwnerParam, repo RepoParam, params *GetTreeParams) (*http.Request, error) {
 	var err error
@@ -6675,6 +6875,36 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 	SetTeamRepositoryWithResponse(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTeamRepositoryResponse, error)
 
+	// ListOrgTransfersWithResponse List the repositories offered to an org
+	//
+	// Pending offers, oldest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/transfers (the `ListOrgTransfers` operationId).
+	ListOrgTransfersWithResponse(ctx context.Context, org OrgParam, params *ListOrgTransfersParams, reqEditors ...RequestEditorFn) (*ListOrgTransfersResponse, error)
+
+	// AcceptRepositoryTransferWithBodyWithResponse Accept a repository offered to the org
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+	AcceptRepositoryTransferWithBodyWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcceptRepositoryTransferResponse, error)
+
+	// AcceptRepositoryTransferWithResponse Accept a repository offered to the org
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+	AcceptRepositoryTransferWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, body AcceptRepositoryTransferJSONRequestBody, reqEditors ...RequestEditorFn) (*AcceptRepositoryTransferResponse, error)
+
+	// RejectRepositoryTransferWithResponse Decline a repository offered to the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
+	RejectRepositoryTransferWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*RejectRepositoryTransferResponse, error)
+
 	// DeleteRepositoryWithResponse Soft-delete a repository
 	//
 	// The repository becomes restorable until the tenant's retention policy
@@ -6917,44 +7147,36 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /repos/{owner}/{repo}/topics (the `ReplaceTopics` operationId).
 	ReplaceTopicsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplaceTopicsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceTopicsResponse, error)
 
-	// CancelRepositoryTransferWithResponse Cancel a pending transfer
+	// CancelRepositoryTransferWithResponse Withdraw a pending offer
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/transfer (the `CancelRepositoryTransfer` operationId).
 	CancelRepositoryTransferWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*CancelRepositoryTransferResponse, error)
 
-	// TransferRepositoryWithBodyWithResponse Start a transfer to another owner
+	// TransferRepositoryWithBodyWithResponse Offer the repository to another org
 	//
-	// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+	// Completes at once if the caller may accept for the new org
+	// (org.transfers.respond); otherwise it waits for the new org to accept,
+	// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+	// pending, or the new org has a repository by its name.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/transfer (the `TransferRepository` operationId).
 	TransferRepositoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *TransferRepositoryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransferRepositoryResponse, error)
 
-	// TransferRepositoryWithResponse Start a transfer to another owner
+	// TransferRepositoryWithResponse Offer the repository to another org
 	//
-	// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+	// Completes at once if the caller may accept for the new org
+	// (org.transfers.respond); otherwise it waits for the new org to accept,
+	// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+	// pending, or the new org has a repository by its name.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/transfer (the `TransferRepository` operationId).
 	TransferRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *TransferRepositoryParams, body TransferRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferRepositoryResponse, error)
-
-	// AcceptRepositoryTransferWithResponse Accept a pending transfer to you or your org
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /repos/{owner}/{repo}/transfer/accept (the `AcceptRepositoryTransfer` operationId).
-	AcceptRepositoryTransferWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*AcceptRepositoryTransferResponse, error)
-
-	// RejectRepositoryTransferWithResponse Reject a pending transfer to you or your org
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
-	RejectRepositoryTransferWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*RejectRepositoryTransferResponse, error)
 
 	// GetTreeWithResponse Get a directory with its last commits
 	//
@@ -8106,6 +8328,185 @@ func (r SetTeamRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetTeamRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgTransfersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TransferPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgTransfersResponse) GetJSON200() *TransferPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgTransfersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgTransfersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgTransfersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgTransfersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgTransfersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgTransfersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AcceptRepositoryTransferResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Transfer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AcceptRepositoryTransferResponse) GetJSON200() *Transfer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AcceptRepositoryTransferResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AcceptRepositoryTransferResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AcceptRepositoryTransferResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AcceptRepositoryTransferResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RejectRepositoryTransferResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RejectRepositoryTransferResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RejectRepositoryTransferResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RejectRepositoryTransferResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RejectRepositoryTransferResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectRepositoryTransferResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectRepositoryTransferResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RejectRepositoryTransferResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9745,130 +10146,6 @@ func (r TransferRepositoryResponse) ContentType() string {
 	return ""
 }
 
-type AcceptRepositoryTransferResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Transfer
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *NotFoundResponse
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *ConflictResponse
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *ErrorResponse
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AcceptRepositoryTransferResponse) GetJSON200() *Transfer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSON404() *NotFoundResponse {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSON409() *ConflictResponse {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AcceptRepositoryTransferResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r AcceptRepositoryTransferResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AcceptRepositoryTransferResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AcceptRepositoryTransferResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AcceptRepositoryTransferResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type RejectRepositoryTransferResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Transfer
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *NotFoundResponse
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *ConflictResponse
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *ErrorResponse
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r RejectRepositoryTransferResponse) GetJSON200() *Transfer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r RejectRepositoryTransferResponse) GetApplicationproblemJSON404() *NotFoundResponse {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r RejectRepositoryTransferResponse) GetApplicationproblemJSON409() *ConflictResponse {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RejectRepositoryTransferResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r RejectRepositoryTransferResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r RejectRepositoryTransferResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r RejectRepositoryTransferResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RejectRepositoryTransferResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 // GetTreeResponse200Headers the declared response headers of an HTTP 200 response for GetTree
 type GetTreeResponse200Headers struct {
 	CacheControl *string
@@ -10582,6 +10859,60 @@ func (c *ClientWithResponses) SetTeamRepositoryWithResponse(ctx context.Context,
 	return ParseSetTeamRepositoryResponse(rsp)
 }
 
+// ListOrgTransfersWithResponse List the repositories offered to an org
+//
+// Pending offers, oldest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/transfers (the `ListOrgTransfers` operationId).
+func (c *ClientWithResponses) ListOrgTransfersWithResponse(ctx context.Context, org OrgParam, params *ListOrgTransfersParams, reqEditors ...RequestEditorFn) (*ListOrgTransfersResponse, error) {
+	rsp, err := c.ListOrgTransfers(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgTransfersResponse(rsp)
+}
+
+// AcceptRepositoryTransferWithBodyWithResponse Accept a repository offered to the org
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+func (c *ClientWithResponses) AcceptRepositoryTransferWithBodyWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcceptRepositoryTransferResponse, error) {
+	rsp, err := c.AcceptRepositoryTransferWithBody(ctx, org, transferId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptRepositoryTransferResponse(rsp)
+}
+
+// AcceptRepositoryTransferWithResponse Accept a repository offered to the org
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/accept (the `AcceptRepositoryTransfer` operationId).
+func (c *ClientWithResponses) AcceptRepositoryTransferWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, body AcceptRepositoryTransferJSONRequestBody, reqEditors ...RequestEditorFn) (*AcceptRepositoryTransferResponse, error) {
+	rsp, err := c.AcceptRepositoryTransfer(ctx, org, transferId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptRepositoryTransferResponse(rsp)
+}
+
+// RejectRepositoryTransferWithResponse Decline a repository offered to the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
+func (c *ClientWithResponses) RejectRepositoryTransferWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*RejectRepositoryTransferResponse, error) {
+	rsp, err := c.RejectRepositoryTransfer(ctx, org, transferId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectRepositoryTransferResponse(rsp)
+}
+
 // DeleteRepositoryWithResponse Soft-delete a repository
 //
 // The repository becomes restorable until the tenant's retention policy
@@ -10998,7 +11329,7 @@ func (c *ClientWithResponses) ReplaceTopicsWithResponse(ctx context.Context, own
 	return ParseReplaceTopicsResponse(rsp)
 }
 
-// CancelRepositoryTransferWithResponse Cancel a pending transfer
+// CancelRepositoryTransferWithResponse Withdraw a pending offer
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11011,9 +11342,12 @@ func (c *ClientWithResponses) CancelRepositoryTransferWithResponse(ctx context.C
 	return ParseCancelRepositoryTransferResponse(rsp)
 }
 
-// TransferRepositoryWithBodyWithResponse Start a transfer to another owner
+// TransferRepositoryWithBodyWithResponse Offer the repository to another org
 //
-// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+// Completes at once if the caller may accept for the new org
+// (org.transfers.respond); otherwise it waits for the new org to accept,
+// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+// pending, or the new org has a repository by its name.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11026,9 +11360,12 @@ func (c *ClientWithResponses) TransferRepositoryWithBodyWithResponse(ctx context
 	return ParseTransferRepositoryResponse(rsp)
 }
 
-// TransferRepositoryWithResponse Start a transfer to another owner
+// TransferRepositoryWithResponse Offer the repository to another org
 //
-// Completes at once if the caller can create repos in the target; otherwise it waits for the target to accept.
+// Completes at once if the caller may accept for the new org
+// (org.transfers.respond); otherwise it waits for the new org to accept,
+// for 7 days. The repository is read-only meanwhile. 409 if a transfer is
+// pending, or the new org has a repository by its name.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11039,32 +11376,6 @@ func (c *ClientWithResponses) TransferRepositoryWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseTransferRepositoryResponse(rsp)
-}
-
-// AcceptRepositoryTransferWithResponse Accept a pending transfer to you or your org
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /repos/{owner}/{repo}/transfer/accept (the `AcceptRepositoryTransfer` operationId).
-func (c *ClientWithResponses) AcceptRepositoryTransferWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*AcceptRepositoryTransferResponse, error) {
-	rsp, err := c.AcceptRepositoryTransfer(ctx, owner, repo, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAcceptRepositoryTransferResponse(rsp)
-}
-
-// RejectRepositoryTransferWithResponse Reject a pending transfer to you or your org
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /repos/{owner}/{repo}/transfer/reject (the `RejectRepositoryTransfer` operationId).
-func (c *ClientWithResponses) RejectRepositoryTransferWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*RejectRepositoryTransferResponse, error) {
-	rsp, err := c.RejectRepositoryTransfer(ctx, owner, repo, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRejectRepositoryTransferResponse(rsp)
 }
 
 // GetTreeWithResponse Get a directory with its last commits
@@ -11987,6 +12298,143 @@ func ParseSetTeamRepositoryResponse(rsp *http.Response) (*SetTeamRepositoryRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgTransfersResponse parses an HTTP response from a ListOrgTransfersWithResponse call
+func ParseListOrgTransfersResponse(rsp *http.Response) (*ListOrgTransfersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgTransfersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransferPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAcceptRepositoryTransferResponse parses an HTTP response from a AcceptRepositoryTransferWithResponse call
+func ParseAcceptRepositoryTransferResponse(rsp *http.Response) (*AcceptRepositoryTransferResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AcceptRepositoryTransferResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Transfer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectRepositoryTransferResponse parses an HTTP response from a RejectRepositoryTransferWithResponse call
+func ParseRejectRepositoryTransferResponse(rsp *http.Response) (*RejectRepositoryTransferResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectRepositoryTransferResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -13375,100 +13823,6 @@ func ParseTransferRepositoryResponse(rsp *http.Response) (*TransferRepositoryRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFoundResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest ConflictResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest ErrorResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseAcceptRepositoryTransferResponse parses an HTTP response from a AcceptRepositoryTransferWithResponse call
-func ParseAcceptRepositoryTransferResponse(rsp *http.Response) (*AcceptRepositoryTransferResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AcceptRepositoryTransferResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Transfer
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFoundResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest ConflictResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest ErrorResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseRejectRepositoryTransferResponse parses an HTTP response from a RejectRepositoryTransferWithResponse call
-func ParseRejectRepositoryTransferResponse(rsp *http.Response) (*RejectRepositoryTransferResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &RejectRepositoryTransferResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Transfer
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

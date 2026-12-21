@@ -72,6 +72,12 @@ paths:
     $ref: paths/org-team-idp-group.yaml
   /orgs/{org}/idp-groups:
     $ref: paths/org-idp-groups.yaml
+  /orgs/{org}/transfers:
+    $ref: paths/org-transfers.yaml
+  /orgs/{org}/transfers/{transfer_id}/accept:
+    $ref: paths/org-transfer-accept.yaml
+  /orgs/{org}/transfers/{transfer_id}/reject:
+    $ref: paths/org-transfer-reject.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -80,10 +86,6 @@ paths:
     $ref: paths/repo-restore.yaml
   /repos/{owner}/{repo}/transfer:
     $ref: paths/repo-transfer.yaml
-  /repos/{owner}/{repo}/transfer/accept:
-    $ref: paths/repo-transfer-accept.yaml
-  /repos/{owner}/{repo}/transfer/reject:
-    $ref: paths/repo-transfer-reject.yaml
   /repos/{owner}/{repo}/forks:
     $ref: paths/repo-forks.yaml
   /repos/{owner}/{repo}/topics:
@@ -141,7 +143,7 @@ components:
             repo:read: Read repositories and code.
             repo:write: Write branches; fork.
             repo:admin: Administer repositories.
-            org:repos: List and create org repositories.
+            org:repos: List and create org repositories; accept repositories offered to the org.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             user:repos: Create your own repositories.
@@ -211,6 +213,11 @@ components:
       name: Approval-Id
       in: header
       description: For agents, the approved Approval that unlocks this call.
+      schema: {type: string, format: uuid}
+    TransferIDParam:
+      name: transfer_id
+      in: path
+      required: true
       schema: {type: string, format: uuid}
     ApprovalIDParam:
       name: approval_id
@@ -324,6 +331,12 @@ components:
       $ref: components/repos.yaml#/Transfer
     CreateTransfer:
       $ref: components/repos.yaml#/CreateTransfer
+    AcceptTransfer:
+      $ref: components/repos.yaml#/AcceptTransfer
+    TransferTeam:
+      $ref: components/repos.yaml#/TransferTeam
+    TransferPage:
+      $ref: components/repos.yaml#/TransferPage
     CreateFork:
       $ref: components/repos.yaml#/CreateFork
     Topics:

@@ -542,18 +542,6 @@ func notImplemented() error {
 func (s *Server) CreateUserRepository(context.Context, api.CreateUserRepositoryRequestObject) (api.CreateUserRepositoryResponseObject, error) {
 	return nil, notImplemented()
 }
-func (s *Server) TransferRepository(context.Context, api.TransferRepositoryRequestObject) (api.TransferRepositoryResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) CancelRepositoryTransfer(context.Context, api.CancelRepositoryTransferRequestObject) (api.CancelRepositoryTransferResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) AcceptRepositoryTransfer(context.Context, api.AcceptRepositoryTransferRequestObject) (api.AcceptRepositoryTransferResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) RejectRepositoryTransfer(context.Context, api.RejectRepositoryTransferRequestObject) (api.RejectRepositoryTransferResponseObject, error) {
-	return nil, notImplemented()
-}
 func (s *Server) ListForks(context.Context, api.ListForksRequestObject) (api.ListForksResponseObject, error) {
 	return nil, notImplemented()
 }

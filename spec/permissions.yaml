@@ -40,10 +40,7 @@ permissions:
     description: Restore a soft-deleted repo.
   repo.transfer:
     resource: repo
-    description: Start or cancel a transfer.
-  repo.transfer.respond:
-    resource: repo
-    description: Accept or reject a transfer into an owner you administer.
+    description: Offer the repo to another org, or withdraw the offer.
   repo.properties.write:
     resource: repo
     description: Set custom properties. A policy change, so admin-only by default.
@@ -59,6 +56,9 @@ permissions:
   org.teams.write:
     resource: org
     description: Create and delete teams; give them repositories and an IdP group. Holds team maintainer on every team.
+  org.transfers.respond:
+    resource: org
+    description: See the repositories offered to the org, and accept or reject them.
   team.members.write:
     resource: team
     description: Add, promote and remove a team's members.
@@ -91,9 +91,9 @@ scopes:
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
-                  repo.transfer.respond, repo.properties.write]
+                  repo.properties.write]
   org:repos:
-    permissions: [org.repos.list, org.repos.create]
+    permissions: [org.repos.list, org.repos.create, org.transfers.respond]
   org:teams:read:
     permissions: [org.teams.read]
   org:teams:
@@ -116,7 +116,7 @@ roles:
       permissions: [repo.settings.write]
     admin:
       extends: maintain
-      permissions: [repo.delete, repo.restore, repo.transfer, repo.transfer.respond,
+      permissions: [repo.delete, repo.restore, repo.transfer,
                     repo.properties.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
@@ -129,7 +129,7 @@ roles:
       permissions: [org.teams.read]
     owner:
       extends: member
-      permissions: [org.repos.create, org.teams.write]
+      permissions: [org.repos.create, org.teams.write, org.transfers.respond]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

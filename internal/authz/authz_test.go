@@ -85,7 +85,11 @@ type stack struct {
 	ts   *httptest.Server
 }
 
-func newStack(t *testing.T) *stack {
+func newStack(t *testing.T) *stack { t.Helper(); return newStackWith(t, false) }
+
+// newStackWith runs gitdb's reconciler too when reconciler is set (it moves
+// accepted transfers).
+func newStackWith(t *testing.T, reconciler bool) *stack {
 	t.Helper()
 	ctx := context.Background()
 	// The provider listens first: gitdb's router dials it lazily, and backs
@@ -107,7 +111,7 @@ func newStack(t *testing.T) *stack {
 	go func() { _ = prov.Listen(lctx) }()
 	t.Cleanup(func() { stop(); gs.Stop() })
 
-	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), AuthzProvider: "unix://" + sock})
+	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), AuthzProvider: "unix://" + sock, Reconciler: reconciler})
 	prov.SetForge(g.ForgeID)
 	g.CreateOrg(t, "acme")
 	git, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, Token: g.ForgeToken, Insecure: true})
@@ -217,6 +221,17 @@ func TestGitdbAsksHagane(t *testing.T) {
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+// waitForLong is waitFor for gitdb's slower loops.
+func waitForLong(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
 		if ok() {
 			return
 		}

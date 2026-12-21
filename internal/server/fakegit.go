@@ -30,6 +30,9 @@ type FakeGit struct {
 	nextID int64
 	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
 	Renames []string
+	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
+	// to", "cancel <id>", by Hagane's repo id), for tests.
+	Transfers []string
 }
 
 type fakeRepo struct {
@@ -38,6 +41,7 @@ type fakeRepo struct {
 	head     string
 	commits  map[string]*fakeCommit
 	branches map[string]string
+	offered  string // the org it is offered to, while it is
 }
 
 type fakeCommit struct {
@@ -156,6 +160,9 @@ func (g *FakeGit) RenameRepo(_ context.Context, key RepoKey, to string, _ time.D
 	if err != nil {
 		return err
 	}
+	if r.offered != "" {
+		return errInTransfer
+	}
 	org, _, _ := strings.Cut(r.path, "/")
 	g.Renames = append(g.Renames, r.path+" -> "+org+"/"+to)
 	r.path = org + "/" + to
@@ -168,6 +175,9 @@ func (g *FakeGit) SetHead(_ context.Context, key RepoKey, branch string) error {
 	r, err := g.open(key.ID)
 	if err != nil {
 		return err
+	}
+	if r.offered != "" {
+		return errInTransfer
 	}
 	r.head = branch
 	return nil
@@ -219,6 +229,9 @@ func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdat
 	r, err := g.open(key.ID)
 	if err != nil {
 		return err
+	}
+	if r.offered != "" {
+		return errInTransfer
 	}
 	for _, u := range updates {
 		if r.branches[u.Name] != u.Old {
@@ -694,4 +707,63 @@ func (g *FakeGit) Generation(_ context.Context, key RepoKey) (int64, error) {
 		return 0, err
 	}
 	return r.gen, nil
+}
+
+// errInTransfer is gitdb's refusal of a write to a repo on offer.
+var errInTransfer = problem(http.StatusConflict, "failed_precondition", "the repository is being transferred")
+
+func (g *FakeGit) OfferTransfer(_ context.Context, key RepoKey, toOrg string) (time.Time, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if r.offered != "" {
+		return time.Time{}, errInTransfer
+	}
+	r.offered = toOrg
+	g.Transfers = append(g.Transfers, "offer "+key.ID+" -> "+toOrg)
+	return time.Now().Add(7 * 24 * time.Hour), nil
+}
+
+func (g *FakeGit) AcceptTransfer(_ context.Context, key RepoKey, toOrg string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return err
+	}
+	if r.offered != toOrg {
+		return problem(http.StatusNotFound, "not_found", "no transfer to that org")
+	}
+	g.Transfers = append(g.Transfers, "accept "+key.ID+" -> "+toOrg)
+	_, name, _ := strings.Cut(r.path, "/")
+	r.path, r.offered = toOrg+"/"+name, ""
+	return nil
+}
+
+func (g *FakeGit) CancelTransfer(_ context.Context, key RepoKey, _ string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return err
+	}
+	if r.offered == "" {
+		return problem(http.StatusNotFound, "not_found", "no transfer")
+	}
+	g.Transfers = append(g.Transfers, "cancel "+key.ID)
+	r.offered = ""
+	return nil
+}
+
+// Path is the repo's gitdb path, for tests.
+func (g *FakeGit) Path(id string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if r, ok := g.repos[id]; ok {
+		return r.path
+	}
+	return ""
 }
