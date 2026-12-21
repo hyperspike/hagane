@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
-import { branchesLink, ownerLink, param, repoLink, settingsLink } from "@/lib/links";
+import { branchesLink, issuesLink, ownerLink, param, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 
@@ -21,6 +21,8 @@ const settingsActive = computed(() => route.name === "settings");
 const canSettings = computed(() =>
   ["repo.settings.write", "repo.collaborators.read", "repo.transfer", "repo.delete"].some((p) => repo.data?.viewer_permissions?.includes(p)),
 );
+const canIssues = computed(() => !!repo.data?.viewer_permissions?.includes("repo.issues.read"));
+const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "milestones"].includes(String(route.name)));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
 </script>
 
@@ -44,6 +46,9 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
         <nav class="tabs" aria-label="Repository">
           <RouterLink :to="repoLink(ref)" class="tab" :class="{ active: codeActive }" :aria-current="codeActive ? 'page' : undefined">
             <Icon name="code" />Code
+          </RouterLink>
+          <RouterLink v-if="canIssues" :to="issuesLink(ref)" class="tab" :class="{ active: issuesActive }" :aria-current="issuesActive ? 'page' : undefined">
+            <Icon name="issue-opened" />Issues
           </RouterLink>
           <RouterLink :to="branchesLink(ref)" class="tab" :class="{ active: branchesActive }" :aria-current="branchesActive ? 'page' : undefined">
             <Icon name="git-branch" />Branches

@@ -31,3 +31,9 @@ export async function callSettled<T>(p: Promise<{ data?: T; error?: unknown; res
   if (r.error !== undefined || r.data === undefined) throw new ApiError(r.response.status, r.error as Partial<Problem> | undefined);
   return settled(r);
 }
+
+/** For writes that answer 204: throws the problem when there is one. */
+export async function done(p: Promise<{ error?: unknown; response: Response }>): Promise<void> {
+  const r = await p;
+  if (!r.response.ok) throw new ApiError(r.response.status, r.error as Partial<Problem> | undefined);
+}

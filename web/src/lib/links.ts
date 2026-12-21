@@ -54,3 +54,21 @@ export const ownerLink = (owner: string): RouteLocationRaw => ({ name: "owner", 
 export function param(v: string | string[] | undefined): string {
   return Array.isArray(v) ? v.join("/") : (v ?? "");
 }
+
+export const issuesLink = (r: RepoRef, query: Record<string, string> = {}): RouteLocationRaw => ({
+  name: "issues",
+  params: { owner: r.owner, repo: r.repo },
+  query,
+});
+
+export const issueLink = (r: RepoRef, number: number, hash = ""): RouteLocationRaw => ({
+  name: "issue",
+  params: { owner: r.owner, repo: r.repo, number: String(number) },
+  ...(hash ? { hash } : {}),
+});
+
+export const newIssueLink = (r: RepoRef): RouteLocationRaw => ({ name: "new-issue", params: { owner: r.owner, repo: r.repo } });
+
+export const labelsLink = (r: RepoRef): RouteLocationRaw => ({ name: "labels", params: { owner: r.owner, repo: r.repo } });
+
+export const milestonesLink = (r: RepoRef): RouteLocationRaw => ({ name: "milestones", params: { owner: r.owner, repo: r.repo } });
