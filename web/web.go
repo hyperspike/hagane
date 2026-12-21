@@ -22,7 +22,7 @@ var dist embed.FS
 // CSP is the Content-Security-Policy on every SPA response.
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"connect-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; " +
-	"base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types vue"
+	"base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types vue hagane-html dompurify"
 
 // Handler serves the embedded build.
 func Handler() http.Handler {

@@ -1,0 +1,36 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getRenderedFile
+  summary: Get a file rendered as HTML
+  description: |
+    A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+    GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+    attributes and URLs kept. Links into the repository point at the
+    SPA's pages at the same `ref`; images in it load from getRawBlob.
+    Heading ids, and the fragments that link to them, are prefixed with
+    `user-content-`. Insert it only through a sanitizer again
+    (ui-security.md §2.2). 400 `not_renderable` for other files and for
+    files over the blob size limit.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/RefParam'
+    - $ref: '../openapi.yaml#/components/parameters/FilePathParam'
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The rendered file.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RenderedFile'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

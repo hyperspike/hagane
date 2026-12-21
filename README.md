@@ -42,7 +42,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - `make all`: the whole pipeline. Tests start PostgreSQL in Docker (testcontainers), or use `HAGANE_TEST_DATABASE_URL`.
 - `make serve`: a development PostgreSQL in Docker, migrated and seeded, and the server on `127.0.0.1:8080`. Try `curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets`.
 - `make web-dev`: the SPA on `127.0.0.1:5173` with hot reload, proxying `/api/ui` to `make serve` with the fixture's session for alice (set `HAGANE_DEV_SESSION` for another). Open `localhost:5173/acme/widgets`.
-- `make web`: build the SPA into `web/dist`; `make build` does it first. A binary built without it says so at `/`. `make web-check` type-checks the SPA, runs its unit tests, and allows `v-html` only in `SafeHtml.vue`.
+- `make web`: build the SPA into `web/dist`; `make build` does it first. A binary built without it says so at `/`. `make web-check` type-checks the SPA, runs its unit tests, and lets only `SafeHtml.vue` insert HTML (Markdown from `getRenderedFile`, sanitized again by DOMPurify under Trusted Types).
 - `hagane migrate` (as the schema owner, `HAGANE_MIGRATE_DATABASE_URL`) and `hagane serve` (as `hagane_app`, `HAGANE_DATABASE_URL`).
 
 **gitdb.** `hagane serve` uses gitdb when `HAGANE_GITDB_ADDR` is set (with `HAGANE_GITDB_TOKEN`, and `HAGANE_GITDB_INSECURE=1` for plaintext), and an in-memory fake otherwise. The mapping:

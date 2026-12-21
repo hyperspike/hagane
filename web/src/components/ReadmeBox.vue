@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// The README under a file table. Markdown rendering needs the server-side
-// sanitized HTML path (docs/research/ui-security.md §2.2), which the API
-// doesn't offer yet, so the text is shown as it is.
+// The README under a file table: rendered when it is Markdown, else as text.
 import { computed } from "vue";
 import type { FileContent } from "@/api/types";
 import type { RepoRef } from "@/lib/links";
 import { blobLink } from "@/lib/links";
+import { isMarkdown } from "@/lib/markdown";
+import RenderedFile from "./RenderedFile.vue";
 import Icon from "./Icon.vue";
 
 const props = defineProps<{ file: FileContent; repo: RepoRef; gitRef: string }>();
@@ -19,6 +19,7 @@ const name = computed(() => props.file.path.split("/").pop() ?? props.file.path)
       <RouterLink :to="blobLink(repo, gitRef, file.path)" class="link-plain">{{ name }}</RouterLink>
     </header>
     <p v-if="file.binary || file.encoding !== 'utf-8'" class="box-empty">This README can't be shown as text.</p>
+    <RenderedFile v-else-if="isMarkdown(file.path) && !file.truncated" :repo="repo" :git-ref="gitRef" :path="file.path" :text="file.content" />
     <pre v-else class="text">{{ file.content }}</pre>
     <p v-if="file.truncated" class="box-empty small">Only the start of this README is shown.</p>
   </section>

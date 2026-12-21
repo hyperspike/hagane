@@ -212,3 +212,10 @@ TagPage:
   properties:
     items: {type: array, items: {$ref: '#/Tag'}}
     next_cursor: {type: string, nullable: true}
+RenderedFile:
+  type: object
+  required: [path, commit_id, html]
+  properties:
+    path: {type: string}
+    commit_id: {type: string, description: The commit the file was read at.}
+    html: {type: string, description: Sanitized HTML.}

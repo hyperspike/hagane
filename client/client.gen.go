@@ -1673,6 +1673,16 @@ type RenameBranch struct {
 	NewName string `json:"new_name"`
 }
 
+// RenderedFile defines model for RenderedFile.
+type RenderedFile struct {
+	// CommitId The commit the file was read at.
+	CommitId string `json:"commit_id"`
+
+	// Html Sanitized HTML.
+	Html string `json:"html"`
+	Path string `json:"path"`
+}
+
 // Repository defines model for Repository.
 type Repository struct {
 	Archived      bool      `json:"archived"`
@@ -2613,6 +2623,18 @@ type CreateForkParams struct {
 
 // GetRawBlobParams defines parameters for GetRawBlob.
 type GetRawBlobParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path FilePathParam `form:"path" json:"path"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetRenderedFileParams defines parameters for GetRenderedFile.
+type GetRenderedFileParams struct {
 	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
 	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
 
@@ -4215,6 +4237,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
 	GetRawBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRenderedFile Get a file rendered as HTML
+	//
+	// A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+	// GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+	// attributes and URLs kept. Links into the repository point at the
+	// SPA's pages at the same `ref`; images in it load from getRawBlob.
+	// Heading ids, and the fragments that link to them, are prefixed with
+	// `user-content-`. Insert it only through a sanitizer again
+	// (ui-security.md §2.2). 400 `not_renderable` for other files and for
+	// files over the blob size limit.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
+	GetRenderedFile(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RestoreRepository Restore a soft-deleted repository
 	//
@@ -7048,6 +7084,30 @@ func (c *Client) ReplaceProperties(ctx context.Context, owner OwnerParam, repo R
 // Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
 func (c *Client) GetRawBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRawBlobRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRenderedFile Get a file rendered as HTML
+//
+// A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+// GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+// attributes and URLs kept. Links into the repository point at the
+// SPA's pages at the same `ref`; images in it load from getRawBlob.
+// Heading ids, and the fragments that link to them, are prefixed with
+// `user-content-`. Insert it only through a sanitizer again
+// (ui-security.md §2.2). 400 `not_renderable` for other files and for
+// files over the blob size limit.
+//
+// Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
+func (c *Client) GetRenderedFile(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRenderedFileRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -14052,6 +14112,97 @@ func NewGetRawBlobRequest(server string, owner OwnerParam, repo RepoParam, param
 	return req, nil
 }
 
+// NewGetRenderedFileRequest constructs an http.Request for the GetRenderedFile method
+func NewGetRenderedFileRequest(server string, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/rendered"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewRestoreRepositoryRequest constructs an http.Request for the RestoreRepository method
 func NewRestoreRepositoryRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -16468,6 +16619,22 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
 	GetRawBlobWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*GetRawBlobResponse, error)
+
+	// GetRenderedFileWithResponse Get a file rendered as HTML
+	//
+	// A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+	// GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+	// attributes and URLs kept. Links into the repository point at the
+	// SPA's pages at the same `ref`; images in it load from getRawBlob.
+	// Heading ids, and the fragments that link to them, are prefixed with
+	// `user-content-`. Insert it only through a sanitizer again
+	// (ui-security.md §2.2). 400 `not_renderable` for other files and for
+	// files over the blob size limit.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
+	GetRenderedFileWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams, reqEditors ...RequestEditorFn) (*GetRenderedFileResponse, error)
 
 	// RestoreRepositoryWithResponse Restore a soft-deleted repository
 	//
@@ -23400,6 +23567,83 @@ func (r GetRawBlobResponse) ContentType() string {
 	return ""
 }
 
+// GetRenderedFileResponse200Headers the declared response headers of an HTTP 200 response for GetRenderedFile
+type GetRenderedFileResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetRenderedFileResponse304Headers the declared response headers of an HTTP 304 response for GetRenderedFile
+type GetRenderedFileResponse304Headers struct {
+	ETag *string
+}
+
+type GetRenderedFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RenderedFile
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetRenderedFileResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetRenderedFileResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRenderedFileResponse) GetJSON200() *RenderedFile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetRenderedFileResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRenderedFileResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRenderedFileResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRenderedFileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRenderedFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRenderedFileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRenderedFileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RestoreRepositoryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -26674,6 +26918,28 @@ func (c *ClientWithResponses) GetRawBlobWithResponse(ctx context.Context, owner 
 		return nil, err
 	}
 	return ParseGetRawBlobResponse(rsp)
+}
+
+// GetRenderedFileWithResponse Get a file rendered as HTML
+//
+// A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+// GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+// attributes and URLs kept. Links into the repository point at the
+// SPA's pages at the same `ref`; images in it load from getRawBlob.
+// Heading ids, and the fragments that link to them, are prefixed with
+// `user-content-`. Insert it only through a sanitizer again
+// (ui-security.md §2.2). 400 `not_renderable` for other files and for
+// files over the blob size limit.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
+func (c *ClientWithResponses) GetRenderedFileWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams, reqEditors ...RequestEditorFn) (*GetRenderedFileResponse, error) {
+	rsp, err := c.GetRenderedFile(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRenderedFileResponse(rsp)
 }
 
 // RestoreRepositoryWithResponse Restore a soft-deleted repository
@@ -32294,6 +32560,86 @@ func ParseGetRawBlobResponse(rsp *http.Response) (*GetRawBlobResponse, error) {
 		response.Headers200 = &headers
 	case rsp.StatusCode == 304:
 		var headers GetRawBlobResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetRenderedFileResponse parses an HTTP response from a GetRenderedFileWithResponse call
+func ParseGetRenderedFileResponse(rsp *http.Response) (*GetRenderedFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRenderedFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RenderedFile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetRenderedFileResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetRenderedFileResponse304Headers
 		if values := rsp.Header.Values("ETag"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {

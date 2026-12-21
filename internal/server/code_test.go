@@ -249,3 +249,39 @@ func TestHistoryAndTags(t *testing.T) {
 		t.Fatalf("carol: %d", r.StatusCode())
 	}
 }
+
+func TestRenderedFile(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	h.srv.Git.Push(fixture.RepoWidgets, "main", "Docs", map[string]string{
+		"docs/use.md": "# Use it\n\nSee [the guide](guide.md), [top](#use-it) and ![logo](../logo.png).\n\n<script>alert(1)</script>\n"})
+
+	r, err := bob.GetRenderedFileWithResponse(ctx, "acme", "widgets", &client.GetRenderedFileParams{Path: "docs/use.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode() != 200 {
+		t.Fatalf("render: %d %s", r.StatusCode(), r.Body)
+	}
+	html := r.JSON200.Html
+	for _, want := range []string{`<h1 id="user-content-use-it">`, `href="/acme/widgets/blob/main/docs/guide.md"`,
+		`href="#user-content-use-it"`, `src="/api/v1/repos/acme/widgets/raw?path=logo.png&amp;ref=main"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s in %s", want, html)
+		}
+	}
+	if strings.Contains(html, "<script") || r.JSON200.CommitId != h.srv.Git.Tip(fixture.RepoWidgets, "main") {
+		t.Errorf("render: %+v", r.JSON200)
+	}
+	etag := r.HTTPResponse.Header.Get("ETag")
+	if again, _ := bob.GetRenderedFileWithResponse(ctx, "acme", "widgets", &client.GetRenderedFileParams{Path: "docs/use.md", IfNoneMatch: &etag}); again.StatusCode() != 304 {
+		t.Errorf("revalidate: %d", again.StatusCode())
+	}
+	// Only Markdown, and only for those who can read the repo.
+	if r, _ := bob.GetRenderedFileWithResponse(ctx, "acme", "widgets", &client.GetRenderedFileParams{Path: "cmd/widgets/main.go"}); r.StatusCode() != 400 || code(t, r.Body) != "not_renderable" {
+		t.Errorf("a Go file: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := h.as(fixture.TokenCarol).GetRenderedFileWithResponse(ctx, "acme", "widgets", &client.GetRenderedFileParams{Path: "README.md"}); r.StatusCode() != 404 {
+		t.Errorf("carol: %d", r.StatusCode())
+	}
+}

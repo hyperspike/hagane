@@ -231,6 +231,8 @@ paths:
     $ref: paths/code-tree.yaml
   /repos/{owner}/{repo}/blob:
     $ref: paths/code-blob.yaml
+  /repos/{owner}/{repo}/rendered:
+    $ref: paths/code-rendered.yaml
   /repos/{owner}/{repo}/raw:
     $ref: paths/code-raw.yaml
   /repos/{owner}/{repo}/commits:
@@ -564,6 +566,8 @@ components:
       $ref: components/code.yaml#/Tag
     TagPage:
       $ref: components/code.yaml#/TagPage
+    RenderedFile:
+      $ref: components/code.yaml#/RenderedFile
     Signature:
       $ref: components/code.yaml#/Signature
     TreeEntry:

@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/markup"
 )
 
 // Git is what the code pages need from gitdb (spike 3): one method per
@@ -383,4 +386,43 @@ func (s *Server) ListTags(ctx context.Context, req api.ListTagsRequestObject) (a
 		page.NextCursor = encodeCursor(next)
 	}
 	return api.ListTags200JSONResponse(page), nil
+}
+
+func (s *Server) GetRenderedFile(ctx context.Context, req api.GetRenderedFileRequestObject) (api.GetRenderedFileResponseObject, error) {
+	r, p := s.repoFrom(ctx), req.Params
+	if err := checkPath(p.Path); err != nil {
+		return nil, err
+	}
+	if !markup.IsMarkdown(p.Path) {
+		return nil, problem(http.StatusBadRequest, "not_renderable", "Only Markdown files are rendered.")
+	}
+	// The links in the HTML name the API's mount, so the ETag does too.
+	parts := []string{p.Ref, p.Path, mountFrom(ctx)}
+	fixed := immutable(p.Ref)
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "rendered", parts...); err != nil || ok {
+		return api.GetRenderedFile304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	view, pin, err := s.git.BlobView(ctx, r.key(), p.Ref, p.Path)
+	if err != nil {
+		return nil, gitError(err)
+	}
+	if view.File.Truncated || view.File.Binary || view.File.Encoding != "utf-8" {
+		return nil, problem(http.StatusBadRequest, "not_renderable", "The file is too large, or not text, to render.")
+	}
+	ref := p.Ref
+	if ref == "" {
+		ref = r.DefaultBranch
+	}
+	dir := path.Dir(p.Path)
+	if dir == "." {
+		dir = ""
+	}
+	html, err := markup.Render([]byte(view.File.Content), markup.Base{Owner: r.Owner, Repo: r.Name, Ref: ref, Dir: dir,
+		Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(r.Owner) + "/" + url.PathEscape(r.Name) + "/raw"})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	etag, cache := etagFor(pin.Generation, fixed, "rendered", parts...)
+	return api.GetRenderedFile200JSONResponse{Body: api.RenderedFile{Path: p.Path, CommitId: view.CommitId, Html: html},
+		Headers: api.GetRenderedFile200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }

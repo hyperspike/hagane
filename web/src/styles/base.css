@@ -197,6 +197,13 @@ textarea {
   filter: brightness(0.96);
 }
 
+/* The selected one of a group (Preview | Code). */
+.btn.active {
+  background: var(--color-surface-page);
+  color: var(--color-text-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
 .btn:disabled,
 .btn[aria-disabled="true"] {
   opacity: 0.55;

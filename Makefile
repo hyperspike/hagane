@@ -52,12 +52,12 @@ test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_
 	go test ./...
 
 .PHONY: web-check
-web-check: node_modules ## Type-check the SPA, run its unit tests, and allow v-html only in SafeHtml.vue.
+web-check: node_modules ## Type-check the SPA, run its unit tests, and insert HTML only in SafeHtml.vue.
 	$(BIN)/vue-tsc -p web --noEmit
 	$(BIN)/tsc --noEmit --strict --skipLibCheck false web/src/api/schema.d.ts
 	node --test 'web/src/**/*.test.ts'
-	@! grep -rn --include='*.vue' 'v-html' web/src | grep -v '^web/src/components/SafeHtml.vue:' \
-		|| { echo 'v-html is allowed only in SafeHtml.vue (docs/research/ui-security.md §2.2)'; exit 1; }
+	@! grep -rnE --include='*.vue' --include='*.ts' 'v-html|innerHTML|outerHTML|insertAdjacentHTML|document\.write' web/src | grep -v '^web/src/components/SafeHtml.vue:' \
+		|| { echo 'HTML is inserted only in SafeHtml.vue (docs/research/ui-security.md §2.2)'; exit 1; }
 
 .PHONY: web
 web: node_modules ## Build the SPA into web/dist, which the hagane binary embeds.

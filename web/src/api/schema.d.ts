@@ -1745,6 +1745,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/rendered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a file rendered as HTML
+         * @description A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+         *     GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+         *     attributes and URLs kept. Links into the repository point at the
+         *     SPA's pages at the same `ref`; images in it load from getRawBlob.
+         *     Heading ids, and the fragments that link to them, are prefixed with
+         *     `user-content-`. Insert it only through a sanitizer again
+         *     (ui-security.md §2.2). 400 `not_renderable` for other files and for
+         *     files over the blob size limit.
+         */
+        get: operations["getRenderedFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/raw": {
         parameters: {
             query?: never;
@@ -2290,6 +2321,13 @@ export interface components {
         TagPage: {
             items: components["schemas"]["Tag"][];
             next_cursor?: string | null;
+        };
+        RenderedFile: {
+            path: string;
+            /** @description The commit the file was read at. */
+            commit_id: string;
+            /** @description Sanitized HTML. */
+            html: string;
         };
         Signature: {
             name: string;
@@ -6722,6 +6760,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlobView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRenderedFile: {
+        parameters: {
+            query: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A file, relative to the root, without leading or trailing `/`. */
+                path: components["parameters"]["FilePathParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rendered file. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedFile"];
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

@@ -13,6 +13,7 @@
     "vue-tsc": "3.4.1"
   },
   "dependencies": {
+    "dompurify": "3.5.1",
     "openapi-fetch": "0.17.0",
     "vue": "3.5.47",
     "vue-router": "4.6.5"

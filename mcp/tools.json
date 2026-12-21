@@ -1105,6 +1105,80 @@
     }
   },
   {
+    "name": "get_rendered_file",
+    "title": "Get a file rendered as HTML",
+    "description": "Get a file rendered as HTML. A Markdown file (a README, or a `.md` file's page) as sanitized HTML:\nGitHub-flavoured Markdown, with raw HTML dropped and only safe tags,\nattributes and URLs kept. Links into the repository point at the\nSPA's pages at the same `ref`; images in it load from getRawBlob.\nHeading ids, and the fragments that link to them, are prefixed with\n`user-content-`. Insert it only through a sanitizer again\n(ui-security.md §2.2). 400 `not_renderable` for other files and for\nfiles over the blob size limit.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRenderedFile",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/rendered"
+    }
+  },
+  {
     "name": "get_repo_ruleset",
     "title": "Get one of the repo's rulesets",
     "description": "Get one of the repo's rulesets.",

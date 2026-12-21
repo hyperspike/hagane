@@ -52,7 +52,17 @@ const (
 	txKey
 	asServiceKey
 	viewerKey // the caller's effective permissions on the request's repo or org
+	mountKey  // the API's path prefix: /api/v1 or /api/ui
 )
+
+// mountFrom is the prefix the request came in under, for URLs a response
+// gives back to the same client.
+func mountFrom(ctx context.Context) string {
+	if m, _ := ctx.Value(mountKey).(string); m != "" {
+		return m
+	}
+	return "/api/v1"
+}
 
 // viewerPermissions is what authorize found the caller may do on the
 // request's repo or org.
@@ -316,6 +326,11 @@ func surface(mount string) StrictMiddlewareFunc {
 			if !served {
 				return nil, notFound()
 			}
+			prefix := "/api/v1"
+			if mount == "ui" {
+				prefix = "/api/ui"
+			}
+			ctx = context.WithValue(ctx, mountKey, prefix)
 			return f(ctx, w, r, req)
 		}
 	}

@@ -3576,6 +3576,51 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/rendered:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getRenderedFile
+      summary: Get a file rendered as HTML
+      description: |
+        A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
+        GitHub-flavoured Markdown, with raw HTML dropped and only safe tags,
+        attributes and URLs kept. Links into the repository point at the
+        SPA's pages at the same `ref`; images in it load from getRawBlob.
+        Heading ids, and the fragments that link to them, are prefixed with
+        `user-content-`. Insert it only through a sanitizer again
+        (ui-security.md §2.2). 400 `not_renderable` for other files and for
+        files over the blob size limit.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RefParam'
+        - $ref: '#/components/parameters/FilePathParam'
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The rendered file.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderedFile'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/raw:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -4942,6 +4987,21 @@ components:
         next_cursor:
           type: string
           nullable: true
+    RenderedFile:
+      type: object
+      required:
+        - path
+        - commit_id
+        - html
+      properties:
+        path:
+          type: string
+        commit_id:
+          type: string
+          description: The commit the file was read at.
+        html:
+          type: string
+          description: Sanitized HTML.
     Signature:
       type: object
       required:
