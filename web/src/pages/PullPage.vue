@@ -164,7 +164,13 @@ const dismiss = (r: PullReview) =>
 
 // Reviews and their threads, for the conversation.
 /** Threads begun outside a review ("Comment now"), oldest first. */
-const loose = computed(() => groupThreads(comments.data ?? []).filter((th) => !th[0]!.review_id));
+// Threads begun outside a review: in the timeline where it has an entry
+// for one (line_commented), and in a box above the merge box otherwise
+// (those from before there were such entries).
+const loneThreads = computed(() => new Map(groupThreads(comments.data ?? []).filter((th) => !th[0]!.review_id).map((th) => [th[0]!.id, th])));
+const placed = computed(() => new Set(t.timeline.items.filter((i) => i.kind === "line_commented").map((i) => str(i, "comment_id"))));
+const loose = computed(() => [...loneThreads.value.values()].filter((th) => !placed.value.has(th[0]!.id)));
+const threadAt = (item: TimelineItem) => loneThreads.value.get(str(item, "comment_id"));
 const reviewById = computed(() => new Map((reviews.data ?? []).map((r) => [r.id, r])));
 const threadsOf = (reviewId: string): PullReviewComment[][] => {
   const all = comments.data ?? [];
@@ -298,6 +304,36 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               />
             </div>
           </article>
+          <article v-else-if="item.kind === 'line_commented' && threadAt(item)" class="lone box">
+            <header class="box-header review-head">
+              <Icon name="comment" class="muted" />
+              <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="20" />
+              <strong>{{ item.actor?.login ?? "ghost" }}</strong>
+              <span>commented on the code</span>
+              <span class="muted small"><RelTime :at="item.at" /></span>
+            </header>
+            <div class="review-body">
+              <ReviewThread
+                :comments="threadAt(item)!"
+                :can-reply="canComment"
+                :can-apply="canApply"
+                :busy="t.busy"
+                show-path
+                @apply="apply"
+                @reply="reply"
+                @resolve="resolve"
+                @edit="editRC"
+                @remove="removeRC"
+              />
+            </div>
+          </article>
+          <div v-else-if="item.kind === 'line_commented'" class="event small secondary">
+            <Icon name="comment" class="muted" />
+            <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
+            <strong>{{ item.actor?.login ?? "ghost" }}</strong>{{ " " }}
+            commented on <span class="mono">{{ str(item, "path") }}</span> (since deleted)
+            <RelTime :at="item.at" />
+          </div>
           <div v-else class="event small secondary">
             <Icon
               :name="item.kind === 'merged' ? 'git-merge' : item.kind.endsWith('merge_queue') ? 'git-merge-queue' : item.kind.startsWith('auto_merge') ? 'clock' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
