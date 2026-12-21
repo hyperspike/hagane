@@ -1737,6 +1737,42 @@
     }
   },
   {
+    "name": "get_user",
+    "title": "Get a user, bot or agent",
+    "description": "Get a user, bot or agent. A profile, for someone signed in to the same enterprise: anyone else,\nincluding someone not signed in, gets 404, as for a login that doesn't\nexist or is deleted.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "login": {
+          "in": "path",
+          "name": "login"
+        }
+      },
+      "id": "getUser",
+      "method": "GET",
+      "path": "/users/{login}"
+    }
+  },
+  {
     "name": "list_agents",
     "title": "List the org's agents",
     "description": "List the org's agents.",

@@ -1577,6 +1577,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a user, bot or agent
+         * @description A profile, for someone signed in to the same enterprise: anyone else,
+         *     including someone not signed in, gets 404, as for a login that doesn't
+         *     exist or is deleted.
+         */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/identity-providers": {
         parameters: {
             query?: never;
@@ -2556,6 +2581,17 @@ export interface components {
             enterprise: string;
             /** @description For an agent: the login of the human it acts for. */
             on_behalf_of?: string;
+        };
+        UserProfile: {
+            login: string;
+            /** @description May be empty. */
+            display_name: string;
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent";
+            /** @description An agent's: the login of the user it acts for. */
+            on_behalf_of?: string;
+            /** Format: date-time */
+            created_at: string;
         };
         IdentityProvider: {
             slug: string;
@@ -6972,6 +7008,31 @@ export interface operations {
                 };
             };
             401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

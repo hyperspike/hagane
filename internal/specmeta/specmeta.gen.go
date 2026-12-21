@@ -91,6 +91,7 @@ var Operations = map[string]Operation{
 	"getTopics":                        {ID: "getTopics", Method: "GET", Path: "/repos/{owner}/{repo}/topics", Permission: "repo.metadata.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"getTree":                          {ID: "getTree", Method: "GET", Path: "/repos/{owner}/{repo}/tree", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"getTrustDomain":                   {ID: "getTrustDomain", Method: "GET", Path: "/enterprises/{enterprise}/trust-domains/{trust_domain}", Permission: "enterprise.spiffe.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"enterprise:admin", "enterprise:read"}},
+	"getUser":                          {ID: "getUser", Method: "GET", Path: "/users/{login}", Permission: "users.read", Resource: "anyone", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string(nil)},
 	"linkTeamIdpGroup":                 {ID: "linkTeamIdpGroup", Method: "PUT", Path: "/orgs/{org}/teams/{team}/idp-group", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "team.group.linked", Agent: "deny", Scopes: []string{"org:teams"}},
 	"listAgentTokens":                  {ID: "listAgentTokens", Method: "GET", Path: "/orgs/{org}/agents/{login}/tokens", Permission: "org.agents.create", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"org:agents"}},
 	"listAgents":                       {ID: "listAgents", Method: "GET", Path: "/orgs/{org}/agents", Permission: "org.agents.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:agents"}},
@@ -247,6 +248,7 @@ var ByHandler = map[string]Operation{
 	"GetTopics":                        Operations["getTopics"],
 	"GetTree":                          Operations["getTree"],
 	"GetTrustDomain":                   Operations["getTrustDomain"],
+	"GetUser":                          Operations["getUser"],
 	"LinkTeamIdpGroup":                 Operations["linkTeamIdpGroup"],
 	"ListAgentTokens":                  Operations["listAgentTokens"],
 	"ListAgents":                       Operations["listAgents"],
@@ -387,6 +389,7 @@ var Permissions = map[string]string{
 	"user.git.token":              "self",
 	"user.read":                   "self",
 	"user.repos.create":           "self",
+	"users.read":                  "anyone",
 }
 
 // Roles are the built-in presets, as "level/role", flattened through extends.

@@ -1,0 +1,66 @@
+<script setup lang="ts">
+// A user's, bot's or agent's profile (getUser): only those signed in to the
+// same enterprise see one; anyone else gets the same 404 as for no one.
+import { computed } from "vue";
+import { api } from "@/api/client";
+import { call, useLoad } from "@/lib/load";
+import Avatar from "./Avatar.vue";
+import ErrorState from "./ErrorState.vue";
+import Loading from "./Loading.vue";
+import RelTime from "./RelTime.vue";
+
+const props = defineProps<{ login: string }>();
+const user = useLoad(
+  () => props.login,
+  () => call(api.GET("/users/{login}", { params: { path: { login: props.login } } })),
+);
+const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data?.kind ?? "user"]);
+</script>
+
+<template>
+  <div class="container page">
+    <ErrorState v-if="user.error" :error="user.error" />
+    <Loading v-else-if="!user.data" />
+    <section v-else class="profile" :aria-label="`Profile of ${user.data.login}`">
+      <Avatar :name="user.data.login" :size="96" :square="user.data.kind !== 'user'" />
+      <div class="stack-tight">
+        <h1 class="name">
+          {{ user.data.display_name || user.data.login }}
+          <span v-if="kind" class="tag tag-outline">{{ kind }}</span>
+        </h1>
+        <p v-if="user.data.display_name" class="login secondary">{{ user.data.login }}</p>
+        <p v-if="user.data.on_behalf_of" class="secondary">
+          Acts for <RouterLink :to="`/${user.data.on_behalf_of}`">{{ user.data.on_behalf_of }}</RouterLink>
+        </p>
+        <p class="muted small">Joined <RelTime :at="user.data.created_at" /></p>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.profile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.stack-tight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-h2);
+  line-height: var(--line-height-h2);
+}
+
+.login {
+  font-size: var(--font-size-lg);
+}
+</style>

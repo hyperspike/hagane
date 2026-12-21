@@ -31,3 +31,12 @@ Organization:
       type: array
       items: {type: string}
       description: The caller's org-level permissions (permissions.yaml), so a client can show only what will work.
+UserProfile:
+  type: object
+  required: [login, display_name, kind, created_at]
+  properties:
+    login: {type: string}
+    display_name: {type: string, description: May be empty.}
+    kind: {type: string, enum: [user, bot, agent]}
+    on_behalf_of: {type: string, description: 'An agent''s: the login of the user it acts for.'}
+    created_at: {type: string, format: date-time}

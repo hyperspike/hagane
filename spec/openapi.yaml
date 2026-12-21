@@ -215,6 +215,8 @@ paths:
     $ref: paths/repo-rules.yaml
   /user:
     $ref: paths/user.yaml
+  /users/{login}:
+    $ref: paths/users-login.yaml
   /identity-providers:
     $ref: paths/identity-providers.yaml
   /user/repos:
@@ -593,6 +595,8 @@ components:
       $ref: components/code.yaml#/GitCommit
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
+    UserProfile:
+      $ref: components/users.yaml#/UserProfile
     IdentityProvider:
       $ref: components/users.yaml#/IdentityProvider
     IdentityProviderList:

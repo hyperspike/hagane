@@ -115,3 +115,35 @@ func TestGetOrganization(t *testing.T) {
 		t.Errorf("no such org: %d", r.StatusCode())
 	}
 }
+
+func TestGetUser(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	r, err := bob.GetUserWithResponse(ctx, "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode() != 200 || r.JSON200.Login != "alice" || r.JSON200.Kind != client.UserProfileKindUser || r.JSON200.OnBehalfOf != nil {
+		t.Fatalf("alice: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := bob.GetUserWithResponse(ctx, "agent-bob"); r.StatusCode() != 200 || val(r.JSON200.OnBehalfOf) != "bob" {
+		t.Fatalf("agent: %d %s", r.StatusCode(), r.Body)
+	}
+	// Any credential may read profiles: a narrow token too.
+	if r, _ := h.as(fixture.TokenBobReadOnly).GetUserWithResponse(ctx, "alice"); r.StatusCode() != 200 {
+		t.Fatalf("repo:read token: %d %s", r.StatusCode(), r.Body)
+	}
+	// 404, alike: no such login, another enterprise's user, no one signed in,
+	// a deleted user, and a tombstone's login.
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET deleted_at = now() WHERE login = 'dave'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ token, login string }{
+		{fixture.TokenBob, "nobody"}, {fixture.TokenBob, "carol"}, {fixture.TokenCarol, "alice"}, {"", "alice"},
+		{fixture.TokenBob, "dave"}, {fixture.TokenBob, "deleted-" + fixture.Dave},
+	} {
+		if r, _ := h.as(c.token).GetUserWithResponse(ctx, c.login); r.StatusCode() != 404 {
+			t.Errorf("%q as %q: %d %s", c.login, c.token, r.StatusCode(), r.Body)
+		}
+	}
+}

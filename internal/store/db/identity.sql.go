@@ -190,6 +190,36 @@ func (q *Queries) GetApproval(ctx context.Context, arg GetApprovalParams) (GetAp
 	return i, err
 }
 
+const getProfile = `-- name: GetProfile :one
+SELECT p.login, p.kind, p.display_name, p.created_at, coalesce(h.login, '')::text AS on_behalf_of
+FROM principals p
+LEFT JOIN principals h ON h.id = p.on_behalf_of
+WHERE lower(p.login) = lower($1) AND p.deleted_at IS NULL
+`
+
+type GetProfileRow struct {
+	Login       string
+	Kind        string
+	DisplayName string
+	CreatedAt   time.Time
+	OnBehalfOf  string
+}
+
+// A user, bot or agent by login, for getUser. RLS keeps it to the caller's
+// enterprise; a purged principal's tombstone keeps deleted_at.
+func (q *Queries) GetProfile(ctx context.Context, login string) (GetProfileRow, error) {
+	row := q.db.QueryRow(ctx, getProfile, login)
+	var i GetProfileRow
+	err := row.Scan(
+		&i.Login,
+		&i.Kind,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.OnBehalfOf,
+	)
+	return i, err
+}
+
 const insertApproval = `-- name: InsertApproval :exec
 INSERT INTO approvals (id, enterprise_id, agent_id, on_behalf_of, operation, method, path, body,
   request_digest, state, requested_at, expires_at)

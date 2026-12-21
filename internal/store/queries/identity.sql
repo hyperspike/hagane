@@ -84,3 +84,11 @@ FROM principals p
 JOIN enterprises e ON e.id = p.enterprise_id
 LEFT JOIN principals h ON h.id = p.on_behalf_of
 WHERE p.id = sqlc.arg(id) AND p.deleted_at IS NULL;
+
+-- name: GetProfile :one
+-- A user, bot or agent by login, for getUser. RLS keeps it to the caller's
+-- enterprise; a purged principal's tombstone keeps deleted_at.
+SELECT p.login, p.kind, p.display_name, p.created_at, coalesce(h.login, '')::text AS on_behalf_of
+FROM principals p
+LEFT JOIN principals h ON h.id = p.on_behalf_of
+WHERE lower(p.login) = lower(sqlc.arg(login)) AND p.deleted_at IS NULL;

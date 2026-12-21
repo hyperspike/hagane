@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// An org: its repositories, and its teams for those who may see them.
-// User profiles wait for GET /users/{login}.
+// An org: its repositories, and its teams for those who may see them. A
+// login that is no org's is a user's: their profile.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
@@ -8,6 +8,7 @@ import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
+import ProfileView from "@/components/ProfileView.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
@@ -21,8 +22,14 @@ const info = useLoad(org, () => call(api.GET("/orgs/{org}", { params: { path: { 
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
 const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : "repos"));
 
-const repos = usePaged(org, (cursor) =>
-  call(api.GET("/orgs/{org}/repos", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } })),
+const isUser = computed(() => info.error?.status === 404);
+// Repos load once the org is known to exist, so a user's page asks for none.
+const repos = usePaged(
+  () => (info.data?.login === org.value ? org.value : ""),
+  (cursor) =>
+    info.data?.login === org.value
+      ? call(api.GET("/orgs/{org}/repos", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
+      : Promise.resolve({ items: [] }),
 );
 // Teams load only when shown: most callers may not list them.
 const teams = usePaged(
@@ -35,7 +42,8 @@ const teams = usePaged(
 </script>
 
 <template>
-  <div v-if="info.error" class="container page"><ErrorState :error="info.error" /></div>
+  <ProfileView v-if="isUser" :login="org" />
+  <div v-else-if="info.error" class="container page"><ErrorState :error="info.error" /></div>
   <div v-else class="owner">
     <div class="owner-header">
       <div class="container">
@@ -59,7 +67,7 @@ const teams = usePaged(
     <div class="container page stack">
       <template v-if="tab === 'repos'">
         <ErrorState v-if="repos.error" :error="repos.error" />
-        <Loading v-else-if="repos.loading" />
+        <Loading v-else-if="repos.loading || !info.data" />
         <p v-else-if="repos.items.length === 0" class="box box-empty">This organization has no repositories you can see.</p>
         <ul v-else class="box list">
           <li v-for="r in repos.items" :key="r.id" class="item">

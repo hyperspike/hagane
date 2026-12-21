@@ -9,7 +9,6 @@ import Icon from "./Icon.vue";
 const route = useRoute();
 const open = ref(false);
 const root = ref<HTMLElement>();
-const first = ref<HTMLButtonElement>();
 const signingOut = ref(false);
 const loginLink = computed(() => ({ name: "login", query: route.name === "login" ? route.query : { return_to: route.fullPath } }));
 
@@ -24,7 +23,7 @@ watch(open, async (o) => {
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
     await nextTick();
-    first.value?.focus();
+    root.value?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
   } else {
     document.removeEventListener("mousedown", onDoc);
     document.removeEventListener("keydown", onKey);
@@ -50,7 +49,8 @@ async function out() {
         Signed in as <span class="strong">{{ session.user.login }}</span>
         <div v-if="session.user.display_name" class="muted ellipsis">{{ session.user.display_name }}</div>
       </div>
-      <button ref="first" type="button" role="menuitem" class="item" :disabled="signingOut" @click="out">
+      <RouterLink :to="`/${session.user.login}`" role="menuitem" class="item">Your profile</RouterLink>
+      <button type="button" role="menuitem" class="item" :disabled="signingOut" @click="out">
         {{ signingOut ? "Signing out…" : "Sign out" }}
       </button>
     </div>
@@ -110,6 +110,11 @@ async function out() {
   font: inherit;
   color: var(--color-text-default);
   cursor: pointer;
+}
+
+.item:hover,
+a.item:hover {
+  text-decoration: none;
 }
 
 .item:hover,

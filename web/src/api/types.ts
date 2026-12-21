@@ -6,6 +6,7 @@ export type Repository = S["Repository"];
 export type Branch = S["Branch"];
 export type Tag = S["Tag"];
 export type AuthenticatedUser = S["AuthenticatedUser"];
+export type UserProfile = S["UserProfile"];
 export type IdentityProvider = S["IdentityProvider"];
 export type Organization = S["Organization"];
 export type CommitPage = S["CommitPage"];

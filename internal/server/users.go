@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -23,6 +24,23 @@ func (s *Server) GetAuthenticatedUser(ctx context.Context, _ api.GetAuthenticate
 	}
 	return api.GetAuthenticatedUser200JSONResponse(api.AuthenticatedUser{Login: row.Login, DisplayName: row.DisplayName,
 		Kind: api.AuthenticatedUserKind(row.Kind), Enterprise: row.Enterprise, OnBehalfOf: row.OnBehalfOf}), nil
+}
+
+// GetUser: RLS keeps principals to the caller's enterprise, so someone
+// not signed in, or from another enterprise, sees none.
+func (s *Server) GetUser(ctx context.Context, req api.GetUserRequestObject) (api.GetUserResponseObject, error) {
+	if strings.HasPrefix(strings.ToLower(req.Login), "deleted-") { // a purged principal's tombstone
+		return nil, notFound()
+	}
+	row, err := q(ctx).GetProfile(ctx, req.Login)
+	if store.NotFound(err) {
+		return nil, notFound()
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return api.GetUser200JSONResponse(api.UserProfile{Login: row.Login, DisplayName: row.DisplayName, Kind: api.UserProfileKind(row.Kind),
+		OnBehalfOf: row.OnBehalfOf, CreatedAt: row.CreatedAt}), nil
 }
 
 func (s *Server) ListIdentityProviders(ctx context.Context, _ api.ListIdentityProvidersRequestObject) (api.ListIdentityProvidersResponseObject, error) {

@@ -3353,6 +3353,32 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /users/{login}:
+    parameters:
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getUser
+      summary: Get a user, bot or agent
+      description: |
+        A profile, for someone signed in to the same enterprise: anyone else,
+        including someone not signed in, gets 404, as for a login that doesn't
+        exist or is deleted.
+      tags:
+        - users
+      x-permission: users.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /identity-providers:
     get:
       operationId: listIdentityProviders
@@ -5527,6 +5553,31 @@ components:
         on_behalf_of:
           type: string
           description: 'For an agent: the login of the human it acts for.'
+    UserProfile:
+      type: object
+      required:
+        - login
+        - display_name
+        - kind
+        - created_at
+      properties:
+        login:
+          type: string
+        display_name:
+          type: string
+          description: May be empty.
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+        on_behalf_of:
+          type: string
+          description: 'An agent''s: the login of the user it acts for.'
+        created_at:
+          type: string
+          format: date-time
     IdentityProvider:
       type: object
       required:

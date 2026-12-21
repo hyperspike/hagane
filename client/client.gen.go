@@ -684,6 +684,27 @@ func (e TreeEntryType) Valid() bool {
 	}
 }
 
+// Defines values for UserProfileKind.
+const (
+	UserProfileKindAgent UserProfileKind = "agent"
+	UserProfileKindBot   UserProfileKind = "bot"
+	UserProfileKindUser  UserProfileKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the UserProfileKind enum.
+func (e UserProfileKind) Valid() bool {
+	switch e {
+	case UserProfileKindAgent:
+		return true
+	case UserProfileKindBot:
+		return true
+	case UserProfileKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Visibility.
 const (
 	Internal Visibility = "internal"
@@ -2468,6 +2489,22 @@ type UpdateTrustDomain struct {
 	// BundleEndpoint "" stops refreshing.
 	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
 }
+
+// UserProfile defines model for UserProfile.
+type UserProfile struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DisplayName May be empty.
+	DisplayName string          `json:"display_name"`
+	Kind        UserProfileKind `json:"kind"`
+	Login       string          `json:"login"`
+
+	// OnBehalfOf An agent's: the login of the user it acts for.
+	OnBehalfOf *string `json:"on_behalf_of,omitempty"`
+}
+
+// UserProfileKind defines model for UserProfile.Kind.
+type UserProfileKind string
 
 // Visibility public: anyone. limited: any signed-in user in the cell. internal: any
 // member of the enterprise. private: org members with a role on the repo.
@@ -5083,6 +5120,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUser Get a user, bot or agent
+	//
+	// A profile, for someone signed in to the same enterprise: anyone else,
+	// including someone not signed in, gets 404, as for a login that doesn't
+	// exist or is deleted.
+	//
+	// Corresponds with GET /users/{login} (the `GetUser` operationId).
+	GetUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetApproval Get an approval request
@@ -8721,6 +8767,25 @@ func (c *Client) CreateUserRepositoryWithBody(ctx context.Context, params *Creat
 // Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 func (c *Client) CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateUserRepositoryRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUser Get a user, bot or agent
+//
+// A profile, for someone signed in to the same enterprise: anyone else,
+// including someone not signed in, gets 404, as for a login that doesn't
+// exist or is deleted.
+//
+// Corresponds with GET /users/{login} (the `GetUser` operationId).
+func (c *Client) GetUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUserRequest(c.Server, login)
 	if err != nil {
 		return nil, err
 	}
@@ -17493,6 +17558,40 @@ func NewCreateUserRepositoryRequestWithBody(server string, params *CreateUserRep
 	return req, nil
 }
 
+// NewGetUserRequest constructs an http.Request for the GetUser method
+func NewGetUserRequest(server string, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/users/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -19362,6 +19461,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepositoryWithResponse(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserRepositoryResponse, error)
+
+	// GetUserWithResponse Get a user, bot or agent
+	//
+	// A profile, for someone signed in to the same enterprise: anyone else,
+	// including someone not signed in, gets 404, as for a login that doesn't
+	// exist or is deleted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /users/{login} (the `GetUser` operationId).
+	GetUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*GetUserResponse, error)
 }
 
 type GetApprovalResponse struct {
@@ -28420,6 +28530,61 @@ func (r CreateUserRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type GetUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserProfile
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUserResponse) GetJSON200() *UserProfile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetUserResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetApprovalWithResponse Get an approval request
 //
 // Visible to the agent that made it and the human it acts for.
@@ -31456,6 +31621,23 @@ func (c *ClientWithResponses) CreateUserRepositoryWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseCreateUserRepositoryResponse(rsp)
+}
+
+// GetUserWithResponse Get a user, bot or agent
+//
+// A profile, for someone signed in to the same enterprise: anyone else,
+// including someone not signed in, gets 404, as for a login that doesn't
+// exist or is deleted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /users/{login} (the `GetUser` operationId).
+func (c *ClientWithResponses) GetUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*GetUserResponse, error) {
+	rsp, err := c.GetUser(ctx, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUserResponse(rsp)
 }
 
 // ParseGetApprovalResponse parses an HTTP response from a GetApprovalWithResponse call
@@ -38547,6 +38729,46 @@ func ParseCreateUserRepositoryResponse(rsp *http.Response) (*CreateUserRepositor
 			headers.ETag = &value
 		}
 		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetUserResponse parses an HTTP response from a GetUserWithResponse call
+func ParseGetUserResponse(rsp *http.Response) (*GetUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserProfile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

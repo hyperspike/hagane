@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: getUser
+  summary: Get a user, bot or agent
+  description: |
+    A profile, for someone signed in to the same enterprise: anyone else,
+    including someone not signed in, gets 404, as for a login that doesn't
+    exist or is deleted.
+  tags: [users]
+  x-permission: users.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The profile.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/UserProfile'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
