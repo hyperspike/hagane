@@ -110,10 +110,21 @@ results: `CODEBOARD_TOKENBENCH_DUMP=<dir>`.
 
 ## Next
 
-1. Tier 2 pilot: arms A and B, one run each (build-order step 3). It
-   needs the runner in `research/scripts/tokenbench/`, which is not
-   built yet, and it spends real model usage. It also needs a decision
-   on whose account it runs under.
+1. Tier 2 pilot: arms A and B, one run each (build-order step 3). The
+   runner is `research/scripts/tokenbench/tier2.py`:
+   - `prepare --sync` clones the pinned commit with no later history,
+     removes the agent instruction files in a commit of its own, and
+     syncs that branch (`tokenbench-a5a18c0`) for arm B;
+   - `run` drives `claude -p` with no user, project or local settings,
+     only the arm's MCP server, read-only Bash, and the memory, todo and
+     signal tools hidden;
+   - `grade` has a judge grade each answer with tool names taken out,
+     and counts a fact as missing when its quote is not in the answer;
+   - `summarize` flags runs whose tool calls reach outside the checkout
+     or name another ref, repository or scope.
+
+   A Haiku smoke test on cb-01 found both arms isolated, and arm B
+   answered with Grep and Read alone. It costs real model usage.
 2. Tier 1 with an embedding provider in the runner, so `make
    eval-tokens` measures what deployments with embeddings get.
 3. Lexical ranking in `graph_query`: question words such as "line",

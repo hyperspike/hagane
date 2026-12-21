@@ -2,7 +2,9 @@
 
 Status: proposed, 2026-11-29. Build-order steps 1 and 2 were built
 2026-12-21: ten pilot questions and tier 1. Results are in
-`docs/eval/token-benchmark-report.md`. Tier 2 is not built.
+`docs/eval/token-benchmark-report.md`. The tier 2 runner and grader
+were built 2026-12-21 (`research/scripts/tokenbench/tier2.py`) and
+smoke-tested on Haiku; the Opus pilot (step 3) has not run.
 
 ## Context
 
