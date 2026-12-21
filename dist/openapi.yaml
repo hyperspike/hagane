@@ -880,6 +880,8 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/bots/{login}/tokens/{token_id}:
@@ -1093,6 +1095,8 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/agents/{login}/tokens/{token_id}:
@@ -1457,6 +1461,12 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - name: run
+          in: query
+          description: Only the records made with the token minted for this run.
+          schema:
+            type: string
+            maxLength: 200
         - name: since
           in: query
           schema:
@@ -1499,8 +1509,8 @@ paths:
         the JSON array [enterprise_id, seq, at in microseconds since the epoch,
         event, operation, actor_id, actor, actor_kind, on_behalf_of id,
         on_behalf_of, credential_id, resource, approval_id, approved_by id,
-        approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
-        json_build_array writes it. A record changed, removed or inserted out of
+        approved_by, source_ip, user_agent, detail, org_id], with run appended
+        when the record has one, as PostgreSQL's json_build_array writes it. A record changed, removed or inserted out of
         order breaks the chain there.
       tags:
         - audit
@@ -1562,6 +1572,12 @@ paths:
             maxLength: 100
         - name: resource
           in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: run
+          in: query
+          description: Only the records made with the token minted for this run.
           schema:
             type: string
             maxLength: 200
@@ -1871,6 +1887,12 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - name: run
+          in: query
+          description: Only the records made with the token minted for this run.
+          schema:
+            type: string
+            maxLength: 200
         - name: since
           in: query
           schema:
@@ -1931,6 +1953,12 @@ paths:
             maxLength: 100
         - name: resource
           in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: run
+          in: query
+          description: Only the records made with the token minted for this run.
           schema:
             type: string
             maxLength: 200
@@ -2529,6 +2557,8 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/bots/{login}/tokens/{token_id}:
@@ -6491,6 +6521,9 @@ components:
           type: string
           format: uuid
           nullable: true
+        run:
+          type: string
+          description: The run its token was minted for (createAgentToken, createBotToken), if any.
         resource:
           type: string
           description: What it was about, as kind:id (repo:..., team:..., principal:...).
@@ -6949,6 +6982,9 @@ components:
           items:
             type: string
           description: The repositories it is narrowed to; null is all.
+        run:
+          type: string
+          description: The run it was minted for, if any.
         created_at:
           type: string
           format: date-time
@@ -6987,6 +7023,10 @@ components:
             type: string
             maxLength: 50
           description: OAuth scopes to narrow it to.
+        run:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/#@+-]{0,199}$
+          description: 'The run it is for: a CI job, an agent session, as its runner names it. A run names one token of the bot or agent (409 for a second), and every audit record made with it carries the run.'
         repositories:
           type: array
           maxItems: 100
@@ -7002,6 +7042,9 @@ components:
         - token
         - expires_at
       properties:
+        run:
+          type: string
+          description: The run it was minted for, if any.
         id:
           type: string
           format: uuid

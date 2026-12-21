@@ -67,6 +67,7 @@ type AuditLog struct {
 	Seq             int64
 	PrevHash        []byte
 	Hash            []byte
+	Run             string
 }
 
 type AuditStream struct {
@@ -104,6 +105,7 @@ type Credential struct {
 	Acr         *string
 	Name        string
 	CreatedBy   *uuid.UUID
+	Run         string
 }
 
 type DeletedBranch struct {

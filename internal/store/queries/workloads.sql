@@ -38,7 +38,7 @@ SELECT hagane_can_manage(sqlc.arg(id)::uuid)::boolean AS ok;
 -- name: MintWorkloadToken :one
 SELECT coalesce(hagane_mint_workload_token(sqlc.arg(id)::uuid, sqlc.arg(secret_hash)::bytea, sqlc.arg(name)::text,
   sqlc.narg(permissions)::text[], sqlc.narg(repo_ids)::uuid[], sqlc.arg(expires_at)::timestamptz,
-  sqlc.arg(at)::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS id;
+  sqlc.arg(at)::timestamptz, sqlc.arg(run)::text), '00000000-0000-0000-0000-000000000000')::uuid AS id;
 
 -- name: RevokeWorkloadToken :one
 SELECT hagane_revoke_workload_token(sqlc.arg(id)::uuid, sqlc.arg(token_id)::uuid, sqlc.arg(at)::timestamptz)::boolean AS ok;
@@ -46,7 +46,8 @@ SELECT hagane_revoke_workload_token(sqlc.arg(id)::uuid, sqlc.arg(token_id)::uuid
 -- name: WorkloadTokens :many
 SELECT id::uuid AS id, name::text AS name, permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids,
   created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at,
-  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked,
+  run::text AS run
 FROM hagane_workload_tokens(sqlc.arg(id)::uuid);
 
 -- name: SetAgentRepo :one

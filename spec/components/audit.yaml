@@ -11,6 +11,7 @@ AuditEvent:
     actor_kind: {type: string, description: 'user, bot or agent; an identity provider for SCIM; operator for the CLI.'}
     on_behalf_of: {type: string, description: 'For an agent, the human it acted for.'}
     credential_id: {type: string, format: uuid, nullable: true}
+    run: {type: string, description: 'The run its token was minted for (createAgentToken, createBotToken), if any.'}
     resource: {type: string, description: 'What it was about, as kind:id (repo:..., team:..., principal:...).'}
     org: {type: string, description: 'The org it was about, if any.'}
     approval_id: {type: string, format: uuid, nullable: true}

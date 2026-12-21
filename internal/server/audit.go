@@ -22,10 +22,10 @@ import (
 // of it. The hash chain is the database's (00018); verify recomputes it.
 
 type auditFilter struct {
-	actor, event, resource, org string
-	since, until                time.Time
-	cursor                      api.CursorParam
-	limit                       api.LimitParam
+	actor, event, resource, org, run string
+	since, until                     time.Time
+	cursor                           api.CursorParam
+	limit                            api.LimitParam
 }
 
 func timePtr(t time.Time) *time.Time {
@@ -48,7 +48,7 @@ func auditPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f auditFilter
 	}
 	limit := limitOr(f.limit)
 	rows, err := q(ctx).ListAuditLog(ctx, db.ListAuditLogParams{EnterpriseID: eid, OrgID: oid, OrgLogin: f.org, Actor: f.actor,
-		Event: f.event, Resource: f.resource, Since: timePtr(f.since), Until: timePtr(f.until), BeforeSeq: before,
+		Event: f.event, Resource: f.resource, Run: f.run, Since: timePtr(f.since), Until: timePtr(f.until), BeforeSeq: before,
 		Lim: int32(limit + 1)})
 	if err != nil {
 		return api.AuditEventPage{}, internalError(err)
@@ -70,7 +70,7 @@ func (s *Server) ListEnterpriseAuditLog(ctx context.Context, req api.ListEnterpr
 		return nil, err
 	}
 	p := req.Params
-	page, err := auditPage(ctx, eid, nil, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, org: p.Org,
+	page, err := auditPage(ctx, eid, nil, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, run: p.Run, org: p.Org,
 		since: p.Since, until: p.Until, cursor: p.Cursor, limit: p.Limit})
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (s *Server) ListOrgAuditLog(ctx context.Context, req api.ListOrgAuditLogReq
 		return nil, internalError(err)
 	}
 	p := req.Params
-	page, err := auditPage(ctx, eid, &oid, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource,
+	page, err := auditPage(ctx, eid, &oid, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, run: p.Run,
 		since: p.Since, until: p.Until, cursor: p.Cursor, limit: p.Limit})
 	if err != nil {
 		return nil, err
@@ -116,11 +116,11 @@ func (s *Server) VerifyEnterpriseAuditLog(ctx context.Context, req api.VerifyEnt
 // --- export ---
 
 type exportFilter struct {
-	format                      string
-	actor, event, resource, org string
-	since, until                time.Time
-	fromSeq                     int64
-	limit                       int
+	format                           string
+	actor, event, resource, org, run string
+	since, until                     time.Time
+	fromSeq                          int64
+	limit                            int
 }
 
 // export renders up to f.limit records, oldest first, and the from_seq of
@@ -131,7 +131,7 @@ func export(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f exportFilter) 
 		limit = 10000
 	}
 	rows, err := q(ctx).ExportAuditLog(ctx, db.ExportAuditLogParams{EnterpriseID: eid, OrgID: oid, OrgLogin: f.org,
-		Actor: f.actor, Event: f.event, Resource: f.resource, Since: timePtr(f.since), Until: timePtr(f.until),
+		Actor: f.actor, Event: f.event, Resource: f.resource, Run: f.run, Since: timePtr(f.since), Until: timePtr(f.until),
 		FromSeq: max(f.fromSeq, 1), Lim: int32(limit + 1)})
 	if err != nil {
 		return nil, 0, internalError(err)
@@ -163,7 +163,7 @@ func (s *Server) ExportEnterpriseAuditLog(ctx context.Context, req api.ExportEnt
 	}
 	p := req.Params
 	buf, next, err := export(ctx, eid, nil, exportFilter{format: string(p.Format), actor: p.Actor, event: p.Event,
-		resource: p.Resource, org: p.Org, since: p.Since, until: p.Until, fromSeq: p.FromSeq, limit: p.Limit})
+		resource: p.Resource, run: p.Run, org: p.Org, since: p.Since, until: p.Until, fromSeq: p.FromSeq, limit: p.Limit})
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +185,7 @@ func (s *Server) ExportOrgAuditLog(ctx context.Context, req api.ExportOrgAuditLo
 	}
 	p := req.Params
 	buf, next, err := export(ctx, eid, &oid, exportFilter{format: string(p.Format), actor: p.Actor, event: p.Event,
-		resource: p.Resource, since: p.Since, until: p.Until, fromSeq: p.FromSeq, limit: p.Limit})
+		resource: p.Resource, run: p.Run, since: p.Since, until: p.Until, fromSeq: p.FromSeq, limit: p.Limit})
 	if err != nil {
 		return nil, err
 	}

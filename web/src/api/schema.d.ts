@@ -737,8 +737,8 @@ export interface paths {
          *     the JSON array [enterprise_id, seq, at in microseconds since the epoch,
          *     event, operation, actor_id, actor, actor_kind, on_behalf_of id,
          *     on_behalf_of, credential_id, resource, approval_id, approved_by id,
-         *     approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
-         *     json_build_array writes it. A record changed, removed or inserted out of
+         *     approved_by, source_ip, user_agent, detail, org_id], with run appended
+         *     when the record has one, as PostgreSQL's json_build_array writes it. A record changed, removed or inserted out of
          *     order breaks the chain there.
          */
         get: operations["verifyEnterpriseAuditLog"];
@@ -2981,6 +2981,8 @@ export interface components {
             on_behalf_of: string;
             /** Format: uuid */
             credential_id?: string | null;
+            /** @description The run its token was minted for (createAgentToken, createBotToken), if any. */
+            run?: string;
             /** @description What it was about, as kind:id (repo:..., team:..., principal:...). */
             resource: string;
             /** @description The org it was about, if any. */
@@ -3193,6 +3195,8 @@ export interface components {
             permissions?: string[] | null;
             /** @description The repositories it is narrowed to; null is all. */
             repositories?: string[] | null;
+            /** @description The run it was minted for, if any. */
+            run?: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -3210,10 +3214,14 @@ export interface components {
             expires_in?: number;
             /** @description OAuth scopes to narrow it to. */
             scopes?: string[];
+            /** @description The run it is for: a CI job, an agent session, as its runner names it. A run names one token of the bot or agent (409 for a second), and every audit record made with it carries the run. */
+            run?: string;
             /** @description Repositories to narrow it to: by name in the org, or for an enterprise bot as org/name (ones you can see). */
             repositories?: string[];
         };
         NewWorkloadToken: {
+            /** @description The run it was minted for, if any. */
+            run?: string;
             /** Format: uuid */
             id: string;
             name: string;
@@ -4396,6 +4404,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -4617,6 +4626,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -4969,6 +4979,8 @@ export interface operations {
                 event?: string;
                 /** @description A resource, as kind:id. */
                 resource?: string;
+                /** @description Only the records made with the token minted for this run. */
+                run?: string;
                 since?: string;
                 /** @description Records before this time. */
                 until?: string;
@@ -5035,6 +5047,8 @@ export interface operations {
                 /** @description An event, or a prefix ending in a dot. */
                 event?: string;
                 resource?: string;
+                /** @description Only the records made with the token minted for this run. */
+                run?: string;
                 since?: string;
                 until?: string;
                 /** @description The first record, by seq (oldest first). */
@@ -5306,6 +5320,8 @@ export interface operations {
                 event?: string;
                 /** @description A resource, as kind:id. */
                 resource?: string;
+                /** @description Only the records made with the token minted for this run. */
+                run?: string;
                 since?: string;
                 /** @description Records before this time. */
                 until?: string;
@@ -5342,6 +5358,8 @@ export interface operations {
                 /** @description An event, or a prefix ending in a dot. */
                 event?: string;
                 resource?: string;
+                /** @description Only the records made with the token minted for this run. */
+                run?: string;
                 since?: string;
                 until?: string;
                 /** @description The first record, by seq (oldest first). */
@@ -5933,6 +5951,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

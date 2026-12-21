@@ -83,6 +83,7 @@ WorkloadToken:
     name: {type: string}
     permissions: {type: array, nullable: true, items: {type: string}, description: 'What it is narrowed to; null is everything its holder may do.'}
     repositories: {type: array, nullable: true, items: {type: string}, description: 'The repositories it is narrowed to; null is all.'}
+    run: {type: string, description: 'The run it was minted for, if any.'}
     created_at: {type: string, format: date-time}
     expires_at: {type: string, format: date-time}
     last_used_at: {type: string, format: date-time, nullable: true}
@@ -101,11 +102,16 @@ CreateWorkloadToken:
       minimum: 60
       description: 'Seconds. A bot''s token lives at most 30 days (default 1 day), an agent''s 7 days (default 8 hours).'
     scopes: {type: array, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes to narrow it to.'}
+    run:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._:/#@+-]{0,199}$'
+      description: 'The run it is for: a CI job, an agent session, as its runner names it. A run names one token of the bot or agent (409 for a second), and every audit record made with it carries the run.'
     repositories: {type: array, maxItems: 100, items: {type: string, maxLength: 201}, description: 'Repositories to narrow it to: by name in the org, or for an enterprise bot as org/name (ones you can see).'}
 NewWorkloadToken:
   type: object
   required: [id, name, token, expires_at]
   properties:
+    run: {type: string, description: 'The run it was minted for, if any.'}
     id: {type: string, format: uuid}
     name: {type: string}
     token: {type: string, description: 'The bearer token. It is shown once.'}

@@ -36,7 +36,7 @@ func Event(r Row) api.AuditEvent {
 	e := api.AuditEvent{Seq: r.Seq, At: r.At, Event: r.Event, Operation: r.Operation, ActorId: optUUID(r.ActorID),
 		Actor: r.ActorLogin, ActorKind: r.ActorKind, OnBehalfOf: r.OnBehalfLogin, CredentialId: optUUID(r.CredentialID),
 		Resource: r.Resource, Org: r.OrgLogin, ApprovalId: optUUID(r.ApprovalID), ApprovedBy: r.ApprovedByLogin,
-		SourceIp: r.SourceIp, UserAgent: r.UserAgent, Detail: map[string]any{}, Hash: hex.EncodeToString(r.Hash),
+		SourceIp: r.SourceIp, UserAgent: r.UserAgent, Run: r.Run, Detail: map[string]any{}, Hash: hex.EncodeToString(r.Hash),
 		PrevHash: hex.EncodeToString(r.PrevHash)}
 	_ = json.Unmarshal(r.Detail, &e.Detail)
 	return e
@@ -56,7 +56,7 @@ func WriteJSONLines(w io.Writer, rows []Row) error {
 // CSVHeader is the CSV export's header row.
 var CSVHeader = []string{"seq", "at", "event", "operation", "actor", "actor_id", "actor_kind", "on_behalf_of",
 	"credential_id", "resource", "org", "approval_id", "approved_by", "source_ip", "user_agent", "detail", "hash",
-	"prev_hash"}
+	"prev_hash", "run"}
 
 // cell keeps a spreadsheet from reading a value as a formula: an actor
 // controls its user agent, and an auditor opens the export in Excel.
@@ -86,7 +86,7 @@ func WriteCSV(w io.Writer, rows []Row) error {
 		if err := cw.Write([]string{strconv.FormatInt(e.Seq, 10), e.At.UTC().Format(time.RFC3339Nano), cell(e.Event),
 			cell(e.Operation), cell(e.Actor), idCell(e.ActorId), cell(e.ActorKind), cell(e.OnBehalfOf),
 			idCell(e.CredentialId), cell(e.Resource), cell(e.Org), idCell(e.ApprovalId), cell(e.ApprovedBy),
-			cell(e.SourceIp), cell(e.UserAgent), cell(string(detail)), e.Hash, e.PrevHash}); err != nil {
+			cell(e.SourceIp), cell(e.UserAgent), cell(string(detail)), e.Hash, e.PrevHash, cell(e.Run)}); err != nil {
 			return err
 		}
 	}

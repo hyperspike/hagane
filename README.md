@@ -108,7 +108,7 @@ A verified SVID becomes a credential of kind `svid` that expires with it. Its la
 
 The enterprise's owners also keep **bots of the enterprise's own** (`/api/v1/enterprises/{enterprise}/bots`, `enterprise.bots.write`, scope `enterprise:bots`): service identities, such as CI or a scanner, that outlive any one org. One is in no org until an org's owners add it (`setOrgMember`), and then gets access through teams and collaborator roles as any bot does. Deleting an org leaves it be. Its tokens name repositories as `org/name`, and only ones the minter can see.
 
-Not yet: per-run agent identity (a token per run, named in the audit).
+**Per-run tokens**: a bot's or agent's token may be minted for one run (`run`: a CI job or an agent session, as its runner names it). A run names one token of its principal (a second is a 409). Every audit record made with that token carries the run, and `?run=` on the audit log and its export finds them. The run is part of the record's hashed canonical form, appended only when set, so older records verify as before.
 
 **Rulesets** are the skeleton of the rules engine (`internal/rules`). A ruleset belongs to the enterprise (`/api/v1/enterprises/{enterprise}/rulesets`), an org (`/orgs/{org}/rulesets`) or a repo (`/repos/{owner}/{repo}/rulesets`). It restricts what may happen to the branches or tags it matches, in the repos it matches:
 - rules: `creation` (nobody may create a matching ref), `update` (nobody may move an existing one), `deletion`, `non_fast_forward` (no force-push) and `agents` (agents may not change a matching ref);

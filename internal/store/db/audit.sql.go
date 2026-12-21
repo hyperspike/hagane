@@ -46,7 +46,7 @@ func (q *Queries) AuditStatus(ctx context.Context, enterpriseID uuid.UUID) (Audi
 
 const auditStreamBatch = `-- name: AuditStreamBatch :many
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,
-  a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash,
+  a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash, a.run,
   coalesce((SELECT login FROM orgs WHERE id = a.org_id), '')::text AS org_login
 FROM hagane_audit_stream_batch($1::uuid, $2::int) a
 `
@@ -74,6 +74,7 @@ type AuditStreamBatchRow struct {
 	Detail          []byte
 	Hash            []byte
 	PrevHash        []byte
+	Run             string
 	OrgLogin        string
 }
 
@@ -104,6 +105,7 @@ func (q *Queries) AuditStreamBatch(ctx context.Context, arg AuditStreamBatchPara
 			&i.Detail,
 			&i.Hash,
 			&i.PrevHash,
+			&i.Run,
 			&i.OrgLogin,
 		); err != nil {
 			return nil, err
@@ -234,7 +236,7 @@ func (q *Queries) DeleteAuditStream(ctx context.Context, arg DeleteAuditStreamPa
 
 const exportAuditLog = `-- name: ExportAuditLog :many
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,
-  a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash,
+  a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash, a.run,
   coalesce(o.login, '')::text AS org_login
 FROM audit_log a LEFT JOIN orgs o ON o.id = a.org_id
 WHERE a.enterprise_id = $1
@@ -244,11 +246,12 @@ WHERE a.enterprise_id = $1
   AND ($5::text = '' OR a.event = $5::text
     OR (right($5::text, 1) = '.' AND starts_with(a.event, $5::text)))
   AND ($6::text = '' OR a.resource = $6::text)
-  AND ($7::timestamptz IS NULL OR a.at >= $7::timestamptz)
-  AND ($8::timestamptz IS NULL OR a.at < $8::timestamptz)
-  AND a.seq >= $9::bigint
+  AND ($7::text = '' OR a.run = $7::text)
+  AND ($8::timestamptz IS NULL OR a.at >= $8::timestamptz)
+  AND ($9::timestamptz IS NULL OR a.at < $9::timestamptz)
+  AND a.seq >= $10::bigint
 ORDER BY a.seq
-LIMIT $10
+LIMIT $11
 `
 
 type ExportAuditLogParams struct {
@@ -258,6 +261,7 @@ type ExportAuditLogParams struct {
 	Actor        string
 	Event        string
 	Resource     string
+	Run          string
 	Since        *time.Time
 	Until        *time.Time
 	FromSeq      int64
@@ -282,6 +286,7 @@ type ExportAuditLogRow struct {
 	Detail          []byte
 	Hash            []byte
 	PrevHash        []byte
+	Run             string
 	OrgLogin        string
 }
 
@@ -294,6 +299,7 @@ func (q *Queries) ExportAuditLog(ctx context.Context, arg ExportAuditLogParams) 
 		arg.Actor,
 		arg.Event,
 		arg.Resource,
+		arg.Run,
 		arg.Since,
 		arg.Until,
 		arg.FromSeq,
@@ -324,6 +330,7 @@ func (q *Queries) ExportAuditLog(ctx context.Context, arg ExportAuditLogParams) 
 			&i.Detail,
 			&i.Hash,
 			&i.PrevHash,
+			&i.Run,
 			&i.OrgLogin,
 		); err != nil {
 			return nil, err
@@ -386,7 +393,7 @@ func (q *Queries) ListAuditAnchors(ctx context.Context, arg ListAuditAnchorsPara
 const listAuditLog = `-- name: ListAuditLog :many
 
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,
-  a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash,
+  a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash, a.run,
   coalesce(o.login, '')::text AS org_login
 FROM audit_log a LEFT JOIN orgs o ON o.id = a.org_id
 WHERE a.enterprise_id = $1
@@ -396,11 +403,12 @@ WHERE a.enterprise_id = $1
   AND ($5::text = '' OR a.event = $5::text
     OR (right($5::text, 1) = '.' AND starts_with(a.event, $5::text)))
   AND ($6::text = '' OR a.resource = $6::text)
-  AND ($7::timestamptz IS NULL OR a.at >= $7::timestamptz)
-  AND ($8::timestamptz IS NULL OR a.at < $8::timestamptz)
-  AND ($9::bigint = 0 OR a.seq < $9::bigint)
+  AND ($7::text = '' OR a.run = $7::text)
+  AND ($8::timestamptz IS NULL OR a.at >= $8::timestamptz)
+  AND ($9::timestamptz IS NULL OR a.at < $9::timestamptz)
+  AND ($10::bigint = 0 OR a.seq < $10::bigint)
 ORDER BY a.seq DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListAuditLogParams struct {
@@ -410,6 +418,7 @@ type ListAuditLogParams struct {
 	Actor        string
 	Event        string
 	Resource     string
+	Run          string
 	Since        *time.Time
 	Until        *time.Time
 	BeforeSeq    int64
@@ -434,6 +443,7 @@ type ListAuditLogRow struct {
 	Detail          []byte
 	Hash            []byte
 	PrevHash        []byte
+	Run             string
 	OrgLogin        string
 }
 
@@ -448,6 +458,7 @@ func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]L
 		arg.Actor,
 		arg.Event,
 		arg.Resource,
+		arg.Run,
 		arg.Since,
 		arg.Until,
 		arg.BeforeSeq,
@@ -478,6 +489,7 @@ func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]L
 			&i.Detail,
 			&i.Hash,
 			&i.PrevHash,
+			&i.Run,
 			&i.OrgLogin,
 		); err != nil {
 			return nil, err

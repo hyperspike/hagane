@@ -963,6 +963,9 @@ type AuditEvent struct {
 	// Resource What it was about, as kind:id (repo:..., team:..., principal:...).
 	Resource string `json:"resource"`
 
+	// Run The run its token was minted for (createAgentToken, createBotToken), if any.
+	Run *string `json:"run,omitempty"`
+
 	// Seq The record's place in its enterprise's hash chain, from 1.
 	Seq       int64  `json:"seq"`
 	SourceIp  string `json:"source_ip"`
@@ -1413,6 +1416,9 @@ type CreateWorkloadToken struct {
 	// Repositories Repositories to narrow it to: by name in the org, or for an enterprise bot as org/name (ones you can see).
 	Repositories *[]string `json:"repositories,omitempty"`
 
+	// Run The run it is for: a CI job, an agent session, as its runner names it. A run names one token of the bot or agent (409 for a second), and every audit record made with it carries the run.
+	Run *string `json:"run,omitempty"`
+
 	// Scopes OAuth scopes to narrow it to.
 	Scopes *[]string `json:"scopes,omitempty"`
 }
@@ -1642,6 +1648,9 @@ type NewWorkloadToken struct {
 	Name         string             `json:"name"`
 	Permissions  *[]string          `json:"permissions"`
 	Repositories *[]string          `json:"repositories"`
+
+	// Run The run it was minted for, if any.
+	Run *string `json:"run,omitempty"`
 
 	// Token The bearer token. It is shown once.
 	Token string `json:"token"`
@@ -2326,6 +2335,9 @@ type WorkloadToken struct {
 	// Repositories The repositories it is narrowed to; null is all.
 	Repositories *[]string `json:"repositories"`
 	Revoked      bool      `json:"revoked"`
+
+	// Run The run it was minted for, if any.
+	Run *string `json:"run,omitempty"`
 }
 
 // WorkloadTokenPage defines model for WorkloadTokenPage.
@@ -2450,8 +2462,11 @@ type ListEnterpriseAuditLogParams struct {
 	Event *string `form:"event,omitempty" json:"event,omitempty"`
 
 	// Resource A resource, as kind:id.
-	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
-	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Run Only the records made with the token minted for this run.
+	Run   *string    `form:"run,omitempty" json:"run,omitempty"`
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
 
 	// Until Records before this time.
 	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
@@ -2477,10 +2492,13 @@ type ExportEnterpriseAuditLogParams struct {
 	Actor  *string                               `form:"actor,omitempty" json:"actor,omitempty"`
 
 	// Event An event, or a prefix ending in a dot.
-	Event    *string    `form:"event,omitempty" json:"event,omitempty"`
-	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
-	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
-	Until    *time.Time `form:"until,omitempty" json:"until,omitempty"`
+	Event    *string `form:"event,omitempty" json:"event,omitempty"`
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Run Only the records made with the token minted for this run.
+	Run   *string    `form:"run,omitempty" json:"run,omitempty"`
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
 
 	// FromSeq The first record, by seq (oldest first).
 	FromSeq *int64  `form:"from_seq,omitempty" json:"from_seq,omitempty"`
@@ -2543,8 +2561,11 @@ type ListOrgAuditLogParams struct {
 	Event *string `form:"event,omitempty" json:"event,omitempty"`
 
 	// Resource A resource, as kind:id.
-	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
-	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Run Only the records made with the token minted for this run.
+	Run   *string    `form:"run,omitempty" json:"run,omitempty"`
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
 
 	// Until Records before this time.
 	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
@@ -2560,10 +2581,13 @@ type ExportOrgAuditLogParams struct {
 	Actor  *string                        `form:"actor,omitempty" json:"actor,omitempty"`
 
 	// Event An event, or a prefix ending in a dot.
-	Event    *string    `form:"event,omitempty" json:"event,omitempty"`
-	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
-	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
-	Until    *time.Time `form:"until,omitempty" json:"until,omitempty"`
+	Event    *string `form:"event,omitempty" json:"event,omitempty"`
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Run Only the records made with the token minted for this run.
+	Run   *string    `form:"run,omitempty" json:"run,omitempty"`
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
 
 	// FromSeq The first record, by seq (oldest first).
 	FromSeq *int64 `form:"from_seq,omitempty" json:"from_seq,omitempty"`
@@ -3401,8 +3425,8 @@ type ClientInterface interface {
 	// the JSON array [enterprise_id, seq, at in microseconds since the epoch,
 	// event, operation, actor_id, actor, actor_kind, on_behalf_of id,
 	// on_behalf_of, credential_id, resource, approval_id, approved_by id,
-	// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
-	// json_build_array writes it. A record changed, removed or inserted out of
+	// approved_by, source_ip, user_agent, detail, org_id], with run appended
+	// when the record has one, as PostgreSQL's json_build_array writes it. A record changed, removed or inserted out of
 	// order breaks the chain there.
 	//
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
@@ -5113,8 +5137,8 @@ func (c *Client) UpdateAuditStream(ctx context.Context, enterprise EnterprisePar
 // the JSON array [enterprise_id, seq, at in microseconds since the epoch,
 // event, operation, actor_id, actor, actor_kind, on_behalf_of id,
 // on_behalf_of, credential_id, resource, approval_id, approved_by id,
-// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
-// json_build_array writes it. A record changed, removed or inserted out of
+// approved_by, source_ip, user_agent, detail, org_id], with run appended
+// when the record has one, as PostgreSQL's json_build_array writes it. A record changed, removed or inserted out of
 // order breaks the chain there.
 //
 // Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
@@ -8440,6 +8464,18 @@ func NewListEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam,
 
 		}
 
+		if params.Run != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", *params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Since != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
@@ -8661,6 +8697,18 @@ func NewExportEnterpriseAuditLogRequest(server string, enterprise EnterprisePara
 		if params.Resource != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Run != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", *params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -11548,6 +11596,18 @@ func NewListOrgAuditLogRequest(server string, org OrgParam, params *ListOrgAudit
 
 		}
 
+		if params.Run != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", *params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Since != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
@@ -11684,6 +11744,18 @@ func NewExportOrgAuditLogRequest(server string, org OrgParam, params *ExportOrgA
 		if params.Resource != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Run != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", *params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -16834,8 +16906,8 @@ type ClientWithResponsesInterface interface {
 	// the JSON array [enterprise_id, seq, at in microseconds since the epoch,
 	// event, operation, actor_id, actor, actor_kind, on_behalf_of id,
 	// on_behalf_of, credential_id, resource, approval_id, approved_by id,
-	// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
-	// json_build_array writes it. A record changed, removed or inserted out of
+	// approved_by, source_ip, user_agent, detail, org_id], with run appended
+	// when the record has one, as PostgreSQL's json_build_array writes it. A record changed, removed or inserted out of
 	// order breaks the chain there.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -19598,6 +19670,8 @@ type CreateEnterpriseBotTokenResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -19615,6 +19689,11 @@ func (r CreateEnterpriseBotTokenResponse) GetApplicationproblemJSON400() *BadReq
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r CreateEnterpriseBotTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateEnterpriseBotTokenResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -22013,6 +22092,8 @@ type CreateAgentTokenResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -22030,6 +22111,11 @@ func (r CreateAgentTokenResponse) GetApplicationproblemJSON400() *BadRequestResp
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r CreateAgentTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateAgentTokenResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -22619,6 +22705,8 @@ type CreateBotTokenResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -22636,6 +22724,11 @@ func (r CreateBotTokenResponse) GetApplicationproblemJSON400() *BadRequestRespon
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r CreateBotTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateBotTokenResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -27345,8 +27438,8 @@ func (c *ClientWithResponses) UpdateAuditStreamWithResponse(ctx context.Context,
 // the JSON array [enterprise_id, seq, at in microseconds since the epoch,
 // event, operation, actor_id, actor, actor_kind, on_behalf_of id,
 // on_behalf_of, credential_id, resource, approval_id, approved_by id,
-// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
-// json_build_array writes it. A record changed, removed or inserted out of
+// approved_by, source_ip, user_agent, detail, org_id], with run appended
+// when the record has one, as PostgreSQL's json_build_array writes it. A record changed, removed or inserted out of
 // order breaks the chain there.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -30896,6 +30989,13 @@ func ParseCreateEnterpriseBotTokenResponse(rsp *http.Response) (*CreateEnterpris
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -32711,6 +32811,13 @@ func ParseCreateAgentTokenResponse(rsp *http.Response) (*CreateAgentTokenRespons
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -33178,6 +33285,13 @@ func ParseCreateBotTokenResponse(rsp *http.Response) (*CreateBotTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

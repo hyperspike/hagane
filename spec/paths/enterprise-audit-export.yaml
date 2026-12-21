@@ -24,6 +24,10 @@ get:
     - name: resource
       in: query
       schema: {type: string, maxLength: 200}
+    - name: run
+      in: query
+      description: Only the records made with the token minted for this run.
+      schema: {type: string, maxLength: 200}
     - name: since
       in: query
       schema: {type: string, format: date-time}

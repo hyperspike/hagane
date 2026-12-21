@@ -537,7 +537,7 @@ func (s *Server) listTokens(ctx context.Context, h home, kind, login string) (ap
 	page := api.WorkloadTokenPage{Items: []api.WorkloadToken{}}
 	for _, r := range rows {
 		t := api.WorkloadToken{Id: r.ID, Name: r.Name, Permissions: r.Permissions, CreatedAt: r.CreatedAt,
-			ExpiresAt: r.ExpiresAt, Revoked: r.Revoked}
+			ExpiresAt: r.ExpiresAt, Revoked: r.Revoked, Run: r.Run}
 		if !r.LastUsedAt.Equal(time.Unix(0, 0)) {
 			t.LastUsedAt = r.LastUsedAt
 		}
@@ -637,7 +637,10 @@ func (s *Server) mintToken(ctx context.Context, h home, kind, login string, body
 	now := s.now()
 	expires := now.Add(life)
 	id, err := q(ctx).MintWorkloadToken(ctx, db.MintWorkloadTokenParams{ID: w.ID, SecretHash: hashSecret(secret),
-		Name: body.Name, Permissions: perms, RepoIds: repos, ExpiresAt: expires, At: now})
+		Name: body.Name, Permissions: perms, RepoIds: repos, ExpiresAt: expires, At: now, Run: body.Run})
+	if store.IsUniqueViolation(err, "credentials_run") {
+		return api.NewWorkloadToken{}, problem(http.StatusConflict, "run_taken", "It already has a token for that run.")
+	}
 	if err != nil {
 		return api.NewWorkloadToken{}, internalError(err)
 	}
@@ -652,8 +655,11 @@ func (s *Server) mintToken(ctx context.Context, h home, kind, login string, body
 	st.resource = "principal:" + w.ID.String()
 	st.detail = map[string]any{"login": w.Login, "token_id": id.String(), "expires_at": expires, "permissions": perms,
 		"repositories": names}
+	if body.Run != "" {
+		st.detail["run"] = body.Run
+	}
 	return api.NewWorkloadToken{Id: id, Name: body.Name, Token: secret, Permissions: perms, Repositories: names,
-		ExpiresAt: expires}, nil
+		ExpiresAt: expires, Run: body.Run}, nil
 }
 
 func (s *Server) revokeToken(ctx context.Context, h home, kind, login string, tid uuid.UUID) error {

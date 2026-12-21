@@ -328,7 +328,7 @@ func (q *Queries) ListWorkloads(ctx context.Context, arg ListWorkloadsParams) ([
 const mintWorkloadToken = `-- name: MintWorkloadToken :one
 SELECT coalesce(hagane_mint_workload_token($1::uuid, $2::bytea, $3::text,
   $4::text[], $5::uuid[], $6::timestamptz,
-  $7::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS id
+  $7::timestamptz, $8::text), '00000000-0000-0000-0000-000000000000')::uuid AS id
 `
 
 type MintWorkloadTokenParams struct {
@@ -339,6 +339,7 @@ type MintWorkloadTokenParams struct {
 	RepoIds     []uuid.UUID
 	ExpiresAt   time.Time
 	At          time.Time
+	Run         string
 }
 
 func (q *Queries) MintWorkloadToken(ctx context.Context, arg MintWorkloadTokenParams) (uuid.UUID, error) {
@@ -350,6 +351,7 @@ func (q *Queries) MintWorkloadToken(ctx context.Context, arg MintWorkloadTokenPa
 		arg.RepoIds,
 		arg.ExpiresAt,
 		arg.At,
+		arg.Run,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -500,7 +502,8 @@ func (q *Queries) UpdateWorkload(ctx context.Context, arg UpdateWorkloadParams) 
 const workloadTokens = `-- name: WorkloadTokens :many
 SELECT id::uuid AS id, name::text AS name, permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids,
   created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at,
-  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked,
+  run::text AS run
 FROM hagane_workload_tokens($1::uuid)
 `
 
@@ -513,6 +516,7 @@ type WorkloadTokensRow struct {
 	ExpiresAt   time.Time
 	LastUsedAt  time.Time
 	Revoked     bool
+	Run         string
 }
 
 func (q *Queries) WorkloadTokens(ctx context.Context, id uuid.UUID) ([]WorkloadTokensRow, error) {
@@ -533,6 +537,7 @@ func (q *Queries) WorkloadTokens(ctx context.Context, id uuid.UUID) ([]WorkloadT
 			&i.ExpiresAt,
 			&i.LastUsedAt,
 			&i.Revoked,
+			&i.Run,
 		); err != nil {
 			return nil, err
 		}
