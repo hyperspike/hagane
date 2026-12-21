@@ -68,6 +68,13 @@ type Git interface {
 	Branch(ctx context.Context, repo RepoKey, name string) (commit string, ok bool, err error)
 	UpdateRefs(ctx context.Context, repo RepoKey, updates ...RefUpdate) error
 
+	// Merge merges m.Source into the branch m.Target, which must be at
+	// m.ExpectedTarget (ErrRefConflict when it isn't), as the request's
+	// user: OperationService.MergeBranch. It returns the target's new tip,
+	// or a *MergeConflict when the two don't merge (or, fast_forward,
+	// when the target isn't in the source).
+	Merge(ctx context.Context, repo RepoKey, m Merge) (commit string, err error)
+
 	// Transfers (AdminService, as the service account): an offer makes the
 	// repo read-only until it is accepted, cancelled or lapses (expires);
 	// once accepted, gitdb moves it to toOrg under its own name.
@@ -93,6 +100,27 @@ type NewRepo struct {
 
 // Ref is a branch and its commit.
 type Ref struct{ Name, Commit string }
+
+// Merge is a merge to make. Method is merge (a merge commit), squash,
+// rebase (the source's commits replayed onto the target), fast_forward,
+// or rebase_onto_source (the target's own commits replayed onto the
+// source: a pull request's "update branch by rebase"). Message is the
+// merge or squash commit's.
+type Merge struct {
+	Target, ExpectedTarget, Source, Method, Message string
+	Author                                          api.Signature
+}
+
+// MergeConflict is a merge that doesn't apply: the paths that conflict,
+// or none when a fast-forward isn't one.
+type MergeConflict struct{ Paths []string }
+
+func (e *MergeConflict) Error() string {
+	if len(e.Paths) == 0 {
+		return "not a fast-forward"
+	}
+	return "merge conflict in " + strings.Join(e.Paths, ", ")
+}
 
 // RefUpdate moves a branch from Old to New. Old "" means the branch must
 // not exist; New "" deletes it.

@@ -221,7 +221,8 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 	for _, is := range issues {
 		a := api.Issue{Id: is.ID, Number: is.Number, Title: is.Title, Body: is.Body, State: api.IssueState(is.State),
 			Author: refOf(by, is.AuthorID), Labels: []api.Label{}, Assignees: []api.PrincipalRef{}, Locked: is.LockedAt != nil,
-			Comments: int(is.Comments), Reactions: reactionsOf(rrows, is.ID, nil), CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt}
+			Comments: int(is.Comments), Reactions: reactionsOf(rrows, is.ID, nil), CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
+			PullRequest: is.Kind == "pull"}
 		if is.StateReason != nil {
 			a.StateReason = api.StateReason(*is.StateReason)
 		}
@@ -583,7 +584,7 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 		return nil, internalError(err)
 	}
 	actor, behalf := sc.actor()
-	i, err := q(ctx).CreateIssue(ctx, db.CreateIssueParams{RepoID: sc.rid, Number: n, Title: title, Body: b.Body,
+	i, err := q(ctx).CreateIssue(ctx, db.CreateIssueParams{RepoID: sc.rid, Number: n, Kind: "issue", Title: title, Body: b.Body,
 		AuthorID: actor, OnBehalfOf: behalf, MilestoneID: mid, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
@@ -678,6 +679,9 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 			typs = append(typs, "issue.closed")
 			tl = append(tl, func() error { return s.timeline(ctx, sc, i.ID, "closed", map[string]any{"state_reason": reason}) })
 		} else {
+			if i.Kind == "pull" {
+				return nil, problem(http.StatusConflict, "pull_request", "Reopen a pull request with updatePull.")
+			}
 			reason := "reopened"
 			f.State, f.StateReason, f.ClosedAt, f.ClosedBy = "open", &reason, nil, nil
 			typs = append(typs, "issue.reopened")

@@ -1,0 +1,45 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listPullReviews
+  summary: List a pull request's reviews
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: Oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReviewPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createPullReview
+  summary: Review a pull request
+  description: |
+    Submits a review with its line comments. Authors can only comment on their
+    own. Reviewing answers a request for the reviewer's review.
+  tags: [pulls]
+  x-permission: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.reviewed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreatePullReview'}
+  responses:
+    '201':
+      description: Submitted.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReview'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

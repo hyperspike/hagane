@@ -1,0 +1,310 @@
+package server_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/fixture"
+)
+
+// TestPulls: pull requests on widgets (bob writes, alice owns, dave can't
+// see it): opening, the shared conversation, review requests, reviews and
+// their decision, line comments and threads, a moved head, dismissal,
+// merging by each method, conflicts, updating the branch, a renamed
+// branch, and the outbox.
+func TestPulls(t *testing.T) {
+	h := newHarness(t)
+	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
+	git := h.srv.Git
+	W := fixture.RepoWidgets
+	branch := func(name string) {
+		t.Helper()
+		r, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: name, From: "main"})
+		want(t, "branch "+name, r, err, 201)
+	}
+	open := func(c *client.ClientWithResponses, head, base string, status int) client.Pull {
+		t.Helper()
+		r, err := c.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "From " + head, Head: head, Base: base})
+		want(t, "open "+head+" into "+base, r, err, status)
+		if r.JSON201 != nil {
+			return *r.JSON201
+		}
+		return client.Pull{}
+	}
+	get := func(n int64) client.Pull {
+		t.Helper()
+		r, err := bob.GetPullWithResponse(ctx, "acme", "widgets", n)
+		want(t, "get", r, err, 200)
+		return *r.JSON200
+	}
+
+	// Opening: feature/x is two commits ahead of main.
+	p := open(bob, "feature/x", "main", 201)
+	if p.Number != 1 || p.Head.Sha != git.Tip(W, "feature/x") || p.Base.Sha != git.Tip(W, "main") || p.Commits != 2 ||
+		p.Behind != 0 || p.Mergeable == nil || !*p.Mergeable || p.ChangedFiles != 2 || p.Issue.Author.Login != "bob" ||
+		p.Issue.PullRequest == nil || !*p.Issue.PullRequest || !p.ViewerCan.Merge || p.ViewerCan.Review || p.ReviewDecision != client.DecisionNone {
+		t.Fatalf("pull %+v", p)
+	}
+	if a := h.srv.Last(t); a.Event != "pull.created" || a.Actor != "bob" {
+		t.Fatalf("audit %+v", a)
+	}
+	open(bob, "feature/x", "main", 409)  // one's open
+	open(bob, "main", "main", 400)       // the same branch
+	open(bob, "nope", "main", 400)       // no such branch
+	open(bob, "main", "feature/x", 400)  // nothing to merge
+	open(dave, "feature/x", "main", 404) // can't see widgets
+	l, err := h.as(fixture.TokenBobReadOnly).ListPullsWithResponse(ctx, "acme", "widgets", nil)
+	want(t, "a repo:read token", l, err, 403)
+
+	// The conversation is the issue's, at the same number; issues lists
+	// leave pull requests out.
+	gi, err := alice.GetIssueWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "the pull request as an issue", gi, err, 200)
+	if gi.JSON200.PullRequest == nil || !*gi.JSON200.PullRequest || gi.JSON200.Title != "From feature/x" {
+		t.Fatalf("issue %+v", gi.JSON200)
+	}
+	ic, err := alice.CreateIssueCommentWithResponse(ctx, "acme", "widgets", 1, client.IssueCommentBody{Body: "Looking now."})
+	want(t, "a conversation comment", ic, err, 201)
+	li, err := alice.ListIssuesWithResponse(ctx, "acme", "widgets", nil)
+	want(t, "issues", li, err, 200)
+	if len(li.JSON200.Items) != 0 {
+		t.Fatalf("issues list a pull request: %+v", li.JSON200.Items)
+	}
+	ui, err := bob.UpdateIssueWithResponse(ctx, "acme", "widgets", 1, client.UpdateIssue{State: ptr(client.Closed)})
+	want(t, "close it as an issue", ui, err, 200)
+	ui, err = bob.UpdateIssueWithResponse(ctx, "acme", "widgets", 1, client.UpdateIssue{State: ptr(client.Open)})
+	want(t, "reopen it as an issue", ui, err, 409)
+	up, err := bob.UpdatePullWithResponse(ctx, "acme", "widgets", 1, client.UpdatePull{State: ptr(client.Open)})
+	want(t, "reopen it as a pull request", up, err, 200)
+
+	// Review requests.
+	rr, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{Reviewers: []string{"alice"}})
+	want(t, "ask alice", rr, err, 200)
+	if len(rr.JSON200.RequestedReviewers) != 1 || rr.JSON200.RequestedReviewers[0].Login != "alice" {
+		t.Fatalf("requested %+v", rr.JSON200.RequestedReviewers)
+	}
+	for who, wantCode := range map[string]string{"bob": "own_pull", "dave": "unreviewable", "agentbob": "unreviewable"} {
+		r, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{Reviewers: []string{who}})
+		want(t, "ask "+who, r, err, 400)
+		if got := code(t, r.Body); got != wantCode {
+			t.Fatalf("ask %s: %s", who, got)
+		}
+	}
+
+	// Reviews: alice asks for changes, with a line comment.
+	review := func(c *client.ClientWithResponses, b client.CreatePullReview, status int) client.PullReview {
+		t.Helper()
+		r, err := c.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, b)
+		want(t, "review", r, err, status)
+		if r.JSON201 != nil {
+			return *r.JSON201
+		}
+		return client.PullReview{}
+	}
+	review(alice, client.CreatePullReview{Event: client.ReviewEventRequestChanges}, 400) // no body
+	ar := review(alice, client.CreatePullReview{Event: client.ReviewEventRequestChanges, Body: ptr("Name the package."),
+		Comments: &[]client.ReviewCommentDraft{{Path: "pkg/w/w.go", Line: 1, Body: "w is a poor name."}}}, 201)
+	if ar.State != client.ReviewChangesRequested || ar.CommitSha != p.Head.Sha || ar.Stale {
+		t.Fatalf("review %+v", ar)
+	}
+	review(bob, client.CreatePullReview{Event: client.ReviewEventApprove}, 400) // his own
+	review(bob, client.CreatePullReview{Event: client.ReviewEventComment, Body: ptr("Will do.")}, 201)
+	p = get(1)
+	if p.ReviewDecision != client.DecisionChangesRequested || len(p.RequestedReviewers) != 0 || p.ViewerCan.Review {
+		t.Fatalf("after alice's review %+v", p)
+	}
+
+	// Line comments and threads.
+	lc, err := bob.ListPullReviewCommentsWithResponse(ctx, "acme", "widgets", 1, nil)
+	want(t, "line comments", lc, err, 200)
+	if len(lc.JSON200.Items) != 1 || lc.JSON200.Items[0].ReviewId == nil || lc.JSON200.Items[0].Outdated {
+		t.Fatalf("line comments %+v", lc.JSON200.Items)
+	}
+	root := lc.JSON200.Items[0]
+	if !root.ViewerCan.Resolve || root.ViewerCan.Edit {
+		t.Fatalf("bob's view of alice's comment %+v", root.ViewerCan)
+	}
+	rp, err := bob.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{Body: "Renamed.", InReplyTo: &root.Id})
+	want(t, "bob replies", rp, err, 201)
+	if rp.JSON201.Path != "pkg/w/w.go" || rp.JSON201.Line != 1 || *rp.JSON201.InReplyTo != root.Id {
+		t.Fatalf("reply %+v", rp.JSON201)
+	}
+	rp2, err := alice.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{Body: "Thanks", InReplyTo: &rp.JSON201.Id})
+	want(t, "a reply to the reply joins the thread", rp2, err, 201)
+	if *rp2.JSON201.InReplyTo != root.Id {
+		t.Fatalf("reply to a reply %+v", rp2.JSON201)
+	}
+	nc, err := bob.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{Body: "no line"})
+	want(t, "a new thread without a line", nc, err, 400)
+	uc, err := bob.UpdatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, root.Id, client.PullReviewCommentBody{Body: "mine now"})
+	want(t, "bob edits alice's", uc, err, 403)
+	rs, err := bob.ResolvePullReviewThreadWithResponse(ctx, "acme", "widgets", 1, rp.JSON201.Id)
+	want(t, "resolve at a reply", rs, err, 409)
+	rs, err = bob.ResolvePullReviewThreadWithResponse(ctx, "acme", "widgets", 1, root.Id)
+	want(t, "the pull request's author resolves", rs, err, 200)
+	if !rs.JSON200.Resolved || rs.JSON200.ResolvedBy == nil || rs.JSON200.ResolvedBy.Login != "bob" {
+		t.Fatalf("resolved %+v", rs.JSON200)
+	}
+	ur, err := alice.UnresolvePullReviewThreadWithResponse(ctx, "acme", "widgets", 1, root.Id)
+	want(t, "alice reopens it", ur, err, 200)
+	dc, err := bob.DeletePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, rp2.JSON201.Id)
+	want(t, "bob (triage) deletes alice's reply", dc, err, 204)
+
+	// The head moves: alice's review goes stale, her comment outdated.
+	tip := git.Push(W, "feature/x", "Rename w", map[string]string{"pkg/w/w.go": "package widget\n"})
+	p = get(1)
+	if p.Head.Sha != tip || p.Commits != 3 {
+		t.Fatalf("after a push %+v", p.Head)
+	}
+	rv, err := bob.ListPullReviewsWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "reviews", rv, err, 200)
+	if len(rv.JSON200.Items) != 2 || !rv.JSON200.Items[0].Stale {
+		t.Fatalf("reviews %+v", rv.JSON200.Items)
+	}
+	review(alice, client.CreatePullReview{Event: client.ReviewEventApprove, CommitSha: &ar.CommitSha}, 409) // not the head
+	dm, err := dave.DismissPullReviewWithResponse(ctx, "acme", "widgets", 1, ar.Id, client.DismissPullReview{Message: "x"})
+	want(t, "dave dismisses", dm, err, 404)
+	dm, err = bob.DismissPullReviewWithResponse(ctx, "acme", "widgets", 1, ar.Id, client.DismissPullReview{Message: "Renamed since."})
+	want(t, "bob dismisses alice's", dm, err, 200)
+	if dm.JSON200.State != client.ReviewDismissed || dm.JSON200.DismissedBy == nil || dm.JSON200.DismissedBy.Login != "bob" {
+		t.Fatalf("dismissed %+v", dm.JSON200)
+	}
+	dm, err = bob.DismissPullReviewWithResponse(ctx, "acme", "widgets", 1, ar.Id, client.DismissPullReview{Message: "again"})
+	want(t, "again", dm, err, 409)
+	if p = get(1); p.ReviewDecision != client.DecisionNone {
+		t.Fatalf("decision after dismissal %s", p.ReviewDecision)
+	}
+	review(alice, client.CreatePullReview{Event: client.ReviewEventApprove}, 201)
+	if p = get(1); p.ReviewDecision != client.DecisionApproved {
+		t.Fatalf("decision after approval %s", p.ReviewDecision)
+	}
+
+	// Merging: a draft can't; a stale sha can't; an agent waits for bob.
+	up, err = bob.UpdatePullWithResponse(ctx, "acme", "widgets", 1, client.UpdatePull{Draft: ptr(true)})
+	want(t, "to draft", up, err, 200)
+	m, err := bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{})
+	want(t, "merge a draft", m, err, 409)
+	up, err = bob.UpdatePullWithResponse(ctx, "acme", "widgets", 1, client.UpdatePull{Draft: ptr(false)})
+	want(t, "ready", up, err, 200)
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{Sha: &ar.CommitSha})
+	want(t, "merge a stale head", m, err, 409)
+	m, err = h.as(fixture.TokenAgentBob).MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{})
+	want(t, "the agent merges", m, err, 202)
+	m, err = dave.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{})
+	want(t, "dave merges", m, err, 404)
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{Method: ptr(client.MergeMethodSquash),
+		Sha: &tip, DeleteBranch: ptr(true)})
+	want(t, "bob squashes it", m, err, 200)
+	merged := *m.JSON200
+	if !merged.Merged || merged.MergedBy == nil || merged.MergedBy.Login != "bob" || *merged.MergeMethod != client.MergeMethodSquash ||
+		*merged.MergeCommitSha != git.Tip(W, "main") || merged.Issue.State != client.Closed || merged.Head.Sha != tip ||
+		merged.ViewerCan.Merge || merged.Mergeable != nil {
+		t.Fatalf("merged %+v", merged)
+	}
+	if git.Tip(W, "feature/x") != "" {
+		t.Fatal("the head branch is still there")
+	}
+	if a := h.srv.Last(t); a.Event != "pull.merged" {
+		t.Fatalf("audit %+v", a)
+	}
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{})
+	want(t, "merge it again", m, err, 409)
+	up, err = bob.UpdatePullWithResponse(ctx, "acme", "widgets", 1, client.UpdatePull{State: ptr(client.Open)})
+	want(t, "reopen a merged one", up, err, 409)
+	tl, err := bob.ListIssueTimelineWithResponse(ctx, "acme", "widgets", 1, nil)
+	want(t, "timeline", tl, err, 200)
+	var kinds []string
+	for _, it := range tl.JSON200.Items {
+		kinds = append(kinds, string(it.Kind))
+	}
+	for _, k := range []string{"comment", "closed", "reopened", "review_requested", "reviewed", "review_dismissed",
+		"converted_to_draft", "ready_for_review", "merged"} {
+		if !slices.Contains(kinds, k) {
+			t.Errorf("no %s in the timeline %v", k, kinds)
+		}
+	}
+
+	// A conflict: both sides change the README.
+	branch("clash")
+	git.Push(W, "clash", "README one way", map[string]string{"README.md": "# one\n"})
+	git.Push(W, "main", "README another", map[string]string{"README.md": "# another\n"})
+	c := open(bob, "clash", "main", 201)
+	if c.Mergeable == nil || *c.Mergeable || c.ConflictedPaths == nil || *c.ConflictedPaths != 1 {
+		t.Fatalf("a conflicted pull %+v", c)
+	}
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", c.Number, nil, client.MergePull{})
+	want(t, "merge a conflict", m, err, 409)
+	if code(t, m.Body) != "merge_conflict" {
+		t.Fatalf("problem %s", m.Body)
+	}
+	ub, err := bob.UpdatePullBranchWithResponse(ctx, "acme", "widgets", c.Number, client.UpdatePullBranch{})
+	want(t, "update a conflicted branch", ub, err, 409)
+	// Renaming its head: the pull request follows.
+	rn, err := bob.RenameBranchWithResponse(ctx, "acme", "widgets", "clash", nil, client.RenameBranch{NewName: "clash2"})
+	want(t, "rename the head", rn, err, 200)
+	if got := get(c.Number); got.Head.Ref != "clash2" || got.Head.Sha == "" {
+		t.Fatalf("after the rename %+v", got.Head)
+	}
+
+	// Behind: update the branch by merge, then fast-forward.
+	branch("behind")
+	git.Push(W, "behind", "A file", map[string]string{"b.txt": "b\n"})
+	git.Push(W, "main", "Another file", map[string]string{"m.txt": "m\n"})
+	bp := open(bob, "behind", "main", 201)
+	if bp.Behind != 1 || bp.Commits != 1 {
+		t.Fatalf("behind %+v", bp)
+	}
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", bp.Number, nil, client.MergePull{Method: ptr(client.MergeMethodFastForward)})
+	want(t, "fast-forward a branch that's behind", m, err, 409)
+	if code(t, m.Body) != "not_fast_forward" {
+		t.Fatalf("problem %s", m.Body)
+	}
+	ub, err = bob.UpdatePullBranchWithResponse(ctx, "acme", "widgets", bp.Number, client.UpdatePullBranch{Sha: &bp.Head.Sha})
+	want(t, "update it", ub, err, 200)
+	if ub.JSON200.Behind != 0 || ub.JSON200.Commits != 2 || ub.JSON200.Head.Sha == bp.Head.Sha {
+		t.Fatalf("updated %+v", ub.JSON200)
+	}
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", bp.Number, nil, client.MergePull{Method: ptr(client.MergeMethodFastForward)})
+	want(t, "fast-forward", m, err, 200)
+	if git.Tip(W, "main") != ub.JSON200.Head.Sha {
+		t.Fatal("main didn't move to the head")
+	}
+
+	// Rebasing replays the head's commits.
+	branch("re")
+	git.Push(W, "re", "One", map[string]string{"r1.txt": "1\n"})
+	git.Push(W, "re", "Two", map[string]string{"r2.txt": "2\n"})
+	git.Push(W, "main", "Meanwhile", map[string]string{"m2.txt": "m\n"})
+	rb := open(bob, "re", "main", 201)
+	before := git.Tip(W, "main")
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", rb.Number, nil, client.MergePull{Method: ptr(client.MergeMethodRebase)})
+	want(t, "rebase", m, err, 200)
+	cv, err := bob.CompareCommitsWithResponse(ctx, "acme", "widgets", &client.CompareCommitsParams{Base: before, Head: git.Tip(W, "main")})
+	want(t, "compare", cv, err, 200)
+	if cv.JSON200.Ahead != 2 || cv.JSON200.Behind != 0 {
+		t.Fatalf("rebased %d ahead, %d behind", cv.JSON200.Ahead, cv.JSON200.Behind)
+	}
+
+	// Lists and the outbox.
+	for state, n := range map[client.ListPullsParamsState]int{client.ListPullsParamsStatePullStateOpen: 1,
+		client.ListPullsParamsStatePullStateMerged: 3, client.ListPullsParamsStatePullStateAll: 4} {
+		l, err := bob.ListPullsWithResponse(ctx, "acme", "widgets", &client.ListPullsParams{State: ptr(state)})
+		want(t, "list "+string(state), l, err, 200)
+		if len(l.JSON200.Items) != n {
+			t.Errorf("%s: %d pull requests, want %d", state, len(l.JSON200.Items), n)
+		}
+	}
+	ev, err := bob.ListRepoEventsWithResponse(ctx, "acme", "widgets", &client.ListRepoEventsParams{Limit: ptr(100)})
+	want(t, "events", ev, err, 200)
+	var types []string
+	for _, e := range ev.JSON200.Items {
+		types = append(types, e.Type)
+	}
+	for _, w := range []string{"pull.opened", "pull.review_requested", "pull_review.submitted", "pull_review_comment.created",
+		"pull_review_thread.resolved", "pull_review.dismissed", "pull.converted_to_draft", "pull.merged", "pull.synchronize"} {
+		if !slices.Contains(types, w) {
+			t.Errorf("no %s in %v", w, types)
+		}
+	}
+}

@@ -74,6 +74,15 @@ permissions:
   repo.labels.write:
     resource: repo
     description: Create, change and delete the repo's labels and milestones.
+  repo.pulls.read:
+    resource: repo
+    description: Read the repo's pull requests, reviews and line comments.
+  repo.pulls.create:
+    resource: repo
+    description: Open pull requests, review them and comment on their lines; edit your own.
+  repo.pulls.merge:
+    resource: repo
+    description: Merge pull requests, update their branches and dismiss reviews.
   repo.webhooks.read:
     resource: repo
     description: See the repo's webhooks and their deliveries.
@@ -243,6 +252,11 @@ scopes:
   issues:write:
     extends: issues:read
     permissions: [repo.issues.create, repo.issues.triage, repo.labels.write, repo.issues.delete]
+  pulls:read:
+    permissions: [repo.pulls.read, repo.issues.read, repo.metadata.read]
+  pulls:write:
+    extends: pulls:read
+    permissions: [repo.pulls.create, repo.pulls.merge, repo.issues.create, repo.issues.triage]
   repo:webhooks:
     permissions: [repo.webhooks.read, repo.webhooks.write]
   org:webhooks:
@@ -307,11 +321,11 @@ roles:
   repo:
     read:
       permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read,
-                    repo.issues.read, repo.issues.create]
+                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create]
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.triage, repo.labels.write]
+                    repo.issues.triage, repo.labels.write, repo.pulls.merge]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]

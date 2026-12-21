@@ -517,7 +517,7 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 		if err := s.git.UpdateRefs(gctx, r.key(), created, RefUpdate{Name: req.Branch, Old: c}); err != nil {
 			return nil, conflict(err)
 		}
-		return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, nil
+		return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, renamePulls(ctx, r, req.Branch, req.Body.NewName)
 	}
 	// gitdb, as git, won't delete the branch HEAD names, so the default
 	// branch moves in three steps: the new branch, HEAD, then the old
@@ -552,7 +552,7 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 		}
 		return nil, gitError(err)
 	}
-	return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, nil
+	return api.RenameBranch200JSONResponse{Name: req.Body.NewName, Commit: c}, renamePulls(ctx, r, req.Branch, req.Body.NewName)
 }
 
 // --- not built yet ---

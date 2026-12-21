@@ -3,12 +3,13 @@ SELECT hagane_next_issue_number(sqlc.arg(repo_id)::uuid)::bigint AS number;
 
 -- name: CreateIssue :one
 INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, created_at, updated_at)
-VALUES (sqlc.arg(repo_id), sqlc.arg(number), 'issue', sqlc.arg(title), sqlc.arg(body), sqlc.narg(author_id),
+VALUES (sqlc.arg(repo_id), sqlc.arg(number), sqlc.arg(kind)::text, sqlc.arg(title), sqlc.arg(body), sqlc.narg(author_id),
   sqlc.narg(on_behalf_of), sqlc.narg(milestone_id), sqlc.arg(at), sqlc.arg(at))
 RETURNING *;
 
 -- name: GetIssue :one
-SELECT * FROM issues WHERE repo_id = sqlc.arg(repo_id) AND number = sqlc.arg(number) AND kind = 'issue' AND deleted_at IS NULL;
+-- An issue or a pull request: the conversation is the same.
+SELECT * FROM issues WHERE repo_id = sqlc.arg(repo_id) AND number = sqlc.arg(number) AND deleted_at IS NULL;
 
 -- name: ListIssues :many
 -- One page of the repo's issues, filtered; offset paging, since the order varies.

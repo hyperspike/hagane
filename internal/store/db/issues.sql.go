@@ -153,14 +153,15 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (I
 
 const createIssue = `-- name: CreateIssue :one
 INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, created_at, updated_at)
-VALUES ($1, $2, 'issue', $3, $4, $5,
-  $6, $7, $8, $8)
+VALUES ($1, $2, $3::text, $4, $5, $6,
+  $7, $8, $9, $9)
 RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by
 `
 
 type CreateIssueParams struct {
 	RepoID      uuid.UUID
 	Number      int64
+	Kind        string
 	Title       string
 	Body        string
 	AuthorID    *uuid.UUID
@@ -173,6 +174,7 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 	row := q.db.QueryRow(ctx, createIssue,
 		arg.RepoID,
 		arg.Number,
+		arg.Kind,
 		arg.Title,
 		arg.Body,
 		arg.AuthorID,
@@ -373,7 +375,7 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (IssueCo
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by FROM issues WHERE repo_id = $1 AND number = $2 AND kind = 'issue' AND deleted_at IS NULL
+SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
 `
 
 type GetIssueParams struct {
@@ -381,6 +383,7 @@ type GetIssueParams struct {
 	Number int64
 }
 
+// An issue or a pull request: the conversation is the same.
 func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, error) {
 	row := q.db.QueryRow(ctx, getIssue, arg.RepoID, arg.Number)
 	var i Issue

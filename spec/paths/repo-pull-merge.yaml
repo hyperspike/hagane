@@ -1,0 +1,36 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: mergePull
+  summary: Merge a pull request
+  description: |
+    Merges head into base by method (merge by default), as the caller, and
+    closes the pull request. The base's rulesets apply as to a push. 409
+    not_open, draft, head_moved (sha isn't the head), merge_conflict,
+    not_fast_forward or base_moved (retry). An agent's merge waits for its
+    human's approval.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: pull.merged}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/MergePull'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '200':
+      description: Merged.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Pull'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

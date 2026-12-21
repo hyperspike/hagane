@@ -1,0 +1,49 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listPullReviewComments
+  summary: List a pull request's line comments
+  description: |
+    Oldest first; replies follow their thread.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of line comments.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReviewCommentPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createPullReviewComment
+  summary: Comment on a line
+  description: |
+    A comment on a line of the diff, outside a review, or a reply to a thread.
+  tags: [pulls]
+  x-permission: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.comment.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreatePullReviewComment'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReviewComment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

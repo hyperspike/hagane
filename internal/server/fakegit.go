@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +49,7 @@ type fakeRepo struct {
 
 type fakeCommit struct {
 	id, parent, message string
+	parent2             string // a merge's source
 	when                time.Time
 	files               map[string]string // the whole tree: path -> content
 }
@@ -574,16 +577,7 @@ func (r *fakeRepo) compare(base, head string, threeDot bool) (b, h, mb, from *fa
 	if h, err = r.resolve(head); err != nil {
 		return
 	}
-	inBase := map[string]bool{}
-	for _, x := range r.ancestors(b) {
-		inBase[x.id] = true
-	}
-	for _, x := range r.ancestors(h) {
-		if inBase[x.id] {
-			mb = x
-			break
-		}
-	}
+	mb = r.mergeBase(b, h)
 	from = b
 	if threeDot {
 		if mb == nil {
@@ -593,6 +587,187 @@ func (r *fakeRepo) compare(base, head string, threeDot bool) (b, h, mb, from *fa
 		from = mb
 	}
 	return
+}
+
+// reach is every commit c reaches, c included, through both parents.
+func (r *fakeRepo) reach(c *fakeCommit) map[string]bool {
+	seen := map[string]bool{}
+	for todo := []*fakeCommit{c}; len(todo) > 0; {
+		x := todo[0]
+		todo = todo[1:]
+		if x == nil || seen[x.id] {
+			continue
+		}
+		seen[x.id] = true
+		todo = append(todo, r.commits[x.parent], r.commits[x.parent2])
+	}
+	return seen
+}
+
+// only is what head reaches and base doesn't, newest first (breadth first).
+func (r *fakeRepo) only(head, base *fakeCommit) []*fakeCommit {
+	in := r.reach(base)
+	var out []*fakeCommit
+	seen := map[string]bool{}
+	for todo := []*fakeCommit{head}; len(todo) > 0; {
+		x := todo[0]
+		todo = todo[1:]
+		if x == nil || seen[x.id] || in[x.id] {
+			continue
+		}
+		seen[x.id] = true
+		out = append(out, x)
+		todo = append(todo, r.commits[x.parent], r.commits[x.parent2])
+	}
+	return out
+}
+
+// mergeBase is the newest commit both reach (breadth first from b).
+func (r *fakeRepo) mergeBase(a, b *fakeCommit) *fakeCommit {
+	in := r.reach(a)
+	seen := map[string]bool{}
+	for todo := []*fakeCommit{b}; len(todo) > 0; {
+		x := todo[0]
+		todo = todo[1:]
+		if x == nil || seen[x.id] {
+			continue
+		}
+		if in[x.id] {
+			return x
+		}
+		seen[x.id] = true
+		todo = append(todo, r.commits[x.parent], r.commits[x.parent2])
+	}
+	return nil
+}
+
+// merge3 merges a and b's trees from base's: a path both changed, and
+// differently, conflicts.
+func merge3(base, a, b *fakeCommit) (map[string]string, []string) {
+	get := func(c *fakeCommit, p string) (string, bool) {
+		if c == nil {
+			return "", false
+		}
+		v, ok := c.files[p]
+		return v, ok
+	}
+	paths := map[string]bool{}
+	for _, c := range []*fakeCommit{base, a, b} {
+		if c != nil {
+			for p := range c.files {
+				paths[p] = true
+			}
+		}
+	}
+	out := map[string]string{}
+	var conflicts []string
+	for p := range paths {
+		o, oo := get(base, p)
+		x, xo := get(a, p)
+		y, yo := get(b, p)
+		var v string
+		var ok bool
+		switch {
+		case x == y && xo == yo:
+			v, ok = x, xo
+		case x == o && xo == oo:
+			v, ok = y, yo
+		case y == o && yo == oo:
+			v, ok = x, xo
+		default:
+			conflicts = append(conflicts, p)
+			continue
+		}
+		if ok {
+			out[p] = v
+		}
+	}
+	slices.Sort(conflicts)
+	return out, conflicts
+}
+
+// add makes a commit.
+func (r *fakeRepo) add(parent, parent2, message string, files map[string]string, when time.Time) *fakeCommit {
+	sum := sha1.Sum(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%v\x00%d", parent, parent2, message, files, when.UnixNano())) //nolint:gosec // fake ids
+	c := &fakeCommit{id: hex.EncodeToString(sum[:]), parent: parent, parent2: parent2, message: message, when: when, files: files}
+	r.commits[c.id] = c
+	return c
+}
+
+// replay applies each of cs (newest first) onto onto, oldest first: its
+// change from its first parent.
+func (r *fakeRepo) replay(onto *fakeCommit, cs []*fakeCommit, when time.Time) *fakeCommit {
+	tip := onto
+	for i := len(cs) - 1; i >= 0; i-- {
+		c := cs[i]
+		files := maps.Clone(tip.files)
+		var prev map[string]string
+		if p := r.commits[c.parent]; p != nil {
+			prev = p.files
+		}
+		for k, v := range c.files {
+			if prev[k] != v {
+				files[k] = v
+			}
+		}
+		for k := range prev {
+			if _, ok := c.files[k]; !ok {
+				delete(files, k)
+			}
+		}
+		tip = r.add(tip.id, "", c.message, files, when)
+	}
+	return tip
+}
+
+func (g *FakeGit) Merge(_ context.Context, key RepoKey, m Merge) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return "", err
+	}
+	tip, ok := r.branches[m.Target]
+	if !ok {
+		return "", notFound()
+	}
+	if tip != m.ExpectedTarget {
+		return "", ErrRefConflict
+	}
+	src, err := r.resolve(m.Source)
+	if err != nil {
+		return "", err
+	}
+	tgt, when := r.commits[tip], m.Author.Date
+	mb := r.mergeBase(tgt, src)
+	if m.Method == "fast_forward" {
+		if !r.reach(src)[tgt.id] {
+			return "", &MergeConflict{}
+		}
+		r.branches[m.Target] = src.id
+		r.gen++
+		return src.id, nil
+	}
+	files, conflicts := merge3(mb, tgt, src)
+	if len(conflicts) > 0 {
+		return "", &MergeConflict{Paths: conflicts}
+	}
+	var out *fakeCommit
+	switch m.Method {
+	case "merge":
+		out = r.add(tgt.id, src.id, m.Message, files, when)
+	case "squash":
+		out = r.add(tgt.id, "", m.Message, files, when)
+	case "rebase":
+		out = r.replay(tgt, r.only(src, tgt), when)
+	case "rebase_onto_source":
+		out = r.replay(src, r.only(tgt, src), when)
+	default:
+		return "", fmt.Errorf("fake: no merge method %q", m.Method)
+	}
+	r.branches[m.Target] = out.id
+	r.gen++
+	return out.id, nil
 }
 
 func toStats(fs []api.FileDiff) ([]api.FileStat, int64, int64) {
@@ -621,22 +796,15 @@ func (g *FakeGit) CompareView(_ context.Context, key RepoKey, base, head string,
 	if mb != nil {
 		view.MergeBaseId = mb.id
 	}
-	for _, x := range r.ancestors(h) {
-		if mb != nil && x.id == mb.id {
-			break
-		}
+	for _, x := range r.only(h, b) {
 		view.Ahead++
 		view.Commits = append(view.Commits, r.toAPI(x, false))
 	}
-	for _, x := range r.ancestors(b) {
-		if mb != nil && x.id == mb.id {
-			break
-		}
-		view.Behind++
-	}
+	view.Behind = len(r.only(b, h))
 	view.Files, view.Additions, view.Deletions = toStats(diff(from, h))
 	if mergeable {
-		view.Mergeable = api.MergeStatus{Mergeable: true}
+		_, conflicts := merge3(mb, b, h)
+		view.Mergeable = api.MergeStatus{Mergeable: len(conflicts) == 0, ConflictedPaths: len(conflicts)}
 	}
 	return view, Pin{Generation: r.gen}, nil
 }

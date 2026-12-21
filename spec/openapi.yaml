@@ -100,6 +100,8 @@ tags:
     description: The event outbox
   - name: webhooks
     description: Webhooks, the event outbox's consumer
+  - name: pulls
+    description: Pull requests and reviews
 paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
@@ -261,6 +263,28 @@ paths:
     $ref: paths/repo-milestone.yaml
   /repos/{owner}/{repo}/events:
     $ref: paths/repo-events.yaml
+  /repos/{owner}/{repo}/pulls:
+    $ref: paths/repo-pulls.yaml
+  /repos/{owner}/{repo}/pulls/{number}:
+    $ref: paths/repo-pull.yaml
+  /repos/{owner}/{repo}/pulls/{number}/merge:
+    $ref: paths/repo-pull-merge.yaml
+  /repos/{owner}/{repo}/pulls/{number}/update-branch:
+    $ref: paths/repo-pull-update-branch.yaml
+  /repos/{owner}/{repo}/pulls/{number}/reviews:
+    $ref: paths/repo-pull-reviews.yaml
+  /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal:
+    $ref: paths/repo-pull-review-dismissal.yaml
+  /repos/{owner}/{repo}/pulls/{number}/comments:
+    $ref: paths/repo-pull-comments.yaml
+  /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}:
+    $ref: paths/repo-pull-comment.yaml
+  /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution:
+    $ref: paths/repo-pull-comment-resolution.yaml
+  /repos/{owner}/{repo}/pulls/{number}/requested-reviewers:
+    $ref: paths/repo-pull-reviewers.yaml
+  /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}:
+    $ref: paths/repo-pull-reviewer.yaml
   /repos/{owner}/{repo}/hooks:
     $ref: paths/repo-hooks.yaml
   /repos/{owner}/{repo}/hooks/{hook_id}:
@@ -389,6 +413,8 @@ components:
             issues:read: Read issues, their comments, labels and milestones.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
             repo:webhooks: See and manage repositories' webhooks.
+            pulls:read: Read pull requests, their reviews and their conversations.
+            pulls:write: Open, review and merge pull requests, as far as your role allows.
             org:webhooks: See and manage orgs' webhooks.
     session:
       type: apiKey
@@ -633,6 +659,35 @@ components:
       in: query
       description: The seq of the last event you handled; 0 from the start.
       schema: {type: integer, format: int64, minimum: 0, default: 0}
+    ReviewIDParam:
+      name: review_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ReviewCommentIDParam:
+      name: comment_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PullStateFilterParam:
+      name: state
+      in: query
+      schema: {type: string, enum: [open, closed, merged, all], default: open, x-enum-varnames: [PullStateOpen, PullStateClosed, PullStateMerged, PullStateAll]}
+    PullBaseFilterParam:
+      name: base
+      in: query
+      description: The base branch.
+      schema: {type: string, maxLength: 255}
+    PullHeadFilterParam:
+      name: head
+      in: query
+      description: The head branch.
+      schema: {type: string, maxLength: 255}
+    PullDraftFilterParam:
+      name: draft
+      in: query
+      description: Only drafts (true) or only ready ones (false).
+      schema: {type: boolean, x-go-type-skip-optional-pointer: false}
     WebhookIDParam:
       name: hook_id
       in: path
@@ -703,6 +758,46 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
   schemas:
+    PullBranch:
+      $ref: components/pulls.yaml#/PullBranch
+    MergeMethod:
+      $ref: components/pulls.yaml#/MergeMethod
+    ReviewDecision:
+      $ref: components/pulls.yaml#/ReviewDecision
+    Pull:
+      $ref: components/pulls.yaml#/Pull
+    PullPage:
+      $ref: components/pulls.yaml#/PullPage
+    CreatePull:
+      $ref: components/pulls.yaml#/CreatePull
+    UpdatePull:
+      $ref: components/pulls.yaml#/UpdatePull
+    MergePull:
+      $ref: components/pulls.yaml#/MergePull
+    UpdatePullBranch:
+      $ref: components/pulls.yaml#/UpdatePullBranch
+    PullReviewState:
+      $ref: components/pulls.yaml#/PullReviewState
+    PullReview:
+      $ref: components/pulls.yaml#/PullReview
+    PullReviewPage:
+      $ref: components/pulls.yaml#/PullReviewPage
+    ReviewCommentDraft:
+      $ref: components/pulls.yaml#/ReviewCommentDraft
+    CreatePullReview:
+      $ref: components/pulls.yaml#/CreatePullReview
+    DismissPullReview:
+      $ref: components/pulls.yaml#/DismissPullReview
+    PullReviewComment:
+      $ref: components/pulls.yaml#/PullReviewComment
+    PullReviewCommentPage:
+      $ref: components/pulls.yaml#/PullReviewCommentPage
+    CreatePullReviewComment:
+      $ref: components/pulls.yaml#/CreatePullReviewComment
+    PullReviewCommentBody:
+      $ref: components/pulls.yaml#/PullReviewCommentBody
+    PullReviewerLogins:
+      $ref: components/pulls.yaml#/PullReviewerLogins
     Webhook:
       $ref: components/webhooks.yaml#/Webhook
     WebhookPage:

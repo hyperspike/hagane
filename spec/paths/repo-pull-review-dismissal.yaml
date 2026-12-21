@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ReviewIDParam'}
+put:
+  operationId: dismissPullReview
+  summary: Dismiss a review
+  description: |
+    It no longer counts toward the review decision.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.review.dismissed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/DismissPullReview'}
+  responses:
+    '200':
+      description: Dismissed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReview'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

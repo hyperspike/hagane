@@ -263,3 +263,66 @@ func TestCheckActAs(t *testing.T) {
 		t.Fatalf("without act_as: %v", err)
 	}
 }
+
+// TestMerge merges on real gitdb: a merge commit, a squash, a conflict
+// (its paths), a fast-forward that isn't one, and a target that moved.
+func TestMerge(t *testing.T) {
+	g, a := start(t)
+	k := newRepo(t, a, "merges", true)
+	tip := func(b string) string {
+		t.Helper()
+		c, ok, err := a.Branch(ctx, k, b)
+		if err != nil || !ok {
+			t.Fatalf("branch %s: %v %v", b, ok, err)
+		}
+		return c
+	}
+	branch := func(name string) {
+		t.Helper()
+		if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: name, New: tip("main")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	who := api.Signature{Name: "alice", Email: "alice@acme.test", Date: time.Now()}
+	branch("f")
+	f := g.Push(t, "acme/merges", "f", map[string]string{"f.txt": "f\n"})
+	g.Push(t, "acme/merges", "main", map[string]string{"m.txt": "m\n"})
+	main := tip("main")
+
+	if _, err := a.Merge(ctx, k, server.Merge{Target: "main", ExpectedTarget: main, Source: f, Method: "fast_forward", Author: who}); err == nil {
+		t.Fatal("fast-forwarded a branch that's behind")
+	} else if c, ok := errors.AsType[*server.MergeConflict](err); !ok || len(c.Paths) != 0 {
+		t.Fatalf("fast-forward: %v", err)
+	}
+	if _, err := a.Merge(ctx, k, server.Merge{Target: "main", ExpectedTarget: f, Source: f, Method: "merge", Author: who}); !errors.Is(err, server.ErrRefConflict) {
+		t.Fatalf("a moved target: %v", err)
+	}
+	m, err := a.Merge(ctx, k, server.Merge{Target: "main", ExpectedTarget: main, Source: f, Method: "merge", Message: "Merge f\n", Author: who})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m != tip("main") {
+		t.Fatalf("main is %s, the merge %s", tip("main"), m)
+	}
+	cv, _, err := a.CompareView(ctx, k, m, f, true, false)
+	if err != nil || cv.Ahead != 0 {
+		t.Fatalf("f after the merge: %d ahead, %v", cv.Ahead, err)
+	}
+	c, _, err := a.CommitView(ctx, k, m)
+	if err != nil || len(c.Commit.ParentIds) != 2 || c.Commit.Author.Name != "alice" {
+		t.Fatalf("the merge commit %+v: %v", c.Commit, err)
+	}
+
+	// Both sides change the README: a conflict, with its path.
+	branch("g")
+	gt := g.Push(t, "acme/merges", "g", map[string]string{"README.md": "# one way\n"})
+	g.Push(t, "acme/merges", "main", map[string]string{"README.md": "# the other\n"})
+	cv, _, err = a.CompareView(ctx, k, tip("main"), gt, true, true)
+	if err != nil || cv.Mergeable.Mergeable || cv.Mergeable.ConflictedPaths != 1 {
+		t.Fatalf("mergeable %+v: %v", cv.Mergeable, err)
+	}
+	_, err = a.Merge(ctx, k, server.Merge{Target: "main", ExpectedTarget: tip("main"), Source: gt, Method: "squash", Message: "x\n", Author: who})
+	if c, ok := errors.AsType[*server.MergeConflict](err); !ok || !slices.Equal(c.Paths, []string{"README.md"}) {
+		t.Fatalf("conflict: %v", err)
+	}
+}

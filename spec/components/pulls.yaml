@@ -1,0 +1,216 @@
+PullBranch:
+  type: object
+  required: [ref, sha]
+  properties:
+    ref: {type: string, description: The branch.}
+    sha: {type: string, description: 'Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.'}
+MergeMethod:
+  type: string
+  enum: [merge, squash, rebase, fast_forward]
+  description: |
+    merge: a merge commit. squash: one commit of the change. rebase: the
+    pull request's commits replayed onto the base. fast_forward: the base
+    moves to the head, which must contain it.
+  x-enum-varnames: [MergeMethodMerge, MergeMethodSquash, MergeMethodRebase, MergeMethodFastForward]
+ReviewDecision:
+  type: string
+  enum: [approved, changes_requested, none]
+  description: |
+    From each reviewer's latest review that isn't dismissed (comments don't
+    count): changes_requested if any requests changes, else approved if any
+    approves.
+  x-enum-varnames: [DecisionApproved, DecisionChangesRequested, DecisionNone]
+Pull:
+  type: object
+  required: [number, issue, head, base, merge_base_sha, draft, merged, commits, behind, changed_files, additions, deletions,
+             requested_reviewers, review_decision, viewer_can]
+  properties:
+    number: {type: integer, format: int64}
+    issue:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/Issue'}]
+      description: 'The conversation: title, body, state, labels, assignees, milestone, comments and lock, through the issues API at the same number.'
+    head: {$ref: '#/PullBranch'}
+    base: {$ref: '#/PullBranch'}
+    merge_base_sha: {type: string}
+    draft: {type: boolean}
+    merged: {type: boolean}
+    merged_at: {type: string, format: date-time, nullable: true}
+    merged_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    merge_commit_sha: {type: string}
+    merge_method: {$ref: '#/MergeMethod'}
+    mergeable:
+      type: boolean
+      description: 'Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist.'
+      x-go-type-skip-optional-pointer: false
+    conflicted_paths: {type: integer}
+    commits: {type: integer, description: Commits on head that base doesn't have.}
+    behind: {type: integer, description: Commits on base that head doesn't have.}
+    changed_files: {type: integer}
+    additions: {type: integer, format: int64}
+    deletions: {type: integer, format: int64}
+    requested_reviewers: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}}
+    review_decision: {$ref: '#/ReviewDecision'}
+    viewer_can:
+      type: object
+      required: [edit, merge, review, update_branch]
+      properties:
+        edit: {type: boolean, description: 'Change the title, body, base, draft or state.'}
+        merge: {type: boolean}
+        review: {type: boolean, description: Approve or request changes (not on your own).}
+        update_branch: {type: boolean}
+PullPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Pull'}}
+    next_cursor: {type: string, nullable: true}
+CreatePull:
+  type: object
+  required: [title, head, base]
+  properties:
+    title: {type: string, minLength: 1, maxLength: 256}
+    body: {type: string, maxLength: 65536}
+    head: {type: string, minLength: 1, maxLength: 255, description: The branch with the change.}
+    base: {type: string, minLength: 1, maxLength: 255, description: The branch to merge it into.}
+    draft: {type: boolean}
+UpdatePull:
+  type: object
+  properties:
+    title: {type: string, minLength: 1, maxLength: 256, x-go-type-skip-optional-pointer: false}
+    body: {type: string, maxLength: 65536, x-go-type-skip-optional-pointer: false}
+    state:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/IssueState'}]
+      x-go-type-skip-optional-pointer: false
+    base: {type: string, minLength: 1, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    draft: {type: boolean, x-go-type-skip-optional-pointer: false}
+MergePull:
+  type: object
+  properties:
+    method:
+      allOf: [{$ref: '#/MergeMethod'}]
+      x-go-type-skip-optional-pointer: false
+    commit_title: {type: string, maxLength: 256, description: 'The merge or squash commit''s first line; by default "Merge pull request #n from head" or the title (#n).'}
+    commit_message: {type: string, maxLength: 65536}
+    sha: {type: string, pattern: '^[0-9a-f]{40}$', description: 'The head commit you reviewed: 409 head_moved when it has moved since.'}
+    delete_branch: {type: boolean, description: Delete the head branch once merged.}
+UpdatePullBranch:
+  type: object
+  properties:
+    method:
+      type: string
+      enum: [merge, rebase]
+      description: 'merge: merge base into head. rebase: replay head''s commits onto base (rewrites head).'
+      x-enum-varnames: [UpdateByMerge, UpdateByRebase]
+      x-go-type-skip-optional-pointer: false
+    sha: {type: string, pattern: '^[0-9a-f]{40}$', description: The head commit you expect., x-go-type-skip-optional-pointer: false}
+PullReviewState:
+  type: string
+  enum: [commented, approved, changes_requested, dismissed]
+  x-enum-varnames: [ReviewCommented, ReviewApproved, ReviewChangesRequested, ReviewDismissed]
+PullReview:
+  type: object
+  required: [id, author, state, body, commit_sha, stale, submitted_at]
+  properties:
+    id: {type: string, format: uuid}
+    author: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    state: {$ref: '#/PullReviewState'}
+    body: {type: string}
+    commit_sha: {type: string, description: The head commit reviewed.}
+    stale: {type: boolean, description: The head has moved since.}
+    submitted_at: {type: string, format: date-time}
+    dismissed_at: {type: string, format: date-time, nullable: true}
+    dismissed_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    dismiss_message: {type: string}
+PullReviewPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/PullReview'}}
+ReviewCommentDraft:
+  type: object
+  required: [path, line, body]
+  properties:
+    path: {type: string, minLength: 1, maxLength: 4096}
+    line: {type: integer, minimum: 1}
+    side:
+      type: string
+      enum: [left, right]
+      default: right
+      description: 'right: the line in the head; left: in the base (a removed line).'
+      x-enum-varnames: [SideLeft, SideRight]
+    body: {type: string, minLength: 1, maxLength: 65536}
+CreatePullReview:
+  type: object
+  required: [event]
+  properties:
+    event:
+      type: string
+      enum: [approve, request_changes, comment]
+      x-enum-varnames: [ReviewEventApprove, ReviewEventRequestChanges, ReviewEventComment]
+    body: {type: string, maxLength: 65536, description: Required to request changes or comment without line comments.}
+    commit_sha: {type: string, pattern: '^[0-9a-f]{40}$', description: 'The head commit reviewed; by default the tip. 409 head_moved if it isn''t.'}
+    comments: {type: array, maxItems: 100, items: {$ref: '#/ReviewCommentDraft'}}
+DismissPullReview:
+  type: object
+  required: [message]
+  properties:
+    message: {type: string, minLength: 1, maxLength: 1000}
+PullReviewComment:
+  type: object
+  required: [id, author, path, line, side, commit_sha, outdated, body, resolved, created_at, updated_at, viewer_can]
+  properties:
+    id: {type: string, format: uuid}
+    review_id: {type: string, format: uuid, nullable: true}
+    in_reply_to: {type: string, format: uuid, nullable: true, description: The thread's first comment.}
+    author: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    path: {type: string}
+    line: {type: integer}
+    side:
+      type: string
+      enum: [left, right]
+      x-enum-varnames: [CommentSideLeft, CommentSideRight]
+    commit_sha: {type: string}
+    outdated: {type: boolean, description: The head has moved since it was written.}
+    body: {type: string}
+    resolved: {type: boolean, description: 'The thread''s; on its first comment.'}
+    resolved_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    edited_at: {type: string, format: date-time, nullable: true}
+    viewer_can:
+      type: object
+      required: [edit, delete, resolve]
+      properties:
+        edit: {type: boolean}
+        delete: {type: boolean}
+        resolve: {type: boolean}
+PullReviewCommentPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/PullReviewComment'}}
+    next_cursor: {type: string, nullable: true}
+CreatePullReviewComment:
+  type: object
+  required: [body]
+  properties:
+    body: {type: string, minLength: 1, maxLength: 65536}
+    in_reply_to: {type: string, format: uuid, description: 'A thread''s first comment: the reply takes its place, so path, line and side aren''t given.'}
+    path: {type: string, minLength: 1, maxLength: 4096}
+    line: {type: integer, minimum: 1}
+    side:
+      type: string
+      enum: [left, right]
+      default: right
+      x-enum-varnames: [NewSideLeft, NewSideRight]
+    commit_sha: {type: string, pattern: '^[0-9a-f]{40}$', description: By default the head's tip.}
+PullReviewCommentBody:
+  type: object
+  required: [body]
+  properties:
+    body: {type: string, minLength: 1, maxLength: 65536}
+PullReviewerLogins:
+  type: object
+  required: [reviewers]
+  properties:
+    reviewers: {type: array, minItems: 1, maxItems: 15, items: {type: string, minLength: 1, maxLength: 100}}

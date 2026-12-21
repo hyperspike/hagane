@@ -376,6 +376,64 @@ type PropertyDefinition struct {
 	UpdatedAt     time.Time
 }
 
+type Pull struct {
+	IssueID        uuid.UUID
+	RepoID         uuid.UUID
+	HeadRef        string
+	BaseRef        string
+	HeadSha        string
+	BaseSha        string
+	Draft          bool
+	MergedAt       *time.Time
+	MergedBy       *uuid.UUID
+	MergeCommitSha *string
+	MergeMethod    *string
+}
+
+type PullReview struct {
+	ID             uuid.UUID
+	IssueID        uuid.UUID
+	RepoID         uuid.UUID
+	AuthorID       *uuid.UUID
+	OnBehalfOf     *uuid.UUID
+	State          string
+	Body           string
+	CommitSha      string
+	SubmittedAt    time.Time
+	DismissedAt    *time.Time
+	DismissedBy    *uuid.UUID
+	DismissMessage string
+}
+
+type PullReviewComment struct {
+	ID         uuid.UUID
+	IssueID    uuid.UUID
+	RepoID     uuid.UUID
+	ReviewID   *uuid.UUID
+	InReplyTo  *uuid.UUID
+	AuthorID   *uuid.UUID
+	OnBehalfOf *uuid.UUID
+	Path       string
+	Line       int32
+	Side       string
+	CommitSha  string
+	Body       string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	EditedAt   *time.Time
+	DeletedAt  *time.Time
+	ResolvedAt *time.Time
+	ResolvedBy *uuid.UUID
+	Pos        int64
+}
+
+type PullReviewRequest struct {
+	IssueID     uuid.UUID
+	PrincipalID uuid.UUID
+	RequestedBy *uuid.UUID
+	At          time.Time
+}
+
 type Reaction struct {
 	ID          uuid.UUID
 	RepoID      uuid.UUID

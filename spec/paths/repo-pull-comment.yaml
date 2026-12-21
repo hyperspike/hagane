@@ -1,0 +1,45 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ReviewCommentIDParam'}
+patch:
+  operationId: updatePullReviewComment
+  summary: Edit a line comment
+  description: |
+    Its author's.
+  tags: [pulls]
+  x-permission: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.comment.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PullReviewCommentBody'}
+  responses:
+    '200':
+      description: The comment as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReviewComment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deletePullReviewComment
+  summary: Delete a line comment
+  description: |
+    Its author, or a triager.
+  tags: [pulls]
+  x-permission: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.comment.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

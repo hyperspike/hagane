@@ -2047,6 +2047,309 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List pull requests
+         * @description Newest first. Only getPull compares the branches: here commits, behind,
+         *     changed_files, additions and deletions are 0, and mergeable is absent.
+         */
+        get: operations["listPulls"];
+        put?: never;
+        /**
+         * Open a pull request
+         * @description Both branches must be in this repo. 409 pull_exists when one from head into
+         *     base is open already.
+         */
+        post: operations["createPull"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a pull request
+         * @description Refreshes head and base from their branches, and computes mergeable.
+         */
+        get: operations["getPull"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a pull request
+         * @description The author or a triager changes the title, body, base, draft or state (open
+         *     or closed; merging is mergePull). A merged pull request can't be reopened.
+         */
+        patch: operations["updatePull"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Merge a pull request
+         * @description Merges head into base by method (merge by default), as the caller, and
+         *     closes the pull request. The base's rulesets apply as to a push. 409
+         *     not_open, draft, head_moved (sha isn't the head), merge_conflict,
+         *     not_fast_forward or base_moved (retry). An agent's merge waits for its
+         *     human's approval.
+         */
+        put: operations["mergePull"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/update-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bring a pull request's branch up to date
+         * @description Merges base into head (merge), or replays head's commits onto base
+         *     (rebase, which rewrites head). The head's rulesets apply.
+         */
+        put: operations["updatePullBranch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /** List a pull request's reviews */
+        get: operations["listPullReviews"];
+        put?: never;
+        /**
+         * Review a pull request
+         * @description Submits a review with its line comments. Authors can only comment on their
+         *     own. Reviewing answers a request for the reviewer's review.
+         */
+        post: operations["createPullReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                review_id: components["parameters"]["ReviewIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Dismiss a review
+         * @description It no longer counts toward the review decision.
+         */
+        put: operations["dismissPullReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a pull request's line comments
+         * @description Oldest first; replies follow their thread.
+         */
+        get: operations["listPullReviewComments"];
+        put?: never;
+        /**
+         * Comment on a line
+         * @description A comment on a line of the diff, outside a review, or a reply to a thread.
+         */
+        post: operations["createPullReviewComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["ReviewCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a line comment
+         * @description Its author, or a triager.
+         */
+        delete: operations["deletePullReviewComment"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a line comment
+         * @description Its author's.
+         */
+        patch: operations["updatePullReviewComment"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["ReviewCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Resolve a thread
+         * @description On a thread's first comment: the pull request's author, the thread's, or a triager.
+         */
+        put: operations["resolvePullReviewThread"];
+        post?: never;
+        /** Reopen a thread */
+        delete: operations["unresolvePullReviewThread"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/requested-reviewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for reviews
+         * @description Each must be a user who can read the pull request, not its author. At most 15 at a time.
+         */
+        post: operations["requestPullReviewers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw a review request */
+        delete: operations["removePullReviewRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/hooks": {
         parameters: {
             query?: never;
@@ -3108,6 +3411,209 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PullBranch: {
+            /** @description The branch. */
+            ref: string;
+            /** @description Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged. */
+            sha: string;
+        };
+        /**
+         * @description merge: a merge commit. squash: one commit of the change. rebase: the
+         *     pull request's commits replayed onto the base. fast_forward: the base
+         *     moves to the head, which must contain it.
+         * @enum {string}
+         */
+        MergeMethod: "merge" | "squash" | "rebase" | "fast_forward";
+        /**
+         * @description From each reviewer's latest review that isn't dismissed (comments don't
+         *     count): changes_requested if any requests changes, else approved if any
+         *     approves.
+         * @enum {string}
+         */
+        ReviewDecision: "approved" | "changes_requested" | "none";
+        Pull: {
+            /** Format: int64 */
+            number: number;
+            /** @description The conversation: title, body, state, labels, assignees, milestone, comments and lock, through the issues API at the same number. */
+            issue: components["schemas"]["Issue"];
+            head: components["schemas"]["PullBranch"];
+            base: components["schemas"]["PullBranch"];
+            merge_base_sha: string;
+            draft: boolean;
+            merged: boolean;
+            /** Format: date-time */
+            merged_at?: string | null;
+            merged_by?: components["schemas"]["PrincipalRef"];
+            merge_commit_sha?: string;
+            merge_method?: components["schemas"]["MergeMethod"];
+            /** @description Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist. */
+            mergeable?: boolean;
+            conflicted_paths?: number;
+            /** @description Commits on head that base doesn't have. */
+            commits: number;
+            /** @description Commits on base that head doesn't have. */
+            behind: number;
+            changed_files: number;
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            deletions: number;
+            requested_reviewers: components["schemas"]["PrincipalRef"][];
+            review_decision: components["schemas"]["ReviewDecision"];
+            viewer_can: {
+                /** @description Change the title, body, base, draft or state. */
+                edit: boolean;
+                merge: boolean;
+                /** @description Approve or request changes (not on your own). */
+                review: boolean;
+                update_branch: boolean;
+            };
+        };
+        PullPage: {
+            items: components["schemas"]["Pull"][];
+            next_cursor?: string | null;
+        };
+        CreatePull: {
+            title: string;
+            body?: string;
+            /** @description The branch with the change. */
+            head: string;
+            /** @description The branch to merge it into. */
+            base: string;
+            draft?: boolean;
+        };
+        UpdatePull: {
+            title?: string;
+            body?: string;
+            state?: components["schemas"]["IssueState"];
+            base?: string;
+            draft?: boolean;
+        };
+        MergePull: {
+            method?: components["schemas"]["MergeMethod"];
+            /** @description The merge or squash commit's first line; by default "Merge pull request #n from head" or the title (#n). */
+            commit_title?: string;
+            commit_message?: string;
+            /** @description The head commit you reviewed: 409 head_moved when it has moved since. */
+            sha?: string;
+            /** @description Delete the head branch once merged. */
+            delete_branch?: boolean;
+        };
+        UpdatePullBranch: {
+            /**
+             * @description merge: merge base into head. rebase: replay head's commits onto base (rewrites head).
+             * @enum {string}
+             */
+            method?: "merge" | "rebase";
+            /** @description The head commit you expect. */
+            sha?: string;
+        };
+        /** @enum {string} */
+        PullReviewState: "commented" | "approved" | "changes_requested" | "dismissed";
+        PullReview: {
+            /** Format: uuid */
+            id: string;
+            author: components["schemas"]["PrincipalRef"];
+            state: components["schemas"]["PullReviewState"];
+            body: string;
+            /** @description The head commit reviewed. */
+            commit_sha: string;
+            /** @description The head has moved since. */
+            stale: boolean;
+            /** Format: date-time */
+            submitted_at: string;
+            /** Format: date-time */
+            dismissed_at?: string | null;
+            dismissed_by?: components["schemas"]["PrincipalRef"];
+            dismiss_message?: string;
+        };
+        PullReviewPage: {
+            items: components["schemas"]["PullReview"][];
+        };
+        ReviewCommentDraft: {
+            path: string;
+            line: number;
+            /**
+             * @description right: the line in the head; left: in the base (a removed line).
+             * @default right
+             * @enum {string}
+             */
+            side: "left" | "right";
+            body: string;
+        };
+        CreatePullReview: {
+            /** @enum {string} */
+            event: "approve" | "request_changes" | "comment";
+            /** @description Required to request changes or comment without line comments. */
+            body?: string;
+            /** @description The head commit reviewed; by default the tip. 409 head_moved if it isn't. */
+            commit_sha?: string;
+            comments?: components["schemas"]["ReviewCommentDraft"][];
+        };
+        DismissPullReview: {
+            message: string;
+        };
+        PullReviewComment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            review_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The thread's first comment.
+             */
+            in_reply_to?: string | null;
+            author: components["schemas"]["PrincipalRef"];
+            path: string;
+            line: number;
+            /** @enum {string} */
+            side: "left" | "right";
+            commit_sha: string;
+            /** @description The head has moved since it was written. */
+            outdated: boolean;
+            body: string;
+            /** @description The thread's; on its first comment. */
+            resolved: boolean;
+            resolved_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            edited_at?: string | null;
+            viewer_can: {
+                edit: boolean;
+                delete: boolean;
+                resolve: boolean;
+            };
+        };
+        PullReviewCommentPage: {
+            items: components["schemas"]["PullReviewComment"][];
+            next_cursor?: string | null;
+        };
+        CreatePullReviewComment: {
+            body: string;
+            /**
+             * Format: uuid
+             * @description A thread's first comment: the reply takes its place, so path, line and side aren't given.
+             */
+            in_reply_to?: string;
+            path?: string;
+            line?: number;
+            /**
+             * @default right
+             * @enum {string}
+             */
+            side: "left" | "right";
+            /** @description By default the head's tip. */
+            commit_sha?: string;
+        };
+        PullReviewCommentBody: {
+            body: string;
+        };
+        PullReviewerLogins: {
+            reviewers: string[];
+        };
         Webhook: {
             /** Format: uuid */
             id: string;
@@ -3279,6 +3785,8 @@ export interface components {
              * @description Per repo, shared with pull requests; never reused.
              */
             number: number;
+            /** @description It is a pull request's conversation: see getPull at the same number. */
+            pull_request?: boolean;
             title: string;
             /** @description Markdown. */
             body: string;
@@ -3388,7 +3896,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -4939,6 +5447,15 @@ export interface components {
         MilestoneStateFilterParam: "open" | "closed" | "all";
         /** @description The seq of the last event you handled; 0 from the start. */
         EventAfterParam: number;
+        ReviewIDParam: string;
+        ReviewCommentIDParam: string;
+        PullStateFilterParam: "open" | "closed" | "merged" | "all";
+        /** @description The base branch. */
+        PullBaseFilterParam: string;
+        /** @description The head branch. */
+        PullHeadFilterParam: string;
+        /** @description Only drafts (true) or only ready ones (false). */
+        PullDraftFilterParam: boolean;
         WebhookIDParam: string;
         DeliveryIDParam: string;
     };
@@ -9121,6 +9638,547 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPulls: {
+        parameters: {
+            query?: {
+                state?: components["parameters"]["PullStateFilterParam"];
+                /** @description The base branch. */
+                base?: components["parameters"]["PullBaseFilterParam"];
+                /** @description The head branch. */
+                head?: components["parameters"]["PullHeadFilterParam"];
+                /** @description The author's login. */
+                author?: components["parameters"]["IssueAuthorFilterParam"];
+                /** @description Only drafts (true) or only ready ones (false). */
+                draft?: components["parameters"]["PullDraftFilterParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of pull requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePull"];
+            };
+        };
+        responses: {
+            /** @description Opened. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePull"];
+            };
+        };
+        responses: {
+            /** @description The pull request as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    mergePull: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergePull"];
+            };
+        };
+        responses: {
+            /** @description Merged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePullBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePullBranch"];
+            };
+        };
+        responses: {
+            /** @description The pull request, updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPullReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createPullReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePullReview"];
+            };
+        };
+        responses: {
+            /** @description Submitted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReview"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    dismissPullReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                review_id: components["parameters"]["ReviewIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissPullReview"];
+            };
+        };
+        responses: {
+            /** @description Dismissed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReview"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPullReviewComments: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of line comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewCommentPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createPullReviewComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePullReviewComment"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewComment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePullReviewComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["ReviewCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePullReviewComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["ReviewCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullReviewCommentBody"];
+            };
+        };
+        responses: {
+            /** @description The comment as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewComment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resolvePullReviewThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["ReviewCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewComment"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unresolvePullReviewThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["ReviewCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unresolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewComment"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    requestPullReviewers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullReviewerLogins"];
+            };
+        };
+        responses: {
+            /** @description The pull request as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removePullReviewRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull request as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

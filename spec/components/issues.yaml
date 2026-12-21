@@ -110,6 +110,7 @@ Issue:
   properties:
     id: {type: string, format: uuid}
     number: {type: integer, format: int64, description: 'Per repo, shared with pull requests; never reused.'}
+    pull_request: {type: boolean, description: 'It is a pull request''s conversation: see getPull at the same number.'}
     title: {type: string}
     body: {type: string, description: Markdown.}
     state: {$ref: '#/IssueState'}
@@ -228,9 +229,13 @@ TimelineItem:
     id: {type: string, format: uuid}
     kind:
       type: string
-      enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked]
+      enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked,
+             merged, base_changed, head_updated, converted_to_draft, ready_for_review, reviewed, review_dismissed,
+             review_requested, review_request_removed]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
-                        TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked]
+                        TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
+                        TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
+                        TimelineReviewed, TimelineReviewDismissed, TimelineReviewRequested, TimelineReviewRequestRemoved]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}

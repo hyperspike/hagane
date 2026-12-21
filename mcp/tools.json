@@ -923,6 +923,301 @@
     }
   },
   {
+    "name": "create_pull",
+    "title": "Open a pull request",
+    "description": "Open a pull request. Both branches must be in this repo. 409 pull_exists when one from head into\nbase is open already.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "base": {
+              "description": "The branch to merge it into.",
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "body": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "draft": {
+              "type": "boolean"
+            },
+            "head": {
+              "description": "The branch with the change.",
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "head",
+            "base"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createPull",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls"
+    }
+  },
+  {
+    "name": "create_pull_review",
+    "title": "Review a pull request",
+    "description": "Review a pull request. Submits a review with its line comments. Authors can only comment on their\nown. Reviewing answers a request for the reviewer's review.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "description": "Required to request changes or comment without line comments.",
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "comments": {
+              "items": {
+                "properties": {
+                  "body": {
+                    "maxLength": 65536,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "line": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "path": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "side": {
+                    "default": "right",
+                    "description": "right: the line in the head; left: in the base (a removed line).",
+                    "enum": [
+                      "left",
+                      "right"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "line",
+                  "body"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "commit_sha": {
+              "description": "The head commit reviewed; by default the tip. 409 head_moved if it isn't.",
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "event": {
+              "enum": [
+                "approve",
+                "request_changes",
+                "comment"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createPullReview",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/reviews"
+    }
+  },
+  {
+    "name": "create_pull_review_comment",
+    "title": "Comment on a line",
+    "description": "Comment on a line. A comment on a line of the diff, outside a review, or a reply to a thread.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 65536,
+              "minLength": 1,
+              "type": "string"
+            },
+            "commit_sha": {
+              "description": "By default the head's tip.",
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "in_reply_to": {
+              "description": "A thread's first comment: the reply takes its place, so path, line and side aren't given.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "line": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "side": {
+              "default": "right",
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createPullReviewComment",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/comments"
+    }
+  },
+  {
     "name": "delete_branch",
     "title": "Delete a branch",
     "description": "Delete a branch. Restorable from gitdb's ref_log until the retention policy expires it. Needs a human's approval before it runs.",
@@ -1157,6 +1452,148 @@
       "id": "deleteMilestone",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "delete_pull_review_comment",
+    "title": "Delete a line comment",
+    "description": "Delete a line comment. Its author, or a triager.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deletePullReviewComment",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}"
+    }
+  },
+  {
+    "name": "dismiss_pull_review",
+    "title": "Dismiss a review",
+    "description": "Dismiss a review. It no longer counts toward the review decision.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "message": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "review_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo",
+        "review_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "review_id": {
+          "in": "path",
+          "name": "review_id"
+        }
+      },
+      "id": "dismissPullReview",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal"
     }
   },
   {
@@ -2071,6 +2508,61 @@
       "id": "getPropertyDefinition",
       "method": "GET",
       "path": "/enterprises/{enterprise}/properties/{property}"
+    }
+  },
+  {
+    "name": "get_pull",
+    "title": "Get a pull request",
+    "description": "Get a pull request. Refreshes head and base from their branches, and computes mergeable.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPull",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}"
     }
   },
   {
@@ -4370,6 +4862,248 @@
     }
   },
   {
+    "name": "list_pull_review_comments",
+    "title": "List a pull request's line comments",
+    "description": "List a pull request's line comments. Oldest first; replies follow their thread.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPullReviewComments",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/comments"
+    }
+  },
+  {
+    "name": "list_pull_reviews",
+    "title": "List a pull request's reviews",
+    "description": "List a pull request's reviews.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPullReviews",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/reviews"
+    }
+  },
+  {
+    "name": "list_pulls",
+    "title": "List pull requests",
+    "description": "List pull requests. Newest first. Only getPull compares the branches: here commits, behind,\nchanged_files, additions and deletions are 0, and mergeable is absent.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "description": "The author's login.",
+          "maxLength": 100,
+          "type": "string"
+        },
+        "base": {
+          "description": "The base branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "draft": {
+          "description": "Only drafts (true) or only ready ones (false).",
+          "type": "boolean"
+        },
+        "head": {
+          "description": "The head branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "open",
+          "enum": [
+            "open",
+            "closed",
+            "merged",
+            "all"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "author": {
+          "in": "query",
+          "name": "author"
+        },
+        "base": {
+          "in": "query",
+          "name": "base"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "draft": {
+          "in": "query",
+          "name": "draft"
+        },
+        "head": {
+          "in": "query",
+          "name": "head"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listPulls",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls"
+    }
+  },
+  {
     "name": "list_repo_events",
     "title": "Read the repo's events",
     "description": "Read the repo's events. From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).",
@@ -5035,6 +5769,95 @@
     }
   },
   {
+    "name": "merge_pull",
+    "title": "Merge a pull request",
+    "description": "Merge a pull request. Merges head into base by method (merge by default), as the caller, and\ncloses the pull request. The base's rulesets apply as to a push. 409\nnot_open, draft, head_moved (sha isn't the head), merge_conflict,\nnot_fast_forward or base_moved (retry). An agent's merge waits for its\nhuman's approval. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "commit_message": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "commit_title": {
+              "description": "The merge or squash commit's first line; by default \"Merge pull request #n from head\" or the title (#n).",
+              "maxLength": 256,
+              "type": "string"
+            },
+            "delete_branch": {
+              "description": "Delete the head branch once merged.",
+              "type": "boolean"
+            },
+            "method": {},
+            "sha": {
+              "description": "The head commit you reviewed: 409 head_moved when it has moved since.",
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "mergePull",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/merge"
+    }
+  },
+  {
     "name": "remove_issue_assignee",
     "title": "Unassign someone from an issue",
     "description": "Unassign someone from an issue.",
@@ -5319,6 +6142,71 @@
     }
   },
   {
+    "name": "remove_pull_review_request",
+    "title": "Withdraw a review request",
+    "description": "Withdraw a review request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removePullReviewRequest",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}"
+    }
+  },
+  {
     "name": "rename_branch",
     "title": "Rename a branch",
     "description": "Rename a branch. Updates open pull request bases and rulesets that name the branch. Needs a human's approval before it runs.",
@@ -5457,6 +6345,143 @@
       "id": "replaceTopics",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/topics"
+    }
+  },
+  {
+    "name": "request_pull_reviewers",
+    "title": "Ask for reviews",
+    "description": "Ask for reviews. Each must be a user who can read the pull request, not its author. At most 15 at a time.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "reviewers": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 15,
+              "type": "array"
+            }
+          },
+          "required": [
+            "reviewers"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "requestPullReviewers",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/requested-reviewers"
+    }
+  },
+  {
+    "name": "resolve_pull_review_thread",
+    "title": "Resolve a thread",
+    "description": "Resolve a thread. On a thread's first comment: the pull request's author, the thread's, or a triager.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "resolvePullReviewThread",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution"
     }
   },
   {
@@ -5697,6 +6722,70 @@
       "id": "unlockIssue",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/issues/{number}/lock"
+    }
+  },
+  {
+    "name": "unresolve_pull_review_thread",
+    "title": "Reopen a thread",
+    "description": "Reopen a thread.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "unresolvePullReviewThread",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution"
     }
   },
   {
@@ -6020,6 +7109,237 @@
       "id": "updateMilestone",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "update_pull",
+    "title": "Change a pull request",
+    "description": "Change a pull request. The author or a triager changes the title, body, base, draft or state (open\nor closed; merging is mergePull). A merged pull request can't be reopened.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "base": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "body": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "draft": {
+              "type": "boolean"
+            },
+            "state": {},
+            "title": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updatePull",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/pulls/{number}"
+    }
+  },
+  {
+    "name": "update_pull_branch",
+    "title": "Bring a pull request's branch up to date",
+    "description": "Bring a pull request's branch up to date. Merges base into head (merge), or replays head's commits onto base\n(rebase, which rewrites head). The head's rulesets apply.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "method": {
+              "description": "merge: merge base into head. rebase: replay head's commits onto base (rewrites head).",
+              "enum": [
+                "merge",
+                "rebase"
+              ],
+              "type": "string"
+            },
+            "sha": {
+              "description": "The head commit you expect.",
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updatePullBranch",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/update-branch"
+    }
+  },
+  {
+    "name": "update_pull_review_comment",
+    "title": "Edit a line comment",
+    "description": "Edit a line comment. Its author's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 65536,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updatePullReviewComment",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}"
     }
   },
   {

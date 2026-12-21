@@ -204,6 +204,45 @@ func (e CreateGitTokenAccess) Valid() bool {
 	}
 }
 
+// Defines values for CreatePullReviewEvent.
+const (
+	ReviewEventApprove        CreatePullReviewEvent = "approve"
+	ReviewEventComment        CreatePullReviewEvent = "comment"
+	ReviewEventRequestChanges CreatePullReviewEvent = "request_changes"
+)
+
+// Valid indicates whether the value is a known member of the CreatePullReviewEvent enum.
+func (e CreatePullReviewEvent) Valid() bool {
+	switch e {
+	case ReviewEventApprove:
+		return true
+	case ReviewEventComment:
+		return true
+	case ReviewEventRequestChanges:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePullReviewCommentSide.
+const (
+	NewSideLeft  CreatePullReviewCommentSide = "left"
+	NewSideRight CreatePullReviewCommentSide = "right"
+)
+
+// Valid indicates whether the value is a known member of the CreatePullReviewCommentSide enum.
+func (e CreatePullReviewCommentSide) Valid() bool {
+	switch e {
+	case NewSideLeft:
+		return true
+	case NewSideRight:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepositoryObjectFormat.
 const (
 	CreateRepositoryObjectFormatSha1   CreateRepositoryObjectFormat = "sha1"
@@ -402,6 +441,30 @@ func (e LockReason) Valid() bool {
 	}
 }
 
+// Defines values for MergeMethod.
+const (
+	MergeMethodFastForward MergeMethod = "fast_forward"
+	MergeMethodMerge       MergeMethod = "merge"
+	MergeMethodRebase      MergeMethod = "rebase"
+	MergeMethodSquash      MergeMethod = "squash"
+)
+
+// Valid indicates whether the value is a known member of the MergeMethod enum.
+func (e MergeMethod) Valid() bool {
+	switch e {
+	case MergeMethodFastForward:
+		return true
+	case MergeMethodMerge:
+		return true
+	case MergeMethodRebase:
+		return true
+	case MergeMethodSquash:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgMemberKind.
 const (
 	OrgMemberKindAgent OrgMemberKind = "agent"
@@ -504,6 +567,48 @@ func (e PropertyType) Valid() bool {
 	}
 }
 
+// Defines values for PullReviewCommentSide.
+const (
+	CommentSideLeft  PullReviewCommentSide = "left"
+	CommentSideRight PullReviewCommentSide = "right"
+)
+
+// Valid indicates whether the value is a known member of the PullReviewCommentSide enum.
+func (e PullReviewCommentSide) Valid() bool {
+	switch e {
+	case CommentSideLeft:
+		return true
+	case CommentSideRight:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PullReviewState.
+const (
+	ReviewApproved         PullReviewState = "approved"
+	ReviewChangesRequested PullReviewState = "changes_requested"
+	ReviewCommented        PullReviewState = "commented"
+	ReviewDismissed        PullReviewState = "dismissed"
+)
+
+// Valid indicates whether the value is a known member of the PullReviewState enum.
+func (e PullReviewState) Valid() bool {
+	switch e {
+	case ReviewApproved:
+		return true
+	case ReviewChangesRequested:
+		return true
+	case ReviewCommented:
+		return true
+	case ReviewDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReactionContent.
 const (
 	ReactionConfused ReactionContent = "confused"
@@ -552,6 +657,45 @@ func (e RepositoryObjectFormat) Valid() bool {
 	case RepositoryObjectFormatSha1:
 		return true
 	case RepositoryObjectFormatSha256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewCommentDraftSide.
+const (
+	SideLeft  ReviewCommentDraftSide = "left"
+	SideRight ReviewCommentDraftSide = "right"
+)
+
+// Valid indicates whether the value is a known member of the ReviewCommentDraftSide enum.
+func (e ReviewCommentDraftSide) Valid() bool {
+	switch e {
+	case SideLeft:
+		return true
+	case SideRight:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewDecision.
+const (
+	DecisionApproved         ReviewDecision = "approved"
+	DecisionChangesRequested ReviewDecision = "changes_requested"
+	DecisionNone             ReviewDecision = "none"
+)
+
+// Valid indicates whether the value is a known member of the ReviewDecision enum.
+func (e ReviewDecision) Valid() bool {
+	switch e {
+	case DecisionApproved:
+		return true
+	case DecisionChangesRequested:
+		return true
+	case DecisionNone:
 		return true
 	default:
 		return false
@@ -731,18 +875,27 @@ func (e TeamRole) Valid() bool {
 
 // Defines values for TimelineItemKind.
 const (
-	TimelineAssigned     TimelineItemKind = "assigned"
-	TimelineClosed       TimelineItemKind = "closed"
-	TimelineComment      TimelineItemKind = "comment"
-	TimelineDemilestoned TimelineItemKind = "demilestoned"
-	TimelineLabeled      TimelineItemKind = "labeled"
-	TimelineLocked       TimelineItemKind = "locked"
-	TimelineMilestoned   TimelineItemKind = "milestoned"
-	TimelineRenamed      TimelineItemKind = "renamed"
-	TimelineReopened     TimelineItemKind = "reopened"
-	TimelineUnassigned   TimelineItemKind = "unassigned"
-	TimelineUnlabeled    TimelineItemKind = "unlabeled"
-	TimelineUnlocked     TimelineItemKind = "unlocked"
+	TimelineAssigned             TimelineItemKind = "assigned"
+	TimelineBaseChanged          TimelineItemKind = "base_changed"
+	TimelineClosed               TimelineItemKind = "closed"
+	TimelineComment              TimelineItemKind = "comment"
+	TimelineConvertedToDraft     TimelineItemKind = "converted_to_draft"
+	TimelineDemilestoned         TimelineItemKind = "demilestoned"
+	TimelineHeadUpdated          TimelineItemKind = "head_updated"
+	TimelineLabeled              TimelineItemKind = "labeled"
+	TimelineLocked               TimelineItemKind = "locked"
+	TimelineMerged               TimelineItemKind = "merged"
+	TimelineMilestoned           TimelineItemKind = "milestoned"
+	TimelineReadyForReview       TimelineItemKind = "ready_for_review"
+	TimelineRenamed              TimelineItemKind = "renamed"
+	TimelineReopened             TimelineItemKind = "reopened"
+	TimelineReviewDismissed      TimelineItemKind = "review_dismissed"
+	TimelineReviewRequestRemoved TimelineItemKind = "review_request_removed"
+	TimelineReviewRequested      TimelineItemKind = "review_requested"
+	TimelineReviewed             TimelineItemKind = "reviewed"
+	TimelineUnassigned           TimelineItemKind = "unassigned"
+	TimelineUnlabeled            TimelineItemKind = "unlabeled"
+	TimelineUnlocked             TimelineItemKind = "unlocked"
 )
 
 // Valid indicates whether the value is a known member of the TimelineItemKind enum.
@@ -750,21 +903,39 @@ func (e TimelineItemKind) Valid() bool {
 	switch e {
 	case TimelineAssigned:
 		return true
+	case TimelineBaseChanged:
+		return true
 	case TimelineClosed:
 		return true
 	case TimelineComment:
 		return true
+	case TimelineConvertedToDraft:
+		return true
 	case TimelineDemilestoned:
+		return true
+	case TimelineHeadUpdated:
 		return true
 	case TimelineLabeled:
 		return true
 	case TimelineLocked:
 		return true
+	case TimelineMerged:
+		return true
 	case TimelineMilestoned:
+		return true
+	case TimelineReadyForReview:
 		return true
 	case TimelineRenamed:
 		return true
 	case TimelineReopened:
+		return true
+	case TimelineReviewDismissed:
+		return true
+	case TimelineReviewRequestRemoved:
+		return true
+	case TimelineReviewRequested:
+		return true
+	case TimelineReviewed:
 		return true
 	case TimelineUnassigned:
 		return true
@@ -870,6 +1041,24 @@ func (e UpdateIssueStateReason) Valid() bool {
 	case UpdateIssueStateReasonDuplicate:
 		return true
 	case UpdateIssueStateReasonNotPlanned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdatePullBranchMethod.
+const (
+	UpdateByMerge  UpdatePullBranchMethod = "merge"
+	UpdateByRebase UpdatePullBranchMethod = "rebase"
+)
+
+// Valid indicates whether the value is a known member of the UpdatePullBranchMethod enum.
+func (e UpdatePullBranchMethod) Valid() bool {
+	switch e {
+	case UpdateByMerge:
+		return true
+	case UpdateByRebase:
 		return true
 	default:
 		return false
@@ -1017,6 +1206,30 @@ func (e MilestoneStateFilterParam) Valid() bool {
 	case MilestoneStateFilterParamMilestoneStateClosed:
 		return true
 	case MilestoneStateFilterParamMilestoneStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PullStateFilterParam.
+const (
+	PullStateFilterParamPullStateAll    PullStateFilterParam = "all"
+	PullStateFilterParamPullStateClosed PullStateFilterParam = "closed"
+	PullStateFilterParamPullStateMerged PullStateFilterParam = "merged"
+	PullStateFilterParamPullStateOpen   PullStateFilterParam = "open"
+)
+
+// Valid indicates whether the value is a known member of the PullStateFilterParam enum.
+func (e PullStateFilterParam) Valid() bool {
+	switch e {
+	case PullStateFilterParamPullStateAll:
+		return true
+	case PullStateFilterParamPullStateClosed:
+		return true
+	case PullStateFilterParamPullStateMerged:
+		return true
+	case PullStateFilterParamPullStateOpen:
 		return true
 	default:
 		return false
@@ -1191,6 +1404,30 @@ func (e ListMilestonesParamsState) Valid() bool {
 	case ListMilestonesParamsStateMilestoneStateClosed:
 		return true
 	case ListMilestonesParamsStateMilestoneStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPullsParamsState.
+const (
+	ListPullsParamsStatePullStateAll    ListPullsParamsState = "all"
+	ListPullsParamsStatePullStateClosed ListPullsParamsState = "closed"
+	ListPullsParamsStatePullStateMerged ListPullsParamsState = "merged"
+	ListPullsParamsStatePullStateOpen   ListPullsParamsState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ListPullsParamsState enum.
+func (e ListPullsParamsState) Valid() bool {
+	switch e {
+	case ListPullsParamsStatePullStateAll:
+		return true
+	case ListPullsParamsStatePullStateClosed:
+		return true
+	case ListPullsParamsStatePullStateMerged:
+		return true
+	case ListPullsParamsStatePullStateOpen:
 		return true
 	default:
 		return false
@@ -1830,6 +2067,49 @@ type CreatePropertyDefinition struct {
 	Type       PropertyType        `json:"type"`
 }
 
+// CreatePull defines model for CreatePull.
+type CreatePull struct {
+	// Base The branch to merge it into.
+	Base  string  `json:"base"`
+	Body  *string `json:"body,omitempty"`
+	Draft *bool   `json:"draft,omitempty"`
+
+	// Head The branch with the change.
+	Head  string `json:"head"`
+	Title string `json:"title"`
+}
+
+// CreatePullReview defines model for CreatePullReview.
+type CreatePullReview struct {
+	// Body Required to request changes or comment without line comments.
+	Body     *string               `json:"body,omitempty"`
+	Comments *[]ReviewCommentDraft `json:"comments,omitempty"`
+
+	// CommitSha The head commit reviewed; by default the tip. 409 head_moved if it isn't.
+	CommitSha *string               `json:"commit_sha,omitempty"`
+	Event     CreatePullReviewEvent `json:"event"`
+}
+
+// CreatePullReviewEvent defines model for CreatePullReview.Event.
+type CreatePullReviewEvent string
+
+// CreatePullReviewComment defines model for CreatePullReviewComment.
+type CreatePullReviewComment struct {
+	Body string `json:"body"`
+
+	// CommitSha By default the head's tip.
+	CommitSha *string `json:"commit_sha,omitempty"`
+
+	// InReplyTo A thread's first comment: the reply takes its place, so path, line and side aren't given.
+	InReplyTo *openapi_types.UUID          `json:"in_reply_to,omitempty"`
+	Line      *int                         `json:"line,omitempty"`
+	Path      *string                      `json:"path,omitempty"`
+	Side      *CreatePullReviewCommentSide `json:"side,omitempty"`
+}
+
+// CreatePullReviewCommentSide defines model for CreatePullReviewComment.Side.
+type CreatePullReviewCommentSide string
+
 // CreateReaction defines model for CreateReaction.
 type CreateReaction struct {
 	Content ReactionContent `json:"content"`
@@ -1954,6 +2234,11 @@ type DeletedOrg struct {
 // DeletedOrgPage defines model for DeletedOrgPage.
 type DeletedOrgPage struct {
 	Items []DeletedOrg `json:"items"`
+}
+
+// DismissPullReview defines model for DismissPullReview.
+type DismissPullReview struct {
+	Message string `json:"message"`
 }
 
 // EnterpriseIdentityProvider defines model for EnterpriseIdentityProvider.
@@ -2209,6 +2494,9 @@ type Issue struct {
 	// Number Per repo, shared with pull requests; never reused.
 	Number int64 `json:"number"`
 
+	// PullRequest It is a pull request's conversation: see getPull at the same number.
+	PullRequest *bool `json:"pull_request,omitempty"`
+
 	// Reactions How many of each reaction, and which of them the caller gave.
 	Reactions Reactions  `json:"reactions"`
 	State     IssueState `json:"state"`
@@ -2368,6 +2656,26 @@ type LockIssue struct {
 
 // LockReason defines model for LockReason.
 type LockReason string
+
+// MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
+// pull request's commits replayed onto the base. fast_forward: the base
+// moves to the head, which must contain it.
+type MergeMethod string
+
+// MergePull defines model for MergePull.
+type MergePull struct {
+	CommitMessage *string `json:"commit_message,omitempty"`
+
+	// CommitTitle The merge or squash commit's first line; by default "Merge pull request #n from head" or the title (#n).
+	CommitTitle *string `json:"commit_title,omitempty"`
+
+	// DeleteBranch Delete the head branch once merged.
+	DeleteBranch *bool        `json:"delete_branch,omitempty"`
+	Method       *MergeMethod `json:"method,omitempty"`
+
+	// Sha The head commit you reviewed: 409 head_moved when it has moved since.
+	Sha *string `json:"sha,omitempty"`
+}
 
 // MergeStatus defines model for MergeStatus.
 type MergeStatus struct {
@@ -2579,6 +2887,153 @@ type PropertyTarget struct {
 // PropertyType defines model for PropertyType.
 type PropertyType string
 
+// Pull defines model for Pull.
+type Pull struct {
+	Additions int64      `json:"additions"`
+	Base      PullBranch `json:"base"`
+
+	// Behind Commits on base that head doesn't have.
+	Behind       int `json:"behind"`
+	ChangedFiles int `json:"changed_files"`
+
+	// Commits Commits on head that base doesn't have.
+	Commits         int        `json:"commits"`
+	ConflictedPaths *int       `json:"conflicted_paths,omitempty"`
+	Deletions       int64      `json:"deletions"`
+	Draft           bool       `json:"draft"`
+	Head            PullBranch `json:"head"`
+
+	// Issue The conversation: title, body, state, labels, assignees, milestone, comments and lock, through the issues API at the same number.
+	Issue          Issue   `json:"issue"`
+	MergeBaseSha   string  `json:"merge_base_sha"`
+	MergeCommitSha *string `json:"merge_commit_sha,omitempty"`
+
+	// MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
+	// pull request's commits replayed onto the base. fast_forward: the base
+	// moves to the head, which must contain it.
+	MergeMethod *MergeMethod `json:"merge_method,omitempty"`
+
+	// Mergeable Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist.
+	Mergeable *bool      `json:"mergeable,omitempty"`
+	Merged    bool       `json:"merged"`
+	MergedAt  *time.Time `json:"merged_at"`
+
+	// MergedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	MergedBy           *PrincipalRef  `json:"merged_by,omitempty"`
+	Number             int64          `json:"number"`
+	RequestedReviewers []PrincipalRef `json:"requested_reviewers"`
+
+	// ReviewDecision From each reviewer's latest review that isn't dismissed (comments don't
+	// count): changes_requested if any requests changes, else approved if any
+	// approves.
+	ReviewDecision ReviewDecision `json:"review_decision"`
+	ViewerCan      struct {
+		// Edit Change the title, body, base, draft or state.
+		Edit  bool `json:"edit"`
+		Merge bool `json:"merge"`
+
+		// Review Approve or request changes (not on your own).
+		Review       bool `json:"review"`
+		UpdateBranch bool `json:"update_branch"`
+	} `json:"viewer_can"`
+}
+
+// PullBranch defines model for PullBranch.
+type PullBranch struct {
+	// Ref The branch.
+	Ref string `json:"ref"`
+
+	// Sha Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.
+	Sha string `json:"sha"`
+}
+
+// PullPage defines model for PullPage.
+type PullPage struct {
+	Items      []Pull  `json:"items"`
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PullReview defines model for PullReview.
+type PullReview struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author PrincipalRef `json:"author"`
+	Body   string       `json:"body"`
+
+	// CommitSha The head commit reviewed.
+	CommitSha      string     `json:"commit_sha"`
+	DismissMessage *string    `json:"dismiss_message,omitempty"`
+	DismissedAt    *time.Time `json:"dismissed_at"`
+
+	// DismissedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	DismissedBy *PrincipalRef      `json:"dismissed_by,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// Stale The head has moved since.
+	Stale       bool            `json:"stale"`
+	State       PullReviewState `json:"state"`
+	SubmittedAt time.Time       `json:"submitted_at"`
+}
+
+// PullReviewComment defines model for PullReviewComment.
+type PullReviewComment struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author    PrincipalRef       `json:"author"`
+	Body      string             `json:"body"`
+	CommitSha string             `json:"commit_sha"`
+	CreatedAt time.Time          `json:"created_at"`
+	EditedAt  *time.Time         `json:"edited_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// InReplyTo The thread's first comment.
+	InReplyTo *openapi_types.UUID `json:"in_reply_to"`
+	Line      int                 `json:"line"`
+
+	// Outdated The head has moved since it was written.
+	Outdated bool   `json:"outdated"`
+	Path     string `json:"path"`
+
+	// Resolved The thread's; on its first comment.
+	Resolved bool `json:"resolved"`
+
+	// ResolvedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	ResolvedBy *PrincipalRef         `json:"resolved_by,omitempty"`
+	ReviewId   *openapi_types.UUID   `json:"review_id"`
+	Side       PullReviewCommentSide `json:"side"`
+	UpdatedAt  time.Time             `json:"updated_at"`
+	ViewerCan  struct {
+		Delete  bool `json:"delete"`
+		Edit    bool `json:"edit"`
+		Resolve bool `json:"resolve"`
+	} `json:"viewer_can"`
+}
+
+// PullReviewCommentSide defines model for PullReviewComment.Side.
+type PullReviewCommentSide string
+
+// PullReviewCommentBody defines model for PullReviewCommentBody.
+type PullReviewCommentBody struct {
+	Body string `json:"body"`
+}
+
+// PullReviewCommentPage defines model for PullReviewCommentPage.
+type PullReviewCommentPage struct {
+	Items      []PullReviewComment `json:"items"`
+	NextCursor *string             `json:"next_cursor"`
+}
+
+// PullReviewPage defines model for PullReviewPage.
+type PullReviewPage struct {
+	Items []PullReview `json:"items"`
+}
+
+// PullReviewState defines model for PullReviewState.
+type PullReviewState string
+
+// PullReviewerLogins defines model for PullReviewerLogins.
+type PullReviewerLogins struct {
+	Reviewers []string `json:"reviewers"`
+}
+
 // ReactionContent defines model for ReactionContent.
 type ReactionContent string
 
@@ -2660,6 +3115,24 @@ type Retention struct {
 	// DeletedRetentionDays How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it.
 	DeletedRetentionDays int `json:"deleted_retention_days"`
 }
+
+// ReviewCommentDraft defines model for ReviewCommentDraft.
+type ReviewCommentDraft struct {
+	Body string `json:"body"`
+	Line int    `json:"line"`
+	Path string `json:"path"`
+
+	// Side right: the line in the head; left: in the base (a removed line).
+	Side *ReviewCommentDraftSide `json:"side,omitempty"`
+}
+
+// ReviewCommentDraftSide right: the line in the head; left: in the base (a removed line).
+type ReviewCommentDraftSide string
+
+// ReviewDecision From each reviewer's latest review that isn't dismissed (comments don't
+// count): changes_requested if any requests changes, else approved if any
+// approves.
+type ReviewDecision string
 
 // Role defines model for Role.
 type Role struct {
@@ -3149,6 +3622,27 @@ type UpdatePropertyDefinition struct {
 	Required     *bool               `json:"required,omitempty"`
 }
 
+// UpdatePull defines model for UpdatePull.
+type UpdatePull struct {
+	Base  *string     `json:"base,omitempty"`
+	Body  *string     `json:"body,omitempty"`
+	Draft *bool       `json:"draft,omitempty"`
+	State *IssueState `json:"state,omitempty"`
+	Title *string     `json:"title,omitempty"`
+}
+
+// UpdatePullBranch defines model for UpdatePullBranch.
+type UpdatePullBranch struct {
+	// Method merge: merge base into head. rebase: replay head's commits onto base (rewrites head).
+	Method *UpdatePullBranchMethod `json:"method,omitempty"`
+
+	// Sha The head commit you expect.
+	Sha *string `json:"sha,omitempty"`
+}
+
+// UpdatePullBranchMethod merge: merge base into head. rebase: replay head's commits onto base (rewrites head).
+type UpdatePullBranchMethod string
+
 // UpdateRepository A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that false and empty values can be set, not mistaken for absent.
 type UpdateRepository struct {
@@ -3417,6 +3911,18 @@ type OwnerParam = string
 // PropertyParam defines model for PropertyParam.
 type PropertyParam = string
 
+// PullBaseFilterParam defines model for PullBaseFilterParam.
+type PullBaseFilterParam = string
+
+// PullDraftFilterParam defines model for PullDraftFilterParam.
+type PullDraftFilterParam = bool
+
+// PullHeadFilterParam defines model for PullHeadFilterParam.
+type PullHeadFilterParam = string
+
+// PullStateFilterParam defines model for PullStateFilterParam.
+type PullStateFilterParam string
+
 // ReactionContentParam defines model for ReactionContentParam.
 type ReactionContentParam = ReactionContent
 
@@ -3428,6 +3934,12 @@ type RepoIDParam = openapi_types.UUID
 
 // RepoParam defines model for RepoParam.
 type RepoParam = string
+
+// ReviewCommentIDParam defines model for ReviewCommentIDParam.
+type ReviewCommentIDParam = openapi_types.UUID
+
+// ReviewIDParam defines model for ReviewIDParam.
+type ReviewIDParam = openapi_types.UUID
 
 // RoleLevelParam Where the role is held. Custom roles are repo or org roles.
 type RoleLevelParam = RoleLevel
@@ -3962,6 +4474,43 @@ type ListMilestonesParams struct {
 // ListMilestonesParamsState defines parameters for ListMilestones.
 type ListMilestonesParamsState string
 
+// ListPullsParams defines parameters for ListPulls.
+type ListPullsParams struct {
+	State *ListPullsParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Base The base branch.
+	Base *PullBaseFilterParam `form:"base,omitempty" json:"base,omitempty"`
+
+	// Head The head branch.
+	Head *PullHeadFilterParam `form:"head,omitempty" json:"head,omitempty"`
+
+	// Author The author's login.
+	Author *IssueAuthorFilterParam `form:"author,omitempty" json:"author,omitempty"`
+
+	// Draft Only drafts (true) or only ready ones (false).
+	Draft *PullDraftFilterParam `form:"draft,omitempty" json:"draft,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPullsParamsState defines parameters for ListPulls.
+type ListPullsParamsState string
+
+// ListPullReviewCommentsParams defines parameters for ListPullReviewComments.
+type ListPullReviewCommentsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// MergePullParams defines parameters for MergePull.
+type MergePullParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
 // GetRawBlobParams defines parameters for GetRawBlob.
 type GetRawBlobParams struct {
 	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
@@ -4252,6 +4801,33 @@ type UpdateMilestoneJSONRequestBody = UpdateMilestone
 
 // ReplacePropertiesJSONRequestBody defines body for ReplaceProperties for application/json ContentType.
 type ReplacePropertiesJSONRequestBody = Properties
+
+// CreatePullJSONRequestBody defines body for CreatePull for application/json ContentType.
+type CreatePullJSONRequestBody = CreatePull
+
+// UpdatePullJSONRequestBody defines body for UpdatePull for application/json ContentType.
+type UpdatePullJSONRequestBody = UpdatePull
+
+// CreatePullReviewCommentJSONRequestBody defines body for CreatePullReviewComment for application/json ContentType.
+type CreatePullReviewCommentJSONRequestBody = CreatePullReviewComment
+
+// UpdatePullReviewCommentJSONRequestBody defines body for UpdatePullReviewComment for application/json ContentType.
+type UpdatePullReviewCommentJSONRequestBody = PullReviewCommentBody
+
+// MergePullJSONRequestBody defines body for MergePull for application/json ContentType.
+type MergePullJSONRequestBody = MergePull
+
+// RequestPullReviewersJSONRequestBody defines body for RequestPullReviewers for application/json ContentType.
+type RequestPullReviewersJSONRequestBody = PullReviewerLogins
+
+// CreatePullReviewJSONRequestBody defines body for CreatePullReview for application/json ContentType.
+type CreatePullReviewJSONRequestBody = CreatePullReview
+
+// DismissPullReviewJSONRequestBody defines body for DismissPullReview for application/json ContentType.
+type DismissPullReviewJSONRequestBody = DismissPullReview
+
+// UpdatePullBranchJSONRequestBody defines body for UpdatePullBranch for application/json ContentType.
+type UpdatePullBranchJSONRequestBody = UpdatePullBranch
 
 // CreateRepoRulesetJSONRequestBody defines body for CreateRepoRuleset for application/json ContentType.
 type CreateRepoRulesetJSONRequestBody = CreateRuleset
@@ -6430,6 +7006,235 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/properties (the `ReplaceProperties` operationId).
 	ReplaceProperties(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplacePropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPulls List pull requests
+	//
+	// Newest first. Only getPull compares the branches: here commits, behind,
+	// changed_files, additions and deletions are 0, and mergeable is absent.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls (the `ListPulls` operationId).
+	ListPulls(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPullsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullWithBody Open a pull request
+	//
+	// Both branches must be in this repo. 409 pull_exists when one from head into
+	// base is open already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+	CreatePullWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePull Open a pull request
+	//
+	// Both branches must be in this repo. 409 pull_exists when one from head into
+	// base is open already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+	CreatePull(ctx context.Context, owner OwnerParam, repo RepoParam, body CreatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPull Get a pull request
+	//
+	// Refreshes head and base from their branches, and computes mergeable.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number} (the `GetPull` operationId).
+	GetPull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullWithBody Change a pull request
+	//
+	// The author or a triager changes the title, body, base, draft or state (open
+	// or closed; merging is mergePull). A merged pull request can't be reopened.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+	UpdatePullWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePull Change a pull request
+	//
+	// The author or a triager changes the title, body, base, draft or state (open
+	// or closed; merging is mergePull). A merged pull request can't be reopened.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+	UpdatePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPullReviewComments List a pull request's line comments
+	//
+	// Oldest first; replies follow their thread.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/comments (the `ListPullReviewComments` operationId).
+	ListPullReviewComments(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewCommentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullReviewCommentWithBody Comment on a line
+	//
+	// A comment on a line of the diff, outside a review, or a reply to a thread.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+	CreatePullReviewCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullReviewComment Comment on a line
+	//
+	// A comment on a line of the diff, outside a review, or a reply to a thread.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+	CreatePullReviewComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePullReviewComment Delete a line comment
+	//
+	// Its author, or a triager.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `DeletePullReviewComment` operationId).
+	DeletePullReviewComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullReviewCommentWithBody Edit a line comment
+	//
+	// Its author's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+	UpdatePullReviewCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullReviewComment Edit a line comment
+	//
+	// Its author's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+	UpdatePullReviewComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, body UpdatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnresolvePullReviewThread Reopen a thread
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `UnresolvePullReviewThread` operationId).
+	UnresolvePullReviewThread(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolvePullReviewThread Resolve a thread
+	//
+	// On a thread's first comment: the pull request's author, the thread's, or a triager.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
+	ResolvePullReviewThread(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MergePullWithBody Merge a pull request
+	//
+	// Merges head into base by method (merge by default), as the caller, and
+	// closes the pull request. The base's rulesets apply as to a push. 409
+	// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+	// not_fast_forward or base_moved (retry). An agent's merge waits for its
+	// human's approval.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+	MergePullWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MergePull Merge a pull request
+	//
+	// Merges head into base by method (merge by default), as the caller, and
+	// closes the pull request. The base's rulesets apply as to a push. 409
+	// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+	// not_fast_forward or base_moved (retry). An agent's merge waits for its
+	// human's approval.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+	MergePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestPullReviewersWithBody Ask for reviews
+	//
+	// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+	RequestPullReviewersWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestPullReviewers Ask for reviews
+	//
+	// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+	RequestPullReviewers(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RequestPullReviewersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemovePullReviewRequest Withdraw a review request
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login} (the `RemovePullReviewRequest` operationId).
+	RemovePullReviewRequest(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPullReviews List a pull request's reviews
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
+	ListPullReviews(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullReviewWithBody Review a pull request
+	//
+	// Submits a review with its line comments. Authors can only comment on their
+	// own. Reviewing answers a request for the reviewer's review.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+	CreatePullReviewWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullReview Review a pull request
+	//
+	// Submits a review with its line comments. Authors can only comment on their
+	// own. Reviewing answers a request for the reviewer's review.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+	CreatePullReview(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissPullReviewWithBody Dismiss a review
+	//
+	// It no longer counts toward the review decision.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+	DismissPullReviewWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissPullReview Dismiss a review
+	//
+	// It no longer counts toward the review decision.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+	DismissPullReview(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body DismissPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullBranchWithBody Bring a pull request's branch up to date
+	//
+	// Merges base into head (merge), or replays head's commits onto base
+	// (rebase, which rewrites head). The head's rulesets apply.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+	UpdatePullBranchWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullBranch Bring a pull request's branch up to date
+	//
+	// Merges base into head (merge), or replays head's commits onto base
+	// (rebase, which rewrites head). The head's rulesets apply.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+	UpdatePullBranch(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRawBlob Get a file's bytes
 	//
@@ -10999,6 +11804,495 @@ func (c *Client) ReplacePropertiesWithBody(ctx context.Context, owner OwnerParam
 // Corresponds with PUT /repos/{owner}/{repo}/properties (the `ReplaceProperties` operationId).
 func (c *Client) ReplaceProperties(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplacePropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReplacePropertiesRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPulls List pull requests
+//
+// Newest first. Only getPull compares the branches: here commits, behind,
+// changed_files, additions and deletions are 0, and mergeable is absent.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls (the `ListPulls` operationId).
+func (c *Client) ListPulls(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPullsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPullsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullWithBody Open a pull request
+//
+// Both branches must be in this repo. 409 pull_exists when one from head into
+// base is open already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+func (c *Client) CreatePullWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePull Open a pull request
+//
+// Both branches must be in this repo. 409 pull_exists when one from head into
+// base is open already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+func (c *Client) CreatePull(ctx context.Context, owner OwnerParam, repo RepoParam, body CreatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPull Get a pull request
+//
+// Refreshes head and base from their branches, and computes mergeable.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number} (the `GetPull` operationId).
+func (c *Client) GetPull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullWithBody Change a pull request
+//
+// The author or a triager changes the title, body, base, draft or state (open
+// or closed; merging is mergePull). A merged pull request can't be reopened.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+func (c *Client) UpdatePullWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePull Change a pull request
+//
+// The author or a triager changes the title, body, base, draft or state (open
+// or closed; merging is mergePull). A merged pull request can't be reopened.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+func (c *Client) UpdatePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPullReviewComments List a pull request's line comments
+//
+// Oldest first; replies follow their thread.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/comments (the `ListPullReviewComments` operationId).
+func (c *Client) ListPullReviewComments(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewCommentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPullReviewCommentsRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullReviewCommentWithBody Comment on a line
+//
+// A comment on a line of the diff, outside a review, or a reply to a thread.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+func (c *Client) CreatePullReviewCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullReviewCommentRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullReviewComment Comment on a line
+//
+// A comment on a line of the diff, outside a review, or a reply to a thread.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+func (c *Client) CreatePullReviewComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullReviewCommentRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePullReviewComment Delete a line comment
+//
+// Its author, or a triager.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `DeletePullReviewComment` operationId).
+func (c *Client) DeletePullReviewComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePullReviewCommentRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullReviewCommentWithBody Edit a line comment
+//
+// Its author's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+func (c *Client) UpdatePullReviewCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullReviewCommentRequestWithBody(c.Server, owner, repo, number, commentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullReviewComment Edit a line comment
+//
+// Its author's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+func (c *Client) UpdatePullReviewComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, body UpdatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullReviewCommentRequest(c.Server, owner, repo, number, commentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnresolvePullReviewThread Reopen a thread
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `UnresolvePullReviewThread` operationId).
+func (c *Client) UnresolvePullReviewThread(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnresolvePullReviewThreadRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolvePullReviewThread Resolve a thread
+//
+// On a thread's first comment: the pull request's author, the thread's, or a triager.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
+func (c *Client) ResolvePullReviewThread(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolvePullReviewThreadRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MergePullWithBody Merge a pull request
+//
+// Merges head into base by method (merge by default), as the caller, and
+// closes the pull request. The base's rulesets apply as to a push. 409
+// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+// not_fast_forward or base_moved (retry). An agent's merge waits for its
+// human's approval.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+func (c *Client) MergePullWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergePullRequestWithBody(c.Server, owner, repo, number, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MergePull Merge a pull request
+//
+// Merges head into base by method (merge by default), as the caller, and
+// closes the pull request. The base's rulesets apply as to a push. 409
+// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+// not_fast_forward or base_moved (retry). An agent's merge waits for its
+// human's approval.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+func (c *Client) MergePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergePullRequest(c.Server, owner, repo, number, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestPullReviewersWithBody Ask for reviews
+//
+// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+func (c *Client) RequestPullReviewersWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestPullReviewersRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestPullReviewers Ask for reviews
+//
+// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+func (c *Client) RequestPullReviewers(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RequestPullReviewersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestPullReviewersRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemovePullReviewRequest Withdraw a review request
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login} (the `RemovePullReviewRequest` operationId).
+func (c *Client) RemovePullReviewRequest(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemovePullReviewRequestRequest(c.Server, owner, repo, number, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPullReviews List a pull request's reviews
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
+func (c *Client) ListPullReviews(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPullReviewsRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullReviewWithBody Review a pull request
+//
+// Submits a review with its line comments. Authors can only comment on their
+// own. Reviewing answers a request for the reviewer's review.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+func (c *Client) CreatePullReviewWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullReviewRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullReview Review a pull request
+//
+// Submits a review with its line comments. Authors can only comment on their
+// own. Reviewing answers a request for the reviewer's review.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+func (c *Client) CreatePullReview(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullReviewRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissPullReviewWithBody Dismiss a review
+//
+// It no longer counts toward the review decision.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+func (c *Client) DismissPullReviewWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissPullReviewRequestWithBody(c.Server, owner, repo, number, reviewId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissPullReview Dismiss a review
+//
+// It no longer counts toward the review decision.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+func (c *Client) DismissPullReview(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body DismissPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissPullReviewRequest(c.Server, owner, repo, number, reviewId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullBranchWithBody Bring a pull request's branch up to date
+//
+// Merges base into head (merge), or replays head's commits onto base
+// (rebase, which rewrites head). The head's rulesets apply.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+func (c *Client) UpdatePullBranchWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullBranchRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullBranch Bring a pull request's branch up to date
+//
+// Merges base into head (merge), or replays head's commits onto base
+// (rebase, which rewrites head). The head's rulesets apply.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+func (c *Client) UpdatePullBranch(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullBranchRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -22002,6 +23296,1120 @@ func NewReplacePropertiesRequestWithBody(server string, owner OwnerParam, repo R
 	return req, nil
 }
 
+// NewListPullsRequest constructs an http.Request for the ListPulls method
+func NewListPullsRequest(server string, owner OwnerParam, repo RepoParam, params *ListPullsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Base != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "base", *params.Base, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Head != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "head", *params.Head, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Author != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "author", *params.Author, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Draft != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "draft", *params.Draft, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePullRequest calls the generic CreatePull builder with application/json body
+func NewCreatePullRequest(server string, owner OwnerParam, repo RepoParam, body CreatePullJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePullRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreatePullRequestWithBody constructs an http.Request for the CreatePull method, with any body, and a specified content type
+func NewCreatePullRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPullRequest constructs an http.Request for the GetPull method
+func NewGetPullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePullRequest calls the generic UpdatePull builder with application/json body
+func NewUpdatePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePullRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewUpdatePullRequestWithBody constructs an http.Request for the UpdatePull method, with any body, and a specified content type
+func NewUpdatePullRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListPullReviewCommentsRequest constructs an http.Request for the ListPullReviewComments method
+func NewListPullReviewCommentsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewCommentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/comments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePullReviewCommentRequest calls the generic CreatePullReviewComment builder with application/json body
+func NewCreatePullReviewCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePullReviewCommentRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewCreatePullReviewCommentRequestWithBody constructs an http.Request for the CreatePullReviewComment method, with any body, and a specified content type
+func NewCreatePullReviewCommentRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/comments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeletePullReviewCommentRequest constructs an http.Request for the DeletePullReviewComment method
+func NewDeletePullReviewCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/comments/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePullReviewCommentRequest calls the generic UpdatePullReviewComment builder with application/json body
+func NewUpdatePullReviewCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, body UpdatePullReviewCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePullReviewCommentRequestWithBody(server, owner, repo, number, commentId, "application/json", bodyReader)
+}
+
+// NewUpdatePullReviewCommentRequestWithBody constructs an http.Request for the UpdatePullReviewComment method, with any body, and a specified content type
+func NewUpdatePullReviewCommentRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/comments/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUnresolvePullReviewThreadRequest constructs an http.Request for the UnresolvePullReviewThread method
+func NewUnresolvePullReviewThreadRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/comments/" + pathParam3 + "/resolution"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewResolvePullReviewThreadRequest constructs an http.Request for the ResolvePullReviewThread method
+func NewResolvePullReviewThreadRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/comments/" + pathParam3 + "/resolution"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMergePullRequest calls the generic MergePull builder with application/json body
+func NewMergePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMergePullRequestWithBody(server, owner, repo, number, params, "application/json", bodyReader)
+}
+
+// NewMergePullRequestWithBody constructs an http.Request for the MergePull method, with any body, and a specified content type
+func NewMergePullRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/merge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRequestPullReviewersRequest calls the generic RequestPullReviewers builder with application/json body
+func NewRequestPullReviewersRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RequestPullReviewersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRequestPullReviewersRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewRequestPullReviewersRequestWithBody constructs an http.Request for the RequestPullReviewers method, with any body, and a specified content type
+func NewRequestPullReviewersRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/requested-reviewers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemovePullReviewRequestRequest constructs an http.Request for the RemovePullReviewRequest method
+func NewRemovePullReviewRequestRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/requested-reviewers/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListPullReviewsRequest constructs an http.Request for the ListPullReviews method
+func NewListPullReviewsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/reviews"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePullReviewRequest calls the generic CreatePullReview builder with application/json body
+func NewCreatePullReviewRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePullReviewRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewCreatePullReviewRequestWithBody constructs an http.Request for the CreatePullReview method, with any body, and a specified content type
+func NewCreatePullReviewRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/reviews"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDismissPullReviewRequest calls the generic DismissPullReview builder with application/json body
+func NewDismissPullReviewRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body DismissPullReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDismissPullReviewRequestWithBody(server, owner, repo, number, reviewId, "application/json", bodyReader)
+}
+
+// NewDismissPullReviewRequestWithBody constructs an http.Request for the DismissPullReview method, with any body, and a specified content type
+func NewDismissPullReviewRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "review_id", reviewId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/reviews/" + pathParam3 + "/dismissal"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUpdatePullBranchRequest calls the generic UpdatePullBranch builder with application/json body
+func NewUpdatePullBranchRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullBranchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePullBranchRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewUpdatePullBranchRequestWithBody constructs an http.Request for the UpdatePullBranch method, with any body, and a specified content type
+func NewUpdatePullBranchRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/update-branch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetRawBlobRequest constructs an http.Request for the GetRawBlob method
 func NewGetRawBlobRequest(server string, owner OwnerParam, repo RepoParam, params *GetRawBlobParams) (*http.Request, error) {
 	var err error
@@ -25609,6 +28017,251 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/properties (the `ReplaceProperties` operationId).
 	ReplacePropertiesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body ReplacePropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplacePropertiesResponse, error)
+
+	// ListPullsWithResponse List pull requests
+	//
+	// Newest first. Only getPull compares the branches: here commits, behind,
+	// changed_files, additions and deletions are 0, and mergeable is absent.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls (the `ListPulls` operationId).
+	ListPullsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPullsParams, reqEditors ...RequestEditorFn) (*ListPullsResponse, error)
+
+	// CreatePullWithBodyWithResponse Open a pull request
+	//
+	// Both branches must be in this repo. 409 pull_exists when one from head into
+	// base is open already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+	CreatePullWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullResponse, error)
+
+	// CreatePullWithResponse Open a pull request
+	//
+	// Both branches must be in this repo. 409 pull_exists when one from head into
+	// base is open already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+	CreatePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullResponse, error)
+
+	// GetPullWithResponse Get a pull request
+	//
+	// Refreshes head and base from their branches, and computes mergeable.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number} (the `GetPull` operationId).
+	GetPullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullResponse, error)
+
+	// UpdatePullWithBodyWithResponse Change a pull request
+	//
+	// The author or a triager changes the title, body, base, draft or state (open
+	// or closed; merging is mergePull). A merged pull request can't be reopened.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+	UpdatePullWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullResponse, error)
+
+	// UpdatePullWithResponse Change a pull request
+	//
+	// The author or a triager changes the title, body, base, draft or state (open
+	// or closed; merging is mergePull). A merged pull request can't be reopened.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+	UpdatePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullResponse, error)
+
+	// ListPullReviewCommentsWithResponse List a pull request's line comments
+	//
+	// Oldest first; replies follow their thread.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/comments (the `ListPullReviewComments` operationId).
+	ListPullReviewCommentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewCommentsParams, reqEditors ...RequestEditorFn) (*ListPullReviewCommentsResponse, error)
+
+	// CreatePullReviewCommentWithBodyWithResponse Comment on a line
+	//
+	// A comment on a line of the diff, outside a review, or a reply to a thread.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+	CreatePullReviewCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullReviewCommentResponse, error)
+
+	// CreatePullReviewCommentWithResponse Comment on a line
+	//
+	// A comment on a line of the diff, outside a review, or a reply to a thread.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+	CreatePullReviewCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullReviewCommentResponse, error)
+
+	// DeletePullReviewCommentWithResponse Delete a line comment
+	//
+	// Its author, or a triager.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `DeletePullReviewComment` operationId).
+	DeletePullReviewCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*DeletePullReviewCommentResponse, error)
+
+	// UpdatePullReviewCommentWithBodyWithResponse Edit a line comment
+	//
+	// Its author's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+	UpdatePullReviewCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullReviewCommentResponse, error)
+
+	// UpdatePullReviewCommentWithResponse Edit a line comment
+	//
+	// Its author's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+	UpdatePullReviewCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, body UpdatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullReviewCommentResponse, error)
+
+	// UnresolvePullReviewThreadWithResponse Reopen a thread
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `UnresolvePullReviewThread` operationId).
+	UnresolvePullReviewThreadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*UnresolvePullReviewThreadResponse, error)
+
+	// ResolvePullReviewThreadWithResponse Resolve a thread
+	//
+	// On a thread's first comment: the pull request's author, the thread's, or a triager.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
+	ResolvePullReviewThreadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*ResolvePullReviewThreadResponse, error)
+
+	// MergePullWithBodyWithResponse Merge a pull request
+	//
+	// Merges head into base by method (merge by default), as the caller, and
+	// closes the pull request. The base's rulesets apply as to a push. 409
+	// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+	// not_fast_forward or base_moved (retry). An agent's merge waits for its
+	// human's approval.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+	MergePullWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergePullResponse, error)
+
+	// MergePullWithResponse Merge a pull request
+	//
+	// Merges head into base by method (merge by default), as the caller, and
+	// closes the pull request. The base's rulesets apply as to a push. 409
+	// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+	// not_fast_forward or base_moved (retry). An agent's merge waits for its
+	// human's approval.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+	MergePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*MergePullResponse, error)
+
+	// RequestPullReviewersWithBodyWithResponse Ask for reviews
+	//
+	// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+	RequestPullReviewersWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestPullReviewersResponse, error)
+
+	// RequestPullReviewersWithResponse Ask for reviews
+	//
+	// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+	RequestPullReviewersWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RequestPullReviewersJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestPullReviewersResponse, error)
+
+	// RemovePullReviewRequestWithResponse Withdraw a review request
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login} (the `RemovePullReviewRequest` operationId).
+	RemovePullReviewRequestWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemovePullReviewRequestResponse, error)
+
+	// ListPullReviewsWithResponse List a pull request's reviews
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
+	ListPullReviewsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListPullReviewsResponse, error)
+
+	// CreatePullReviewWithBodyWithResponse Review a pull request
+	//
+	// Submits a review with its line comments. Authors can only comment on their
+	// own. Reviewing answers a request for the reviewer's review.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+	CreatePullReviewWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullReviewResponse, error)
+
+	// CreatePullReviewWithResponse Review a pull request
+	//
+	// Submits a review with its line comments. Authors can only comment on their
+	// own. Reviewing answers a request for the reviewer's review.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+	CreatePullReviewWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullReviewResponse, error)
+
+	// DismissPullReviewWithBodyWithResponse Dismiss a review
+	//
+	// It no longer counts toward the review decision.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+	DismissPullReviewWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DismissPullReviewResponse, error)
+
+	// DismissPullReviewWithResponse Dismiss a review
+	//
+	// It no longer counts toward the review decision.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+	DismissPullReviewWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body DismissPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*DismissPullReviewResponse, error)
+
+	// UpdatePullBranchWithBodyWithResponse Bring a pull request's branch up to date
+	//
+	// Merges base into head (merge), or replays head's commits onto base
+	// (rebase, which rewrites head). The head's rulesets apply.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+	UpdatePullBranchWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullBranchResponse, error)
+
+	// UpdatePullBranchWithResponse Bring a pull request's branch up to date
+	//
+	// Merges base into head (merge), or replays head's commits onto base
+	// (rebase, which rewrites head). The head's rulesets apply.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+	UpdatePullBranchWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullBranchResponse, error)
 
 	// GetRawBlobWithResponse Get a file's bytes
 	//
@@ -36596,6 +39249,1102 @@ func (r ReplacePropertiesResponse) ContentType() string {
 	return ""
 }
 
+type ListPullsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPullsResponse) GetJSON200() *PullPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPullsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPullsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPullsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPullsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPullsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPullsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Pull
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePullResponse) GetJSON201() *Pull {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreatePullResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreatePullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePullResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreatePullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePullResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePullResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdatePullResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPullReviewCommentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReviewCommentPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPullReviewCommentsResponse) GetJSON200() *PullReviewCommentPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPullReviewCommentsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPullReviewCommentsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPullReviewCommentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPullReviewCommentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPullReviewCommentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPullReviewCommentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePullReviewCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PullReviewComment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePullReviewCommentResponse) GetJSON201() *PullReviewComment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreatePullReviewCommentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreatePullReviewCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePullReviewCommentResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreatePullReviewCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePullReviewCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePullReviewCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePullReviewCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePullReviewCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeletePullReviewCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePullReviewCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePullReviewCommentResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePullReviewCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePullReviewCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePullReviewCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePullReviewCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePullReviewCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePullReviewCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReviewComment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePullReviewCommentResponse) GetJSON200() *PullReviewComment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePullReviewCommentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePullReviewCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdatePullReviewCommentResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePullReviewCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePullReviewCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePullReviewCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePullReviewCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePullReviewCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnresolvePullReviewThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReviewComment
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnresolvePullReviewThreadResponse) GetJSON200() *PullReviewComment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnresolvePullReviewThreadResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UnresolvePullReviewThreadResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnresolvePullReviewThreadResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnresolvePullReviewThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnresolvePullReviewThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnresolvePullReviewThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnresolvePullReviewThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ResolvePullReviewThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReviewComment
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResolvePullReviewThreadResponse) GetJSON200() *PullReviewComment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResolvePullReviewThreadResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResolvePullReviewThreadResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResolvePullReviewThreadResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResolvePullReviewThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResolvePullReviewThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResolvePullReviewThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResolvePullReviewThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// MergePullResponse202Headers the declared response headers of an HTTP 202 response for MergePull
+type MergePullResponse202Headers struct {
+	Location *string
+}
+
+type MergePullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *MergePullResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MergePullResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r MergePullResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r MergePullResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MergePullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r MergePullResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MergePullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MergePullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MergePullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MergePullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MergePullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RequestPullReviewersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RequestPullReviewersResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RequestPullReviewersResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RequestPullReviewersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RequestPullReviewersResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RequestPullReviewersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RequestPullReviewersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RequestPullReviewersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RequestPullReviewersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RequestPullReviewersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemovePullReviewRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemovePullReviewRequestResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemovePullReviewRequestResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemovePullReviewRequestResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemovePullReviewRequestResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemovePullReviewRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemovePullReviewRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemovePullReviewRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemovePullReviewRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPullReviewsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReviewPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPullReviewsResponse) GetJSON200() *PullReviewPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPullReviewsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPullReviewsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPullReviewsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPullReviewsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPullReviewsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPullReviewsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePullReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PullReview
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePullReviewResponse) GetJSON201() *PullReview {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreatePullReviewResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreatePullReviewResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePullReviewResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreatePullReviewResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePullReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePullReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePullReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePullReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissPullReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReview
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DismissPullReviewResponse) GetJSON200() *PullReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DismissPullReviewResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DismissPullReviewResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DismissPullReviewResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DismissPullReviewResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissPullReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissPullReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissPullReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissPullReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePullBranchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePullBranchResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePullBranchResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePullBranchResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdatePullBranchResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePullBranchResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePullBranchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePullBranchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePullBranchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePullBranchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetRawBlobResponse200Headers the declared response headers of an HTTP 200 response for GetRawBlob
 type GetRawBlobResponse200Headers struct {
 	CacheControl *string
@@ -41620,6 +45369,407 @@ func (c *ClientWithResponses) ReplacePropertiesWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseReplacePropertiesResponse(rsp)
+}
+
+// ListPullsWithResponse List pull requests
+//
+// Newest first. Only getPull compares the branches: here commits, behind,
+// changed_files, additions and deletions are 0, and mergeable is absent.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls (the `ListPulls` operationId).
+func (c *ClientWithResponses) ListPullsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPullsParams, reqEditors ...RequestEditorFn) (*ListPullsResponse, error) {
+	rsp, err := c.ListPulls(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPullsResponse(rsp)
+}
+
+// CreatePullWithBodyWithResponse Open a pull request
+//
+// Both branches must be in this repo. 409 pull_exists when one from head into
+// base is open already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+func (c *ClientWithResponses) CreatePullWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullResponse, error) {
+	rsp, err := c.CreatePullWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullResponse(rsp)
+}
+
+// CreatePullWithResponse Open a pull request
+//
+// Both branches must be in this repo. 409 pull_exists when one from head into
+// base is open already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls (the `CreatePull` operationId).
+func (c *ClientWithResponses) CreatePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullResponse, error) {
+	rsp, err := c.CreatePull(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullResponse(rsp)
+}
+
+// GetPullWithResponse Get a pull request
+//
+// Refreshes head and base from their branches, and computes mergeable.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number} (the `GetPull` operationId).
+func (c *ClientWithResponses) GetPullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullResponse, error) {
+	rsp, err := c.GetPull(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullResponse(rsp)
+}
+
+// UpdatePullWithBodyWithResponse Change a pull request
+//
+// The author or a triager changes the title, body, base, draft or state (open
+// or closed; merging is mergePull). A merged pull request can't be reopened.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+func (c *ClientWithResponses) UpdatePullWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullResponse, error) {
+	rsp, err := c.UpdatePullWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullResponse(rsp)
+}
+
+// UpdatePullWithResponse Change a pull request
+//
+// The author or a triager changes the title, body, base, draft or state (open
+// or closed; merging is mergePull). A merged pull request can't be reopened.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
+func (c *ClientWithResponses) UpdatePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullResponse, error) {
+	rsp, err := c.UpdatePull(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullResponse(rsp)
+}
+
+// ListPullReviewCommentsWithResponse List a pull request's line comments
+//
+// Oldest first; replies follow their thread.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/comments (the `ListPullReviewComments` operationId).
+func (c *ClientWithResponses) ListPullReviewCommentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewCommentsParams, reqEditors ...RequestEditorFn) (*ListPullReviewCommentsResponse, error) {
+	rsp, err := c.ListPullReviewComments(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPullReviewCommentsResponse(rsp)
+}
+
+// CreatePullReviewCommentWithBodyWithResponse Comment on a line
+//
+// A comment on a line of the diff, outside a review, or a reply to a thread.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+func (c *ClientWithResponses) CreatePullReviewCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullReviewCommentResponse, error) {
+	rsp, err := c.CreatePullReviewCommentWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullReviewCommentResponse(rsp)
+}
+
+// CreatePullReviewCommentWithResponse Comment on a line
+//
+// A comment on a line of the diff, outside a review, or a reply to a thread.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/comments (the `CreatePullReviewComment` operationId).
+func (c *ClientWithResponses) CreatePullReviewCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullReviewCommentResponse, error) {
+	rsp, err := c.CreatePullReviewComment(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullReviewCommentResponse(rsp)
+}
+
+// DeletePullReviewCommentWithResponse Delete a line comment
+//
+// Its author, or a triager.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `DeletePullReviewComment` operationId).
+func (c *ClientWithResponses) DeletePullReviewCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*DeletePullReviewCommentResponse, error) {
+	rsp, err := c.DeletePullReviewComment(ctx, owner, repo, number, commentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePullReviewCommentResponse(rsp)
+}
+
+// UpdatePullReviewCommentWithBodyWithResponse Edit a line comment
+//
+// Its author's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+func (c *ClientWithResponses) UpdatePullReviewCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullReviewCommentResponse, error) {
+	rsp, err := c.UpdatePullReviewCommentWithBody(ctx, owner, repo, number, commentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullReviewCommentResponse(rsp)
+}
+
+// UpdatePullReviewCommentWithResponse Edit a line comment
+//
+// Its author's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id} (the `UpdatePullReviewComment` operationId).
+func (c *ClientWithResponses) UpdatePullReviewCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, body UpdatePullReviewCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullReviewCommentResponse, error) {
+	rsp, err := c.UpdatePullReviewComment(ctx, owner, repo, number, commentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullReviewCommentResponse(rsp)
+}
+
+// UnresolvePullReviewThreadWithResponse Reopen a thread
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `UnresolvePullReviewThread` operationId).
+func (c *ClientWithResponses) UnresolvePullReviewThreadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*UnresolvePullReviewThreadResponse, error) {
+	rsp, err := c.UnresolvePullReviewThread(ctx, owner, repo, number, commentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnresolvePullReviewThreadResponse(rsp)
+}
+
+// ResolvePullReviewThreadWithResponse Resolve a thread
+//
+// On a thread's first comment: the pull request's author, the thread's, or a triager.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
+func (c *ClientWithResponses) ResolvePullReviewThreadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*ResolvePullReviewThreadResponse, error) {
+	rsp, err := c.ResolvePullReviewThread(ctx, owner, repo, number, commentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolvePullReviewThreadResponse(rsp)
+}
+
+// MergePullWithBodyWithResponse Merge a pull request
+//
+// Merges head into base by method (merge by default), as the caller, and
+// closes the pull request. The base's rulesets apply as to a push. 409
+// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+// not_fast_forward or base_moved (retry). An agent's merge waits for its
+// human's approval.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+func (c *ClientWithResponses) MergePullWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergePullResponse, error) {
+	rsp, err := c.MergePullWithBody(ctx, owner, repo, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergePullResponse(rsp)
+}
+
+// MergePullWithResponse Merge a pull request
+//
+// Merges head into base by method (merge by default), as the caller, and
+// closes the pull request. The base's rulesets apply as to a push. 409
+// not_open, draft, head_moved (sha isn't the head), merge_conflict,
+// not_fast_forward or base_moved (retry). An agent's merge waits for its
+// human's approval.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
+func (c *ClientWithResponses) MergePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*MergePullResponse, error) {
+	rsp, err := c.MergePull(ctx, owner, repo, number, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergePullResponse(rsp)
+}
+
+// RequestPullReviewersWithBodyWithResponse Ask for reviews
+//
+// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+func (c *ClientWithResponses) RequestPullReviewersWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestPullReviewersResponse, error) {
+	rsp, err := c.RequestPullReviewersWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestPullReviewersResponse(rsp)
+}
+
+// RequestPullReviewersWithResponse Ask for reviews
+//
+// Each must be a user who can read the pull request, not its author. At most 15 at a time.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/requested-reviewers (the `RequestPullReviewers` operationId).
+func (c *ClientWithResponses) RequestPullReviewersWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RequestPullReviewersJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestPullReviewersResponse, error) {
+	rsp, err := c.RequestPullReviewers(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestPullReviewersResponse(rsp)
+}
+
+// RemovePullReviewRequestWithResponse Withdraw a review request
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login} (the `RemovePullReviewRequest` operationId).
+func (c *ClientWithResponses) RemovePullReviewRequestWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemovePullReviewRequestResponse, error) {
+	rsp, err := c.RemovePullReviewRequest(ctx, owner, repo, number, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemovePullReviewRequestResponse(rsp)
+}
+
+// ListPullReviewsWithResponse List a pull request's reviews
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
+func (c *ClientWithResponses) ListPullReviewsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListPullReviewsResponse, error) {
+	rsp, err := c.ListPullReviews(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPullReviewsResponse(rsp)
+}
+
+// CreatePullReviewWithBodyWithResponse Review a pull request
+//
+// Submits a review with its line comments. Authors can only comment on their
+// own. Reviewing answers a request for the reviewer's review.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+func (c *ClientWithResponses) CreatePullReviewWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullReviewResponse, error) {
+	rsp, err := c.CreatePullReviewWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullReviewResponse(rsp)
+}
+
+// CreatePullReviewWithResponse Review a pull request
+//
+// Submits a review with its line comments. Authors can only comment on their
+// own. Reviewing answers a request for the reviewer's review.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews (the `CreatePullReview` operationId).
+func (c *ClientWithResponses) CreatePullReviewWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullReviewResponse, error) {
+	rsp, err := c.CreatePullReview(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullReviewResponse(rsp)
+}
+
+// DismissPullReviewWithBodyWithResponse Dismiss a review
+//
+// It no longer counts toward the review decision.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+func (c *ClientWithResponses) DismissPullReviewWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DismissPullReviewResponse, error) {
+	rsp, err := c.DismissPullReviewWithBody(ctx, owner, repo, number, reviewId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissPullReviewResponse(rsp)
+}
+
+// DismissPullReviewWithResponse Dismiss a review
+//
+// It no longer counts toward the review decision.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal (the `DismissPullReview` operationId).
+func (c *ClientWithResponses) DismissPullReviewWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body DismissPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*DismissPullReviewResponse, error) {
+	rsp, err := c.DismissPullReview(ctx, owner, repo, number, reviewId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissPullReviewResponse(rsp)
+}
+
+// UpdatePullBranchWithBodyWithResponse Bring a pull request's branch up to date
+//
+// Merges base into head (merge), or replays head's commits onto base
+// (rebase, which rewrites head). The head's rulesets apply.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+func (c *ClientWithResponses) UpdatePullBranchWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullBranchResponse, error) {
+	rsp, err := c.UpdatePullBranchWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullBranchResponse(rsp)
+}
+
+// UpdatePullBranchWithResponse Bring a pull request's branch up to date
+//
+// Merges base into head (merge), or replays head's commits onto base
+// (rebase, which rewrites head). The head's rulesets apply.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/update-branch (the `UpdatePullBranch` operationId).
+func (c *ClientWithResponses) UpdatePullBranchWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullBranchResponse, error) {
+	rsp, err := c.UpdatePullBranch(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullBranchResponse(rsp)
 }
 
 // GetRawBlobWithResponse Get a file's bytes
@@ -50374,6 +54524,856 @@ func ParseReplacePropertiesResponse(rsp *http.Response) (*ReplacePropertiesRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPullsResponse parses an HTTP response from a ListPullsWithResponse call
+func ParseListPullsResponse(rsp *http.Response) (*ListPullsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPullsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePullResponse parses an HTTP response from a CreatePullWithResponse call
+func ParseCreatePullResponse(rsp *http.Response) (*CreatePullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullResponse parses an HTTP response from a GetPullWithResponse call
+func ParseGetPullResponse(rsp *http.Response) (*GetPullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePullResponse parses an HTTP response from a UpdatePullWithResponse call
+func ParseUpdatePullResponse(rsp *http.Response) (*UpdatePullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPullReviewCommentsResponse parses an HTTP response from a ListPullReviewCommentsWithResponse call
+func ParseListPullReviewCommentsResponse(rsp *http.Response) (*ListPullReviewCommentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPullReviewCommentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReviewCommentPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePullReviewCommentResponse parses an HTTP response from a CreatePullReviewCommentWithResponse call
+func ParseCreatePullReviewCommentResponse(rsp *http.Response) (*CreatePullReviewCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePullReviewCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PullReviewComment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePullReviewCommentResponse parses an HTTP response from a DeletePullReviewCommentWithResponse call
+func ParseDeletePullReviewCommentResponse(rsp *http.Response) (*DeletePullReviewCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePullReviewCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePullReviewCommentResponse parses an HTTP response from a UpdatePullReviewCommentWithResponse call
+func ParseUpdatePullReviewCommentResponse(rsp *http.Response) (*UpdatePullReviewCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePullReviewCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReviewComment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnresolvePullReviewThreadResponse parses an HTTP response from a UnresolvePullReviewThreadWithResponse call
+func ParseUnresolvePullReviewThreadResponse(rsp *http.Response) (*UnresolvePullReviewThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnresolvePullReviewThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReviewComment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResolvePullReviewThreadResponse parses an HTTP response from a ResolvePullReviewThreadWithResponse call
+func ParseResolvePullReviewThreadResponse(rsp *http.Response) (*ResolvePullReviewThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResolvePullReviewThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReviewComment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMergePullResponse parses an HTTP response from a MergePullWithResponse call
+func ParseMergePullResponse(rsp *http.Response) (*MergePullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MergePullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers MergePullResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRequestPullReviewersResponse parses an HTTP response from a RequestPullReviewersWithResponse call
+func ParseRequestPullReviewersResponse(rsp *http.Response) (*RequestPullReviewersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RequestPullReviewersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemovePullReviewRequestResponse parses an HTTP response from a RemovePullReviewRequestWithResponse call
+func ParseRemovePullReviewRequestResponse(rsp *http.Response) (*RemovePullReviewRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemovePullReviewRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPullReviewsResponse parses an HTTP response from a ListPullReviewsWithResponse call
+func ParseListPullReviewsResponse(rsp *http.Response) (*ListPullReviewsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPullReviewsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReviewPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePullReviewResponse parses an HTTP response from a CreatePullReviewWithResponse call
+func ParseCreatePullReviewResponse(rsp *http.Response) (*CreatePullReviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePullReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PullReview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissPullReviewResponse parses an HTTP response from a DismissPullReviewWithResponse call
+func ParseDismissPullReviewResponse(rsp *http.Response) (*DismissPullReviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissPullReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePullBranchResponse parses an HTTP response from a UpdatePullBranchWithResponse call
+func ParseUpdatePullBranchResponse(rsp *http.Response) (*UpdatePullBranchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePullBranchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

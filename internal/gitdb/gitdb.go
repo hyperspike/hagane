@@ -582,6 +582,37 @@ func (g *Git) UpdateRefs(ctx context.Context, k server.RepoKey, updates ...serve
 	return nil
 }
 
+var mergeMethods = map[string]gitv1.MergeMethod{"merge": gitv1.MergeMethod_MERGE_METHOD_MERGE,
+	"squash": gitv1.MergeMethod_MERGE_METHOD_SQUASH, "rebase": gitv1.MergeMethod_MERGE_METHOD_REBASE,
+	"fast_forward": gitv1.MergeMethod_MERGE_METHOD_FAST_FORWARD, "rebase_onto_source": gitv1.MergeMethod_MERGE_METHOD_REBASE_ONTO_SOURCE}
+
+func (g *Git) Merge(ctx context.Context, k server.RepoKey, m server.Merge) (string, error) {
+	method, ok := mergeMethods[m.Method]
+	if !ok {
+		return "", fmt.Errorf("gitdb: no merge method %q", m.Method)
+	}
+	who := &gitv1.Signature{Name: []byte(m.Author.Name), Email: []byte(m.Author.Email),
+		When: timestamppb.New(m.Author.Date), Timezone: "+0000"}
+	r, err := g.c.Operation.MergeBranch(as(ctx), &gitv1.MergeBranchRequest{Header: write(k), TargetBranch: heads + m.Target,
+		ExpectedTarget: m.ExpectedTarget, Source: m.Source, Method: method, Author: who, Committer: who, Message: []byte(m.Message)})
+	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
+		// A conflict carries its paths; a refused fast-forward, none.
+		c := &server.MergeConflict{}
+		for _, d := range st.Details() {
+			if l, ok := d.(*gitv1.ListConflictsResponse); ok {
+				for _, x := range l.GetConflicts() {
+					c.Paths = append(c.Paths, string(x.GetPath()))
+				}
+			}
+		}
+		return "", c
+	}
+	if err != nil {
+		return "", statusError(err)
+	}
+	return r.GetCommitId(), nil
+}
+
 func (g *Git) SetHead(ctx context.Context, k server.RepoKey, branch string) error {
 	_, err := g.c.Repository.SetHead(as(ctx), &gitv1.SetHeadRequest{Header: write(k), Branch: heads + branch})
 	if err != nil {

@@ -100,6 +100,8 @@ tags:
     description: The event outbox
   - name: webhooks
     description: Webhooks, the event outbox's consumer
+  - name: pulls
+    description: Pull requests and reviews
 paths:
   /repositories/{repo_id}:
     parameters:
@@ -4311,6 +4313,559 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listPulls
+      summary: List pull requests
+      description: |
+        Newest first. Only getPull compares the branches: here commits, behind,
+        changed_files, additions and deletions are 0, and mergeable is absent.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/PullStateFilterParam'
+        - $ref: '#/components/parameters/PullBaseFilterParam'
+        - $ref: '#/components/parameters/PullHeadFilterParam'
+        - $ref: '#/components/parameters/IssueAuthorFilterParam'
+        - $ref: '#/components/parameters/PullDraftFilterParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of pull requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createPull
+      summary: Open a pull request
+      description: |
+        Both branches must be in this repo. 409 pull_exists when one from head into
+        base is open already.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePull'
+      responses:
+        '201':
+          description: Opened.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getPull
+      summary: Get a pull request
+      description: |
+        Refreshes head and base from their branches, and computes mergeable.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The pull request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updatePull
+      summary: Change a pull request
+      description: |
+        The author or a triager changes the title, body, base, draft or state (open
+        or closed; merging is mergePull). A merged pull request can't be reopened.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePull'
+      responses:
+        '200':
+          description: The pull request as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/merge:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: mergePull
+      summary: Merge a pull request
+      description: |
+        Merges head into base by method (merge by default), as the caller, and
+        closes the pull request. The base's rulesets apply as to a push. 409
+        not_open, draft, head_moved (sha isn't the head), merge_conflict,
+        not_fast_forward or base_moved (retry). An agent's merge waits for its
+        human's approval.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: pull.merged
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergePull'
+      responses:
+        '200':
+          description: Merged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/update-branch:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: updatePullBranch
+      summary: Bring a pull request's branch up to date
+      description: |
+        Merges base into head (merge), or replays head's commits onto base
+        (rebase, which rewrites head). The head's rulesets apply.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.branch.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePullBranch'
+      responses:
+        '200':
+          description: The pull request, updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/reviews:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listPullReviews
+      summary: List a pull request's reviews
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createPullReview
+      summary: Review a pull request
+      description: |
+        Submits a review with its line comments. Authors can only comment on their
+        own. Reviewing answers a request for the reviewer's review.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.reviewed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePullReview'
+      responses:
+        '201':
+          description: Submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReview'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ReviewIDParam'
+    put:
+      operationId: dismissPullReview
+      summary: Dismiss a review
+      description: |
+        It no longer counts toward the review decision.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.review.dismissed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DismissPullReview'
+      responses:
+        '200':
+          description: Dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReview'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/comments:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listPullReviewComments
+      summary: List a pull request's line comments
+      description: |
+        Oldest first; replies follow their thread.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of line comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewCommentPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createPullReviewComment
+      summary: Comment on a line
+      description: |
+        A comment on a line of the diff, outside a review, or a reply to a thread.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.comment.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePullReviewComment'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewComment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ReviewCommentIDParam'
+    patch:
+      operationId: updatePullReviewComment
+      summary: Edit a line comment
+      description: |
+        Its author's.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.comment.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PullReviewCommentBody'
+      responses:
+        '200':
+          description: The comment as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewComment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deletePullReviewComment
+      summary: Delete a line comment
+      description: |
+        Its author, or a triager.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.comment.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ReviewCommentIDParam'
+    put:
+      operationId: resolvePullReviewThread
+      summary: Resolve a thread
+      description: |
+        On a thread's first comment: the pull request's author, the thread's, or a triager.
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.thread.resolved
+      responses:
+        '200':
+          description: Resolved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewComment'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unresolvePullReviewThread
+      summary: Reopen a thread
+      tags:
+        - pulls
+      x-permission: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.thread.unresolved
+      responses:
+        '200':
+          description: Unresolved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewComment'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/requested-reviewers:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: requestPullReviewers
+      summary: Ask for reviews
+      description: |
+        Each must be a user who can read the pull request, not its author. At most 15 at a time.
+      tags:
+        - pulls
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.reviewers.requested
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PullReviewerLogins'
+      responses:
+        '200':
+          description: The pull request as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/LoginParam'
+    delete:
+      operationId: removePullReviewRequest
+      summary: Withdraw a review request
+      tags:
+        - pulls
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.reviewers.removed
+      responses:
+        '200':
+          description: The pull request as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/hooks:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -6233,6 +6788,8 @@ components:
             issues:read: Read issues, their comments, labels and milestones.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
             repo:webhooks: See and manage repositories' webhooks.
+            pulls:read: Read pull requests, their reviews and their conversations.
+            pulls:write: Open, review and merge pull requests, as far as your role allows.
             org:webhooks: See and manage orgs' webhooks.
     session:
       type: apiKey
@@ -6603,6 +7160,57 @@ components:
         format: int64
         minimum: 0
         default: 0
+    ReviewIDParam:
+      name: review_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReviewCommentIDParam:
+      name: comment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PullStateFilterParam:
+      name: state
+      in: query
+      schema:
+        type: string
+        enum:
+          - open
+          - closed
+          - merged
+          - all
+        default: open
+        x-enum-varnames:
+          - PullStateOpen
+          - PullStateClosed
+          - PullStateMerged
+          - PullStateAll
+    PullBaseFilterParam:
+      name: base
+      in: query
+      description: The base branch.
+      schema:
+        type: string
+        maxLength: 255
+    PullHeadFilterParam:
+      name: head
+      in: query
+      description: The head branch.
+      schema:
+        type: string
+        maxLength: 255
+    PullDraftFilterParam:
+      name: draft
+      in: query
+      description: Only drafts (true) or only ready ones (false).
+      schema:
+        type: boolean
+        x-go-type-skip-optional-pointer: false
     WebhookIDParam:
       name: hook_id
       in: path
@@ -6696,6 +7304,506 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    PullBranch:
+      type: object
+      required:
+        - ref
+        - sha
+      properties:
+        ref:
+          type: string
+          description: The branch.
+        sha:
+          type: string
+          description: 'Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.'
+    MergeMethod:
+      type: string
+      enum:
+        - merge
+        - squash
+        - rebase
+        - fast_forward
+      description: |
+        merge: a merge commit. squash: one commit of the change. rebase: the
+        pull request's commits replayed onto the base. fast_forward: the base
+        moves to the head, which must contain it.
+      x-enum-varnames:
+        - MergeMethodMerge
+        - MergeMethodSquash
+        - MergeMethodRebase
+        - MergeMethodFastForward
+    ReviewDecision:
+      type: string
+      enum:
+        - approved
+        - changes_requested
+        - none
+      description: |
+        From each reviewer's latest review that isn't dismissed (comments don't
+        count): changes_requested if any requests changes, else approved if any
+        approves.
+      x-enum-varnames:
+        - DecisionApproved
+        - DecisionChangesRequested
+        - DecisionNone
+    Pull:
+      type: object
+      required:
+        - number
+        - issue
+        - head
+        - base
+        - merge_base_sha
+        - draft
+        - merged
+        - commits
+        - behind
+        - changed_files
+        - additions
+        - deletions
+        - requested_reviewers
+        - review_decision
+        - viewer_can
+      properties:
+        number:
+          type: integer
+          format: int64
+        issue:
+          allOf:
+            - $ref: '#/components/schemas/Issue'
+          description: 'The conversation: title, body, state, labels, assignees, milestone, comments and lock, through the issues API at the same number.'
+        head:
+          $ref: '#/components/schemas/PullBranch'
+        base:
+          $ref: '#/components/schemas/PullBranch'
+        merge_base_sha:
+          type: string
+        draft:
+          type: boolean
+        merged:
+          type: boolean
+        merged_at:
+          type: string
+          format: date-time
+          nullable: true
+        merged_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        merge_commit_sha:
+          type: string
+        merge_method:
+          $ref: '#/components/schemas/MergeMethod'
+        mergeable:
+          type: boolean
+          description: 'Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist.'
+          x-go-type-skip-optional-pointer: false
+        conflicted_paths:
+          type: integer
+        commits:
+          type: integer
+          description: Commits on head that base doesn't have.
+        behind:
+          type: integer
+          description: Commits on base that head doesn't have.
+        changed_files:
+          type: integer
+        additions:
+          type: integer
+          format: int64
+        deletions:
+          type: integer
+          format: int64
+        requested_reviewers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        review_decision:
+          $ref: '#/components/schemas/ReviewDecision'
+        viewer_can:
+          type: object
+          required:
+            - edit
+            - merge
+            - review
+            - update_branch
+          properties:
+            edit:
+              type: boolean
+              description: Change the title, body, base, draft or state.
+            merge:
+              type: boolean
+            review:
+              type: boolean
+              description: Approve or request changes (not on your own).
+            update_branch:
+              type: boolean
+    PullPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pull'
+        next_cursor:
+          type: string
+          nullable: true
+    CreatePull:
+      type: object
+      required:
+        - title
+        - head
+        - base
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+        body:
+          type: string
+          maxLength: 65536
+        head:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The branch with the change.
+        base:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The branch to merge it into.
+        draft:
+          type: boolean
+    UpdatePull:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+          x-go-type-skip-optional-pointer: false
+        body:
+          type: string
+          maxLength: 65536
+          x-go-type-skip-optional-pointer: false
+        state:
+          allOf:
+            - $ref: '#/components/schemas/IssueState'
+          x-go-type-skip-optional-pointer: false
+        base:
+          type: string
+          minLength: 1
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        draft:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    MergePull:
+      type: object
+      properties:
+        method:
+          allOf:
+            - $ref: '#/components/schemas/MergeMethod'
+          x-go-type-skip-optional-pointer: false
+        commit_title:
+          type: string
+          maxLength: 256
+          description: 'The merge or squash commit''s first line; by default "Merge pull request #n from head" or the title (#n).'
+        commit_message:
+          type: string
+          maxLength: 65536
+        sha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          description: 'The head commit you reviewed: 409 head_moved when it has moved since.'
+        delete_branch:
+          type: boolean
+          description: Delete the head branch once merged.
+    UpdatePullBranch:
+      type: object
+      properties:
+        method:
+          type: string
+          enum:
+            - merge
+            - rebase
+          description: 'merge: merge base into head. rebase: replay head''s commits onto base (rewrites head).'
+          x-enum-varnames:
+            - UpdateByMerge
+            - UpdateByRebase
+          x-go-type-skip-optional-pointer: false
+        sha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          description: The head commit you expect.
+          x-go-type-skip-optional-pointer: false
+    PullReviewState:
+      type: string
+      enum:
+        - commented
+        - approved
+        - changes_requested
+        - dismissed
+      x-enum-varnames:
+        - ReviewCommented
+        - ReviewApproved
+        - ReviewChangesRequested
+        - ReviewDismissed
+    PullReview:
+      type: object
+      required:
+        - id
+        - author
+        - state
+        - body
+        - commit_sha
+        - stale
+        - submitted_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        state:
+          $ref: '#/components/schemas/PullReviewState'
+        body:
+          type: string
+        commit_sha:
+          type: string
+          description: The head commit reviewed.
+        stale:
+          type: boolean
+          description: The head has moved since.
+        submitted_at:
+          type: string
+          format: date-time
+        dismissed_at:
+          type: string
+          format: date-time
+          nullable: true
+        dismissed_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        dismiss_message:
+          type: string
+    PullReviewPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullReview'
+    ReviewCommentDraft:
+      type: object
+      required:
+        - path
+        - line
+        - body
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        line:
+          type: integer
+          minimum: 1
+        side:
+          type: string
+          enum:
+            - left
+            - right
+          default: right
+          description: 'right: the line in the head; left: in the base (a removed line).'
+          x-enum-varnames:
+            - SideLeft
+            - SideRight
+        body:
+          type: string
+          minLength: 1
+          maxLength: 65536
+    CreatePullReview:
+      type: object
+      required:
+        - event
+      properties:
+        event:
+          type: string
+          enum:
+            - approve
+            - request_changes
+            - comment
+          x-enum-varnames:
+            - ReviewEventApprove
+            - ReviewEventRequestChanges
+            - ReviewEventComment
+        body:
+          type: string
+          maxLength: 65536
+          description: Required to request changes or comment without line comments.
+        commit_sha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          description: The head commit reviewed; by default the tip. 409 head_moved if it isn't.
+        comments:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ReviewCommentDraft'
+    DismissPullReview:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    PullReviewComment:
+      type: object
+      required:
+        - id
+        - author
+        - path
+        - line
+        - side
+        - commit_sha
+        - outdated
+        - body
+        - resolved
+        - created_at
+        - updated_at
+        - viewer_can
+      properties:
+        id:
+          type: string
+          format: uuid
+        review_id:
+          type: string
+          format: uuid
+          nullable: true
+        in_reply_to:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread's first comment.
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        path:
+          type: string
+        line:
+          type: integer
+        side:
+          type: string
+          enum:
+            - left
+            - right
+          x-enum-varnames:
+            - CommentSideLeft
+            - CommentSideRight
+        commit_sha:
+          type: string
+        outdated:
+          type: boolean
+          description: The head has moved since it was written.
+        body:
+          type: string
+        resolved:
+          type: boolean
+          description: The thread's; on its first comment.
+        resolved_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        viewer_can:
+          type: object
+          required:
+            - edit
+            - delete
+            - resolve
+          properties:
+            edit:
+              type: boolean
+            delete:
+              type: boolean
+            resolve:
+              type: boolean
+    PullReviewCommentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullReviewComment'
+        next_cursor:
+          type: string
+          nullable: true
+    CreatePullReviewComment:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 65536
+        in_reply_to:
+          type: string
+          format: uuid
+          description: 'A thread''s first comment: the reply takes its place, so path, line and side aren''t given.'
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        line:
+          type: integer
+          minimum: 1
+        side:
+          type: string
+          enum:
+            - left
+            - right
+          default: right
+          x-enum-varnames:
+            - NewSideLeft
+            - NewSideRight
+        commit_sha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          description: By default the head's tip.
+    PullReviewCommentBody:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 65536
+    PullReviewerLogins:
+      type: object
+      required:
+        - reviewers
+      properties:
+        reviewers:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
     Webhook:
       type: object
       required:
@@ -7140,6 +8248,9 @@ components:
           type: integer
           format: int64
           description: Per repo, shared with pull requests; never reused.
+        pull_request:
+          type: boolean
+          description: 'It is a pull request''s conversation: see getPull at the same number.'
         title:
           type: string
         body:
@@ -7410,6 +8521,15 @@ components:
             - demilestoned
             - locked
             - unlocked
+            - merged
+            - base_changed
+            - head_updated
+            - converted_to_draft
+            - ready_for_review
+            - reviewed
+            - review_dismissed
+            - review_requested
+            - review_request_removed
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -7423,6 +8543,15 @@ components:
             - TimelineDemilestoned
             - TimelineLocked
             - TimelineUnlocked
+            - TimelineMerged
+            - TimelineBaseChanged
+            - TimelineHeadUpdated
+            - TimelineConvertedToDraft
+            - TimelineReadyForReview
+            - TimelineReviewed
+            - TimelineReviewDismissed
+            - TimelineReviewRequested
+            - TimelineReviewRequestRemoved
         at:
           type: string
           format: date-time
