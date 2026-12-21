@@ -16,7 +16,7 @@ only the modules allowed), with the violations involving it
 (`RulesForModule`); declarations carry none, so that the common lookup
 does not read the whole module graph. The MCP prompts are built
 (`internal/mcp/prompts.go`, mirrored by the client proxy; see "MCP
-prompts"). Not yet built: the signal on introduction. Code:
+prompts"). The signal on introduction is built (see below). Code:
 `internal/codegraph/rules.go` (parsing and evaluation, shared by server
 and client), `internal/codegraph/rules_read.go`, `internal/extract/rules`,
 `internal/client/rules.go`, `cmd/codeboard/client_rules.go`. The
@@ -162,6 +162,16 @@ A violation names the rule and gives one shortest chain of imports from
   it (`client-attribution.md`) gets a signal naming the rule, the chain
   and the reason. That is the fastest feedback available: seconds after
   the commit, while the change is fresh, not in CI.
+  Built 2026-12-21. When the graph has rules, or the sync writes the
+  rules file, the ingest keeps the module graph from before it writes
+  and, in the same transaction, checks the rules as they are after it
+  against both (`RuleChanges`), so a rule added together with the code
+  it forbids counts as introduced. The result's `rules_introduced` holds
+  at most 20 violations. `AfterIngest` (`internal/server/rulesignal.go`)
+  signals them to the syncing agent, or else to the syncer's agents
+  present in the scope; nobody present is not an error. A graph without
+  rules pays one lookup of the rules file per ingest. The client's sync
+  output does not show them yet: the RPC response has no field for them.
 - **`codeboard client rules check`:** evaluates the rules over the
   client's own extraction of the working tree, without the server. It
   exits non-zero on a violation, for CI and pre-commit hooks. This needs

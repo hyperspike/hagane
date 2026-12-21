@@ -166,6 +166,11 @@ type IngestResult struct {
 	FieldsRedacted int `json:"fields_redacted"`
 	// ExternalRefsWritten counts the external references stored.
 	ExternalRefsWritten int64 `json:"external_refs_written,omitempty"`
+	// RulesIntroduced are the architecture rule violations this ingest
+	// introduced: the graph's rules (as they are after it) fail in ways
+	// they did not on the previous ingest (code-graph-rules.md, "A signal
+	// on introduction"). A graph's first ingest introduces none.
+	RulesIntroduced []DiffViolation `json:"rules_introduced,omitempty"`
 }
 
 // ConflictError means the graph's head moved since the client's base.

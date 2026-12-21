@@ -282,6 +282,15 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 	// the deletes.
 	paths, keep := sum.paths, sum.keep
 
+	// The module graph before the ingest, when rules may apply after it:
+	// the graph has rules, or the ingest writes the rules file.
+	var before *ModuleGraph
+	if head != "" {
+		if before, err = rulesBaseline(ctx, q, g.ID, paths); err != nil {
+			return IngestResult{}, err
+		}
+	}
+
 	// A graph's first ingest has nothing to compare with.
 	var cl *changeLog
 	if head != "" {
@@ -343,6 +352,12 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 			return IngestResult{}, err
 		}
 		res.ExternalRefsWritten += ext
+	}
+
+	if before != nil {
+		if res.RulesIntroduced, err = rulesIntroduced(ctx, q, g.ID, *before); err != nil {
+			return IngestResult{}, err
+		}
 	}
 
 	commit, extractor := v.Commit, v.Extractor

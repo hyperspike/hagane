@@ -182,7 +182,13 @@ func New(opts Options) *Server {
 	mcpOpts.Todos = todoSvc
 	// A sync, or a findings upload, re-checks the todos citing the branch
 	// and tells their claimants what changed (docs/decisions/todos.md).
-	graphs.AfterIngest = todoSvc.AfterIngest
+	// It also tells the syncer which architecture rules it broke
+	// (docs/decisions/code-graph-rules.md, "A signal on introduction").
+	rules := signalRules(signalSvc, opts.Logger)
+	graphs.AfterIngest = func(ctx context.Context, p memory.Principal, scope string, res codegraph.IngestResult) {
+		rules(ctx, p, scope, res)
+		todoSvc.AfterIngest(ctx, p, scope, res)
+	}
 	findingSvc := findings.New(opts.Pool, graphs)
 	findingSvc.AfterUpload = todoSvc.Recheck
 	mcpOpts.Findings = findingSvc

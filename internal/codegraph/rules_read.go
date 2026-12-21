@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"vouchersecurity.com/codeboard/internal/memory"
@@ -209,3 +210,44 @@ func involves(v RuleViolation, key string) bool {
 	}
 	return slices.ContainsFunc(v.Path, func(h CycleHop) bool { return h.From == key || h.To == key })
 }
+
+// rulesBaseline is the module graph of graph id before an ingest that
+// replaces paths, or nil when no rules can apply after it: the graph has
+// no rule nodes and the ingest does not write the rules file.
+func rulesBaseline(ctx context.Context, q *db.Queries, id uuid.UUID, paths []string) (*ModuleGraph, error) {
+	g := Graph{ID: id}
+	if !slices.Contains(paths, RulesPath) {
+		rules, err := storedRules(ctx, q, g)
+		if err != nil || len(rules) == 0 {
+			return nil, err
+		}
+	}
+	mg, err := moduleGraph(ctx, q, g)
+	if err != nil {
+		return nil, err
+	}
+	return &mg, nil
+}
+
+// rulesIntroduced checks the graph's rules, after an ingest, against its
+// module graph then and before (RuleChanges), and returns the violations
+// introduced, at most maxRulesIntroduced.
+func rulesIntroduced(ctx context.Context, q *db.Queries, id uuid.UUID, before ModuleGraph) ([]DiffViolation, error) {
+	g := Graph{ID: id}
+	rules, err := storedRules(ctx, q, g)
+	if err != nil || len(rules) == 0 {
+		return nil, err
+	}
+	after, err := moduleGraph(ctx, q, g)
+	if err != nil {
+		return nil, err
+	}
+	in, _ := RuleChanges(rules, before, after)
+	if len(in) > maxRulesIntroduced {
+		in = in[:maxRulesIntroduced]
+	}
+	return in, nil
+}
+
+// maxRulesIntroduced bounds the violations an ingest reports.
+const maxRulesIntroduced = 20

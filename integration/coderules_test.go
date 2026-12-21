@@ -176,3 +176,39 @@ func TestCodeGraphModuleDiff(t *testing.T) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
+
+// TestCodeGraphIngestIntroducesViolation: an ingest reports the rule
+// violations it introduced since the previous ingest of the branch, which
+// the server signals to the syncer.
+func TestCodeGraphIngestIntroducesViolation(t *testing.T) {
+	f := newGraphFixture(t)
+	goPkg := func(pkg, file string, imports ...string) codegraph.File {
+		g := importer(file, "go", false, imports...)
+		g.Nodes = append(g.Nodes, codegraph.Node{Key: pkg, Kind: "package", Name: pkg})
+		g.Edges = append(g.Edges, codegraph.Edge{Src: pkg, Dst: file, Kind: "contains", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+		return g
+	}
+	ruleText := "forbid api -> db   # go through svc\n"
+	res := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{
+		goPkg("db", "db/db.go"), goPkg("svc", "svc/svc.go", "db"), goPkg("api", "api/api.go", "svc"), rules.File(ruleText)}})
+	if len(res.RulesIntroduced) != 0 {
+		t.Fatalf("first ingest: %+v", res.RulesIntroduced)
+	}
+	// api imports db directly; the transitive chain already existed, so the
+	// violation key (api to db) is the same and nothing is new.
+	res = f.ingest(t, f.writer, codegraph.IngestInput{Commit: c2, BaseCommit: c1, Files: []codegraph.File{goPkg("api", "api/api.go", "svc", "db")}})
+	if len(res.RulesIntroduced) != 0 {
+		t.Fatalf("an existing violation by another path: %+v", res.RulesIntroduced)
+	}
+	// A new rule written in the same sync as the code it forbids.
+	res = f.ingest(t, f.writer, codegraph.IngestInput{Commit: c3, BaseCommit: c2, Files: []codegraph.File{
+		goPkg("db", "db/db.go", "api"), rules.File(ruleText + "acyclic *\n")}})
+	if len(res.RulesIntroduced) != 1 || res.RulesIntroduced[0].Rule != "acyclic *" || len(res.RulesIntroduced[0].Members) == 0 {
+		t.Fatalf("cycle: %+v", res.RulesIntroduced)
+	}
+	// Unchanged again: nothing new.
+	res = f.ingest(t, f.writer, codegraph.IngestInput{Commit: c4, BaseCommit: c3, Files: []codegraph.File{goPkg("svc", "svc/svc.go", "db")}})
+	if len(res.RulesIntroduced) != 0 {
+		t.Fatalf("no change: %+v", res.RulesIntroduced)
+	}
+}
