@@ -50,19 +50,21 @@ RulesetRule:
   properties:
     type:
       type: string
-      enum: [creation, update, deletion, non_fast_forward, agents, pull_request]
+      enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks]
       description: |
         creation: nobody may create a matching ref. update: nobody may move
         an existing one (merging included). deletion: nobody may delete one.
         non_fast_forward: nobody may force-push one. agents: agents may not
         create, update or delete one. pull_request: an existing branch moves
         only by merging a pull request (mergePull), which must meet the
-        rule's parameters. Over git, creation and update are told apart
+        rule's parameters. required_status_checks: a pull request into a
+        matching branch merges only once the statuses its parameters name
+        succeed on its head (it refuses no push). Over git, creation and update are told apart
         only when gitdb runs Hagane's policy hook; without it, either
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: The pull_request rule's; no other rule has any.
+      description: 'The pull_request rule''s (the review fields) or the required_status_checks rule''s (the check fields); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -71,6 +73,17 @@ PullRequestRuleParameters:
     dismiss_stale_reviews_on_push: {type: boolean, description: Count only approvals of the head as it is now.}
     require_code_owner_review: {type: boolean, description: 'An approval from an owner (CODEOWNERS on the base) of each changed file that has one.'}
     required_review_thread_resolution: {type: boolean, description: Every line-comment thread resolved.}
+    required_status_checks:
+      type: array
+      maxItems: 50
+      items: {$ref: '#/RequiredStatusCheck'}
+      description: required_status_checks' statuses that must succeed on the head.
+    strict_required_status_checks_policy: {type: boolean, description: 'required_status_checks'': the head must also have every commit of the base, so the checks ran on what will merge.'}
+RequiredStatusCheck:
+  type: object
+  required: [context]
+  properties:
+    context: {type: string, minLength: 1, maxLength: 255, description: A commit status's context.}
 BypassActor:
   type: object
   required: [kind, name]

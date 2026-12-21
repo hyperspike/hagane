@@ -365,6 +365,10 @@ paths:
     $ref: paths/code-commits.yaml
   /repos/{owner}/{repo}/commits/{sha}:
     $ref: paths/code-commit.yaml
+  /repos/{owner}/{repo}/commits/{sha}/status:
+    $ref: paths/repo-commit-status.yaml
+  /repos/{owner}/{repo}/statuses/{sha}:
+    $ref: paths/repo-commit-statuses.yaml
   /repos/{owner}/{repo}/compare:
     $ref: paths/code-compare.yaml
   /repos/{owner}/{repo}/compare/files:
@@ -425,6 +429,7 @@ components:
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
             pulls:write: Open, review and merge pull requests, as far as your role allows.
+            repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
     session:
       type: apiKey
@@ -781,6 +786,16 @@ components:
       $ref: components/pulls.yaml#/PullBranch
     PullRequestRuleParameters:
       $ref: components/rulesets.yaml#/PullRequestRuleParameters
+    RequiredStatusCheck:
+      $ref: components/rulesets.yaml#/RequiredStatusCheck
+    StatusState:
+      $ref: components/statuses.yaml#/StatusState
+    CreateCommitStatus:
+      $ref: components/statuses.yaml#/CreateCommitStatus
+    CommitStatus:
+      $ref: components/statuses.yaml#/CommitStatus
+    CombinedStatus:
+      $ref: components/statuses.yaml#/CombinedStatus
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     PullTeamRef:

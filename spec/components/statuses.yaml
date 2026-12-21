@@ -1,0 +1,34 @@
+StatusState:
+  type: string
+  enum: [pending, success, failure, error]
+  x-enum-varnames: [StatusPending, StatusSuccess, StatusFailure, StatusError]
+CreateCommitStatus:
+  type: object
+  required: [state]
+  properties:
+    state: {$ref: '#/StatusState'}
+    context: {type: string, maxLength: 255, description: 'What reports it, such as ci/build; default "default".'}
+    description: {type: string, maxLength: 1024}
+    target_url: {type: string, maxLength: 2048, description: 'Where to see the details: an http or https URL.'}
+CommitStatus:
+  type: object
+  required: [id, sha, context, state, description, target_url, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    sha: {type: string}
+    context: {type: string}
+    state: {$ref: '#/StatusState'}
+    description: {type: string}
+    target_url: {type: string}
+    creator: {$ref: 'issues.yaml#/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+CombinedStatus:
+  type: object
+  required: [sha, state, statuses]
+  properties:
+    sha: {type: string}
+    state: {$ref: '#/StatusState'}
+    statuses:
+      type: array
+      items: {$ref: '#/CommitStatus'}
+      description: The latest in each context, by context.

@@ -97,6 +97,20 @@ type Avatar struct {
 	UpdatedAt    time.Time
 }
 
+type CommitStatus struct {
+	ID          uuid.UUID
+	Seq         int64
+	RepoID      uuid.UUID
+	Sha         string
+	Context     string
+	State       string
+	Description string
+	TargetUrl   string
+	CreatorID   *uuid.UUID
+	OnBehalfOf  *uuid.UUID
+	CreatedAt   time.Time
+}
+
 type Credential struct {
 	ID          uuid.UUID
 	PrincipalID uuid.UUID

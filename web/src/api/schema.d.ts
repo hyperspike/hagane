@@ -3354,6 +3354,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/commits/{sha}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a commit's combined status
+         * @description The latest status in each context, by context, and their combination:
+         *     failure if any failed or errored, else pending if any is pending or
+         *     there are none, else success.
+         */
+        get: operations["getCombinedStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/statuses/{sha}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a commit's status in a context
+         * @description What CI says of a commit: pending, success, failure or error, in a
+         *     context (default `default`). The latest in each context is the commit's
+         *     status there; a required_status_checks rule blocks merging a pull
+         *     request until its head's required contexts succeed. Writes
+         *     `status.created` to the outbox. 404 for a commit the repo doesn't have;
+         *     409 past 1000 statuses on one commit.
+         */
+        post: operations["createCommitStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/compare": {
         parameters: {
             query?: never;
@@ -3563,10 +3622,49 @@ export interface components {
             require_code_owner_review?: boolean;
             /** @description Every line-comment thread resolved. */
             required_review_thread_resolution?: boolean;
+            /** @description required_status_checks' statuses that must succeed on the head. */
+            required_status_checks?: components["schemas"]["RequiredStatusCheck"][];
+            /** @description required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge. */
+            strict_required_status_checks_policy?: boolean;
+        };
+        RequiredStatusCheck: {
+            /** @description A commit status's context. */
+            context: string;
+        };
+        /** @enum {string} */
+        StatusState: "pending" | "success" | "failure" | "error";
+        CreateCommitStatus: {
+            state: components["schemas"]["StatusState"];
+            /** @description What reports it, such as ci/build; default "default". */
+            context?: string;
+            description?: string;
+            /** @description Where to see the details: an http or https URL. */
+            target_url?: string;
+        };
+        CommitStatus: {
+            /** Format: uuid */
+            id: string;
+            sha: string;
+            context: string;
+            state: components["schemas"]["StatusState"];
+            description: string;
+            target_url: string;
+            creator?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        CombinedStatus: {
+            sha: string;
+            state: components["schemas"]["StatusState"];
+            /** @description The latest in each context, by context. */
+            statuses: components["schemas"]["CommitStatus"][];
         };
         MergeBlocker: {
-            /** @enum {string} */
-            kind: "approvals" | "changes_requested" | "code_owners" | "threads";
+            /**
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.
+             * @enum {string}
+             */
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind";
             message: string;
             ruleset: string;
             /** Format: uuid */
@@ -4906,13 +5004,15 @@ export interface components {
              *     non_fast_forward: nobody may force-push one. agents: agents may not
              *     create, update or delete one. pull_request: an existing branch moves
              *     only by merging a pull request (mergePull), which must meet the
-             *     rule's parameters. Over git, creation and update are told apart
+             *     rule's parameters. required_status_checks: a pull request into a
+             *     matching branch merges only once the statuses its parameters name
+             *     succeed on its head (it refuses no push). Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request";
-            /** @description The pull_request rule's; no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks";
+            /** @description The pull_request rule's (the review fields) or the required_status_checks rule's (the check fields); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
@@ -12154,6 +12254,68 @@ export interface operations {
             };
             304: components["responses"]["NotModifiedResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getCombinedStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The combined status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombinedStatus"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createCommitStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCommitStatus"];
+            };
+        };
+        responses: {
+            /** @description Set. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitStatus"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -239,8 +239,9 @@ MergeBlocker:
   properties:
     kind:
       type: string
-      enum: [approvals, changes_requested, code_owners, threads]
-      x-enum-varnames: [BlockerApprovals, BlockerChangesRequested, BlockerCodeOwners, BlockerThreads]
+      enum: [approvals, changes_requested, code_owners, threads, status_checks, behind]
+      x-enum-varnames: [BlockerApprovals, BlockerChangesRequested, BlockerCodeOwners, BlockerThreads, BlockerStatusChecks, BlockerBehind]
+      description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.'
     message: {type: string}
     ruleset: {type: string}
     ruleset_id: {type: string, format: uuid}

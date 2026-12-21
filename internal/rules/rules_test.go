@@ -124,12 +124,26 @@ func TestPullRequestRule(t *testing.T) {
 		t.Error("the update rule let a merge through")
 	}
 	// Stored rules: strings, and pull_request with parameters, both ways.
-	raw := EncodeRules([]string{Deletion, PullRequest}, &PullRequestParams{RequiredApprovals: 2, CodeOwners: true})
-	types, p := ParseRules(raw)
-	if !slices.Equal(types, []string{Deletion, PullRequest}) || p == nil || p.RequiredApprovals != 2 || !p.CodeOwners {
-		t.Errorf("round trip %s: %v %+v", raw, types, p)
+	raw := EncodeRules([]string{Deletion, PullRequest, RequiredStatusChecks}, Params{
+		PullRequest: &PullRequestParams{RequiredApprovals: 2, CodeOwners: true}, StatusChecks: &StatusCheckParams{Contexts: []string{"ci"}, Strict: true}})
+	types, ps := ParseRules(raw)
+	p, c := ps.PullRequest, ps.StatusChecks
+	if !slices.Equal(types, []string{Deletion, PullRequest, RequiredStatusChecks}) || p == nil || p.RequiredApprovals != 2 || !p.CodeOwners ||
+		c == nil || !slices.Equal(c.Contexts, []string{"ci"}) || !c.Strict {
+		t.Errorf("round trip %s: %v %+v %+v", raw, types, p, c)
 	}
-	if types, p := ParseRules([]byte(`["update","agents"]`)); !slices.Equal(types, []string{UpdateRule, Agents}) || p != nil {
-		t.Errorf("legacy: %v %+v", types, p)
+	if types, ps := ParseRules([]byte(`["update","agents"]`)); !slices.Equal(types, []string{UpdateRule, Agents}) || ps.PullRequest != nil || ps.StatusChecks != nil {
+		t.Errorf("legacy: %v %+v", types, ps)
+	}
+	// Required checks refuse no ref change: they block merges.
+	chk := []Ruleset{{ID: "3", Name: "ci", Level: "repo", Target: "branch", Enforcement: "active", RefInclude: []string{"main"},
+		Rules: []string{RequiredStatusChecks}, StatusChecks: &StatusCheckParams{Contexts: []string{"ci"}}}}
+	for _, op := range []Op{Create, Update, Write, ForcePush, Delete, Merge} {
+		if b, _ := Check(chk, repo, "refs/heads/main", op, false); len(b) > 0 {
+			t.Errorf("required_status_checks refused %s", op)
+		}
+	}
+	if got := PullRequests(chk, repo, "refs/heads/main"); len(got) != 1 || got[0].Checks == nil || got[0].Rule != RequiredStatusChecks {
+		t.Errorf("PullRequests %+v", got)
 	}
 }

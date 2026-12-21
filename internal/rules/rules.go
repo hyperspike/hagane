@@ -14,6 +14,7 @@ package rules
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -63,10 +64,13 @@ const (
 	// PullRequest: a matching branch moves only by merging a pull request,
 	// which must meet the rule's parameters.
 	PullRequest = "pull_request"
+	// RequiredStatusChecks: a pull request into a matching branch merges
+	// only once its head's required commit statuses succeed.
+	RequiredStatusChecks = "required_status_checks"
 )
 
 // Types are the rule types, for validation.
-var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest}
+var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -77,6 +81,7 @@ type Ruleset struct {
 	RepoInclude, RepoExclude []string
 	Rules                    []string // rule types
 	PullRequest              *PullRequestParams
+	StatusChecks             *StatusCheckParams
 	Bypassed                 bool // the caller is one of its bypass actors
 }
 
@@ -95,6 +100,26 @@ type PullRequestParams struct {
 	Threads bool `json:"required_review_thread_resolution"`
 }
 
+// StatusCheckParams are the required_status_checks rule's.
+type StatusCheckParams struct {
+	// Contexts are the statuses that must succeed on the head.
+	Contexts []string `json:"required_status_checks"`
+	// Strict needs the head up to date with the base (none of its commits
+	// missing), so the checks ran on what will merge.
+	Strict bool `json:"strict_required_status_checks_policy"`
+}
+
+// Merge combines params: every context, strict if either is.
+func (p StatusCheckParams) Merge(o StatusCheckParams) StatusCheckParams {
+	for _, c := range o.Contexts {
+		if !slices.Contains(p.Contexts, c) {
+			p.Contexts = append(p.Contexts, c)
+		}
+	}
+	p.Strict = p.Strict || o.Strict
+	return p
+}
+
 // Merge combines params, most restrictive.
 func (p PullRequestParams) Merge(o PullRequestParams) PullRequestParams {
 	p.RequiredApprovals = max(p.RequiredApprovals, o.RequiredApprovals)
@@ -105,15 +130,21 @@ func (p PullRequestParams) Merge(o PullRequestParams) PullRequestParams {
 }
 
 // storedRule is one element of a ruleset's stored rules: a type alone, or
-// (pull_request) a type with parameters.
+// (pull_request, required_status_checks) a type with parameters.
 type storedRule struct {
-	Type       string             `json:"type"`
-	Parameters *PullRequestParams `json:"parameters,omitempty"`
+	Type       string          `json:"type"`
+	Parameters json.RawMessage `json:"parameters,omitempty"`
+}
+
+// Params are the parameters of a ruleset's rules that have them.
+type Params struct {
+	PullRequest  *PullRequestParams
+	StatusChecks *StatusCheckParams
 }
 
 // ParseRules reads a ruleset's stored rules: their types, and the
-// pull_request rule's parameters if it has one.
-func ParseRules(raw []byte) (types []string, pr *PullRequestParams) {
+// parameters of those that have them.
+func ParseRules(raw []byte) (types []string, ps Params) {
 	var elems []json.RawMessage
 	_ = json.Unmarshal(raw, &elems)
 	for _, e := range elems {
@@ -127,31 +158,44 @@ func ParseRules(raw []byte) (types []string, pr *PullRequestParams) {
 			continue
 		}
 		types = append(types, r.Type)
-		if r.Type == PullRequest {
+		switch r.Type {
+		case PullRequest:
 			p := PullRequestParams{}
-			if r.Parameters != nil {
-				p = *r.Parameters
-			}
-			pr = &p
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.PullRequest = &p
+		case RequiredStatusChecks:
+			p := StatusCheckParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.StatusChecks = &p
 		}
 	}
-	return types, pr
+	return types, ps
 }
 
-// EncodeRules is ParseRules' inverse: types as strings, pull_request with
-// its parameters.
-func EncodeRules(types []string, pr *PullRequestParams) []byte {
+// EncodeRules is ParseRules' inverse: types as strings, those with
+// parameters as objects.
+func EncodeRules(types []string, ps Params) []byte {
 	out := make([]any, 0, len(types))
 	for _, t := range types {
-		if t == PullRequest {
-			p := PullRequestParams{}
-			if pr != nil {
-				p = *pr
+		var params any
+		switch t {
+		case PullRequest:
+			params = PullRequestParams{}
+			if ps.PullRequest != nil {
+				params = *ps.PullRequest
 			}
-			out = append(out, storedRule{Type: t, Parameters: &p})
+		case RequiredStatusChecks:
+			p := StatusCheckParams{Contexts: []string{}}
+			if ps.StatusChecks != nil {
+				p = *ps.StatusChecks
+			}
+			params = p
+		default:
+			out = append(out, t)
 			continue
 		}
-		out = append(out, t)
+		b, _ := json.Marshal(params)
+		out = append(out, storedRule{Type: t, Parameters: b})
 	}
 	b, _ := json.Marshal(out)
 	return b
@@ -212,24 +256,33 @@ func Check(sets []Ruleset, repo Repo, ref string, op Op, agent bool) (blocking, 
 	return blocking, evaluated
 }
 
-// PRRule is a pull_request rule that applies to a merge.
+// PRRule is a pull_request or required_status_checks rule that applies to
+// a merge: one of Params and Checks is set.
 type PRRule struct {
 	Hit
 	Params   PullRequestParams
+	Checks   *StatusCheckParams
 	Bypassed bool
 }
 
-// PullRequests are the pull_request rules that apply to a merge into ref:
-// those the caller bypasses are marked (they don't block, and evaluate-mode
-// ones only report).
+// PullRequests are the pull_request and required_status_checks rules that
+// apply to a merge into ref: those the caller bypasses are marked (they
+// don't block, and evaluate-mode ones only report).
 func PullRequests(sets []Ruleset, repo Repo, ref string) []PRRule {
 	var out []PRRule
 	for _, rs := range sets {
-		if rs.PullRequest == nil || !Applies(rs, repo, ref) {
+		if (rs.PullRequest == nil && rs.StatusChecks == nil) || !Applies(rs, repo, ref) {
 			continue
 		}
-		out = append(out, PRRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: PullRequest,
-			Evaluate: rs.Enforcement == "evaluate"}, Params: *rs.PullRequest, Bypassed: rs.Bypassed})
+		hit := func(rule string) Hit {
+			return Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: rule, Evaluate: rs.Enforcement == "evaluate"}
+		}
+		if rs.PullRequest != nil {
+			out = append(out, PRRule{Hit: hit(PullRequest), Params: *rs.PullRequest, Bypassed: rs.Bypassed})
+		}
+		if rs.StatusChecks != nil {
+			out = append(out, PRRule{Hit: hit(RequiredStatusChecks), Checks: rs.StatusChecks, Bypassed: rs.Bypassed})
+		}
 	}
 	return out
 }

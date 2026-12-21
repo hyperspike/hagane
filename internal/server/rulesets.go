@@ -65,6 +65,34 @@ func prParamsAPI(p rules.PullRequestParams) *api.PullRequestRuleParameters {
 		RequireCodeOwnerReview: p.CodeOwners, RequiredReviewThreadResolution: p.Threads}
 }
 
+func checkParamsAPI(p rules.StatusCheckParams) *api.PullRequestRuleParameters {
+	out := &api.PullRequestRuleParameters{StrictRequiredStatusChecksPolicy: p.Strict}
+	for _, c := range p.Contexts {
+		out.RequiredStatusChecks = append(out.RequiredStatusChecks, api.RequiredStatusCheck{Context: c})
+	}
+	return out
+}
+
+func checkParams(p api.PullRequestRuleParameters) rules.StatusCheckParams {
+	out := rules.StatusCheckParams{Strict: p.StrictRequiredStatusChecksPolicy, Contexts: []string{}}
+	for _, c := range p.RequiredStatusChecks {
+		if !slices.Contains(out.Contexts, c.Context) {
+			out.Contexts = append(out.Contexts, c.Context)
+		}
+	}
+	return out
+}
+
+// onlyParams refuses one rule's parameters on the other.
+func onlyParams(p api.PullRequestRuleParameters, checks bool) error {
+	prSet := p.RequiredApprovingReviewCount != 0 || p.DismissStaleReviewsOnPush || p.RequireCodeOwnerReview || p.RequiredReviewThreadResolution
+	checkSet := len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy
+	if (checks && prSet) || (!checks && checkSet) {
+		return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones")
+	}
+	return nil
+}
+
 func prParams(p api.PullRequestRuleParameters) rules.PullRequestParams {
 	return rules.PullRequestParams{RequiredApprovals: p.RequiredApprovingReviewCount, DismissStale: p.DismissStaleReviewsOnPush,
 		CodeOwners: p.RequireCodeOwnerReview, Threads: p.RequiredReviewThreadResolution}
@@ -87,11 +115,14 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 	if len(r.RepoInclude) > 0 && !byPropOnly {
 		out.Conditions.RepositoryName = api.PatternCondition{Include: r.RepoInclude, Exclude: r.RepoExclude}
 	}
-	types, pr := rules.ParseRules(r.Rules)
+	types, ps := rules.ParseRules(r.Rules)
 	for _, t := range types {
 		rule := api.RulesetRule{Type: api.RulesetRuleType(t)}
-		if t == rules.PullRequest && pr != nil {
-			rule.Parameters = prParamsAPI(*pr)
+		switch {
+		case t == rules.PullRequest && ps.PullRequest != nil:
+			rule.Parameters = prParamsAPI(*ps.PullRequest)
+		case t == rules.RequiredStatusChecks && ps.StatusChecks != nil:
+			rule.Parameters = checkParamsAPI(*ps.StatusChecks)
 		}
 		out.Rules = append(out.Rules, rule)
 	}
@@ -205,26 +236,43 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 	}
 	if rs != nil {
 		var types []string
-		var pr *rules.PullRequestParams
+		var ps rules.Params
 		for _, r := range *rs {
-			if r.Parameters != nil && r.Type != rules.PullRequest {
-				return invalid("rules", "only a pull_request rule has parameters")
-			}
-			if r.Type == rules.PullRequest {
+			switch r.Type {
+			case rules.PullRequest:
 				p := rules.PullRequestParams{}
 				if r.Parameters != nil {
+					if err := onlyParams(*r.Parameters, false); err != nil {
+						return err
+					}
 					p = prParams(*r.Parameters)
 				}
-				if pr != nil {
-					p = pr.Merge(p)
+				if ps.PullRequest != nil {
+					p = ps.PullRequest.Merge(p)
 				}
-				pr = &p
+				ps.PullRequest = &p
+			case rules.RequiredStatusChecks:
+				if r.Parameters == nil || len(r.Parameters.RequiredStatusChecks) == 0 {
+					return invalid("rules", "required_status_checks names its checks: parameters.required_status_checks")
+				}
+				if err := onlyParams(*r.Parameters, true); err != nil {
+					return err
+				}
+				p := checkParams(*r.Parameters)
+				if ps.StatusChecks != nil {
+					p = ps.StatusChecks.Merge(p)
+				}
+				ps.StatusChecks = &p
+			default:
+				if r.Parameters != nil {
+					return invalid("rules", "only pull_request and required_status_checks rules have parameters")
+				}
 			}
 			if !slices.Contains(types, string(r.Type)) {
 				types = append(types, string(r.Type))
 			}
 		}
-		f.rules = rules.EncodeRules(types, pr)
+		f.rules = rules.EncodeRules(types, ps)
 	}
 	if actors != nil {
 		out := []bypassActor{}
@@ -564,7 +612,9 @@ func repoRulesets(rows []db.RepoRulesetsRow) []rules.Ruleset {
 		rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
 			RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude,
 			Bypassed: r.Bypassed}
-		rs.Rules, rs.PullRequest = rules.ParseRules(r.Rules)
+		var ps rules.Params
+		rs.Rules, ps = rules.ParseRules(r.Rules)
+		rs.PullRequest, rs.StatusChecks = ps.PullRequest, ps.StatusChecks
 		out = append(out, rs)
 	}
 	return out

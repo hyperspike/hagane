@@ -6594,6 +6594,77 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/commits/{sha}/status:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/CommitIDParam'
+    get:
+      operationId: getCombinedStatus
+      summary: Get a commit's combined status
+      description: |
+        The latest status in each context, by context, and their combination:
+        failure if any failed or errored, else pending if any is pending or
+        there are none, else success.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The combined status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CombinedStatus'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/statuses/{sha}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/CommitIDParam'
+    post:
+      operationId: createCommitStatus
+      summary: Set a commit's status in a context
+      description: |
+        What CI says of a commit: pending, success, failure or error, in a
+        context (default `default`). The latest in each context is the commit's
+        status there; a required_status_checks rule blocks merging a pull
+        request until its head's required contexts succeed. Writes
+        `status.created` to the outbox. 404 for a commit the repo doesn't have;
+        409 past 1000 statuses on one commit.
+      tags:
+        - code
+      x-permission: repo.statuses.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: status.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommitStatus'
+      responses:
+        '201':
+          description: Set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitStatus'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/compare:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -6967,6 +7038,7 @@ components:
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
             pulls:write: Open, review and merge pull requests, as far as your role allows.
+            repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
     session:
       type: apiKey
@@ -7530,6 +7602,100 @@ components:
         required_review_thread_resolution:
           type: boolean
           description: Every line-comment thread resolved.
+        required_status_checks:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/RequiredStatusCheck'
+          description: required_status_checks' statuses that must succeed on the head.
+        strict_required_status_checks_policy:
+          type: boolean
+          description: 'required_status_checks'': the head must also have every commit of the base, so the checks ran on what will merge.'
+    RequiredStatusCheck:
+      type: object
+      required:
+        - context
+      properties:
+        context:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A commit status's context.
+    StatusState:
+      type: string
+      enum:
+        - pending
+        - success
+        - failure
+        - error
+      x-enum-varnames:
+        - StatusPending
+        - StatusSuccess
+        - StatusFailure
+        - StatusError
+    CreateCommitStatus:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          $ref: '#/components/schemas/StatusState'
+        context:
+          type: string
+          maxLength: 255
+          description: What reports it, such as ci/build; default "default".
+        description:
+          type: string
+          maxLength: 1024
+        target_url:
+          type: string
+          maxLength: 2048
+          description: 'Where to see the details: an http or https URL.'
+    CommitStatus:
+      type: object
+      required:
+        - id
+        - sha
+        - context
+        - state
+        - description
+        - target_url
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        sha:
+          type: string
+        context:
+          type: string
+        state:
+          $ref: '#/components/schemas/StatusState'
+        description:
+          type: string
+        target_url:
+          type: string
+        creator:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+    CombinedStatus:
+      type: object
+      required:
+        - sha
+        - state
+        - statuses
+      properties:
+        sha:
+          type: string
+        state:
+          $ref: '#/components/schemas/StatusState'
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommitStatus'
+          description: The latest in each context, by context.
     MergeBlocker:
       type: object
       required:
@@ -7547,11 +7713,16 @@ components:
             - changes_requested
             - code_owners
             - threads
+            - status_checks
+            - behind
           x-enum-varnames:
             - BlockerApprovals
             - BlockerChangesRequested
             - BlockerCodeOwners
             - BlockerThreads
+            - BlockerStatusChecks
+            - BlockerBehind
+          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.'
         message:
           type: string
         ruleset:
@@ -10620,19 +10791,22 @@ components:
             - non_fast_forward
             - agents
             - pull_request
+            - required_status_checks
           description: |
             creation: nobody may create a matching ref. update: nobody may move
             an existing one (merging included). deletion: nobody may delete one.
             non_fast_forward: nobody may force-push one. agents: agents may not
             create, update or delete one. pull_request: an existing branch moves
             only by merging a pull request (mergePull), which must meet the
-            rule's parameters. Over git, creation and update are told apart
+            rule's parameters. required_status_checks: a pull request into a
+            matching branch merges only once the statuses its parameters name
+            succeed on its head (it refuses no push). Over git, creation and update are told apart
             only when gitdb runs Hagane's policy hook; without it, either
             refuses any write to a matching ref.
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's; no other rule has any.
+          description: The pull_request rule's (the review fields) or the required_status_checks rule's (the check fields); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object

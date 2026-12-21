@@ -1,0 +1,34 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CommitIDParam'}
+post:
+  operationId: createCommitStatus
+  summary: Set a commit's status in a context
+  description: |
+    What CI says of a commit: pending, success, failure or error, in a
+    context (default `default`). The latest in each context is the commit's
+    status there; a required_status_checks rule blocks merging a pull
+    request until its head's required contexts succeed. Writes
+    `status.created` to the outbox. 404 for a commit the repo doesn't have;
+    409 past 1000 statuses on one commit.
+  tags: [code]
+  x-permission: repo.statuses.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: status.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateCommitStatus'}
+  responses:
+    '201':
+      description: Set.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CommitStatus'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

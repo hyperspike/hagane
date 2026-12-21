@@ -76,7 +76,7 @@ func (s *Server) ownerSet(ctx context.Context, sc scope, owners []string, logins
 }
 
 // mergeBlockers are what the base's pull_request rules still need.
-func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.Pull, head, base string, files []string) ([]api.MergeBlocker, error) {
+func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.Pull, head, base string, behind int, files []string) ([]api.MergeBlocker, error) {
 	rows, err := q(ctx).RepoRulesets(ctx, sc.rid)
 	if err != nil {
 		return nil, internalError(err)
@@ -116,11 +116,31 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 		return (i.AuthorID != nil && *i.AuthorID == id) || (i.OnBehalfOf != nil && *i.OnBehalfOf == id)
 	}
 	var owners *codeowners.File
+	var statuses map[string]string // the head's latest state by context
 	out := []api.MergeBlocker{}
 	for _, pr := range prs {
 		add := func(kind api.MergeBlockerKind, msg string) {
 			out = append(out, api.MergeBlocker{Kind: kind, Message: msg, Ruleset: pr.Ruleset, RulesetId: uuid.MustParse(pr.RulesetID),
 				Evaluate: pr.Evaluate, Bypassed: pr.Bypassed})
+		}
+		if pr.Checks != nil {
+			if statuses == nil {
+				rows, err := q(ctx).LatestCommitStatuses(ctx, db.LatestCommitStatusesParams{RepoID: sc.rid, Sha: head})
+				if err != nil {
+					return nil, internalError(err)
+				}
+				statuses = map[string]string{}
+				for _, r := range rows {
+					statuses[r.Context] = r.State
+				}
+			}
+			if missing := missingChecks(pr.Checks, statuses); len(missing) > 0 {
+				add(api.BlockerStatusChecks, "Required checks: "+strings.Join(missing, "; ")+".")
+			}
+			if pr.Checks.Strict && behind > 0 {
+				add(api.BlockerBehind, fmt.Sprintf("The head is %d commit(s) behind the base: update the branch.", behind))
+			}
+			continue
 		}
 		// Each reviewer's latest approval or request for changes.
 		latest := map[uuid.UUID]db.PullReview{}

@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CommitIDParam'}
+get:
+  operationId: getCombinedStatus
+  summary: Get a commit's combined status
+  description: |
+    The latest status in each context, by context, and their combination:
+    failure if any failed or errored, else pending if any is pending or
+    there are none, else success.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The combined status.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CombinedStatus'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

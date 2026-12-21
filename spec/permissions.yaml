@@ -83,6 +83,9 @@ permissions:
   repo.pulls.merge:
     resource: repo
     description: Merge pull requests, update their branches and dismiss reviews.
+  repo.statuses.write:
+    resource: repo
+    description: Set commit statuses (a CI result for a commit and a context).
   repo.webhooks.read:
     resource: repo
     description: See the repo's webhooks and their deliveries.
@@ -246,7 +249,7 @@ scopes:
     permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
-    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read]
+    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write]
   issues:read:
     permissions: [repo.issues.read, repo.metadata.read]
   issues:write:
@@ -257,6 +260,8 @@ scopes:
   pulls:write:
     extends: pulls:read
     permissions: [repo.pulls.create, repo.pulls.merge, repo.issues.create, repo.issues.triage]
+  repo:status:
+    permissions: [repo.statuses.write, repo.contents.read, repo.metadata.read]
   repo:webhooks:
     permissions: [repo.webhooks.read, repo.webhooks.write]
   org:webhooks:
@@ -325,7 +330,7 @@ roles:
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.triage, repo.labels.write, repo.pulls.merge]
+                    repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]

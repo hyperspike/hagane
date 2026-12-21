@@ -543,6 +543,93 @@
     }
   },
   {
+    "name": "create_commit_status",
+    "title": "Set a commit's status in a context",
+    "description": "Set a commit's status in a context. What CI says of a commit: pending, success, failure or error, in a\ncontext (default `default`). The latest in each context is the commit's\nstatus there; a required_status_checks rule blocks merging a pull\nrequest until its head's required contexts succeed. Writes\n`status.created` to the outbox. 404 for a commit the repo doesn't have;\n409 past 1000 statuses on one commit.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "context": {
+              "description": "What reports it, such as ci/build; default \"default\".",
+              "maxLength": 255,
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "success",
+                "failure",
+                "error"
+              ],
+              "type": "string"
+            },
+            "target_url": {
+              "description": "Where to see the details: an http or https URL.",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "description": "A full commit id.",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "path",
+          "name": "sha"
+        }
+      },
+      "id": "createCommitStatus",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/statuses/{sha}"
+    }
+  },
+  {
     "name": "create_fork",
     "title": "Fork a repository",
     "description": "Fork a repository. The fork shares the source's objects in gitdb and takes its visibility\n(a fork of a private or internal repo is private if it is in another\nenterprise). Creating in the target also needs org.repos.create there.",
@@ -2147,6 +2234,61 @@
       "id": "getBranch",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "get_combined_status",
+    "title": "Get a commit's combined status",
+    "description": "Get a commit's combined status. The latest status in each context, by context, and their combination:\nfailure if any failed or errored, else pending if any is pending or\nthere are none, else success.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "description": "A full commit id.",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "path",
+          "name": "sha"
+        }
+      },
+      "id": "getCombinedStatus",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/commits/{sha}/status"
     }
   },
   {

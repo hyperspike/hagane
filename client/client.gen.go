@@ -447,8 +447,10 @@ func (e LockReason) Valid() bool {
 // Defines values for MergeBlockerKind.
 const (
 	BlockerApprovals        MergeBlockerKind = "approvals"
+	BlockerBehind           MergeBlockerKind = "behind"
 	BlockerChangesRequested MergeBlockerKind = "changes_requested"
 	BlockerCodeOwners       MergeBlockerKind = "code_owners"
+	BlockerStatusChecks     MergeBlockerKind = "status_checks"
 	BlockerThreads          MergeBlockerKind = "threads"
 )
 
@@ -457,9 +459,13 @@ func (e MergeBlockerKind) Valid() bool {
 	switch e {
 	case BlockerApprovals:
 		return true
+	case BlockerBehind:
+		return true
 	case BlockerChangesRequested:
 		return true
 	case BlockerCodeOwners:
+		return true
+	case BlockerStatusChecks:
 		return true
 	case BlockerThreads:
 		return true
@@ -800,12 +806,13 @@ func (e RulesetEnforcement) Valid() bool {
 
 // Defines values for RulesetRuleType.
 const (
-	Agents         RulesetRuleType = "agents"
-	Creation       RulesetRuleType = "creation"
-	Deletion       RulesetRuleType = "deletion"
-	NonFastForward RulesetRuleType = "non_fast_forward"
-	PullRequest    RulesetRuleType = "pull_request"
-	Update         RulesetRuleType = "update"
+	Agents               RulesetRuleType = "agents"
+	Creation             RulesetRuleType = "creation"
+	Deletion             RulesetRuleType = "deletion"
+	NonFastForward       RulesetRuleType = "non_fast_forward"
+	PullRequest          RulesetRuleType = "pull_request"
+	RequiredStatusChecks RulesetRuleType = "required_status_checks"
+	Update               RulesetRuleType = "update"
 )
 
 // Valid indicates whether the value is a known member of the RulesetRuleType enum.
@@ -820,6 +827,8 @@ func (e RulesetRuleType) Valid() bool {
 	case NonFastForward:
 		return true
 	case PullRequest:
+		return true
+	case RequiredStatusChecks:
 		return true
 	case Update:
 		return true
@@ -864,6 +873,30 @@ func (e StateReason) Valid() bool {
 	case StateReasonNotPlanned:
 		return true
 	case StateReasonReopened:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusState.
+const (
+	StatusError   StatusState = "error"
+	StatusFailure StatusState = "failure"
+	StatusPending StatusState = "pending"
+	StatusSuccess StatusState = "success"
+)
+
+// Valid indicates whether the value is a known member of the StatusState enum.
+func (e StatusState) Valid() bool {
+	switch e {
+	case StatusError:
+		return true
+	case StatusFailure:
+		return true
+	case StatusPending:
+		return true
+	case StatusSuccess:
 		return true
 	default:
 		return false
@@ -2012,10 +2045,33 @@ type CollaboratorPage struct {
 	NextCursor *string        `json:"next_cursor"`
 }
 
+// CombinedStatus defines model for CombinedStatus.
+type CombinedStatus struct {
+	Sha   string      `json:"sha"`
+	State StatusState `json:"state"`
+
+	// Statuses The latest in each context, by context.
+	Statuses []CommitStatus `json:"statuses"`
+}
+
 // CommitPage defines model for CommitPage.
 type CommitPage struct {
 	Items      []GitCommit `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
+}
+
+// CommitStatus defines model for CommitStatus.
+type CommitStatus struct {
+	Context   string    `json:"context"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Creator Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Creator     *PrincipalRef      `json:"creator,omitempty"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+	Sha         string             `json:"sha"`
+	State       StatusState        `json:"state"`
+	TargetUrl   string             `json:"target_url"`
 }
 
 // CommitView A commit and its changes against its first parent, for the commit page.
@@ -2091,6 +2147,17 @@ type CreateBranch struct {
 	// From Branch, tag or commit to start from.
 	From string `json:"from"`
 	Name string `json:"name"`
+}
+
+// CreateCommitStatus defines model for CreateCommitStatus.
+type CreateCommitStatus struct {
+	// Context What reports it, such as ci/build; default "default".
+	Context     *string     `json:"context,omitempty"`
+	Description *string     `json:"description,omitempty"`
+	State       StatusState `json:"state"`
+
+	// TargetUrl Where to see the details: an http or https URL.
+	TargetUrl *string `json:"target_url,omitempty"`
 }
 
 // CreateEnterpriseIdentityProvider defines model for CreateEnterpriseIdentityProvider.
@@ -2829,14 +2896,16 @@ type MergeBlocker struct {
 	Bypassed bool `json:"bypassed"`
 
 	// Evaluate The ruleset is in evaluate mode; this only reports.
-	Evaluate  bool               `json:"evaluate"`
+	Evaluate bool `json:"evaluate"`
+
+	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.
 	Kind      MergeBlockerKind   `json:"kind"`
 	Message   string             `json:"message"`
 	Ruleset   string             `json:"ruleset"`
 	RulesetId openapi_types.UUID `json:"ruleset_id"`
 }
 
-// MergeBlockerKind defines model for MergeBlocker.Kind.
+// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.
 type MergeBlockerKind string
 
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
@@ -3164,6 +3233,12 @@ type PullRequestRuleParameters struct {
 
 	// RequiredReviewThreadResolution Every line-comment thread resolved.
 	RequiredReviewThreadResolution *bool `json:"required_review_thread_resolution,omitempty"`
+
+	// RequiredStatusChecks required_status_checks' statuses that must succeed on the head.
+	RequiredStatusChecks *[]RequiredStatusCheck `json:"required_status_checks,omitempty"`
+
+	// StrictRequiredStatusChecksPolicy required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge.
+	StrictRequiredStatusChecksPolicy *bool `json:"strict_required_status_checks_policy,omitempty"`
 }
 
 // PullReview defines model for PullReview.
@@ -3345,6 +3420,12 @@ type RepositoryPage struct {
 	NextCursor *string      `json:"next_cursor"`
 }
 
+// RequiredStatusCheck defines model for RequiredStatusCheck.
+type RequiredStatusCheck struct {
+	// Context A commit status's context.
+	Context string `json:"context"`
+}
+
 // Retention defines model for Retention.
 type Retention struct {
 	// DeletedRetentionDays How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it.
@@ -3448,7 +3529,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's; no other rule has any.
+	// Parameters The pull_request rule's (the review fields) or the required_status_checks rule's (the check fields); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -3456,7 +3537,9 @@ type RulesetRule struct {
 	// non_fast_forward: nobody may force-push one. agents: agents may not
 	// create, update or delete one. pull_request: an existing branch moves
 	// only by merging a pull request (mergePull), which must meet the
-	// rule's parameters. Over git, creation and update are told apart
+	// rule's parameters. required_status_checks: a pull request into a
+	// matching branch merges only once the statuses its parameters name
+	// succeed on its head (it refuses no push). Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -3467,7 +3550,9 @@ type RulesetRule struct {
 // non_fast_forward: nobody may force-push one. agents: agents may not
 // create, update or delete one. pull_request: an existing branch moves
 // only by merging a pull request (mergePull), which must meet the
-// rule's parameters. Over git, creation and update are told apart
+// rule's parameters. required_status_checks: a pull request into a
+// matching branch merges only once the statuses its parameters name
+// succeed on its head (it refuses no push). Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string
@@ -3528,6 +3613,9 @@ type Signature struct {
 
 // StateReason Why the issue is in its state; reopened after a reopen.
 type StateReason string
+
+// StatusState defines model for StatusState.
+type StatusState string
 
 // SubmitPullReview defines model for SubmitPullReview.
 type SubmitPullReview struct {
@@ -5158,6 +5246,9 @@ type CreateRepoRulesetJSONRequestBody = CreateRuleset
 
 // UpdateRepoRulesetJSONRequestBody defines body for UpdateRepoRuleset for application/json ContentType.
 type UpdateRepoRulesetJSONRequestBody = UpdateRuleset
+
+// CreateCommitStatusJSONRequestBody defines body for CreateCommitStatus for application/json ContentType.
+type CreateCommitStatusJSONRequestBody = CreateCommitStatus
 
 // ReplaceTopicsJSONRequestBody defines body for ReplaceTopics for application/json ContentType.
 type ReplaceTopicsJSONRequestBody = Topics
@@ -6854,6 +6945,15 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 	GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetCombinedStatus Get a commit's combined status
+	//
+	// The latest status in each context, by context, and their combination:
+	// failure if any failed or errored, else pending if any is pending or
+	// there are none, else success.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/status (the `GetCombinedStatus` operationId).
+	GetCombinedStatus(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CompareCommits Compare two revisions
 	//
 	// The compare page, and a pull request's header and file tree: gitdb
@@ -7708,6 +7808,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 	UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCommitStatusWithBody Set a commit's status in a context
+	//
+	// What CI says of a commit: pending, success, failure or error, in a
+	// context (default `default`). The latest in each context is the commit's
+	// status there; a required_status_checks rule blocks merging a pull
+	// request until its head's required contexts succeed. Writes
+	// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+	// 409 past 1000 statuses on one commit.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+	CreateCommitStatusWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCommitStatus Set a commit's status in a context
+	//
+	// What CI says of a commit: pending, success, failure or error, in a
+	// context (default `default`). The latest in each context is the commit's
+	// status there; a required_status_checks rule blocks merging a pull
+	// request until its head's required contexts succeed. Writes
+	// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+	// 409 past 1000 statuses on one commit.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+	CreateCommitStatus(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTags List tags
 	//
@@ -11124,6 +11252,25 @@ func (c *Client) GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam
 	return c.Client.Do(req)
 }
 
+// GetCombinedStatus Get a commit's combined status
+//
+// The latest status in each context, by context, and their combination:
+// failure if any failed or errored, else pending if any is pending or
+// there are none, else success.
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/status (the `GetCombinedStatus` operationId).
+func (c *Client) GetCombinedStatus(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCombinedStatusRequest(c.Server, owner, repo, sha)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CompareCommits Compare two revisions
 //
 // The compare page, and a pull request's header and file tree: gitdb
@@ -13009,6 +13156,54 @@ func (c *Client) UpdateRepoRulesetWithBody(ctx context.Context, owner OwnerParam
 // Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 func (c *Client) UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRepoRulesetRequest(c.Server, owner, repo, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCommitStatusWithBody Set a commit's status in a context
+//
+// What CI says of a commit: pending, success, failure or error, in a
+// context (default `default`). The latest in each context is the commit's
+// status there; a required_status_checks rule blocks merging a pull
+// request until its head's required contexts succeed. Writes
+// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+// 409 past 1000 statuses on one commit.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+func (c *Client) CreateCommitStatusWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCommitStatusRequestWithBody(c.Server, owner, repo, sha, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCommitStatus Set a commit's status in a context
+//
+// What CI says of a commit: pending, success, failure or error, in a
+// context (default `default`). The latest in each context is the commit's
+// status there; a required_status_checks rule blocks merging a pull
+// request until its head's required contexts succeed. Writes
+// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+// 409 past 1000 statuses on one commit.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+func (c *Client) CreateCommitStatus(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCommitStatusRequest(c.Server, owner, repo, sha, body)
 	if err != nil {
 		return nil, err
 	}
@@ -20954,6 +21149,54 @@ func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha Co
 	return req, nil
 }
 
+// NewGetCombinedStatusRequest constructs an http.Request for the GetCombinedStatus method
+func NewGetCombinedStatusRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "sha", sha, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/commits/" + pathParam2 + "/status"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCompareCommitsRequest constructs an http.Request for the CompareCommits method
 func NewCompareCommitsRequest(server string, owner OwnerParam, repo RepoParam, params *CompareCommitsParams) (*http.Request, error) {
 	var err error
@@ -25830,6 +26073,67 @@ func NewUpdateRepoRulesetRequestWithBody(server string, owner OwnerParam, repo R
 	return req, nil
 }
 
+// NewCreateCommitStatusRequest calls the generic CreateCommitStatus builder with application/json body
+func NewCreateCommitStatusRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCommitStatusRequestWithBody(server, owner, repo, sha, "application/json", bodyReader)
+}
+
+// NewCreateCommitStatusRequestWithBody constructs an http.Request for the CreateCommitStatus method, with any body, and a specified content type
+func NewCreateCommitStatusRequestWithBody(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "sha", sha, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/statuses/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListTagsRequest constructs an http.Request for the ListTags method
 func NewListTagsRequest(server string, owner OwnerParam, repo RepoParam, params *ListTagsParams) (*http.Request, error) {
 	var err error
@@ -28399,6 +28703,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 	GetCommitWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*GetCommitResponse, error)
 
+	// GetCombinedStatusWithResponse Get a commit's combined status
+	//
+	// The latest status in each context, by context, and their combination:
+	// failure if any failed or errored, else pending if any is pending or
+	// there are none, else success.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/status (the `GetCombinedStatus` operationId).
+	GetCombinedStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*GetCombinedStatusResponse, error)
+
 	// CompareCommitsWithResponse Compare two revisions
 	//
 	// The compare page, and a pull request's header and file tree: gitdb
@@ -29337,6 +29652,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 	UpdateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error)
+
+	// CreateCommitStatusWithBodyWithResponse Set a commit's status in a context
+	//
+	// What CI says of a commit: pending, success, failure or error, in a
+	// context (default `default`). The latest in each context is the commit's
+	// status there; a required_status_checks rule blocks merging a pull
+	// request until its head's required contexts succeed. Writes
+	// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+	// 409 past 1000 statuses on one commit.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+	CreateCommitStatusWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCommitStatusResponse, error)
+
+	// CreateCommitStatusWithResponse Set a commit's status in a context
+	//
+	// What CI says of a commit: pending, success, failure or error, in a
+	// context (default `default`). The latest in each context is the commit's
+	// status there; a required_status_checks rule blocks merging a pull
+	// request until its head's required contexts succeed. Writes
+	// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+	// 409 past 1000 statuses on one commit.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+	CreateCommitStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCommitStatusResponse, error)
 
 	// ListTagsWithResponse List tags
 	//
@@ -37589,6 +37932,61 @@ func (r GetCommitResponse) ContentType() string {
 	return ""
 }
 
+type GetCombinedStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CombinedStatus
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCombinedStatusResponse) GetJSON200() *CombinedStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetCombinedStatusResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetCombinedStatusResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCombinedStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCombinedStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCombinedStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCombinedStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // CompareCommitsResponse200Headers the declared response headers of an HTTP 200 response for CompareCommits
 type CompareCommitsResponse200Headers struct {
 	CacheControl *string
@@ -42126,6 +42524,75 @@ func (r UpdateRepoRulesetResponse) ContentType() string {
 	return ""
 }
 
+type CreateCommitStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CommitStatus
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateCommitStatusResponse) GetJSON201() *CommitStatus {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateCommitStatusResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateCommitStatusResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateCommitStatusResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateCommitStatusResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateCommitStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCommitStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCommitStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateCommitStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTagsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -45782,6 +46249,23 @@ func (c *ClientWithResponses) GetCommitWithResponse(ctx context.Context, owner O
 	return ParseGetCommitResponse(rsp)
 }
 
+// GetCombinedStatusWithResponse Get a commit's combined status
+//
+// The latest status in each context, by context, and their combination:
+// failure if any failed or errored, else pending if any is pending or
+// there are none, else success.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/status (the `GetCombinedStatus` operationId).
+func (c *ClientWithResponses) GetCombinedStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*GetCombinedStatusResponse, error) {
+	rsp, err := c.GetCombinedStatus(ctx, owner, repo, sha, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCombinedStatusResponse(rsp)
+}
+
 // CompareCommitsWithResponse Compare two revisions
 //
 // The compare page, and a pull request's header and file tree: gitdb
@@ -47343,6 +47827,46 @@ func (c *ClientWithResponses) UpdateRepoRulesetWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateRepoRulesetResponse(rsp)
+}
+
+// CreateCommitStatusWithBodyWithResponse Set a commit's status in a context
+//
+// What CI says of a commit: pending, success, failure or error, in a
+// context (default `default`). The latest in each context is the commit's
+// status there; a required_status_checks rule blocks merging a pull
+// request until its head's required contexts succeed. Writes
+// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+// 409 past 1000 statuses on one commit.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+func (c *ClientWithResponses) CreateCommitStatusWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCommitStatusResponse, error) {
+	rsp, err := c.CreateCommitStatusWithBody(ctx, owner, repo, sha, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCommitStatusResponse(rsp)
+}
+
+// CreateCommitStatusWithResponse Set a commit's status in a context
+//
+// What CI says of a commit: pending, success, failure or error, in a
+// context (default `default`). The latest in each context is the commit's
+// status there; a required_status_checks rule blocks merging a pull
+// request until its head's required contexts succeed. Writes
+// `status.created` to the outbox. 404 for a commit the repo doesn't have;
+// 409 past 1000 statuses on one commit.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
+func (c *ClientWithResponses) CreateCommitStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCommitStatusResponse, error) {
+	rsp, err := c.CreateCommitStatus(ctx, owner, repo, sha, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCommitStatusResponse(rsp)
 }
 
 // ListTagsWithResponse List tags
@@ -53909,6 +54433,46 @@ func ParseGetCommitResponse(rsp *http.Response) (*GetCommitResponse, error) {
 	return response, nil
 }
 
+// ParseGetCombinedStatusResponse parses an HTTP response from a GetCombinedStatusWithResponse call
+func ParseGetCombinedStatusResponse(rsp *http.Response) (*GetCombinedStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCombinedStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CombinedStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCompareCommitsResponse parses an HTTP response from a CompareCommitsWithResponse call
 func ParseCompareCommitsResponse(rsp *http.Response) (*CompareCommitsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -57440,6 +58004,60 @@ func ParseUpdateRepoRulesetResponse(rsp *http.Response) (*UpdateRepoRulesetRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateCommitStatusResponse parses an HTTP response from a CreateCommitStatusWithResponse call
+func ParseCreateCommitStatusResponse(rsp *http.Response) (*CreateCommitStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCommitStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CommitStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
