@@ -786,15 +786,41 @@ func page(refs map[string]string, token string, limit int) ([]Ref, string) {
 	return out, next
 }
 
-func (g *FakeGit) ListTags(_ context.Context, key RepoKey, token string, limit int) ([]Ref, string, error) {
+// ListTags: the fake's tags are lightweight, so a tag's date is its
+// commit's. The page token is an offset.
+func (g *FakeGit) ListTags(_ context.Context, key RepoKey, order, token string, limit int) ([]Tag, string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r, err := g.open(key.ID)
 	if err != nil {
 		return nil, "", err
 	}
-	out, next := page(r.tags, token, limit)
-	return out, next, nil
+	all := make([]Tag, 0, len(r.tags))
+	for n, id := range r.tags {
+		all = append(all, Tag{Name: n, Target: id, CommitID: id, Created: r.commits[id].when})
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if order == "created" && !all[i].Created.Equal(all[j].Created) {
+			return all[i].Created.After(all[j].Created)
+		}
+		return all[i].Name < all[j].Name
+	})
+	at, _ := strconv.Atoi(token)
+	all = all[min(at, len(all)):]
+	next := ""
+	if len(all) > limit {
+		all, next = all[:limit], strconv.Itoa(at+limit)
+	}
+	return all, next, nil
+}
+
+// Tag points a tag at a commit, as a push would.
+func (g *FakeGit) Tag(repo, name, commit string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.repos[repo]
+	r.tags[name] = commit
+	r.gen++
 }
 
 // ListCommits walks first parents (the fake has no merges); its page token

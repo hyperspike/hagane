@@ -149,6 +149,9 @@ func TestPages(t *testing.T) {
 	k := newRepo(t, a, "site", false)
 	first := g.Push(t, "acme/site", "main", map[string]string{
 		"README.md": "# site\n", "cmd/site/main.go": "package main\n\nfunc main() {}\n", "logo.png": "\x89PNG\x00\x01"})
+	// Git dates are in whole seconds: the tags below, one on each commit,
+	// sort by date only if the two commits' differ.
+	time.Sleep(1100 * time.Millisecond)
 	second := g.Push(t, "acme/site", "main", map[string]string{"cmd/site/main.go": "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(1) }\n"})
 	if err := a.SetHead(ctx, k, "main"); err != nil {
 		t.Fatal(err)
@@ -221,18 +224,23 @@ func TestPages(t *testing.T) {
 		t.Errorf("log of a missing ref: %v", err)
 	}
 
-	// Tags, by name.
+	// Tags, newest first and by name.
 	if _, err := g.Client(t, g.ForgeToken).Ref.UpdateRefs(ctx, &gitv1.UpdateRefsRequest{
 		Header:  &gitv1.WriteHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: k.GitdbID}}, IdempotencyKey: uuid.NewString()},
-		Changes: []*gitv1.RefChange{{Name: "refs/tags/v1.0.0", NewTarget: first}, {Name: "refs/tags/v0.9.0", NewTarget: first}}}); err != nil {
+		Changes: []*gitv1.RefChange{{Name: "refs/tags/v1.0.0", NewTarget: second}, {Name: "refs/tags/v0.9.0", NewTarget: first}}}); err != nil {
 		t.Fatal(err)
 	}
-	tags, next, err := a.ListTags(ctx, k, "", 1)
-	if err != nil || len(tags) != 1 || tags[0].Name != "v0.9.0" || tags[0].Commit != first || next == "" {
+	tags, next, err := a.ListTags(ctx, k, "name", "", 1)
+	if err != nil || len(tags) != 1 || tags[0].Name != "v0.9.0" || tags[0].CommitID != first || tags[0].Target != first ||
+		tags[0].Annotated || tags[0].Created.IsZero() || next == "" {
 		t.Errorf("tags: %+v %q %v", tags, next, err)
 	}
-	if tags, next, err = a.ListTags(ctx, k, next, 1); err != nil || len(tags) != 1 || tags[0].Name != "v1.0.0" || next != "" {
+	if tags, next, err = a.ListTags(ctx, k, "name", next, 1); err != nil || len(tags) != 1 || tags[0].Name != "v1.0.0" || next != "" {
 		t.Errorf("tags page 2: %+v %q %v", tags, next, err)
+	}
+	if tags, _, err = a.ListTags(ctx, k, "created", "", 10); err != nil || len(tags) != 2 || tags[0].Name != "v1.0.0" ||
+		tags[0].CommitID != second || tags[0].Created.Before(tags[1].Created) {
+		t.Errorf("tags, newest first: %+v %v", tags, err)
 	}
 }
 

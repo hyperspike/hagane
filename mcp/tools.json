@@ -2884,7 +2884,7 @@
   {
     "name": "list_tags",
     "title": "List tags",
-    "description": "List tags. Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.",
+    "description": "List tags. Tags, newest first or by name. gitdb `CommitService.ListTags`.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2906,6 +2906,15 @@
         },
         "repo": {
           "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sort": {
+          "default": "created",
+          "description": "`created`: newest first, by an annotated tag's date or a lightweight\ntag's commit's, ties by name. `name`: by name, in byte order.\n",
+          "enum": [
+            "created",
+            "name"
+          ],
           "type": "string"
         }
       },
@@ -2938,6 +2947,10 @@
         "repo": {
           "in": "path",
           "name": "repo"
+        },
+        "sort": {
+          "in": "query",
+          "name": "sort"
         }
       },
       "id": "listTags",

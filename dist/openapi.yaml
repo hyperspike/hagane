@@ -4049,7 +4049,7 @@ paths:
     get:
       operationId: listTags
       summary: List tags
-      description: Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+      description: Tags, newest first or by name. gitdb `CommitService.ListTags`.
       tags:
         - code
       x-permission: repo.contents.read
@@ -4058,9 +4058,20 @@ paths:
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
+        - name: sort
+          in: query
+          description: |
+            `created`: newest first, by an annotated tag's date or a lightweight
+            tag's commit's, ties by name. `name`: by name, in byte order.
+          schema:
+            type: string
+            enum:
+              - created
+              - name
+            default: created
       responses:
         '200':
-          description: A page of tags, by name.
+          description: A page of tags.
           content:
             application/json:
               schema:
@@ -5582,12 +5593,23 @@ components:
       required:
         - name
         - target
+        - annotated
       properties:
         name:
           type: string
         target:
           type: string
           description: 'The ref''s target: an annotated tag''s object id, or a lightweight tag''s commit.'
+        annotated:
+          type: boolean
+          description: A tag object, with a tagger and a message, not just a ref.
+        commit_id:
+          type: string
+          description: The commit the tag points at, through any tag objects; absent when it points at a tree or blob.
+        created:
+          type: string
+          format: date-time
+          description: The date `sort=created` orders by.
     TagPage:
       type: object
       required:

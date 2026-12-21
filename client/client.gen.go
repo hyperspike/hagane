@@ -801,6 +801,24 @@ func (e ListBranchesParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListTagsParamsSort.
+const (
+	Created ListTagsParamsSort = "created"
+	Name    ListTagsParamsSort = "name"
+)
+
+// Valid indicates whether the value is a known member of the ListTagsParamsSort enum.
+func (e ListTagsParamsSort) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Name:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListMyApprovalsParamsState.
 const (
 	ListMyApprovalsParamsStateApproved ListMyApprovalsParamsState = "approved"
@@ -2134,7 +2152,15 @@ type SyncResult struct {
 
 // Tag defines model for Tag.
 type Tag struct {
-	Name string `json:"name"`
+	// Annotated A tag object, with a tagger and a message, not just a ref.
+	Annotated bool `json:"annotated"`
+
+	// CommitId The commit the tag points at, through any tag objects; absent when it points at a tree or blob.
+	CommitId *string `json:"commit_id,omitempty"`
+
+	// Created The date `sort=created` orders by.
+	Created *time.Time `json:"created,omitempty"`
+	Name    string     `json:"name"`
 
 	// Target The ref's target: an annotated tag's object id, or a lightweight tag's commit.
 	Target string `json:"target"`
@@ -2998,7 +3024,14 @@ type ListTagsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Sort `created`: newest first, by an annotated tag's date or a lightweight
+	// tag's commit's, ties by name. `name`: by name, in byte order.
+	Sort *ListTagsParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
 }
+
+// ListTagsParamsSort defines parameters for ListTags.
+type ListTagsParamsSort string
 
 // TransferRepositoryParams defines parameters for TransferRepository.
 type TransferRepositoryParams struct {
@@ -4928,7 +4961,7 @@ type ClientInterface interface {
 
 	// ListTags List tags
 	//
-	// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+	// Tags, newest first or by name. gitdb `CommitService.ListTags`.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 	ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8425,7 +8458,7 @@ func (c *Client) UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo R
 
 // ListTags List tags
 //
-// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+// Tags, newest first or by name. gitdb `CommitService.ListTags`.
 //
 // Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 func (c *Client) ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -16864,6 +16897,18 @@ func NewListTagsRequest(server string, owner OwnerParam, repo RepoParam, params 
 
 		}
 
+		if params.Sort != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sort", *params.Sort, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -19181,7 +19226,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListTagsWithResponse List tags
 	//
-	// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+	// Tags, newest first or by name. gitdb `CommitService.ListTags`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -31186,7 +31231,7 @@ func (c *ClientWithResponses) UpdateRepoRulesetWithResponse(ctx context.Context,
 
 // ListTagsWithResponse List tags
 //
-// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+// Tags, newest first or by name. gitdb `CommitService.ListTags`.
 //
 // Returns a wrapper object for the known response body format(s).
 //

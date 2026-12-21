@@ -234,11 +234,21 @@ func TestHistoryAndTags(t *testing.T) {
 		t.Fatalf("missing ref: %d", r.StatusCode())
 	}
 
-	// Tags, and a tag names a revision anywhere a ref does.
+	// Tags, newest first by default, and a tag names a revision anywhere a ref does.
+	h.srv.Git.Tag(fixture.RepoWidgets, "v1.0.0", h.srv.Git.Tip(fixture.RepoWidgets, "main"))
 	tags, _ := bob.ListTagsWithResponse(ctx, "acme", "widgets", &client.ListTagsParams{})
-	if tags.StatusCode() != 200 || len(tags.JSON200.Items) != 1 || tags.JSON200.Items[0].Name != "v0.1.0" {
+	if tags.StatusCode() != 200 || len(tags.JSON200.Items) != 2 || tags.JSON200.Items[0].Name != "v1.0.0" ||
+		tags.JSON200.Items[0].Created == nil || !tags.JSON200.Items[0].Created.After(*tags.JSON200.Items[1].Created) {
 		t.Fatalf("listTags: %d %s", tags.StatusCode(), tags.Body)
 	}
+	byName, _ := bob.ListTagsWithResponse(ctx, "acme", "widgets", &client.ListTagsParams{Sort: ptr(client.Name), Limit: ptr(1)})
+	if byName.StatusCode() != 200 || len(byName.JSON200.Items) != 1 || byName.JSON200.Items[0].Name != "v0.1.0" || byName.JSON200.NextCursor == nil {
+		t.Fatalf("listTags by name: %d %s", byName.StatusCode(), byName.Body)
+	}
+	if bad, _ := bob.ListTagsWithResponse(ctx, "acme", "widgets", &client.ListTagsParams{Sort: ptr(client.ListTagsParamsSort("size"))}); bad.StatusCode() != 400 {
+		t.Fatalf("bad sort: %d", bad.StatusCode())
+	}
+	tags.JSON200.Items = tags.JSON200.Items[1:] // v0.1.0
 	at, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Ref: ptr("v0.1.0")})
 	if at.StatusCode() != 200 || at.JSON200.CommitId != tags.JSON200.Items[0].Target || at.JSON200.Commit.Subject != "First commit" {
 		t.Fatalf("tree at tag: %d %s", at.StatusCode(), at.Body)

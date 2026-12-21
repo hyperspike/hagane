@@ -32,7 +32,7 @@ import (
 //	             with the page's paths (the list is cached by the two ids)
 //	Blame        BlameService.Blame
 //	ListCommits  CommitService.ListCommits (a path filter is literal)
-//	ListTags     RefService.ListRefs (prefix refs/tags/, by name)
+//	ListTags     CommitService.ListTags (newest first, or by name)
 //	Generation   PostgreSQL: the repo's last gitdb generation, from the ref event
 //	             stream (no gitdb call)
 //
@@ -47,7 +47,7 @@ type Git interface {
 	CompareFiles(ctx context.Context, repo RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
 	Blame(ctx context.Context, repo RepoKey, ref, path string, from, to int) (api.BlameView, Pin, error)
 	ListCommits(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int) ([]api.GitCommit, string, Pin, error)
-	ListTags(ctx context.Context, repo RepoKey, pageToken string, limit int) (tags []Ref, next string, err error)
+	ListTags(ctx context.Context, repo RepoKey, order, pageToken string, limit int) (tags []Tag, next string, err error)
 	Generation(ctx context.Context, repo RepoKey) (int64, error)
 
 	// Repos and refs:
@@ -397,18 +397,30 @@ func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObje
 	return api.ListCommits200JSONResponse{Body: page, Headers: api.ListCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 
+// Tag is one tag of ListTags.
+type Tag struct {
+	Name, Target string
+	Annotated    bool
+	CommitID     string // "" when it points at a tree or blob
+	Created      time.Time
+}
+
 func (s *Server) ListTags(ctx context.Context, req api.ListTagsRequestObject) (api.ListTagsResponseObject, error) {
 	token, err := cursorOr(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	tags, next, err := s.git.ListTags(ctx, s.repoFrom(ctx).key(), token, limitOr(req.Params.Limit))
+	order := string(api.Created)
+	if req.Params.Sort != "" {
+		order = string(req.Params.Sort)
+	}
+	tags, next, err := s.git.ListTags(ctx, s.repoFrom(ctx).key(), order, token, limitOr(req.Params.Limit))
 	if err != nil {
 		return nil, gitError(err)
 	}
 	page := api.TagPage{Items: make([]api.Tag, 0, len(tags))}
 	for _, t := range tags {
-		page.Items = append(page.Items, api.Tag{Name: t.Name, Target: t.Commit})
+		page.Items = append(page.Items, api.Tag{Name: t.Name, Target: t.Target, Annotated: t.Annotated, CommitId: t.CommitID, Created: t.Created})
 	}
 	if next != "" {
 		page.NextCursor = encodeCursor(next)

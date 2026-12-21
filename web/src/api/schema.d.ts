@@ -1953,7 +1953,7 @@ export interface paths {
         };
         /**
          * List tags
-         * @description Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+         * @description Tags, newest first or by name. gitdb `CommitService.ListTags`.
          */
         get: operations["listTags"];
         put?: never;
@@ -2586,6 +2586,15 @@ export interface components {
             name: string;
             /** @description The ref's target: an annotated tag's object id, or a lightweight tag's commit. */
             target: string;
+            /** @description A tag object, with a tagger and a message, not just a ref. */
+            annotated: boolean;
+            /** @description The commit the tag points at, through any tag objects; absent when it points at a tree or blob. */
+            commit_id?: string;
+            /**
+             * Format: date-time
+             * @description The date `sort=created` orders by.
+             */
+            created?: string;
         };
         TagPage: {
             items: components["schemas"]["Tag"][];
@@ -7691,6 +7700,11 @@ export interface operations {
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
+                /**
+                 * @description `created`: newest first, by an annotated tag's date or a lightweight
+                 *     tag's commit's, ties by name. `name`: by name, in byte order.
+                 */
+                sort?: "created" | "name";
             };
             header?: never;
             path: {
@@ -7702,7 +7716,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A page of tags, by name. */
+            /** @description A page of tags. */
             200: {
                 headers: {
                     [name: string]: unknown;

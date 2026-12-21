@@ -526,15 +526,20 @@ func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, 
 	return out, r.GetNextPageToken(), nil
 }
 
-func (g *Git) ListTags(ctx context.Context, k server.RepoKey, token string, limit int) ([]server.Ref, string, error) {
-	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{tags},
+func (g *Git) ListTags(ctx context.Context, k server.RepoKey, order, token string, limit int) ([]server.Tag, string, error) {
+	r, err := g.c.Commit.ListTags(as(ctx), &gitv1.ListTagsRequest{Header: read(k), Order: order,
 		Page: &gitv1.Page{Size: int32(limit), Token: token}})
 	if err != nil {
 		return nil, "", statusError(err)
 	}
-	out := make([]server.Ref, 0, len(r.GetRefs()))
-	for _, ref := range r.GetRefs() {
-		out = append(out, server.Ref{Name: strings.TrimPrefix(ref.GetName(), tags), Commit: ref.GetTarget()})
+	out := make([]server.Tag, 0, len(r.GetTags()))
+	for _, t := range r.GetTags() {
+		tag := server.Tag{Name: strings.TrimPrefix(t.GetName(), tags), Target: t.GetId(), Annotated: t.GetAnnotated(),
+			Created: t.GetCreated().AsTime()}
+		if t.GetTargetType() == gitv1.ObjectType_OBJECT_TYPE_COMMIT {
+			tag.CommitID = t.GetTargetId()
+		}
+		out = append(out, tag)
 	}
 	return out, r.GetNextPageToken(), nil
 }

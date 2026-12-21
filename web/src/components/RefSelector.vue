@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The ref picker: a button that opens a filterable list of branches or
-// tags, each a link to the same page at that ref.
+// tags (newest first, with their dates), each a link to the same page at
+// that ref.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { api } from "@/api/client";
@@ -9,6 +10,7 @@ import type { RepoRef } from "@/lib/links";
 import { call } from "@/lib/load";
 import { refLabel } from "@/lib/repo";
 import Icon from "./Icon.vue";
+import RelTime from "./RelTime.vue";
 
 const props = defineProps<{ repo: RepoRef; current: string; to: (ref: string) => RouteLocationRaw; defaultBranch?: string | undefined }>();
 
@@ -16,6 +18,7 @@ type Kind = "branches" | "tags";
 interface Item {
   name: string;
   protected?: boolean;
+  created?: string;
 }
 
 const open = ref(false);
@@ -42,7 +45,11 @@ async function load(k: Kind) {
       k === "branches"
         ? await call(api.GET("/repos/{owner}/{repo}/branches", { params: { path, query: { limit: 100 } } }))
         : await call(api.GET("/repos/{owner}/{repo}/tags", { params: { path, query: { limit: 100 } } }));
-    lists.value = { ...lists.value, [k]: (page.items as (Branch | Tag)[]).map((b) => ({ name: b.name, ...("protected" in b ? { protected: b.protected } : {}) })) };
+    lists.value = { ...lists.value, [k]: (page.items as (Branch | Tag)[]).map((b) => ({
+        name: b.name,
+        ...("protected" in b ? { protected: b.protected } : {}),
+        ...("created" in b && b.created ? { created: b.created } : {}),
+      })) };
   } catch {
     failed.value = { ...failed.value, [k]: true };
   }
@@ -135,6 +142,7 @@ onBeforeUnmount(() => (open.value = false));
             <Icon name="check" :class="{ hidden: b.name !== current }" />
             <span class="ellipsis">{{ b.name }}</span>
             <Icon v-if="b.protected" name="shield-lock" label="Protected" class="muted" />
+            <RelTime v-if="b.created" :at="b.created" class="muted small when" />
           </RouterLink>
         </li>
       </ul>
@@ -227,5 +235,9 @@ onBeforeUnmount(() => (open.value = false));
 .note {
   padding: var(--space-3);
   color: var(--color-text-muted);
+}
+.when {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 </style>
