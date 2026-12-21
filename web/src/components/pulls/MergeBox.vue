@@ -19,6 +19,7 @@ const emit = defineEmits<{
   merge: [body: { method: MergeMethod; sha: string; delete_branch: boolean; commit_title?: string }];
   update: [method: "merge" | "rebase"];
   draft: [draft: boolean];
+  auto: [body: { method: MergeMethod; commit_title?: string } | null];
 }>();
 const p = computed(() => props.pull);
 const method = ref<MergeMethod>("merge");
@@ -41,6 +42,18 @@ const showChecks = ref<boolean | null>(null);
 const checksOpen = computed(() => showChecks.value ?? checks.data?.state !== "success");
 const checksHead: Record<string, string> = { success: "All checks have passed", failure: "Some checks failed", error: "Some checks errored", pending: "Some checks haven't finished" };
 const blocked = computed(() => p.value.draft || p.value.mergeable === false || !p.value.head.sha);
+// Auto-merge: for when it can't merge yet (rules, checks); it merges as
+// soon as nothing blocks. Turning it on takes the method and title chosen.
+const auto = computed(() => p.value.auto_merge);
+const canAuto = computed(() => !!p.value.viewer_can.auto_merge);
+const waiting = computed(() => !p.value.viewer_can.merge || (!!checks.data?.statuses.length && checks.data.state !== "success"));
+const methodLabel = (m: MergeMethod) => methods.find((x) => x.value === m)?.label.toLowerCase() ?? m;
+function enableAuto() {
+  emit("auto", {
+    method: method.value,
+    ...((method.value === "merge" || method.value === "squash") && title.value.trim() && title.value !== defaultTitle.value ? { commit_title: title.value.trim() } : {}),
+  });
+}
 function merge() {
   emit("merge", {
     method: method.value,
@@ -122,25 +135,38 @@ function merge() {
         <span class="spacer" />
         <button v-if="p.viewer_can.edit" type="button" class="btn btn-small" :disabled="busy" @click="emit('draft', false)">Ready for review</button>
       </div>
-      <form v-if="p.viewer_can.merge" class="merge-form" @submit.prevent="merge">
+      <div v-if="auto" class="row auto">
+        <Icon name="clock" class="text-attention" />
+        <p>
+          <strong>Auto-merge is on.</strong> It will {{ methodLabel(auto.method) }} once nothing blocks it.
+          <span class="secondary small">Turned on by {{ auto.enabled_by.login }} <RelTime :at="auto.enabled_at" />.</span>
+          <span v-if="auto.last_error" class="small text-danger last-error">Last try: {{ auto.last_error }}</span>
+        </p>
+        <span class="spacer" />
+        <button v-if="canAuto" type="button" class="btn btn-small" :disabled="busy" @click="emit('auto', null)">Turn off auto-merge</button>
+      </div>
+      <form v-if="p.viewer_can.merge || (canAuto && !auto && !p.draft)" class="merge-form" @submit.prevent="merge">
         <div class="field-row">
           <label for="mb-method" class="sr-only">How to merge</label>
           <select id="mb-method" v-model="method" class="input">
             <option v-for="m in methods" :key="m.value" :value="m.value">{{ m.label }}</option>
           </select>
-          <button type="submit" class="btn btn-primary" :disabled="busy || blocked"><Icon name="git-merge" />Merge pull request</button>
+          <button v-if="p.viewer_can.merge" type="submit" class="btn btn-primary" :disabled="busy || blocked"><Icon name="git-merge" />Merge pull request</button>
+          <button v-if="canAuto && !auto && !p.draft && waiting" type="button" :class="['btn', p.viewer_can.merge ? '' : 'btn-primary']" :disabled="busy || !p.head.sha" @click="enableAuto">
+            <Icon name="clock" />Turn on auto-merge
+          </button>
         </div>
         <div v-if="method === 'merge' || method === 'squash'" class="field">
           <label for="mb-title">Commit message</label>
           <input id="mb-title" v-model="title" class="input" maxlength="256" />
         </div>
         <!-- A fork's branch is its owner's to delete. -->
-        <label v-if="!p.head.cross_repo" class="choice">
+        <label v-if="!p.head.cross_repo && p.viewer_can.merge" class="choice">
           <input v-model="del" type="checkbox" />
           <span><span>Delete <span class="mono">{{ p.head.ref }}</span> after merging</span></span>
         </label>
       </form>
-      <p v-else-if="!p.draft && !p.merge_blockers?.some((b) => !b.evaluate && !b.bypassed)" class="small secondary">Only those who may merge into {{ p.base.ref }} can merge this.</p>
+      <p v-else-if="!p.draft && !auto && !p.merge_blockers?.some((b) => !b.evaluate && !b.bypassed)" class="small secondary">Only those who may merge into {{ p.base.ref }} can merge this.</p>
       <p v-if="p.viewer_can.edit && !p.draft" class="small">
         <button type="button" class="link-button" :disabled="busy" @click="emit('draft', true)">Convert to draft</button>
       </p>
@@ -169,6 +195,10 @@ function merge() {
 
 .checks-list {
   margin: var(--space-1) 0 0 var(--space-5);
+}
+
+.last-error {
+  display: block;
 }
 
 .blockers {

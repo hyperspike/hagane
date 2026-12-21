@@ -80,6 +80,12 @@ const commits = useLoad(
 // Writes.
 const merge = (body: { method: MergeMethod; sha: string; delete_branch: boolean; commit_title?: string }) =>
   t.act(() => done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/merge", { params: { path: at.value }, body })));
+const autoMerge = (body: { method: MergeMethod; commit_title?: string } | null) =>
+  t.act(() =>
+    body
+      ? done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/auto-merge", { params: { path: at.value }, body }))
+      : done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/auto-merge", { params: { path: at.value } })),
+  );
 const updateBranch = (method: "merge" | "rebase") =>
   t.act(() => done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/update-branch", { params: { path: at.value }, body: { method, sha: p.value!.head.sha } })));
 const setDraft = (draft: boolean) => t.act(() => done(api.PATCH("/repos/{owner}/{repo}/pulls/{number}", { params: { path: at.value }, body: { draft } })));
@@ -166,6 +172,13 @@ const verdicts = computed(() => {
 });
 const verdictWords: Record<string, string> = { approved: "approved", changes_requested: "requested changes", commented: "reviewed", dismissed: "reviewed (dismissed)" };
 const methodWords: Record<string, string> = { merge: "", squash: " (squashed)", rebase: " (rebased)", fast_forward: " (fast-forward)" };
+// Why auto-merge went off: by hand, or because it couldn't go on.
+const autoOff: Record<string, string> = {
+  disabled: "turned off auto-merge",
+  closed: "no longer auto-merges this: it was closed",
+  no_permission: "no longer auto-merges this: they may no longer merge it",
+  credential_ended: "no longer auto-merges this: the sign-in it ran as ended",
+};
 const headWords: Record<string, string> = {
   merge: "updated the branch, merging the base in",
   rebase: "rebased the branch on the base",
@@ -255,7 +268,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           </article>
           <div v-else class="event small secondary">
             <Icon
-              :name="item.kind === 'merged' ? 'git-merge' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
+              :name="item.kind === 'merged' ? 'git-merge' : item.kind.startsWith('auto_merge') ? 'clock' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
               class="muted"
             />
             <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
@@ -269,6 +282,8 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               {{ headWords[str(item, "method")] ?? "pushed to the branch" }}
               <RouterLink v-if="str(item, 'to')" :to="commitLink(repoRef, str(item, 'to'))" class="sha">{{ shortSha(str(item, "to")) }}</RouterLink>
             </template>
+            <template v-else-if="item.kind === 'auto_merge_enabled'">turned on auto-merge<template v-if="str(item, 'method')"> ({{ str(item, "method").replace("_", "-") }})</template></template>
+            <template v-else-if="item.kind === 'auto_merge_disabled'">{{ autoOff[str(item, "reason")] ?? "turned off auto-merge" }}</template>
             <template v-else-if="item.kind === 'converted_to_draft'">marked this as a draft</template>
             <template v-else-if="item.kind === 'ready_for_review'">marked this ready for review</template>
             <template v-else-if="item.kind === 'review_requested'">requested a review from <strong>{{ who(item) }}</strong></template>
@@ -299,7 +314,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               />
             </div>
           </section>
-          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" />
+          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" @auto="autoMerge" />
         </template>
         <template #sidebar-top>
           <section class="side-section" aria-labelledby="s-reviewers">
