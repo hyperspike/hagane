@@ -3555,6 +3555,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/FilePathParam'
+        - name: highlight
+          in: query
+          description: Add `highlight`, the file's syntax tokens, when a lexer fits it and it is under 512 KiB.
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
         '200':
@@ -5002,6 +5008,13 @@ components:
         html:
           type: string
           description: Sanitized HTML.
+    HighlightRun:
+      type: array
+      description: '[class, text]'
+      minItems: 2
+      maxItems: 2
+      items:
+        type: string
     Signature:
       type: object
       required:
@@ -5177,6 +5190,19 @@ components:
           description: 0 for binary or truncated files.
         last_commit:
           $ref: '#/components/schemas/GitCommit'
+        highlight:
+          type: array
+          description: |
+            With `highlight`: one entry per line of `content`, each a list of
+            runs. A run is `[class, text]`; the texts of a line's runs make the
+            line. Classes are Hagane's own, which the SPA colours: k keyword, s
+            string, n number, c comment, m meta (preprocessor, decorators), f
+            function, t type, b builtin, co constant, tg tag, at attribute,
+            v variable, h heading, gi inserted, gd deleted, and "" plain.
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/HighlightRun'
     FileStat:
       type: object
       required:

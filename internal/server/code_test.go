@@ -285,3 +285,24 @@ func TestRenderedFile(t *testing.T) {
 		t.Errorf("carol: %d", r.StatusCode())
 	}
 }
+
+func TestBlobHighlight(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	r, err := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd/widgets/main.go", Highlight: ptr(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hl := val(r.JSON200.Highlight)
+	if r.StatusCode() != 200 || len(hl) != r.JSON200.Lines || hl[0][0][0] != "k" || hl[0][0][1] != "package" {
+		t.Fatalf("highlight: %d %s", r.StatusCode(), r.Body)
+	}
+	// Without asking, and for files no lexer fits, there is none; the ETag tells the two reads apart.
+	plain, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd/widgets/main.go"})
+	if plain.JSON200.Highlight != nil || plain.HTTPResponse.Header.Get("ETag") == r.HTTPResponse.Header.Get("ETag") {
+		t.Fatalf("plain: %s", plain.Body)
+	}
+	if png, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "logo.png", Highlight: ptr(true)}); png.JSON200.Highlight != nil {
+		t.Fatalf("binary: %s", png.Body)
+	}
+}

@@ -1049,6 +1049,14 @@ type BlobView struct {
 	CommitId string      `json:"commit_id"`
 	File     FileContent `json:"file"`
 
+	// Highlight With `highlight`: one entry per line of `content`, each a list of
+	// runs. A run is `[class, text]`; the texts of a line's runs make the
+	// line. Classes are Hagane's own, which the SPA colours: k keyword, s
+	// string, n number, c comment, m meta (preprocessor, decorators), f
+	// function, t type, b builtin, co constant, tg tag, at attribute,
+	// v variable, h heading, gi inserted, gd deleted, and "" plain.
+	Highlight *[][]HighlightRun `json:"highlight,omitempty"`
+
 	// Language By name or extension; absent when unknown.
 	Language   *string    `json:"language,omitempty"`
 	LastCommit *GitCommit `json:"last_commit,omitempty"`
@@ -1468,6 +1476,9 @@ type GitToken struct {
 	// Username Your gitdb login, for credential helpers.
 	Username string `json:"username"`
 }
+
+// HighlightRun [class, text]
+type HighlightRun = []string
 
 // IdentityProvider defines model for IdentityProvider.
 type IdentityProvider struct {
@@ -2520,6 +2531,9 @@ type GetBlobParams struct {
 
 	// Path A file, relative to the root, without leading or trailing `/`.
 	Path FilePathParam `form:"path" json:"path"`
+
+	// Highlight Add `highlight`, the file's syntax tokens, when a lexer fits it and it is under 512 KiB.
+	Highlight *bool `form:"highlight,omitempty" json:"highlight,omitempty"`
 
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
@@ -12724,6 +12738,18 @@ func NewGetBlobRequest(server string, owner OwnerParam, repo RepoParam, params *
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
+		}
+
+		if params.Highlight != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "highlight", *params.Highlight, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {

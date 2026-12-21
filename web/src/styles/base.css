@@ -415,3 +415,66 @@ a.sha:hover {
 .code-table tr.selected td {
   background: var(--color-surface-inset);
 }
+
+/* Syntax runs (CodeView): web/tokens.json syntax.*, each AA on every code surface. */
+.tk-k {
+  color: var(--color-syntax-k);
+}
+
+.tk-s {
+  color: var(--color-syntax-s);
+}
+
+.tk-n {
+  color: var(--color-syntax-n);
+}
+
+.tk-c {
+  color: var(--color-syntax-c);
+  font-style: italic;
+}
+
+.tk-m {
+  color: var(--color-syntax-m);
+}
+
+.tk-f {
+  color: var(--color-syntax-f);
+}
+
+.tk-t {
+  color: var(--color-syntax-t);
+}
+
+.tk-b {
+  color: var(--color-syntax-b);
+}
+
+.tk-co {
+  color: var(--color-syntax-co);
+}
+
+.tk-tg {
+  color: var(--color-syntax-tg);
+}
+
+.tk-at {
+  color: var(--color-syntax-at);
+}
+
+.tk-v {
+  color: var(--color-syntax-v);
+}
+
+.tk-h {
+  color: var(--color-syntax-h);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tk-gi {
+  color: var(--color-syntax-gi);
+}
+
+.tk-gd {
+  color: var(--color-syntax-gd);
+}

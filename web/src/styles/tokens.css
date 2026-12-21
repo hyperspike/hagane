@@ -87,6 +87,21 @@
   --color-diff-stat-add: oklch(0.50 0.17 145);
   --color-diff-stat-del: oklch(0.53 0.17 27);
   --color-heatmap-empty: #d4d4d899;
+  --color-syntax-k: oklch(0.529 0.19 25);
+  --color-syntax-s: oklch(0.508 0.14 255);
+  --color-syntax-n: oklch(0.486 0.16 235);
+  --color-syntax-co: oklch(0.486 0.16 235);
+  --color-syntax-f: oklch(0.526 0.18 300);
+  --color-syntax-t: oklch(0.517 0.15 55);
+  --color-syntax-b: oklch(0.482 0.11 195);
+  --color-syntax-m: oklch(0.507 0.11 95);
+  --color-syntax-tg: oklch(0.487 0.15 150);
+  --color-syntax-at: oklch(0.486 0.16 235);
+  --color-syntax-v: oklch(0.517 0.15 55);
+  --color-syntax-h: oklch(0.508 0.14 255);
+  --color-syntax-gi: oklch(0.487 0.15 150);
+  --color-syntax-gd: oklch(0.529 0.19 25);
+  --color-syntax-c: oklch(0.506 0.02 260);
 }
 
 :root[data-theme="dark"] {
@@ -125,6 +140,21 @@
   --color-diff-stat-add: oklch(0.68 0.19 145);
   --color-diff-stat-del: oklch(0.72 0.19 27);
   --color-heatmap-empty: #2b364299;
+  --color-syntax-k: oklch(0.780 0.15 25);
+  --color-syntax-s: oklch(0.780 0.10 255);
+  --color-syntax-n: oklch(0.780 0.12 235);
+  --color-syntax-co: oklch(0.780 0.12 235);
+  --color-syntax-f: oklch(0.780 0.14 300);
+  --color-syntax-t: oklch(0.780 0.13 55);
+  --color-syntax-b: oklch(0.780 0.10 195);
+  --color-syntax-m: oklch(0.780 0.10 95);
+  --color-syntax-tg: oklch(0.780 0.15 150);
+  --color-syntax-at: oklch(0.780 0.12 235);
+  --color-syntax-v: oklch(0.780 0.13 55);
+  --color-syntax-h: oklch(0.780 0.10 255);
+  --color-syntax-gi: oklch(0.780 0.15 150);
+  --color-syntax-gd: oklch(0.780 0.15 25);
+  --color-syntax-c: oklch(0.683 0.02 260);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -164,6 +194,21 @@
     --color-diff-stat-add: oklch(0.68 0.19 145);
     --color-diff-stat-del: oklch(0.72 0.19 27);
     --color-heatmap-empty: #2b364299;
+    --color-syntax-k: oklch(0.780 0.15 25);
+    --color-syntax-s: oklch(0.780 0.10 255);
+    --color-syntax-n: oklch(0.780 0.12 235);
+    --color-syntax-co: oklch(0.780 0.12 235);
+    --color-syntax-f: oklch(0.780 0.14 300);
+    --color-syntax-t: oklch(0.780 0.13 55);
+    --color-syntax-b: oklch(0.780 0.10 195);
+    --color-syntax-m: oklch(0.780 0.10 95);
+    --color-syntax-tg: oklch(0.780 0.15 150);
+    --color-syntax-at: oklch(0.780 0.12 235);
+    --color-syntax-v: oklch(0.780 0.13 55);
+    --color-syntax-h: oklch(0.780 0.10 255);
+    --color-syntax-gi: oklch(0.780 0.15 150);
+    --color-syntax-gd: oklch(0.780 0.15 25);
+    --color-syntax-c: oklch(0.683 0.02 260);
   }
 }
 

@@ -14,6 +14,10 @@ get:
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/RefParam'
     - $ref: '../openapi.yaml#/components/parameters/FilePathParam'
+    - name: highlight
+      in: query
+      description: Add `highlight`, the file's syntax tokens, when a lexer fits it and it is under 512 KiB.
+      schema: {type: boolean, default: false}
     - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
   responses:
     '200':

@@ -96,6 +96,18 @@ BlobView:
     language: {type: string, description: By name or extension; absent when unknown.}
     lines: {type: integer, description: 0 for binary or truncated files.}
     last_commit: {$ref: '#/GitCommit'}
+    highlight:
+      type: array
+      description: |
+        With `highlight`: one entry per line of `content`, each a list of
+        runs. A run is `[class, text]`; the texts of a line's runs make the
+        line. Classes are Hagane's own, which the SPA colours: k keyword, s
+        string, n number, c comment, m meta (preprocessor, decorators), f
+        function, t type, b builtin, co constant, tg tag, at attribute,
+        v variable, h heading, gi inserted, gd deleted, and "" plain.
+      items:
+        type: array
+        items: {$ref: '#/HighlightRun'}
 FileStat:
   type: object
   required: [status, path, additions, deletions, binary]
@@ -219,3 +231,9 @@ RenderedFile:
     path: {type: string}
     commit_id: {type: string, description: The commit the file was read at.}
     html: {type: string, description: Sanitized HTML.}
+HighlightRun:
+  type: array
+  description: '[class, text]'
+  minItems: 2
+  maxItems: 2
+  items: {type: string}

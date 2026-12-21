@@ -2329,6 +2329,8 @@ export interface components {
             /** @description Sanitized HTML. */
             html: string;
         };
+        /** @description [class, text] */
+        HighlightRun: string[];
         Signature: {
             name: string;
             email: string;
@@ -2418,6 +2420,15 @@ export interface components {
             /** @description 0 for binary or truncated files. */
             lines: number;
             last_commit?: components["schemas"]["GitCommit"];
+            /**
+             * @description With `highlight`: one entry per line of `content`, each a list of
+             *     runs. A run is `[class, text]`; the texts of a line's runs make the
+             *     line. Classes are Hagane's own, which the SPA colours: k keyword, s
+             *     string, n number, c comment, m meta (preprocessor, decorators), f
+             *     function, t type, b builtin, co constant, tg tag, at attribute,
+             *     v variable, h heading, gi inserted, gd deleted, and "" plain.
+             */
+            highlight?: components["schemas"]["HighlightRun"][][];
         };
         FileStat: {
             /** @enum {string} */
@@ -6737,6 +6748,8 @@ export interface operations {
                 ref?: components["parameters"]["RefParam"];
                 /** @description A file, relative to the root, without leading or trailing `/`. */
                 path: components["parameters"]["FilePathParam"];
+                /** @description Add `highlight`, the file's syntax tokens, when a lexer fits it and it is under 512 KiB. */
+                highlight?: boolean;
             };
             header?: {
                 /** @description An `ETag` from an earlier read; 304 when it still holds. */

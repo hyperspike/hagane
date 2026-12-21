@@ -585,6 +585,11 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "highlight": {
+          "default": false,
+          "description": "Add `highlight`, the file's syntax tokens, when a lexer fits it and it is under 512 KiB.",
+          "type": "boolean"
+        },
         "if_none_match": {
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
@@ -626,6 +631,10 @@
     "x-operation": {
       "agent": "allow",
       "args": {
+        "highlight": {
+          "in": "query",
+          "name": "highlight"
+        },
         "if_none_match": {
           "in": "header",
           "name": "If-None-Match"

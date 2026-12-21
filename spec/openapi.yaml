@@ -568,6 +568,8 @@ components:
       $ref: components/code.yaml#/TagPage
     RenderedFile:
       $ref: components/code.yaml#/RenderedFile
+    HighlightRun:
+      $ref: components/code.yaml#/HighlightRun
     Signature:
       $ref: components/code.yaml#/Signature
     TreeEntry:

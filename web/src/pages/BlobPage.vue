@@ -24,7 +24,7 @@ const path = computed(() => param(route.params.path));
 
 const blob = useLoad(
   () => [repoRef.value, gitRef.value, path.value],
-  () => call(api.GET("/repos/{owner}/{repo}/blob", { params: { path: repoRef.value, query: { ref: gitRef.value, path: path.value } } })),
+  () => call(api.GET("/repos/{owner}/{repo}/blob", { params: { path: repoRef.value, query: { ref: gitRef.value, path: path.value, highlight: true } } })),
 );
 const lines = computed(() => (blob.data && !blob.data.file.binary && blob.data.file.encoding === "utf-8" ? linesOf(blob.data.file.content) : []));
 // Markdown shows rendered unless ?display=source asks for the text.
@@ -66,7 +66,7 @@ const showable = computed(() => blob.data && !blob.data.file.binary && !blob.dat
         <p v-else-if="lines.length === 0" class="box-empty">This file is empty.</p>
         <RenderedFile v-else-if="preview" :repo="repoRef" :git-ref="gitRef" :path="path" :text="blob.data.file.content" class="rendered" />
         <template v-else>
-          <CodeView :lines="lines" />
+          <CodeView :lines="lines" :tokens="blob.data.highlight" />
           <p v-if="blob.data.file.truncated" class="box-empty small">This file is too large to show in full; only its start is shown.</p>
         </template>
       </section>

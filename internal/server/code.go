@@ -225,14 +225,29 @@ func (s *Server) GetBlob(ctx context.Context, req api.GetBlobRequestObject) (api
 		return nil, err
 	}
 	fixed := immutable(p.Ref)
-	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "blob", p.Ref, p.Path); err != nil || ok {
+	parts := []string{p.Ref, p.Path}
+	if p.Highlight {
+		parts = append(parts, "highlight")
+	}
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "blob", parts...); err != nil || ok {
 		return api.GetBlob304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	view, pin, err := s.git.BlobView(ctx, r.key(), p.Ref, p.Path)
 	if err != nil {
 		return nil, gitError(err)
 	}
-	etag, cache := etagFor(pin.Generation, fixed, "blob", p.Ref, p.Path)
+	if p.Highlight && !view.File.Binary && view.File.Encoding == "utf-8" {
+		if lines, ok := markup.Highlight(p.Path, view.Language, view.File.Content); ok {
+			view.Highlight = make([][]api.HighlightRun, len(lines))
+			for i, l := range lines {
+				view.Highlight[i] = make([]api.HighlightRun, len(l))
+				for j, run := range l {
+					view.Highlight[i][j] = api.HighlightRun{run[0], run[1]}
+				}
+			}
+		}
+	}
+	etag, cache := etagFor(pin.Generation, fixed, "blob", parts...)
 	return api.GetBlob200JSONResponse{Body: view, Headers: api.GetBlob200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 
