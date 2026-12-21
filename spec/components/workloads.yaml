@@ -1,0 +1,110 @@
+Bot:
+  type: object
+  required: [login, display_name, description, org, created_at]
+  properties:
+    login: {type: string}
+    display_name: {type: string}
+    description: {type: string}
+    org: {type: string, description: 'The org it belongs to.'}
+    spiffe_id: {type: string, nullable: true, description: 'The SPIFFE ID it is bound to, for workload identity.'}
+    created_at: {type: string, format: date-time}
+BotPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Bot'}}
+    next_cursor: {type: string, nullable: true}
+CreateBot:
+  type: object
+  required: [login]
+  properties:
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$', description: 'Shares the namespace with users and orgs.'}
+    display_name: {type: string, maxLength: 255}
+    description: {type: string, maxLength: 2048}
+    spiffe_id: {type: string, maxLength: 2048, pattern: '^spiffe://'}
+UpdateBot:
+  type: object
+  minProperties: 1
+  properties:
+    display_name: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+    spiffe_id: {type: string, maxLength: 2048, pattern: '^$|^spiffe://', description: '"" unbinds it.', x-go-type-skip-optional-pointer: false}
+Agent:
+  type: object
+  required: [login, display_name, description, org, on_behalf_of, repositories, created_at]
+  properties:
+    login: {type: string}
+    display_name: {type: string}
+    description: {type: string}
+    org: {type: string}
+    on_behalf_of: {type: string, description: 'The human it acts for. It can never do more than they can.'}
+    repositories: {type: array, items: {$ref: '#/AgentRepository'}}
+    created_at: {type: string, format: date-time}
+AgentPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Agent'}}
+    next_cursor: {type: string, nullable: true}
+AgentRepository:
+  type: object
+  required: [repository, role]
+  properties:
+    repository: {type: string, description: 'A repository of the agent''s org.'}
+    role: {type: string, description: 'A repo role; the agent holds it only as far as its human does.'}
+CreateAgent:
+  type: object
+  required: [login]
+  properties:
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    display_name: {type: string, maxLength: 255}
+    description: {type: string, maxLength: 2048}
+    repositories: {type: array, maxItems: 100, items: {$ref: '#/AgentRepository'}}
+UpdateAgent:
+  type: object
+  minProperties: 1
+  properties:
+    display_name: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+SetAgentRepository:
+  type: object
+  required: [role]
+  properties:
+    role: {type: string, minLength: 1, maxLength: 100}
+WorkloadToken:
+  type: object
+  required: [id, name, created_at, expires_at, revoked]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    permissions: {type: array, nullable: true, items: {type: string}, description: 'What it is narrowed to; null is everything its holder may do.'}
+    repositories: {type: array, nullable: true, items: {type: string}, description: 'The repositories it is narrowed to; null is all.'}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time}
+    last_used_at: {type: string, format: date-time, nullable: true}
+    revoked: {type: boolean}
+WorkloadTokenPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/WorkloadToken'}}
+CreateWorkloadToken:
+  type: object
+  properties:
+    name: {type: string, maxLength: 100}
+    expires_in:
+      type: integer
+      minimum: 60
+      description: 'Seconds. A bot''s token lives at most 30 days (default 1 day), an agent''s 7 days (default 8 hours).'
+    scopes: {type: array, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes to narrow it to.'}
+    repositories: {type: array, maxItems: 100, items: {type: string, maxLength: 100}, description: 'Repositories of the org to narrow it to.'}
+NewWorkloadToken:
+  type: object
+  required: [id, name, token, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    token: {type: string, description: 'The bearer token. It is shown once.'}
+    permissions: {type: array, nullable: true, items: {type: string}}
+    repositories: {type: array, nullable: true, items: {type: string}}
+    expires_at: {type: string, format: date-time}

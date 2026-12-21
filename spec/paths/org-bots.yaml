@@ -1,0 +1,49 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listBots
+  summary: List the org's bots
+  tags: [workloads]
+  x-permission: org.bots.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of bots, by login.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/BotPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createBot
+  summary: Create a bot
+  description: |
+    A service identity of the org, and a member of it. It gets access as
+    anyone does, through teams and collaborator roles, and authenticates with
+    short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+    409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+    ID by another bot.
+  tags: [workloads]
+  x-permission: org.bots.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: bot.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateBot'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Bot'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -286,6 +286,240 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the org's bots */
+        get: operations["listBots"];
+        put?: never;
+        /**
+         * Create a bot
+         * @description A service identity of the org, and a member of it. It gets access as
+         *     anyone does, through teams and collaborator roles, and authenticates with
+         *     short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+         *     409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+         *     ID by another bot.
+         */
+        post: operations["createBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/bots/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a bot */
+        get: operations["getBot"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a bot
+         * @description Revokes its tokens and takes its teams and roles away at once. Its
+         *     login stays taken.
+         */
+        delete: operations["deleteBot"];
+        options?: never;
+        head?: never;
+        /** Change a bot */
+        patch: operations["updateBot"];
+        trace?: never;
+    };
+    "/orgs/{org}/bots/{login}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /** List a bot's tokens */
+        get: operations["listBotTokens"];
+        put?: never;
+        /**
+         * Mint a token for a bot
+         * @description Every bot token expires, in at most 30 days.
+         */
+        post: operations["createBotToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/bots/{login}/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                token_id: components["parameters"]["TokenIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a bot's token */
+        delete: operations["revokeBotToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the org's agents */
+        get: operations["listAgents"];
+        put?: never;
+        /**
+         * Create an agent that acts for you
+         * @description It is a member of the org and acts for you: it can do only what both
+         *     it and you may. Give it repo roles here or later; you need no
+         *     repo.collaborators.write, since it can never exceed you. Only users
+         *     create agents.
+         */
+        post: operations["createAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agents/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an agent */
+        get: operations["getAgent"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an agent
+         * @description Its human, or the org's owners. Revokes its tokens at once.
+         */
+        delete: operations["deleteAgent"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an agent
+         * @description Its human, or the org's owners.
+         */
+        patch: operations["updateAgent"];
+        trace?: never;
+    };
+    "/orgs/{org}/agents/{login}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an agent's tokens
+         * @description Its human, or the org's owners.
+         */
+        get: operations["listAgentTokens"];
+        put?: never;
+        /**
+         * Mint a token for an agent
+         * @description Its human, or the org's owners. Every agent token expires, in at most
+         *     7 days: mint one per run.
+         */
+        post: operations["createAgentToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agents/{login}/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                token_id: components["parameters"]["TokenIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an agent's token */
+        delete: operations["revokeAgentToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agents/{login}/repos/{repo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give an agent a role on a repository
+         * @description A repository of the agent's org. The agent holds the role only as far
+         *     as its human does.
+         */
+        put: operations["setAgentRepository"];
+        post?: never;
+        /** Take an agent's role on a repository away */
+        delete: operations["removeAgentRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/idp-groups": {
         parameters: {
             query?: never;
@@ -2027,6 +2261,107 @@ export interface components {
             /** @description The hash of the last record checked, hex: anchor it to compare later. */
             last_hash: string;
         };
+        Bot: {
+            login: string;
+            display_name: string;
+            description: string;
+            /** @description The org it belongs to. */
+            org: string;
+            /** @description The SPIFFE ID it is bound to, for workload identity. */
+            spiffe_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        BotPage: {
+            items: components["schemas"]["Bot"][];
+            next_cursor?: string | null;
+        };
+        CreateBot: {
+            /** @description Shares the namespace with users and orgs. */
+            login: string;
+            display_name?: string;
+            description?: string;
+            spiffe_id?: string;
+        };
+        UpdateBot: {
+            display_name?: string;
+            description?: string;
+            /** @description "" unbinds it. */
+            spiffe_id?: string;
+        };
+        Agent: {
+            login: string;
+            display_name: string;
+            description: string;
+            org: string;
+            /** @description The human it acts for. It can never do more than they can. */
+            on_behalf_of: string;
+            repositories: components["schemas"]["AgentRepository"][];
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentPage: {
+            items: components["schemas"]["Agent"][];
+            next_cursor?: string | null;
+        };
+        AgentRepository: {
+            /** @description A repository of the agent's org. */
+            repository: string;
+            /** @description A repo role; the agent holds it only as far as its human does. */
+            role: string;
+        };
+        CreateAgent: {
+            login: string;
+            display_name?: string;
+            description?: string;
+            repositories?: components["schemas"]["AgentRepository"][];
+        };
+        UpdateAgent: {
+            display_name?: string;
+            description?: string;
+        };
+        SetAgentRepository: {
+            role: string;
+        };
+        WorkloadToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description What it is narrowed to; null is everything its holder may do. */
+            permissions?: string[] | null;
+            /** @description The repositories it is narrowed to; null is all. */
+            repositories?: string[] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            revoked: boolean;
+        };
+        WorkloadTokenPage: {
+            items: components["schemas"]["WorkloadToken"][];
+        };
+        CreateWorkloadToken: {
+            name?: string;
+            /** @description Seconds. A bot's token lives at most 30 days (default 1 day), an agent's 7 days (default 8 hours). */
+            expires_in?: number;
+            /** @description OAuth scopes to narrow it to. */
+            scopes?: string[];
+            /** @description Repositories of the org to narrow it to. */
+            repositories?: string[];
+        };
+        NewWorkloadToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The bearer token. It is shown once. */
+            token: string;
+            permissions?: string[] | null;
+            repositories?: string[] | null;
+            /** Format: date-time */
+            expires_at: string;
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -2148,6 +2483,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        TokenIDParam: string;
         RulesetIDParam: string;
         RepoIDParam: string;
         /** @description Branch name. A name containing `/` is sent with each `/` escaped as `%2F`. */
@@ -2762,6 +3098,506 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listBots: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of bots, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBot"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bot"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bot"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBot"];
+            };
+        };
+        responses: {
+            /** @description The bot, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bot"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listBotTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its tokens, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadTokenPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createBotToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkloadToken"];
+            };
+        };
+        responses: {
+            /** @description The token, shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewWorkloadToken"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeBotToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                token_id: components["parameters"]["TokenIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of agents, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgent"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgent"];
+            };
+        };
+        responses: {
+            /** @description The agent, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAgentTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its tokens, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadTokenPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAgentToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkloadToken"];
+            };
+        };
+        responses: {
+            /** @description The token, shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewWorkloadToken"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeAgentToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                token_id: components["parameters"]["TokenIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setAgentRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentRepository"];
+            };
+        };
+        responses: {
+            /** @description The agent's role on it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRepository"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeAgentRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No role on it, any more or ever. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -62,6 +62,13 @@ tags:
       git rule evaluation, in the same transaction as what it records. Each
       enterprise's records form a hash chain, so a change after the fact
       shows.
+  - name: workloads
+    description: |
+      Bots and agents. Each belongs to an org and is a member of it, and
+      authenticates with short-lived tokens, never a password. A bot is a
+      service identity the org's owners manage; an agent acts for the human
+      who created it and can never do more than they can. Agents can't
+      create or manage either.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -96,6 +103,24 @@ paths:
     $ref: paths/org-members.yaml
   /orgs/{org}/members/{login}:
     $ref: paths/org-member.yaml
+  /orgs/{org}/bots:
+    $ref: paths/org-bots.yaml
+  /orgs/{org}/bots/{login}:
+    $ref: paths/org-bot.yaml
+  /orgs/{org}/bots/{login}/tokens:
+    $ref: paths/org-bot-tokens.yaml
+  /orgs/{org}/bots/{login}/tokens/{token_id}:
+    $ref: paths/org-bot-token.yaml
+  /orgs/{org}/agents:
+    $ref: paths/org-agents.yaml
+  /orgs/{org}/agents/{login}:
+    $ref: paths/org-agent.yaml
+  /orgs/{org}/agents/{login}/tokens:
+    $ref: paths/org-agent-tokens.yaml
+  /orgs/{org}/agents/{login}/tokens/{token_id}:
+    $ref: paths/org-agent-token.yaml
+  /orgs/{org}/agents/{login}/repos/{repo}:
+    $ref: paths/org-agent-repo.yaml
   /orgs/{org}/idp-groups:
     $ref: paths/org-idp-groups.yaml
   /orgs/{org}/transfers:
@@ -201,6 +226,8 @@ components:
             org:members:read: See an org's members.
             org:members: Manage an org's members and their org roles.
             org:rulesets: See and manage an org's rulesets.
+            org:bots: See and manage an org's bots and their tokens.
+            org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             enterprise:read: See the enterprise's roles and rulesets.
@@ -258,6 +285,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    TokenIDParam:
+      name: token_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     RulesetIDParam:
       name: ruleset_id
       in: path
@@ -546,6 +578,34 @@ components:
       $ref: components/audit.yaml#/AuditEventPage
     AuditVerification:
       $ref: components/audit.yaml#/AuditVerification
+    Bot:
+      $ref: components/workloads.yaml#/Bot
+    BotPage:
+      $ref: components/workloads.yaml#/BotPage
+    CreateBot:
+      $ref: components/workloads.yaml#/CreateBot
+    UpdateBot:
+      $ref: components/workloads.yaml#/UpdateBot
+    Agent:
+      $ref: components/workloads.yaml#/Agent
+    AgentPage:
+      $ref: components/workloads.yaml#/AgentPage
+    AgentRepository:
+      $ref: components/workloads.yaml#/AgentRepository
+    CreateAgent:
+      $ref: components/workloads.yaml#/CreateAgent
+    UpdateAgent:
+      $ref: components/workloads.yaml#/UpdateAgent
+    SetAgentRepository:
+      $ref: components/workloads.yaml#/SetAgentRepository
+    WorkloadToken:
+      $ref: components/workloads.yaml#/WorkloadToken
+    WorkloadTokenPage:
+      $ref: components/workloads.yaml#/WorkloadTokenPage
+    CreateWorkloadToken:
+      $ref: components/workloads.yaml#/CreateWorkloadToken
+    NewWorkloadToken:
+      $ref: components/workloads.yaml#/NewWorkloadToken
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:

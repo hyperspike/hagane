@@ -1,0 +1,41 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+put:
+  operationId: setAgentRepository
+  summary: Give an agent a role on a repository
+  description: |
+    A repository of the agent's org. The agent holds the role only as far
+    as its human does.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.repo.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetAgentRepository'}
+  responses:
+    '200':
+      description: The agent's role on it.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentRepository'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeAgentRepository
+  summary: Take an agent's role on a repository away
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.repo.removed}
+  responses:
+    '204': {description: 'No role on it, any more or ever.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

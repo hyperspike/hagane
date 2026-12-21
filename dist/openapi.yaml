@@ -62,6 +62,13 @@ tags:
       git rule evaluation, in the same transaction as what it records. Each
       enterprise's records form a hash chain, so a change after the fact
       shows.
+  - name: workloads
+    description: |
+      Bots and agents. Each belongs to an org and is a member of it, and
+      authenticates with short-lived tokens, never a password. A bot is a
+      service identity the org's owners manage; an agent acts for the human
+      who created it and can never do more than they can. Agents can't
+      create or manage either.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -625,6 +632,485 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/bots:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listBots
+      summary: List the org's bots
+      tags:
+        - workloads
+      x-permission: org.bots.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of bots, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createBot
+      summary: Create a bot
+      description: |
+        A service identity of the org, and a member of it. It gets access as
+        anyone does, through teams and collaborator roles, and authenticates with
+        short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+        409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+        ID by another bot.
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBot'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bot'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/bots/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getBot
+      summary: Get a bot
+      tags:
+        - workloads
+      x-permission: org.bots.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The bot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bot'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateBot
+      summary: Change a bot
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBot'
+      responses:
+        '200':
+          description: The bot, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bot'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteBot
+      summary: Delete a bot
+      description: |
+        Revokes its tokens and takes its teams and roles away at once. Its
+        login stays taken.
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/bots/{login}/tokens:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listBotTokens
+      summary: List a bot's tokens
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Its tokens, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadTokenPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createBotToken
+      summary: Mint a token for a bot
+      description: |
+        Every bot token expires, in at most 30 days.
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.token.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkloadToken'
+      responses:
+        '201':
+          description: The token, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewWorkloadToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/bots/{login}/tokens/{token_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/TokenIDParam'
+    delete:
+      operationId: revokeBotToken
+      summary: Revoke a bot's token
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.token.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agents:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listAgents
+      summary: List the org's agents
+      tags:
+        - workloads
+      x-permission: org.agents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of agents, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createAgent
+      summary: Create an agent that acts for you
+      description: |
+        It is a member of the org and acts for you: it can do only what both
+        it and you may. Give it repo roles here or later; you need no
+        repo.collaborators.write, since it can never exceed you. Only users
+        create agents.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgent'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agents/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getAgent
+      summary: Get an agent
+      tags:
+        - workloads
+      x-permission: org.agents.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateAgent
+      summary: Change an agent
+      description: |
+        Its human, or the org's owners.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgent'
+      responses:
+        '200':
+          description: The agent, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteAgent
+      summary: Delete an agent
+      description: |
+        Its human, or the org's owners. Revokes its tokens at once.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agents/{login}/tokens:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listAgentTokens
+      summary: List an agent's tokens
+      description: |
+        Its human, or the org's owners.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Its tokens, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadTokenPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createAgentToken
+      summary: Mint a token for an agent
+      description: |
+        Its human, or the org's owners. Every agent token expires, in at most
+        7 days: mint one per run.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.token.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkloadToken'
+      responses:
+        '201':
+          description: The token, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewWorkloadToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agents/{login}/tokens/{token_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/TokenIDParam'
+    delete:
+      operationId: revokeAgentToken
+      summary: Revoke an agent's token
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.token.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agents/{login}/repos/{repo}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/RepoParam'
+    put:
+      operationId: setAgentRepository
+      summary: Give an agent a role on a repository
+      description: |
+        A repository of the agent's org. The agent holds the role only as far
+        as its human does.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.repo.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAgentRepository'
+      responses:
+        '200':
+          description: The agent's role on it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRepository'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeAgentRepository
+      summary: Take an agent's role on a repository away
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.repo.removed
+      responses:
+        '204':
+          description: No role on it, any more or ever.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/idp-groups:
@@ -2623,6 +3109,8 @@ components:
             org:members:read: See an org's members.
             org:members: Manage an org's members and their org roles.
             org:rulesets: See and manage an org's rulesets.
+            org:bots: See and manage an org's bots and their tokens.
+            org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             enterprise:read: See the enterprise's roles and rulesets.
@@ -2695,6 +3183,13 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    TokenIDParam:
+      name: token_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RulesetIDParam:
       name: ruleset_id
       in: path
@@ -4491,6 +4986,273 @@ components:
         last_hash:
           type: string
           description: 'The hash of the last record checked, hex: anchor it to compare later.'
+    Bot:
+      type: object
+      required:
+        - login
+        - display_name
+        - description
+        - org
+        - created_at
+      properties:
+        login:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        org:
+          type: string
+          description: The org it belongs to.
+        spiffe_id:
+          type: string
+          nullable: true
+          description: The SPIFFE ID it is bound to, for workload identity.
+        created_at:
+          type: string
+          format: date-time
+    BotPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bot'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateBot:
+      type: object
+      required:
+        - login
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: Shares the namespace with users and orgs.
+        display_name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 2048
+        spiffe_id:
+          type: string
+          maxLength: 2048
+          pattern: ^spiffe://
+    UpdateBot:
+      type: object
+      minProperties: 1
+      properties:
+        display_name:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 2048
+          x-go-type-skip-optional-pointer: false
+        spiffe_id:
+          type: string
+          maxLength: 2048
+          pattern: ^$|^spiffe://
+          description: '"" unbinds it.'
+          x-go-type-skip-optional-pointer: false
+    Agent:
+      type: object
+      required:
+        - login
+        - display_name
+        - description
+        - org
+        - on_behalf_of
+        - repositories
+        - created_at
+      properties:
+        login:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        org:
+          type: string
+        on_behalf_of:
+          type: string
+          description: The human it acts for. It can never do more than they can.
+        repositories:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentRepository'
+        created_at:
+          type: string
+          format: date-time
+    AgentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        next_cursor:
+          type: string
+          nullable: true
+    AgentRepository:
+      type: object
+      required:
+        - repository
+        - role
+      properties:
+        repository:
+          type: string
+          description: A repository of the agent's org.
+        role:
+          type: string
+          description: A repo role; the agent holds it only as far as its human does.
+    CreateAgent:
+      type: object
+      required:
+        - login
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+        display_name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 2048
+        repositories:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AgentRepository'
+    UpdateAgent:
+      type: object
+      minProperties: 1
+      properties:
+        display_name:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 2048
+          x-go-type-skip-optional-pointer: false
+    SetAgentRepository:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          minLength: 1
+          maxLength: 100
+    WorkloadToken:
+      type: object
+      required:
+        - id
+        - name
+        - created_at
+        - expires_at
+        - revoked
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        permissions:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: What it is narrowed to; null is everything its holder may do.
+        repositories:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: The repositories it is narrowed to; null is all.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked:
+          type: boolean
+    WorkloadTokenPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkloadToken'
+    CreateWorkloadToken:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        expires_in:
+          type: integer
+          minimum: 60
+          description: Seconds. A bot's token lives at most 30 days (default 1 day), an agent's 7 days (default 8 hours).
+        scopes:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 50
+          description: OAuth scopes to narrow it to.
+        repositories:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 100
+          description: Repositories of the org to narrow it to.
+    NewWorkloadToken:
+      type: object
+      required:
+        - id
+        - name
+        - token
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        token:
+          type: string
+          description: The bearer token. It is shown once.
+        permissions:
+          type: array
+          nullable: true
+          items:
+            type: string
+        repositories:
+          type: array
+          nullable: true
+          items:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
     Approval:
       type: object
       required:

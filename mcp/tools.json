@@ -385,6 +385,51 @@
     }
   },
   {
+    "name": "get_agent",
+    "title": "Get an agent",
+    "description": "Get an agent.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getAgent",
+      "method": "GET",
+      "path": "/orgs/{org}/agents/{login}"
+    }
+  },
+  {
     "name": "get_approval",
     "title": "Get an approval request",
     "description": "Get an approval request. Visible to the agent that made it and the human it acts for.",
@@ -583,6 +628,51 @@
       "id": "getBlob",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/blob"
+    }
+  },
+  {
+    "name": "get_bot",
+    "title": "Get a bot",
+    "description": "Get a bot.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getBot",
+      "method": "GET",
+      "path": "/orgs/{org}/bots/{login}"
     }
   },
   {
@@ -1395,6 +1485,114 @@
       "id": "getTree",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/tree"
+    }
+  },
+  {
+    "name": "list_agents",
+    "title": "List the org's agents",
+    "description": "List the org's agents.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listAgents",
+      "method": "GET",
+      "path": "/orgs/{org}/agents"
+    }
+  },
+  {
+    "name": "list_bots",
+    "title": "List the org's bots",
+    "description": "List the org's bots.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listBots",
+      "method": "GET",
+      "path": "/orgs/{org}/bots"
     }
   },
   {

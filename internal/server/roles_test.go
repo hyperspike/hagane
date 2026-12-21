@@ -117,7 +117,8 @@ func TestCustomOrgRoles(t *testing.T) {
 
 	// An org role that manages people, and one that reads every repo.
 	people := client.CreateRole{Level: client.CreateRoleLevelOrg, Name: "people",
-		Permissions: []string{"org.repos.list", "org.members.read", "org.members.write", "org.teams.read"}}
+		Permissions: []string{"org.repos.list", "org.members.read", "org.members.write", "org.teams.read",
+			"org.bots.read", "org.agents.read", "org.agents.create"}}
 	c, err := alice.CreateRoleWithResponse(ctx, "acme", people)
 	want(t, "create people", c, err, 201)
 	auditor := client.CreateRole{Level: client.CreateRoleLevelOrg, Name: "auditor", RepoRole: ptr("read"),

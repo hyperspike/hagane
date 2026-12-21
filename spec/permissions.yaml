@@ -75,6 +75,21 @@ permissions:
   org.rulesets.write:
     resource: org
     description: Create, change and delete the org's rulesets, which apply to its repos.
+  org.bots.read:
+    resource: org
+    description: See the org's bots.
+  org.bots.write:
+    resource: org
+    description: Create, change and delete the org's bots, and mint and revoke their tokens.
+  org.agents.read:
+    resource: org
+    description: See the org's agents and whom they act for.
+  org.agents.create:
+    resource: org
+    description: Create agents that act for you in the org, and manage your own.
+  org.agents.write:
+    resource: org
+    description: Manage every agent of the org, whomever it acts for.
   org.audit.read:
     resource: org
     description: Read the audit records about the org and its repos and teams.
@@ -144,6 +159,10 @@ scopes:
     permissions: [org.members.write]
   org:rulesets:
     permissions: [org.rulesets.read, org.rulesets.write]
+  org:bots:
+    permissions: [org.bots.read, org.bots.write]
+  org:agents:
+    permissions: [org.agents.read, org.agents.create, org.agents.write]
   org:teams:read:
     permissions: [org.teams.read]
   org:teams:
@@ -183,11 +202,11 @@ roles:
     # A team member is a member of the team's org too.
     member:
       extends: viewer
-      permissions: [org.teams.read, org.members.read]
+      permissions: [org.teams.read, org.members.read, org.bots.read, org.agents.read, org.agents.create]
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
-                    org.rulesets.read, org.rulesets.write, org.audit.read]
+                    org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

@@ -69,6 +69,8 @@ type Credential struct {
 	LastUsedAt  *time.Time
 	Amr         []string
 	Acr         *string
+	Name        string
+	CreatedBy   *uuid.UUID
 }
 
 type DeletedBranch struct {
@@ -182,6 +184,9 @@ type Principal struct {
 	DeletedAt    *time.Time
 	GitdbID      *int64
 	GitdbIssuer  *string
+	OrgID        *uuid.UUID
+	Description  string
+	SpiffeID     *string
 }
 
 type Repo struct {

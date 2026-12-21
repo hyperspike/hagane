@@ -1,0 +1,16 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+  - $ref: '../openapi.yaml#/components/parameters/TokenIDParam'
+delete:
+  operationId: revokeAgentToken
+  summary: Revoke an agent's token
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.token.revoked}
+  responses:
+    '204': {description: Revoked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

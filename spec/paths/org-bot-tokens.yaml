@@ -1,0 +1,42 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: listBotTokens
+  summary: List a bot's tokens
+  tags: [workloads]
+  x-permission: org.bots.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its tokens, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkloadTokenPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createBotToken
+  summary: Mint a token for a bot
+  description: |
+    Every bot token expires, in at most 30 days.
+  tags: [workloads]
+  x-permission: org.bots.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: bot.token.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateWorkloadToken'}
+  responses:
+    '201':
+      description: The token, shown once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/NewWorkloadToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

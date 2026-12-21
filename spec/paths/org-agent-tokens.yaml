@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: listAgentTokens
+  summary: List an agent's tokens
+  description: |
+    Its human, or the org's owners.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its tokens, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkloadTokenPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createAgentToken
+  summary: Mint a token for an agent
+  description: |
+    Its human, or the org's owners. Every agent token expires, in at most
+    7 days: mint one per run.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.token.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateWorkloadToken'}
+  responses:
+    '201':
+      description: The token, shown once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/NewWorkloadToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
