@@ -1772,6 +1772,61 @@
     }
   },
   {
+    "name": "dequeue_pull",
+    "title": "Take a pull request out of the merge queue",
+    "description": "Take a pull request out of the merge queue. Idempotent. Taking out one being tested ends its batch; the rest are\nbatched again.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "dequeuePull",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/queue"
+    }
+  },
+  {
     "name": "disable_pull_auto_merge",
     "title": "Stop a pull request's auto-merge",
     "description": "Stop a pull request's auto-merge. Idempotent: 200 whether or not it was enabled.",
@@ -1902,6 +1957,70 @@
       "id": "dismissPullReview",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal"
+    }
+  },
+  {
+    "name": "enqueue_pull",
+    "title": "Add a pull request to its base's merge queue",
+    "description": "Add a pull request to its base's merge queue. For a base with a merge_queue rule, which refuses mergePull. The pull\nrequest must be open, not a draft, and blocked by nothing but being\nbehind its base: the queue tests it on the base's tip. Hagane merges\nit, by the rule's method, as you, once its candidate (the tip with the\nentries ahead of it merged) passes the base's required status checks.\nA push to its head, a conflict, failed checks or closing it takes it\nout. 409 not_open, draft, merge_blocked, no_merge_queue, queued\n(already). An agent's enqueue waits for its human's approval. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "enqueuePull",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/queue"
     }
   },
   {
@@ -4738,6 +4857,60 @@
       "id": "listLabels",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/labels"
+    }
+  },
+  {
+    "name": "list_merge_queue",
+    "title": "List a branch's merge queue",
+    "description": "List a branch's merge queue. Its entries in order: those being tested (batched, with their\ncandidates), then those waiting.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "description": "The base branch; default the repo's default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "branch": {
+          "in": "query",
+          "name": "branch"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listMergeQueue",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/merge-queue"
     }
   },
   {

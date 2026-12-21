@@ -639,6 +639,42 @@ func (g *Git) Merge(ctx context.Context, k server.RepoKey, m server.Merge) (stri
 	return r.GetCommitId(), nil
 }
 
+// SpeculativeMerge builds a merge-queue batch.
+func (g *Git) SpeculativeMerge(ctx context.Context, k server.RepoKey, target, expected string, entries []server.SpecEntry) ([]server.SpecResult, error) {
+	req := &gitv1.SpeculativeMergeRequest{Header: write(k), TargetBranch: heads + target, ExpectedTarget: expected}
+	var committer *gitv1.Signature
+	for _, e := range entries {
+		method, ok := mergeMethods[e.Method]
+		if !ok {
+			return nil, fmt.Errorf("gitdb: no merge method %q", e.Method)
+		}
+		who := &gitv1.Signature{Name: []byte(e.Author.Name), Email: []byte(e.Author.Email),
+			When: timestamppb.New(e.Author.Date), Timezone: "+0000"}
+		if committer == nil {
+			committer = who
+		}
+		req.Entries = append(req.Entries, &gitv1.SpeculativeEntry{Source: e.Source, Method: method, Author: who,
+			Message: []byte(e.Message), Ref: e.Ref})
+	}
+	req.Committer = committer
+	r, err := g.c.Operation.SpeculativeMerge(as(ctx), req)
+	if status.Code(err) == codes.Aborted {
+		return nil, server.ErrRefConflict
+	}
+	if err != nil {
+		return nil, statusError(err)
+	}
+	out := make([]server.SpecResult, len(r.GetResults()))
+	for i, x := range r.GetResults() {
+		reason := x.GetReason()
+		if len(x.GetConflicts()) > 0 && reason == "" {
+			reason = "conflicts"
+		}
+		out[i] = server.SpecResult{Commit: x.GetCommitId(), Skipped: x.GetSkipped(), Reason: reason, UpToDate: x.GetUpToDate()}
+	}
+	return out, nil
+}
+
 // CommitFiles writes c's files, in path order, as one commit.
 func (g *Git) CommitFiles(ctx context.Context, k server.RepoKey, c server.Commit) (string, error) {
 	stream, err := g.c.Operation.CommitFiles(as(ctx))

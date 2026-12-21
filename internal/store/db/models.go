@@ -328,6 +328,35 @@ type LoginState struct {
 	ExpiresAt  time.Time
 }
 
+type MergeQueueBatch struct {
+	ID        uuid.UUID
+	RepoID    uuid.UUID
+	BaseRef   string
+	BaseSha   string
+	State     string
+	Refs      []string
+	Deadline  time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type MergeQueueEntry struct {
+	ID           uuid.UUID
+	Pos          int64
+	RepoID       uuid.UUID
+	IssueID      uuid.UUID
+	BaseRef      string
+	HeadSha      string
+	Method       string
+	State        string
+	Reason       string
+	BatchID      *uuid.UUID
+	CandidateSha string
+	EnqueuedBy   *uuid.UUID
+	EnqueuedAt   time.Time
+	UpdatedAt    time.Time
+}
+
 type Milestone struct {
 	ID          uuid.UUID
 	RepoID      uuid.UUID

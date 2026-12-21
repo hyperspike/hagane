@@ -2142,6 +2142,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a pull request to its base's merge queue
+         * @description For a base with a merge_queue rule, which refuses mergePull. The pull
+         *     request must be open, not a draft, and blocked by nothing but being
+         *     behind its base: the queue tests it on the base's tip. Hagane merges
+         *     it, by the rule's method, as you, once its candidate (the tip with the
+         *     entries ahead of it merged) passes the base's required status checks.
+         *     A push to its head, a conflict, failed checks or closing it takes it
+         *     out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+         *     (already). An agent's enqueue waits for its human's approval.
+         */
+        put: operations["enqueuePull"];
+        post?: never;
+        /**
+         * Take a pull request out of the merge queue
+         * @description Idempotent. Taking out one being tested ends its batch; the rest are
+         *     batched again.
+         */
+        delete: operations["dequeuePull"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}/merge": {
         parameters: {
             query?: never;
@@ -3448,6 +3485,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/merge-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a branch's merge queue
+         * @description Its entries in order: those being tested (batched, with their
+         *     candidates), then those waiting.
+         */
+        get: operations["listMergeQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/compare": {
         parameters: {
             query?: never;
@@ -3661,6 +3723,12 @@ export interface components {
             required_status_checks?: components["schemas"]["RequiredStatusCheck"][];
             /** @description required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge. */
             strict_required_status_checks_policy?: boolean;
+            /** @description merge_queue's: how entries merge (merge, squash or rebase); default merge. */
+            merge_method?: components["schemas"]["MergeMethod"];
+            /** @description merge_queue's: how many entries a batch builds and tests at once; default 5. */
+            max_entries_to_build?: number;
+            /** @description merge_queue's: how long a batch's required checks have to report, after which a pending one fails; default 60. */
+            check_response_timeout_minutes?: number;
         };
         RequiredStatusCheck: {
             /** @description A commit status's context. */
@@ -3788,6 +3856,8 @@ export interface components {
             review_decision: components["schemas"]["ReviewDecision"];
             /** @description What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you. */
             merge_blockers?: components["schemas"]["MergeBlocker"][];
+            /** @description Set while it's in its base's merge queue. */
+            merge_queue_entry?: components["schemas"]["MergeQueueEntry"];
             /** @description Set while Hagane will merge it once nothing blocks it. */
             auto_merge?: components["schemas"]["AutoMerge"];
             viewer_can: {
@@ -3796,6 +3866,8 @@ export interface components {
                 merge: boolean;
                 /** @description Enable or disable auto-merge: you may merge it, though something may block it now. */
                 auto_merge?: boolean;
+                /** @description Add it to (or take it out of) the merge queue: its base has one, which merge then doesn't. */
+                enqueue?: boolean;
                 /** @description Approve or request changes (not on your own). */
                 review: boolean;
                 update_branch: boolean;
@@ -3838,6 +3910,36 @@ export interface components {
             /** @description As mergePull's. */
             commit_title?: string;
             commit_message?: string;
+        };
+        MergeQueueEntry: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description The pull request's.
+             */
+            number: number;
+            title: string;
+            /**
+             * @description batched: its candidate is being tested.
+             * @enum {string}
+             */
+            state: "queued" | "batched";
+            /** @description From 1. */
+            position: number;
+            base: string;
+            /** @description The head it was queued at. */
+            head_sha: string;
+            /** @description batched: the commit its checks run on, the base's tip with the entries up to it merged. */
+            candidate_sha?: string;
+            method: components["schemas"]["MergeMethod"];
+            enqueued_by: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            enqueued_at: string;
+        };
+        MergeQueue: {
+            branch: string;
+            entries: components["schemas"]["MergeQueueEntry"][];
         };
         AutoMerge: {
             enabled_by: components["schemas"]["PrincipalRef"];
@@ -4277,7 +4379,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -5065,13 +5167,15 @@ export interface components {
              *     only by merging a pull request (mergePull), which must meet the
              *     rule's parameters. required_status_checks: a pull request into a
              *     matching branch merges only once the statuses its parameters name
-             *     succeed on its head (it refuses no push). Over git, creation and update are told apart
+             *     succeed on its head (it refuses no push). merge_queue: a pull request
+             *     into a matching branch merges through the branch's merge queue
+             *     (enqueuePull), not mergePull. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks";
-            /** @description The pull_request rule's (the review fields) or the required_status_checks rule's (the check fields); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields) or the merge_queue rule's (the queue fields); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
@@ -10268,6 +10372,63 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    enqueuePull: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeQueueEntry"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    dequeuePull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Out of the queue. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     mergePull: {
         parameters: {
             query?: never;
@@ -12451,6 +12612,35 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMergeQueue: {
+        parameters: {
+            query?: {
+                /** @description The base branch; default the repo's default branch. */
+                branch?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeQueue"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

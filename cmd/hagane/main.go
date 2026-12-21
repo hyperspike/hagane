@@ -301,6 +301,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunPushes(ctx)
 	// Auto-merge: pull requests merged as whoever enabled it, once nothing blocks them.
 	go srv.RunAutoMerge(ctx, 2*time.Second)
+	// Merge queues: batches built, tested by their statuses, and landed.
+	go srv.RunMergeQueue(ctx, 5*time.Second)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {

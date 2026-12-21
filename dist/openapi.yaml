@@ -4515,6 +4515,67 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/queue:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: enqueuePull
+      summary: Add a pull request to its base's merge queue
+      description: |
+        For a base with a merge_queue rule, which refuses mergePull. The pull
+        request must be open, not a draft, and blocked by nothing but being
+        behind its base: the queue tests it on the base's tip. Hagane merges
+        it, by the rule's method, as you, once its candidate (the tip with the
+        entries ahead of it merged) passes the base's required status checks.
+        A push to its head, a conflict, failed checks or closing it takes it
+        out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+        (already). An agent's enqueue waits for its human's approval.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: pull.enqueued
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '200':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergeQueueEntry'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: dequeuePull
+      summary: Take a pull request out of the merge queue
+      description: |
+        Idempotent. Taking out one being tested ends its batch; the rest are
+        batched again.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.dequeued
+      responses:
+        '204':
+          description: Out of the queue.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/pulls/{number}/merge:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -6737,6 +6798,39 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/merge-queue:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listMergeQueue
+      summary: List a branch's merge queue
+      description: |
+        Its entries in order: those being tested (batched, with their
+        candidates), then those waiting.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: branch
+          in: query
+          description: The base branch; default the repo's default branch.
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        '200':
+          description: The queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergeQueue'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/compare:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -7683,6 +7777,21 @@ components:
         strict_required_status_checks_policy:
           type: boolean
           description: 'required_status_checks'': the head must also have every commit of the base, so the checks ran on what will merge.'
+        merge_method:
+          allOf:
+            - $ref: '#/components/schemas/MergeMethod'
+          x-go-type-skip-optional-pointer: false
+          description: 'merge_queue''s: how entries merge (merge, squash or rebase); default merge.'
+        max_entries_to_build:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: 'merge_queue''s: how many entries a batch builds and tests at once; default 5.'
+        check_response_timeout_minutes:
+          type: integer
+          minimum: 1
+          maximum: 360
+          description: 'merge_queue''s: how long a batch''s required checks have to report, after which a pending one fails; default 60.'
     RequiredStatusCheck:
       type: object
       required:
@@ -8002,6 +8111,10 @@ components:
           items:
             $ref: '#/components/schemas/MergeBlocker'
           description: What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you.
+        merge_queue_entry:
+          allOf:
+            - $ref: '#/components/schemas/MergeQueueEntry'
+          description: Set while it's in its base's merge queue.
         auto_merge:
           allOf:
             - $ref: '#/components/schemas/AutoMerge'
@@ -8022,6 +8135,9 @@ components:
             auto_merge:
               type: boolean
               description: 'Enable or disable auto-merge: you may merge it, though something may block it now.'
+            enqueue:
+              type: boolean
+              description: 'Add it to (or take it out of) the merge queue: its base has one, which merge then doesn''t.'
             review:
               type: boolean
               description: Approve or request changes (not on your own).
@@ -8128,6 +8244,68 @@ components:
         commit_message:
           type: string
           maxLength: 65536
+    MergeQueueEntry:
+      type: object
+      required:
+        - id
+        - number
+        - title
+        - state
+        - position
+        - base
+        - head_sha
+        - method
+        - enqueued_by
+        - enqueued_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+          description: The pull request's.
+        title:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - batched
+          x-enum-varnames:
+            - QueueQueued
+            - QueueBatched
+          description: 'batched: its candidate is being tested.'
+        position:
+          type: integer
+          description: From 1.
+        base:
+          type: string
+        head_sha:
+          type: string
+          description: The head it was queued at.
+        candidate_sha:
+          type: string
+          description: 'batched: the commit its checks run on, the base''s tip with the entries up to it merged.'
+        method:
+          $ref: '#/components/schemas/MergeMethod'
+        enqueued_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        enqueued_at:
+          type: string
+          format: date-time
+    MergeQueue:
+      type: object
+      required:
+        - branch
+        - entries
+      properties:
+        branch:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MergeQueueEntry'
     AutoMerge:
       type: object
       required:
@@ -9206,6 +9384,8 @@ components:
             - review_request_removed
             - auto_merge_enabled
             - auto_merge_disabled
+            - added_to_merge_queue
+            - removed_from_merge_queue
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -9230,6 +9410,8 @@ components:
             - TimelineReviewRequestRemoved
             - TimelineAutoMergeEnabled
             - TimelineAutoMergeDisabled
+            - TimelineAddedToMergeQueue
+            - TimelineRemovedFromMergeQueue
         at:
           type: string
           format: date-time
@@ -10916,6 +11098,16 @@ components:
             - agents
             - pull_request
             - required_status_checks
+            - merge_queue
+          x-enum-varnames:
+            - Creation
+            - Update
+            - Deletion
+            - NonFastForward
+            - Agents
+            - PullRequest
+            - RequiredStatusChecks
+            - RuleMergeQueue
           description: |
             creation: nobody may create a matching ref. update: nobody may move
             an existing one (merging included). deletion: nobody may delete one.
@@ -10924,13 +11116,15 @@ components:
             only by merging a pull request (mergePull), which must meet the
             rule's parameters. required_status_checks: a pull request into a
             matching branch merges only once the statuses its parameters name
-            succeed on its head (it refuses no push). Over git, creation and update are told apart
+            succeed on its head (it refuses no push). merge_queue: a pull request
+            into a matching branch merges through the branch's merge queue
+            (enqueuePull), not mergePull. Over git, creation and update are told apart
             only when gitdb runs Hagane's policy hook; without it, either
             refuses any write to a matching ref.
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's (the review fields) or the required_status_checks rule's (the check fields); no other rule has any.
+          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields) or the merge_queue rule's (the queue fields); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object

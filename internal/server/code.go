@@ -85,6 +85,11 @@ type Git interface {
 	// isn't), as the request's user: OperationService.CommitFiles. Each
 	// path must exist. It returns the new tip.
 	CommitFiles(ctx context.Context, repo RepoKey, c Commit) (commit string, err error)
+	// SpeculativeMerge builds a merge-queue batch on target's tip (which
+	// must be expected): candidate i is the tip with entries 0..i merged,
+	// skipping those that conflict, each published at its entry's Ref. The
+	// target never moves. OperationService.SpeculativeMerge.
+	SpeculativeMerge(ctx context.Context, repo RepoKey, target, expected string, entries []SpecEntry) ([]SpecResult, error)
 
 	// StreamRefUpdates sends fn every committed ref transaction after
 	// cursor (none: from now on), in batches with the cursor to resume
@@ -129,6 +134,22 @@ type Merge struct {
 	Author                                          api.Signature
 	// SourceRepo resolves Source in another repo of the fork network.
 	SourceRepo *RepoKey
+}
+
+// SpecEntry is one pull request in a speculative batch: its head commit,
+// how to merge it, and the full ref its candidate is published at.
+type SpecEntry struct {
+	Source, Method, Message, Ref string
+	Author                       api.Signature
+}
+
+// SpecResult is an entry's candidate: the base with every entry so far
+// merged. A skipped one (a conflict, say) is the previous candidate.
+type SpecResult struct {
+	Commit   string
+	Skipped  bool
+	Reason   string
+	UpToDate bool
 }
 
 // Commit is a commit of whole files to a branch.

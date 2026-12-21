@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: enqueuePull
+  summary: Add a pull request to its base's merge queue
+  description: |
+    For a base with a merge_queue rule, which refuses mergePull. The pull
+    request must be open, not a draft, and blocked by nothing but being
+    behind its base: the queue tests it on the base's tip. Hagane merges
+    it, by the rule's method, as you, once its candidate (the tip with the
+    entries ahead of it merged) passes the base's required status checks.
+    A push to its head, a conflict, failed checks or closing it takes it
+    out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+    (already). An agent's enqueue waits for its human's approval.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: pull.enqueued}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '200':
+      description: Queued.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/MergeQueueEntry'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: dequeuePull
+  summary: Take a pull request out of the merge queue
+  description: |
+    Idempotent. Taking out one being tested ends its batch; the rest are
+    batched again.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.dequeued}
+  responses:
+    '204': {description: Out of the queue.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

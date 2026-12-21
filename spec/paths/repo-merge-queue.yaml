@@ -1,0 +1,26 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listMergeQueue
+  summary: List a branch's merge queue
+  description: |
+    Its entries in order: those being tested (batched, with their
+    candidates), then those waiting.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: branch
+      in: query
+      description: The base branch; default the repo's default branch.
+      schema: {type: string, maxLength: 255}
+  responses:
+    '200':
+      description: The queue.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/MergeQueue'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

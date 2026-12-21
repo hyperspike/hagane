@@ -83,14 +83,38 @@ func checkParams(p api.PullRequestRuleParameters) rules.StatusCheckParams {
 	return out
 }
 
-// onlyParams refuses one rule's parameters on the other.
-func onlyParams(p api.PullRequestRuleParameters, checks bool) error {
-	prSet := p.RequiredApprovingReviewCount != 0 || p.DismissStaleReviewsOnPush || p.RequireCodeOwnerReview || p.RequiredReviewThreadResolution
-	checkSet := len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy
-	if (checks && prSet) || (!checks && checkSet) {
-		return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones")
+// onlyParams refuses another rule's parameters on rule.
+func onlyParams(p api.PullRequestRuleParameters, rule string) error {
+	set := map[string]bool{
+		rules.PullRequest: p.RequiredApprovingReviewCount != 0 || p.DismissStaleReviewsOnPush || p.RequireCodeOwnerReview ||
+			p.RequiredReviewThreadResolution,
+		rules.RequiredStatusChecks: len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy,
+		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
+	}
+	for r, on := range set {
+		if on && r != rule {
+			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones and "+
+				"merge_queue the queue ones")
+		}
 	}
 	return nil
+}
+
+func queueParamsAPI(p rules.QueueParams) *api.PullRequestRuleParameters {
+	p = p.Defaulted()
+	m := api.MergeMethod(p.Method)
+	return &api.PullRequestRuleParameters{MergeMethod: &m, MaxEntriesToBuild: p.MaxEntries, CheckResponseTimeoutMinutes: p.TimeoutMinutes}
+}
+
+func queueParams(p api.PullRequestRuleParameters) (rules.QueueParams, error) {
+	out := rules.QueueParams{MaxEntries: p.MaxEntriesToBuild, TimeoutMinutes: p.CheckResponseTimeoutMinutes}
+	if p.MergeMethod != nil {
+		if *p.MergeMethod == api.MergeMethodFastForward {
+			return out, invalid("rules", "a merge queue merges by merge, squash or rebase")
+		}
+		out.Method = string(*p.MergeMethod)
+	}
+	return out.Defaulted(), nil
 }
 
 func prParams(p api.PullRequestRuleParameters) rules.PullRequestParams {
@@ -123,6 +147,8 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = prParamsAPI(*ps.PullRequest)
 		case t == rules.RequiredStatusChecks && ps.StatusChecks != nil:
 			rule.Parameters = checkParamsAPI(*ps.StatusChecks)
+		case t == rules.MergeQueue && ps.MergeQueue != nil:
+			rule.Parameters = queueParamsAPI(*ps.MergeQueue)
 		}
 		out.Rules = append(out.Rules, rule)
 	}
@@ -242,7 +268,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 			case rules.PullRequest:
 				p := rules.PullRequestParams{}
 				if r.Parameters != nil {
-					if err := onlyParams(*r.Parameters, false); err != nil {
+					if err := onlyParams(*r.Parameters, rules.PullRequest); err != nil {
 						return err
 					}
 					p = prParams(*r.Parameters)
@@ -255,7 +281,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 				if r.Parameters == nil || len(r.Parameters.RequiredStatusChecks) == 0 {
 					return invalid("rules", "required_status_checks names its checks: parameters.required_status_checks")
 				}
-				if err := onlyParams(*r.Parameters, true); err != nil {
+				if err := onlyParams(*r.Parameters, rules.RequiredStatusChecks); err != nil {
 					return err
 				}
 				p := checkParams(*r.Parameters)
@@ -263,9 +289,23 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 					p = ps.StatusChecks.Merge(p)
 				}
 				ps.StatusChecks = &p
+			case rules.MergeQueue:
+				p := rules.QueueParams{}.Defaulted()
+				if r.Parameters != nil {
+					if err := onlyParams(*r.Parameters, rules.MergeQueue); err != nil {
+						return err
+					}
+					var err error
+					if p, err = queueParams(*r.Parameters); err != nil {
+						return err
+					}
+				}
+				if ps.MergeQueue == nil { // the first one's settings
+					ps.MergeQueue = &p
+				}
 			default:
 				if r.Parameters != nil {
-					return invalid("rules", "only pull_request and required_status_checks rules have parameters")
+					return invalid("rules", "only pull_request, required_status_checks and merge_queue rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {
@@ -614,7 +654,7 @@ func repoRulesets(rows []db.RepoRulesetsRow) []rules.Ruleset {
 			Bypassed: r.Bypassed}
 		var ps rules.Params
 		rs.Rules, ps = rules.ParseRules(r.Rules)
-		rs.PullRequest, rs.StatusChecks = ps.PullRequest, ps.StatusChecks
+		rs.SetParams(ps)
 		out = append(out, rs)
 	}
 	return out

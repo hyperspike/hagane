@@ -67,10 +67,14 @@ const (
 	// RequiredStatusChecks: a pull request into a matching branch merges
 	// only once its head's required commit statuses succeed.
 	RequiredStatusChecks = "required_status_checks"
+	// MergeQueue: a pull request into a matching branch merges through the
+	// branch's merge queue, where its required checks run on the branch's
+	// tip with the entries ahead of it merged; mergePull is refused.
+	MergeQueue = "merge_queue"
 )
 
 // Types are the rule types, for validation.
-var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks}
+var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -82,7 +86,58 @@ type Ruleset struct {
 	Rules                    []string // rule types
 	PullRequest              *PullRequestParams
 	StatusChecks             *StatusCheckParams
+	MergeQueue               *QueueParams
 	Bypassed                 bool // the caller is one of its bypass actors
+}
+
+// SetParams sets the parameters of its rules that have them.
+func (rs *Ruleset) SetParams(ps Params) {
+	rs.PullRequest, rs.StatusChecks, rs.MergeQueue = ps.PullRequest, ps.StatusChecks, ps.MergeQueue
+}
+
+// QueueParams are the merge_queue rule's.
+type QueueParams struct {
+	// Method is how entries merge: merge, squash or rebase.
+	Method string `json:"merge_method"`
+	// MaxEntries is how many entries a batch builds at once: 1-100.
+	MaxEntries int `json:"max_entries_to_build"`
+	// TimeoutMinutes is how long a batch's checks have to report, after
+	// which those still pending fail: 1-360.
+	TimeoutMinutes int `json:"check_response_timeout_minutes"`
+}
+
+// Defaulted fills what's unset: merge, 5 entries, 60 minutes.
+func (p QueueParams) Defaulted() QueueParams {
+	if p.Method == "" {
+		p.Method = "merge"
+	}
+	if p.MaxEntries <= 0 {
+		p.MaxEntries = 5
+	}
+	if p.TimeoutMinutes <= 0 {
+		p.TimeoutMinutes = 60
+	}
+	return p
+}
+
+// QueueRule is the merge_queue rule a branch's merges go through.
+type QueueRule struct {
+	Hit
+	Params   QueueParams
+	Bypassed bool
+}
+
+// Queue is the merge_queue rule for merges into ref: the first active one
+// that applies (evaluate-mode ones queue nothing). Nil: no queue.
+func Queue(sets []Ruleset, repo Repo, ref string) *QueueRule {
+	for _, rs := range sets {
+		if rs.MergeQueue == nil || rs.Enforcement == "evaluate" || !Applies(rs, repo, ref) {
+			continue
+		}
+		return &QueueRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: MergeQueue},
+			Params: rs.MergeQueue.Defaulted(), Bypassed: rs.Bypassed}
+	}
+	return nil
 }
 
 // PullRequestParams are the pull_request rule's: what a pull request needs
@@ -140,6 +195,7 @@ type storedRule struct {
 type Params struct {
 	PullRequest  *PullRequestParams
 	StatusChecks *StatusCheckParams
+	MergeQueue   *QueueParams
 }
 
 // ParseRules reads a ruleset's stored rules: their types, and the
@@ -167,6 +223,10 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := StatusCheckParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.StatusChecks = &p
+		case MergeQueue:
+			p := QueueParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.MergeQueue = &p
 		}
 	}
 	return types, ps
@@ -190,6 +250,12 @@ func EncodeRules(types []string, ps Params) []byte {
 				p = *ps.StatusChecks
 			}
 			params = p
+		case MergeQueue:
+			p := QueueParams{}
+			if ps.MergeQueue != nil {
+				p = *ps.MergeQueue
+			}
+			params = p.Defaulted()
 		default:
 			out = append(out, t)
 			continue

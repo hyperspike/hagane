@@ -269,6 +269,8 @@ paths:
     $ref: paths/repo-pull.yaml
   /repos/{owner}/{repo}/pulls/{number}/auto-merge:
     $ref: paths/repo-pull-auto-merge.yaml
+  /repos/{owner}/{repo}/pulls/{number}/queue:
+    $ref: paths/repo-pull-queue.yaml
   /repos/{owner}/{repo}/pulls/{number}/merge:
     $ref: paths/repo-pull-merge.yaml
   /repos/{owner}/{repo}/pulls/{number}/update-branch:
@@ -371,6 +373,8 @@ paths:
     $ref: paths/repo-commit-status.yaml
   /repos/{owner}/{repo}/statuses/{sha}:
     $ref: paths/repo-commit-statuses.yaml
+  /repos/{owner}/{repo}/merge-queue:
+    $ref: paths/repo-merge-queue.yaml
   /repos/{owner}/{repo}/compare:
     $ref: paths/code-compare.yaml
   /repos/{owner}/{repo}/compare/files:
@@ -826,6 +830,10 @@ components:
       $ref: components/pulls.yaml#/MergePull
     EnableAutoMerge:
       $ref: components/pulls.yaml#/EnableAutoMerge
+    MergeQueueEntry:
+      $ref: components/pulls.yaml#/MergeQueueEntry
+    MergeQueue:
+      $ref: components/pulls.yaml#/MergeQueue
     AutoMerge:
       $ref: components/pulls.yaml#/AutoMerge
     UpdatePullBranch:

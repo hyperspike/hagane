@@ -498,6 +498,24 @@ func (e MergeMethod) Valid() bool {
 	}
 }
 
+// Defines values for MergeQueueEntryState.
+const (
+	QueueBatched MergeQueueEntryState = "batched"
+	QueueQueued  MergeQueueEntryState = "queued"
+)
+
+// Valid indicates whether the value is a known member of the MergeQueueEntryState enum.
+func (e MergeQueueEntryState) Valid() bool {
+	switch e {
+	case QueueBatched:
+		return true
+	case QueueQueued:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgMemberKind.
 const (
 	OrgMemberKindAgent OrgMemberKind = "agent"
@@ -812,6 +830,7 @@ const (
 	NonFastForward       RulesetRuleType = "non_fast_forward"
 	PullRequest          RulesetRuleType = "pull_request"
 	RequiredStatusChecks RulesetRuleType = "required_status_checks"
+	RuleMergeQueue       RulesetRuleType = "merge_queue"
 	Update               RulesetRuleType = "update"
 )
 
@@ -829,6 +848,8 @@ func (e RulesetRuleType) Valid() bool {
 	case PullRequest:
 		return true
 	case RequiredStatusChecks:
+		return true
+	case RuleMergeQueue:
 		return true
 	case Update:
 		return true
@@ -962,34 +983,38 @@ func (e TeamRole) Valid() bool {
 
 // Defines values for TimelineItemKind.
 const (
-	TimelineAssigned             TimelineItemKind = "assigned"
-	TimelineAutoMergeDisabled    TimelineItemKind = "auto_merge_disabled"
-	TimelineAutoMergeEnabled     TimelineItemKind = "auto_merge_enabled"
-	TimelineBaseChanged          TimelineItemKind = "base_changed"
-	TimelineClosed               TimelineItemKind = "closed"
-	TimelineComment              TimelineItemKind = "comment"
-	TimelineConvertedToDraft     TimelineItemKind = "converted_to_draft"
-	TimelineDemilestoned         TimelineItemKind = "demilestoned"
-	TimelineHeadUpdated          TimelineItemKind = "head_updated"
-	TimelineLabeled              TimelineItemKind = "labeled"
-	TimelineLocked               TimelineItemKind = "locked"
-	TimelineMerged               TimelineItemKind = "merged"
-	TimelineMilestoned           TimelineItemKind = "milestoned"
-	TimelineReadyForReview       TimelineItemKind = "ready_for_review"
-	TimelineRenamed              TimelineItemKind = "renamed"
-	TimelineReopened             TimelineItemKind = "reopened"
-	TimelineReviewDismissed      TimelineItemKind = "review_dismissed"
-	TimelineReviewRequestRemoved TimelineItemKind = "review_request_removed"
-	TimelineReviewRequested      TimelineItemKind = "review_requested"
-	TimelineReviewed             TimelineItemKind = "reviewed"
-	TimelineUnassigned           TimelineItemKind = "unassigned"
-	TimelineUnlabeled            TimelineItemKind = "unlabeled"
-	TimelineUnlocked             TimelineItemKind = "unlocked"
+	TimelineAddedToMergeQueue     TimelineItemKind = "added_to_merge_queue"
+	TimelineAssigned              TimelineItemKind = "assigned"
+	TimelineAutoMergeDisabled     TimelineItemKind = "auto_merge_disabled"
+	TimelineAutoMergeEnabled      TimelineItemKind = "auto_merge_enabled"
+	TimelineBaseChanged           TimelineItemKind = "base_changed"
+	TimelineClosed                TimelineItemKind = "closed"
+	TimelineComment               TimelineItemKind = "comment"
+	TimelineConvertedToDraft      TimelineItemKind = "converted_to_draft"
+	TimelineDemilestoned          TimelineItemKind = "demilestoned"
+	TimelineHeadUpdated           TimelineItemKind = "head_updated"
+	TimelineLabeled               TimelineItemKind = "labeled"
+	TimelineLocked                TimelineItemKind = "locked"
+	TimelineMerged                TimelineItemKind = "merged"
+	TimelineMilestoned            TimelineItemKind = "milestoned"
+	TimelineReadyForReview        TimelineItemKind = "ready_for_review"
+	TimelineRemovedFromMergeQueue TimelineItemKind = "removed_from_merge_queue"
+	TimelineRenamed               TimelineItemKind = "renamed"
+	TimelineReopened              TimelineItemKind = "reopened"
+	TimelineReviewDismissed       TimelineItemKind = "review_dismissed"
+	TimelineReviewRequestRemoved  TimelineItemKind = "review_request_removed"
+	TimelineReviewRequested       TimelineItemKind = "review_requested"
+	TimelineReviewed              TimelineItemKind = "reviewed"
+	TimelineUnassigned            TimelineItemKind = "unassigned"
+	TimelineUnlabeled             TimelineItemKind = "unlabeled"
+	TimelineUnlocked              TimelineItemKind = "unlocked"
 )
 
 // Valid indicates whether the value is a known member of the TimelineItemKind enum.
 func (e TimelineItemKind) Valid() bool {
 	switch e {
+	case TimelineAddedToMergeQueue:
+		return true
 	case TimelineAssigned:
 		return true
 	case TimelineAutoMergeDisabled:
@@ -1017,6 +1042,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineMilestoned:
 		return true
 	case TimelineReadyForReview:
+		return true
+	case TimelineRemovedFromMergeQueue:
 		return true
 	case TimelineRenamed:
 		return true
@@ -2991,6 +3018,46 @@ type MergePull struct {
 	Sha *string `json:"sha,omitempty"`
 }
 
+// MergeQueue defines model for MergeQueue.
+type MergeQueue struct {
+	Branch  string            `json:"branch"`
+	Entries []MergeQueueEntry `json:"entries"`
+}
+
+// MergeQueueEntry defines model for MergeQueueEntry.
+type MergeQueueEntry struct {
+	Base string `json:"base"`
+
+	// CandidateSha batched: the commit its checks run on, the base's tip with the entries up to it merged.
+	CandidateSha *string   `json:"candidate_sha,omitempty"`
+	EnqueuedAt   time.Time `json:"enqueued_at"`
+
+	// EnqueuedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	EnqueuedBy PrincipalRef `json:"enqueued_by"`
+
+	// HeadSha The head it was queued at.
+	HeadSha string             `json:"head_sha"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Method merge: a merge commit. squash: one commit of the change. rebase: the
+	// pull request's commits replayed onto the base. fast_forward: the base
+	// moves to the head, which must contain it.
+	Method MergeMethod `json:"method"`
+
+	// Number The pull request's.
+	Number int64 `json:"number"`
+
+	// Position From 1.
+	Position int `json:"position"`
+
+	// State batched: its candidate is being tested.
+	State MergeQueueEntryState `json:"state"`
+	Title string               `json:"title"`
+}
+
+// MergeQueueEntryState batched: its candidate is being tested.
+type MergeQueueEntryState string
+
 // MergeStatus defines model for MergeStatus.
 type MergeStatus struct {
 	ConflictedPaths int  `json:"conflicted_paths"`
@@ -3237,6 +3304,9 @@ type Pull struct {
 	// MergeMethod How Hagane merged it; absent for a pull request whose head reached its base outside Hagane.
 	MergeMethod *MergeMethod `json:"merge_method,omitempty"`
 
+	// MergeQueueEntry Set while it's in its base's merge queue.
+	MergeQueueEntry *MergeQueueEntry `json:"merge_queue_entry,omitempty"`
+
 	// Mergeable Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist.
 	Mergeable *bool      `json:"mergeable,omitempty"`
 	Merged    bool       `json:"merged"`
@@ -3259,8 +3329,11 @@ type Pull struct {
 		AutoMerge *bool `json:"auto_merge,omitempty"`
 
 		// Edit Change the title, body, base, draft or state.
-		Edit  bool `json:"edit"`
-		Merge bool `json:"merge"`
+		Edit bool `json:"edit"`
+
+		// Enqueue Add it to (or take it out of) the merge queue: its base has one, which merge then doesn't.
+		Enqueue *bool `json:"enqueue,omitempty"`
+		Merge   bool  `json:"merge"`
 
 		// Review Approve or request changes (not on your own).
 		Review       bool `json:"review"`
@@ -3291,8 +3364,17 @@ type PullPage struct {
 
 // PullRequestRuleParameters defines model for PullRequestRuleParameters.
 type PullRequestRuleParameters struct {
+	// CheckResponseTimeoutMinutes merge_queue's: how long a batch's required checks have to report, after which a pending one fails; default 60.
+	CheckResponseTimeoutMinutes *int `json:"check_response_timeout_minutes,omitempty"`
+
 	// DismissStaleReviewsOnPush Count only approvals of the head as it is now.
 	DismissStaleReviewsOnPush *bool `json:"dismiss_stale_reviews_on_push,omitempty"`
+
+	// MaxEntriesToBuild merge_queue's: how many entries a batch builds and tests at once; default 5.
+	MaxEntriesToBuild *int `json:"max_entries_to_build,omitempty"`
+
+	// MergeMethod merge_queue's: how entries merge (merge, squash or rebase); default merge.
+	MergeMethod *MergeMethod `json:"merge_method,omitempty"`
 
 	// RequireCodeOwnerReview An approval from an owner (CODEOWNERS on the base) of each changed file that has one.
 	RequireCodeOwnerReview *bool `json:"require_code_owner_review,omitempty"`
@@ -3604,7 +3686,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields) or the required_status_checks rule's (the check fields); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields) or the merge_queue rule's (the queue fields); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -3614,7 +3696,9 @@ type RulesetRule struct {
 	// only by merging a pull request (mergePull), which must meet the
 	// rule's parameters. required_status_checks: a pull request into a
 	// matching branch merges only once the statuses its parameters name
-	// succeed on its head (it refuses no push). Over git, creation and update are told apart
+	// succeed on its head (it refuses no push). merge_queue: a pull request
+	// into a matching branch merges through the branch's merge queue
+	// (enqueuePull), not mergePull. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -3627,7 +3711,9 @@ type RulesetRule struct {
 // only by merging a pull request (mergePull), which must meet the
 // rule's parameters. required_status_checks: a pull request into a
 // matching branch merges only once the statuses its parameters name
-// succeed on its head (it refuses no push). Over git, creation and update are told apart
+// succeed on its head (it refuses no push). merge_queue: a pull request
+// into a matching branch merges through the branch's merge queue
+// (enqueuePull), not mergePull. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string
@@ -4936,6 +5022,12 @@ type ListLabelsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListMergeQueueParams defines parameters for ListMergeQueue.
+type ListMergeQueueParams struct {
+	// Branch The base branch; default the repo's default branch.
+	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+}
+
 // ListMilestonesParams defines parameters for ListMilestones.
 type ListMilestonesParams struct {
 	State *ListMilestonesParamsState `form:"state,omitempty" json:"state,omitempty"`
@@ -4990,6 +5082,12 @@ type ListPullReviewCommentsParamsRender string
 
 // MergePullParams defines parameters for MergePull.
 type MergePullParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// EnqueuePullParams defines parameters for EnqueuePull.
+type EnqueuePullParams struct {
 	// ApprovalId For agents, the approved Approval that unlocks this call.
 	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
@@ -7472,6 +7570,14 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMergeQueue List a branch's merge queue
+	//
+	// Its entries in order: those being tested (batched, with their
+	// candidates), then those waiting.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/merge-queue (the `ListMergeQueue` operationId).
+	ListMergeQueue(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMergeQueueParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMilestones List the repo's milestones
 	//
 	// Open ones by due date, then the rest.
@@ -7716,6 +7822,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
 	MergePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DequeuePull Take a pull request out of the merge queue
+	//
+	// Idempotent. Taking out one being tested ends its batch; the rest are
+	// batched again.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/queue (the `DequeuePull` operationId).
+	DequeuePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnqueuePull Add a pull request to its base's merge queue
+	//
+	// For a base with a merge_queue rule, which refuses mergePull. The pull
+	// request must be open, not a draft, and blocked by nothing but being
+	// behind its base: the queue tests it on the base's tip. Hagane merges
+	// it, by the rule's method, as you, once its candidate (the tip with the
+	// entries ahead of it merged) passes the base's required status checks.
+	// A push to its head, a conflict, failed checks or closing it takes it
+	// out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+	// (already). An agent's enqueue waits for its human's approval.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/queue (the `EnqueuePull` operationId).
+	EnqueuePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *EnqueuePullParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RequestPullReviewersWithBody Ask for reviews
 	//
@@ -12346,6 +12474,24 @@ func (c *Client) UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoPar
 	return c.Client.Do(req)
 }
 
+// ListMergeQueue List a branch's merge queue
+//
+// Its entries in order: those being tested (batched, with their
+// candidates), then those waiting.
+//
+// Corresponds with GET /repos/{owner}/{repo}/merge-queue (the `ListMergeQueue` operationId).
+func (c *Client) ListMergeQueue(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMergeQueueParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMergeQueueRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListMilestones List the repo's milestones
 //
 // Open ones by due date, then the rest.
@@ -12861,6 +13007,48 @@ func (c *Client) MergePullWithBody(ctx context.Context, owner OwnerParam, repo R
 // Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
 func (c *Client) MergePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMergePullRequest(c.Server, owner, repo, number, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DequeuePull Take a pull request out of the merge queue
+//
+// Idempotent. Taking out one being tested ends its batch; the rest are
+// batched again.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/queue (the `DequeuePull` operationId).
+func (c *Client) DequeuePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDequeuePullRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnqueuePull Add a pull request to its base's merge queue
+//
+// For a base with a merge_queue rule, which refuses mergePull. The pull
+// request must be open, not a draft, and blocked by nothing but being
+// behind its base: the queue tests it on the base's tip. Hagane merges
+// it, by the rule's method, as you, once its candidate (the tip with the
+// entries ahead of it merged) passes the base's required status checks.
+// A push to its head, a conflict, failed checks or closing it takes it
+// out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+// (already). An agent's enqueue waits for its human's approval.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/queue (the `EnqueuePull` operationId).
+func (c *Client) EnqueuePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *EnqueuePullParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnqueuePullRequest(c.Server, owner, repo, number, params)
 	if err != nil {
 		return nil, err
 	}
@@ -23995,6 +24183,74 @@ func NewUpdateLabelRequestWithBody(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewListMergeQueueRequest constructs an http.Request for the ListMergeQueue method
+func NewListMergeQueueRequest(server string, owner OwnerParam, repo RepoParam, params *ListMergeQueueParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/merge-queue"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Branch != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMilestonesRequest constructs an http.Request for the ListMilestones method
 func NewListMilestonesRequest(server string, owner OwnerParam, repo RepoParam, params *ListMilestonesParams) (*http.Request, error) {
 	var err error
@@ -25207,6 +25463,117 @@ func NewMergePullRequestWithBody(server string, owner OwnerParam, repo RepoParam
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDequeuePullRequest constructs an http.Request for the DequeuePull method
+func NewDequeuePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/queue"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnqueuePullRequest constructs an http.Request for the EnqueuePull method
+func NewEnqueuePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *EnqueuePullParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/queue"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	if params != nil {
 
@@ -29528,6 +29895,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabelWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
 
+	// ListMergeQueueWithResponse List a branch's merge queue
+	//
+	// Its entries in order: those being tested (batched, with their
+	// candidates), then those waiting.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/merge-queue (the `ListMergeQueue` operationId).
+	ListMergeQueueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMergeQueueParams, reqEditors ...RequestEditorFn) (*ListMergeQueueResponse, error)
+
 	// ListMilestonesWithResponse List the repo's milestones
 	//
 	// Open ones by due date, then the rest.
@@ -29792,6 +30169,32 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/merge (the `MergePull` operationId).
 	MergePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody, reqEditors ...RequestEditorFn) (*MergePullResponse, error)
+
+	// DequeuePullWithResponse Take a pull request out of the merge queue
+	//
+	// Idempotent. Taking out one being tested ends its batch; the rest are
+	// batched again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/queue (the `DequeuePull` operationId).
+	DequeuePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*DequeuePullResponse, error)
+
+	// EnqueuePullWithResponse Add a pull request to its base's merge queue
+	//
+	// For a base with a merge_queue rule, which refuses mergePull. The pull
+	// request must be open, not a draft, and blocked by nothing but being
+	// behind its base: the queue tests it on the base's tip. Hagane merges
+	// it, by the rule's method, as you, once its candidate (the tip with the
+	// entries ahead of it merged) passes the base's required status checks.
+	// A push to its head, a conflict, failed checks or closing it takes it
+	// out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+	// (already). An agent's enqueue waits for its human's approval.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/queue (the `EnqueuePull` operationId).
+	EnqueuePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *EnqueuePullParams, reqEditors ...RequestEditorFn) (*EnqueuePullResponse, error)
 
 	// RequestPullReviewersWithBodyWithResponse Ask for reviews
 	//
@@ -40673,6 +41076,61 @@ func (r UpdateLabelResponse) ContentType() string {
 	return ""
 }
 
+type ListMergeQueueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MergeQueue
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMergeQueueResponse) GetJSON200() *MergeQueue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMergeQueueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMergeQueueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMergeQueueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMergeQueueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMergeQueueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMergeQueueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMilestonesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -41859,6 +42317,130 @@ func (r MergePullResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MergePullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DequeuePullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DequeuePullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DequeuePullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DequeuePullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DequeuePullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DequeuePullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DequeuePullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// EnqueuePullResponse202Headers the declared response headers of an HTTP 202 response for EnqueuePull
+type EnqueuePullResponse202Headers struct {
+	Location *string
+}
+
+type EnqueuePullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MergeQueueEntry
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *EnqueuePullResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EnqueuePullResponse) GetJSON200() *MergeQueueEntry {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r EnqueuePullResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EnqueuePullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r EnqueuePullResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EnqueuePullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnqueuePullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnqueuePullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnqueuePullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnqueuePullResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47562,6 +48144,22 @@ func (c *ClientWithResponses) UpdateLabelWithResponse(ctx context.Context, owner
 	return ParseUpdateLabelResponse(rsp)
 }
 
+// ListMergeQueueWithResponse List a branch's merge queue
+//
+// Its entries in order: those being tested (batched, with their
+// candidates), then those waiting.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/merge-queue (the `ListMergeQueue` operationId).
+func (c *ClientWithResponses) ListMergeQueueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMergeQueueParams, reqEditors ...RequestEditorFn) (*ListMergeQueueResponse, error) {
+	rsp, err := c.ListMergeQueue(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMergeQueueResponse(rsp)
+}
+
 // ListMilestonesWithResponse List the repo's milestones
 //
 // Open ones by due date, then the rest.
@@ -47993,6 +48591,44 @@ func (c *ClientWithResponses) MergePullWithResponse(ctx context.Context, owner O
 		return nil, err
 	}
 	return ParseMergePullResponse(rsp)
+}
+
+// DequeuePullWithResponse Take a pull request out of the merge queue
+//
+// Idempotent. Taking out one being tested ends its batch; the rest are
+// batched again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/queue (the `DequeuePull` operationId).
+func (c *ClientWithResponses) DequeuePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*DequeuePullResponse, error) {
+	rsp, err := c.DequeuePull(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDequeuePullResponse(rsp)
+}
+
+// EnqueuePullWithResponse Add a pull request to its base's merge queue
+//
+// For a base with a merge_queue rule, which refuses mergePull. The pull
+// request must be open, not a draft, and blocked by nothing but being
+// behind its base: the queue tests it on the base's tip. Hagane merges
+// it, by the rule's method, as you, once its candidate (the tip with the
+// entries ahead of it merged) passes the base's required status checks.
+// A push to its head, a conflict, failed checks or closing it takes it
+// out. 409 not_open, draft, merge_blocked, no_merge_queue, queued
+// (already). An agent's enqueue waits for its human's approval.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/queue (the `EnqueuePull` operationId).
+func (c *ClientWithResponses) EnqueuePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *EnqueuePullParams, reqEditors ...RequestEditorFn) (*EnqueuePullResponse, error) {
+	rsp, err := c.EnqueuePull(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnqueuePullResponse(rsp)
 }
 
 // RequestPullReviewersWithBodyWithResponse Ask for reviews
@@ -56840,6 +57476,46 @@ func ParseUpdateLabelResponse(rsp *http.Response) (*UpdateLabelResponse, error) 
 	return response, nil
 }
 
+// ParseListMergeQueueResponse parses an HTTP response from a ListMergeQueueWithResponse call
+func ParseListMergeQueueResponse(rsp *http.Response) (*ListMergeQueueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMergeQueueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MergeQueue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListMilestonesResponse parses an HTTP response from a ListMilestonesWithResponse call
 func ParseListMilestonesResponse(rsp *http.Response) (*ListMilestonesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -57746,6 +58422,109 @@ func ParseMergePullResponse(rsp *http.Response) (*MergePullResponse, error) {
 	switch {
 	case rsp.StatusCode == 202:
 		var headers MergePullResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDequeuePullResponse parses an HTTP response from a DequeuePullWithResponse call
+func ParseDequeuePullResponse(rsp *http.Response) (*DequeuePullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DequeuePullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnqueuePullResponse parses an HTTP response from a EnqueuePullWithResponse call
+func ParseEnqueuePullResponse(rsp *http.Response) (*EnqueuePullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnqueuePullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MergeQueueEntry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers EnqueuePullResponse202Headers
 		if values := rsp.Header.Values("Location"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {

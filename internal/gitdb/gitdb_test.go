@@ -450,3 +450,56 @@ func TestRefStream(t *testing.T) {
 		}
 	}
 }
+
+// TestSpeculativeMerge: a batch on main's tip publishes each candidate at
+// its ref and leaves main alone; a conflicting entry is skipped, and one
+// already in the stack adds nothing.
+func TestSpeculativeMerge(t *testing.T) {
+	_, a := start(t)
+	k := newRepo(t, a, "queue", true)
+	main, _, err := a.Branch(ctx, k, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := api.Signature{Name: "bob", Email: "bob@acme.test", Date: time.Now()}
+	tips := map[string]string{}
+	for _, b := range []string{"one", "two"} {
+		if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: b, New: main}); err != nil {
+			t.Fatal(err)
+		}
+		c, err := a.CommitFiles(ctx, k, server.Commit{Branch: b, ExpectedTarget: main, Message: b + "\n", Author: who,
+			Files: map[string]string{"README.md": "# " + b + "\n"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tips[b] = c
+	}
+	if _, err := a.SpeculativeMerge(ctx, k, "main", tips["one"],
+		[]server.SpecEntry{{Source: tips["one"], Method: "merge", Author: who}}); !errors.Is(err, server.ErrRefConflict) {
+		t.Fatalf("a moved branch: %v", err)
+	}
+	rs, err := a.SpeculativeMerge(ctx, k, "main", main, []server.SpecEntry{
+		{Source: tips["one"], Method: "squash", Message: "One (#1)\n", Ref: "refs/merge-queue/main/1", Author: who},
+		{Source: tips["two"], Method: "merge", Message: "Two\n", Ref: "refs/merge-queue/main/2", Author: who},
+		{Source: tips["one"], Method: "merge", Message: "One again\n", Ref: "refs/merge-queue/main/3", Author: who},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 3 || rs[0].Skipped || rs[0].Commit == main || !rs[1].Skipped || rs[1].Commit != rs[0].Commit {
+		t.Fatalf("results %+v", rs)
+	}
+	if c, ok, err := a.Ref(ctx, k, "refs/merge-queue/main/1"); err != nil || !ok || c != rs[0].Commit {
+		t.Fatalf("candidate ref %q %v %v", c, ok, err)
+	}
+	if _, ok, _ := a.Ref(ctx, k, "refs/merge-queue/main/2"); ok {
+		t.Fatal("a skipped entry's ref was published")
+	}
+	if now, _, _ := a.Branch(ctx, k, "main"); now != main {
+		t.Fatalf("main moved to %s", now)
+	}
+	// A squash leaves its commits out of the stack: merging them again is a new merge.
+	if rs[2].Skipped || rs[2].Commit == rs[0].Commit {
+		t.Fatalf("third entry %+v", rs[2])
+	}
+}

@@ -50,7 +50,8 @@ RulesetRule:
   properties:
     type:
       type: string
-      enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks]
+      enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks, merge_queue]
+      x-enum-varnames: [Creation, Update, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, RuleMergeQueue]
       description: |
         creation: nobody may create a matching ref. update: nobody may move
         an existing one (merging included). deletion: nobody may delete one.
@@ -59,12 +60,14 @@ RulesetRule:
         only by merging a pull request (mergePull), which must meet the
         rule's parameters. required_status_checks: a pull request into a
         matching branch merges only once the statuses its parameters name
-        succeed on its head (it refuses no push). Over git, creation and update are told apart
+        succeed on its head (it refuses no push). merge_queue: a pull request
+        into a matching branch merges through the branch's merge queue
+        (enqueuePull), not mergePull. Over git, creation and update are told apart
         only when gitdb runs Hagane's policy hook; without it, either
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: 'The pull_request rule''s (the review fields) or the required_status_checks rule''s (the check fields); no other rule has any.'
+      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields) or the merge_queue rule''s (the queue fields); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -79,6 +82,12 @@ PullRequestRuleParameters:
       items: {$ref: '#/RequiredStatusCheck'}
       description: required_status_checks' statuses that must succeed on the head.
     strict_required_status_checks_policy: {type: boolean, description: 'required_status_checks'': the head must also have every commit of the base, so the checks ran on what will merge.'}
+    merge_method:
+      allOf: [{$ref: 'pulls.yaml#/MergeMethod'}]
+      x-go-type-skip-optional-pointer: false
+      description: 'merge_queue''s: how entries merge (merge, squash or rebase); default merge.'
+    max_entries_to_build: {type: integer, minimum: 1, maximum: 100, description: 'merge_queue''s: how many entries a batch builds and tests at once; default 5.'}
+    check_response_timeout_minutes: {type: integer, minimum: 1, maximum: 360, description: 'merge_queue''s: how long a batch''s required checks have to report, after which a pending one fails; default 60.'}
 RequiredStatusCheck:
   type: object
   required: [context]

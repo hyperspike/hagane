@@ -153,7 +153,7 @@ func (p *Provider) decideRules(ctx context.Context, who, repoID int64, ref strin
 			Bypassed: r.Bypassed}
 		var ps rules.Params
 		rs.Rules, ps = rules.ParseRules(r.Rules)
-		rs.PullRequest, rs.StatusChecks = ps.PullRequest, ps.StatusChecks
+		rs.SetParams(ps)
 		sets = append(sets, rs)
 	}
 	repo := rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}

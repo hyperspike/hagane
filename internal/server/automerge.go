@@ -131,12 +131,13 @@ func (s *Server) RunAutoMerge(ctx context.Context, interval time.Duration) {
 // AutoMerges tries the auto-merges due now, and says how many merged.
 func (s *Server) AutoMerges(ctx context.Context) (int, error) {
 	qs := s.store.Queries()
-	rows, err := qs.AutoMergeDue(ctx, db.AutoMergeDueParams{At: s.now(), Lim: 50})
+	due, err := qs.AutoMergeDue(ctx, db.AutoMergeDueParams{At: s.now(), Lim: 50})
 	if err != nil {
 		return 0, err
 	}
 	merged := 0
-	for _, r := range rows {
+	for _, d := range due {
+		r := autoMergeTry{AutoMergeDueRow: d}
 		cancel := func(reason string) error {
 			return qs.AutoMergeCancel(ctx, db.AutoMergeCancelParams{IssueID: r.IssueID, Reason: reason, At: s.now()})
 		}
@@ -154,6 +155,16 @@ func (s *Server) AutoMerges(ctx context.Context) (int, error) {
 		}
 		_, err := s.mergeAs(ctx, r)
 		var prob *Problem
+		if errors.As(err, &prob) && prob.Code == "merge_queue" {
+			// The base merges through its queue: queue it instead, as them.
+			r.QueueInstead = true
+			if _, err = s.mergeAs(ctx, r); err == nil || (errors.As(err, &prob) && prob.Code == "queued") {
+				if err := cancel("queued"); err != nil {
+					return merged, err
+				}
+				continue
+			}
+		}
 		switch {
 		case err == nil:
 			merged++
@@ -190,32 +201,61 @@ func backoff(attempts int32) time.Duration {
 // mergeAs runs mergePull for an auto-merge as its enabler, with the
 // middleware a request has: the enabler's permissions (narrowed by the
 // token they enabled it with), the rules, audit and the outbox.
-func (s *Server) mergeAs(ctx context.Context, r db.AutoMergeDueRow) (any, error) {
+// autoMergeTry is a due auto-merge, and whether to queue it instead.
+type autoMergeTry struct {
+	db.AutoMergeDueRow
+	QueueInstead bool
+}
+
+func (s *Server) mergeAs(ctx context.Context, r autoMergeTry) (any, error) {
 	p := &Principal{ID: r.EnabledBy.String(), Login: r.Login, Kind: r.Kind, Enterprise: r.EnterpriseID.String(), GitdbUser: r.GitdbUser}
 	if r.Kind == "agent" {
 		p.OnBehalfOf, p.OnBehalfLogin = r.OnBehalfOf.String(), r.OnBehalfLogin
 	}
+	method := api.MergeMethod(r.Method)
+	body := api.MergePullJSONRequestBody{Method: &method, CommitTitle: r.CommitTitle, CommitMessage: r.CommitMessage}
+	call := pullCall{owner: r.Owner, repo: r.Repo, number: r.Number, cred: r.CredentialID}
+	if r.QueueInstead {
+		return s.runAs(ctx, p, call, "EnqueuePull", func(ctx context.Context) (any, error) {
+			return s.EnqueuePull(ctx, api.EnqueuePullRequestObject{Owner: r.Owner, Repo: r.Repo, Number: r.Number})
+		})
+	}
+	return s.runAs(ctx, p, call, "MergePull", func(ctx context.Context) (any, error) {
+		return s.MergePull(ctx, api.MergePullRequestObject{Owner: r.Owner, Repo: r.Repo, Number: r.Number, Body: &body})
+	})
+}
+
+// pullCall is the pull request a call made for someone is about, and the
+// token (if any) that narrows it.
+type pullCall struct {
+	owner, repo string
+	number      int64
+	cred        uuid.UUID
+}
+
+// runAs runs operation (a PUT on a pull request) as p, through the
+// middleware a request has: authorize, agent policy, audit and the
+// outbox, in one transaction.
+func (s *Server) runAs(ctx context.Context, p *Principal, c pullCall, operation string, call func(context.Context) (any, error)) (any, error) {
 	ctx = context.WithValue(ctx, principalKey, p)
-	if r.CredentialID != uuid.Nil {
-		ctx = context.WithValue(ctx, credentialKey, &Credential{ID: r.CredentialID.String(), Kind: "token", Principal: p.ID})
+	if c.cred != uuid.Nil {
+		ctx = context.WithValue(ctx, credentialKey, &Credential{ID: c.cred.String(), Kind: "token", Principal: p.ID})
 	}
 	ctx = context.WithValue(ctx, autoMergeKey{}, true)
-	num := strconv.FormatInt(r.Number, 10)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "/api/v1/repos/"+r.Owner+"/"+r.Repo+"/pulls/"+num+"/merge", http.NoBody)
+	num := strconv.FormatInt(c.number, 10)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "/api/v1/repos/"+c.owner+"/"+c.repo+"/pulls/"+num, http.NoBody)
 	if err != nil {
 		return nil, err
 	}
-	req.SetPathValue("owner", r.Owner)
-	req.SetPathValue("repo", r.Repo)
+	req.SetPathValue("owner", c.owner)
+	req.SetPathValue("repo", c.repo)
 	req.SetPathValue("number", num)
 	req.Header.Set("User-Agent", "hagane-auto-merge")
-	method := api.MergeMethod(r.Method)
-	body := api.MergePullJSONRequestBody{Method: &method, CommitTitle: r.CommitTitle, CommitMessage: r.CommitMessage}
-	h := StrictHandlerFunc(func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, in any) (any, error) {
-		return s.MergePull(ctx, in.(api.MergePullRequestObject))
+	h := StrictHandlerFunc(func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
+		return call(ctx)
 	})
 	for _, m := range []StrictMiddlewareFunc{s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface("public")} {
-		h = m(h, "MergePull")
+		h = m(h, operation)
 	}
-	return h(ctx, httptest.NewRecorder(), req, api.MergePullRequestObject{Owner: r.Owner, Repo: r.Repo, Number: r.Number, Body: &body})
+	return h(ctx, httptest.NewRecorder(), req, nil)
 }

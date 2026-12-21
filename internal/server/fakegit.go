@@ -6,6 +6,7 @@ import (
 	"crypto/sha1" //nolint:gosec // fake commit ids, as git's
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -921,6 +922,75 @@ func (g *FakeGit) Merge(ctx context.Context, key RepoKey, m Merge) (string, erro
 	r.gen++
 	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + m.Target, Old: tip, New: out.id})
 	return out.id, nil
+}
+
+func (g *FakeGit) SpeculativeMerge(ctx context.Context, key RepoKey, target, expected string, entries []SpecEntry) ([]SpecResult, error) {
+	g.mu.Lock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		g.mu.Unlock()
+		return nil, err
+	}
+	tip, ok := r.branches[target]
+	if !ok {
+		g.mu.Unlock()
+		return nil, notFound()
+	}
+	if tip != expected {
+		g.mu.Unlock()
+		return nil, ErrRefConflict
+	}
+	// Each entry merges onto the candidate so far, on a scratch branch.
+	const scratch = "\x00speculative"
+	cand := tip
+	out := make([]SpecResult, len(entries))
+	var pub []RefUpdate
+	for i, e := range entries {
+		src, err := r.resolve(e.Source)
+		if err != nil {
+			out[i] = SpecResult{Commit: cand, Skipped: true, Reason: "no such commit"}
+			continue
+		}
+		if r.reach(r.commits[cand])[src.id] {
+			out[i] = SpecResult{Commit: cand, UpToDate: true}
+			continue
+		}
+		r.branches[scratch] = cand
+		gen, logged := r.gen, len(g.log)
+		g.mu.Unlock()
+		c, err := g.Merge(ctx, key, Merge{Target: scratch, ExpectedTarget: cand, Source: e.Source, Method: e.Method,
+			Message: e.Message, Author: e.Author})
+		g.mu.Lock()
+		r.gen, g.log = gen, g.log[:logged] // the scratch branch isn't a write
+		var mc *MergeConflict
+		switch {
+		case errors.As(err, &mc):
+			out[i] = SpecResult{Commit: cand, Skipped: true, Reason: "conflicts"}
+			continue
+		case err != nil:
+			delete(r.branches, scratch)
+			g.mu.Unlock()
+			return nil, err
+		}
+		cand = c
+		out[i] = SpecResult{Commit: cand}
+		if e.Ref != "" {
+			pub = append(pub, RefUpdate{Name: e.Ref, New: cand})
+		}
+	}
+	delete(r.branches, scratch)
+	if len(pub) > 0 {
+		if r.refs == nil {
+			r.refs = map[string]string{}
+		}
+		for _, u := range pub {
+			r.refs[u.Name] = u.New
+		}
+		r.gen++
+		g.record(key.ID, r, "api", g.actor(ctx), pub...)
+	}
+	g.mu.Unlock()
+	return out, nil
 }
 
 func (g *FakeGit) CommitFiles(ctx context.Context, key RepoKey, c Commit) (string, error) {

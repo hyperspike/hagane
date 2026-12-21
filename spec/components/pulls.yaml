@@ -59,6 +59,9 @@ Pull:
       type: array
       items: {$ref: '#/MergeBlocker'}
       description: 'What the base''s pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you.'
+    merge_queue_entry:
+      allOf: [{$ref: '#/MergeQueueEntry'}]
+      description: Set while it's in its base's merge queue.
     auto_merge:
       allOf: [{$ref: '#/AutoMerge'}]
       description: Set while Hagane will merge it once nothing blocks it.
@@ -69,6 +72,7 @@ Pull:
         edit: {type: boolean, description: 'Change the title, body, base, draft or state.'}
         merge: {type: boolean}
         auto_merge: {type: boolean, description: 'Enable or disable auto-merge: you may merge it, though something may block it now.'}
+        enqueue: {type: boolean, description: 'Add it to (or take it out of) the merge queue: its base has one, which merge then doesn''t.'}
         review: {type: boolean, description: Approve or request changes (not on your own).}
         update_branch: {type: boolean}
 PullPage:
@@ -107,6 +111,31 @@ MergePull:
     commit_message: {type: string, maxLength: 65536}
     sha: {type: string, pattern: '^[0-9a-f]{40}$', description: 'The head commit you reviewed: 409 head_moved when it has moved since.'}
     delete_branch: {type: boolean, description: Delete the head branch once merged.}
+MergeQueueEntry:
+  type: object
+  required: [id, number, title, state, position, base, head_sha, method, enqueued_by, enqueued_at]
+  properties:
+    id: {type: string, format: uuid}
+    number: {type: integer, format: int64, description: The pull request's.}
+    title: {type: string}
+    state:
+      type: string
+      enum: [queued, batched]
+      x-enum-varnames: [QueueQueued, QueueBatched]
+      description: 'batched: its candidate is being tested.'
+    position: {type: integer, description: From 1.}
+    base: {type: string}
+    head_sha: {type: string, description: The head it was queued at.}
+    candidate_sha: {type: string, description: 'batched: the commit its checks run on, the base''s tip with the entries up to it merged.'}
+    method: {$ref: '#/MergeMethod'}
+    enqueued_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    enqueued_at: {type: string, format: date-time}
+MergeQueue:
+  type: object
+  required: [branch, entries]
+  properties:
+    branch: {type: string}
+    entries: {type: array, items: {$ref: '#/MergeQueueEntry'}}
 EnableAutoMerge:
   type: object
   properties:

@@ -159,6 +159,19 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 	for _, h := range heads {
 		headRepos[h.IssueID] = h.OwnerLogin + "/" + h.Name
 	}
+	qrows, err := q(ctx).ActiveQueueEntries(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	queued := map[uuid.UUID]db.MergeQueueEntry{}
+	for _, e := range qrows {
+		queued[e.IssueID] = e
+	}
+	rsRows, err := q(ctx).RepoRulesets(ctx, sc.rid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	sets := repoRulesets(rsRows)
 	ams, err := q(ctx).AutoMerges(ctx, ids)
 	if err != nil {
 		return nil, internalError(err)
@@ -169,6 +182,13 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		autos[a.IssueID] = a
 		if _, ok := by[a.EnabledBy]; !ok {
 			enablers = append(enablers, a.EnabledBy)
+		}
+	}
+	for _, e := range qrows {
+		if e.EnqueuedBy != nil {
+			if _, ok := by[*e.EnqueuedBy]; !ok {
+				enablers = append(enablers, *e.EnqueuedBy)
+			}
 		}
 	}
 	if len(enablers) > 0 {
@@ -240,7 +260,18 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		}
 		mine, locked := sc.mine(i.AuthorID, i.OnBehalfOf), i.LockedAt != nil
 		a.ViewerCan.Edit = canWrite && sc.has("repo.pulls.create") && (sc.triage() || (mine && !locked))
-		a.ViewerCan.Merge = canWrite && open && !p.Draft && sc.has("repo.pulls.merge") && len(blocking(a.MergeBlockers)) == 0
+		qr := rules.Queue(sets, rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}, fullRef(p.BaseRef))
+		viaQueue := qr != nil && !qr.Bypassed
+		a.ViewerCan.Merge = canWrite && open && !p.Draft && sc.has("repo.pulls.merge") && len(blocking(a.MergeBlockers)) == 0 && !viaQueue
+		a.ViewerCan.Enqueue = canWrite && open && qr != nil && sc.has("repo.pulls.merge")
+		if e, ok := queued[i.ID]; ok && open {
+			a.MergeQueueEntry = api.MergeQueueEntry{Id: e.ID, Number: i.Number, Title: i.Title, State: api.MergeQueueEntryState(e.State),
+				Base: e.BaseRef, HeadSha: e.HeadSha, CandidateSha: e.CandidateSha, Method: api.MergeMethod(e.Method),
+				EnqueuedBy: refOf(by, e.EnqueuedBy), EnqueuedAt: e.EnqueuedAt}
+			if pos, err := q(ctx).QueuePosition(ctx, e.ID); err == nil {
+				a.MergeQueueEntry.Position = int(pos)
+			}
+		}
 		a.ViewerCan.Review = canWrite && open && !mine && sc.has("repo.pulls.create") && (!locked || sc.triage())
 		a.ViewerCan.UpdateBranch = canWrite && open && sc.has("repo.pulls.merge")
 		a.ViewerCan.AutoMerge = canWrite && open && sc.has("repo.pulls.merge") && sc.p.Kind != "agent"
@@ -638,6 +669,12 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	cur, err := s.pullAPI(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
+	}
+	if qr, err := s.queueRule(ctx, sc, p.BaseRef); err != nil {
+		return nil, err
+	} else if qr != nil && !qr.Bypassed {
+		return nil, problem(http.StatusConflict, "merge_queue", p.BaseRef+" merges through its merge queue (ruleset "+qr.Ruleset+
+			"): add the pull request to it with enqueuePull.")
 	}
 	if bl := blocking(cur.MergeBlockers); len(bl) > 0 {
 		msgs := make([]string, len(bl))
