@@ -34,3 +34,7 @@ export type Milestone = S["Milestone"];
 export type PrincipalRef = S["PrincipalRef"];
 export type TimelineItem = S["TimelineItem"];
 export type ReactionContent = S["ReactionContent"];
+export type Pull = S["Pull"];
+export type PullReview = S["PullReview"];
+export type PullReviewComment = S["PullReviewComment"];
+export type MergeMethod = S["MergeMethod"];

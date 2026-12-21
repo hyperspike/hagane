@@ -1,0 +1,258 @@
+<script setup lang="ts">
+// A pull request's files against its merge base, with the line comments
+// that still apply shown at their lines. On a line's +: comment now, or
+// add it to a pending review, which goes with the review submitted at the
+// top (approve, request changes or comment).
+import { computed, reactive, ref, watch } from "vue";
+import { api } from "@/api/client";
+import type { FileDiff, Pull, PullReviewComment } from "@/api/types";
+import DiffFile from "@/components/DiffFile.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import LoadMore from "@/components/LoadMore.vue";
+import Loading from "@/components/Loading.vue";
+import { plural } from "@/lib/format";
+import type { RepoRef } from "@/lib/links";
+import { ApiError, call } from "@/lib/load";
+import ReviewThread from "./ReviewThread.vue";
+
+type Side = "left" | "right";
+export interface Draft {
+  path: string;
+  line: number;
+  side: Side;
+  body: string;
+}
+const props = defineProps<{ pull: Pull; repo: RepoRef; comments: PullReviewComment[]; canComment: boolean; canReview: boolean; busy: boolean }>();
+const emit = defineEmits<{
+  comment: [d: Draft];
+  review: [event: "approve" | "request_changes" | "comment", body: string, drafts: Draft[]];
+  reply: [root: PullReviewComment, body: string];
+  resolve: [root: PullReviewComment, on: boolean];
+  edit: [c: PullReviewComment, body: string];
+  remove: [c: PullReviewComment];
+}>();
+
+const files = reactive({ items: [] as FileDiff[], next: undefined as string | undefined, loading: false, error: undefined as ApiError | undefined });
+const ids = computed(() => ({ base: props.pull.merge_base_sha, head: props.pull.head.sha || props.pull.merge_commit_sha || "" }));
+async function load(cursor?: string) {
+  if (!ids.value.base || !ids.value.head) return;
+  files.loading = true;
+  try {
+    const p = await call(
+      api.GET("/repos/{owner}/{repo}/compare/files", {
+        params: { path: props.repo, query: { base_id: ids.value.base, head_id: ids.value.head, limit: 50, highlight: true, ...(cursor ? { cursor } : {}) } },
+      }),
+    );
+    files.items.push(...p.files);
+    files.next = p.next_cursor ?? undefined;
+  } catch (e) {
+    files.error = e instanceof ApiError ? e : undefined;
+  } finally {
+    files.loading = false;
+  }
+}
+watch(
+  () => `${ids.value.base}..${ids.value.head}`,
+  () => {
+    Object.assign(files, { items: [], next: undefined, error: undefined });
+    void load();
+  },
+  { immediate: true },
+);
+
+// Threads that still apply, by file and "side:line".
+const threads = computed(() => {
+  const roots = new Map<string, PullReviewComment[]>();
+  for (const c of props.comments) {
+    const root = c.in_reply_to ?? c.id;
+    if (!roots.has(root)) roots.set(root, []);
+    roots.get(root)!.push(c);
+  }
+  const byFile = new Map<string, Map<string, PullReviewComment[][]>>();
+  for (const list of roots.values()) {
+    const r = list.find((c) => !c.in_reply_to) ?? list[0]!;
+    if (r.outdated) continue;
+    const at = `${r.side}:${r.line}`;
+    if (!byFile.has(r.path)) byFile.set(r.path, new Map());
+    const m = byFile.get(r.path)!;
+    if (!m.has(at)) m.set(at, []);
+    m.get(at)!.push([r, ...list.filter((c) => c !== r)]);
+  }
+  return byFile;
+});
+
+const drafts = ref<Draft[]>([]);
+const form = reactive({ path: "", side: "right" as Side, line: 0, body: "" });
+function open(path: string, side: Side, line: number) {
+  Object.assign(form, { path, side, line, body: "" });
+}
+const formKey = computed(() => (form.path ? `${form.side}:${form.line}` : ""));
+function annotated(path: string): Set<string> {
+  const s = new Set(threads.value.get(path)?.keys() ?? []);
+  for (const d of drafts.value) if (d.path === path) s.add(`${d.side}:${d.line}`);
+  if (form.path === path) s.add(formKey.value);
+  return s;
+}
+const draftsAt = (path: string, side: Side, line: number) => drafts.value.filter((d) => d.path === path && d.side === side && d.line === line);
+function now() {
+  emit("comment", { path: form.path, line: form.line, side: form.side, body: form.body });
+  form.path = "";
+}
+function later() {
+  drafts.value.push({ path: form.path, line: form.line, side: form.side, body: form.body });
+  form.path = "";
+}
+
+const reviewing = reactive({ open: false, body: "", event: "comment" as "approve" | "request_changes" | "comment" });
+function submit() {
+  emit("review", reviewing.event, reviewing.body, drafts.value);
+}
+/** Called by the page once the review went in. */
+function reviewed() {
+  drafts.value = [];
+  Object.assign(reviewing, { open: false, body: "", event: "comment" });
+}
+defineExpose({ reviewed });
+const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.length && !reviewing.body.trim());
+</script>
+
+<template>
+  <div class="stack">
+    <div v-if="canComment" class="review-bar">
+      <p class="secondary small">
+        <template v-if="drafts.length">{{ plural(drafts.length, "pending comment") }} in your review.</template>
+        <template v-else>Hover a line and press + to comment on it.</template>
+      </p>
+      <span class="spacer" />
+      <button type="button" class="btn btn-primary btn-small" :aria-expanded="reviewing.open" @click="reviewing.open = !reviewing.open">
+        Review changes<template v-if="drafts.length"> ({{ drafts.length }})</template>
+      </button>
+    </div>
+    <form v-if="reviewing.open" class="box review-form" @submit.prevent="submit">
+      <label for="rv-body" class="label">Your review</label>
+      <textarea id="rv-body" v-model="reviewing.body" class="input" rows="4" placeholder="Markdown is supported" />
+      <fieldset class="field">
+        <legend class="sr-only">Your verdict</legend>
+        <label class="choice"><input v-model="reviewing.event" type="radio" value="comment" /><span><strong>Comment</strong><span class="help">Feedback, without a verdict.</span></span></label>
+        <label class="choice" :class="{ off: !canReview }">
+          <input v-model="reviewing.event" type="radio" value="approve" :disabled="!canReview" />
+          <span><strong>Approve</strong><span class="help">{{ canReview ? "It can be merged." : "Not on your own pull request." }}</span></span>
+        </label>
+        <label class="choice" :class="{ off: !canReview }">
+          <input v-model="reviewing.event" type="radio" value="request_changes" :disabled="!canReview" />
+          <span><strong>Request changes</strong><span class="help">{{ canReview ? "It must change before it can merge." : "Not on your own pull request." }}</span></span>
+        </label>
+      </fieldset>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" :disabled="busy || needsBody">Submit review</button>
+        <span v-if="needsBody" class="small muted">Write something, or add line comments.</span>
+      </div>
+    </form>
+
+    <p v-if="!ids.head" class="box box-empty">The head branch is gone, so its files can't be shown.</p>
+    <ErrorState v-else-if="files.error" :error="files.error" />
+    <Loading v-else-if="files.loading && !files.items.length" />
+    <p v-else-if="!files.items.length" class="box box-empty">No changed files.</p>
+    <DiffFile
+      v-for="f in files.items"
+      :key="f.path"
+      :repo="repo"
+      :file="f"
+      :head-id="ids.head"
+      :commentable="canComment"
+      :annotated="annotated(f.path)"
+      @comment="(side, line) => open(f.path, side, line)"
+    >
+      <template #line="{ side, line }">
+        <div class="annotations">
+          <ReviewThread
+            v-for="th in threads.get(f.path)?.get(`${side}:${line}`) ?? []"
+            :key="th[0]!.id"
+            :comments="th"
+            :can-reply="canComment"
+            :busy="busy"
+            @reply="(r, b) => emit('reply', r, b)"
+            @resolve="(r, on) => emit('resolve', r, on)"
+            @edit="(c, b) => emit('edit', c, b)"
+            @remove="(c) => emit('remove', c)"
+          />
+          <div v-for="(d, k) in draftsAt(f.path, side, line)" :key="k" class="draft small">
+            <span class="tag tag-outline">Pending</span> {{ d.body }}
+            <button type="button" class="link-button" @click="drafts.splice(drafts.indexOf(d), 1)">Remove</button>
+          </div>
+          <form v-if="form.path === f.path && formKey === `${side}:${line}`" class="line-form" @submit.prevent="now">
+            <label :for="`lf-${f.path}`" class="sr-only">Comment on line {{ line }}</label>
+            <textarea :id="`lf-${f.path}`" v-model="form.body" class="input" rows="3" placeholder="Leave a comment" />
+            <div class="form-actions">
+              <button type="button" class="btn btn-small btn-primary" :disabled="!form.body.trim()" @click="later">Add to review</button>
+              <button type="submit" class="btn btn-small" :disabled="busy || !form.body.trim()">Comment now</button>
+              <button type="button" class="btn btn-small" @click="form.path = ''">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </template>
+    </DiffFile>
+    <LoadMore v-if="files.next" :loading="files.loading" @more="load(files.next)" />
+    <p v-if="!canComment && pull.issue.state === 'open'" class="small muted"><Icon name="lock" :size="12" /> You can read, but not comment.</p>
+  </div>
+</template>
+
+<style scoped>
+.review-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.review-bar p {
+  margin: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.off {
+  opacity: 0.6;
+}
+
+.annotations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.draft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.line-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 860px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-link);
+  font: inherit;
+  cursor: pointer;
+}
+</style>

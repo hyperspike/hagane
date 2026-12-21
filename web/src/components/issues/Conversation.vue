@@ -1,0 +1,404 @@
+<script setup lang="ts">
+// The conversation of an issue or pull request: the opening post, the
+// timeline, the composer, and the sidebar. A pull request adds through
+// slots: #event for the kinds an issue has not (a review, a merge),
+// #before-composer for the merge box, #sidebar-top for reviewers.
+import { computed, reactive, ref } from "vue";
+import type { IssueComment, TimelineItem } from "@/api/types";
+import Avatar from "@/components/Avatar.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import LabelChip from "@/components/LabelChip.vue";
+import LoadMore from "@/components/LoadMore.vue";
+import Loading from "@/components/Loading.vue";
+import RelTime from "@/components/RelTime.vue";
+import type { IconName } from "@/icons.gen";
+import { issuesLink, type RepoRef } from "@/lib/links";
+import { session } from "@/lib/session";
+import { str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
+import CommentBox from "./CommentBox.vue";
+
+const props = withDefaults(defineProps<{ t: Thread; repo: RepoRef; noun?: string; closable?: boolean }>(), { noun: "issue", closable: true });
+const emit = defineEmits<{ deleted: [] }>();
+defineSlots<{
+  event?: (p: { item: TimelineItem }) => unknown;
+  "before-composer"?: () => unknown;
+  "sidebar-top"?: () => unknown;
+}>();
+
+const i = computed(() => props.t.issue.data!);
+const can = computed(() => i.value.viewer_can);
+const signedIn = computed(() => !!session.user);
+const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked"]);
+
+const draft = ref("");
+const closeAs = ref<CloseReason>("completed");
+async function comment() {
+  await props.t.comment(draft.value);
+  if (!props.t.error) draft.value = "";
+}
+async function setState(s: "open" | "closed") {
+  await props.t.setState(s, closeAs.value, draft.value);
+  if (!props.t.error) draft.value = "";
+}
+
+const open = reactive({ labels: false, assignees: false, milestone: false });
+async function openLabels() {
+  open.labels = !open.labels;
+  if (open.labels) await props.t.loadLabels();
+}
+async function openMilestones() {
+  open.milestone = !open.milestone;
+  if (open.milestone) await props.t.loadMilestones();
+}
+const hasLabel = (id: string) => i.value.labels.some((x) => x.id === id);
+const assignee = ref("");
+async function assign() {
+  await props.t.assign(assignee.value.trim());
+  if (!props.t.error) assignee.value = "";
+}
+const lockReason = ref<LockReason>("");
+const confirmDelete = ref(false);
+async function remove() {
+  if (await props.t.remove()) emit("deleted");
+}
+
+const reasons: Record<string, string> = { completed: "as completed", not_planned: "as not planned", duplicate: "as a duplicate" };
+const locks: Record<string, string> = { off_topic: "as off-topic", too_heated: "as too heated", resolved: "as resolved", spam: "as spam" };
+const ICONS: Record<string, IconName> = {
+  closed: "issue-closed",
+  reopened: "issue-reopened",
+  renamed: "pencil",
+  labeled: "tag",
+  unlabeled: "tag",
+  assigned: "person",
+  unassigned: "person",
+  milestoned: "milestone",
+  demilestoned: "milestone",
+  locked: "lock",
+  unlocked: "unlock",
+};
+const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
+const c = (t: TimelineItem) => t.comment as IssueComment;
+</script>
+
+<template>
+  <p v-if="t.error" class="text-danger alert" role="alert">{{ t.error }}</p>
+  <div class="layout">
+    <div class="stack main">
+      <CommentBox
+        id="issue-body"
+        :author="i.author"
+        :at="i.created_at"
+        :body="i.body"
+        :html="i.body_html"
+        :reactions="i.reactions"
+        :can-edit="can.edit"
+        :can-delete="false"
+        :can-react="t.canReact"
+        badge="Author"
+        :busy="t.busy"
+        @save="(b) => t.update({ body: b })"
+        @react="t.reactIssue"
+      />
+      <ErrorState v-if="t.timeline.error" :error="t.timeline.error" />
+      <Loading v-else-if="t.timeline.loading" />
+      <template v-for="item in t.timeline.items" :key="item.id">
+        <CommentBox
+          v-if="item.kind === 'comment' && item.comment"
+          :id="`comment-${c(item).id}`"
+          :author="c(item).author"
+          :at="c(item).created_at"
+          :edited="c(item).edited_at"
+          :body="c(item).body"
+          :html="c(item).body_html"
+          :reactions="c(item).reactions"
+          :can-edit="c(item).viewer_can.edit"
+          :can-delete="c(item).viewer_can.delete"
+          :can-react="t.canReact"
+          :badge="c(item).author.login === i.author.login ? 'Author' : ''"
+          :busy="t.busy"
+          @save="(b) => t.editComment(c(item), b)"
+          @remove="t.removeComment(c(item))"
+          @react="(r, on) => t.reactComment(c(item), r, on)"
+        />
+        <div v-else-if="ISSUE_KINDS.has(item.kind)" class="event small secondary">
+          <Icon :name="ICONS[item.kind] ?? 'dot-fill'" class="muted" />
+          <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
+          <strong>{{ item.actor?.login ?? "ghost" }}</strong>
+          <template v-if="item.kind === 'closed'">closed this {{ reasons[str(item, 'state_reason')] ?? "" }}</template>
+          <template v-else-if="item.kind === 'reopened'">reopened this</template>
+          <template v-else-if="item.kind === 'renamed'">changed the title from <del>{{ str(item, "from") }}</del> to <ins>{{ str(item, "to") }}</ins></template>
+          <template v-else-if="item.kind === 'labeled' || item.kind === 'unlabeled'">
+            {{ item.kind === "labeled" ? "added" : "removed" }}
+            <LabelChip :name="label(item).name ?? ''" :color="label(item).color ?? '#808080'" />
+          </template>
+          <template v-else-if="item.kind === 'assigned'">{{ str(item, "assignee") === item.actor?.login ? "self-assigned this" : `assigned ${str(item, "assignee")}` }}</template>
+          <template v-else-if="item.kind === 'unassigned'">{{ str(item, "assignee") === item.actor?.login ? "removed their assignment" : `unassigned ${str(item, "assignee")}` }}</template>
+          <template v-else-if="item.kind === 'milestoned'">added this to <strong>{{ str(item, "milestone") }}</strong></template>
+          <template v-else-if="item.kind === 'demilestoned'">removed this from <strong>{{ str(item, "milestone") }}</strong></template>
+          <template v-else-if="item.kind === 'locked'">locked this {{ locks[str(item, "reason")] ?? "" }}</template>
+          <template v-else>unlocked this</template>
+          <RelTime :at="item.at" />
+        </div>
+        <slot v-else name="event" :item="item">
+          <div class="event small secondary">
+            <Icon name="dot-fill" class="muted" /><strong>{{ item.actor?.login ?? "ghost" }}</strong> {{ item.kind.replace(/_/g, " ") }} <RelTime :at="item.at" />
+          </div>
+        </slot>
+      </template>
+      <LoadMore v-if="t.timeline.next" :loading="t.timeline.loadingMore" @more="t.timeline.more" />
+
+      <slot name="before-composer" />
+      <form v-if="t.canComment || (closable && can.close)" class="composer box" @submit.prevent="comment">
+        <header class="box-header"><h2 class="h2">Add a comment</h2></header>
+        <div class="composer-body">
+          <p v-if="i.locked && can.comment" class="small secondary"><Icon name="lock" :size="12" /> Locked: only those who triage may comment.</p>
+          <label for="ic-body" class="sr-only">Comment</label>
+          <textarea id="ic-body" v-model="draft" class="input" rows="6" placeholder="Markdown is supported" :disabled="!t.canComment" />
+          <div class="form-actions">
+            <template v-if="closable && can.close">
+              <template v-if="i.state === 'open'">
+                <template v-if="noun === 'issue'">
+                  <label for="ic-reason" class="sr-only">Close as</label>
+                  <select id="ic-reason" v-model="closeAs" class="input input-small">
+                    <option value="completed">Completed</option>
+                    <option value="not_planned">Not planned</option>
+                    <option value="duplicate">Duplicate</option>
+                  </select>
+                </template>
+                <button type="button" class="btn" :disabled="t.busy" @click="setState('closed')">
+                  <Icon :name="noun === 'issue' ? 'issue-closed' : 'git-pull-request-closed'" />{{ draft.trim() ? "Close with comment" : `Close ${noun}` }}
+                </button>
+              </template>
+              <button v-else type="button" class="btn" :disabled="t.busy" @click="setState('open')"><Icon name="issue-reopened" />Reopen</button>
+            </template>
+            <button v-if="t.canComment" type="submit" class="btn btn-primary" :disabled="t.busy || !draft.trim()">Comment</button>
+          </div>
+        </div>
+      </form>
+      <p v-else-if="!signedIn" class="box box-empty">Sign in to comment.</p>
+    </div>
+
+    <aside class="side" aria-label="Details">
+      <slot name="sidebar-top" />
+      <section class="side-section" aria-labelledby="s-assignees">
+        <div class="side-head">
+          <h2 id="s-assignees" class="h2">Assignees</h2>
+          <button v-if="can.triage" type="button" class="btn btn-small icon-btn" aria-label="Edit assignees" :aria-expanded="open.assignees" @click="open.assignees = !open.assignees">
+            <Icon name="gear" />
+          </button>
+        </div>
+        <form v-if="open.assignees" class="field-row" @submit.prevent="assign">
+          <label for="ia-login" class="sr-only">Login to assign</label>
+          <input id="ia-login" v-model="assignee" class="input input-small grow" placeholder="Login" autocomplete="off" spellcheck="false" />
+          <button type="submit" class="btn btn-small" :disabled="t.busy || !assignee.trim()">Assign</button>
+        </form>
+        <p v-if="!i.assignees.length" class="small muted">
+          No one<template v-if="can.triage && signedIn"> · <button type="button" class="link-button" @click="t.assign(session.user!.login)">assign yourself</button></template>
+        </p>
+        <ul v-else class="people">
+          <li v-for="a in i.assignees" :key="a.login">
+            <Avatar :name="a.login" :src="a.avatar_url" :size="20" />
+            <span class="login">{{ a.login }}</span>
+            <button v-if="open.assignees" type="button" class="btn btn-small icon-btn" :aria-label="`Unassign ${a.login}`" @click="t.unassign(a.login)"><Icon name="x" /></button>
+          </li>
+        </ul>
+      </section>
+      <section class="side-section" aria-labelledby="s-labels">
+        <div class="side-head">
+          <h2 id="s-labels" class="h2">Labels</h2>
+          <button v-if="can.triage" type="button" class="btn btn-small icon-btn" aria-label="Edit labels" :aria-expanded="open.labels" @click="openLabels">
+            <Icon name="gear" />
+          </button>
+        </div>
+        <ul v-if="open.labels" class="picker" aria-label="Choose labels">
+          <li v-for="l in t.labels" :key="l.id">
+            <label class="choice">
+              <input type="checkbox" :checked="hasLabel(l.id)" :disabled="t.busy" @change="t.toggleLabel(l)" />
+              <span class="chip-wrap"><LabelChip :name="l.name" :color="l.color" /></span>
+            </label>
+          </li>
+          <li v-if="!t.labels.length" class="small muted">No labels yet.</li>
+        </ul>
+        <p v-if="!i.labels.length" class="small muted">None</p>
+        <div v-else class="chips">
+          <LabelChip v-for="l in i.labels" :key="l.id" :name="l.name" :color="l.color" :description="l.description" :to="issuesLink(repo, { labels: l.name })" />
+        </div>
+      </section>
+      <section class="side-section" aria-labelledby="s-milestone">
+        <div class="side-head">
+          <h2 id="s-milestone" class="h2">Milestone</h2>
+          <button v-if="can.triage" type="button" class="btn btn-small icon-btn" aria-label="Edit milestone" :aria-expanded="open.milestone" @click="openMilestones">
+            <Icon name="gear" />
+          </button>
+        </div>
+        <ul v-if="open.milestone" class="picker" aria-label="Choose a milestone">
+          <li v-for="m in t.milestones" :key="m.id">
+            <button type="button" class="link-button" :aria-pressed="i.milestone?.id === m.id" @click="(t.setMilestone(m), (open.milestone = false))">{{ m.title }}</button>
+          </li>
+          <li v-if="i.milestone"><button type="button" class="link-button" @click="(t.setMilestone(null), (open.milestone = false))">Clear the milestone</button></li>
+          <li v-if="!t.milestones.length" class="small muted">No open milestones.</li>
+        </ul>
+        <p v-if="!i.milestone" class="small muted">None</p>
+        <RouterLink v-else :to="issuesLink(repo, { milestone: i.milestone.id })" class="small">
+          <Icon name="milestone" :size="12" />{{ i.milestone.title }}
+        </RouterLink>
+      </section>
+      <section v-if="can.triage || can.delete" class="side-section" aria-label="Actions">
+        <template v-if="can.triage">
+          <button v-if="i.locked" type="button" class="link-button" :disabled="t.busy" @click="t.unlock()"><Icon name="unlock" />Unlock conversation</button>
+          <div v-else class="field-row">
+            <label for="il-reason" class="sr-only">Lock reason</label>
+            <select id="il-reason" v-model="lockReason" class="input input-small">
+              <option value="">No reason</option>
+              <option value="off_topic">Off-topic</option>
+              <option value="too_heated">Too heated</option>
+              <option value="resolved">Resolved</option>
+              <option value="spam">Spam</option>
+            </select>
+            <button type="button" class="btn btn-small" :disabled="t.busy" @click="t.lock(lockReason)"><Icon name="lock" />Lock</button>
+          </div>
+        </template>
+        <template v-if="can.delete">
+          <button v-if="!confirmDelete" type="button" class="link-button text-danger" @click="confirmDelete = true"><Icon name="trash" />Delete {{ noun }}</button>
+          <div v-else class="field-row">
+            <button type="button" class="btn btn-small btn-danger" :disabled="t.busy" @click="remove">Delete #{{ i.number }}</button>
+            <button type="button" class="btn btn-small" @click="confirmDelete = false">Keep</button>
+          </div>
+        </template>
+      </section>
+    </aside>
+  </div>
+</template>
+
+<style scoped>
+.alert {
+  margin: 0 0 var(--space-3);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 256px;
+  gap: var(--space-6);
+}
+
+@media (width < 768px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding-left: var(--space-4);
+}
+
+.composer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface-box-body);
+  border-radius: 0 0 var(--radius-default) var(--radius-default);
+}
+
+.composer .form-actions {
+  justify-content: flex-end;
+}
+
+.h2 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+}
+
+.side :slotted(.side-section),
+.side-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.icon-btn {
+  padding: 0 6px;
+}
+
+.people,
+.picker {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.people .login {
+  flex: 1;
+}
+
+.chip-wrap {
+  display: block;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-small {
+  height: var(--control-height-small);
+  padding: 0 8px;
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-link);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.link-button[aria-pressed="true"] {
+  font-weight: var(--font-weight-semibold);
+}
+
+.link-button.text-danger {
+  color: var(--color-danger-text);
+}
+</style>

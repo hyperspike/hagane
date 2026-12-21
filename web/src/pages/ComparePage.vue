@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Head against base (three-dot): the commits head adds, then the files.
-import { computed, reactive, watch } from "vue";
-import { useRoute } from "vue-router";
+import { computed, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { FileDiff } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
@@ -13,11 +13,13 @@ import Loading from "@/components/Loading.vue";
 import RefSelector from "@/components/RefSelector.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural, shortSha } from "@/lib/format";
-import { commitLink, compareLink } from "@/lib/links";
+import { commitLink, compareLink, pullLink } from "@/lib/links";
+import { callSettled, failure } from "@/lib/mutate";
 import { ApiError, call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 
 const route = useRoute();
+const router = useRouter();
 const { ref: repoRef, repo } = useRepo();
 const q = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 const base = computed(() => q(route.query.base) ?? repo.data!.default_branch);
@@ -55,6 +57,43 @@ watch(
     void loadFiles();
   },
 );
+
+// Opening a pull request from what is compared: both must be branches.
+const canOpen = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.pulls.create") && head.value !== base.value);
+const branchNames = ref<Set<string>>(new Set());
+watch(
+  canOpen,
+  async (ok) => {
+    if (!ok || branchNames.value.size) return;
+    const p = await call(api.GET("/repos/{owner}/{repo}/branches", { params: { path: repoRef.value, query: { limit: 100 } } }));
+    branchNames.value = new Set(p.items.map((b) => b.name));
+  },
+  { immediate: true },
+);
+const bothBranches = computed(() => branchNames.value.has(base.value) && branchNames.value.has(head.value));
+const pr = reactive({ open: false, title: "", body: "", draft: false, busy: false, error: "" });
+function startPR() {
+  const first = view.data?.commits.at(-1);
+  pr.title = view.data?.commits.length === 1 && first ? first.subject : head.value.replace(/[-_/]+/g, " ");
+  pr.open = true;
+}
+async function openPR() {
+  pr.busy = true;
+  pr.error = "";
+  try {
+    const p = await callSettled(
+      api.POST("/repos/{owner}/{repo}/pulls", {
+        params: { path: repoRef.value },
+        body: { title: pr.title.trim(), head: head.value, base: base.value, draft: pr.draft, ...(pr.body.trim() ? { body: pr.body } : {}) },
+      }),
+    );
+    await router.push(pullLink(repoRef.value, p.number));
+  } catch (e) {
+    pr.error = failure(e);
+  } finally {
+    pr.busy = false;
+  }
+}
 </script>
 
 <template>
@@ -78,6 +117,26 @@ watch(
           <span class="strong">{{ head }}</span> is {{ plural(view.data.ahead, "commit") }} ahead of
           <span class="strong">{{ base }}</span><template v-if="view.data.behind">, and {{ plural(view.data.behind, "commit") }} behind</template>.
         </p>
+        <div v-if="canOpen && bothBranches && !pr.open" class="open-pr">
+          <button type="button" class="btn btn-primary" @click="startPR"><Icon name="git-pull-request" />Open a pull request</button>
+        </div>
+        <form v-if="pr.open" class="box pr-form" @submit.prevent="openPR">
+          <h2 class="h">Open a pull request to merge {{ head }} into {{ base }}</h2>
+          <div class="field">
+            <label for="pr-title">Title</label>
+            <input id="pr-title" v-model="pr.title" class="input" required maxlength="256" />
+          </div>
+          <div class="field">
+            <label for="pr-body">Description</label>
+            <textarea id="pr-body" v-model="pr.body" class="input" rows="8" placeholder="Markdown is supported" />
+          </div>
+          <label class="choice"><input v-model="pr.draft" type="checkbox" /><span><strong>Draft</strong><span class="help">Not ready to merge yet.</span></span></label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" :disabled="pr.busy || !pr.title.trim()">Open pull request</button>
+            <button type="button" class="btn" @click="pr.open = false">Cancel</button>
+            <p v-if="pr.error" class="text-danger" role="alert">{{ pr.error }}</p>
+          </div>
+        </form>
         <section class="box" aria-labelledby="commits-h">
           <header class="box-header"><h2 id="commits-h" class="h">{{ plural(view.data.commits.length, "commit") }}{{ view.data.commits_truncated ? "+" : "" }}</h2></header>
           <ul class="list">
@@ -106,6 +165,18 @@ watch(
 </template>
 
 <style scoped>
+.open-pr {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.pr-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
 .pickers {
   display: flex;
   align-items: center;

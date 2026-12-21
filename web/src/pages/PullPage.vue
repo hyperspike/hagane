@@ -1,0 +1,450 @@
+<script setup lang="ts">
+// One pull request: the header (state, branches, counts) and three tabs.
+// Conversation is the issue at the same number (Conversation.vue) with
+// reviews, merge events and the merge box added; Commits and Files
+// changed compare head with the merge base. Every write reloads the pull
+// request, its reviews and line comments, and the conversation.
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { api } from "@/api/client";
+import type { MergeMethod, PullReview, PullReviewComment, TimelineItem } from "@/api/types";
+import Avatar from "@/components/Avatar.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import Loading from "@/components/Loading.vue";
+import RelTime from "@/components/RelTime.vue";
+import SafeHtml from "@/components/SafeHtml.vue";
+import Conversation from "@/components/issues/Conversation.vue";
+import IssueHeader from "@/components/issues/IssueHeader.vue";
+import StateBadge from "@/components/issues/StateBadge.vue";
+import MergeBox from "@/components/pulls/MergeBox.vue";
+import PullFiles, { type Draft } from "@/components/pulls/PullFiles.vue";
+import ReviewThread from "@/components/pulls/ReviewThread.vue";
+import { plural, shortSha } from "@/lib/format";
+import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
+import { call, useLoad } from "@/lib/load";
+import { done } from "@/lib/mutate";
+import { useRepo } from "@/lib/repo";
+import { str, useThread } from "@/lib/thread";
+
+const route = useRoute();
+const router = useRouter();
+const { ref: repoRef, repo } = useRepo();
+const number = computed(() => Number(param(route.params.number)));
+const at = computed(() => ({ ...repoRef.value, number: number.value }));
+const key = computed(() => `${repoRef.value.owner}/${repoRef.value.repo}!${number.value}`);
+const tab = computed(() => (route.name === "pull-files" ? "files" : route.name === "pull-commits" ? "commits" : ""));
+
+const getPull = () => call(api.GET("/repos/{owner}/{repo}/pulls/{number}", { params: { path: at.value } }));
+const getReviews = () => call(api.GET("/repos/{owner}/{repo}/pulls/{number}/reviews", { params: { path: at.value, query: { render: "html" } } })).then((p) => p.items);
+async function getComments(): Promise<PullReviewComment[]> {
+  const out: PullReviewComment[] = [];
+  let cursor: string | undefined;
+  for (let n = 0; n < 20; n++) {
+    const p = await call(
+      api.GET("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value, query: { render: "html", limit: 100, ...(cursor ? { cursor } : {}) } } }),
+    );
+    out.push(...p.items);
+    cursor = p.next_cursor ?? undefined;
+    if (!cursor) break;
+  }
+  return out;
+}
+const pull = useLoad(key, getPull);
+const reviews = useLoad(key, getReviews);
+const comments = useLoad(key, getComments);
+const t = useThread(repoRef, number, () => !!repo.data?.archived);
+t.also.push(
+  async () => void (pull.data = await getPull()),
+  async () => void (reviews.data = await getReviews()),
+  async () => void (comments.data = await getComments()),
+);
+const p = computed(() => pull.data);
+const i = computed(() => t.issue.data);
+const open = computed(() => p.value?.issue.state === "open" && !p.value.merged);
+const writable = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.pulls.create"));
+const canComment = computed(() => open.value && writable.value && (!i.value?.locked || !!i.value?.viewer_can.triage));
+
+// The commits, for the Commits tab.
+const commits = useLoad(
+  () => (tab.value === "commits" && p.value ? `${p.value.merge_base_sha}..${p.value.head.sha || p.value.merge_commit_sha}` : ""),
+  () =>
+    tab.value === "commits" && p.value
+      ? call(api.GET("/repos/{owner}/{repo}/compare", { params: { path: repoRef.value, query: { base: p.value.merge_base_sha, head: p.value.head.sha || p.value.merge_commit_sha || "" } } }))
+      : Promise.resolve(undefined),
+);
+
+// Writes.
+const merge = (body: { method: MergeMethod; sha: string; delete_branch: boolean; commit_title?: string }) =>
+  t.act(() => done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/merge", { params: { path: at.value }, body })));
+const updateBranch = (method: "merge" | "rebase") =>
+  t.act(() => done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/update-branch", { params: { path: at.value }, body: { method, sha: p.value!.head.sha } })));
+const setDraft = (draft: boolean) => t.act(() => done(api.PATCH("/repos/{owner}/{repo}/pulls/{number}", { params: { path: at.value }, body: { draft } })));
+const lineComment = (d: Draft) =>
+  t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { ...d, commit_sha: p.value!.head.sha } })));
+const files = ref<InstanceType<typeof PullFiles>>();
+const review = (event: "approve" | "request_changes" | "comment", body: string, drafts: Draft[]) =>
+  t.act(async () => {
+    await done(
+      api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews", {
+        params: { path: at.value },
+        body: { event, commit_sha: p.value!.head.sha, ...(body.trim() ? { body } : {}), ...(drafts.length ? { comments: drafts } : {}) },
+      }),
+    );
+    files.value?.reviewed();
+  });
+const reply = (root: PullReviewComment, body: string) =>
+  t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { body, in_reply_to: root.id, side: root.side } })));
+const resolve = (root: PullReviewComment, on: boolean) =>
+  t.act(() =>
+    on
+      ? done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution", { params: { path: { ...at.value, comment_id: root.id } } }))
+      : done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution", { params: { path: { ...at.value, comment_id: root.id } } })),
+  );
+const editRC = (c: PullReviewComment, body: string) =>
+  t.act(() => done(api.PATCH("/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}", { params: { path: { ...at.value, comment_id: c.id } }, body: { body } })));
+const removeRC = (c: PullReviewComment) => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}", { params: { path: { ...at.value, comment_id: c.id } } })));
+const reviewer = ref("");
+const requestReviewer = () =>
+  t.act(async () => {
+    await done(api.POST("/repos/{owner}/{repo}/pulls/{number}/requested-reviewers", { params: { path: at.value }, body: { reviewers: [reviewer.value.trim()] } }));
+    reviewer.value = "";
+  });
+const unrequest = (login: string) => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}", { params: { path: { ...at.value, login } } })));
+const dismissing = ref("");
+const dismissMessage = ref("");
+const dismiss = (r: PullReview) =>
+  t.act(async () => {
+    await done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal", { params: { path: { ...at.value, review_id: r.id } }, body: { message: dismissMessage.value } }));
+    dismissing.value = "";
+    dismissMessage.value = "";
+  });
+
+// Reviews and their threads, for the conversation.
+const reviewById = computed(() => new Map((reviews.data ?? []).map((r) => [r.id, r])));
+const threadsOf = (reviewId: string): PullReviewComment[][] => {
+  const all = comments.data ?? [];
+  return all.filter((c) => c.review_id === reviewId && !c.in_reply_to).map((root) => [root, ...all.filter((c) => c.in_reply_to === root.id)]);
+};
+/** Latest verdict per reviewer, for the sidebar. */
+const verdicts = computed(() => {
+  const m = new Map<string, PullReview>();
+  for (const r of reviews.data ?? []) if (r.state !== "commented") m.set(r.author.login, r);
+  return [...m.values()];
+});
+const verdictWords: Record<string, string> = { approved: "approved", changes_requested: "requested changes", commented: "reviewed", dismissed: "reviewed (dismissed)" };
+const methodWords: Record<string, string> = { merge: "", squash: " (squashed)", rebase: " (rebased)", fast_forward: " (fast-forward)" };
+const triage = computed(() => !!i.value?.viewer_can.triage && open.value);
+const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_id"));
+</script>
+
+<template>
+  <div class="container page">
+    <ErrorState v-if="pull.error || t.issue.error" :error="(pull.error ?? t.issue.error)!" />
+    <Loading v-else-if="!p || !i" />
+    <template v-else>
+      <IssueHeader :t="t">
+        <template #badge><StateBadge :state="i.state" pull :merged="p.merged" :draft="p.draft" /></template>
+        <template #sub>
+          <span class="secondary">
+            <strong>{{ i.author.login }}</strong>
+            <template v-if="p.merged"> merged {{ plural(p.commits, "commit") }} into </template>
+            <template v-else> wants to merge {{ plural(p.commits, "commit") }} into </template>
+            <RouterLink :to="treeLink(repoRef, p.base.ref)" class="branch">{{ p.base.ref }}</RouterLink> from
+            <RouterLink v-if="p.head.sha" :to="treeLink(repoRef, p.head.ref)" class="branch">{{ p.head.ref }}</RouterLink>
+            <span v-else class="branch">{{ p.head.ref }}</span>
+          </span>
+        </template>
+        <nav class="pull-tabs" aria-label="Pull request">
+          <RouterLink :to="pullLink(repoRef, p.number)" :class="{ on: tab === '' }" :aria-current="tab === '' ? 'page' : undefined">
+            <Icon name="comment-discussion" />Conversation <span class="count">{{ i.comments }}</span>
+          </RouterLink>
+          <RouterLink :to="pullLink(repoRef, p.number, 'commits')" :class="{ on: tab === 'commits' }" :aria-current="tab === 'commits' ? 'page' : undefined">
+            <Icon name="git-commit" />Commits <span class="count">{{ p.commits }}</span>
+          </RouterLink>
+          <RouterLink :to="pullLink(repoRef, p.number, 'files')" :class="{ on: tab === 'files' }" :aria-current="tab === 'files' ? 'page' : undefined">
+            <Icon name="file" />Files changed <span class="count">{{ p.changed_files }}</span>
+          </RouterLink>
+          <span class="spacer" />
+          <span class="small"><span class="add">+{{ p.additions }}</span> <span class="del">−{{ p.deletions }}</span></span>
+        </nav>
+      </IssueHeader>
+
+      <Conversation v-if="tab === ''" :t="t" :repo="repoRef" noun="pull request" :closable="!p.merged" @deleted="router.push(pullsLink(repoRef))">
+        <template #event="{ item }">
+          <article v-if="item.kind === 'reviewed' && review_(item)" :id="`review-${review_(item)!.id}`" class="review box">
+            <header class="box-header review-head">
+              <Icon
+                :name="review_(item)!.state === 'approved' ? 'check' : review_(item)!.state === 'changes_requested' ? 'x' : 'eye'"
+                :class="review_(item)!.state === 'approved' ? 'text-success' : review_(item)!.state === 'changes_requested' ? 'text-danger' : 'muted'"
+              />
+              <Avatar :name="review_(item)!.author.login" :src="review_(item)!.author.avatar_url" :size="20" />
+              <strong>{{ review_(item)!.author.login }}</strong>
+              <span>{{ verdictWords[review_(item)!.state] }}</span>
+              <span class="muted small"><RelTime :at="review_(item)!.submitted_at" /></span>
+              <span v-if="review_(item)!.stale" class="tag tag-outline" title="The branch has changed since">Outdated</span>
+              <span v-if="review_(item)!.state === 'dismissed'" class="tag tag-outline">Dismissed</span>
+              <span class="spacer" />
+              <template v-if="p.viewer_can.merge && open && (review_(item)!.state === 'approved' || review_(item)!.state === 'changes_requested')">
+                <button v-if="dismissing !== review_(item)!.id" type="button" class="btn btn-small" @click="dismissing = review_(item)!.id">Dismiss</button>
+              </template>
+            </header>
+            <div class="review-body">
+              <form v-if="dismissing === review_(item)!.id" class="field-row" @submit.prevent="dismiss(review_(item)!)">
+                <label for="dm" class="sr-only">Why it is dismissed</label>
+                <input id="dm" v-model="dismissMessage" class="input grow" placeholder="Why it no longer applies" maxlength="1000" />
+                <button type="submit" class="btn btn-small btn-danger" :disabled="t.busy || !dismissMessage.trim()">Dismiss review</button>
+                <button type="button" class="btn btn-small" @click="dismissing = ''">Cancel</button>
+              </form>
+              <p v-if="review_(item)!.dismiss_message" class="small secondary">Dismissed by {{ review_(item)!.dismissed_by?.login }}: {{ review_(item)!.dismiss_message }}</p>
+              <SafeHtml v-if="review_(item)!.body_html" :html="review_(item)!.body_html!" />
+              <ReviewThread
+                v-for="th in threadsOf(review_(item)!.id)"
+                :key="th[0]!.id"
+                :comments="th"
+                :can-reply="canComment"
+                :busy="t.busy"
+                show-path
+                @reply="reply"
+                @resolve="resolve"
+                @edit="editRC"
+                @remove="removeRC"
+              />
+            </div>
+          </article>
+          <div v-else class="event small secondary">
+            <Icon
+              :name="item.kind === 'merged' ? 'git-merge' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
+              class="muted"
+            />
+            <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
+            <strong>{{ item.actor?.login ?? "ghost" }}</strong>
+            <template v-if="item.kind === 'merged'">
+              merged <RouterLink v-if="str(item, 'sha')" :to="commitLink(repoRef, str(item, 'sha'))" class="sha">{{ shortSha(str(item, "sha")) }}</RouterLink> into
+              <strong>{{ str(item, "base") }}</strong>{{ methodWords[str(item, "method")] ?? "" }}
+            </template>
+            <template v-else-if="item.kind === 'base_changed'">changed the base from <strong>{{ str(item, "from") }}</strong> to <strong>{{ str(item, "to") }}</strong></template>
+            <template v-else-if="item.kind === 'head_updated'">
+              updated the branch<template v-if="str(item, 'method')"> ({{ str(item, "method") === "rebase" ? "rebased" : "merged the base in" }})</template>
+              <RouterLink v-if="str(item, 'to')" :to="commitLink(repoRef, str(item, 'to'))" class="sha">{{ shortSha(str(item, "to")) }}</RouterLink>
+            </template>
+            <template v-else-if="item.kind === 'converted_to_draft'">marked this as a draft</template>
+            <template v-else-if="item.kind === 'ready_for_review'">marked this ready for review</template>
+            <template v-else-if="item.kind === 'review_requested'">requested a review from <strong>{{ str(item, "reviewer") }}</strong></template>
+            <template v-else-if="item.kind === 'review_request_removed'">removed the review request for <strong>{{ str(item, "reviewer") }}</strong></template>
+            <template v-else-if="item.kind === 'review_dismissed'">dismissed a review<template v-if="str(item, 'message')">: {{ str(item, "message") }}</template></template>
+            <template v-else-if="item.kind === 'reviewed'">reviewed</template>
+            <template v-else>{{ item.kind.replace(/_/g, " ") }}</template>
+            <RelTime :at="item.at" />
+          </div>
+        </template>
+        <template #before-composer>
+          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" />
+        </template>
+        <template #sidebar-top>
+          <section class="side-section" aria-labelledby="s-reviewers">
+            <div class="side-head"><h2 id="s-reviewers" class="h2">Reviewers</h2></div>
+            <form v-if="triage" class="field-row" @submit.prevent="requestReviewer">
+              <label for="rq-login" class="sr-only">Request a review from</label>
+              <input id="rq-login" v-model="reviewer" class="input input-small grow" placeholder="Login" autocomplete="off" spellcheck="false" />
+              <button type="submit" class="btn btn-small" :disabled="t.busy || !reviewer.trim()">Request</button>
+            </form>
+            <p v-if="!p.requested_reviewers.length && !verdicts.length" class="small muted">None yet</p>
+            <ul class="people">
+              <li v-for="r in verdicts" :key="r.id">
+                <Avatar :name="r.author.login" :src="r.author.avatar_url" :size="20" />
+                <span class="login">{{ r.author.login }}</span>
+                <Icon
+                  :name="r.state === 'approved' ? 'check' : r.state === 'changes_requested' ? 'x' : 'skip'"
+                  :class="r.state === 'approved' ? 'text-success' : r.state === 'changes_requested' ? 'text-danger' : 'muted'"
+                  :label="verdictWords[r.state] ?? r.state"
+                />
+              </li>
+              <li v-for="r in p.requested_reviewers" :key="r.login">
+                <Avatar :name="r.login" :src="r.avatar_url" :size="20" />
+                <span class="login">{{ r.login }}</span>
+                <Icon name="clock" class="muted" label="Review requested" />
+                <button v-if="triage" type="button" class="btn btn-small icon-btn" :aria-label="`Remove the request for ${r.login}`" @click="unrequest(r.login)"><Icon name="x" /></button>
+              </li>
+            </ul>
+          </section>
+        </template>
+      </Conversation>
+
+      <section v-else-if="tab === 'commits'" class="box" aria-label="Commits">
+        <ErrorState v-if="commits.error" :error="commits.error" />
+        <Loading v-else-if="commits.loading || !commits.data" />
+        <ul v-else class="list">
+          <li v-for="c in commits.data.commits" :key="c.id" class="box-row">
+            <Avatar :name="c.author.name" :size="20" />
+            <span class="strong">{{ c.author.name }}</span>
+            <RouterLink :to="commitLink(repoRef, c.id)" class="link-plain ellipsis">{{ c.subject }}</RouterLink>
+            <span class="spacer" />
+            <RouterLink :to="commitLink(repoRef, c.id)" class="sha">{{ shortSha(c.id) }}</RouterLink>
+            <RelTime :at="c.committer.date" class="muted small" />
+          </li>
+        </ul>
+      </section>
+
+      <template v-else>
+        <p v-if="t.error" class="text-danger" role="alert">{{ t.error }}</p>
+        <PullFiles
+          ref="files"
+          :pull="p"
+          :repo="repoRef"
+          :comments="comments.data ?? []"
+          :can-comment="canComment"
+          :can-review="p.viewer_can.review"
+          :busy="t.busy"
+          @comment="lineComment"
+          @review="review"
+          @reply="reply"
+          @resolve="resolve"
+          @edit="editRC"
+          @remove="removeRC"
+        />
+      </template>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.branch {
+  padding: 0 6px;
+  color: var(--color-text-default);
+  border-radius: var(--radius-default);
+  background: var(--color-surface-inset);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.pull-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border-default);
+}
+
+.pull-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.pull-tabs a.on {
+  border-bottom-color: var(--color-accent-border);
+  color: var(--color-text-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
+.count {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-counter-bg);
+  color: var(--color-counter-text);
+  font-size: var(--font-size-xs);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.add {
+  color: var(--color-diff-stat-add);
+}
+
+.del {
+  color: var(--color-diff-stat-del);
+}
+
+.review-head {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.review-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-box-body);
+  border-radius: 0 0 var(--radius-default) var(--radius-default);
+}
+
+.review-body:empty {
+  display: none;
+}
+
+.event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding-left: var(--space-4);
+}
+
+.side-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.h2 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.people .login {
+  flex: 1;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-small {
+  height: var(--control-height-small);
+  padding: 0 8px;
+}
+
+.icon-btn {
+  padding: 0 6px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+</style>

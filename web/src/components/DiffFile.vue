@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // One file of a diff: a header with the change counts, then the unified
-// patch with old and new line numbers.
+// patch with old and new line numbers. A pull request's files pass
+// `commentable` (a + on each line, emitting comment) and `annotated` (the
+// "side:line" keys that get a row below for the #line slot: threads, and
+// an open comment form).
 import { computed, ref } from "vue";
 import type { FileDiff, FileStat } from "@/api/types";
 import { parsePatch } from "@/lib/diff";
@@ -10,7 +13,16 @@ import DiffStat from "./DiffStat.vue";
 import CodeRuns from "./CodeRuns.vue";
 import Icon from "./Icon.vue";
 
-const props = defineProps<{ repo: RepoRef; file: FileDiff | FileStat; headId: string; id?: string }>();
+const props = defineProps<{ repo: RepoRef; file: FileDiff | FileStat; headId: string; id?: string; commentable?: boolean; annotated?: Set<string> }>();
+const emit = defineEmits<{ comment: [side: "left" | "right", line: number] }>();
+defineSlots<{ line?: (p: { side: "left" | "right"; line: number }) => unknown }>();
+/** Where a comment on a row goes: a removed line on the left (base), the others on the right (head). */
+function anchor(r: { kind: string; oldLine?: number; newLine?: number }): { side: "left" | "right"; line: number } | undefined {
+  if (r.kind === "del" && r.oldLine) return { side: "left", line: r.oldLine };
+  if ((r.kind === "add" || r.kind === "context") && r.newLine) return { side: "right", line: r.newLine };
+  return undefined;
+}
+const keyOf = (a: { side: string; line: number }) => `${a.side}:${a.line}`;
 const open = ref(true);
 const patch = computed(() => ("patch" in props.file ? props.file.patch : undefined));
 const rows = computed(() => (patch.value ? parsePatch(patch.value) : []));
@@ -59,11 +71,27 @@ const statusLabel: Record<FileStat["status"], string> = {
                 <td class="code-num" colspan="2" />
                 <td class="code-line">{{ r.text }}</td>
               </tr>
-              <tr v-else :class="r.kind">
-                <td class="code-num">{{ r.oldLine }}</td>
+              <template v-else>
+              <tr :class="r.kind">
+                <td class="code-num">
+                  <button
+                    v-if="commentable && anchor(r)"
+                    type="button"
+                    class="add-comment"
+                    :aria-label="`Comment on line ${anchor(r)!.line}${anchor(r)!.side === 'left' ? ' (removed)' : ''}`"
+                    @click="emit('comment', anchor(r)!.side, anchor(r)!.line)"
+                  >
+                    +
+                  </button>
+                  {{ r.oldLine }}
+                </td>
                 <td class="code-num">{{ r.newLine }}</td>
                 <td class="code-line"><span class="mark" aria-hidden="true">{{ r.kind === "add" ? "+" : r.kind === "del" ? "-" : " " }}</span><span class="sr-only">{{ r.kind === "add" ? "Added: " : r.kind === "del" ? "Removed: " : "" }}</span><CodeRuns :text="r.text" :runs="runs?.[i]" /></td>
               </tr>
+              <tr v-if="anchor(r) && annotated?.has(keyOf(anchor(r)!))" class="annotation">
+                <td colspan="3"><slot name="line" v-bind="anchor(r)!" /></td>
+              </tr>
+              </template>
             </template>
           </tbody>
         </table>
@@ -129,5 +157,40 @@ tr.note td {
 
 .code-scroll {
   overflow-x: auto;
+}
+
+.code-num {
+  position: relative;
+}
+
+.add-comment {
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-default);
+  background: var(--color-accent-bg);
+  color: var(--color-text-on-accent);
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+tr:hover .add-comment,
+.add-comment:focus-visible {
+  opacity: 1;
+}
+
+tr.annotation td {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-box-body);
+  border-top: var(--border-width) solid var(--color-border-subtle);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+  white-space: normal;
+  font-family: var(--font-sans);
 }
 </style>
