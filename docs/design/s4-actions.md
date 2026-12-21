@@ -33,7 +33,7 @@ The runner-protocol diff (spike 5, done here) compared Forgejo's `actions-proto`
 
 - **The Actions engine is part of Hagane**, in the same stateless pods: the runner service, the trigger worker and the API.
 - **Postgres holds** all state, under the same RLS (the enterprise is the tenant).
-- **Blobs** (finished logs, artifacts) go to **S3**, or a directory in development, behind one small `blobstore` interface. The architecture already has S3 for blobs (§3).
+- **Blobs** (finished logs, artifacts) go to **S3** or a **plain directory** (both supported, for small self-hosted installs too), behind one small `blobstore` interface. The architecture already has S3 for blobs (§3).
 - **Long-polls** (`FetchTask`) wake on a Postgres `LISTEN`/`NOTIFY` per runner scope, so any pod can answer any runner.
 
 ### 1.4 What isn't copied from Forgejo
@@ -153,7 +153,13 @@ The runtime token (artifacts, and the cache scope) is an HS256 JWT keyed from a 
 - **Claims** are GitHub-shaped (`repository`, `ref`, `sha`, `workflow`, `job_workflow_ref`, `run_id`, `actor`, `event_name`, `environment` and so on). Clouds' trust policies are written against those claims.
 - **`sub`** is `repo:<org>/<repo>:ref:<ref>`, `:pull_request` or `:environment:<name>`, as on GitHub. Forgejo's id-laden form isn't copied. The id-based claims (`repository_id`, `repository_owner_id`) are there for policies that want rename safety.
 - **Not for untrusted runs**, nor for bots and agents unless a ruleset grants it.
-- **Key type:** the issuer signs ES256 today. Clouds differ on what they accept, so A6 starts by confirming AWS, GCP and Azure. If any of them refuses ES256, the Actions issuer gets an RS256 key in the same keyring (Transit supports both).
+- **Key type: RS256** (decided 2026-12-21). Federation into AWS, GCP and Azure is required, and they differ:
+  - **Microsoft Entra** documents only RS256-signed tokens from external issuers, and expects `"use": "sig"` on each JWKS key.
+  - **AWS** IAM accepts RS256 and ES256.
+  - **GCP**'s docs didn't give a clear list in the check; RS256 is what GitHub's own tokens use, so every federation accepts it.
+
+  So the Actions issuer signs **RS256** with an RSA-2048 key of its own: a Transit `rsa-2048` key with PKCS#1 v1.5 signatures in production, or a DB key in development. Its JWKS sets `use: sig` and `alg: RS256`. Hagane's other tokens (gitdb and the registry) stay ES256 on the existing issuer.
+- **A6's exit** includes a real federation into each of the three clouds, done by hand once, with the trust-policy snippets kept in the docs.
 
 ## 6. The rules engine
 
@@ -262,7 +268,10 @@ Each is one or more commits on main, with tests against real gitdb and, from A2 
 
 ## 12. Open questions
 
-1. **The parser's licence (§1.1).** Vendoring Gitea's MIT jobparser keeps Hagane's licence open. If Hagane is going to be GPLv3 anyway, importing Forgejo's is less code to own. Recommended: vendor Gitea's.
-2. **Blob storage in v1:** S3 only (MinIO in development and tests), or also a plain directory for small self-hosted installs. Recommended: both, behind one interface.
-3. **OIDC key type (§5.3):** confirm before A6.
-4. **The Gitea API compat shim** (architecture open question 3) matters here: tea, forgejo-release and Renovate in jobs call the Gitea API with the job token. A4 can measure what they call.
+*Decided 2026-12-21:*
+- **The parser:** vendor Gitea's MIT jobparser (§1.1).
+- **Blob storage:** both S3 and a plain directory, behind one interface (§1.3). Tests use the directory, and MinIO in one integration test.
+- **OIDC:** federation into AWS, GCP and Azure is required. The Actions issuer signs RS256 (§5.3).
+
+Still open:
+1. **The Gitea API compat shim** (architecture open question 3) matters here: tea, forgejo-release and Renovate in jobs call the Gitea API with the job token. A4 can measure what they call.
