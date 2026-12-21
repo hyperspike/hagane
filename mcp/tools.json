@@ -904,6 +904,51 @@
     }
   },
   {
+    "name": "get_team",
+    "title": "Get a team",
+    "description": "Get a team.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "team": {
+          "description": "The team's slug.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "team"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "team": {
+          "in": "path",
+          "name": "team"
+        }
+      },
+      "id": "getTeam",
+      "method": "GET",
+      "path": "/orgs/{org}/teams/{team}"
+    }
+  },
+  {
     "name": "get_topics",
     "title": "Get a repository's topics",
     "description": "Get a repository's topics.",
@@ -1338,6 +1383,60 @@
     }
   },
   {
+    "name": "list_org_idp_groups",
+    "title": "List the IdP groups a team in the org can link to",
+    "description": "List the IdP groups a team in the org can link to. The org's enterprise's groups, as its identity providers' SCIM keeps them.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgIdpGroups",
+      "method": "GET",
+      "path": "/orgs/{org}/idp-groups"
+    }
+  },
+  {
     "name": "list_org_repositories",
     "title": "List an org's repositories visible to the caller",
     "description": "List an org's repositories visible to the caller.",
@@ -1402,6 +1501,188 @@
       "id": "listOrgRepositories",
       "method": "GET",
       "path": "/orgs/{org}/repos"
+    }
+  },
+  {
+    "name": "list_team_members",
+    "title": "List a team's members",
+    "description": "List a team's members. For a team linked to an IdP group, the group's members.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "team": {
+          "description": "The team's slug.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "team"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "team": {
+          "in": "path",
+          "name": "team"
+        }
+      },
+      "id": "listTeamMembers",
+      "method": "GET",
+      "path": "/orgs/{org}/teams/{team}/members"
+    }
+  },
+  {
+    "name": "list_team_repositories",
+    "title": "List a team's repositories and roles",
+    "description": "List a team's repositories and roles. Only the repositories the caller can see.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "team": {
+          "description": "The team's slug.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "team"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "team": {
+          "in": "path",
+          "name": "team"
+        }
+      },
+      "id": "listTeamRepositories",
+      "method": "GET",
+      "path": "/orgs/{org}/teams/{team}/repos"
+    }
+  },
+  {
+    "name": "list_teams",
+    "title": "List an org's teams",
+    "description": "List an org's teams.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listTeams",
+      "method": "GET",
+      "path": "/orgs/{org}/teams"
     }
   },
   {

@@ -35,6 +35,11 @@ tags:
       a branch or tag are revalidated by ETag, which comes from the repo's
       gitdb generation, so a 304 costs one PostgreSQL read; reads that name
       commit ids are immutable and cached for good.
+  - name: teams
+    description: |
+      Teams in an org. A team's members are members of the org, and the
+      team's repository roles are theirs. A team linked to an IdP group (SCIM)
+      takes its members from the group; its members can't be changed here.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -143,6 +148,358 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listTeams
+      summary: List an org's teams
+      tags:
+        - teams
+      x-permission: org.teams.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of teams, by slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createTeam
+      summary: Create a team
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeam'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams/{team}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TeamParam'
+    get:
+      operationId: getTeam
+      summary: Get a team
+      tags:
+        - teams
+      x-permission: org.teams.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateTeam
+      summary: Rename or describe a team
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTeam'
+      responses:
+        '200':
+          description: The team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteTeam
+      summary: Delete a team
+      description: Its members and repository roles stop counting at once.
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams/{team}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TeamParam'
+    get:
+      operationId: listTeamMembers
+      summary: List a team's members
+      description: For a team linked to an IdP group, the group's members.
+      tags:
+        - teams
+      x-permission: org.teams.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of members, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMemberPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams/{team}/members/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TeamParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: addTeamMember
+      summary: Add a member to a team
+      description: A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.member.added
+      responses:
+        '204':
+          description: A member, already or now.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeTeamMember
+      summary: Remove a member from a team
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.member.removed
+      responses:
+        '204':
+          description: Not a member, any more or ever.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams/{team}/repos:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TeamParam'
+    get:
+      operationId: listTeamRepositories
+      summary: List a team's repositories and roles
+      description: Only the repositories the caller can see.
+      tags:
+        - teams
+      x-permission: org.teams.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of the team's repositories, by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamRepositoryPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams/{team}/repos/{repo}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TeamParam'
+      - $ref: '#/components/parameters/RepoParam'
+    put:
+      operationId: setTeamRepository
+      summary: Give a team a role on a repository
+      description: Replaces the team's role on the repository, if it had one.
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.repo.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTeamRepository'
+      responses:
+        '200':
+          description: The team's role on the repository.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamRepository'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeTeamRepository
+      summary: Take a team's role on a repository away
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.repo.removed
+      responses:
+        '204':
+          description: The team has no role on it, any more or ever.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/teams/{team}/idp-group:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/TeamParam'
+    put:
+      operationId: linkTeamIdpGroup
+      summary: Take a team's members from an IdP group
+      description: |
+        The team's members become the group's, as SCIM keeps it, and its own
+        member list is dropped. The group must be the org's enterprise's.
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.group.linked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkIdpGroup'
+      responses:
+        '200':
+          description: The team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unlinkTeamIdpGroup
+      summary: Stop taking a team's members from an IdP group
+      description: The team is left with no members; add them, or link a group again.
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: team.group.unlinked
+      responses:
+        '200':
+          description: The team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/idp-groups:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgIdpGroups
+      summary: List the IdP groups a team in the org can link to
+      description: The org's enterprise's groups, as its identity providers' SCIM keeps them.
+      tags:
+        - teams
+      x-permission: org.teams.write
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of groups, by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdpGroupPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /user/repos:
@@ -1281,6 +1638,8 @@ components:
             repo:write: Write branches; fork.
             repo:admin: Administer repositories.
             org:repos: List and create org repositories.
+            org:teams:read: See teams, their members and repositories.
+            org:teams: Manage teams, their members, repositories and IdP group.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -1311,6 +1670,22 @@ components:
       schema:
         type: string
         pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$
+    TeamParam:
+      name: team
+      in: path
+      required: true
+      description: The team's slug.
+      schema:
+        type: string
+        pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+    LoginParam:
+      name: login
+      in: path
+      required: true
+      description: A user or bot login.
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
     RepoIDParam:
       name: repo_id
       in: path
@@ -2259,6 +2634,189 @@ components:
         truncated:
           type: boolean
           description: The file has lines past `to_line` or the 5000-line cap.
+    Team:
+      type: object
+      required:
+        - id
+        - org
+        - slug
+        - name
+        - description
+        - members_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        org:
+          type: string
+          description: The org's login.
+        slug:
+          type: string
+          description: The team's handle in URLs; it doesn't change.
+        name:
+          type: string
+        description:
+          type: string
+        idp_group:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/IdpGroup'
+          nullable: true
+          description: The IdP group the team takes its members from, if linked.
+        members_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TeamPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Team'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateTeam:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        slug:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          description: Defaults to the name, lowercased, with other characters as -.
+        description:
+          type: string
+          maxLength: 2048
+    UpdateTeam:
+      type: object
+      description: |
+        A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
+        false) so that empty values can be set, not mistaken for absent.
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 2048
+          x-go-type-skip-optional-pointer: false
+    TeamMember:
+      type: object
+      required:
+        - login
+        - kind
+        - display_name
+      properties:
+        login:
+          type: string
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+        display_name:
+          type: string
+    TeamMemberPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+        next_cursor:
+          type: string
+          nullable: true
+    TeamRepository:
+      type: object
+      required:
+        - repository
+        - role
+      properties:
+        repository:
+          type: string
+          description: The repository's name in the org.
+        role:
+          type: string
+          description: A repo role, built-in (read, write, maintain, admin) or the enterprise's own.
+    TeamRepositoryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRepository'
+        next_cursor:
+          type: string
+          nullable: true
+    SetTeamRepository:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A repo role, built-in (read, write, maintain, admin) or the enterprise's own.
+    LinkIdpGroup:
+      type: object
+      required:
+        - group_id
+      properties:
+        group_id:
+          type: string
+          format: uuid
+    IdpGroup:
+      type: object
+      required:
+        - id
+        - display_name
+        - idp
+        - members_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        idp:
+          type: string
+          description: The identity provider's slug.
+        members_count:
+          type: integer
+    IdpGroupPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdpGroup'
+        next_cursor:
+          type: string
+          nullable: true
     Approval:
       type: object
       required:

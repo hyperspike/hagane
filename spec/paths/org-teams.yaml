@@ -1,0 +1,42 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listTeams
+  summary: List an org's teams
+  tags: [teams]
+  x-permission: org.teams.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of teams, by slug.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TeamPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createTeam
+  summary: Create a team
+  tags: [teams]
+  x-permission: org.teams.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: team.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateTeam'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Team'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -60,10 +60,18 @@ Not yet: an API to manage IdPs (the CLI only adds them), client secrets in a sec
 - **Users.** A user's login is its `userName`, or the part before `@`, and doesn't change. It signs in as its `externalId`, which is required: the IdP's immutable id for the person (Entra's objectId, Okta's user id), as its ID tokens carry it in the IdP's `subject_claim`. Never the `userName`: an IdP can give an email address to someone else, who would then sign in to the account it used to name. A person already linked to that subject (who signed in before SCIM) is adopted, not duplicated. Attributes Hagane doesn't keep are ignored.
 - **Deprovisioning.** `active: false`, or a DELETE, takes effect in the same transaction: the account and its agents are soft-deleted, and every token and session they hold is revoked. gitdb's AuthzProvider is told at once and refuses them, and their gitdb identity is unlinked, so a git token already issued stops on its next use. Reactivating restores the account, not its old credentials or its agents. A DELETE also drops the user from its groups; the IdP creating it again adopts the same account.
 - **gitdb.** Creating or reactivating a user makes its gitdb user and links it to Hagane's issuer then, so it needn't wait for `hagane sync-gitdb-users`. A gitdb failure is logged and the sync catches up.
-- **Groups** are the enterprise's IdP groups, with their members (users of the same IdP). Nothing grants access through them yet: teams and org memberships will link to them.
+- **Groups** are the enterprise's IdP groups, with their members (users of the same IdP). A team linked to a group takes its members from it (see Teams), so SCIM changing the group changes the team's access at once.
 - Every change is audited (`scim.user.created`, `.updated`, `.deleted`, `scim.group.*`, `scim.token.created`) with the IdP as the actor.
 
 Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL/scim/v2`) and the token for the IdP's provisioning settings.
+
+**Teams.** A team is in one org (`/api/v1/orgs/{org}/teams`), with members and a role on each of its repos (`PUT .../teams/{team}/repos/{repo}` with `{"role": "write"}`). Its members are members of the org (the built-in `member` role) and hold the team's repo roles. That's in the permission function, so the API, RLS and gitdb all see it at once:
+- members are the enterprise's users and bots, added by login, or the members of an IdP group (`PUT .../teams/{team}/idp-group`, from the groups `GET /api/v1/orgs/{org}/idp-groups` lists). A linked team's members can't be changed by hand. Linking drops its own list, and unlinking leaves it empty;
+- org owners manage teams (`org.teams.write`) and members see them (`org.teams.read`). Agents may read teams but not change them;
+- a team's repo list shows only the repos the caller can see;
+- deleting a team takes its access away at once. Its slug is then free for a new team, which starts empty.
+
+Not yet: team maintainers, nested teams, and teams in a repo transfer.
 
 **gitdb asks Hagane.** With `HAGANE_AUTHZ_LISTEN` set, `hagane serve` also serves gitdb's AuthzProvider. gitdb's router then asks Hagane about every git fetch and push and every gitdb API call, and gitdb's own grants count for nothing:
 - principals and repos are named by gitdb's ids. `hagane sync-gitdb-users` creates Hagane's users and bots in gitdb and records their ids (agents act through Hagane's API). A re-run is safe: a user gitdb already has is looked up, and one a gitdb admin disabled stays disabled, with a warning. An account gitdb has and Hagane doesn't is refused;
@@ -84,7 +92,7 @@ Signing keys live in `signing_keys` (KMS later). `hagane rotate-signing-key` sig
 
 The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) on the same test PostgreSQL. Until gitdb is published, `go.mod` replaces both gitdb modules with `../gitdb`, so this repo needs gitdb checked out beside it.
 
-**How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members), the repo role an org role carries, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
+**How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members, which includes team members), the repo role an org role carries, team repo roles, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 
 ## Where the design lives
 

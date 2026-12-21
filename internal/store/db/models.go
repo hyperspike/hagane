@@ -236,3 +236,33 @@ type SigningKey struct {
 	CreatedAt  time.Time
 	RetiredAt  *time.Time
 }
+
+type Team struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	Slug         string
+	Name         string
+	Description  string
+	IdpGroupID   *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    *time.Time
+}
+
+type TeamMember struct {
+	TeamID      uuid.UUID
+	PrincipalID uuid.UUID
+}
+
+type TeamMembership struct {
+	TeamID      uuid.UUID
+	OrgID       uuid.UUID
+	PrincipalID uuid.UUID
+}
+
+type TeamRepoGrant struct {
+	TeamID uuid.UUID
+	RepoID uuid.UUID
+	RoleID uuid.UUID
+}

@@ -1,0 +1,84 @@
+Team:
+  type: object
+  required: [id, org, slug, name, description, members_count, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    org: {type: string, description: 'The org''s login.'}
+    slug: {type: string, description: 'The team''s handle in URLs; it doesn''t change.'}
+    name: {type: string}
+    description: {type: string}
+    idp_group: {type: object, allOf: [{$ref: '#/IdpGroup'}], nullable: true, description: 'The IdP group the team takes its members from, if linked.'}
+    members_count: {type: integer}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+TeamPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Team'}}
+    next_cursor: {type: string, nullable: true}
+CreateTeam:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100}
+    slug: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$', description: 'Defaults to the name, lowercased, with other characters as -.'}
+    description: {type: string, maxLength: 2048}
+UpdateTeam:
+  type: object
+  description: |
+    A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
+    false) so that empty values can be set, not mistaken for absent.
+  minProperties: 1
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100, x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+TeamMember:
+  type: object
+  required: [login, kind, display_name]
+  properties:
+    login: {type: string}
+    kind: {type: string, enum: [user, bot]}
+    display_name: {type: string}
+TeamMemberPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/TeamMember'}}
+    next_cursor: {type: string, nullable: true}
+TeamRepository:
+  type: object
+  required: [repository, role]
+  properties:
+    repository: {type: string, description: 'The repository''s name in the org.'}
+    role: {type: string, description: 'A repo role, built-in (read, write, maintain, admin) or the enterprise''s own.'}
+TeamRepositoryPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/TeamRepository'}}
+    next_cursor: {type: string, nullable: true}
+SetTeamRepository:
+  type: object
+  required: [role]
+  properties:
+    role: {type: string, minLength: 1, maxLength: 100, description: 'A repo role, built-in (read, write, maintain, admin) or the enterprise''s own.'}
+LinkIdpGroup:
+  type: object
+  required: [group_id]
+  properties:
+    group_id: {type: string, format: uuid}
+IdpGroup:
+  type: object
+  required: [id, display_name, idp, members_count]
+  properties:
+    id: {type: string, format: uuid}
+    display_name: {type: string}
+    idp: {type: string, description: 'The identity provider''s slug.'}
+    members_count: {type: integer}
+IdpGroupPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/IdpGroup'}}
+    next_cursor: {type: string, nullable: true}

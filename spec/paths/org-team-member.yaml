@@ -1,0 +1,31 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/TeamParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+put:
+  operationId: addTeamMember
+  summary: Add a member to a team
+  description: A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+  tags: [teams]
+  x-permission: org.teams.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: team.member.added}
+  responses:
+    '204': {description: 'A member, already or now.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeTeamMember
+  summary: Remove a member from a team
+  tags: [teams]
+  x-permission: org.teams.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: team.member.removed}
+  responses:
+    '204': {description: 'Not a member, any more or ever.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

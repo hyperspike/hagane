@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/TeamParam'
+put:
+  operationId: linkTeamIdpGroup
+  summary: Take a team's members from an IdP group
+  description: |
+    The team's members become the group's, as SCIM keeps it, and its own
+    member list is dropped. The group must be the org's enterprise's.
+  tags: [teams]
+  x-permission: org.teams.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: team.group.linked}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/LinkIdpGroup'}
+  responses:
+    '200':
+      description: The team.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Team'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unlinkTeamIdpGroup
+  summary: Stop taking a team's members from an IdP group
+  description: The team is left with no members; add them, or link a group again.
+  tags: [teams]
+  x-permission: org.teams.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: team.group.unlinked}
+  responses:
+    '200':
+      description: The team.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Team'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

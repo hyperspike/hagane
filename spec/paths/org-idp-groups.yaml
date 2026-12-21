@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgIdpGroups
+  summary: List the IdP groups a team in the org can link to
+  description: The org's enterprise's groups, as its identity providers' SCIM keeps them.
+  tags: [teams]
+  x-permission: org.teams.write
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of groups, by name.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IdpGroupPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

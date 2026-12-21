@@ -35,6 +35,11 @@ tags:
       a branch or tag are revalidated by ETag, which comes from the repo's
       gitdb generation, so a 304 costs one PostgreSQL read; reads that name
       commit ids are immutable and cached for good.
+  - name: teams
+    description: |
+      Teams in an org. A team's members are members of the org, and the
+      team's repository roles are theirs. A team linked to an IdP group (SCIM)
+      takes its members from the group; its members can't be changed here.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -51,6 +56,22 @@ paths:
     $ref: paths/repo-by-id.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
+  /orgs/{org}/teams:
+    $ref: paths/org-teams.yaml
+  /orgs/{org}/teams/{team}:
+    $ref: paths/org-team.yaml
+  /orgs/{org}/teams/{team}/members:
+    $ref: paths/org-team-members.yaml
+  /orgs/{org}/teams/{team}/members/{login}:
+    $ref: paths/org-team-member.yaml
+  /orgs/{org}/teams/{team}/repos:
+    $ref: paths/org-team-repos.yaml
+  /orgs/{org}/teams/{team}/repos/{repo}:
+    $ref: paths/org-team-repo.yaml
+  /orgs/{org}/teams/{team}/idp-group:
+    $ref: paths/org-team-idp-group.yaml
+  /orgs/{org}/idp-groups:
+    $ref: paths/org-idp-groups.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -121,6 +142,8 @@ components:
             repo:write: Write branches; fork.
             repo:admin: Administer repositories.
             org:repos: List and create org repositories.
+            org:teams:read: See teams, their members and repositories.
+            org:teams: Manage teams, their members, repositories and IdP group.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -145,6 +168,18 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'}
+    TeamParam:
+      name: team
+      in: path
+      required: true
+      description: The team's slug.
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    LoginParam:
+      name: login
+      in: path
+      required: true
+      description: A user or bot login.
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
     RepoIDParam:
       name: repo_id
       in: path
@@ -337,6 +372,30 @@ components:
       $ref: components/code.yaml#/BlameRange
     BlameView:
       $ref: components/code.yaml#/BlameView
+    Team:
+      $ref: components/teams.yaml#/Team
+    TeamPage:
+      $ref: components/teams.yaml#/TeamPage
+    CreateTeam:
+      $ref: components/teams.yaml#/CreateTeam
+    UpdateTeam:
+      $ref: components/teams.yaml#/UpdateTeam
+    TeamMember:
+      $ref: components/teams.yaml#/TeamMember
+    TeamMemberPage:
+      $ref: components/teams.yaml#/TeamMemberPage
+    TeamRepository:
+      $ref: components/teams.yaml#/TeamRepository
+    TeamRepositoryPage:
+      $ref: components/teams.yaml#/TeamRepositoryPage
+    SetTeamRepository:
+      $ref: components/teams.yaml#/SetTeamRepository
+    LinkIdpGroup:
+      $ref: components/teams.yaml#/LinkIdpGroup
+    IdpGroup:
+      $ref: components/teams.yaml#/IdpGroup
+    IdpGroupPage:
+      $ref: components/teams.yaml#/IdpGroupPage
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:
