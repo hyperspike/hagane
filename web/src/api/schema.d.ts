@@ -2047,6 +2047,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** List the repo's webhooks */
+        get: operations["listRepoWebhooks"];
+        put?: never;
+        /**
+         * Create a webhook for the repo's events
+         * @description Deliveries start with the next event. Each is a POST of the Event as JSON,
+         *     signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+         *     and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+         *     X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+         *     receivers. Any 2xx is delivered; anything else is retried with backoff
+         *     for about a day, then the delivery fails. A hook is delivered only the
+         *     events its creator may read. The secret is sealed in the secret store:
+         *     503 without one.
+         */
+        post: operations["createRepoWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/hooks/{hook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a webhook */
+        get: operations["getRepoWebhook"];
+        put?: never;
+        post?: never;
+        /** Delete a webhook */
+        delete: operations["deleteRepoWebhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a webhook
+         * @description With rotate_secret, the new secret is in the response, this once.
+         */
+        patch: operations["updateRepoWebhook"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a webhook's deliveries
+         * @description Newest event first, for 30 days.
+         */
+        get: operations["listRepoWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+                delivery_id: components["parameters"]["DeliveryIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver it again
+         * @description Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+         */
+        post: operations["redeliverRepoWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the org's (for every repo in it) webhooks */
+        get: operations["listOrgWebhooks"];
+        put?: never;
+        /**
+         * Create a webhook for the org's (for every repo in it) events
+         * @description Deliveries start with the next event. Each is a POST of the Event as JSON,
+         *     signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+         *     and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+         *     X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+         *     receivers. Any 2xx is delivered; anything else is retried with backoff
+         *     for about a day, then the delivery fails. A hook is delivered only the
+         *     events its creator may read. The secret is sealed in the secret store:
+         *     503 without one.
+         */
+        post: operations["createOrgWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/hooks/{hook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a webhook */
+        get: operations["getOrgWebhook"];
+        put?: never;
+        post?: never;
+        /** Delete a webhook */
+        delete: operations["deleteOrgWebhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a webhook
+         * @description With rotate_secret, the new secret is in the response, this once.
+         */
+        patch: operations["updateOrgWebhook"];
+        trace?: never;
+    };
+    "/orgs/{org}/hooks/{hook_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a webhook's deliveries
+         * @description Newest event first, for 30 days.
+         */
+        get: operations["listOrgWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+                delivery_id: components["parameters"]["DeliveryIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver it again
+         * @description Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+         */
+        post: operations["redeliverOrgWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/rules": {
         parameters: {
             query?: never;
@@ -2896,6 +3108,73 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Webhook: {
+            /** Format: uuid */
+            id: string;
+            /** @description HTTPS; it must resolve to a public address. */
+            url: string;
+            /** @description Event types: exact (issue.opened), a prefix (issue.*), or * for all. */
+            events: string[];
+            active: boolean;
+            created_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Only on create and on rotate_secret: the signing secret, never shown again. */
+            secret?: string;
+        };
+        WebhookPage: {
+            items: components["schemas"]["Webhook"][];
+            next_cursor?: string | null;
+        };
+        CreateWebhook: {
+            url: string;
+            events: string[];
+            /** @default true */
+            active: boolean;
+            /** @description The signing secret. Without one, the server makes one (whsec_...) and returns it once. */
+            secret?: string;
+        };
+        UpdateWebhook: {
+            url?: string;
+            events?: string[];
+            active?: boolean;
+            /** @description A new secret, returned once in the response. */
+            rotate_secret?: boolean;
+        };
+        WebhookDelivery: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The webhook-id header: the same in every attempt and redelivery.
+             */
+            event_id: string;
+            /** Format: int64 */
+            event_seq: number;
+            event_type: string;
+            /**
+             * @description failed is a dead letter, after the last retry; redeliver it to try again.
+             * @enum {string}
+             */
+            state: "pending" | "delivered" | "failed";
+            attempts: number;
+            /** Format: date-time */
+            next_attempt_at?: string | null;
+            /** @description The last response's HTTP status. */
+            last_status?: number | null;
+            last_error?: string;
+            duration_ms?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            delivered_at?: string | null;
+        };
+        WebhookDeliveryPage: {
+            items: components["schemas"]["WebhookDelivery"][];
+            next_cursor?: string | null;
+        };
         /** @description Who did something. Absent fields are empty, as for a principal that was purged (login "ghost"). */
         PrincipalRef: {
             login: string;
@@ -4660,6 +4939,8 @@ export interface components {
         MilestoneStateFilterParam: "open" | "closed" | "all";
         /** @description The seq of the last event you handled; 0 from the start. */
         EventAfterParam: number;
+        WebhookIDParam: string;
+        DeliveryIDParam: string;
     };
     requestBodies: never;
     headers: {
@@ -8837,6 +9118,404 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoWebhooks: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of webhooks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWebhook"];
+            };
+        };
+        responses: {
+            /** @description Created; secret is in it, this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRepoWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWebhook"];
+            };
+        };
+        responses: {
+            /** @description The webhook as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoWebhookDeliveries: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of deliveries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    redeliverRepoWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+                delivery_id: components["parameters"]["DeliveryIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgWebhooks: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of webhooks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWebhook"];
+            };
+        };
+        responses: {
+            /** @description Created; secret is in it, this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWebhook"];
+            };
+        };
+        responses: {
+            /** @description The webhook as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgWebhookDeliveries: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of deliveries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    redeliverOrgWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                hook_id: components["parameters"]["WebhookIDParam"];
+                delivery_id: components["parameters"]["DeliveryIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

@@ -2,7 +2,6 @@ package server_test
 
 import (
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -256,18 +255,18 @@ func TestIssues(t *testing.T) {
 		p    client.ListIssuesParams
 		want []int64
 	}{
-		"open":             {client.ListIssuesParams{}, []int64{2, 1}},
-		"labeled bug":      {client.ListIssuesParams{Labels: ptr("BUG")}, []int64{1}},
-		"assigned alice":   {client.ListIssuesParams{Assignee: ptr("alice")}, []int64{1}},
-		"unassigned":       {client.ListIssuesParams{Assignee: ptr("none")}, []int64{2}},
-		"in v1":            {client.ListIssuesParams{Milestone: ptr(v1.String())}, []int64{1}},
-		"no milestone":     {client.ListIssuesParams{Milestone: ptr("none")}, []int64{2}},
-		"by bob":           {client.ListIssuesParams{Author: ptr("bob")}, []int64{1}},
-		"by nobody":        {client.ListIssuesParams{Author: ptr("nobody")}, nil},
-		"text":             {client.ListIssuesParams{Q: ptr("frob")}, []int64{1}},
-		"oldest first":     {client.ListIssuesParams{Direction: ptr(client.ListIssuesParamsDirectionDirectionAsc)}, []int64{1, 2}},
-		"closed":           {client.ListIssuesParams{State: ptr(client.ListIssuesParamsStateIssueStateClosed)}, nil},
-		"one page of one":  {client.ListIssuesParams{Limit: ptr(1)}, []int64{2}},
+		"open":            {client.ListIssuesParams{}, []int64{2, 1}},
+		"labeled bug":     {client.ListIssuesParams{Labels: ptr("BUG")}, []int64{1}},
+		"assigned alice":  {client.ListIssuesParams{Assignee: ptr("alice")}, []int64{1}},
+		"unassigned":      {client.ListIssuesParams{Assignee: ptr("none")}, []int64{2}},
+		"in v1":           {client.ListIssuesParams{Milestone: ptr(v1.String())}, []int64{1}},
+		"no milestone":    {client.ListIssuesParams{Milestone: ptr("none")}, []int64{2}},
+		"by bob":          {client.ListIssuesParams{Author: ptr("bob")}, []int64{1}},
+		"by nobody":       {client.ListIssuesParams{Author: ptr("nobody")}, nil},
+		"text":            {client.ListIssuesParams{Q: ptr("frob")}, []int64{1}},
+		"oldest first":    {client.ListIssuesParams{Direction: ptr(client.ListIssuesParamsDirectionDirectionAsc)}, []int64{1, 2}},
+		"closed":          {client.ListIssuesParams{State: ptr(client.ListIssuesParamsStateIssueStateClosed)}, nil},
+		"one page of one": {client.ListIssuesParams{Limit: ptr(1)}, []int64{2}},
 	} {
 		if got := list(bob, "widgets", c.p); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", what, got, c.want)
@@ -381,5 +380,4 @@ func TestIssues(t *testing.T) {
 	if g.JSON200.ViewerCan.Comment || g.JSON200.ViewerCan.Edit {
 		t.Fatalf("viewer_can on an archived repo %+v", g.JSON200.ViewerCan)
 	}
-	_ = strconv.Itoa
 }

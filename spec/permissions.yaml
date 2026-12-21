@@ -74,6 +74,12 @@ permissions:
   repo.labels.write:
     resource: repo
     description: Create, change and delete the repo's labels and milestones.
+  repo.webhooks.read:
+    resource: repo
+    description: See the repo's webhooks and their deliveries.
+  repo.webhooks.write:
+    resource: repo
+    description: Create, change, delete and redeliver the repo's webhooks.
   org.read:
     resource: org
     description: See the org's profile.
@@ -128,6 +134,12 @@ permissions:
   org.transfers.respond:
     resource: org
     description: See the repositories offered to the org, and accept or reject them.
+  org.webhooks.read:
+    resource: org
+    description: See the org's webhooks and their deliveries.
+  org.webhooks.write:
+    resource: org
+    description: Create, change, delete and redeliver the org's webhooks, which receive every repo's events.
   team.members.write:
     resource: team
     description: Add, promote and remove a team's members.
@@ -231,6 +243,10 @@ scopes:
   issues:write:
     extends: issues:read
     permissions: [repo.issues.create, repo.issues.triage, repo.labels.write, repo.issues.delete]
+  repo:webhooks:
+    permissions: [repo.webhooks.read, repo.webhooks.write]
+  org:webhooks:
+    permissions: [org.webhooks.read, org.webhooks.write]
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
@@ -302,7 +318,8 @@ roles:
     admin:
       extends: maintain
       permissions: [repo.delete, repo.restore, repo.transfer,
-                    repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete]
+                    repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
+                    repo.webhooks.read, repo.webhooks.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
@@ -316,7 +333,7 @@ roles:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
-                    org.profile.write]
+                    org.profile.write, org.webhooks.read, org.webhooks.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

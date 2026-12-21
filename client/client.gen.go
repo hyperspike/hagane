@@ -921,6 +921,27 @@ func (e Visibility) Valid() bool {
 	}
 }
 
+// Defines values for WebhookDeliveryState.
+const (
+	DeliveryDelivered WebhookDeliveryState = "delivered"
+	DeliveryFailed    WebhookDeliveryState = "failed"
+	DeliveryPending   WebhookDeliveryState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryState enum.
+func (e WebhookDeliveryState) Valid() bool {
+	switch e {
+	case DeliveryDelivered:
+		return true
+	case DeliveryFailed:
+		return true
+	case DeliveryPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DirectionParam.
 const (
 	DirectionParamDirectionAsc  DirectionParam = "asc"
@@ -1889,6 +1910,16 @@ type CreateTrustDomain struct {
 	Bundle         *JWKS   `json:"bundle,omitempty"`
 	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
 	Name           string  `json:"name"`
+}
+
+// CreateWebhook defines model for CreateWebhook.
+type CreateWebhook struct {
+	Active *bool    `json:"active,omitempty"`
+	Events []string `json:"events"`
+
+	// Secret The signing secret. Without one, the server makes one (whsec_...) and returns it once.
+	Secret *string `json:"secret,omitempty"`
+	Url    string  `json:"url"`
 }
 
 // CreateWorkloadToken defines model for CreateWorkloadToken.
@@ -3168,6 +3199,16 @@ type UpdateTrustDomain struct {
 	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
 }
 
+// UpdateWebhook defines model for UpdateWebhook.
+type UpdateWebhook struct {
+	Active *bool     `json:"active,omitempty"`
+	Events *[]string `json:"events,omitempty"`
+
+	// RotateSecret A new secret, returned once in the response.
+	RotateSecret *bool   `json:"rotate_secret,omitempty"`
+	Url          *string `json:"url,omitempty"`
+}
+
 // UserProfile defines model for UserProfile.
 type UserProfile struct {
 	// AvatarUrl The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
@@ -3189,6 +3230,63 @@ type UserProfileKind string
 // Visibility public: anyone. limited: any signed-in user in the cell. internal: any
 // member of the enterprise. private: org members with a role on the repo.
 type Visibility string
+
+// Webhook defines model for Webhook.
+type Webhook struct {
+	Active    bool      `json:"active"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	CreatedBy *PrincipalRef `json:"created_by,omitempty"`
+
+	// Events Event types: exact (issue.opened), a prefix (issue.*), or * for all.
+	Events []string           `json:"events"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Secret Only on create and on rotate_secret: the signing secret, never shown again.
+	Secret    *string   `json:"secret,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Url HTTPS; it must resolve to a public address.
+	Url string `json:"url"`
+}
+
+// WebhookDelivery defines model for WebhookDelivery.
+type WebhookDelivery struct {
+	Attempts    int        `json:"attempts"`
+	CreatedAt   time.Time  `json:"created_at"`
+	DeliveredAt *time.Time `json:"delivered_at"`
+	DurationMs  *int       `json:"duration_ms"`
+
+	// EventId The webhook-id header: the same in every attempt and redelivery.
+	EventId   openapi_types.UUID `json:"event_id"`
+	EventSeq  int64              `json:"event_seq"`
+	EventType string             `json:"event_type"`
+	Id        openapi_types.UUID `json:"id"`
+	LastError *string            `json:"last_error,omitempty"`
+
+	// LastStatus The last response's HTTP status.
+	LastStatus    *int       `json:"last_status"`
+	NextAttemptAt *time.Time `json:"next_attempt_at"`
+
+	// State failed is a dead letter, after the last retry; redeliver it to try again.
+	State WebhookDeliveryState `json:"state"`
+}
+
+// WebhookDeliveryState failed is a dead letter, after the last retry; redeliver it to try again.
+type WebhookDeliveryState string
+
+// WebhookDeliveryPage defines model for WebhookDeliveryPage.
+type WebhookDeliveryPage struct {
+	Items      []WebhookDelivery `json:"items"`
+	NextCursor *string           `json:"next_cursor"`
+}
+
+// WebhookPage defines model for WebhookPage.
+type WebhookPage struct {
+	Items      []Webhook `json:"items"`
+	NextCursor *string   `json:"next_cursor"`
+}
 
 // WorkloadToken defines model for WorkloadToken.
 type WorkloadToken struct {
@@ -3231,6 +3329,9 @@ type CursorParam = string
 
 // DeletedOrgParam defines model for DeletedOrgParam.
 type DeletedOrgParam = string
+
+// DeliveryIDParam defines model for DeliveryIDParam.
+type DeliveryIDParam = openapi_types.UUID
 
 // DirPathParam defines model for DirPathParam.
 type DirPathParam = string
@@ -3351,6 +3452,9 @@ type TransferIDParam = openapi_types.UUID
 
 // TrustDomainParam defines model for TrustDomainParam.
 type TrustDomainParam = string
+
+// WebhookIDParam defines model for WebhookIDParam.
+type WebhookIDParam = openapi_types.UUID
 
 // ApprovalRequiredResponse defines model for ApprovalRequiredResponse.
 type ApprovalRequiredResponse = Approval
@@ -3528,6 +3632,20 @@ type GetOrganizationAvatarParams struct {
 
 // ListBotsParams defines parameters for ListBots.
 type ListBotsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgWebhooksParams defines parameters for ListOrgWebhooks.
+type ListOrgWebhooksParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgWebhookDeliveriesParams defines parameters for ListOrgWebhookDeliveries.
+type ListOrgWebhookDeliveriesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3758,6 +3876,20 @@ type ListForksParams struct {
 type CreateForkParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
+}
+
+// ListRepoWebhooksParams defines parameters for ListRepoWebhooks.
+type ListRepoWebhooksParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListRepoWebhookDeliveriesParams defines parameters for ListRepoWebhookDeliveries.
+type ListRepoWebhookDeliveriesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListIssuesParams defines parameters for ListIssues.
@@ -4019,6 +4151,12 @@ type UpdateBotJSONRequestBody = UpdateBot
 // CreateBotTokenJSONRequestBody defines body for CreateBotToken for application/json ContentType.
 type CreateBotTokenJSONRequestBody = CreateWorkloadToken
 
+// CreateOrgWebhookJSONRequestBody defines body for CreateOrgWebhook for application/json ContentType.
+type CreateOrgWebhookJSONRequestBody = CreateWebhook
+
+// UpdateOrgWebhookJSONRequestBody defines body for UpdateOrgWebhook for application/json ContentType.
+type UpdateOrgWebhookJSONRequestBody = UpdateWebhook
+
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
 
@@ -4063,6 +4201,12 @@ type SetCollaboratorJSONRequestBody = SetCollaborator
 
 // CreateForkJSONRequestBody defines body for CreateFork for application/json ContentType.
 type CreateForkJSONRequestBody = CreateFork
+
+// CreateRepoWebhookJSONRequestBody defines body for CreateRepoWebhook for application/json ContentType.
+type CreateRepoWebhookJSONRequestBody = CreateWebhook
+
+// UpdateRepoWebhookJSONRequestBody defines body for UpdateRepoWebhook for application/json ContentType.
+type UpdateRepoWebhookJSONRequestBody = UpdateWebhook
 
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = CreateIssue
@@ -5282,6 +5426,85 @@ type ClientInterface interface {
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgWebhooks List the org's (for every repo in it) webhooks
+	//
+	// Corresponds with GET /orgs/{org}/hooks (the `ListOrgWebhooks` operationId).
+	ListOrgWebhooks(ctx context.Context, org OrgParam, params *ListOrgWebhooksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgWebhookWithBody Create a webhook for the org's (for every repo in it) events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+	CreateOrgWebhookWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgWebhook Create a webhook for the org's (for every repo in it) events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+	CreateOrgWebhook(ctx context.Context, org OrgParam, body CreateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgWebhook Delete a webhook
+	//
+	// Corresponds with DELETE /orgs/{org}/hooks/{hook_id} (the `DeleteOrgWebhook` operationId).
+	DeleteOrgWebhook(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgWebhook Get a webhook
+	//
+	// Corresponds with GET /orgs/{org}/hooks/{hook_id} (the `GetOrgWebhook` operationId).
+	GetOrgWebhook(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgWebhookWithBody Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+	UpdateOrgWebhookWithBody(ctx context.Context, org OrgParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgWebhook Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+	UpdateOrgWebhook(ctx context.Context, org OrgParam, hookId WebhookIDParam, body UpdateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgWebhookDeliveries List a webhook's deliveries
+	//
+	// Newest event first, for 30 days.
+	//
+	// Corresponds with GET /orgs/{org}/hooks/{hook_id}/deliveries (the `ListOrgWebhookDeliveries` operationId).
+	ListOrgWebhookDeliveries(ctx context.Context, org OrgParam, hookId WebhookIDParam, params *ListOrgWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RedeliverOrgWebhookDelivery Deliver it again
+	//
+	// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+	//
+	// Corresponds with POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverOrgWebhookDelivery` operationId).
+	RedeliverOrgWebhookDelivery(ctx context.Context, org OrgParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgIdpGroups List the IdP groups a team in the org can link to
 	//
 	// The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -5776,6 +5999,85 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateFork(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoWebhooks List the repo's webhooks
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/hooks (the `ListRepoWebhooks` operationId).
+	ListRepoWebhooks(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoWebhooksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoWebhookWithBody Create a webhook for the repo's events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+	CreateRepoWebhookWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoWebhook Create a webhook for the repo's events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+	CreateRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoWebhook Delete a webhook
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/hooks/{hook_id} (the `DeleteRepoWebhook` operationId).
+	DeleteRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoWebhook Get a webhook
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id} (the `GetRepoWebhook` operationId).
+	GetRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoWebhookWithBody Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+	UpdateRepoWebhookWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoWebhook Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+	UpdateRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, body UpdateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoWebhookDeliveries List a webhook's deliveries
+	//
+	// Newest event first, for 30 days.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries (the `ListRepoWebhookDeliveries` operationId).
+	ListRepoWebhookDeliveries(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, params *ListRepoWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RedeliverRepoWebhookDelivery Deliver it again
+	//
+	// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverRepoWebhookDelivery` operationId).
+	RedeliverRepoWebhookDelivery(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListIssues List the repo's issues
 	//
@@ -8412,6 +8714,175 @@ func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginPa
 	return c.Client.Do(req)
 }
 
+// ListOrgWebhooks List the org's (for every repo in it) webhooks
+//
+// Corresponds with GET /orgs/{org}/hooks (the `ListOrgWebhooks` operationId).
+func (c *Client) ListOrgWebhooks(ctx context.Context, org OrgParam, params *ListOrgWebhooksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgWebhooksRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgWebhookWithBody Create a webhook for the org's (for every repo in it) events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+func (c *Client) CreateOrgWebhookWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgWebhookRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgWebhook Create a webhook for the org's (for every repo in it) events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+func (c *Client) CreateOrgWebhook(ctx context.Context, org OrgParam, body CreateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgWebhookRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgWebhook Delete a webhook
+//
+// Corresponds with DELETE /orgs/{org}/hooks/{hook_id} (the `DeleteOrgWebhook` operationId).
+func (c *Client) DeleteOrgWebhook(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgWebhookRequest(c.Server, org, hookId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgWebhook Get a webhook
+//
+// Corresponds with GET /orgs/{org}/hooks/{hook_id} (the `GetOrgWebhook` operationId).
+func (c *Client) GetOrgWebhook(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgWebhookRequest(c.Server, org, hookId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgWebhookWithBody Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+func (c *Client) UpdateOrgWebhookWithBody(ctx context.Context, org OrgParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgWebhookRequestWithBody(c.Server, org, hookId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgWebhook Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+func (c *Client) UpdateOrgWebhook(ctx context.Context, org OrgParam, hookId WebhookIDParam, body UpdateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgWebhookRequest(c.Server, org, hookId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgWebhookDeliveries List a webhook's deliveries
+//
+// Newest event first, for 30 days.
+//
+// Corresponds with GET /orgs/{org}/hooks/{hook_id}/deliveries (the `ListOrgWebhookDeliveries` operationId).
+func (c *Client) ListOrgWebhookDeliveries(ctx context.Context, org OrgParam, hookId WebhookIDParam, params *ListOrgWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgWebhookDeliveriesRequest(c.Server, org, hookId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RedeliverOrgWebhookDelivery Deliver it again
+//
+// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+//
+// Corresponds with POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverOrgWebhookDelivery` operationId).
+func (c *Client) RedeliverOrgWebhookDelivery(ctx context.Context, org OrgParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRedeliverOrgWebhookDeliveryRequest(c.Server, org, hookId, deliveryId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgIdpGroups List the IdP groups a team in the org can link to
 //
 // The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -9547,6 +10018,175 @@ func (c *Client) CreateForkWithBody(ctx context.Context, owner OwnerParam, repo 
 // Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 func (c *Client) CreateFork(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateForkRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoWebhooks List the repo's webhooks
+//
+// Corresponds with GET /repos/{owner}/{repo}/hooks (the `ListRepoWebhooks` operationId).
+func (c *Client) ListRepoWebhooks(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoWebhooksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoWebhooksRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoWebhookWithBody Create a webhook for the repo's events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+func (c *Client) CreateRepoWebhookWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoWebhookRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoWebhook Create a webhook for the repo's events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+func (c *Client) CreateRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoWebhookRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoWebhook Delete a webhook
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/hooks/{hook_id} (the `DeleteRepoWebhook` operationId).
+func (c *Client) DeleteRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoWebhookRequest(c.Server, owner, repo, hookId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoWebhook Get a webhook
+//
+// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id} (the `GetRepoWebhook` operationId).
+func (c *Client) GetRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoWebhookRequest(c.Server, owner, repo, hookId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoWebhookWithBody Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+func (c *Client) UpdateRepoWebhookWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoWebhookRequestWithBody(c.Server, owner, repo, hookId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoWebhook Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+func (c *Client) UpdateRepoWebhook(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, body UpdateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoWebhookRequest(c.Server, owner, repo, hookId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoWebhookDeliveries List a webhook's deliveries
+//
+// Newest event first, for 30 days.
+//
+// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries (the `ListRepoWebhookDeliveries` operationId).
+func (c *Client) ListRepoWebhookDeliveries(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, params *ListRepoWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoWebhookDeliveriesRequest(c.Server, owner, repo, hookId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RedeliverRepoWebhookDelivery Deliver it again
+//
+// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+//
+// Corresponds with POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverRepoWebhookDelivery` operationId).
+func (c *Client) RedeliverRepoWebhookDelivery(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRedeliverRepoWebhookDeliveryRequest(c.Server, owner, repo, hookId, deliveryId)
 	if err != nil {
 		return nil, err
 	}
@@ -15284,6 +15924,390 @@ func NewRevokeBotTokenRequest(server string, org OrgParam, login LoginParam, tok
 	return req, nil
 }
 
+// NewListOrgWebhooksRequest constructs an http.Request for the ListOrgWebhooks method
+func NewListOrgWebhooksRequest(server string, org OrgParam, params *ListOrgWebhooksParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgWebhookRequest calls the generic CreateOrgWebhook builder with application/json body
+func NewCreateOrgWebhookRequest(server string, org OrgParam, body CreateOrgWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgWebhookRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgWebhookRequestWithBody constructs an http.Request for the CreateOrgWebhook method, with any body, and a specified content type
+func NewCreateOrgWebhookRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgWebhookRequest constructs an http.Request for the DeleteOrgWebhook method
+func NewDeleteOrgWebhookRequest(server string, org OrgParam, hookId WebhookIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgWebhookRequest constructs an http.Request for the GetOrgWebhook method
+func NewGetOrgWebhookRequest(server string, org OrgParam, hookId WebhookIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgWebhookRequest calls the generic UpdateOrgWebhook builder with application/json body
+func NewUpdateOrgWebhookRequest(server string, org OrgParam, hookId WebhookIDParam, body UpdateOrgWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgWebhookRequestWithBody(server, org, hookId, "application/json", bodyReader)
+}
+
+// NewUpdateOrgWebhookRequestWithBody constructs an http.Request for the UpdateOrgWebhook method, with any body, and a specified content type
+func NewUpdateOrgWebhookRequestWithBody(server string, org OrgParam, hookId WebhookIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgWebhookDeliveriesRequest constructs an http.Request for the ListOrgWebhookDeliveries method
+func NewListOrgWebhookDeliveriesRequest(server string, org OrgParam, hookId WebhookIDParam, params *ListOrgWebhookDeliveriesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks/" + pathParam1 + "/deliveries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRedeliverOrgWebhookDeliveryRequest constructs an http.Request for the RedeliverOrgWebhookDelivery method
+func NewRedeliverOrgWebhookDeliveryRequest(server string, org OrgParam, hookId WebhookIDParam, deliveryId DeliveryIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "delivery_id", deliveryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/hooks/" + pathParam1 + "/deliveries/" + pathParam2 + "/redeliver"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListOrgIdpGroupsRequest constructs an http.Request for the ListOrgIdpGroups method
 func NewListOrgIdpGroupsRequest(server string, org OrgParam, params *ListOrgIdpGroupsParams) (*http.Request, error) {
 	var err error
@@ -18554,6 +19578,439 @@ func NewCreateForkRequestWithBody(server string, owner OwnerParam, repo RepoPara
 			req.Header.Set("Idempotency-Key", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListRepoWebhooksRequest constructs an http.Request for the ListRepoWebhooks method
+func NewListRepoWebhooksRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoWebhooksParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoWebhookRequest calls the generic CreateRepoWebhook builder with application/json body
+func NewCreateRepoWebhookRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoWebhookRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoWebhookRequestWithBody constructs an http.Request for the CreateRepoWebhook method, with any body, and a specified content type
+func NewCreateRepoWebhookRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoWebhookRequest constructs an http.Request for the DeleteRepoWebhook method
+func NewDeleteRepoWebhookRequest(server string, owner OwnerParam, repo RepoParam, hookId WebhookIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepoWebhookRequest constructs an http.Request for the GetRepoWebhook method
+func NewGetRepoWebhookRequest(server string, owner OwnerParam, repo RepoParam, hookId WebhookIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRepoWebhookRequest calls the generic UpdateRepoWebhook builder with application/json body
+func NewUpdateRepoWebhookRequest(server string, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, body UpdateRepoWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRepoWebhookRequestWithBody(server, owner, repo, hookId, "application/json", bodyReader)
+}
+
+// NewUpdateRepoWebhookRequestWithBody constructs an http.Request for the UpdateRepoWebhook method, with any body, and a specified content type
+func NewUpdateRepoWebhookRequestWithBody(server string, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepoWebhookDeliveriesRequest constructs an http.Request for the ListRepoWebhookDeliveries method
+func NewListRepoWebhookDeliveriesRequest(server string, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, params *ListRepoWebhookDeliveriesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks/" + pathParam2 + "/deliveries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRedeliverRepoWebhookDeliveryRequest constructs an http.Request for the RedeliverRepoWebhookDelivery method
+func NewRedeliverRepoWebhookDeliveryRequest(server string, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "hook_id", hookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "delivery_id", deliveryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/hooks/" + pathParam2 + "/deliveries/" + pathParam3 + "/redeliver"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -23026,6 +24483,95 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeBotTokenResponse, error)
 
+	// ListOrgWebhooksWithResponse List the org's (for every repo in it) webhooks
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/hooks (the `ListOrgWebhooks` operationId).
+	ListOrgWebhooksWithResponse(ctx context.Context, org OrgParam, params *ListOrgWebhooksParams, reqEditors ...RequestEditorFn) (*ListOrgWebhooksResponse, error)
+
+	// CreateOrgWebhookWithBodyWithResponse Create a webhook for the org's (for every repo in it) events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+	CreateOrgWebhookWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgWebhookResponse, error)
+
+	// CreateOrgWebhookWithResponse Create a webhook for the org's (for every repo in it) events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+	CreateOrgWebhookWithResponse(ctx context.Context, org OrgParam, body CreateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgWebhookResponse, error)
+
+	// DeleteOrgWebhookWithResponse Delete a webhook
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/hooks/{hook_id} (the `DeleteOrgWebhook` operationId).
+	DeleteOrgWebhookWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgWebhookResponse, error)
+
+	// GetOrgWebhookWithResponse Get a webhook
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/hooks/{hook_id} (the `GetOrgWebhook` operationId).
+	GetOrgWebhookWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*GetOrgWebhookResponse, error)
+
+	// UpdateOrgWebhookWithBodyWithResponse Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+	UpdateOrgWebhookWithBodyWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgWebhookResponse, error)
+
+	// UpdateOrgWebhookWithResponse Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+	UpdateOrgWebhookWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, body UpdateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgWebhookResponse, error)
+
+	// ListOrgWebhookDeliveriesWithResponse List a webhook's deliveries
+	//
+	// Newest event first, for 30 days.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/hooks/{hook_id}/deliveries (the `ListOrgWebhookDeliveries` operationId).
+	ListOrgWebhookDeliveriesWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, params *ListOrgWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*ListOrgWebhookDeliveriesResponse, error)
+
+	// RedeliverOrgWebhookDeliveryWithResponse Deliver it again
+	//
+	// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverOrgWebhookDelivery` operationId).
+	RedeliverOrgWebhookDeliveryWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*RedeliverOrgWebhookDeliveryResponse, error)
+
 	// ListOrgIdpGroupsWithResponse List the IdP groups a team in the org can link to
 	//
 	// The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -23590,6 +25136,95 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateForkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateForkResponse, error)
+
+	// ListRepoWebhooksWithResponse List the repo's webhooks
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/hooks (the `ListRepoWebhooks` operationId).
+	ListRepoWebhooksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoWebhooksParams, reqEditors ...RequestEditorFn) (*ListRepoWebhooksResponse, error)
+
+	// CreateRepoWebhookWithBodyWithResponse Create a webhook for the repo's events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+	CreateRepoWebhookWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoWebhookResponse, error)
+
+	// CreateRepoWebhookWithResponse Create a webhook for the repo's events
+	//
+	// Deliveries start with the next event. Each is a POST of the Event as JSON,
+	// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+	// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+	// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+	// receivers. Any 2xx is delivered; anything else is retried with backoff
+	// for about a day, then the delivery fails. A hook is delivered only the
+	// events its creator may read. The secret is sealed in the secret store:
+	// 503 without one.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+	CreateRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoWebhookResponse, error)
+
+	// DeleteRepoWebhookWithResponse Delete a webhook
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/hooks/{hook_id} (the `DeleteRepoWebhook` operationId).
+	DeleteRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoWebhookResponse, error)
+
+	// GetRepoWebhookWithResponse Get a webhook
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id} (the `GetRepoWebhook` operationId).
+	GetRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*GetRepoWebhookResponse, error)
+
+	// UpdateRepoWebhookWithBodyWithResponse Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+	UpdateRepoWebhookWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoWebhookResponse, error)
+
+	// UpdateRepoWebhookWithResponse Change a webhook
+	//
+	// With rotate_secret, the new secret is in the response, this once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+	UpdateRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, body UpdateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoWebhookResponse, error)
+
+	// ListRepoWebhookDeliveriesWithResponse List a webhook's deliveries
+	//
+	// Newest event first, for 30 days.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries (the `ListRepoWebhookDeliveries` operationId).
+	ListRepoWebhookDeliveriesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, params *ListRepoWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*ListRepoWebhookDeliveriesResponse, error)
+
+	// RedeliverRepoWebhookDeliveryWithResponse Deliver it again
+	//
+	// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverRepoWebhookDelivery` operationId).
+	RedeliverRepoWebhookDeliveryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*RedeliverRepoWebhookDeliveryResponse, error)
 
 	// ListIssuesWithResponse List the repo's issues
 	//
@@ -29156,6 +30791,412 @@ func (r RevokeBotTokenResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgWebhooksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgWebhooksResponse) GetJSON200() *WebhookPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgWebhooksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgWebhooksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgWebhooksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgWebhooksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgWebhooksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgWebhooksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Webhook
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgWebhookResponse) GetJSON201() *Webhook {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgWebhookResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateOrgWebhookResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Webhook
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgWebhookResponse) GetJSON200() *Webhook {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Webhook
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgWebhookResponse) GetJSON200() *Webhook {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgWebhookResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UpdateOrgWebhookResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgWebhookDeliveriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveryPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgWebhookDeliveriesResponse) GetJSON200() *WebhookDeliveryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgWebhookDeliveriesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgWebhookDeliveriesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgWebhookDeliveriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgWebhookDeliveriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgWebhookDeliveriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgWebhookDeliveriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RedeliverOrgWebhookDeliveryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDelivery
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RedeliverOrgWebhookDeliveryResponse) GetJSON200() *WebhookDelivery {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RedeliverOrgWebhookDeliveryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RedeliverOrgWebhookDeliveryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RedeliverOrgWebhookDeliveryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RedeliverOrgWebhookDeliveryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RedeliverOrgWebhookDeliveryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RedeliverOrgWebhookDeliveryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgIdpGroupsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32235,6 +34276,412 @@ func (r CreateForkResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateForkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoWebhooksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoWebhooksResponse) GetJSON200() *WebhookPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoWebhooksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoWebhooksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoWebhooksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoWebhooksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoWebhooksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoWebhooksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Webhook
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoWebhookResponse) GetJSON201() *Webhook {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoWebhookResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateRepoWebhookResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Webhook
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoWebhookResponse) GetJSON200() *Webhook {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRepoWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Webhook
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRepoWebhookResponse) GetJSON200() *Webhook {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateRepoWebhookResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateRepoWebhookResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UpdateRepoWebhookResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateRepoWebhookResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRepoWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRepoWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRepoWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRepoWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoWebhookDeliveriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveryPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoWebhookDeliveriesResponse) GetJSON200() *WebhookDeliveryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoWebhookDeliveriesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoWebhookDeliveriesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoWebhookDeliveriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoWebhookDeliveriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoWebhookDeliveriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoWebhookDeliveriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RedeliverRepoWebhookDeliveryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDelivery
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RedeliverRepoWebhookDeliveryResponse) GetJSON200() *WebhookDelivery {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RedeliverRepoWebhookDeliveryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RedeliverRepoWebhookDeliveryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RedeliverRepoWebhookDeliveryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RedeliverRepoWebhookDeliveryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RedeliverRepoWebhookDeliveryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RedeliverRepoWebhookDeliveryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -37274,6 +39721,149 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 	return ParseRevokeBotTokenResponse(rsp)
 }
 
+// ListOrgWebhooksWithResponse List the org's (for every repo in it) webhooks
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/hooks (the `ListOrgWebhooks` operationId).
+func (c *ClientWithResponses) ListOrgWebhooksWithResponse(ctx context.Context, org OrgParam, params *ListOrgWebhooksParams, reqEditors ...RequestEditorFn) (*ListOrgWebhooksResponse, error) {
+	rsp, err := c.ListOrgWebhooks(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgWebhooksResponse(rsp)
+}
+
+// CreateOrgWebhookWithBodyWithResponse Create a webhook for the org's (for every repo in it) events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+func (c *ClientWithResponses) CreateOrgWebhookWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgWebhookResponse, error) {
+	rsp, err := c.CreateOrgWebhookWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgWebhookResponse(rsp)
+}
+
+// CreateOrgWebhookWithResponse Create a webhook for the org's (for every repo in it) events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/hooks (the `CreateOrgWebhook` operationId).
+func (c *ClientWithResponses) CreateOrgWebhookWithResponse(ctx context.Context, org OrgParam, body CreateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgWebhookResponse, error) {
+	rsp, err := c.CreateOrgWebhook(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgWebhookResponse(rsp)
+}
+
+// DeleteOrgWebhookWithResponse Delete a webhook
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/hooks/{hook_id} (the `DeleteOrgWebhook` operationId).
+func (c *ClientWithResponses) DeleteOrgWebhookWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgWebhookResponse, error) {
+	rsp, err := c.DeleteOrgWebhook(ctx, org, hookId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgWebhookResponse(rsp)
+}
+
+// GetOrgWebhookWithResponse Get a webhook
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/hooks/{hook_id} (the `GetOrgWebhook` operationId).
+func (c *ClientWithResponses) GetOrgWebhookWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*GetOrgWebhookResponse, error) {
+	rsp, err := c.GetOrgWebhook(ctx, org, hookId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgWebhookResponse(rsp)
+}
+
+// UpdateOrgWebhookWithBodyWithResponse Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+func (c *ClientWithResponses) UpdateOrgWebhookWithBodyWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgWebhookResponse, error) {
+	rsp, err := c.UpdateOrgWebhookWithBody(ctx, org, hookId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgWebhookResponse(rsp)
+}
+
+// UpdateOrgWebhookWithResponse Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/hooks/{hook_id} (the `UpdateOrgWebhook` operationId).
+func (c *ClientWithResponses) UpdateOrgWebhookWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, body UpdateOrgWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgWebhookResponse, error) {
+	rsp, err := c.UpdateOrgWebhook(ctx, org, hookId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgWebhookResponse(rsp)
+}
+
+// ListOrgWebhookDeliveriesWithResponse List a webhook's deliveries
+//
+// Newest event first, for 30 days.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/hooks/{hook_id}/deliveries (the `ListOrgWebhookDeliveries` operationId).
+func (c *ClientWithResponses) ListOrgWebhookDeliveriesWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, params *ListOrgWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*ListOrgWebhookDeliveriesResponse, error) {
+	rsp, err := c.ListOrgWebhookDeliveries(ctx, org, hookId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgWebhookDeliveriesResponse(rsp)
+}
+
+// RedeliverOrgWebhookDeliveryWithResponse Deliver it again
+//
+// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverOrgWebhookDelivery` operationId).
+func (c *ClientWithResponses) RedeliverOrgWebhookDeliveryWithResponse(ctx context.Context, org OrgParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*RedeliverOrgWebhookDeliveryResponse, error) {
+	rsp, err := c.RedeliverOrgWebhookDelivery(ctx, org, hookId, deliveryId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRedeliverOrgWebhookDeliveryResponse(rsp)
+}
+
 // ListOrgIdpGroupsWithResponse List the IdP groups a team in the org can link to
 //
 // The org's enterprise's groups, as its identity providers' SCIM keeps them.
@@ -38227,6 +40817,149 @@ func (c *ClientWithResponses) CreateForkWithResponse(ctx context.Context, owner 
 		return nil, err
 	}
 	return ParseCreateForkResponse(rsp)
+}
+
+// ListRepoWebhooksWithResponse List the repo's webhooks
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/hooks (the `ListRepoWebhooks` operationId).
+func (c *ClientWithResponses) ListRepoWebhooksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoWebhooksParams, reqEditors ...RequestEditorFn) (*ListRepoWebhooksResponse, error) {
+	rsp, err := c.ListRepoWebhooks(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoWebhooksResponse(rsp)
+}
+
+// CreateRepoWebhookWithBodyWithResponse Create a webhook for the repo's events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+func (c *ClientWithResponses) CreateRepoWebhookWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoWebhookResponse, error) {
+	rsp, err := c.CreateRepoWebhookWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoWebhookResponse(rsp)
+}
+
+// CreateRepoWebhookWithResponse Create a webhook for the repo's events
+//
+// Deliveries start with the next event. Each is a POST of the Event as JSON,
+// signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+// and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+// X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+// receivers. Any 2xx is delivered; anything else is retried with backoff
+// for about a day, then the delivery fails. A hook is delivered only the
+// events its creator may read. The secret is sealed in the secret store:
+// 503 without one.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/hooks (the `CreateRepoWebhook` operationId).
+func (c *ClientWithResponses) CreateRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoWebhookResponse, error) {
+	rsp, err := c.CreateRepoWebhook(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoWebhookResponse(rsp)
+}
+
+// DeleteRepoWebhookWithResponse Delete a webhook
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/hooks/{hook_id} (the `DeleteRepoWebhook` operationId).
+func (c *ClientWithResponses) DeleteRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoWebhookResponse, error) {
+	rsp, err := c.DeleteRepoWebhook(ctx, owner, repo, hookId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoWebhookResponse(rsp)
+}
+
+// GetRepoWebhookWithResponse Get a webhook
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id} (the `GetRepoWebhook` operationId).
+func (c *ClientWithResponses) GetRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, reqEditors ...RequestEditorFn) (*GetRepoWebhookResponse, error) {
+	rsp, err := c.GetRepoWebhook(ctx, owner, repo, hookId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoWebhookResponse(rsp)
+}
+
+// UpdateRepoWebhookWithBodyWithResponse Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+func (c *ClientWithResponses) UpdateRepoWebhookWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoWebhookResponse, error) {
+	rsp, err := c.UpdateRepoWebhookWithBody(ctx, owner, repo, hookId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoWebhookResponse(rsp)
+}
+
+// UpdateRepoWebhookWithResponse Change a webhook
+//
+// With rotate_secret, the new secret is in the response, this once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/hooks/{hook_id} (the `UpdateRepoWebhook` operationId).
+func (c *ClientWithResponses) UpdateRepoWebhookWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, body UpdateRepoWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoWebhookResponse, error) {
+	rsp, err := c.UpdateRepoWebhook(ctx, owner, repo, hookId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoWebhookResponse(rsp)
+}
+
+// ListRepoWebhookDeliveriesWithResponse List a webhook's deliveries
+//
+// Newest event first, for 30 days.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries (the `ListRepoWebhookDeliveries` operationId).
+func (c *ClientWithResponses) ListRepoWebhookDeliveriesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, params *ListRepoWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*ListRepoWebhookDeliveriesResponse, error) {
+	rsp, err := c.ListRepoWebhookDeliveries(ctx, owner, repo, hookId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoWebhookDeliveriesResponse(rsp)
+}
+
+// RedeliverRepoWebhookDeliveryWithResponse Deliver it again
+//
+// Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverRepoWebhookDelivery` operationId).
+func (c *ClientWithResponses) RedeliverRepoWebhookDeliveryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*RedeliverRepoWebhookDeliveryResponse, error) {
+	rsp, err := c.RedeliverRepoWebhookDelivery(ctx, owner, repo, hookId, deliveryId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRedeliverRepoWebhookDeliveryResponse(rsp)
 }
 
 // ListIssuesWithResponse List the repo's issues
@@ -43082,6 +45815,310 @@ func ParseRevokeBotTokenResponse(rsp *http.Response) (*RevokeBotTokenResponse, e
 	return response, nil
 }
 
+// ParseListOrgWebhooksResponse parses an HTTP response from a ListOrgWebhooksWithResponse call
+func ParseListOrgWebhooksResponse(rsp *http.Response) (*ListOrgWebhooksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgWebhooksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgWebhookResponse parses an HTTP response from a CreateOrgWebhookWithResponse call
+func ParseCreateOrgWebhookResponse(rsp *http.Response) (*CreateOrgWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Webhook
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgWebhookResponse parses an HTTP response from a DeleteOrgWebhookWithResponse call
+func ParseDeleteOrgWebhookResponse(rsp *http.Response) (*DeleteOrgWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgWebhookResponse parses an HTTP response from a GetOrgWebhookWithResponse call
+func ParseGetOrgWebhookResponse(rsp *http.Response) (*GetOrgWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Webhook
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgWebhookResponse parses an HTTP response from a UpdateOrgWebhookWithResponse call
+func ParseUpdateOrgWebhookResponse(rsp *http.Response) (*UpdateOrgWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Webhook
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgWebhookDeliveriesResponse parses an HTTP response from a ListOrgWebhookDeliveriesWithResponse call
+func ParseListOrgWebhookDeliveriesResponse(rsp *http.Response) (*ListOrgWebhookDeliveriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgWebhookDeliveriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRedeliverOrgWebhookDeliveryResponse parses an HTTP response from a RedeliverOrgWebhookDeliveryWithResponse call
+func ParseRedeliverOrgWebhookDeliveryResponse(rsp *http.Response) (*RedeliverOrgWebhookDeliveryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RedeliverOrgWebhookDeliveryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDelivery
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgIdpGroupsResponse parses an HTTP response from a ListOrgIdpGroupsWithResponse call
 func ParseListOrgIdpGroupsResponse(rsp *http.Response) (*ListOrgIdpGroupsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -45578,6 +48615,310 @@ func ParseCreateForkResponse(rsp *http.Response) (*CreateForkResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoWebhooksResponse parses an HTTP response from a ListRepoWebhooksWithResponse call
+func ParseListRepoWebhooksResponse(rsp *http.Response) (*ListRepoWebhooksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoWebhooksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoWebhookResponse parses an HTTP response from a CreateRepoWebhookWithResponse call
+func ParseCreateRepoWebhookResponse(rsp *http.Response) (*CreateRepoWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Webhook
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoWebhookResponse parses an HTTP response from a DeleteRepoWebhookWithResponse call
+func ParseDeleteRepoWebhookResponse(rsp *http.Response) (*DeleteRepoWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoWebhookResponse parses an HTTP response from a GetRepoWebhookWithResponse call
+func ParseGetRepoWebhookResponse(rsp *http.Response) (*GetRepoWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Webhook
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRepoWebhookResponse parses an HTTP response from a UpdateRepoWebhookWithResponse call
+func ParseUpdateRepoWebhookResponse(rsp *http.Response) (*UpdateRepoWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRepoWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Webhook
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoWebhookDeliveriesResponse parses an HTTP response from a ListRepoWebhookDeliveriesWithResponse call
+func ParseListRepoWebhookDeliveriesResponse(rsp *http.Response) (*ListRepoWebhookDeliveriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoWebhookDeliveriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRedeliverRepoWebhookDeliveryResponse parses an HTTP response from a RedeliverRepoWebhookDeliveryWithResponse call
+func ParseRedeliverRepoWebhookDeliveryResponse(rsp *http.Response) (*RedeliverRepoWebhookDeliveryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RedeliverRepoWebhookDeliveryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDelivery
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -40,7 +40,7 @@ func (s *Server) issueScope(ctx context.Context) scope {
 }
 
 func (sc scope) has(perm string) bool { return slices.Contains(sc.perms, perm) }
-func (sc scope) triage() bool        { return sc.has("repo.issues.triage") }
+func (sc scope) triage() bool         { return sc.has("repo.issues.triage") }
 
 // mine says the caller wrote it: they are its author, or the human an
 // agent author acted for.
@@ -375,7 +375,9 @@ type labelChange struct {
 // timeline entries.
 func (s *Server) applyLabels(ctx context.Context, sc scope, issue uuid.UUID, have, want []db.Label) ([]labelChange, error) {
 	var out []labelChange
-	in := func(ls []db.Label, l db.Label) bool { return slices.ContainsFunc(ls, func(x db.Label) bool { return x.ID == l.ID }) }
+	in := func(ls []db.Label, l db.Label) bool {
+		return slices.ContainsFunc(ls, func(x db.Label) bool { return x.ID == l.ID })
+	}
 	for _, l := range have {
 		if in(want, l) {
 			continue

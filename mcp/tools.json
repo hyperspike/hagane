@@ -1854,6 +1854,50 @@
     }
   },
   {
+    "name": "get_org_webhook",
+    "title": "Get a webhook",
+    "description": "Get a webhook.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "hook_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "hook_id": {
+          "in": "path",
+          "name": "hook_id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgWebhook",
+      "method": "GET",
+      "path": "/orgs/{org}/hooks/{hook_id}"
+    }
+  },
+  {
     "name": "get_organization",
     "title": "Get an org",
     "description": "Get an org. The org page's header. Everyone, signed in or not, can see an org.",
@@ -2229,6 +2273,60 @@
       "id": "getRepoRuleset",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
+    }
+  },
+  {
+    "name": "get_repo_webhook",
+    "title": "Get a webhook",
+    "description": "Get a webhook.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "hook_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "hook_id": {
+          "in": "path",
+          "name": "hook_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepoWebhook",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/hooks/{hook_id}"
     }
   },
   {
@@ -4119,6 +4217,123 @@
     }
   },
   {
+    "name": "list_org_webhook_deliveries",
+    "title": "List a webhook's deliveries",
+    "description": "List a webhook's deliveries. Newest event first, for 30 days.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "hook_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "hook_id": {
+          "in": "path",
+          "name": "hook_id"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgWebhookDeliveries",
+      "method": "GET",
+      "path": "/orgs/{org}/hooks/{hook_id}/deliveries"
+    }
+  },
+  {
+    "name": "list_org_webhooks",
+    "title": "List the org's (for every repo in it) webhooks",
+    "description": "List the org's (for every repo in it) webhooks.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgWebhooks",
+      "method": "GET",
+      "path": "/orgs/{org}/hooks"
+    }
+  },
+  {
     "name": "list_property_definitions",
     "title": "List the enterprise's custom repository properties",
     "description": "List the enterprise's custom repository properties.",
@@ -4282,6 +4497,143 @@
       "id": "listRepoRulesets",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/rulesets"
+    }
+  },
+  {
+    "name": "list_repo_webhook_deliveries",
+    "title": "List a webhook's deliveries",
+    "description": "List a webhook's deliveries. Newest event first, for 30 days.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "hook_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "hook_id": {
+          "in": "path",
+          "name": "hook_id"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoWebhookDeliveries",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries"
+    }
+  },
+  {
+    "name": "list_repo_webhooks",
+    "title": "List the repo's webhooks",
+    "description": "List the repo's webhooks.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoWebhooks",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/hooks"
     }
   },
   {

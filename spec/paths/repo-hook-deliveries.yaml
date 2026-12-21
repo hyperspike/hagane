@@ -1,0 +1,24 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/WebhookIDParam'}
+get:
+  operationId: listRepoWebhookDeliveries
+  summary: List a webhook's deliveries
+  description: |
+    Newest event first, for 30 days.
+  tags: [webhooks]
+  x-permission: repo.webhooks.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of deliveries.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WebhookDeliveryPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

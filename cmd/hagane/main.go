@@ -112,6 +112,7 @@ import (
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/webhook"
 	"github.com/hyperspike/hagane/web"
 )
 
@@ -289,6 +290,8 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	go worker.Run(ctx, 15*time.Second)
+	go webhook.New(pool, webhook.Options{AllowPrivate: os.Getenv("HAGANE_WEBHOOK_ALLOW_PRIVATE") == "1", Secrets: seal}).
+		Run(ctx, 2*time.Second)
 	var purger purge.Git = fakePurge{}
 	if g, ok := git.(*gitdb.Git); ok {
 		purger = g

@@ -98,6 +98,8 @@ tags:
     description: A repo's milestones
   - name: events
     description: The event outbox
+  - name: webhooks
+    description: Webhooks, the event outbox's consumer
 paths:
   /repositories/{repo_id}:
     parameters:
@@ -4309,6 +4311,398 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/hooks:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoWebhooks
+      summary: List the repo's webhooks
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of webhooks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoWebhook
+      summary: Create a webhook for the repo's events
+      description: |
+        Deliveries start with the next event. Each is a POST of the Event as JSON,
+        signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+        and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+        X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+        receivers. Any 2xx is delivered; anything else is retried with backoff
+        for about a day, then the delivery fails. A hook is delivered only the
+        events its creator may read. The secret is sealed in the secret store:
+        503 without one.
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhook'
+      responses:
+        '201':
+          description: Created; secret is in it, this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/hooks/{hook_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WebhookIDParam'
+    get:
+      operationId: getRepoWebhook
+      summary: Get a webhook
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The webhook.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateRepoWebhook
+      summary: Change a webhook
+      description: |
+        With rotate_secret, the new secret is in the response, this once.
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWebhook'
+      responses:
+        '200':
+          description: The webhook as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoWebhook
+      summary: Delete a webhook
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/hooks/{hook_id}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WebhookIDParam'
+    get:
+      operationId: listRepoWebhookDeliveries
+      summary: List a webhook's deliveries
+      description: |
+        Newest event first, for 30 days.
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of deliveries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WebhookIDParam'
+      - $ref: '#/components/parameters/DeliveryIDParam'
+    post:
+      operationId: redeliverRepoWebhookDelivery
+      summary: Deliver it again
+      description: |
+        Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+      tags:
+        - webhooks
+      x-permission: repo.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.redelivered
+      responses:
+        '200':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/hooks:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgWebhooks
+      summary: List the org's (for every repo in it) webhooks
+      tags:
+        - webhooks
+      x-permission: org.webhooks.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of webhooks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgWebhook
+      summary: Create a webhook for the org's (for every repo in it) events
+      description: |
+        Deliveries start with the next event. Each is a POST of the Event as JSON,
+        signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+        and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+        X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+        receivers. Any 2xx is delivered; anything else is retried with backoff
+        for about a day, then the delivery fails. A hook is delivered only the
+        events its creator may read. The secret is sealed in the secret store:
+        503 without one.
+      tags:
+        - webhooks
+      x-permission: org.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhook'
+      responses:
+        '201':
+          description: Created; secret is in it, this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/hooks/{hook_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/WebhookIDParam'
+    get:
+      operationId: getOrgWebhook
+      summary: Get a webhook
+      tags:
+        - webhooks
+      x-permission: org.webhooks.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The webhook.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateOrgWebhook
+      summary: Change a webhook
+      description: |
+        With rotate_secret, the new secret is in the response, this once.
+      tags:
+        - webhooks
+      x-permission: org.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWebhook'
+      responses:
+        '200':
+          description: The webhook as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgWebhook
+      summary: Delete a webhook
+      tags:
+        - webhooks
+      x-permission: org.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/hooks/{hook_id}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/WebhookIDParam'
+    get:
+      operationId: listOrgWebhookDeliveries
+      summary: List a webhook's deliveries
+      description: |
+        Newest event first, for 30 days.
+      tags:
+        - webhooks
+      x-permission: org.webhooks.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of deliveries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/WebhookIDParam'
+      - $ref: '#/components/parameters/DeliveryIDParam'
+    post:
+      operationId: redeliverOrgWebhookDelivery
+      summary: Deliver it again
+      description: |
+        Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
+      tags:
+        - webhooks
+      x-permission: org.webhooks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: webhook.redelivered
+      responses:
+        '200':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/rules:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -5838,6 +6232,8 @@ components:
             legal:admin: Place and release legal holds.
             issues:read: Read issues, their comments, labels and milestones.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
+            repo:webhooks: See and manage repositories' webhooks.
+            org:webhooks: See and manage orgs' webhooks.
     session:
       type: apiKey
       in: cookie
@@ -6207,6 +6603,20 @@ components:
         format: int64
         minimum: 0
         default: 0
+    WebhookIDParam:
+      name: hook_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DeliveryIDParam:
+      name: delivery_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   headers:
     ETag:
       description: Version of the resource, for If-Match.
@@ -6286,6 +6696,176 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    Webhook:
+      type: object
+      required:
+        - id
+        - url
+        - events
+        - active
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: HTTPS; it must resolve to a public address.
+        events:
+          type: array
+          items:
+            type: string
+          description: 'Event types: exact (issue.opened), a prefix (issue.*), or * for all.'
+        active:
+          type: boolean
+        created_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        secret:
+          type: string
+          description: 'Only on create and on rotate_secret: the signing secret, never shown again.'
+    WebhookPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Webhook'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateWebhook:
+      type: object
+      required:
+        - url
+        - events
+      properties:
+        url:
+          type: string
+          minLength: 9
+          maxLength: 2000
+          pattern: ^https://
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+            pattern: ^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$
+        active:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 256
+          writeOnly: true
+          description: The signing secret. Without one, the server makes one (whsec_...) and returns it once.
+    UpdateWebhook:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 9
+          maxLength: 2000
+          pattern: ^https://
+          x-go-type-skip-optional-pointer: false
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+            pattern: ^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$
+          x-go-type-skip-optional-pointer: false
+        active:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        rotate_secret:
+          type: boolean
+          description: A new secret, returned once in the response.
+          x-go-type-skip-optional-pointer: false
+    WebhookDelivery:
+      type: object
+      required:
+        - id
+        - event_id
+        - event_seq
+        - event_type
+        - state
+        - attempts
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+          description: 'The webhook-id header: the same in every attempt and redelivery.'
+        event_seq:
+          type: integer
+          format: int64
+        event_type:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending
+            - delivered
+            - failed
+          description: failed is a dead letter, after the last retry; redeliver it to try again.
+          x-enum-varnames:
+            - DeliveryPending
+            - DeliveryDelivered
+            - DeliveryFailed
+        attempts:
+          type: integer
+        next_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_status:
+          type: integer
+          nullable: true
+          description: The last response's HTTP status.
+        last_error:
+          type: string
+        duration_ms:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+    WebhookDeliveryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+        next_cursor:
+          type: string
+          nullable: true
     PrincipalRef:
       type: object
       description: Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").

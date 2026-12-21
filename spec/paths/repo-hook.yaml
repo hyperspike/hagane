@@ -1,0 +1,56 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/WebhookIDParam'}
+get:
+  operationId: getRepoWebhook
+  summary: Get a webhook
+  tags: [webhooks]
+  x-permission: repo.webhooks.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The webhook.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Webhook'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateRepoWebhook
+  summary: Change a webhook
+  description: |
+    With rotate_secret, the new secret is in the response, this once.
+  tags: [webhooks]
+  x-permission: repo.webhooks.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: webhook.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateWebhook'}
+  responses:
+    '200':
+      description: The webhook as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Webhook'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRepoWebhook
+  summary: Delete a webhook
+  tags: [webhooks]
+  x-permission: repo.webhooks.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: webhook.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

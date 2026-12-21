@@ -1,0 +1,52 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgWebhooks
+  summary: List the org's (for every repo in it) webhooks
+  tags: [webhooks]
+  x-permission: org.webhooks.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of webhooks.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WebhookPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgWebhook
+  summary: Create a webhook for the org's (for every repo in it) events
+  description: |
+    Deliveries start with the next event. Each is a POST of the Event as JSON,
+    signed the Standard Webhooks way: webhook-id (the event id), webhook-timestamp
+    and webhook-signature (v1,<base64 HMAC-SHA256 of id.timestamp.body>), and
+    X-Hub-Signature-256 (sha256=<hex HMAC of the body>) for GitHub-style
+    receivers. Any 2xx is delivered; anything else is retried with backoff
+    for about a day, then the delivery fails. A hook is delivered only the
+    events its creator may read. The secret is sealed in the secret store:
+    503 without one.
+  tags: [webhooks]
+  x-permission: org.webhooks.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: webhook.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateWebhook'}
+  responses:
+    '201':
+      description: Created; secret is in it, this once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Webhook'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

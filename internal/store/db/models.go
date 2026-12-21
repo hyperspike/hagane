@@ -538,3 +538,40 @@ type TeamRepoGrant struct {
 	RepoID uuid.UUID
 	RoleID uuid.UUID
 }
+
+type Webhook struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	Url          string
+	Secret       string
+	Events       []string
+	Active       bool
+	FromSeq      int64
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type WebhookDelivery struct {
+	ID            uuid.UUID
+	WebhookID     uuid.UUID
+	EnterpriseID  uuid.UUID
+	EventSeq      int64
+	EventID       uuid.UUID
+	EventType     string
+	State         string
+	Attempts      int32
+	NextAttemptAt time.Time
+	LastStatus    *int32
+	LastError     string
+	DurationMs    *int32
+	CreatedAt     time.Time
+	DeliveredAt   *time.Time
+}
+
+type WebhookFanout struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+}

@@ -1,0 +1,69 @@
+Webhook:
+  type: object
+  required: [id, url, events, active, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    url: {type: string, description: HTTPS; it must resolve to a public address.}
+    events:
+      type: array
+      items: {type: string}
+      description: 'Event types: exact (issue.opened), a prefix (issue.*), or * for all.'
+    active: {type: boolean}
+    created_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    secret:
+      type: string
+      description: 'Only on create and on rotate_secret: the signing secret, never shown again.'
+WebhookPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Webhook'}}
+    next_cursor: {type: string, nullable: true}
+CreateWebhook:
+  type: object
+  required: [url, events]
+  properties:
+    url: {type: string, minLength: 9, maxLength: 2000, pattern: '^https://'}
+    events: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 100, pattern: '^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$'}}
+    active: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
+    secret:
+      type: string
+      minLength: 16
+      maxLength: 256
+      writeOnly: true
+      description: The signing secret. Without one, the server makes one (whsec_...) and returns it once.
+UpdateWebhook:
+  type: object
+  properties:
+    url: {type: string, minLength: 9, maxLength: 2000, pattern: '^https://', x-go-type-skip-optional-pointer: false}
+    events: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 100, pattern: '^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$'}, x-go-type-skip-optional-pointer: false}
+    active: {type: boolean, x-go-type-skip-optional-pointer: false}
+    rotate_secret: {type: boolean, description: 'A new secret, returned once in the response.', x-go-type-skip-optional-pointer: false}
+WebhookDelivery:
+  type: object
+  required: [id, event_id, event_seq, event_type, state, attempts, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    event_id: {type: string, format: uuid, description: 'The webhook-id header: the same in every attempt and redelivery.'}
+    event_seq: {type: integer, format: int64}
+    event_type: {type: string}
+    state:
+      type: string
+      enum: [pending, delivered, failed]
+      description: failed is a dead letter, after the last retry; redeliver it to try again.
+      x-enum-varnames: [DeliveryPending, DeliveryDelivered, DeliveryFailed]
+    attempts: {type: integer}
+    next_attempt_at: {type: string, format: date-time, nullable: true}
+    last_status: {type: integer, nullable: true, description: The last response's HTTP status.}
+    last_error: {type: string}
+    duration_ms: {type: integer, nullable: true}
+    created_at: {type: string, format: date-time}
+    delivered_at: {type: string, format: date-time, nullable: true}
+WebhookDeliveryPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/WebhookDelivery'}}
+    next_cursor: {type: string, nullable: true}

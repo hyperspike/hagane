@@ -98,6 +98,8 @@ tags:
     description: A repo's milestones
   - name: events
     description: The event outbox
+  - name: webhooks
+    description: Webhooks, the event outbox's consumer
 paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
@@ -259,6 +261,22 @@ paths:
     $ref: paths/repo-milestone.yaml
   /repos/{owner}/{repo}/events:
     $ref: paths/repo-events.yaml
+  /repos/{owner}/{repo}/hooks:
+    $ref: paths/repo-hooks.yaml
+  /repos/{owner}/{repo}/hooks/{hook_id}:
+    $ref: paths/repo-hook.yaml
+  /repos/{owner}/{repo}/hooks/{hook_id}/deliveries:
+    $ref: paths/repo-hook-deliveries.yaml
+  /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
+    $ref: paths/repo-hook-redeliver.yaml
+  /orgs/{org}/hooks:
+    $ref: paths/org-hooks.yaml
+  /orgs/{org}/hooks/{hook_id}:
+    $ref: paths/org-hook.yaml
+  /orgs/{org}/hooks/{hook_id}/deliveries:
+    $ref: paths/org-hook-deliveries.yaml
+  /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
+    $ref: paths/org-hook-redeliver.yaml
   /repos/{owner}/{repo}/rules:
     $ref: paths/repo-rules.yaml
   /user:
@@ -370,6 +388,8 @@ components:
             legal:admin: Place and release legal holds.
             issues:read: Read issues, their comments, labels and milestones.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
+            repo:webhooks: See and manage repositories' webhooks.
+            org:webhooks: See and manage orgs' webhooks.
     session:
       type: apiKey
       in: cookie
@@ -613,6 +633,16 @@ components:
       in: query
       description: The seq of the last event you handled; 0 from the start.
       schema: {type: integer, format: int64, minimum: 0, default: 0}
+    WebhookIDParam:
+      name: hook_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DeliveryIDParam:
+      name: delivery_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
   headers:
     ETag:
       description: Version of the resource, for If-Match.
@@ -673,6 +703,18 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
   schemas:
+    Webhook:
+      $ref: components/webhooks.yaml#/Webhook
+    WebhookPage:
+      $ref: components/webhooks.yaml#/WebhookPage
+    CreateWebhook:
+      $ref: components/webhooks.yaml#/CreateWebhook
+    UpdateWebhook:
+      $ref: components/webhooks.yaml#/UpdateWebhook
+    WebhookDelivery:
+      $ref: components/webhooks.yaml#/WebhookDelivery
+    WebhookDeliveryPage:
+      $ref: components/webhooks.yaml#/WebhookDeliveryPage
     PrincipalRef:
       $ref: components/issues.yaml#/PrincipalRef
     IssueState:
