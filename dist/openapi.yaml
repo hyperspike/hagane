@@ -4729,6 +4729,75 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/conflicts:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listPullConflicts
+      summary: List a pull request's conflicts
+      description: |
+        How merging base into head conflicts, path by path. A text conflict
+        carries the file as the merge leaves it, with git's conflict markers
+        and base's clean changes, for editing. `resolvable` says whether
+        resolvePullConflicts can take it: not for a head in a fork, nor for a
+        file over 1 MiB.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The conflicts; none when the branches merge cleanly.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullConflicts'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: resolvePullConflicts
+      summary: Resolve a pull request's conflicts
+      description: |
+        Merges base into head with your contents for the conflicted paths: a
+        new commit on head, as updatePullBranch's merge is. Every conflicted
+        path is given once, as content or as deleted, and none other; a
+        content with conflict markers left in is refused. The head's rulesets
+        apply. Not for a head in a fork.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.conflicts.resolved
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolvePullConflicts'
+      responses:
+        '200':
+          description: The pull request, its head now the merge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/pulls/{number}/reviews:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -8413,6 +8482,105 @@ components:
           pattern: ^[0-9a-f]{40}$
           description: The head commit you expect.
           x-go-type-skip-optional-pointer: false
+    PullConflicts:
+      type: object
+      required:
+        - head_sha
+        - base_sha
+        - resolvable
+        - conflicts
+      properties:
+        head_sha:
+          type: string
+          description: The head the conflicts are for; pass it as resolvePullConflicts' sha.
+        base_sha:
+          type: string
+        resolvable:
+          type: boolean
+          description: Whether resolvePullConflicts can take these.
+        reason:
+          type: string
+          enum:
+            - fork_head
+            - too_large
+          x-enum-varnames:
+            - ConflictsForkHead
+            - ConflictsTooLarge
+          description: 'Why not, when not: a head in a fork, or a file over 1 MiB. Other conflicts (a deletion, a rename, a binary file) have no content to edit but resolve by giving the path a content or deleting it.'
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullConflict'
+    PullConflict:
+      type: object
+      required:
+        - path
+        - type
+        - message
+      properties:
+        path:
+          type: string
+        type:
+          type: string
+          enum:
+            - content
+            - modify_delete
+            - add_add
+            - rename
+            - file_directory
+            - binary
+            - other
+          x-enum-varnames:
+            - ConflictContent
+            - ConflictModifyDelete
+            - ConflictAddAdd
+            - ConflictRename
+            - ConflictFileDirectory
+            - ConflictBinary
+            - ConflictOther
+        message:
+          type: string
+          description: Git's explanation.
+        content:
+          type: string
+          description: 'For content and add_add: the file with git''s conflict markers ("<<<<<<< ", "=======", ">>>>>>> "), head''s side first. Absent when too_large.'
+        too_large:
+          type: boolean
+    ResolvePullConflicts:
+      type: object
+      required:
+        - sha
+        - files
+      properties:
+        sha:
+          type: string
+          pattern: ^[0-9a-f]{40}([0-9a-f]{24})?$
+          description: The head listPullConflicts showed.
+        commit_message:
+          type: string
+          maxLength: 65536
+          x-go-type-skip-optional-pointer: false
+        files:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ConflictResolution'
+    ConflictResolution:
+      type: object
+      required:
+        - path
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+          maxLength: 1048576
+          description: The resolved file; leave it out with delete.
+          x-go-type-skip-optional-pointer: false
+        delete:
+          type: boolean
+          description: Resolve by deleting the path.
     PullReviewState:
       type: string
       enum:

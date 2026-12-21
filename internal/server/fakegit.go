@@ -936,6 +936,94 @@ func (g *FakeGit) Merge(ctx context.Context, key RepoKey, m Merge) (string, erro
 	return out.id, nil
 }
 
+// ListConflicts: the fake conflicts whole files, so a content conflict's
+// merged file is one hunk, ours (target) first.
+func (g *FakeGit) ListConflicts(ctx context.Context, key RepoKey, target, source string) ([]Conflict, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, err
+	}
+	tgt, err := r.resolve(target)
+	if err != nil {
+		return nil, err
+	}
+	src, err := r.resolve(source)
+	if err != nil {
+		return nil, err
+	}
+	mb := r.mergeBase(tgt, src)
+	_, paths := merge3(mb, tgt, src)
+	out := make([]Conflict, 0, len(paths))
+	for _, p := range paths {
+		ours, oo := tgt.files[p]
+		theirs, to := src.files[p]
+		c := Conflict{Path: p, Type: "content", Message: "CONFLICT (content): Merge conflict in " + p}
+		switch {
+		case !oo || !to:
+			c.Type, c.Message = "modify_delete", "CONFLICT (modify/delete): "+p
+		case mb == nil || !hasFile(mb, p):
+			c.Type = "add_add"
+		}
+		if c.Type != "modify_delete" {
+			c.Merged = "<<<<<<< " + target + "\n" + withNewline(ours) + "=======\n" + withNewline(theirs) + ">>>>>>> " + source + "\n"
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func hasFile(c *fakeCommit, p string) bool { _, ok := c.files[p]; return ok }
+
+func withNewline(s string) string {
+	if s != "" && !strings.HasSuffix(s, "\n") {
+		return s + "\n"
+	}
+	return s
+}
+
+// ResolveConflicts: a merge commit of source into target, with res.Files
+// in place of the conflicted paths, every one of which it must name.
+func (g *FakeGit) ResolveConflicts(ctx context.Context, key RepoKey, res Resolve) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return "", err
+	}
+	tip, ok := r.branches[res.Target]
+	if !ok {
+		return "", notFound()
+	}
+	if tip != res.ExpectedTarget {
+		return "", ErrRefConflict
+	}
+	src, err := r.resolve(res.Source)
+	if err != nil {
+		return "", err
+	}
+	tgt := r.commits[tip]
+	files, conflicts := merge3(r.mergeBase(tgt, src), tgt, src)
+	for _, p := range conflicts {
+		if _, ok := res.Files[p]; !ok {
+			return "", &MergeConflict{Paths: []string{p}}
+		}
+	}
+	for p, c := range res.Files {
+		if c == nil {
+			delete(files, p)
+		} else {
+			files[p] = *c
+		}
+	}
+	out := r.add(tgt.id, src.id, res.Message, files, res.Author.Date)
+	r.branches[res.Target] = out.id
+	r.gen++
+	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + res.Target, Old: tip, New: out.id})
+	return out.id, nil
+}
+
 func (g *FakeGit) SpeculativeMerge(ctx context.Context, key RepoKey, target, expected string, entries []SpecEntry) ([]SpecResult, error) {
 	g.mu.Lock()
 	r, err := g.open(key.ID)

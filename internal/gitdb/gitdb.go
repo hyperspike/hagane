@@ -710,6 +710,71 @@ func (g *Git) CommitFiles(ctx context.Context, k server.RepoKey, c server.Commit
 	return r.GetCommitId(), nil
 }
 
+var conflictTypes = map[gitv1.Conflict_Type]string{
+	gitv1.Conflict_TYPE_CONTENT: "content", gitv1.Conflict_TYPE_MODIFY_DELETE: "modify_delete",
+	gitv1.Conflict_TYPE_ADD_ADD: "add_add", gitv1.Conflict_TYPE_RENAME: "rename",
+	gitv1.Conflict_TYPE_FILE_DIRECTORY: "file_directory", gitv1.Conflict_TYPE_BINARY: "binary",
+}
+
+// ListConflicts lists how merging source into target conflicts.
+func (g *Git) ListConflicts(ctx context.Context, k server.RepoKey, target, source string) ([]server.Conflict, error) {
+	r, err := g.c.Conflict.ListConflicts(as(ctx), &gitv1.ListConflictsRequest{Header: read(k), Target: target, Source: source,
+		IncludeMerged: true})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	out := make([]server.Conflict, 0, len(r.GetConflicts()))
+	for _, c := range r.GetConflicts() {
+		typ, ok := conflictTypes[c.GetType()]
+		if !ok {
+			typ = "other"
+		}
+		out = append(out, server.Conflict{Path: string(c.GetPath()), Type: typ, Message: string(c.GetMessage()),
+			Merged: string(c.GetMerged()), TooLarge: c.GetMergedTooLarge()})
+	}
+	return out, nil
+}
+
+// ResolveConflicts writes a conflicted merge with the caller's contents.
+func (g *Git) ResolveConflicts(ctx context.Context, k server.RepoKey, res server.Resolve) (string, error) {
+	stream, err := g.c.Operation.ResolveConflicts(as(ctx))
+	if err != nil {
+		return "", statusError(err)
+	}
+	paths := make([]string, 0, len(res.Files))
+	for p := range res.Files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	rs := make([]*gitv1.Resolution, len(paths))
+	for i, p := range paths {
+		rs[i] = &gitv1.Resolution{Path: []byte(p), Delete: res.Files[p] == nil}
+	}
+	who := &gitv1.Signature{Name: []byte(res.Author.Name), Email: []byte(res.Author.Email),
+		When: timestamppb.New(res.Author.Date), Timezone: "+0000"}
+	if err := stream.Send(&gitv1.ResolveConflictsRequest{Msg: &gitv1.ResolveConflictsRequest_Header{Header: &gitv1.ResolveConflictsHeader{
+		Header: write(k), TargetBranch: heads + res.Target, ExpectedTarget: res.ExpectedTarget, Source: res.Source,
+		Author: who, Committer: who, Message: []byte(res.Message), Resolutions: rs}}}); err != nil {
+		return "", statusError(err)
+	}
+	for _, p := range paths {
+		if c := res.Files[p]; c != nil {
+			if err := stream.Send(&gitv1.ResolveConflictsRequest{Msg: &gitv1.ResolveConflictsRequest_Content{Content: &gitv1.FileContent{
+				Data: []byte(*c), Last: true}}}); err != nil {
+				return "", statusError(err)
+			}
+		}
+	}
+	r, err := stream.CloseAndRecv()
+	if status.Code(err) == codes.Aborted {
+		return "", server.ErrRefConflict
+	}
+	if err != nil {
+		return "", statusError(err)
+	}
+	return r.GetCommitId(), nil
+}
+
 // StreamRefUpdates streams every org's branch and tag updates.
 func (g *Git) StreamRefUpdates(ctx context.Context, cursor string, fn func([]server.RefEvent, string) error) error {
 	st, err := g.c.Event.StreamRefUpdates(ctx, &gitv1.StreamRefUpdatesRequest{Cursor: cursor, StartAtNow: cursor == "",

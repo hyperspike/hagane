@@ -618,6 +618,57 @@ func (e PropertyType) Valid() bool {
 	}
 }
 
+// Defines values for PullConflictType.
+const (
+	ConflictAddAdd        PullConflictType = "add_add"
+	ConflictBinary        PullConflictType = "binary"
+	ConflictContent       PullConflictType = "content"
+	ConflictFileDirectory PullConflictType = "file_directory"
+	ConflictModifyDelete  PullConflictType = "modify_delete"
+	ConflictOther         PullConflictType = "other"
+	ConflictRename        PullConflictType = "rename"
+)
+
+// Valid indicates whether the value is a known member of the PullConflictType enum.
+func (e PullConflictType) Valid() bool {
+	switch e {
+	case ConflictAddAdd:
+		return true
+	case ConflictBinary:
+		return true
+	case ConflictContent:
+		return true
+	case ConflictFileDirectory:
+		return true
+	case ConflictModifyDelete:
+		return true
+	case ConflictOther:
+		return true
+	case ConflictRename:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PullConflictsReason.
+const (
+	ConflictsForkHead PullConflictsReason = "fork_head"
+	ConflictsTooLarge PullConflictsReason = "too_large"
+)
+
+// Valid indicates whether the value is a known member of the PullConflictsReason enum.
+func (e PullConflictsReason) Valid() bool {
+	switch e {
+	case ConflictsForkHead:
+		return true
+	case ConflictsTooLarge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PullReviewCommentSide.
 const (
 	CommentSideLeft  PullReviewCommentSide = "left"
@@ -2197,6 +2248,16 @@ type CompareView struct {
 	Mergeable   *MergeStatus `json:"mergeable,omitempty"`
 }
 
+// ConflictResolution defines model for ConflictResolution.
+type ConflictResolution struct {
+	// Content The resolved file; leave it out with delete.
+	Content *string `json:"content,omitempty"`
+
+	// Delete Resolve by deleting the path.
+	Delete *bool  `json:"delete,omitempty"`
+	Path   string `json:"path"`
+}
+
 // CreateAgent defines model for CreateAgent.
 type CreateAgent struct {
 	Description  *string            `json:"description,omitempty"`
@@ -3374,6 +3435,39 @@ type PullBranch struct {
 	Sha string `json:"sha"`
 }
 
+// PullConflict defines model for PullConflict.
+type PullConflict struct {
+	// Content For content and add_add: the file with git's conflict markers ("<<<<<<< ", "=======", ">>>>>>> "), head's side first. Absent when too_large.
+	Content *string `json:"content,omitempty"`
+
+	// Message Git's explanation.
+	Message  string           `json:"message"`
+	Path     string           `json:"path"`
+	TooLarge *bool            `json:"too_large,omitempty"`
+	Type     PullConflictType `json:"type"`
+}
+
+// PullConflictType defines model for PullConflict.Type.
+type PullConflictType string
+
+// PullConflicts defines model for PullConflicts.
+type PullConflicts struct {
+	BaseSha   string         `json:"base_sha"`
+	Conflicts []PullConflict `json:"conflicts"`
+
+	// HeadSha The head the conflicts are for; pass it as resolvePullConflicts' sha.
+	HeadSha string `json:"head_sha"`
+
+	// Reason Why not, when not: a head in a fork, or a file over 1 MiB. Other conflicts (a deletion, a rename, a binary file) have no content to edit but resolve by giving the path a content or deleting it.
+	Reason *PullConflictsReason `json:"reason,omitempty"`
+
+	// Resolvable Whether resolvePullConflicts can take these.
+	Resolvable bool `json:"resolvable"`
+}
+
+// PullConflictsReason Why not, when not: a head in a fork, or a file over 1 MiB. Other conflicts (a deletion, a rename, a binary file) have no content to edit but resolve by giving the path a content or deleting it.
+type PullConflictsReason string
+
 // PullPage defines model for PullPage.
 type PullPage struct {
 	Items      []Pull  `json:"items"`
@@ -3599,6 +3693,15 @@ type RepositoryPage struct {
 type RequiredStatusCheck struct {
 	// Context A commit status's context.
 	Context string `json:"context"`
+}
+
+// ResolvePullConflicts defines model for ResolvePullConflicts.
+type ResolvePullConflicts struct {
+	CommitMessage *string              `json:"commit_message,omitempty"`
+	Files         []ConflictResolution `json:"files"`
+
+	// Sha The head listPullConflicts showed.
+	Sha string `json:"sha"`
 }
 
 // Retention defines model for Retention.
@@ -5453,6 +5556,9 @@ type CreatePullReviewCommentJSONRequestBody = CreatePullReviewComment
 
 // UpdatePullReviewCommentJSONRequestBody defines body for UpdatePullReviewComment for application/json ContentType.
 type UpdatePullReviewCommentJSONRequestBody = PullReviewCommentBody
+
+// ResolvePullConflictsJSONRequestBody defines body for ResolvePullConflicts for application/json ContentType.
+type ResolvePullConflictsJSONRequestBody = ResolvePullConflicts
 
 // MergePullJSONRequestBody defines body for MergePull for application/json ContentType.
 type MergePullJSONRequestBody = MergePull
@@ -7873,6 +7979,43 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
 	ResolvePullReviewThread(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPullConflicts List a pull request's conflicts
+	//
+	// How merging base into head conflicts, path by path. A text conflict
+	// carries the file as the merge leaves it, with git's conflict markers
+	// and base's clean changes, for editing. `resolvable` says whether
+	// resolvePullConflicts can take it: not for a head in a fork, nor for a
+	// file over 1 MiB.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ListPullConflicts` operationId).
+	ListPullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolvePullConflictsWithBody Resolve a pull request's conflicts
+	//
+	// Merges base into head with your contents for the conflicted paths: a
+	// new commit on head, as updatePullBranch's merge is. Every conflicted
+	// path is given once, as content or as deleted, and none other; a
+	// content with conflict markers left in is refused. The head's rulesets
+	// apply. Not for a head in a fork.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+	ResolvePullConflictsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolvePullConflicts Resolve a pull request's conflicts
+	//
+	// Merges base into head with your contents for the conflicted paths: a
+	// new commit on head, as updatePullBranch's merge is. Every conflicted
+	// path is given once, as content or as deleted, and none other; a
+	// content with conflict markers left in is refused. The head's rulesets
+	// apply. Not for a head in a fork.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+	ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MergePullWithBody Merge a pull request
 	//
@@ -13118,6 +13261,73 @@ func (c *Client) UnresolvePullReviewThread(ctx context.Context, owner OwnerParam
 // Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
 func (c *Client) ResolvePullReviewThread(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolvePullReviewThreadRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPullConflicts List a pull request's conflicts
+//
+// How merging base into head conflicts, path by path. A text conflict
+// carries the file as the merge leaves it, with git's conflict markers
+// and base's clean changes, for editing. `resolvable` says whether
+// resolvePullConflicts can take it: not for a head in a fork, nor for a
+// file over 1 MiB.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ListPullConflicts` operationId).
+func (c *Client) ListPullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPullConflictsRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolvePullConflictsWithBody Resolve a pull request's conflicts
+//
+// Merges base into head with your contents for the conflicted paths: a
+// new commit on head, as updatePullBranch's merge is. Every conflicted
+// path is given once, as content or as deleted, and none other; a
+// content with conflict markers left in is refused. The head's rulesets
+// apply. Not for a head in a fork.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+func (c *Client) ResolvePullConflictsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolvePullConflictsRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolvePullConflicts Resolve a pull request's conflicts
+//
+// Merges base into head with your contents for the conflicted paths: a
+// new commit on head, as updatePullBranch's merge is. Every conflicted
+// path is given once, as content or as deleted, and none other; a
+// content with conflict markers left in is refused. The head's rulesets
+// apply. Not for a head in a fork.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+func (c *Client) ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolvePullConflictsRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -25657,6 +25867,115 @@ func NewResolvePullReviewThreadRequest(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewListPullConflictsRequest constructs an http.Request for the ListPullConflicts method
+func NewListPullConflictsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/conflicts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewResolvePullConflictsRequest calls the generic ResolvePullConflicts builder with application/json body
+func NewResolvePullConflictsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResolvePullConflictsRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewResolvePullConflictsRequestWithBody constructs an http.Request for the ResolvePullConflicts method, with any body, and a specified content type
+func NewResolvePullConflictsRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/conflicts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewMergePullRequest calls the generic MergePull builder with application/json body
 func NewMergePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -30434,6 +30753,45 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution (the `ResolvePullReviewThread` operationId).
 	ResolvePullReviewThreadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId ReviewCommentIDParam, reqEditors ...RequestEditorFn) (*ResolvePullReviewThreadResponse, error)
+
+	// ListPullConflictsWithResponse List a pull request's conflicts
+	//
+	// How merging base into head conflicts, path by path. A text conflict
+	// carries the file as the merge leaves it, with git's conflict markers
+	// and base's clean changes, for editing. `resolvable` says whether
+	// resolvePullConflicts can take it: not for a head in a fork, nor for a
+	// file over 1 MiB.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ListPullConflicts` operationId).
+	ListPullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListPullConflictsResponse, error)
+
+	// ResolvePullConflictsWithBodyWithResponse Resolve a pull request's conflicts
+	//
+	// Merges base into head with your contents for the conflicted paths: a
+	// new commit on head, as updatePullBranch's merge is. Every conflicted
+	// path is given once, as content or as deleted, and none other; a
+	// content with conflict markers left in is refused. The head's rulesets
+	// apply. Not for a head in a fork.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+	ResolvePullConflictsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error)
+
+	// ResolvePullConflictsWithResponse Resolve a pull request's conflicts
+	//
+	// Merges base into head with your contents for the conflicted paths: a
+	// new commit on head, as updatePullBranch's merge is. Every conflicted
+	// path is given once, as content or as deleted, and none other; a
+	// content with conflict markers left in is refused. The head's rulesets
+	// apply. Not for a head in a fork.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+	ResolvePullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error)
 
 	// MergePullWithBodyWithResponse Merge a pull request
 	//
@@ -42662,6 +43020,137 @@ func (r ResolvePullReviewThreadResponse) ContentType() string {
 	return ""
 }
 
+type ListPullConflictsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullConflicts
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPullConflictsResponse) GetJSON200() *PullConflicts {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPullConflictsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ListPullConflictsResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPullConflictsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPullConflictsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPullConflictsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPullConflictsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPullConflictsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ResolvePullConflictsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResolvePullConflictsResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ResolvePullConflictsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResolvePullConflictsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResolvePullConflictsResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResolvePullConflictsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResolvePullConflictsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResolvePullConflictsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResolvePullConflictsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResolvePullConflictsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // MergePullResponse202Headers the declared response headers of an HTTP 202 response for MergePull
 type MergePullResponse202Headers struct {
 	Location *string
@@ -49039,6 +49528,63 @@ func (c *ClientWithResponses) ResolvePullReviewThreadWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseResolvePullReviewThreadResponse(rsp)
+}
+
+// ListPullConflictsWithResponse List a pull request's conflicts
+//
+// How merging base into head conflicts, path by path. A text conflict
+// carries the file as the merge leaves it, with git's conflict markers
+// and base's clean changes, for editing. `resolvable` says whether
+// resolvePullConflicts can take it: not for a head in a fork, nor for a
+// file over 1 MiB.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ListPullConflicts` operationId).
+func (c *ClientWithResponses) ListPullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListPullConflictsResponse, error) {
+	rsp, err := c.ListPullConflicts(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPullConflictsResponse(rsp)
+}
+
+// ResolvePullConflictsWithBodyWithResponse Resolve a pull request's conflicts
+//
+// Merges base into head with your contents for the conflicted paths: a
+// new commit on head, as updatePullBranch's merge is. Every conflicted
+// path is given once, as content or as deleted, and none other; a
+// content with conflict markers left in is refused. The head's rulesets
+// apply. Not for a head in a fork.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+func (c *ClientWithResponses) ResolvePullConflictsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error) {
+	rsp, err := c.ResolvePullConflictsWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolvePullConflictsResponse(rsp)
+}
+
+// ResolvePullConflictsWithResponse Resolve a pull request's conflicts
+//
+// Merges base into head with your contents for the conflicted paths: a
+// new commit on head, as updatePullBranch's merge is. Every conflicted
+// path is given once, as content or as deleted, and none other; a
+// content with conflict markers left in is refused. The head's rulesets
+// apply. Not for a head in a fork.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
+func (c *ClientWithResponses) ResolvePullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error) {
+	rsp, err := c.ResolvePullConflicts(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolvePullConflictsResponse(rsp)
 }
 
 // MergePullWithBodyWithResponse Merge a pull request
@@ -58921,6 +59467,107 @@ func ParseResolvePullReviewThreadResponse(rsp *http.Response) (*ResolvePullRevie
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPullConflictsResponse parses an HTTP response from a ListPullConflictsWithResponse call
+func ParseListPullConflictsResponse(rsp *http.Response) (*ListPullConflictsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPullConflictsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullConflicts
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResolvePullConflictsResponse parses an HTTP response from a ResolvePullConflictsWithResponse call
+func ParseResolvePullConflictsResponse(rsp *http.Response) (*ResolvePullConflictsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResolvePullConflictsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

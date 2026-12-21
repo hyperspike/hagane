@@ -164,6 +164,53 @@ UpdatePullBranch:
       x-enum-varnames: [UpdateByMerge, UpdateByRebase]
       x-go-type-skip-optional-pointer: false
     sha: {type: string, pattern: '^[0-9a-f]{40}$', description: The head commit you expect., x-go-type-skip-optional-pointer: false}
+PullConflicts:
+  type: object
+  required: [head_sha, base_sha, resolvable, conflicts]
+  properties:
+    head_sha: {type: string, description: The head the conflicts are for; pass it as resolvePullConflicts' sha.}
+    base_sha: {type: string}
+    resolvable: {type: boolean, description: Whether resolvePullConflicts can take these.}
+    reason:
+      type: string
+      enum: [fork_head, too_large]
+      x-enum-varnames: [ConflictsForkHead, ConflictsTooLarge]
+      description: 'Why not, when not: a head in a fork, or a file over 1 MiB. Other conflicts (a deletion, a rename, a binary file) have no content to edit but resolve by giving the path a content or deleting it.'
+    conflicts:
+      type: array
+      items: {$ref: '#/PullConflict'}
+PullConflict:
+  type: object
+  required: [path, type, message]
+  properties:
+    path: {type: string}
+    type:
+      type: string
+      enum: [content, modify_delete, add_add, rename, file_directory, binary, other]
+      x-enum-varnames: [ConflictContent, ConflictModifyDelete, ConflictAddAdd, ConflictRename, ConflictFileDirectory, ConflictBinary, ConflictOther]
+    message: {type: string, description: Git's explanation.}
+    content:
+      type: string
+      description: 'For content and add_add: the file with git''s conflict markers ("<<<<<<< ", "=======", ">>>>>>> "), head''s side first. Absent when too_large.'
+    too_large: {type: boolean}
+ResolvePullConflicts:
+  type: object
+  required: [sha, files]
+  properties:
+    sha: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$', description: The head listPullConflicts showed.}
+    commit_message: {type: string, maxLength: 65536, x-go-type-skip-optional-pointer: false}
+    files:
+      type: array
+      minItems: 1
+      maxItems: 1000
+      items: {$ref: '#/ConflictResolution'}
+ConflictResolution:
+  type: object
+  required: [path]
+  properties:
+    path: {type: string}
+    content: {type: string, maxLength: 1048576, description: The resolved file; leave it out with delete., x-go-type-skip-optional-pointer: false}
+    delete: {type: boolean, description: Resolve by deleting the path.}
 PullReviewState:
   type: string
   enum: [pending, commented, approved, changes_requested, dismissed]

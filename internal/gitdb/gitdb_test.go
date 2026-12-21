@@ -326,6 +326,29 @@ func TestMerge(t *testing.T) {
 	if c, ok := errors.AsType[*server.MergeConflict](err); !ok || !slices.Equal(c.Paths, []string{"README.md"}) {
 		t.Fatalf("conflict: %v", err)
 	}
+	// The conflict, its file marked up; resolving it merges main into g.
+	cs, err := a.ListConflicts(ctx, k, gt, tip("main"))
+	if err != nil || len(cs) != 1 || cs[0].Path != "README.md" || cs[0].Type != "content" ||
+		!strings.Contains(cs[0].Merged, "<<<<<<< ") || !strings.Contains(cs[0].Merged, "# one way\n=======\n# the other\n") {
+		t.Fatalf("conflicts %+v: %v", cs, err)
+	}
+	both := "# both ways\n"
+	if _, err := a.ResolveConflicts(ctx, k, server.Resolve{Target: "g", ExpectedTarget: tip("main"), Source: tip("main"),
+		Message: "Merge main\n", Author: who, Files: map[string]*string{"README.md": &both}}); !errors.Is(err, server.ErrRefConflict) {
+		t.Fatalf("a moved head: %v", err)
+	}
+	r, err := a.ResolveConflicts(ctx, k, server.Resolve{Target: "g", ExpectedTarget: gt, Source: tip("main"),
+		Message: "Merge main\n", Author: who, Files: map[string]*string{"README.md": &both}})
+	if err != nil || r != tip("g") {
+		t.Fatalf("resolve: %s %v", r, err)
+	}
+	if cs, err := a.ListConflicts(ctx, k, r, tip("main")); err != nil || len(cs) != 0 {
+		t.Fatalf("after: %+v %v", cs, err)
+	}
+	b, _, err := a.BlobView(ctx, k, r, "README.md")
+	if err != nil || b.File.Content != both {
+		t.Fatalf("README after: %+v %v", b, err)
+	}
 }
 
 func TestCommitFiles(t *testing.T) {

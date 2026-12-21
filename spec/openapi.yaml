@@ -277,6 +277,8 @@ paths:
     $ref: paths/repo-pull-merge.yaml
   /repos/{owner}/{repo}/pulls/{number}/update-branch:
     $ref: paths/repo-pull-update-branch.yaml
+  /repos/{owner}/{repo}/pulls/{number}/conflicts:
+    $ref: paths/repo-pull-conflicts.yaml
   /repos/{owner}/{repo}/pulls/{number}/reviews:
     $ref: paths/repo-pull-reviews.yaml
   /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal:
@@ -840,6 +842,14 @@ components:
       $ref: components/pulls.yaml#/AutoMerge
     UpdatePullBranch:
       $ref: components/pulls.yaml#/UpdatePullBranch
+    PullConflicts:
+      $ref: components/pulls.yaml#/PullConflicts
+    PullConflict:
+      $ref: components/pulls.yaml#/PullConflict
+    ResolvePullConflicts:
+      $ref: components/pulls.yaml#/ResolvePullConflicts
+    ConflictResolution:
+      $ref: components/pulls.yaml#/ConflictResolution
     PullReviewState:
       $ref: components/pulls.yaml#/PullReviewState
     PullReview:

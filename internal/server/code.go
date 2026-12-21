@@ -88,6 +88,13 @@ type Git interface {
 	// isn't), as the request's user: OperationService.CommitFiles. Each
 	// path must exist. It returns the new tip.
 	CommitFiles(ctx context.Context, repo RepoKey, c Commit) (commit string, err error)
+	// ListConflicts says how merging source into target conflicts, with
+	// each text conflict's merged file: ConflictService.ListConflicts.
+	ListConflicts(ctx context.Context, repo RepoKey, target, source string) ([]Conflict, error)
+	// ResolveConflicts merges r.Source into the branch r.Target (at
+	// r.ExpectedTarget) with r.Files for the conflicted paths, as the
+	// request's user: OperationService.ResolveConflicts.
+	ResolveConflicts(ctx context.Context, repo RepoKey, r Resolve) (commit string, err error)
 	// SpeculativeMerge builds a merge-queue batch on target's tip (which
 	// must be expected): candidate i is the tip with entries 0..i merged,
 	// skipping those that conflict, each published at its entry's Ref. The
@@ -160,6 +167,23 @@ type Commit struct {
 	Branch, ExpectedTarget, Message string
 	Author                          api.Signature
 	Files                           map[string]string
+}
+
+// Conflict is one conflicted path of a merge: Type is the API's
+// (content, modify_delete, add_add, rename, file_directory, binary,
+// other); Merged the file with conflict markers, for content and add_add.
+type Conflict struct {
+	Path, Type, Message string
+	Merged              string
+	TooLarge            bool
+}
+
+// Resolve is a conflicted merge with the caller's contents: Files maps
+// each conflicted path to its content, nil to delete it.
+type Resolve struct {
+	Target, ExpectedTarget, Source, Message string
+	Author                                  api.Signature
+	Files                                   map[string]*string
 }
 
 // MergeConflict is a merge that doesn't apply: the paths that conflict,

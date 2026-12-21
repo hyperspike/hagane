@@ -1,0 +1,55 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listPullConflicts
+  summary: List a pull request's conflicts
+  description: |
+    How merging base into head conflicts, path by path. A text conflict
+    carries the file as the merge leaves it, with git's conflict markers
+    and base's clean changes, for editing. `resolvable` says whether
+    resolvePullConflicts can take it: not for a head in a fork, nor for a
+    file over 1 MiB.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The conflicts; none when the branches merge cleanly.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullConflicts'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: resolvePullConflicts
+  summary: Resolve a pull request's conflicts
+  description: |
+    Merges base into head with your contents for the conflicted paths: a
+    new commit on head, as updatePullBranch's merge is. Every conflicted
+    path is given once, as content or as deleted, and none other; a
+    content with conflict markers left in is refused. The head's rulesets
+    apply. Not for a head in a fork.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.conflicts.resolved}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ResolvePullConflicts'}
+  responses:
+    '200':
+      description: The pull request, its head now the merge.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Pull'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

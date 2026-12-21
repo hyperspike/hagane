@@ -5485,6 +5485,61 @@
     }
   },
   {
+    "name": "list_pull_conflicts",
+    "title": "List a pull request's conflicts",
+    "description": "List a pull request's conflicts. How merging base into head conflicts, path by path. A text conflict\ncarries the file as the merge leaves it, with git's conflict markers\nand base's clean changes, for editing. `resolvable` says whether\nresolvePullConflicts can take it: not for a head in a fork, nor for a\nfile over 1 MiB.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPullConflicts",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/conflicts"
+    }
+  },
+  {
     "name": "list_pull_review_comments",
     "title": "List a pull request's line comments",
     "description": "List a pull request's line comments. Oldest first; replies follow their thread.",
@@ -7135,6 +7190,104 @@
       "id": "requestPullReviewers",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/pulls/{number}/requested-reviewers"
+    }
+  },
+  {
+    "name": "resolve_pull_conflicts",
+    "title": "Resolve a pull request's conflicts",
+    "description": "Resolve a pull request's conflicts. Merges base into head with your contents for the conflicted paths: a\nnew commit on head, as updatePullBranch's merge is. Every conflicted\npath is given once, as content or as deleted, and none other; a\ncontent with conflict markers left in is refused. The head's rulesets\napply. Not for a head in a fork.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "commit_message": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "files": {
+              "items": {
+                "properties": {
+                  "content": {
+                    "description": "The resolved file; leave it out with delete.",
+                    "maxLength": 1048576,
+                    "type": "string"
+                  },
+                  "delete": {
+                    "description": "Resolve by deleting the path.",
+                    "type": "boolean"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              },
+              "maxItems": 1000,
+              "type": "array"
+            },
+            "sha": {
+              "description": "The head listPullConflicts showed.",
+              "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sha",
+            "files"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "resolvePullConflicts",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/conflicts"
     }
   },
   {

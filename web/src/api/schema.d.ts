@@ -2263,6 +2263,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a pull request's conflicts
+         * @description How merging base into head conflicts, path by path. A text conflict
+         *     carries the file as the merge leaves it, with git's conflict markers
+         *     and base's clean changes, for editing. `resolvable` says whether
+         *     resolvePullConflicts can take it: not for a head in a fork, nor for a
+         *     file over 1 MiB.
+         */
+        get: operations["listPullConflicts"];
+        put?: never;
+        /**
+         * Resolve a pull request's conflicts
+         * @description Merges base into head with your contents for the conflicted paths: a
+         *     new commit on head, as updatePullBranch's merge is. Every conflicted
+         *     path is given once, as content or as deleted, and none other; a
+         *     content with conflict markers left in is refused. The head's rulesets
+         *     apply. Not for a head in a fork.
+         */
+        post: operations["resolvePullConflicts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}/reviews": {
         parameters: {
             query?: never;
@@ -3988,6 +4025,42 @@ export interface components {
             method?: "merge" | "rebase";
             /** @description The head commit you expect. */
             sha?: string;
+        };
+        PullConflicts: {
+            /** @description The head the conflicts are for; pass it as resolvePullConflicts' sha. */
+            head_sha: string;
+            base_sha: string;
+            /** @description Whether resolvePullConflicts can take these. */
+            resolvable: boolean;
+            /**
+             * @description Why not, when not: a head in a fork, or a file over 1 MiB. Other conflicts (a deletion, a rename, a binary file) have no content to edit but resolve by giving the path a content or deleting it.
+             * @enum {string}
+             */
+            reason?: "fork_head" | "too_large";
+            conflicts: components["schemas"]["PullConflict"][];
+        };
+        PullConflict: {
+            path: string;
+            /** @enum {string} */
+            type: "content" | "modify_delete" | "add_add" | "rename" | "file_directory" | "binary" | "other";
+            /** @description Git's explanation. */
+            message: string;
+            /** @description For content and add_add: the file with git's conflict markers ("<<<<<<< ", "=======", ">>>>>>> "), head's side first. Absent when too_large. */
+            content?: string;
+            too_large?: boolean;
+        };
+        ResolvePullConflicts: {
+            /** @description The head listPullConflicts showed. */
+            sha: string;
+            commit_message?: string;
+            files: components["schemas"]["ConflictResolution"][];
+        };
+        ConflictResolution: {
+            path: string;
+            /** @description The resolved file; leave it out with delete. */
+            content?: string;
+            /** @description Resolve by deleting the path. */
+            delete?: boolean;
         };
         /**
          * @description pending: not yet submitted, and seen only by its author.
@@ -10593,6 +10666,67 @@ export interface operations {
         };
         responses: {
             /** @description The pull request, updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPullConflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conflicts; none when the branches merge cleanly. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullConflicts"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resolvePullConflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolvePullConflicts"];
+            };
+        };
+        responses: {
+            /** @description The pull request, its head now the merge. */
             200: {
                 headers: {
                     [name: string]: unknown;
