@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	gitv1 "github.com/hyperspike/gitdb/api/gen/gitdb/git/v1"
 	"github.com/hyperspike/gitdb/gitdbtest"
 
 	"github.com/hyperspike/hagane/internal/api"
@@ -201,6 +202,37 @@ func TestPages(t *testing.T) {
 	bl, _, err := a.Blame(ctx, k, "main", "cmd/site/main.go", 1, 0)
 	if err != nil || bl.CommitId != second || len(bl.Ranges) == 0 || len(bl.Commits) == 0 {
 		t.Errorf("blame: %+v %v", bl, err)
+	}
+
+	// History: newest first, paged, and by path.
+	log, next, lp, err := a.ListCommits(ctx, k, "main", "", "", 1)
+	if err != nil || len(log) != 1 || log[0].Id != second || log[0].Body != "" || next == "" || lp.Generation == 0 {
+		t.Errorf("log: %+v %q %v", log, next, err)
+	}
+	log, next, _, err = a.ListCommits(ctx, k, "main", "", next, 1)
+	if err != nil || len(log) != 1 || log[0].Id != first || next != "" {
+		t.Errorf("log page 2: %+v %q %v", log, next, err)
+	}
+	log, _, _, err = a.ListCommits(ctx, k, second, "README.md", "", 10)
+	if err != nil || len(log) != 1 || log[0].Id != first {
+		t.Errorf("log of a path: %+v %v", log, err)
+	}
+	if _, _, _, err := a.ListCommits(ctx, k, "nope", "", "", 10); !isStatus(err, 404) {
+		t.Errorf("log of a missing ref: %v", err)
+	}
+
+	// Tags, by name.
+	if _, err := g.Client(t, g.ForgeToken).Ref.UpdateRefs(ctx, &gitv1.UpdateRefsRequest{
+		Header:  &gitv1.WriteHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: k.GitdbID}}, IdempotencyKey: uuid.NewString()},
+		Changes: []*gitv1.RefChange{{Name: "refs/tags/v1.0.0", NewTarget: first}, {Name: "refs/tags/v0.9.0", NewTarget: first}}}); err != nil {
+		t.Fatal(err)
+	}
+	tags, next, err := a.ListTags(ctx, k, "", 1)
+	if err != nil || len(tags) != 1 || tags[0].Name != "v0.9.0" || tags[0].Commit != first || next == "" {
+		t.Errorf("tags: %+v %q %v", tags, next, err)
+	}
+	if tags, next, err = a.ListTags(ctx, k, next, 1); err != nil || len(tags) != 1 || tags[0].Name != "v1.0.0" || next != "" {
+		t.Errorf("tags page 2: %+v %q %v", tags, next, err)
 	}
 }
 

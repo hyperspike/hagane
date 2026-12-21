@@ -60,13 +60,6 @@ const commits = computed(() => new Map<string, GitCommit>((blame.data?.commits ?
 </template>
 
 <style scoped>
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
 .code-scroll {
   overflow-x: auto;
 }

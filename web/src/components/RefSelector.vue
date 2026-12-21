@@ -1,40 +1,57 @@
 <script setup lang="ts">
-// The branch picker: a button that opens a filterable list of branches,
-// each a link to the same page at that branch.
+// The ref picker: a button that opens a filterable list of branches or
+// tags, each a link to the same page at that ref.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { api } from "@/api/client";
-import type { Branch } from "@/api/types";
+import type { Branch, Tag } from "@/api/types";
 import type { RepoRef } from "@/lib/links";
 import { call } from "@/lib/load";
 import { refLabel } from "@/lib/repo";
 import Icon from "./Icon.vue";
 
-const props = defineProps<{ repo: RepoRef; current: string; to: (ref: string) => RouteLocationRaw }>();
+const props = defineProps<{ repo: RepoRef; current: string; to: (ref: string) => RouteLocationRaw; defaultBranch?: string | undefined }>();
+
+type Kind = "branches" | "tags";
+interface Item {
+  name: string;
+  protected?: boolean;
+}
 
 const open = ref(false);
+const kind = ref<Kind>("branches");
 const filter = ref("");
-const branches = ref<Branch[] | undefined>();
-const failed = ref(false);
+const lists = ref<Partial<Record<Kind, Item[]>>>({});
+const failed = ref<Partial<Record<Kind, boolean>>>({});
 const root = ref<HTMLElement>();
 const input = ref<HTMLInputElement>();
 const listId = `refs-${Math.random().toString(36).slice(2)}`;
 
+const items = computed(() => lists.value[kind.value]);
 const shown = computed(() => {
   const f = filter.value.trim().toLowerCase();
-  return (branches.value ?? []).filter((b) => b.name.toLowerCase().includes(f));
+  return (items.value ?? []).filter((b) => b.name.toLowerCase().includes(f));
 });
+const isTag = computed(() => !!lists.value.tags?.some((t) => t.name === props.current));
 
-async function load() {
-  if (branches.value || failed.value) return;
+async function load(k: Kind) {
+  if (lists.value[k] || failed.value[k]) return;
+  const path = { owner: props.repo.owner, repo: props.repo.repo };
   try {
-    const page = await call(
-      api.GET("/repos/{owner}/{repo}/branches", { params: { path: { owner: props.repo.owner, repo: props.repo.repo }, query: { limit: 100 } } }),
-    );
-    branches.value = page.items;
+    const page =
+      k === "branches"
+        ? await call(api.GET("/repos/{owner}/{repo}/branches", { params: { path, query: { limit: 100 } } }))
+        : await call(api.GET("/repos/{owner}/{repo}/tags", { params: { path, query: { limit: 100 } } }));
+    lists.value = { ...lists.value, [k]: (page.items as (Branch | Tag)[]).map((b) => ({ name: b.name, ...("protected" in b ? { protected: b.protected } : {}) })) };
   } catch {
-    failed.value = true;
+    failed.value = { ...failed.value, [k]: true };
   }
+}
+
+function pick(k: Kind) {
+  kind.value = k;
+  void load(k);
+  input.value?.focus();
 }
 
 function toggle() {
@@ -54,7 +71,7 @@ watch(open, async (o) => {
     filter.value = "";
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
-    void load();
+    void load(kind.value);
     await nextTick();
     input.value?.focus();
   } else {
@@ -63,30 +80,59 @@ watch(open, async (o) => {
   }
 });
 watch(() => props.repo, () => {
-  branches.value = undefined;
-  failed.value = false;
+  lists.value = {};
+  failed.value = {};
 });
+// Whether the button shows a tag needs the tag list: fetch it up front
+// unless the ref is plainly the default branch or a commit id.
+watch(
+  () => [props.repo, props.current] as const,
+  ([, cur]) => {
+    if (cur !== props.defaultBranch && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(cur)) void load("tags");
+  },
+  { immediate: true },
+);
 onBeforeUnmount(() => (open.value = false));
 </script>
 
 <template>
   <div ref="root" class="ref-selector">
     <button type="button" class="btn" :aria-expanded="open" :aria-controls="listId" @click="toggle">
-      <Icon name="git-branch" />
+      <Icon :name="isTag ? 'tag' : 'git-branch'" />
       <span class="current ellipsis">{{ refLabel(current) }}</span>
       <Icon name="chevron-down" :size="12" />
     </button>
-    <div v-if="open" :id="listId" class="menu" role="dialog" aria-label="Switch branch">
+    <div v-if="open" :id="listId" class="menu" role="dialog" aria-label="Switch branch or tag">
       <div class="menu-head">
-        <input ref="input" v-model="filter" class="input filter" type="search" placeholder="Filter branches" aria-label="Filter branches" />
+        <input
+          ref="input"
+          v-model="filter"
+          class="input filter"
+          type="search"
+          :placeholder="kind === 'branches' ? 'Filter branches' : 'Filter tags'"
+          :aria-label="kind === 'branches' ? 'Filter branches' : 'Filter tags'"
+        />
       </div>
-      <div v-if="failed" class="note">Couldn't load the branches.</div>
-      <div v-else-if="!branches" class="note">Loading…</div>
+      <div class="kinds" role="tablist" aria-label="Ref kind">
+        <button
+          v-for="k in (['branches', 'tags'] as const)"
+          :key="k"
+          type="button"
+          role="tab"
+          class="kind"
+          :aria-selected="kind === k"
+          @click="pick(k)"
+        >
+          {{ k === "branches" ? "Branches" : "Tags" }}
+        </button>
+      </div>
+      <div v-if="failed[kind]" class="note">Couldn't load the {{ kind }}.</div>
+      <div v-else-if="!items" class="note">Loading…</div>
       <div v-else-if="shown.length === 0" class="note">Nothing to show</div>
-      <ul v-else class="items">
+      <ul v-else class="items" role="tabpanel">
         <li v-for="b in shown" :key="b.name">
           <RouterLink :to="to(b.name)" class="item" :aria-current="b.name === current ? 'true' : undefined" @click="open = false">
-            <Icon :name="b.name === current ? 'check' : 'git-branch'" :class="{ hidden: b.name !== current }" />
+            <Icon name="check" :class="{ hidden: b.name !== current }" />
             <span class="ellipsis">{{ b.name }}</span>
             <Icon v-if="b.protected" name="shield-lock" label="Protected" class="muted" />
           </RouterLink>
@@ -148,6 +194,30 @@ onBeforeUnmount(() => (open.value = false));
 .item:focus-visible {
   background: var(--color-surface-box-header);
   text-decoration: none;
+}
+
+.kinds {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border-default);
+}
+
+.kind {
+  padding: 6px 10px;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: var(--border-tab-active) solid transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kind[aria-selected="true"] {
+  color: var(--color-text-default);
+  font-weight: var(--font-weight-semibold);
+  border-bottom-color: var(--color-text-strong);
 }
 
 .hidden {

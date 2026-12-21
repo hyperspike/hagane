@@ -41,7 +41,8 @@ type fakeRepo struct {
 	head     string
 	commits  map[string]*fakeCommit
 	branches map[string]string
-	offered  string // the org it is offered to, while it is
+	tags     map[string]string // lightweight, so name -> commit
+	offered  string            // the org it is offered to, while it is
 }
 
 type fakeCommit struct {
@@ -75,7 +76,7 @@ func NewFakeGit(now time.Time, branches map[string][]string, repos ...string) *F
 func newFakeGit(now time.Time, repos ...string) *FakeGit {
 	g := &FakeGit{repos: map[string]*fakeRepo{}}
 	for _, id := range repos {
-		r := &fakeRepo{gen: 7, head: "main", commits: map[string]*fakeCommit{}, branches: map[string]string{}}
+		r := &fakeRepo{gen: 7, head: "main", commits: map[string]*fakeCommit{}, branches: map[string]string{}, tags: map[string]string{}}
 		for i, ch := range []fakeChange{
 			{branch: "main", message: "First commit", set: map[string]string{
 				"README.md": "# widgets\n\nMakes widgets.\n", "cmd/widgets/main.go": "package main\n\nfunc main() {}\n", "logo.png": "\x89PNG\x00\x01"}},
@@ -85,6 +86,11 @@ func newFakeGit(now time.Time, repos ...string) *FakeGit {
 			{branch: "feature/x", message: "Drop the guide", del: []string{"docs/guide.md"}},
 		} {
 			r.commit(ch, now.Add(time.Duration(i)*time.Hour))
+		}
+		for c := r.commits[r.branches["main"]]; c != nil; c = r.commits[c.parent] {
+			if c.parent == "" {
+				r.tags["v0.1.0"] = c.id
+			}
 		}
 		g.repos[id] = r
 	}
@@ -140,7 +146,7 @@ func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 	if g.repos[nr.ID] != nil {
 		return 0, problem(http.StatusConflict, "exists", "The repository exists in gitdb.")
 	}
-	r := &fakeRepo{path: nr.Org + "/" + nr.Name, gen: 1, head: nr.DefaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}}
+	r := &fakeRepo{path: nr.Org + "/" + nr.Name, gen: 1, head: nr.DefaultBranch, commits: map[string]*fakeCommit{}, branches: map[string]string{}, tags: map[string]string{}}
 	if nr.AutoInit {
 		r.commit(fakeChange{branch: nr.DefaultBranch, message: "Initial commit", set: map[string]string{"README.md": "# " + nr.Name + "\n"}},
 			nr.Author.Date)
@@ -190,23 +196,7 @@ func (g *FakeGit) ListBranches(_ context.Context, key RepoKey, token string, lim
 	if err != nil {
 		return nil, "", err
 	}
-	// The fake's page token is the last name returned.
-	names := make([]string, 0, len(r.branches))
-	for n := range r.branches {
-		if n > token {
-			names = append(names, n)
-		}
-	}
-	sort.Strings(names)
-	next := ""
-	if len(names) > limit {
-		names = names[:limit]
-		next = names[limit-1]
-	}
-	out := make([]Ref, len(names))
-	for i, n := range names {
-		out[i] = Ref{Name: n, Commit: r.branches[n]}
-	}
+	out, next := page(r.branches, token, limit)
 	return out, next, nil
 }
 
@@ -274,6 +264,10 @@ func (r *fakeRepo) resolve(ref string) (*fakeCommit, error) {
 		ref = r.head
 	case strings.HasPrefix(ref, "refs/heads/"):
 		ref = strings.TrimPrefix(ref, "refs/heads/")
+	case strings.HasPrefix(ref, "refs/tags/"):
+		if id, ok := r.tags[strings.TrimPrefix(ref, "refs/tags/")]; ok {
+			return r.commits[id], nil
+		}
 	case commitID.MatchString(ref):
 		for _, tip := range r.branches {
 			for c := r.commits[tip]; c != nil; c = r.commits[c.parent] {
@@ -285,6 +279,9 @@ func (r *fakeRepo) resolve(ref string) (*fakeCommit, error) {
 		return nil, problem(http.StatusNotFound, "not_found", "No such commit.")
 	}
 	if id, ok := r.branches[ref]; ok {
+		return r.commits[id], nil
+	}
+	if id, ok := r.tags[ref]; ok {
 		return r.commits[id], nil
 	}
 	return nil, problem(http.StatusNotFound, "not_found", "No such branch, tag or commit.")
@@ -766,4 +763,71 @@ func (g *FakeGit) Path(id string) string {
 		return r.path
 	}
 	return ""
+}
+
+// page is a name-keyed page of refs: the fake's token is the last name returned.
+func page(refs map[string]string, token string, limit int) ([]Ref, string) {
+	names := make([]string, 0, len(refs))
+	for n := range refs {
+		if n > token {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	next := ""
+	if len(names) > limit {
+		names = names[:limit]
+		next = names[limit-1]
+	}
+	out := make([]Ref, len(names))
+	for i, n := range names {
+		out[i] = Ref{Name: n, Commit: refs[n]}
+	}
+	return out, next
+}
+
+func (g *FakeGit) ListTags(_ context.Context, key RepoKey, token string, limit int) ([]Ref, string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	out, next := page(r.tags, token, limit)
+	return out, next, nil
+}
+
+// ListCommits walks first parents (the fake has no merges); its page token
+// is the offset.
+func (g *FakeGit) ListCommits(_ context.Context, key RepoKey, ref, p, token string, limit int) ([]api.GitCommit, string, Pin, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, "", Pin{}, err
+	}
+	c, err := r.resolve(ref)
+	if err != nil {
+		return nil, "", Pin{}, err
+	}
+	skip := 0
+	if token != "" {
+		if skip, err = strconv.Atoi(token); err != nil {
+			return nil, "", Pin{}, problem(http.StatusBadRequest, "invalid_cursor", "The cursor is not one this API issued.")
+		}
+	}
+	out, n := []api.GitCommit{}, 0
+	for ; c != nil; c = r.commits[c.parent] {
+		if p != "" && c.under(p) == r.commits[c.parent].under(p) {
+			continue
+		}
+		if n++; n <= skip {
+			continue
+		}
+		if len(out) == limit {
+			return out, strconv.Itoa(skip + limit), Pin{Generation: r.gen}, nil
+		}
+		out = append(out, r.toAPI(c, false))
+	}
+	return out, "", Pin{Generation: r.gen}, nil
 }

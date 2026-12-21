@@ -1,6 +1,6 @@
 // URLs follow Forgejo's shape where it is unambiguous: /{owner},
-// /{owner}/{repo}, and under the repo tree/, blob/, blame/ (each with one
-// :ref segment, so a ref holding "/" is %2F-encoded), commit/{sha},
+// /{owner}/{repo}, and under the repo tree/, blob/, blame/ and commits/ (each
+// with one :ref segment, so a ref holding "/" is %2F-encoded), commit/{sha},
 // branches and compare.
 import { createRouter, createWebHistory } from "vue-router";
 
@@ -17,6 +17,7 @@ export const router = createRouter({
         { path: "tree/:ref/:path*", name: "tree", component: () => import("@/pages/TreePage.vue") },
         { path: "blob/:ref/:path+", name: "blob", component: () => import("@/pages/BlobPage.vue") },
         { path: "blame/:ref/:path+", name: "blame", component: () => import("@/pages/BlamePage.vue") },
+        { path: "commits/:ref/:path*", name: "commits", component: () => import("@/pages/HistoryPage.vue") },
         { path: "commit/:sha([0-9a-f]{40}|[0-9a-f]{64})", name: "commit", component: () => import("@/pages/CommitPage.vue") },
         { path: "branches", name: "branches", component: () => import("@/pages/BranchesPage.vue") },
         { path: "compare", name: "compare", component: () => import("@/pages/ComparePage.vue") },

@@ -194,3 +194,21 @@ BlameView:
       type: array
       items: {$ref: '#/GitCommit'}
     truncated: {type: boolean, description: The file has lines past `to_line` or the 5000-line cap.}
+CommitPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/GitCommit'}}
+    next_cursor: {type: string, nullable: true}
+Tag:
+  type: object
+  required: [name, target]
+  properties:
+    name: {type: string}
+    target: {type: string, description: 'The ref''s target: an annotated tag''s object id, or a lightweight tag''s commit.'}
+TagPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Tag'}}
+    next_cursor: {type: string, nullable: true}

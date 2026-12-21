@@ -1737,6 +1737,97 @@
     }
   },
   {
+    "name": "list_commits",
+    "title": "List a revision's history",
+    "description": "List a revision's history. The history page: commits reachable from `ref`, newest first (git's\ndate order), optionally only those that change `path`. gitdb\n`CommitService.ListCommits`. Bodies are left out, as on other lists.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file or directory, relative to the root, without leading or trailing `/`; empty is the whole tree.",
+          "maxLength": 4096,
+          "pattern": "^$|^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listCommits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/commits"
+    }
+  },
+  {
     "name": "list_compare_files",
     "title": "List a comparison's file patches",
     "description": "List a comparison's file patches. A page of patches, for the compare page and a pull request's Files tab:\ngitdb `DiffService.CompareDiff` limited to the page's paths. It takes the\nids compareCommits resolved, not refs, so a page never mixes two heads, and\nis cached for good.",
@@ -2417,6 +2508,70 @@
       "id": "listRoles",
       "method": "GET",
       "path": "/enterprises/{enterprise}/roles"
+    }
+  },
+  {
+    "name": "list_tags",
+    "title": "List tags",
+    "description": "List tags. Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listTags",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/tags"
     }
   },
   {

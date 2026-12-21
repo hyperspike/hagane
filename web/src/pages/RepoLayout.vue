@@ -16,7 +16,7 @@ const ref = computed(() => ({ owner: param(route.params.owner), repo: param(rout
 const repo = useLoad(ref, () => call(api.GET("/repos/{owner}/{repo}", { params: { path: ref.value } })));
 provideRepo({ ref, repo });
 
-const codeActive = computed(() => ["repo", "tree", "blob", "blame", "commit"].includes(String(route.name)));
+const codeActive = computed(() => ["repo", "tree", "blob", "blame", "commits", "commit"].includes(String(route.name)));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
 </script>
 

@@ -3391,6 +3391,33 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/tags:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listTags
+      summary: List tags
+      description: Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of tags, by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/tree:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -3512,6 +3539,54 @@ paths:
                 format: binary
         '304':
           $ref: '#/components/responses/NotModifiedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/commits:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listCommits
+      summary: List a revision's history
+      description: |
+        The history page: commits reachable from `ref`, newest first (git's
+        date order), optionally only those that change `path`. gitdb
+        `CommitService.ListCommits`. Bodies are left out, as on other lists.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RefParam'
+        - name: path
+          in: query
+          description: A file or directory, relative to the root, without leading or trailing `/`; empty is the whole tree.
+          schema:
+            type: string
+            maxLength: 4096
+            pattern: ^$|^[^/](.*[^/])?$
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: A page of commits.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitPage'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -4671,6 +4746,41 @@ components:
         signed:
           type: boolean
           description: Carries a signature. Verification is the forge's (later).
+    CommitPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GitCommit'
+        next_cursor:
+          type: string
+          nullable: true
+    Tag:
+      type: object
+      required:
+        - name
+        - target
+      properties:
+        name:
+          type: string
+        target:
+          type: string
+          description: 'The ref''s target: an annotated tag''s object id, or a lightweight tag''s commit.'
+    TagPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        next_cursor:
+          type: string
+          nullable: true
     Signature:
       type: object
       required:

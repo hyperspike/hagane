@@ -144,6 +144,14 @@ textarea {
   font-weight: var(--font-weight-semibold);
 }
 
+/* A page's controls row: the ref picker, the breadcrumb, actions. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 .mono {
   font-family: var(--font-mono);
 }

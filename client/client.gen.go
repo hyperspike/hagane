@@ -1091,6 +1091,12 @@ type CollaboratorPage struct {
 	NextCursor *string        `json:"next_cursor"`
 }
 
+// CommitPage defines model for CommitPage.
+type CommitPage struct {
+	Items      []GitCommit `json:"items"`
+	NextCursor *string     `json:"next_cursor"`
+}
+
 // CommitView A commit and its changes against its first parent, for the commit page.
 type CommitView struct {
 	Commit GitCommit `json:"commit"`
@@ -1782,6 +1788,20 @@ type SyncResult struct {
 	FastForwarded bool   `json:"fast_forwarded"`
 }
 
+// Tag defines model for Tag.
+type Tag struct {
+	Name string `json:"name"`
+
+	// Target The ref's target: an annotated tag's object id, or a lightweight tag's commit.
+	Target string `json:"target"`
+}
+
+// TagPage defines model for TagPage.
+type TagPage struct {
+	Items      []Tag   `json:"items"`
+	NextCursor *string `json:"next_cursor"`
+}
+
 // Team defines model for Team.
 type Team struct {
 	CreatedAt   time.Time          `json:"created_at"`
@@ -2453,6 +2473,22 @@ type ListCollaboratorsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListCommitsParams defines parameters for ListCommits.
+type ListCommitsParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A file or directory, relative to the root, without leading or trailing `/`; empty is the whole tree.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // GetCommitParams defines parameters for GetCommit.
 type GetCommitParams struct {
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
@@ -2521,6 +2557,13 @@ type GetRulesForRefParams struct {
 
 // ListRepoRulesetsParams defines parameters for ListRepoRulesets.
 type ListRepoRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListTagsParams defines parameters for ListTags.
+type ListTagsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3990,6 +4033,15 @@ type ClientInterface interface {
 	// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
 	SetCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCommits List a revision's history
+	//
+	// The history page: commits reachable from `ref`, newest first (git's
+	// date order), optionally only those that change `path`. gitdb
+	// `CommitService.ListCommits`. Bodies are left out, as on other lists.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
+	ListCommits(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetCommit Get a commit and its changes
 	//
 	// The commit page: gitdb `CommitService.GetCommit` and
@@ -4133,6 +4185,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 	UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTags List tags
+	//
+	// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
+	ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTopics Get a repository's topics
 	//
@@ -6661,6 +6720,25 @@ func (c *Client) SetCollaborator(ctx context.Context, owner OwnerParam, repo Rep
 	return c.Client.Do(req)
 }
 
+// ListCommits List a revision's history
+//
+// The history page: commits reachable from `ref`, newest first (git's
+// date order), optionally only those that change `path`. gitdb
+// `CommitService.ListCommits`. Bodies are left out, as on other lists.
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
+func (c *Client) ListCommits(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCommitsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetCommit Get a commit and its changes
 //
 // The commit page: gitdb `CommitService.GetCommit` and
@@ -6985,6 +7063,23 @@ func (c *Client) UpdateRepoRulesetWithBody(ctx context.Context, owner OwnerParam
 // Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 func (c *Client) UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRepoRulesetRequest(c.Server, owner, repo, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListTags List tags
+//
+// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
+func (c *Client) ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTagsRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13003,6 +13098,125 @@ func NewSetCollaboratorRequestWithBody(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewListCommitsRequest constructs an http.Request for the ListCommits method
+func NewListCommitsRequest(server string, owner OwnerParam, repo RepoParam, params *ListCommitsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/commits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Path != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetCommitRequest constructs an http.Request for the GetCommit method
 func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams) (*http.Request, error) {
 	var err error
@@ -14015,6 +14229,86 @@ func NewUpdateRepoRulesetRequestWithBody(server string, owner OwnerParam, repo R
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListTagsRequest constructs an http.Request for the ListTags method
+func NewListTagsRequest(server string, owner OwnerParam, repo RepoParam, params *ListTagsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/tags"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -15806,6 +16100,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
 	SetCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCollaboratorResponse, error)
 
+	// ListCommitsWithResponse List a revision's history
+	//
+	// The history page: commits reachable from `ref`, newest first (git's
+	// date order), optionally only those that change `path`. gitdb
+	// `CommitService.ListCommits`. Bodies are left out, as on other lists.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
+	ListCommitsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*ListCommitsResponse, error)
+
 	// GetCommitWithResponse Get a commit and its changes
 	//
 	// The commit page: gitdb `CommitService.GetCommit` and
@@ -15971,6 +16276,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 	UpdateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error)
+
+	// ListTagsWithResponse List tags
+	//
+	// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
+	ListTagsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error)
 
 	// GetTopicsWithResponse Get a repository's topics
 	//
@@ -22098,6 +22412,83 @@ func (r SetCollaboratorResponse) ContentType() string {
 	return ""
 }
 
+// ListCommitsResponse200Headers the declared response headers of an HTTP 200 response for ListCommits
+type ListCommitsResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListCommitsResponse304Headers the declared response headers of an HTTP 304 response for ListCommits
+type ListCommitsResponse304Headers struct {
+	ETag *string
+}
+
+type ListCommitsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommitPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListCommitsResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListCommitsResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCommitsResponse) GetJSON200() *CommitPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListCommitsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCommitsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCommitsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCommitsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCommitsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCommitsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCommitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetCommitResponse200Headers the declared response headers of an HTTP 200 response for GetCommit
 type GetCommitResponse200Headers struct {
 	CacheControl *string
@@ -23019,6 +23410,61 @@ func (r UpdateRepoRulesetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateRepoRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTagsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TagPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTagsResponse) GetJSON200() *TagPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListTagsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListTagsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTagsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTagsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTagsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTagsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -25587,6 +26033,23 @@ func (c *ClientWithResponses) SetCollaboratorWithResponse(ctx context.Context, o
 	return ParseSetCollaboratorResponse(rsp)
 }
 
+// ListCommitsWithResponse List a revision's history
+//
+// The history page: commits reachable from `ref`, newest first (git's
+// date order), optionally only those that change `path`. gitdb
+// `CommitService.ListCommits`. Bodies are left out, as on other lists.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
+func (c *ClientWithResponses) ListCommitsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*ListCommitsResponse, error) {
+	rsp, err := c.ListCommits(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCommitsResponse(rsp)
+}
+
 // GetCommitWithResponse Get a commit and its changes
 //
 // The commit page: gitdb `CommitService.GetCommit` and
@@ -25865,6 +26328,21 @@ func (c *ClientWithResponses) UpdateRepoRulesetWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateRepoRulesetResponse(rsp)
+}
+
+// ListTagsWithResponse List tags
+//
+// Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
+func (c *ClientWithResponses) ListTagsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error) {
+	rsp, err := c.ListTags(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTagsResponse(rsp)
 }
 
 // GetTopicsWithResponse Get a repository's topics
@@ -30702,6 +31180,86 @@ func ParseSetCollaboratorResponse(rsp *http.Response) (*SetCollaboratorResponse,
 	return response, nil
 }
 
+// ParseListCommitsResponse parses an HTTP response from a ListCommitsWithResponse call
+func ParseListCommitsResponse(rsp *http.Response) (*ListCommitsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCommitsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommitPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListCommitsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListCommitsResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseGetCommitResponse parses an HTTP response from a GetCommitWithResponse call
 func ParseGetCommitResponse(rsp *http.Response) (*GetCommitResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -31459,6 +32017,46 @@ func ParseUpdateRepoRulesetResponse(rsp *http.Response) (*UpdateRepoRulesetRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTagsResponse parses an HTTP response from a ListTagsWithResponse call
+func ParseListTagsResponse(rsp *http.Response) (*ListTagsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTagsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

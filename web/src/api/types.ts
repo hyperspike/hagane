@@ -4,6 +4,8 @@ import type { components } from "./schema";
 type S = components["schemas"];
 export type Repository = S["Repository"];
 export type Branch = S["Branch"];
+export type Tag = S["Tag"];
+export type CommitPage = S["CommitPage"];
 export type Team = S["Team"];
 export type GitCommit = S["GitCommit"];
 export type TreeEntry = S["TreeEntry"];

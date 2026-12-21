@@ -28,6 +28,11 @@ export const blameLink = (r: RepoRef, ref: string, path: string): RouteLocationR
   params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
 });
 
+export const historyLink = (r: RepoRef, ref: string, path = ""): RouteLocationRaw => ({
+  name: "commits",
+  params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
+});
+
 export const commitLink = (r: RepoRef, sha: string): RouteLocationRaw => ({
   name: "commit",
   params: { owner: r.owner, repo: r.repo, sha },

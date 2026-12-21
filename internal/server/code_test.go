@@ -190,3 +190,62 @@ func TestCodePageErrors(t *testing.T) {
 		})
 	}
 }
+
+// The history page and the tag list.
+func TestHistoryAndTags(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+
+	all, err := bob.ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.StatusCode() != 200 || len(all.JSON200.Items) != 2 || all.JSON200.Items[0].Subject != "Print a widget" ||
+		all.JSON200.Items[0].Body != nil || all.JSON200.NextCursor != nil {
+		t.Fatalf("listCommits: %d %s", all.StatusCode(), all.Body)
+	}
+	if !strings.HasPrefix(all.HTTPResponse.Header.Get("ETag"), `"g7.`) {
+		t.Fatalf("ETag %q", all.HTTPResponse.Header.Get("ETag"))
+	}
+	// A branch, paged one at a time; a cursor walks on.
+	p1, _ := bob.ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{Ref: ptr("feature/x"), Limit: ptr(1)})
+	if p1.StatusCode() != 200 || len(p1.JSON200.Items) != 1 || p1.JSON200.Items[0].Subject != "Drop the guide" || p1.JSON200.NextCursor == nil {
+		t.Fatalf("page 1: %d %s", p1.StatusCode(), p1.Body)
+	}
+	p2, _ := bob.ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{Ref: ptr("feature/x"), Limit: ptr(1), Cursor: p1.JSON200.NextCursor})
+	if p2.StatusCode() != 200 || len(p2.JSON200.Items) != 1 || p2.JSON200.Items[0].Subject != "Add the w package" {
+		t.Fatalf("page 2: %d %s", p2.StatusCode(), p2.Body)
+	}
+	// Only the commits that change a path; a commit id is immutable.
+	tip := h.srv.Git.Tip(fixture.RepoWidgets, "feature/x")
+	docs, _ := bob.ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{Ref: &tip, Path: ptr("docs")})
+	var subjects []string
+	for _, c := range docs.JSON200.Items {
+		subjects = append(subjects, c.Subject)
+	}
+	if docs.StatusCode() != 200 || strings.Join(subjects, "|") != "Drop the guide|Print a widget" ||
+		!strings.Contains(docs.HTTPResponse.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("path filter: %d %s", docs.StatusCode(), docs.Body)
+	}
+	if r, _ := bob.ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{Path: ptr("../x")}); r.StatusCode() != 400 {
+		t.Fatalf("bad path: %d", r.StatusCode())
+	}
+	if r, _ := bob.ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{Ref: ptr("nope")}); r.StatusCode() != 404 {
+		t.Fatalf("missing ref: %d", r.StatusCode())
+	}
+
+	// Tags, and a tag names a revision anywhere a ref does.
+	tags, _ := bob.ListTagsWithResponse(ctx, "acme", "widgets", &client.ListTagsParams{})
+	if tags.StatusCode() != 200 || len(tags.JSON200.Items) != 1 || tags.JSON200.Items[0].Name != "v0.1.0" {
+		t.Fatalf("listTags: %d %s", tags.StatusCode(), tags.Body)
+	}
+	at, _ := bob.GetTreeWithResponse(ctx, "acme", "widgets", &client.GetTreeParams{Ref: ptr("v0.1.0")})
+	if at.StatusCode() != 200 || at.JSON200.CommitId != tags.JSON200.Items[0].Target || at.JSON200.Commit.Subject != "First commit" {
+		t.Fatalf("tree at tag: %d %s", at.StatusCode(), at.Body)
+	}
+
+	// Someone who can't see the repo can't see its history either.
+	if r, _ := h.as(fixture.TokenCarol).ListCommitsWithResponse(ctx, "acme", "widgets", &client.ListCommitsParams{}); r.StatusCode() != 404 {
+		t.Fatalf("carol: %d", r.StatusCode())
+	}
+}

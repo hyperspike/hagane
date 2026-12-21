@@ -10,13 +10,13 @@ import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
 import RefSelector from "@/components/RefSelector.vue";
 import { bytes, plural } from "@/lib/format";
-import { blameLink, blobLink, param } from "@/lib/links";
+import { blameLink, blobLink, historyLink, param } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 import { linesOf } from "@/lib/text";
 
 const route = useRoute();
-const { ref: repoRef } = useRepo();
+const { ref: repoRef, repo } = useRepo();
 const gitRef = computed(() => param(route.params.ref));
 const path = computed(() => param(route.params.path));
 
@@ -31,14 +31,14 @@ const showable = computed(() => blob.data && !blob.data.file.binary && !blob.dat
 <template>
   <div class="container page stack">
     <div class="toolbar">
-      <RefSelector :repo="repoRef" :current="gitRef" :to="(r) => blobLink(repoRef, r, path)" />
+      <RefSelector :repo="repoRef" :current="gitRef" :default-branch="repo.data?.default_branch" :to="(r) => blobLink(repoRef, r, path)" />
       <Breadcrumb :repo="repoRef" :git-ref="gitRef" :path="path" />
     </div>
     <ErrorState v-if="blob.error" :error="blob.error" />
     <Loading v-else-if="!blob.data" />
     <template v-else>
       <div v-if="blob.data.last_commit" class="box">
-        <CommitBar :repo="repoRef" :commit="blob.data.last_commit" />
+        <CommitBar :repo="repoRef" :commit="blob.data.last_commit" :history="historyLink(repoRef, gitRef, path)" />
       </div>
       <section class="box file" :aria-label="path">
         <header class="box-header">
@@ -65,13 +65,6 @@ const showable = computed(() => blob.data && !blob.data.file.binary && !blob.dat
 </template>
 
 <style scoped>
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
 .file {
   background: var(--color-surface-box-body);
 }

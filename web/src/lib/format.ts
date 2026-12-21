@@ -43,3 +43,20 @@ export const shortSha = (id: string) => id.slice(0, 10);
 export function plural(n: number, one: string, many = one + "s"): string {
   return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 }
+
+/** The calendar day of a time, in the viewer's zone: "Dec 20, 2026". */
+export function dayLabel(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric", ...(timeZone ? { timeZone } : {}) });
+}
+
+/** Items grouped by consecutive equal keys, in order. */
+export function groupBy<T>(items: readonly T[], key: (t: T) => string): { key: string; items: T[] }[] {
+  const out: { key: string; items: T[] }[] = [];
+  for (const it of items) {
+    const k = key(it);
+    const last = out[out.length - 1];
+    if (last && last.key === k) last.items.push(it);
+    else out.push({ key: k, items: [it] });
+  }
+  return out;
+}

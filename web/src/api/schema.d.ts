@@ -1623,6 +1623,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List tags
+         * @description Tags by name. gitdb `RefService.ListRefs` under `refs/tags/`.
+         */
+        get: operations["listTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/tree": {
         parameters: {
             query?: never;
@@ -1691,6 +1715,32 @@ export interface paths {
          *     sandboxing CSP until the user-content domain exists (README §4.7).
          */
         get: operations["getRawBlob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/commits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a revision's history
+         * @description The history page: commits reachable from `ref`, newest first (git's
+         *     date order), optionally only those that change `path`. gitdb
+         *     `CommitService.ListCommits`. Bodies are left out, as on other lists.
+         */
+        get: operations["listCommits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2141,6 +2191,19 @@ export interface components {
             body?: string;
             /** @description Carries a signature. Verification is the forge's (later). */
             signed?: boolean;
+        };
+        CommitPage: {
+            items: components["schemas"]["GitCommit"][];
+            next_cursor?: string | null;
+        };
+        Tag: {
+            name: string;
+            /** @description The ref's target: an annotated tag's object id, or a lightweight tag's commit. */
+            target: string;
+        };
+        TagPage: {
+            items: components["schemas"]["Tag"][];
+            next_cursor?: string | null;
         };
         Signature: {
             name: string;
@@ -6393,6 +6456,36 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listTags: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tags, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getTree: {
         parameters: {
             query?: {
@@ -6507,6 +6600,47 @@ export interface operations {
                 };
             };
             304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCommits: {
+        parameters: {
+            query?: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A file or directory, relative to the root, without leading or trailing `/`; empty is the whole tree. */
+                path?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of commits. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitPage"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

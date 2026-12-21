@@ -508,7 +508,10 @@ func (g *Git) Generation(ctx context.Context, k server.RepoKey) (int64, error) {
 
 // --- refs ---
 
-const heads = "refs/heads/"
+const (
+	heads = "refs/heads/"
+	tags  = "refs/tags/"
+)
 
 func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, limit int) ([]server.Ref, string, error) {
 	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{heads},
@@ -521,6 +524,32 @@ func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, 
 		out = append(out, server.Ref{Name: strings.TrimPrefix(ref.GetName(), heads), Commit: ref.GetTarget()})
 	}
 	return out, r.GetNextPageToken(), nil
+}
+
+func (g *Git) ListTags(ctx context.Context, k server.RepoKey, token string, limit int) ([]server.Ref, string, error) {
+	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{tags},
+		Page: &gitv1.Page{Size: int32(limit), Token: token}})
+	if err != nil {
+		return nil, "", statusError(err)
+	}
+	out := make([]server.Ref, 0, len(r.GetRefs()))
+	for _, ref := range r.GetRefs() {
+		out = append(out, server.Ref{Name: strings.TrimPrefix(ref.GetName(), tags), Commit: ref.GetTarget()})
+	}
+	return out, r.GetNextPageToken(), nil
+}
+
+func (g *Git) ListCommits(ctx context.Context, k server.RepoKey, ref, path, token string, limit int) ([]api.GitCommit, string, server.Pin, error) {
+	f := &gitv1.CommitFilter{Revision: ref}
+	if path != "" {
+		f.Paths = [][]byte{[]byte(path)}
+	}
+	r, err := g.c.Commit.ListCommits(as(ctx), &gitv1.ListCommitsRequest{Header: read(k), Filter: f,
+		Page: &gitv1.Page{Size: int32(limit), Token: token}})
+	if err != nil {
+		return nil, "", server.Pin{}, statusError(err)
+	}
+	return commits(r.GetCommits()), r.GetNextPageToken(), pin(r.GetHeader()), nil
 }
 
 func (g *Git) Branch(ctx context.Context, k server.RepoKey, name string) (string, bool, error) {

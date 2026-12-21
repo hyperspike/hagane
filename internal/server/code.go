@@ -28,6 +28,8 @@ import (
 //	CompareFiles ViewService.GetCompareView's file list, then DiffService.CompareDiff
 //	             with the page's paths (the list is cached by the two ids)
 //	Blame        BlameService.Blame
+//	ListCommits  CommitService.ListCommits (a path filter is literal)
+//	ListTags     RefService.ListRefs (prefix refs/tags/, by name)
 //	Generation   PostgreSQL: the repo's last gitdb generation, from the ref event
 //	             stream (no gitdb call)
 //
@@ -41,6 +43,8 @@ type Git interface {
 	CompareView(ctx context.Context, repo RepoKey, base, head string, threeDot, mergeable bool) (api.CompareView, Pin, error)
 	CompareFiles(ctx context.Context, repo RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
 	Blame(ctx context.Context, repo RepoKey, ref, path string, from, to int) (api.BlameView, Pin, error)
+	ListCommits(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int) ([]api.GitCommit, string, Pin, error)
+	ListTags(ctx context.Context, repo RepoKey, pageToken string, limit int) (tags []Ref, next string, err error)
 	Generation(ctx context.Context, repo RepoKey) (int64, error)
 
 	// Repos and refs:
@@ -331,4 +335,52 @@ func (s *Server) GetBlame(ctx context.Context, req api.GetBlameRequestObject) (a
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "blame", parts...)
 	return api.GetBlame200JSONResponse{Body: view, Headers: api.GetBlame200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
+}
+
+func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObject) (api.ListCommitsResponseObject, error) {
+	r, p := s.repoFrom(ctx), req.Params
+	if err := checkPath(p.Path); err != nil {
+		return nil, err
+	}
+	token, err := cursorOr(p.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit))}
+	fixed := immutable(p.Ref)
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "commits", parts...); err != nil || ok {
+		return api.ListCommits304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	commits, next, pin, err := s.git.ListCommits(ctx, r.key(), p.Ref, p.Path, token, limitOr(p.Limit))
+	if err != nil {
+		return nil, gitError(err)
+	}
+	page := api.CommitPage{Items: commits}
+	if page.Items == nil {
+		page.Items = []api.GitCommit{}
+	}
+	if next != "" {
+		page.NextCursor = encodeCursor(next)
+	}
+	etag, cache := etagFor(pin.Generation, fixed, "commits", parts...)
+	return api.ListCommits200JSONResponse{Body: page, Headers: api.ListCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
+}
+
+func (s *Server) ListTags(ctx context.Context, req api.ListTagsRequestObject) (api.ListTagsResponseObject, error) {
+	token, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	tags, next, err := s.git.ListTags(ctx, s.repoFrom(ctx).key(), token, limitOr(req.Params.Limit))
+	if err != nil {
+		return nil, gitError(err)
+	}
+	page := api.TagPage{Items: make([]api.Tag, 0, len(tags))}
+	for _, t := range tags {
+		page.Items = append(page.Items, api.Tag{Name: t.Name, Target: t.Commit})
+	}
+	if next != "" {
+		page.NextCursor = encodeCursor(next)
+	}
+	return api.ListTags200JSONResponse(page), nil
 }

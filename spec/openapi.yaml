@@ -217,12 +217,16 @@ paths:
     $ref: paths/branch-restore.yaml
   /repos/{owner}/{repo}/branches/{branch}/sync:
     $ref: paths/branch-sync.yaml
+  /repos/{owner}/{repo}/tags:
+    $ref: paths/tags.yaml
   /repos/{owner}/{repo}/tree:
     $ref: paths/code-tree.yaml
   /repos/{owner}/{repo}/blob:
     $ref: paths/code-blob.yaml
   /repos/{owner}/{repo}/raw:
     $ref: paths/code-raw.yaml
+  /repos/{owner}/{repo}/commits:
+    $ref: paths/code-commits.yaml
   /repos/{owner}/{repo}/commits/{sha}:
     $ref: paths/code-commit.yaml
   /repos/{owner}/{repo}/compare:
@@ -532,6 +536,12 @@ components:
       $ref: components/branches.yaml#/SyncResult
     GitCommit:
       $ref: components/code.yaml#/GitCommit
+    CommitPage:
+      $ref: components/code.yaml#/CommitPage
+    Tag:
+      $ref: components/code.yaml#/Tag
+    TagPage:
+      $ref: components/code.yaml#/TagPage
     Signature:
       $ref: components/code.yaml#/Signature
     TreeEntry:

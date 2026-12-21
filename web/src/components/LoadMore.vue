@@ -1,11 +1,11 @@
 <script setup lang="ts">
-defineProps<{ loading: boolean }>();
+withDefaults(defineProps<{ loading: boolean; label?: string }>(), { label: "Show more" });
 defineEmits<{ more: [] }>();
 </script>
 
 <template>
   <div class="load-more">
-    <button type="button" class="btn" :disabled="loading" @click="$emit('more')">{{ loading ? "Loading…" : "Show more" }}</button>
+    <button type="button" class="btn" :disabled="loading" @click="$emit('more')">{{ loading ? "Loading…" : label }}</button>
   </div>
 </template>
 

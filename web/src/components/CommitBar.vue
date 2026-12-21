@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // The latest-commit strip on top of a file table or file view.
 import type { GitCommit } from "@/api/types";
+import type { RouteLocationRaw } from "vue-router";
 import type { RepoRef } from "@/lib/links";
 import { commitLink } from "@/lib/links";
 import { shortSha } from "@/lib/format";
 import Avatar from "./Avatar.vue";
+import Icon from "./Icon.vue";
 import RelTime from "./RelTime.vue";
 
-defineProps<{ repo: RepoRef; commit: GitCommit }>();
+defineProps<{ repo: RepoRef; commit: GitCommit; history?: RouteLocationRaw }>();
 </script>
 
 <template>
@@ -18,6 +20,7 @@ defineProps<{ repo: RepoRef; commit: GitCommit }>();
     <RouterLink :to="commitLink(repo, commit.id)" class="subject link-plain ellipsis">{{ commit.subject }}</RouterLink>
     <span class="spacer" />
     <RelTime :at="commit.committer.date" class="muted when" />
+    <RouterLink v-if="history" :to="history" class="btn btn-small history"><Icon name="history" />History</RouterLink>
   </div>
 </template>
 
@@ -41,7 +44,8 @@ defineProps<{ repo: RepoRef; commit: GitCommit }>();
 }
 
 @media (max-width: 767.98px) {
-  .sha {
+  .sha,
+  .when {
     display: none;
   }
 }

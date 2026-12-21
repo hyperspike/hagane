@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bytes, plural, relativeTime, shortSha } from "./format.ts";
+import { bytes, dayLabel, groupBy, plural, relativeTime, shortSha } from "./format.ts";
 import { linesOf, messageRest } from "./text.ts";
 
 test("relativeTime", () => {
@@ -39,4 +39,11 @@ test("messageRest drops the subject paragraph", () => {
   assert.equal(messageRest("Print a widget"), "");
   assert.equal(messageRest("Print a widget\n\nSigned-off-by: Alice"), "Signed-off-by: Alice");
   assert.equal(messageRest("Two-line\nsubject\n\nBody one.\n\nBody two.\n"), "Body one.\n\nBody two.");
+});
+
+test("dayLabel and groupBy", () => {
+  assert.equal(dayLabel("2026-12-20T23:30:00Z", "UTC"), "Dec 20, 2026");
+  assert.equal(dayLabel("2026-12-20T23:30:00Z", "Asia/Tokyo"), "Dec 21, 2026");
+  const g = groupBy(["a1", "a2", "b1", "a3"], (s) => s[0]!);
+  assert.deepEqual(g.map((x) => [x.key, x.items.length]), [["a", 2], ["b", 1], ["a", 1]]);
 });
