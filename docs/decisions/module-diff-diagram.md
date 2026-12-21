@@ -1,10 +1,11 @@
 # Decision: a diagram of what a change does to the architecture
 
 Status: accepted in part, 2026-12-21. Built: the module diff, its Mermaid
-drawing, `graph_diff` with `diagram: mermaid` and `codeboard client
-diagram`. Not yet built: an SVG drawing, a portal view, and `pr_triage`
-attaching the diagram to its comment. Code: `internal/codegraph/modulediff.go`,
-`internal/codegraph/export/mermaid.go`, `internal/client/diagram.go`,
+and SVG drawings, `graph_diff` with `diagram: mermaid|svg` and `codeboard
+client diagram`. Not yet built: a portal view, and `pr_triage` attaching
+the diagram to its comment. Code: `internal/codegraph/modulediff.go`,
+`internal/codegraph/export/mermaid.go`, `internal/codegraph/export/diffsvg.go`,
+`internal/client/diagram.go`,
 `cmd/codeboard/client_diagram.go`.
 
 Archify's `archify-pr` skill attaches a diagram of a pull request's
@@ -76,6 +77,35 @@ neighbourhood, never a change.
     diagram and one built from the export tests' hostile strings both
     render, and their SVGs hold no script, event handler or external link.
 
+- **SVG, laid out here rather than from the stored layout.** The first
+  plan took positions from the base branch's stored layout
+  (`code-graph-layout.md`). That fails three ways: a client drawing two
+  extractions has no stored layout, the modules a change adds have no
+  stored position, and a force layout of packages scattered by community
+  reads worse than a drawing of who imports whom. `DiffSVG` lays out the
+  few modules drawn itself (`diffLayout`):
+  - **Layers.** Modules go in layers from left to right, each module in
+    the layer of the longest import chain reaching it, so what a module
+    imports lies to its right. Cycles are broken by a depth-first search in
+    key order, for ranking only: a cycle's back edge is still drawn, looping
+    below the boxes.
+  - **Order within a layer.** By key, then four sweeps of the barycentre
+    heuristic, which pulls connected modules level and reduces crossings.
+  - **Unconnected modules.** Changed modules with no drawn dependency sit
+    in a grid below the layers.
+  - **Gaps and canvas.** The gap after a layer fits the widest rule label
+    on an edge leaving it, and the canvas fits the header and the legend.
+  Every tie breaks by key, so the bytes depend only on the diff. Positions
+  move only when the modules drawn do, which is the stability the stored
+  layout was meant to give.
+- **The SVG is as plain as the graph export's.** It holds only `svg`, `g`,
+  `rect`, `path`, `text`, `title` and `desc` elements. Arrowheads are
+  computed paths rather than markers, so it has no `url()` reference, no
+  script, no link and no event handler. Every string is escaped XML text,
+  and a test parses hostile output strictly against that allowlist. Each
+  box and arrow has a `<title>`, so a browser shows the module, its counts
+  and the import's file and line on hover.
+
 ## Measured
 
 `codeboard client diagram` on this repository, from `6dbd454` to
@@ -88,15 +118,11 @@ fixtures those commits added stayed out.
 
 ## Not built yet
 
-- **SVG.** It would draw the module diff at stable positions for
-  surfaces that do not render Mermaid. The stored layout moves when
-  communities change (`code-graph-layout.md`), so the positions would come
-  from the base branch's layout. That branch is usually `main`, which moves
-  more slowly than a pull request.
 - **Portal.** The diff view would get the diagram, from an API endpoint
   that returns the module diff.
 - **`pr_triage`** would attach the Mermaid diagram to the comment it
-  posts. Until then, CI can post `codeboard client diagram` output itself.
+  posts. The SVG is for surfaces that do not render Mermaid: the portal,
+  documents, and CI artefacts. Until then, CI can post `codeboard client diagram` output itself.
 
 ## Open questions
 

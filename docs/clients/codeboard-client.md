@@ -116,7 +116,7 @@ reconnect them (`/mcp` in Claude Code) to start a new one.
 | `codeboard client daemon list\|status\|stop` | The watch list; sessions and watchers; drain and exit |
 | `codeboard client sync` | Sync the checked-out commit once and print the outcome |
 | `codeboard client report [-o FILE\|-]` | Write the branch's graph report to `GRAPH_REPORT.md` (see below) |
-| `codeboard client diagram --base REV [--rev REV]` | Draw a change's modules, dependencies and broken or fixed rules as Mermaid (see "Pull requests"); sends nothing |
+| `codeboard client diagram --base REV [--rev REV] [--format mermaid\|svg]` | Draw a change's modules, dependencies and broken or fixed rules as Mermaid or SVG (see "Pull requests"); sends nothing |
 | `codeboard client watch` | Commit sync only, in the foreground |
 | `codeboard client mcp` | MCP on stdio only |
 | `codeboard client agents list [--all]` | List your agents and their live sessions |
@@ -374,9 +374,11 @@ dependencies between modules it adds (thick) or removes (dashed), and the
 `.codeboard/rules` violations it introduces or fixes, labelled on their
 import chains. It extracts both trees locally, so CI needs no server, and
 the same change always gives the same text. Wrap it in a ```` ```mermaid ````
-block in the comment. For two branches already synced, `graph_diff` with
-`diagram: mermaid` returns the same diagram from the server
-(`docs/decisions/module-diff-diagram.md`).
+block in the comment. `--format svg` draws the same diagram as a
+standalone SVG, laid out with importers left of what they import, for
+places that do not render Mermaid. For two branches already synced,
+`graph_diff` with `diagram: mermaid` or `diagram: svg` returns the same
+diagram from the server (`docs/decisions/module-diff-diagram.md`).
 
 ## Graph hints before reads and searches
 

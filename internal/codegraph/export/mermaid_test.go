@@ -13,6 +13,8 @@ func moduleDiff() codegraph.ModuleDiff {
 	return codegraph.ModuleDiff{
 		Base: codegraph.Graph{Repo: "codeboard", Ref: "main", HeadCommit: "0123456789abcdef0123"},
 		Head: codegraph.Graph{Repo: "codeboard", Ref: "feature/x", HeadCommit: "fedcba9876543210fedc"},
+		Counts: codegraph.ModuleDiffCounts{ModulesAdded: 2, ModulesRemoved: 1, ModulesChanged: 1, DependenciesAdded: 3,
+			DependenciesRemoved: 1, RulesBroken: 1, RulesFixed: 1, OtherFiles: 2},
 		Modules: []codegraph.DiffModule{
 			{Key: "api", Status: codegraph.DiffChanged, Added: 2, Changed: 1},
 			{Key: "cache", Status: codegraph.DiffAdded, Added: 3},

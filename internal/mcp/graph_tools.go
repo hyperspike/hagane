@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -223,7 +224,7 @@ type graphDiffIn struct {
 	Since string `json:"since,omitempty" jsonschema:"instead of base: a commit (SHA or 7+ digit prefix) the head branch was synced at; compares the branch then and now"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum node and edge changes listed, each (default 50, max 200)"`
 	// Diagram, Files and Modules ask for the change drawn at module level.
-	Diagram string   `json:"diagram,omitempty" jsonschema:"mermaid: return the change at module level (modules added, removed or changed, dependencies between modules added or removed, rule violations introduced or fixed) with a Mermaid flowchart of it, instead of node and edge lists; needs base, not since"`
+	Diagram string   `json:"diagram,omitempty" jsonschema:"mermaid or svg: return the change at module level (modules added, removed or changed, dependencies between modules added or removed, rule violations introduced or fixed) with a Mermaid flowchart of it, instead of node and edge lists; needs base, not since"`
 	Files   []string `json:"files,omitempty" jsonschema:"with diagram: the change's paths, e.g. a pull request's, so modules whose edits change no declaration still count as changed"`
 	Modules int      `json:"modules,omitempty" jsonschema:"with diagram: most modules drawn, rule chains and added or removed modules first (default 40, max 150)"`
 }
@@ -371,7 +372,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"and fixed, per tool (tools that uploaded to only one side, or had no upload by the since commit, are not_compared). "+
 		"With diagram: mermaid, it returns the change at module level instead (Go packages, other languages' files and dependencies, "+
 		"as graph_rules sees them): modules added, removed or changed, dependencies between them added or removed, the head's rule "+
-		"violations it introduces or fixes, and a deterministic Mermaid flowchart of that to paste into a pull request comment."), g.diff)
+		"violations it introduces or fixes, and a deterministic drawing of that: a Mermaid flowchart to paste into a pull request comment, "+
+		"or (diagram: svg) a standalone SVG laid out in layers, importers left of what they import."), g.diff)
 	mcp.AddTool(s, add("graph_impact", "Assess a change, such as a pull request: the declarations it changes in the base branch, what depends "+
 		"on them within depth hops (by file), the test files that depend on them (looked for beyond depth), and the communities touched. With head, a synced "+
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
@@ -700,8 +702,10 @@ func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in grap
 
 // diffDiagram is graph_diff with diagram: the module diff and its drawing.
 func (g *graphTools) diffDiagram(ctx context.Context, p memory.Principal, ref codegraph.GraphRef, in graphDiffIn) (any, error) {
-	if !strings.EqualFold(strings.TrimSpace(in.Diagram), "mermaid") {
-		return nil, &memory.ValidationError{Msg: "diagram must be mermaid"}
+	format := strings.ToLower(strings.TrimSpace(in.Diagram))
+	draw := map[string]func(io.Writer, codegraph.ModuleDiff) error{"mermaid": export.DiffMermaid, "svg": export.DiffSVG}[format]
+	if draw == nil {
+		return nil, &memory.ValidationError{Msg: "diagram must be mermaid or svg"}
 	}
 	if in.Since != "" {
 		return nil, &memory.ValidationError{Msg: "diagram compares two branches: give base, not since"}
@@ -711,10 +715,10 @@ func (g *graphTools) diffDiagram(ctx context.Context, p memory.Principal, ref co
 		return nil, err
 	}
 	var b strings.Builder
-	if err := export.DiffMermaid(&b, d); err != nil {
+	if err := draw(&b, d); err != nil {
 		return nil, err
 	}
-	return moduleDiagram{ModuleDiff: d, Format: "mermaid", Diagram: b.String()}, nil
+	return moduleDiagram{ModuleDiff: d, Format: format, Diagram: b.String()}, nil
 }
 
 // moduleDiagram is graph_diff's result with diagram.

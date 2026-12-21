@@ -3,8 +3,8 @@
 Status: proposal, 2026-12-20. Sections 4 (baselines, with the
 architecture rules they need), 6 (unresolved calls), 1 (complexity and
 hotspots), 2 (components and drift) and 3 (todos that cite problems)
-are built; section 5 is built in part (2026-12-21: the Mermaid
-diagram, in `graph_diff` and `codeboard client diagram`), and its UI will
+are built; section 5 is built in part (2026-12-21: Mermaid and SVG
+diagrams, in `graph_diff` and `codeboard client diagram`), and its UI will
 be Hagane's. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
 Apache-2.0), not from running it. Checked again on 2026-12-21: v3.4.0 is
@@ -174,12 +174,13 @@ so it cannot go stale.
 
 ## 5. A diagram of what a pull request changes
 
-**Built in part** 2026-12-21: the module diff and its Mermaid drawing,
-from `graph_diff` with `diagram: mermaid` and from `codeboard client
-diagram --base REV` without a server. See
-[module diff diagrams](../decisions/module-diff-diagram.md). The SVG drawn
-at stored positions, a portal view and `pr_triage` attaching it are not
-built.
+**Built in part** 2026-12-21: the module diff and its Mermaid and SVG
+drawings, from `graph_diff` with `diagram: mermaid|svg` and from
+`codeboard client diagram --base REV` without a server. See
+[module diff diagrams](../decisions/module-diff-diagram.md). The SVG is
+laid out in layers by the renderer, not from the stored layout, which
+the proposal below assumed. A portal view and `pr_triage` attaching the
+diagram are not built.
 
 **Archify:** the `archify-pr` skill attaches a diagram of a pull request's
 architectural change to the GitHub PR or GitLab MR.
@@ -239,4 +240,4 @@ unresolved calls, so "no callers" comes with a warning attached.
 3. Complexity and hotspots (1).
 4. Findings to todos (3), once rules and findings exist to feed it.
 5. Components and drift (2), as an extension of rules.
-6. PR diff diagrams (5). Mermaid done; SVG, portal and `pr_triage` next.
+6. PR diff diagrams (5). Mermaid and SVG done; portal and `pr_triage` next.

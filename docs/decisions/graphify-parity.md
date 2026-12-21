@@ -83,7 +83,7 @@ Roughly in order of size.
    (`docs/roadmap/archify-gaps.md`, section 5). Closed in part on
    2026-12-21: `graph_diff` with `diagram: mermaid` and `codeboard client
    diagram` draw a change at module level, with the rules it breaks or
-   fixes (`module-diff-diagram.md`). Still open: an SVG drawing, and a
+   fixes, as Mermaid or SVG (`module-diff-diagram.md`). Still open: a
    Mermaid call flow of one function, as graphify draws.
 5. **Terse lookups.** graphify's `def`, `callers`, `callees`, `chain`,
    `importers`, `tests` and `outline` answer with bare `file:line` lines,
@@ -131,7 +131,7 @@ Languages follow `extraction-coverage.md`. For the other gaps:
 5. ~~Instructions for other assistants, hub scores and hyperedges.~~ Done.
 6. A token and answer-quality benchmark against a grep-and-read baseline
    and graphify (`token-benchmark.md`).
-7. ~~A module-level diff in Mermaid (gap 4).~~ Done; SVG next.
+7. ~~A module-level diff in Mermaid and SVG (gap 4).~~ Done.
 8. Ruby and PHP, which also unblock RPC linking (gap 1).
 
 ## Since the first comparison
