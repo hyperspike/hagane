@@ -29,3 +29,4 @@
 - [Spec toolchain](spikes/spec-toolchain/README.md)
 - [Page-shaped gitdb RPCs](spikes/page-views/README.md)
 - [Speculative merge](spikes/merge-queue/README.md)
+- [The look: recon](spikes/ui-look/README.md)
