@@ -50,3 +50,26 @@ func TestHighlight(t *testing.T) {
 		t.Error("over the limit highlighted")
 	}
 }
+
+func TestHighlightPatch(t *testing.T) {
+	patch := "@@ -1,3 +1,3 @@\n package main\n-// old\n+var x = \"new\"\n \n\\ No newline at end of file\n"
+	hl, ok := markup.HighlightPatch("main.go", patch)
+	if !ok || len(hl) != 6 {
+		t.Fatalf("%v %d", ok, len(hl))
+	}
+	text := func(l [][2]string) (s string) {
+		for _, r := range l {
+			s += r[1]
+		}
+		return
+	}
+	if len(hl[0]) != 0 || len(hl[5]) != 0 || text(hl[1]) != "package main" || text(hl[2]) != "// old" || text(hl[3]) != `var x = "new"` {
+		t.Fatalf("%q", hl)
+	}
+	if hl[2][0][0] != markup.Comment || hl[1][0][0] != markup.Keyword {
+		t.Errorf("classes: %q", hl)
+	}
+	if _, ok := markup.HighlightPatch("notes.unknownext", patch); ok {
+		t.Error("unknown file highlighted")
+	}
+}

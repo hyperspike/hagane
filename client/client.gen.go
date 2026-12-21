@@ -1088,9 +1088,12 @@ type BlameRange struct {
 	Count    int    `json:"count"`
 
 	// FirstLine In the file at the revision, from 1.
-	FirstLine     int      `json:"first_line"`
-	Lines         []string `json:"lines"`
-	OrigFirstLine int      `json:"orig_first_line"`
+	FirstLine int `json:"first_line"`
+
+	// Highlight With `highlight`, one entry per line of `lines` (see BlobView.highlight).
+	Highlight     *[][]HighlightRun `json:"highlight,omitempty"`
+	Lines         []string          `json:"lines"`
+	OrigFirstLine int               `json:"orig_first_line"`
 
 	// OrigPath Where the lines were in `commit_id`, when it differs.
 	OrigPath *string `json:"orig_path,omitempty"`
@@ -1562,6 +1565,11 @@ type FileDiff struct {
 	Additions int  `json:"additions"`
 	Binary    bool `json:"binary"`
 	Deletions int  `json:"deletions"`
+
+	// Highlight With `highlight`, one entry per line of `patch` (see
+	// BlobView.highlight), for the code after its leading +, - or
+	// space; @@ lines have none. Each side is highlighted as one text.
+	Highlight *[][]HighlightRun `json:"highlight,omitempty"`
 
 	// OldPath Renames and copies only.
 	OldPath *string `json:"old_path,omitempty"`
@@ -2490,6 +2498,9 @@ type EnterpriseParam = string
 // FilePathParam defines model for FilePathParam.
 type FilePathParam = string
 
+// HighlightParam defines model for HighlightParam.
+type HighlightParam = bool
+
 // IdempotencyKeyParam defines model for IdempotencyKeyParam.
 type IdempotencyKeyParam = string
 
@@ -2818,6 +2829,10 @@ type GetBlameParams struct {
 	// ToLine Last line, inclusive; at most 5000 lines after from_line.
 	ToLine *int `form:"to_line,omitempty" json:"to_line,omitempty"`
 
+	// Highlight Add syntax runs (`highlight`) to the code in the answer, when a lexer
+	// fits the file. See BlobView.highlight for the classes.
+	Highlight *HighlightParam `form:"highlight,omitempty" json:"highlight,omitempty"`
+
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
@@ -2887,6 +2902,10 @@ type ListCommitsParams struct {
 
 // GetCommitParams defines parameters for GetCommit.
 type GetCommitParams struct {
+	// Highlight Add syntax runs (`highlight`) to the code in the answer, when a lexer
+	// fits the file. See BlobView.highlight for the classes.
+	Highlight *HighlightParam `form:"highlight,omitempty" json:"highlight,omitempty"`
+
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
@@ -2915,6 +2934,10 @@ type ListCompareFilesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Highlight Add syntax runs (`highlight`) to the code in the answer, when a lexer
+	// fits the file. See BlobView.highlight for the classes.
+	Highlight *HighlightParam `form:"highlight,omitempty" json:"highlight,omitempty"`
 
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
@@ -14748,6 +14771,18 @@ func NewGetBlameRequest(server string, owner OwnerParam, repo RepoParam, params 
 
 		}
 
+		if params.Highlight != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "highlight", *params.Highlight, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -15657,6 +15692,33 @@ func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha Co
 		return nil, err
 	}
 
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Highlight != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "highlight", *params.Highlight, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -15864,6 +15926,18 @@ func NewListCompareFilesRequest(server string, owner OwnerParam, repo RepoParam,
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Highlight != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "highlight", *params.Highlight, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

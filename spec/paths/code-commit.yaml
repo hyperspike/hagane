@@ -14,6 +14,7 @@ get:
   x-agent: allow
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/CommitIDParam'
+    - $ref: '../openapi.yaml#/components/parameters/HighlightParam'
     - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
   responses:
     '200':

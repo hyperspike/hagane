@@ -7,12 +7,18 @@ import { parsePatch } from "@/lib/diff";
 import type { RepoRef } from "@/lib/links";
 import { blobLink } from "@/lib/links";
 import DiffStat from "./DiffStat.vue";
+import CodeRuns from "./CodeRuns.vue";
 import Icon from "./Icon.vue";
 
 const props = defineProps<{ repo: RepoRef; file: FileDiff | FileStat; headId: string; id?: string }>();
 const open = ref(true);
 const patch = computed(() => ("patch" in props.file ? props.file.patch : undefined));
 const rows = computed(() => (patch.value ? parsePatch(patch.value) : []));
+// The server's runs are one per patch line, as are the rows; else none.
+const runs = computed(() => {
+  const hl = "highlight" in props.file ? props.file.highlight : undefined;
+  return hl && hl.length === rows.value.length ? hl : undefined;
+});
 const statusLabel: Record<FileStat["status"], string> = {
   added: "Added",
   deleted: "Deleted",
@@ -56,7 +62,7 @@ const statusLabel: Record<FileStat["status"], string> = {
               <tr v-else :class="r.kind">
                 <td class="code-num">{{ r.oldLine }}</td>
                 <td class="code-num">{{ r.newLine }}</td>
-                <td class="code-line"><span class="mark" aria-hidden="true">{{ r.kind === "add" ? "+" : r.kind === "del" ? "-" : " " }}</span><span class="sr-only">{{ r.kind === "add" ? "Added: " : r.kind === "del" ? "Removed: " : "" }}</span>{{ r.text }}</td>
+                <td class="code-line"><span class="mark" aria-hidden="true">{{ r.kind === "add" ? "+" : r.kind === "del" ? "-" : " " }}</span><span class="sr-only">{{ r.kind === "add" ? "Added: " : r.kind === "del" ? "Removed: " : "" }}</span><CodeRuns :text="r.text" :runs="runs?.[i]" /></td>
               </tr>
             </template>
           </tbody>

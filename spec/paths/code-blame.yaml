@@ -20,6 +20,7 @@ get:
       in: query
       description: Last line, inclusive; at most 5000 lines after from_line.
       schema: {type: integer, minimum: 1}
+    - $ref: '../openapi.yaml#/components/parameters/HighlightParam'
     - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
   responses:
     '200':

@@ -498,6 +498,11 @@
           "minimum": 1,
           "type": "integer"
         },
+        "highlight": {
+          "default": false,
+          "description": "Add syntax runs (`highlight`) to the code in the answer, when a lexer\nfits the file. See BlobView.highlight for the classes.\n",
+          "type": "boolean"
+        },
         "if_none_match": {
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
@@ -547,6 +552,10 @@
         "from_line": {
           "in": "query",
           "name": "from_line"
+        },
+        "highlight": {
+          "in": "query",
+          "name": "highlight"
         },
         "if_none_match": {
           "in": "header",
@@ -769,6 +778,11 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "highlight": {
+          "default": false,
+          "description": "Add syntax runs (`highlight`) to the code in the answer, when a lexer\nfits the file. See BlobView.highlight for the classes.\n",
+          "type": "boolean"
+        },
         "if_none_match": {
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
@@ -803,6 +817,10 @@
     "x-operation": {
       "agent": "allow",
       "args": {
+        "highlight": {
+          "in": "query",
+          "name": "highlight"
+        },
         "if_none_match": {
           "in": "header",
           "name": "If-None-Match"
@@ -2078,6 +2096,11 @@
           "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
           "type": "string"
         },
+        "highlight": {
+          "default": false,
+          "description": "Add syntax runs (`highlight`) to the code in the answer, when a lexer\nfits the file. See BlobView.highlight for the classes.\n",
+          "type": "boolean"
+        },
         "if_none_match": {
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
@@ -2125,6 +2148,10 @@
         "head_id": {
           "in": "query",
           "name": "head_id"
+        },
+        "highlight": {
+          "in": "query",
+          "name": "highlight"
         },
         "if_none_match": {
           "in": "header",

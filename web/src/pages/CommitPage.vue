@@ -21,7 +21,7 @@ const { ref: repoRef } = useRepo();
 const sha = computed(() => param(route.params.sha));
 const view = useLoad(
   () => [repoRef.value, sha.value],
-  () => call(api.GET("/repos/{owner}/{repo}/commits/{sha}", { params: { path: { ...repoRef.value, sha: sha.value } } })),
+  () => call(api.GET("/repos/{owner}/{repo}/commits/{sha}", { params: { path: { ...repoRef.value, sha: sha.value }, query: { highlight: true } } })),
 );
 const totals = computed(() => {
   const files = view.data?.files ?? [];

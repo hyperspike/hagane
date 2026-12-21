@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import type { GitCommit } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import Breadcrumb from "@/components/Breadcrumb.vue";
+import CodeRuns from "@/components/CodeRuns.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
@@ -20,7 +21,7 @@ const path = computed(() => param(route.params.path));
 
 const blame = useLoad(
   () => [repoRef.value, gitRef.value, path.value],
-  () => call(api.GET("/repos/{owner}/{repo}/blame", { params: { path: repoRef.value, query: { ref: gitRef.value, path: path.value } } })),
+  () => call(api.GET("/repos/{owner}/{repo}/blame", { params: { path: repoRef.value, query: { ref: gitRef.value, path: path.value, highlight: true } } })),
 );
 const commits = computed(() => new Map<string, GitCommit>((blame.data?.commits ?? []).map((c) => [c.id, c])));
 </script>
@@ -48,7 +49,7 @@ const commits = computed(() => new Map<string, GitCommit>((blame.data?.commits ?
                   </div>
                 </td>
                 <td class="code-num">{{ r.first_line + i }}</td>
-                <td class="code-line">{{ line }}</td>
+                <td class="code-line"><CodeRuns :text="line" :runs="r.highlight?.length === r.lines.length ? r.highlight[i] : undefined" /></td>
               </tr>
             </template>
           </tbody>

@@ -4311,6 +4311,7 @@ paths:
       x-agent: allow
       parameters:
         - $ref: '#/components/parameters/CommitIDParam'
+        - $ref: '#/components/parameters/HighlightParam'
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
         '200':
@@ -4429,6 +4430,7 @@ paths:
             pattern: ^[0-9a-f]{40}([0-9a-f]{24})?$
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/HighlightParam'
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
         '200':
@@ -4479,6 +4481,7 @@ paths:
           schema:
             type: integer
             minimum: 1
+        - $ref: '#/components/parameters/HighlightParam'
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
         '200':
@@ -4907,6 +4910,15 @@ components:
       schema:
         type: string
         pattern: ^[0-9a-f]{40}([0-9a-f]{24})?$
+    HighlightParam:
+      name: highlight
+      in: query
+      description: |
+        Add syntax runs (`highlight`) to the code in the answer, when a lexer
+        fits the file. See BlobView.highlight for the classes.
+      schema:
+        type: boolean
+        default: false
     IfNoneMatchParam:
       name: If-None-Match
       in: header
@@ -5844,6 +5856,16 @@ components:
             patch_truncated:
               type: boolean
               description: Over 512 KiB; fetch the raw diff instead (later).
+            highlight:
+              type: array
+              description: |
+                With `highlight`, one entry per line of `patch` (see
+                BlobView.highlight), for the code after its leading +, - or
+                space; @@ lines have none. Each side is highlighted as one text.
+              items:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HighlightRun'
     MergeStatus:
       type: object
       required:
@@ -5963,6 +5985,13 @@ components:
           type: array
           items:
             type: string
+        highlight:
+          type: array
+          description: With `highlight`, one entry per line of `lines` (see BlobView.highlight).
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/HighlightRun'
     BlameView:
       type: object
       description: Lines with the commit that last changed each, for the blame page.

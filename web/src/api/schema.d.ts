@@ -2717,6 +2717,12 @@ export interface components {
             patch?: string;
             /** @description Over 512 KiB; fetch the raw diff instead (later). */
             patch_truncated: boolean;
+            /**
+             * @description With `highlight`, one entry per line of `patch` (see
+             *     BlobView.highlight), for the code after its leading +, - or
+             *     space; @@ lines have none. Each side is highlighted as one text.
+             */
+            highlight?: components["schemas"]["HighlightRun"][][];
         };
         MergeStatus: {
             mergeable: boolean;
@@ -2767,6 +2773,8 @@ export interface components {
             orig_path?: string;
             orig_first_line: number;
             lines: string[];
+            /** @description With `highlight`, one entry per line of `lines` (see BlobView.highlight). */
+            highlight?: components["schemas"]["HighlightRun"][][];
         };
         /** @description Lines with the commit that last changed each, for the blame page. */
         BlameView: {
@@ -3735,6 +3743,11 @@ export interface components {
         FilePathParam: string;
         /** @description A full commit id. */
         CommitIDParam: string;
+        /**
+         * @description Add syntax runs (`highlight`) to the code in the answer, when a lexer
+         *     fits the file. See BlobView.highlight for the classes.
+         */
+        HighlightParam: boolean;
         /** @description An `ETag` from an earlier read; 304 when it still holds. */
         IfNoneMatchParam: string;
         /** @description Retrying with the same key returns the first result. */
@@ -7903,7 +7916,13 @@ export interface operations {
     };
     getCommit: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Add syntax runs (`highlight`) to the code in the answer, when a lexer
+                 *     fits the file. See BlobView.highlight for the classes.
+                 */
+                highlight?: components["parameters"]["HighlightParam"];
+            };
             header?: {
                 /** @description An `ETag` from an earlier read; 304 when it still holds. */
                 "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
@@ -7985,6 +8004,11 @@ export interface operations {
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
+                /**
+                 * @description Add syntax runs (`highlight`) to the code in the answer, when a lexer
+                 *     fits the file. See BlobView.highlight for the classes.
+                 */
+                highlight?: components["parameters"]["HighlightParam"];
             };
             header?: {
                 /** @description An `ETag` from an earlier read; 304 when it still holds. */
@@ -8026,6 +8050,11 @@ export interface operations {
                 from_line?: number;
                 /** @description Last line, inclusive; at most 5000 lines after from_line. */
                 to_line?: number;
+                /**
+                 * @description Add syntax runs (`highlight`) to the code in the answer, when a lexer
+                 *     fits the file. See BlobView.highlight for the classes.
+                 */
+                highlight?: components["parameters"]["HighlightParam"];
             };
             header?: {
                 /** @description An `ETag` from an earlier read; 304 when it still holds. */

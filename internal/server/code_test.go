@@ -306,3 +306,52 @@ func TestBlobHighlight(t *testing.T) {
 		t.Fatalf("binary: %s", png.Body)
 	}
 }
+
+func TestBlameAndDiffHighlight(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	bl, err := bob.GetBlameWithResponse(ctx, "acme", "widgets", &client.GetBlameParams{Path: "cmd/widgets/main.go", Highlight: ptr(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bl.StatusCode() != 200 {
+		t.Fatalf("blame: %d %s", bl.StatusCode(), bl.Body)
+	}
+	for _, r := range bl.JSON200.Ranges {
+		if hl := val(r.Highlight); len(hl) != len(r.Lines) {
+			t.Fatalf("blame range %+v", r)
+		}
+	}
+	if first := val(bl.JSON200.Ranges[0].Highlight); first[0][0][0] != "k" {
+		t.Errorf("blame line 1: %v", first)
+	}
+
+	tip := h.srv.Git.Tip(fixture.RepoWidgets, "main")
+	c, _ := bob.GetCommitWithResponse(ctx, "acme", "widgets", tip, &client.GetCommitParams{Highlight: ptr(true)})
+	if c.StatusCode() != 200 {
+		t.Fatalf("commit: %d %s", c.StatusCode(), c.Body)
+	}
+	for _, f := range c.JSON200.Files {
+		hl := val(f.Highlight)
+		lines := strings.Split(strings.TrimSuffix(val(f.Patch), "\n"), "\n")
+		if strings.HasSuffix(f.Path, ".go") && len(hl) != len(lines) {
+			t.Errorf("%s: %d runs for %d patch lines", f.Path, len(hl), len(lines))
+		}
+	}
+	plain, _ := bob.GetCommitWithResponse(ctx, "acme", "widgets", tip, &client.GetCommitParams{})
+	if plain.JSON200.Files[0].Highlight != nil || plain.HTTPResponse.Header.Get("ETag") == c.HTTPResponse.Header.Get("ETag") {
+		t.Errorf("unasked: %s", plain.Body)
+	}
+
+	cmp, _ := bob.CompareCommitsWithResponse(ctx, "acme", "widgets", &client.CompareCommitsParams{Base: "main", Head: "feature/x"})
+	files, _ := bob.ListCompareFilesWithResponse(ctx, "acme", "widgets", &client.ListCompareFilesParams{BaseId: val(cmp.JSON200.DiffBaseId),
+		HeadId: cmp.JSON200.HeadId, Highlight: ptr(true)})
+	if files.StatusCode() != 200 {
+		t.Fatalf("compare files: %d %s", files.StatusCode(), files.Body)
+	}
+	for _, f := range files.JSON200.Files {
+		if strings.HasSuffix(f.Path, ".go") && f.Highlight == nil {
+			t.Errorf("%s has no runs", f.Path)
+		}
+	}
+}

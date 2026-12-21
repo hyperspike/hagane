@@ -36,7 +36,7 @@ async function loadFiles(cursor?: string) {
   try {
     const p = await call(
       api.GET("/repos/{owner}/{repo}/compare/files", {
-        params: { path: repoRef.value, query: { base_id: v.diff_base_id ?? v.base_id, head_id: v.head_id, limit: 50, ...(cursor ? { cursor } : {}) } },
+        params: { path: repoRef.value, query: { base_id: v.diff_base_id ?? v.base_id, head_id: v.head_id, limit: 50, highlight: true, ...(cursor ? { cursor } : {}) } },
       }),
     );
     if (view.data !== v) return;

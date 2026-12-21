@@ -114,3 +114,66 @@ func classOf(t chroma.TokenType) string {
 	}
 	return ""
 }
+
+// HighlightLines highlights lines (without their newlines) as one text, and
+// returns exactly one entry per line.
+func HighlightLines(filename, language string, lines []string) ([][][2]string, bool) {
+	hl, ok := Highlight(filename, language, strings.Join(lines, "\n")+"\n")
+	if !ok {
+		return nil, false
+	}
+	out := make([][][2]string, len(lines))
+	for i := range out {
+		if i < len(hl) {
+			out[i] = hl[i]
+		} else {
+			out[i] = [][2]string{}
+		}
+	}
+	return out, true
+}
+
+// HighlightPatch highlights a unified diff's code: the old side (context
+// and deletions) and the new side (context and additions) each as one text,
+// so a deletion is read as the code it was. It returns one entry per patch
+// line, without the +, - or space each line starts with; @@ and "\ No
+// newline" lines get no runs.
+func HighlightPatch(filename, patch string) ([][][2]string, bool) {
+	lines := strings.Split(strings.TrimSuffix(patch, "\n"), "\n")
+	var oldText, newText []string
+	type ref struct{ side, at int } // side: 0 none, 1 old, 2 new
+	refs := make([]ref, len(lines))
+	for i, l := range lines {
+		if l == "" {
+			l = " " // a context line that git wrote without its space
+		}
+		switch l[0] {
+		case ' ':
+			refs[i] = ref{2, len(newText)}
+			oldText, newText = append(oldText, l[1:]), append(newText, l[1:])
+		case '-':
+			refs[i] = ref{1, len(oldText)}
+			oldText = append(oldText, l[1:])
+		case '+':
+			refs[i] = ref{2, len(newText)}
+			newText = append(newText, l[1:])
+		}
+	}
+	oldHL, ok1 := HighlightLines(filename, "", oldText)
+	newHL, ok2 := HighlightLines(filename, "", newText)
+	if !ok1 || !ok2 {
+		return nil, false
+	}
+	out := make([][][2]string, len(lines))
+	for i, r := range refs {
+		switch r.side {
+		case 1:
+			out[i] = oldHL[r.at]
+		case 2:
+			out[i] = newHL[r.at]
+		default:
+			out[i] = [][2]string{}
+		}
+	}
+	return out, true
+}

@@ -129,6 +129,15 @@ FileDiff:
           type: string
           description: The unified diff from the first `@@` on. Absent for binary files and truncated patches.
         patch_truncated: {type: boolean, description: Over 512 KiB; fetch the raw diff instead (later).}
+        highlight:
+          type: array
+          description: |
+            With `highlight`, one entry per line of `patch` (see
+            BlobView.highlight), for the code after its leading +, - or
+            space; @@ lines have none. Each side is highlighted as one text.
+          items:
+            type: array
+            items: {$ref: '#/HighlightRun'}
 MergeStatus:
   type: object
   required: [mergeable, conflicted_paths]
@@ -192,6 +201,12 @@ BlameRange:
     lines:
       type: array
       items: {type: string}
+    highlight:
+      type: array
+      description: With `highlight`, one entry per line of `lines` (see BlobView.highlight).
+      items:
+        type: array
+        items: {$ref: '#/HighlightRun'}
 BlameView:
   type: object
   description: Lines with the commit that last changed each, for the blame page.
