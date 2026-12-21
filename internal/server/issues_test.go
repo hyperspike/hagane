@@ -155,7 +155,7 @@ func TestIssues(t *testing.T) {
 	if !lk.JSON200.Locked || lk.JSON200.ViewerCan.Edit != true {
 		t.Fatalf("locked %+v", lk.JSON200)
 	}
-	g, err := dave.GetIssueWithResponse(ctx, "acme", "site", 1)
+	g, err := dave.GetIssueWithResponse(ctx, "acme", "site", 1, nil)
 	want(t, "dave reads it", g, err, 200)
 	if g.JSON200.ViewerCan.Edit || g.JSON200.ViewerCan.Comment {
 		t.Fatalf("viewer_can while locked %+v", g.JSON200.ViewerCan)
@@ -201,7 +201,7 @@ func TestIssues(t *testing.T) {
 	}
 	dl, err = alice.DeleteIssueCommentWithResponse(ctx, "acme", "site", 1, dc.Id)
 	want(t, "alice deletes it", dl, err, 204)
-	g, err = dave.GetIssueWithResponse(ctx, "acme", "site", 1)
+	g, err = dave.GetIssueWithResponse(ctx, "acme", "site", 1, nil)
 	want(t, "the count", g, err, 200)
 	if g.JSON200.Comments != 1 {
 		t.Fatalf("comments %d", g.JSON200.Comments)
@@ -293,7 +293,7 @@ func TestIssues(t *testing.T) {
 	}
 	dm, err := alice.DeleteMilestoneWithResponse(ctx, "acme", "widgets", v1)
 	want(t, "delete v1", dm, err, 204)
-	g, err = bob.GetIssueWithResponse(ctx, "acme", "widgets", 1)
+	g, err = bob.GetIssueWithResponse(ctx, "acme", "widgets", 1, nil)
 	want(t, "issue 1", g, err, 200)
 	if g.JSON200.Milestone != nil || len(g.JSON200.Labels) != 1 {
 		t.Fatalf("after the milestone went %+v", g.JSON200)
@@ -307,7 +307,7 @@ func TestIssues(t *testing.T) {
 	}
 	dlb, err := bob.DeleteLabelWithResponse(ctx, "acme", "widgets", bug.Id)
 	want(t, "delete it", dlb, err, 204)
-	g, err = bob.GetIssueWithResponse(ctx, "acme", "widgets", 1)
+	g, err = bob.GetIssueWithResponse(ctx, "acme", "widgets", 1, nil)
 	want(t, "issue 1", g, err, 200)
 	if len(g.JSON200.Labels) != 0 {
 		t.Fatalf("labels after delete %+v", g.JSON200.Labels)
@@ -318,7 +318,7 @@ func TestIssues(t *testing.T) {
 	want(t, "bob (write) deletes", d, err, 403)
 	d, err = alice.DeleteIssueWithResponse(ctx, "acme", "widgets", 2)
 	want(t, "alice (admin) deletes", d, err, 204)
-	g, err = bob.GetIssueWithResponse(ctx, "acme", "widgets", 2)
+	g, err = bob.GetIssueWithResponse(ctx, "acme", "widgets", 2, nil)
 	want(t, "gone", g, err, 404)
 	r, err = bob.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Next"})
 	want(t, "the next", r, err, 201)
@@ -375,7 +375,7 @@ func TestIssues(t *testing.T) {
 	if code(t, r.Body) != "archived" {
 		t.Fatalf("problem %s", r.Body)
 	}
-	g, err = dave.GetIssueWithResponse(ctx, "acme", "site", 1)
+	g, err = dave.GetIssueWithResponse(ctx, "acme", "site", 1, nil)
 	want(t, "still readable", g, err, 200)
 	if g.JSON200.ViewerCan.Comment || g.JSON200.ViewerCan.Edit {
 		t.Fatalf("viewer_can on an archived repo %+v", g.JSON200.ViewerCan)

@@ -113,6 +113,7 @@ Issue:
     pull_request: {type: boolean, description: 'It is a pull request''s conversation: see getPull at the same number.'}
     title: {type: string}
     body: {type: string, description: Markdown.}
+    body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
     state: {$ref: '#/IssueState'}
     state_reason: {$ref: '#/StateReason'}
     author: {$ref: '#/PrincipalRef'}
@@ -188,6 +189,7 @@ IssueComment:
   properties:
     id: {type: string, format: uuid}
     body: {type: string, description: Markdown.}
+    body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
     author: {$ref: '#/PrincipalRef'}
     reactions: {$ref: '#/Reactions'}
     created_at: {type: string, format: date-time}

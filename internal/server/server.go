@@ -77,7 +77,7 @@ func New(s *Server) http.Handler {
 	for _, m := range []struct{ prefix, surface string }{{"/api/v1", "public"}, {"/api/ui", "ui"}} {
 		strict := api.NewStrictHandlerWithOptions(s,
 			// Run order is the reverse of this list: surface, tx, authorize, agentPolicy, audit.
-			[]StrictMiddlewareFunc{s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface(m.surface)},
+			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface(m.surface)},
 			api.StrictHTTPServerOptions{RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: responseError})
 		h := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 			BaseURL:          m.prefix,

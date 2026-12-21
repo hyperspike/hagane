@@ -3811,6 +3811,8 @@ export interface components {
             title: string;
             /** @description Markdown. */
             body: string;
+            /** @description The body as sanitized HTML; only with render=html. */
+            body_html?: string;
             state: components["schemas"]["IssueState"];
             state_reason?: components["schemas"]["StateReason"];
             author: components["schemas"]["PrincipalRef"];
@@ -3882,6 +3884,8 @@ export interface components {
             id: string;
             /** @description Markdown. */
             body: string;
+            /** @description The body as sanitized HTML; only with render=html. */
+            body_html?: string;
             author: components["schemas"]["PrincipalRef"];
             reactions: components["schemas"]["Reactions"];
             /** Format: date-time */
@@ -5446,6 +5450,13 @@ export interface components {
          *     fits the file. See BlobView.highlight for the classes.
          */
         HighlightParam: boolean;
+        /**
+         * @description html adds `body_html` to the issues and comments in the answer: the
+         *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+         *     at the default branch. Insert it only through a sanitizer again
+         *     (ui-security.md §2.2).
+         */
+        RenderParam: "html";
         /** @description An `ETag` from an earlier read; 304 when it still holds. */
         IfNoneMatchParam: string;
         /** @description Retrying with the same key returns the first result. */
@@ -8738,6 +8749,13 @@ export interface operations {
     listIssues: {
         parameters: {
             query?: {
+                /**
+                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
                 state?: components["parameters"]["IssueStateFilterParam"];
                 /** @description Comma-separated label names, all of which must be on the issue. */
                 labels?: components["parameters"]["IssueLabelsFilterParam"];
@@ -8813,7 +8831,15 @@ export interface operations {
     };
     getIssue: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
             header?: never;
             path: {
                 /** @description User or org login. */
@@ -9118,6 +9144,13 @@ export interface operations {
     listIssueComments: {
         parameters: {
             query?: {
+                /**
+                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
@@ -9306,6 +9339,13 @@ export interface operations {
     listIssueTimeline: {
         parameters: {
             query?: {
+                /**
+                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];

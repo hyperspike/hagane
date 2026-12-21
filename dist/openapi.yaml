@@ -3415,6 +3415,7 @@ paths:
       x-surface: both
       x-agent: allow
       parameters:
+        - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/IssueStateFilterParam'
         - $ref: '#/components/parameters/IssueLabelsFilterParam'
         - $ref: '#/components/parameters/IssueMilestoneFilterParam'
@@ -3482,6 +3483,8 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
       responses:
         '200':
           description: The issue.
@@ -3789,6 +3792,7 @@ paths:
       x-surface: both
       x-agent: allow
       parameters:
+        - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -3976,6 +3980,7 @@ paths:
       x-surface: both
       x-agent: allow
       parameters:
+        - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -7041,6 +7046,20 @@ components:
       schema:
         type: boolean
         default: false
+    RenderParam:
+      name: render
+      in: query
+      description: |
+        html adds `body_html` to the issues and comments in the answer: the
+        Markdown body as sanitized HTML, as getRenderedFile renders a README
+        at the default branch. Insert it only through a sanitizer again
+        (ui-security.md §2.2).
+      schema:
+        type: string
+        enum:
+          - html
+        x-enum-varnames:
+          - RenderHTML
     IfNoneMatchParam:
       name: If-None-Match
       in: header
@@ -8284,6 +8303,9 @@ components:
         body:
           type: string
           description: Markdown.
+        body_html:
+          type: string
+          description: The body as sanitized HTML; only with render=html.
         state:
           $ref: '#/components/schemas/IssueState'
         state_reason:
@@ -8465,6 +8487,9 @@ components:
         body:
           type: string
           description: Markdown.
+        body_html:
+          type: string
+          description: The body as sanitized HTML; only with render=html.
         author:
           $ref: '#/components/schemas/PrincipalRef'
         reactions:

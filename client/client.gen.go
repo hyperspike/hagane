@@ -1236,6 +1236,21 @@ func (e PullStateFilterParam) Valid() bool {
 	}
 }
 
+// Defines values for RenderParam.
+const (
+	RenderParamRenderHTML RenderParam = "html"
+)
+
+// Valid indicates whether the value is a known member of the RenderParam enum.
+func (e RenderParam) Valid() bool {
+	switch e {
+	case RenderParamRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportEnterpriseAuditLogParamsFormat.
 const (
 	ExportEnterpriseAuditLogParamsFormatCsv   ExportEnterpriseAuditLogParamsFormat = "csv"
@@ -1329,6 +1344,21 @@ func (e ListBranchesParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListIssuesParamsRender.
+const (
+	ListIssuesParamsRenderRenderHTML ListIssuesParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListIssuesParamsRender enum.
+func (e ListIssuesParamsRender) Valid() bool {
+	switch e {
+	case ListIssuesParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListIssuesParamsState.
 const (
 	ListIssuesParamsStateIssueStateAll    ListIssuesParamsState = "all"
@@ -1383,6 +1413,51 @@ func (e ListIssuesParamsDirection) Valid() bool {
 	case ListIssuesParamsDirectionDirectionAsc:
 		return true
 	case ListIssuesParamsDirectionDirectionDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetIssueParamsRender.
+const (
+	GetIssueParamsRenderRenderHTML GetIssueParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetIssueParamsRender enum.
+func (e GetIssueParamsRender) Valid() bool {
+	switch e {
+	case GetIssueParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListIssueCommentsParamsRender.
+const (
+	ListIssueCommentsParamsRenderRenderHTML ListIssueCommentsParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListIssueCommentsParamsRender enum.
+func (e ListIssueCommentsParamsRender) Valid() bool {
+	switch e {
+	case ListIssueCommentsParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListIssueTimelineParamsRender.
+const (
+	ListIssueTimelineParamsRenderRenderHTML ListIssueTimelineParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListIssueTimelineParamsRender enum.
+func (e ListIssueTimelineParamsRender) Valid() bool {
+	switch e {
+	case ListIssueTimelineParamsRenderRenderHTML:
 		return true
 	default:
 		return false
@@ -2478,7 +2553,10 @@ type Issue struct {
 	Author PrincipalRef `json:"author"`
 
 	// Body Markdown.
-	Body     string     `json:"body"`
+	Body string `json:"body"`
+
+	// BodyHtml The body as sanitized HTML; only with render=html.
+	BodyHtml *string    `json:"body_html,omitempty"`
 	ClosedAt *time.Time `json:"closed_at"`
 
 	// ClosedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -2532,7 +2610,10 @@ type IssueComment struct {
 	Author PrincipalRef `json:"author"`
 
 	// Body Markdown.
-	Body      string             `json:"body"`
+	Body string `json:"body"`
+
+	// BodyHtml The body as sanitized HTML; only with render=html.
+	BodyHtml  *string            `json:"body_html,omitempty"`
 	CreatedAt time.Time          `json:"created_at"`
 	EditedAt  *time.Time         `json:"edited_at"`
 	Id        openapi_types.UUID `json:"id"`
@@ -3935,6 +4016,9 @@ type ReactionContentParam = ReactionContent
 // RefParam defines model for RefParam.
 type RefParam = string
 
+// RenderParam defines model for RenderParam.
+type RenderParam string
+
 // RepoIDParam defines model for RepoIDParam.
 type RepoIDParam = openapi_types.UUID
 
@@ -4412,7 +4496,12 @@ type ListRepoWebhookDeliveriesParams struct {
 
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
-	State *ListIssuesParamsState `form:"state,omitempty" json:"state,omitempty"`
+	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListIssuesParamsRender `form:"render,omitempty" json:"render,omitempty"`
+	State  *ListIssuesParamsState  `form:"state,omitempty" json:"state,omitempty"`
 
 	// Labels Comma-separated label names, all of which must be on the issue.
 	Labels *IssueLabelsFilterParam `form:"labels,omitempty" json:"labels,omitempty"`
@@ -4438,6 +4527,9 @@ type ListIssuesParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListIssuesParamsRender defines parameters for ListIssues.
+type ListIssuesParamsRender string
+
 // ListIssuesParamsState defines parameters for ListIssues.
 type ListIssuesParamsState string
 
@@ -4447,19 +4539,49 @@ type ListIssuesParamsSort string
 // ListIssuesParamsDirection defines parameters for ListIssues.
 type ListIssuesParamsDirection string
 
+// GetIssueParams defines parameters for GetIssue.
+type GetIssueParams struct {
+	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetIssueParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetIssueParamsRender defines parameters for GetIssue.
+type GetIssueParamsRender string
+
 // ListIssueCommentsParams defines parameters for ListIssueComments.
 type ListIssueCommentsParams struct {
+	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListIssueCommentsParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListIssueCommentsParamsRender defines parameters for ListIssueComments.
+type ListIssueCommentsParamsRender string
+
 // ListIssueTimelineParams defines parameters for ListIssueTimeline.
 type ListIssueTimelineParams struct {
+	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListIssueTimelineParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListIssueTimelineParamsRender defines parameters for ListIssueTimeline.
+type ListIssueTimelineParamsRender string
 
 // ListLabelsParams defines parameters for ListLabels.
 type ListLabelsParams struct {
@@ -6703,7 +6825,7 @@ type ClientInterface interface {
 	// GetIssue Get an issue
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number} (the `GetIssue` operationId).
-	GetIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetIssueParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateIssueWithBody Change an issue
 	//
@@ -11098,8 +11220,8 @@ func (c *Client) DeleteIssue(ctx context.Context, owner OwnerParam, repo RepoPar
 // GetIssue Get an issue
 //
 // Corresponds with GET /repos/{owner}/{repo}/issues/{number} (the `GetIssue` operationId).
-func (c *Client) GetIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetIssueRequest(c.Server, owner, repo, number)
+func (c *Client) GetIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetIssueParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueRequest(c.Server, owner, repo, number, params)
 	if err != nil {
 		return nil, err
 	}
@@ -21391,6 +21513,18 @@ func NewListIssuesRequest(server string, owner OwnerParam, repo RepoParam, param
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.State != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -21628,7 +21762,7 @@ func NewDeleteIssueRequest(server string, owner OwnerParam, repo RepoParam, numb
 }
 
 // NewGetIssueRequest constructs an http.Request for the GetIssue method
-func NewGetIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+func NewGetIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetIssueParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -21665,6 +21799,33 @@ func NewGetIssueRequest(server string, owner OwnerParam, repo RepoParam, number 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -21900,6 +22061,18 @@ func NewListIssueCommentsRequest(server string, owner OwnerParam, repo RepoParam
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Cursor != nil {
 
@@ -22703,6 +22876,18 @@ func NewListIssueTimelineRequest(server string, owner OwnerParam, repo RepoParam
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Cursor != nil {
 
@@ -27780,7 +27965,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number} (the `GetIssue` operationId).
-	GetIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueResponse, error)
+	GetIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetIssueParams, reqEditors ...RequestEditorFn) (*GetIssueResponse, error)
 
 	// UpdateIssueWithBodyWithResponse Change an issue
 	//
@@ -44953,8 +45138,8 @@ func (c *ClientWithResponses) DeleteIssueWithResponse(ctx context.Context, owner
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /repos/{owner}/{repo}/issues/{number} (the `GetIssue` operationId).
-func (c *ClientWithResponses) GetIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueResponse, error) {
-	rsp, err := c.GetIssue(ctx, owner, repo, number, reqEditors...)
+func (c *ClientWithResponses) GetIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetIssueParams, reqEditors ...RequestEditorFn) (*GetIssueResponse, error) {
+	rsp, err := c.GetIssue(ctx, owner, repo, number, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

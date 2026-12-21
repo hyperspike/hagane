@@ -59,7 +59,7 @@ func TestPulls(t *testing.T) {
 
 	// The conversation is the issue's, at the same number; issues lists
 	// leave pull requests out.
-	gi, err := alice.GetIssueWithResponse(ctx, "acme", "widgets", 1)
+	gi, err := alice.GetIssueWithResponse(ctx, "acme", "widgets", 1, nil)
 	want(t, "the pull request as an issue", gi, err, 200)
 	if gi.JSON200.PullRequest == nil || !*gi.JSON200.PullRequest || gi.JSON200.Title != "From feature/x" {
 		t.Fatalf("issue %+v", gi.JSON200)

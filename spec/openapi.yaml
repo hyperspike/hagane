@@ -579,6 +579,15 @@ components:
         Add syntax runs (`highlight`) to the code in the answer, when a lexer
         fits the file. See BlobView.highlight for the classes.
       schema: {type: boolean, default: false}
+    RenderParam:
+      name: render
+      in: query
+      description: |
+        html adds `body_html` to the issues and comments in the answer: the
+        Markdown body as sanitized HTML, as getRenderedFile renders a README
+        at the default branch. Insert it only through a sanitizer again
+        (ui-security.md §2.2).
+      schema: {type: string, enum: [html], x-enum-varnames: [RenderHTML]}
     IfNoneMatchParam:
       name: If-None-Match
       in: header
