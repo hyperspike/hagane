@@ -39,6 +39,11 @@ type GraphDiff struct {
 	// Incomplete means an ingest in the range changed more than its log
 	// keeps, so counts and lists miss some changes.
 	Incomplete bool `json:"incomplete,omitempty"`
+	// Rules are the head's architecture rule violations the change
+	// introduces and fixes, when the head has rules (code-graph-rules.md).
+	// A diff from ingest history has none: the graph at an older commit
+	// cannot be rebuilt.
+	Rules *RulesDiff `json:"rules,omitempty"`
 }
 
 // DiffCounts counts node changes.
@@ -170,7 +175,8 @@ func (s *Service) Diff(ctx context.Context, p memory.Principal, scope, repo, bas
 		}
 		d.Capped = int64(len(nodes)) < d.Nodes.Added+d.Nodes.Removed+d.Nodes.Changed ||
 			int64(len(edges)) < d.Edges.Added+d.Edges.Removed
-		return nil
+		d.Rules, err = rulesDiff(ctx, q, d.Base, d.Head)
+		return err
 	})
 	d.Files = nonNilSlice(d.Files)
 	d.NodeChanges = nonNilSlice(d.NodeChanges)

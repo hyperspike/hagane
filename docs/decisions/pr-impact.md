@@ -59,6 +59,9 @@ data lives.
   `pr_triage` add the pull request's module diagram from `graph_diff`,
   with the rule violations it introduces or fixes. The tools stay
   read-only and post nothing.
+- **Rule violations without a diagram** (2026-12-21): when the head branch
+  is synced and has rules, `graph_impact`, and so each pull request's
+  `impact`, carries `rules`, the violations it introduces and fixes.
 - **Results are marked untrusted:** titles, branch names and authors come
   from whoever opened the pull request.
 

@@ -195,35 +195,23 @@ func DiffModuleGraphs(base, head ModuleGraph, changed []FileDiff, rules []Rule, 
 		}
 	}
 
-	// Rules: the head's rules against each graph, each the other's baseline.
-	if len(rules) > 0 {
-		headKeys, baseKeys := ViolationKeys(rules, head), ViolationKeys(rules, base)
-		mark := func(results []RuleResult, fixed bool) []DiffViolation {
-			var out []DiffViolation
-			for _, r := range results {
-				for _, v := range r.Violations {
-					if v.InBaseline {
-						continue
-					}
-					out = append(out, DiffViolation{Rule: r.Text, Line: r.Line, Reason: r.Reason, RuleViolation: v})
-					for _, h := range v.Path {
-						p := [2]string{h.From, h.To}
-						x := deps[p]
-						if x == nil {
-							x = dependency(p, DiffUnchanged, importEdge{file: h.File, line: h.Line})
-						}
-						if fixed {
-							x.Fixes = appendOnce(x.Fixes, r.Text)
-						} else {
-							x.Breaks = appendOnce(x.Breaks, r.Text)
-						}
-					}
+	// Rules: every hop of an introduced or fixed violation's chain is drawn.
+	d.Introduced, d.Fixed = RuleChanges(rules, base, head)
+	for i, vs := range [][]DiffViolation{d.Introduced, d.Fixed} {
+		for _, v := range vs {
+			for _, h := range v.Path {
+				p := [2]string{h.From, h.To}
+				x := deps[p]
+				if x == nil {
+					x = dependency(p, DiffUnchanged, importEdge{file: h.File, line: h.Line})
+				}
+				if i == 1 {
+					x.Fixes = appendOnce(x.Fixes, v.Rule)
+				} else {
+					x.Breaks = appendOnce(x.Breaks, v.Rule)
 				}
 			}
-			return out
 		}
-		d.Introduced = mark(CheckRules(rules, head, baseKeys, 0), false)
-		d.Fixed = mark(CheckRules(rules, base, headKeys, 0), true)
 	}
 	d.Counts.RulesBroken, d.Counts.RulesFixed = len(d.Introduced), len(d.Fixed)
 
@@ -241,6 +229,54 @@ func DiffModuleGraphs(base, head ModuleGraph, changed []FileDiff, rules []Rule, 
 	d.Introduced = nonNilSlice(d.Introduced)
 	d.Fixed = nonNilSlice(d.Fixed)
 	return d
+}
+
+// RuleChanges checks rules (the head's) against both module graphs, each
+// the other's baseline, as graph_rules with baseline does: violations only
+// the head has are introduced, those only the base has are fixed. Both
+// are nil without rules.
+func RuleChanges(rules []Rule, base, head ModuleGraph) (introduced, fixed []DiffViolation) {
+	if len(rules) == 0 {
+		return nil, nil
+	}
+	collect := func(results []RuleResult) []DiffViolation {
+		var out []DiffViolation
+		for _, r := range results {
+			for _, v := range r.Violations {
+				if !v.InBaseline {
+					out = append(out, DiffViolation{Rule: r.Text, Line: r.Line, Reason: r.Reason, RuleViolation: v})
+				}
+			}
+		}
+		return out
+	}
+	return collect(CheckRules(rules, head, ViolationKeys(rules, base), 0)), collect(CheckRules(rules, base, ViolationKeys(rules, head), 0))
+}
+
+// RulesDiff is the rule violations a change introduces and fixes, for
+// graph_diff and graph_impact.
+type RulesDiff struct {
+	Introduced []DiffViolation `json:"introduced"`
+	Fixed      []DiffViolation `json:"fixed"`
+}
+
+// rulesDiff reads both graphs' module graphs and the head's rules, and
+// compares them; nil when the head has no rules.
+func rulesDiff(ctx context.Context, q *db.Queries, base, head Graph) (*RulesDiff, error) {
+	rules, err := storedRules(ctx, q, head)
+	if err != nil || len(rules) == 0 {
+		return nil, err
+	}
+	bmg, err := moduleGraph(ctx, q, base)
+	if err != nil {
+		return nil, err
+	}
+	hmg, err := moduleGraph(ctx, q, head)
+	if err != nil {
+		return nil, err
+	}
+	in, fx := RuleChanges(rules, bmg, hmg)
+	return &RulesDiff{Introduced: nonNilSlice(in), Fixed: nonNilSlice(fx)}, nil
 }
 
 // moduleSet is every module of g: its packages and every end of an import.

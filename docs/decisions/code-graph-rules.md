@@ -4,10 +4,14 @@ Status: accepted in part, 2026-12-20. Built: the rules file and its three
 kinds, rule nodes, `graph_rules`, the report's rules section,
 `codeboard client rules check`, baselines (see "Baselines") and declared
 components (see "Components and drift"). Violations a
-change introduces and fixes are in `graph_diff` with `diagram: mermaid`
-and `codeboard client diagram` (`module-diff-diagram.md`). Not yet
-built: violations in plain `graph_diff` and in `pr_impact`, rules on `graph_node`,
-the signal on introduction and the MCP prompts. Code:
+change introduces and fixes are in `graph_diff` (as `rules`, and drawn
+with `diagram`), `graph_impact` in graph mode (as `rules`, counted in its
+summary, so also in `pr_impact` and `pr_triage`) and `codeboard client
+diagram` (`module-diff-diagram.md`). Both compare the head's rules against
+each branch's module graph, each the other's baseline (`RuleChanges`). A
+`graph_diff` from ingest history (`since`) has none, as an older commit's
+module graph cannot be rebuilt. Not yet built: rules on `graph_node`, the
+signal on introduction and the MCP prompts. Code:
 `internal/codegraph/rules.go` (parsing and evaluation, shared by server
 and client), `internal/codegraph/rules_read.go`, `internal/extract/rules`,
 `internal/client/rules.go`, `cmd/codeboard/client_rules.go`. The

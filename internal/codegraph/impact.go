@@ -82,10 +82,15 @@ type ChangeImpact struct {
 	// Monitors are the alerts, recording rules and panels on metrics the
 	// changed declarations record (monitors.go): what a change may set off
 	// or silence.
-	Monitors    []Monitor `json:"monitors"`
-	Capped      bool      `json:"capped,omitempty"`
-	TestsCapped bool      `json:"tests_capped,omitempty"`
-	Summary     string    `json:"summary"`
+	Monitors []Monitor `json:"monitors"`
+	// Rules are the head's architecture rule violations the change
+	// introduces and fixes, in graph mode when the head has rules: the
+	// rule a pull request breaks is a better review comment than its
+	// blast radius.
+	Rules       *RulesDiff `json:"rules,omitempty"`
+	Capped      bool       `json:"capped,omitempty"`
+	TestsCapped bool       `json:"tests_capped,omitempty"`
+	Summary     string     `json:"summary"`
 }
 
 // CommunityImpact counts a community's changed and dependent nodes.
@@ -121,6 +126,9 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 			case err == nil:
 				out.Head, out.Mode = &h, "graph"
 				if seeds, err = changedInBase(ctx, q, out.Base, h, &out); err != nil {
+					return err
+				}
+				if out.Rules, err = rulesDiff(ctx, q, out.Base, h); err != nil {
 					return err
 				}
 			case !errors.Is(err, memory.ErrNotFound):
@@ -398,6 +406,9 @@ func dependents(ctx context.Context, q *db.Queries, base Graph, seeds []db.CodeN
 	}
 	out.Summary = fmt.Sprintf("%d changed declarations in %d files; %d dependents in %d other files within %d hops, %d of them in tests; %d communities touched",
 		out.Changed, len(out.Files), out.Dependents, nfiles, depth, len(out.TestFiles), len(out.Communities))
+	if r := out.Rules; r != nil && len(r.Introduced)+len(r.Fixed) > 0 {
+		out.Summary += fmt.Sprintf("; architecture rules: %d violations introduced, %d fixed", len(r.Introduced), len(r.Fixed))
+	}
 	if out.Mode == "files" {
 		out.Summary += " (by file: every declaration in a changed file counts; sync the branch for an exact diff)"
 	}

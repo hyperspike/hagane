@@ -145,6 +145,20 @@ func TestCodeGraphModuleDiff(t *testing.T) {
 		t.Fatalf("dependencies %+v", d.Dependencies)
 	}
 
+	// Plain graph_diff and graph_impact report the same rule changes.
+	gd, err := f.graphs.Diff(ctx, f.writer, scope, "", "", "feature", 0)
+	if err != nil || gd.Rules == nil || len(gd.Rules.Introduced) != 1 || gd.Rules.Introduced[0].From != "api" || len(gd.Rules.Fixed) != 0 {
+		t.Fatalf("diff rules %+v, %v", gd.Rules, err)
+	}
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Head: "feature"})
+	if err != nil || im.Rules == nil || len(im.Rules.Introduced) != 1 || !strings.Contains(im.Summary, "1 violations introduced, 0 fixed") {
+		t.Fatalf("impact rules %+v, %q, %v", im.Rules, im.Summary, err)
+	}
+	// Reversed, the violation is fixed.
+	if gd, err := f.graphs.Diff(ctx, f.writer, scope, "", "feature", "main", 0); err != nil || gd.Rules == nil || len(gd.Rules.Fixed) != 1 || len(gd.Rules.Introduced) != 0 {
+		t.Fatalf("reversed diff rules %+v, %v", gd.Rules, err)
+	}
+
 	var invalid *memory.ValidationError
 	if _, err := f.graphs.ModuleDiff(ctx, f.writer, scope, "", "main", "main", nil, 0); !errors.As(err, &invalid) {
 		t.Errorf("same graph: %v", err)
