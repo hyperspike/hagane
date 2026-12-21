@@ -10,13 +10,39 @@ import (
 	"time"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/passes/appends"
 	"golang.org/x/tools/go/analysis/passes/assign"
+	"golang.org/x/tools/go/analysis/passes/atomic"
 	"golang.org/x/tools/go/analysis/passes/bools"
+	"golang.org/x/tools/go/analysis/passes/copylock"
+	"golang.org/x/tools/go/analysis/passes/deepequalerrors"
+	"golang.org/x/tools/go/analysis/passes/defers"
+	"golang.org/x/tools/go/analysis/passes/directive"
+	"golang.org/x/tools/go/analysis/passes/errorsas"
+	"golang.org/x/tools/go/analysis/passes/hostport"
+	"golang.org/x/tools/go/analysis/passes/httpresponse"
 	"golang.org/x/tools/go/analysis/passes/ifaceassert"
+	"golang.org/x/tools/go/analysis/passes/lostcancel"
 	"golang.org/x/tools/go/analysis/passes/nilfunc"
+	"golang.org/x/tools/go/analysis/passes/nilness"
+	"golang.org/x/tools/go/analysis/passes/printf"
+	"golang.org/x/tools/go/analysis/passes/reflectvaluecompare"
 	"golang.org/x/tools/go/analysis/passes/shift"
+	"golang.org/x/tools/go/analysis/passes/sigchanyzer"
+	"golang.org/x/tools/go/analysis/passes/slog"
+	"golang.org/x/tools/go/analysis/passes/sortslice"
+	"golang.org/x/tools/go/analysis/passes/sqlrowserr"
+	"golang.org/x/tools/go/analysis/passes/stdmethods"
+	"golang.org/x/tools/go/analysis/passes/stringintconv"
 	"golang.org/x/tools/go/analysis/passes/structtag"
+	"golang.org/x/tools/go/analysis/passes/testinggoroutine"
+	"golang.org/x/tools/go/analysis/passes/tests"
+	"golang.org/x/tools/go/analysis/passes/timeformat"
+	"golang.org/x/tools/go/analysis/passes/unmarshal"
 	"golang.org/x/tools/go/analysis/passes/unreachable"
+	"golang.org/x/tools/go/analysis/passes/unsafeptr"
+	"golang.org/x/tools/go/analysis/passes/unusedresult"
+	"golang.org/x/tools/go/analysis/passes/waitgroup"
 
 	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/golang"
@@ -31,18 +57,33 @@ const Tool = "codeboard-go"
 // with any change to the set, a rule or how findings are mapped, so the
 // branch's findings come from one set (the next sync's upload replaces
 // them all).
-const Version = "1"
+const Version = "2"
 
-// vet are go vet's analysers that need no types from outside the
-// repository to be right: with an import's types unknown they report
-// nothing, never a false finding. Those built on SSA (nilness,
-// unusedwrite) are left out: building SSA fails for a whole package once
-// one composite literal has an unknown type, as &tls.Config{} has here.
-// So is stringintconv, which panics on unknown types in most packages.
+// vet are go vet's analysers, and a few of gopls's (deepequalerrors,
+// nilness, reflectvaluecompare, sortslice, sqlrowserr). The standard
+// library's types are known (embedded in the extractor); other imports'
+// are not, so before they run, fill gives every expression go/types could
+// not check a type, and a diagnostic touching an unknown type is dropped
+// (unknown.go). An analyser that still fails on a package (printf's
+// interface search fails on some packages with unknown types) is skipped
+// there, with a warning. nilness runs apart (ssaVet). unusedwrite is left
+// out: it reports writes to fields that unknown code may read. Analysers
+// that read other files (asmdecl, buildtag, cgocall, framepointer) or the
+// module's Go version (stdversion, loopclosure) are left out too, as is
+// composite, a style check.
 var vet = []*analysis.Analyzer{
-	assign.Analyzer, bools.Analyzer, ifaceassert.Analyzer, nilfunc.Analyzer, shift.Analyzer, structtag.Analyzer,
-	unreachable.Analyzer,
+	appends.Analyzer, assign.Analyzer, atomic.Analyzer, bools.Analyzer, copylock.Analyzer,
+	deepequalerrors.Analyzer, defers.Analyzer, directive.Analyzer, errorsas.Analyzer, hostport.Analyzer,
+	httpresponse.Analyzer, ifaceassert.Analyzer, lostcancel.Analyzer, nilfunc.Analyzer,
+	printf.Analyzer, reflectvaluecompare.Analyzer, shift.Analyzer, sigchanyzer.Analyzer, slog.Analyzer,
+	sortslice.Analyzer, sqlrowserr.Analyzer, stdmethods.Analyzer, stringintconv.Analyzer, structtag.Analyzer,
+	testinggoroutine.Analyzer, tests.Analyzer, timeformat.Analyzer, unmarshal.Analyzer, unreachable.Analyzer,
+	unsafeptr.Analyzer, unusedresult.Analyzer, waitgroup.Analyzer,
 }
+
+// ssaVet are the analysers built on SSA, which run on the package without
+// the functions that touch unknown types (withoutUnknown).
+var ssaVet = []*analysis.Analyzer{nilness.Analyzer}
 
 // security are Codeboard's own rules (rules.go).
 var security = []*analysis.Analyzer{TLSInsecure, SQLBuilt, ShellBuilt}
@@ -50,7 +91,7 @@ var security = []*analysis.Analyzer{TLSInsecure, SQLBuilt, ShellBuilt}
 // Rules lists the analysers by name, with their category.
 func Rules() map[string]string {
 	out := map[string]string{}
-	for _, a := range vet {
+	for _, a := range slices.Concat(vet, ssaVet) {
 		out[a.Name] = findings.Correctness
 	}
 	for _, a := range security {
@@ -129,11 +170,19 @@ func Analyze(p Package, readFile func(string) ([]byte, error), warnings *[]strin
 				Suppressed: suppressed(notes[d.Path][d.Line], d.Analyzer, category)})
 		}
 	}
-	diags, w := run(p, vet, readFile)
-	add(diags, findings.Correctness)
-	*warnings = append(*warnings, w...)
-	diags, w = run(p, security, readFile)
+	diags, w := run(p, security, readFile)
 	add(diags, findings.Security)
+	*warnings = append(*warnings, w...)
+	fill(p)
+	unknown := unknownSpans(p)
+	diags, w = run(p, vet, readFile)
+	more, w2 := run(withoutUnknown(p, unknown), ssaVet, readFile)
+	diags, w = append(diags, more...), append(w, w2...)
+	diags = slices.DeleteFunc(diags, func(d Diagnostic) bool {
+		pos, end := widen(p, d.pos, d.end)
+		return touchesUnknown(unknown, pos, end)
+	})
+	add(diags, findings.Correctness)
 	*warnings = append(*warnings, w...)
 	return out
 }
@@ -171,4 +220,32 @@ func suppressed(comments []string, analyzer, category string) bool {
 		}
 	}
 	return false
+}
+
+// Commit is every analysis of a commit: one run per tool.
+type Commit struct {
+	Runs     []findings.Run
+	Packages int // Go packages
+	Files    int // other source files
+	Duration time.Duration
+	Warnings []string
+}
+
+// All analyses a commit's Go packages (tool Tool) and its other source
+// files (tool SourceTool).
+func All(ctx context.Context, opts extract.Options) (Commit, error) {
+	start := time.Now()
+	g, err := Go(ctx, opts)
+	if err != nil {
+		return Commit{}, err
+	}
+	src, files, warnings, err := Source(ctx, opts)
+	if err != nil {
+		return Commit{}, err
+	}
+	return Commit{
+		Runs:     []findings.Run{g.Run, {Tool: SourceTool, Version: SourceVersion, Findings: src}},
+		Packages: g.Packages, Files: files, Duration: time.Since(start),
+		Warnings: append(g.Warnings, warnings...),
+	}, nil
 }

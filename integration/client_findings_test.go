@@ -60,7 +60,8 @@ func TestClientUploadsFindings(t *testing.T) {
 
 // TestSyncAnalyzes: in a repository whose .codeboard/config says
 // "analyze = on", each sync that ingests a commit analyses its Go code and
-// uploads the findings as codeboard-go; the next commit's fix shows as
+// its other source files and uploads the findings as codeboard-go and
+// codeboard-source; the next commit's fix shows as
 // fixed. CODEBOARD_CLIENT_ANALYZE=off (NoAnalyze) and repositories that do
 // not opt in are left alone.
 func TestSyncAnalyzes(t *testing.T) {
@@ -84,9 +85,10 @@ func TestSyncAnalyzes(t *testing.T) {
 	}
 
 	g.write("net/more.go", "package net\n\nfunc More() {}\n")
+	g.write("tools/run.py", "import subprocess\n\n\ndef run(name):\n    subprocess.run(\"echo \" + name, shell=True)\n")
 	g.commit("more")
 	out := mustSync(t, s, "ingested")
-	if a := out.Analysis; a == nil || a.Error != "" || a.Findings != 1 {
+	if a := out.Analysis; a == nil || a.Error != "" || a.Findings != 2 {
 		t.Fatalf("analysis: %+v", a)
 	}
 	env := &mcpEnv{url: e.url + "/mcp", tr: e.tree}
@@ -106,9 +108,19 @@ func TestSyncAnalyzes(t *testing.T) {
 		t.Errorf("finding: %v", f)
 	}
 
+	res, isErr = call(t, cs, "graph_findings", map[string]any{"tool": "codeboard-source"})
+	if r, ok := res["result"].(map[string]any); ok {
+		res = r
+	}
+	if fs, _ := res["findings"].([]any); isErr || len(fs) != 1 || fs[0].(map[string]any)["rule_id"] != "shell-command-built" ||
+		fs[0].(map[string]any)["path"] != "tools/run.py" {
+		t.Fatalf("graph_findings codeboard-source: %v", res)
+	}
+
 	g.write("net/tls.go", strings.Replace(insecure, "true", "false", 1))
+	g.write("tools/run.py", "import subprocess\n\n\ndef run(name):\n    subprocess.run([\"echo\", name])\n")
 	g.commit("fix")
-	if a := mustSync(t, s, "ingested").Analysis; a == nil || a.Findings != 0 || a.Fixed != 1 {
+	if a := mustSync(t, s, "ingested").Analysis; a == nil || a.Findings != 0 || a.Fixed != 2 {
 		t.Fatalf("after the fix: %+v", a)
 	}
 }

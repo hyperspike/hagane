@@ -6,8 +6,9 @@ the `UploadFindings` RPC, the `code_findings` table, `graph_findings`,
 findings as a todo source (`todos.md`), findings in `graph_node`,
 `graph_affected`, `graph_report` and `graph_diff` for writers, history
 (migration 00059), the style opt-in (migration 00060), and option 1's Go
-analysers in the client (`internal/analyze`). Not built: tree-sitter rules
-for other languages and graph rules. See "What was built".
+analysers in the client (`internal/analyze`) with the standard library's
+types, and tree-sitter security rules for other languages. Not built:
+graph rules. See "What was built".
 
 ## Context
 
@@ -200,7 +201,7 @@ repository. Tree-sitter query rules and graph rules come later.
   introduced nor fixed.
 
 - **The client's Go analysers** (`internal/analyze`, tool `codeboard-go`,
-  version 1). They run on the packages the Go extractor parses and
+  version 2). They run on the packages the Go extractor parses and
   type-checks, after a sync that ingests a commit in a repository whose
   `.codeboard/config` says `analyze = on` (`CODEBOARD_CLIENT_ANALYZE=off`
   vetoes it), or by `codeboard client findings analyze [--upload]`. The
@@ -208,16 +209,31 @@ repository. Tree-sitter query rules and graph rules come later.
   the branch's previous ones and logs what it introduced and fixed; a
   failure is logged and never fails the sync. A small driver runs each
   pass and what it requires, with facts kept within the package.
-  - The extractor gives every import outside the repository, the
-    standard library included, an empty package, so only passes that
-    report nothing when a type is unknown are used: vet's assign, bools,
-    ifaceassert, nilfunc, shift, structtag and unreachable. The SSA
-    passes (nilness, unusedwrite) are left out, because building SSA
-    fails for a whole package as soon as one composite literal has an
-    unknown type, like `&tls.Config{}`. stringintconv is left out because
-    it panicked on unknown types in most packages tried. printf, copylock,
-    lostcancel and the like need the standard library's types and would
-    find nothing. staticcheck was not added.
+  - The extractor knows the standard library's types (embedded export
+    data, `code-extraction.md`); other imports outside the repository
+    are empty packages. Before vet's passes run, every expression
+    go/types could not check is given an invalid type (passes read
+    `TypesInfo.Types[e].Type` and would dereference nil), and a
+    diagnostic whose expression touches a type that is or contains an
+    invalid one is dropped, so an unknown type means silence, not a
+    false finding. On this repository 164 `errorsas` reports were
+    dropped that way, all on targets of third-party error types.
+  - The passes: vet's appends, assign, atomic, bools, copylocks, defers,
+    directive, errorsas, hostport, httpresponse, ifaceassert,
+    lostcancel, nilfunc, printf, shift, sigchanyzer, slog, stdmethods,
+    stringintconv, structtag, testinggoroutine, tests, timeformat,
+    unmarshal, unreachable, unsafeptr, unusedresult and waitgroup; and
+    gopls's deepequalerrors, nilness, reflectvaluecompare, sortslice and
+    sqlrowserr. nilness runs on SSA built without the bodies of the
+    functions (and initialisers of package variables) that touch unknown
+    types, since go/ssa fails for a whole package when it meets one.
+    printf fails in about a quarter of packages with unknown types (its
+    interface search requires well-typed code) and sigchanyzer in a few;
+    the driver skips a pass where it panics, with a warning.
+  - Left out: unusedwrite (unknown code may read the field), the passes
+    that read non-Go files (asmdecl, buildtag, cgocall, framepointer) or
+    the module's Go version (stdversion, loopclosure), composite (a
+    style check), and staticcheck (a large dependency; not tried).
   - Codeboard's own security rules read syntax and a file's imports, so
     they hold without those types: `tls-insecure-skip-verify` (error),
     `sql-string-built` (a statement literal joined with `+` or
@@ -228,21 +244,65 @@ repository. Tree-sitter query rules and graph rules come later.
     generated files.
   - `//nolint`, `//nolint:<rule>`, `//nolint:govet` (or `gosec` for the
     security rules) and `#nosec` on the finding's line mark it suppressed.
-  - Measured on 2026-12-20: 1.2 seconds for this repository's 105
-    packages, and 0.8 seconds for golang.org/x/tools' 331. It adds 299
-    KB to an 82 MB stripped binary. This repository has no findings,
-    since CI already runs vet and gosec. pgx and x/tools have 6 between
-    them, all real patterns: three where pgx turns off verification for
-    `sslmode=require`, and three that run a shell over a script built at
-    runtime.
-  - Not built: tree-sitter query rules for other languages, and graph
-    rules (a path from a handler to SQL not written with sqlc).
+  - Measured on 2026-12-21: 2.1 seconds for this repository's 109
+    packages (1.2 with version 1's seven passes), 2.0 for
+    golang.org/x/tools' 331, 1.5 for pgx's 40. The standard library's
+    Findings, all real: one here
+    (`nilness`: a `nil` check that cannot fail, as a `break` leaves the
+    switch before the variable is set), five in x/tools (a deliberate
+    nil type assertion, two `reflect.DeepEqual` on errors in tests, two
+    shell scripts built at runtime) and pgx's four (three where it turns
+    off verification for `sslmode=require`, one shell script); one TLS
+    setting in go-git; none in client_golang or the MCP Go SDK.
+- **The client's rules for other languages** (`internal/analyze/source.go`
+  and `src_*.go`, tool `codeboard-source`, version 1), run in the same
+  analysis on the commit's Python, JavaScript and TypeScript, Java,
+  Kotlin, C#, Rust and shell files. tree-sitter here has no query engine
+  (the grammars run as WebAssembly and return flattened trees), so each
+  rule is Go code matching the tree.
+  - Rules, all category security: `tls-insecure-skip-verify` (error;
+    `verify=False`, `rejectUnauthorized: false`,
+    `NODE_TLS_REJECT_UNAUTHORIZED = "0"`, an empty `checkServerTrusted`,
+    hostname verifiers and certificate callbacks that return true,
+    `danger_accept_invalid_certs(true)`), `sql-string-built` (a literal
+    that reads as SQL, joined or interpolated with non-constant values,
+    passed to the usual query calls; tagged templates like sql`...` are
+    safe), `shell-command-built` (`shell=True`, `os.system`,
+    `child_process.exec` bound by require or import, `Runtime.exec`,
+    `ProcessBuilder("sh", "-c", ...)`), `code-eval` (`eval`, `exec`,
+    `new Function`, shell `eval "$var"`), `unsafe-deserialization`
+    (PyYAML without a safe loader, pickle and its kin) and
+    `pipe-to-shell` (`curl ... | sh`).
+  - Constant means a literal without holes, constants joined, a ternary
+    of constants, or an ALL_CAPS name; Python resolves callees through
+    the file's imports, so a parameter called `yaml` is not the module.
+    Test files (each language's conventions), generated, minified and
+    `.min.` files, and Gradle and Maven wrappers are skipped.
+  - Suppression, on the finding's first or last line (or
+    `eslint-disable-next-line` above it): `nosec`, `NOSONAR`, bare
+    `nolint`, `noqa` or `eslint-disable-line`, or naming the rule (its id,
+    `codeboard`, or Ruff's, Bandit's, Pylint's or ESLint's name for it).
+  - Measured on 2026-12-21 over about 33,000 files (node_modules trees,
+    Ansible and other virtualenvs, grafana, gitea, argo-cd, OpenRA,
+    libkrun): six false-positive patterns found and fixed; about 290
+    findings remain, each matching what its rule says, most of them
+    deliberate (`code-eval` in template compilers is about 190). On this
+    repository: one, an `eval "$var=$pw"` in a dev script; 0.15 seconds
+    for 52 files.
+- The whole analysis of this repository (both tools) took 2.1 seconds;
+  the binary grew 2.4 MB (82.0 to 84.5 MB stripped) for the embedded
+  types, the added passes and these rules.
+- Not built: graph rules (a path from a handler to SQL not written with
+  sqlc).
 
 ## Open questions
 
-- Whether to give the extractor the standard library's types (embedded
-  export data, or `GOROOT` when present), which would let printf,
-  copylock, lostcancel, nilness and staticcheck run.
+- Whether `code-eval` and `unsafe-deserialization` should be level note:
+  most of what they find is deliberate.
+- Whether to load third-party types too (the module cache when present
+  breaks determinism across clients; export data per module version
+  would have to come from the server), which would let printf and
+  nilness run everywhere and unusedwrite at all.
 - Whether gosec's rules are reachable as analyzers, or whether its value
   is reached through SARIF import only.
 - Whether a finding can become a memory (for example "this rule is a

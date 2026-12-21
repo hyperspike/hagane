@@ -7,7 +7,6 @@ import (
 
 	"vouchersecurity.com/codeboard/internal/analyze"
 	"vouchersecurity.com/codeboard/internal/extract"
-	"vouchersecurity.com/codeboard/internal/findings"
 )
 
 // The client's own analysers (internal/analyze), opted into per repository
@@ -35,13 +34,13 @@ func analyzeOff(getenv Getenv) bool {
 	return getenv != nil && strings.EqualFold(strings.TrimSpace(getenv("CODEBOARD_CLIENT_ANALYZE")), "off")
 }
 
-// AnalyzeCommit analyses a commit's Go code.
-func AnalyzeCommit(ctx context.Context, repo *Repo, commit string) (analyze.Result, error) {
+// AnalyzeCommit analyses a commit's Go code and its other source files.
+func AnalyzeCommit(ctx context.Context, repo *Repo, commit string) (analyze.Commit, error) {
 	fsys, err := repo.TreeFS(commit)
 	if err != nil {
-		return analyze.Result{}, err
+		return analyze.Commit{}, err
 	}
-	return analyze.Go(ctx, extract.Options{Root: repo.Root, FS: fsys})
+	return analyze.All(ctx, extract.Options{Root: repo.Root, FS: fsys})
 }
 
 // AnalysisOutcome is what a sync's analysis found and uploaded.
@@ -67,10 +66,15 @@ func (s *Syncer) analyzeAfterIngest(ctx context.Context, head Head) *AnalysisOut
 		for _, w := range res.Warnings {
 			s.logger().Debug("analysis", "warning", w)
 		}
-		out.Findings = len(res.Run.Findings)
+		for _, r := range res.Runs {
+			out.Findings += len(r.Findings)
+		}
 		var up FindingsUpload
-		if up, err = s.UploadFindings(ctx, head.Ref, head.Commit, []findings.Run{res.Run}); err == nil && len(up.Tools) == 1 {
-			out.Introduced, out.Fixed = int(up.Tools[0].GetIntroduced()), int(up.Tools[0].GetFixed())
+		if up, err = s.UploadFindings(ctx, head.Ref, head.Commit, res.Runs); err == nil {
+			for _, t := range up.Tools {
+				out.Introduced += int(t.GetIntroduced())
+				out.Fixed += int(t.GetFixed())
+			}
 		}
 	}
 	out.Duration = time.Since(start).Round(time.Millisecond).String()
@@ -79,7 +83,7 @@ func (s *Syncer) analyzeAfterIngest(ctx context.Context, head Head) *AnalysisOut
 		s.logger().Warn("analysis", "commit", head.Commit, "err", err)
 		return out
 	}
-	s.logger().Info("analysed", "commit", head.Commit, "packages", res.Packages, "findings", out.Findings,
+	s.logger().Info("analysed", "commit", head.Commit, "packages", res.Packages, "files", res.Files, "findings", out.Findings,
 		"introduced", out.Introduced, "fixed", out.Fixed, "duration", out.Duration)
 	return out
 }

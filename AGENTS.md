@@ -16,6 +16,7 @@ Use the Go version in `go.mod` and Docker.
 - `make lint`: run `go vet` and golangci-lint when installed.
 - `make generate`: regenerate sqlc output after SQL changes; commit generated files.
 - `make grammars`: rebuild the tree-sitter WebAssembly modules in `internal/extract/treesitter/wasm/` after changing pinned grammars or `csrc/`; needs clang with the wasm32 target, the tree-sitter CLI and node. Commit the output.
+- `make stdlib`: rewrite `internal/extract/golang/stdlib.bin.gz`, the standard library types the Go extractor embeds, from the installed toolchain; run it after changing the Go minor version in `go.mod`, and commit the output.
 - `make helm-lint`: lint and render deployment charts.
 
 ## Coding Style & Naming Conventions

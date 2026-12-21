@@ -1,9 +1,10 @@
 // Package golang extracts Go code graphs with the standard library's parser
 // and type checker. Calls, method sets, embedding and interface satisfaction
 // come from go/types rather than name matching, so references inside the
-// repository resolve exactly. Imports from outside the repository are
-// type-checked as empty packages: edges into them are not emitted, and the
-// errors they cause are ignored.
+// repository resolve exactly. The standard library's types come from
+// export data embedded in the binary (stdlib.go). Other imports from outside
+// the repository are type-checked as empty packages: edges into them are
+// not emitted, and the errors they cause are ignored.
 package golang
 
 import (
@@ -164,6 +165,9 @@ type state struct {
 	libs     map[string]*types.Package
 	checking map[string]bool
 	warnings []string
+	// std serves the standard library's types (stdlib.go).
+	std       stdImporter
+	stdWarned bool
 	// fullInfo records everything go/types can in each unit's Info, as
 	// analysers need (TypeChecked); extraction needs less.
 	fullInfo bool
@@ -373,6 +377,7 @@ func load(ctx context.Context, opts extract.Options) (*state, []string, error) {
 	fsys := extract.FSOf(opts)
 	s := &state{fsys: fsys, opts: opts, fset: token.NewFileSet(), parsed: map[string]*ast.File{}, pkgs: map[string]*pkgDir{},
 		libs: map[string]*types.Package{}, checking: map[string]bool{}}
+	s.std.fset = s.fset
 
 	modules, err := findModules(fsys, opts)
 	if err != nil {
@@ -409,7 +414,8 @@ func load(ctx context.Context, opts extract.Options) (*state, []string, error) {
 
 // Package is a type-checked package, for analysers
 // (internal/analyze): a library with its in-package tests, or an external
-// test package. Imports outside the corpus are empty packages.
+// test package. Imports outside the corpus and the standard library are
+// empty packages.
 type Package struct {
 	Fset  *token.FileSet
 	Files []*ast.File
@@ -507,13 +513,22 @@ type importerFunc func(path string) (*types.Package, error)
 
 func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }
 
-// importPkg serves corpus packages type-checked from source, and an empty,
-// complete package for anything else.
+// importPkg serves corpus packages type-checked from source, the standard
+// library from the embedded export data, and an empty, complete package for
+// anything else.
 func (s *state) importPkg(importPath string) (*types.Package, error) {
 	if _, ok := s.pkgs[importPath]; ok {
 		if tp, err := s.lib(importPath); err == nil && tp != nil {
 			return tp, nil
 		}
+	}
+	if tp, err := s.std.load(importPath); err != nil {
+		if !s.stdWarned {
+			s.stdWarned = true
+			s.warnf("standard library types: %v", err)
+		}
+	} else if tp != nil {
+		return tp, nil
 	}
 	tp := types.NewPackage(importPath, guessName(importPath))
 	tp.MarkComplete()

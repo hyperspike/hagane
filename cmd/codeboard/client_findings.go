@@ -74,20 +74,26 @@ func clientFindingsAnalyze(ctx context.Context, args []string, stdout, stderr io
 	if *asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(res.Run); err != nil {
+		if err := enc.Encode(res.Runs); err != nil {
 			return err
 		}
 	} else {
-		for _, f := range res.Run.Findings {
-			note := ""
-			if f.Suppressed {
-				note = " (suppressed)"
+		for _, r := range res.Runs {
+			for _, f := range r.Findings {
+				note := ""
+				if f.Suppressed {
+					note = " (suppressed)"
+				}
+				fmt.Fprintf(stdout, "%s:%d: %s [%s, %s]%s\n", f.Path, f.StartLine, f.Message, f.RuleID, f.Category, note)
 			}
-			fmt.Fprintf(stdout, "%s:%d: %s [%s, %s]%s\n", f.Path, f.StartLine, f.Message, f.RuleID, f.Category, note)
 		}
 	}
-	fmt.Fprintf(stderr, "%d findings in %d packages at %.12s (%s)\n", len(res.Run.Findings), res.Packages, head.Commit,
-		res.Duration.Round(time.Millisecond))
+	n := 0
+	for _, r := range res.Runs {
+		n += len(r.Findings)
+	}
+	fmt.Fprintf(stderr, "%d findings in %d Go packages and %d other source files at %.12s (%s)\n", n, res.Packages, res.Files,
+		head.Commit, res.Duration.Round(time.Millisecond))
 	if !*upload {
 		return nil
 	}
@@ -104,7 +110,7 @@ func clientFindingsAnalyze(ctx context.Context, args []string, stdout, stderr io
 	if err != nil {
 		return err
 	}
-	up, err := syncer.UploadFindings(ctx, head.Ref, head.Commit, []findings.Run{res.Run})
+	up, err := syncer.UploadFindings(ctx, head.Ref, head.Commit, res.Runs)
 	if err != nil {
 		return err
 	}

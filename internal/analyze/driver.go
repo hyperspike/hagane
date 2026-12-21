@@ -1,10 +1,10 @@
 // Package analyze runs static analysers inside the Codeboard client, on the
 // Go packages the extractor already parsed and type-checked
 // (docs/decisions/code-graph-findings.md, option 1). It runs no external
-// binary and loads nothing but the commit's files: imports outside the
-// repository, the standard library included, are empty packages, so the
-// analysers chosen here are those that stay quiet rather than wrong when a
-// type is unknown.
+// binary and loads nothing but the commit's files and the standard
+// library's types embedded in the binary: other imports from outside the
+// repository are empty packages, and diagnostics that touch their unknown
+// types are dropped (unknown.go).
 package analyze
 
 import (
@@ -35,6 +35,7 @@ type Diagnostic struct {
 	Line     int
 	EndLine  int
 	Message  string
+	pos, end token.Pos
 }
 
 // run runs analyzers, and what they require, on one package. Facts live
@@ -100,7 +101,8 @@ func run(p Package, analyzers []*analysis.Analyzer, readFile func(string) ([]byt
 				if d.End.IsValid() {
 					end = max(p.Fset.Position(d.End).Line, start.Line)
 				}
-				mine = append(mine, Diagnostic{Analyzer: a.Name, Path: path, Line: start.Line, EndLine: end, Message: d.Message})
+				mine = append(mine, Diagnostic{Analyzer: a.Name, Path: path, Line: start.Line, EndLine: end, Message: d.Message,
+					pos: d.Pos, end: d.End})
 			},
 			ImportObjectFact: func(obj types.Object, f analysis.Fact) bool {
 				return importFact(facts[factKey{obj: obj, t: reflect.TypeOf(f)}], f)

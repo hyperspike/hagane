@@ -21,7 +21,7 @@ GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 VULNCHECK_DIR ?= .
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars buf-lint buf-breaking lint gosec vulncheck checkov dev-idp-up dev-idp-down
+.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars stdlib buf-lint buf-breaking lint gosec vulncheck checkov dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -92,6 +92,9 @@ generate: ## Regenerate sqlc, protobuf/Connect and OpenAPI code (the TypeScript 
 
 grammars: ## Rebuild the tree-sitter grammar modules (needs clang with wasm32, tree-sitter CLI, node)
 	internal/extract/treesitter/csrc/build.sh
+
+stdlib: ## Rewrite the Go extractor's standard library types from the installed Go toolchain (after a Go upgrade)
+	go run ./internal/extract/golang/stdlibgen -o internal/extract/golang/stdlib.bin.gz
 
 check-generate: generate ## Fail if generated code is stale
 	git diff --exit-code -- internal/postgres/db internal/rpc/gen internal/portal/apigen web/src/api/schema.d.ts

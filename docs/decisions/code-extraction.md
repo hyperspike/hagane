@@ -31,9 +31,20 @@ extracted/inferred provenance on every edge.
     them.
 - **Whole-corpus type checking.**
   - Packages are checked from source in dependency order.
-  - Imports from outside the repository are empty stand-in packages. No
-    module download, `go` command or network is needed, and edges into
-    dependencies are simply not emitted. Uses of third-party symbols the
+  - The standard library's types come from export data embedded in the
+    binary (`internal/extract/golang/stdlib.bin.gz`, about 0.9 MB, written
+    by `make stdlib` from the toolchain for `linux/amd64` without cgo,
+    with positions under a fixed `/goroot`), so every client sees the
+    same types whether or not it has Go installed. Calls through
+    standard library interfaces (`io.Writer`, `http.Handler`) then
+    resolve to the repository's implementations, and signatures name
+    the types (`var d time.Duration`). On this repository the graph
+    gained 138 edges and lost none, at the same extraction time
+    (measured 2026-12-21; x/tools gained 377, pgx 194, go-git 243).
+    A test fails when the archive's Go minor version is not `go.mod`'s.
+  - Other imports from outside the repository are empty stand-in
+    packages. No module download, `go` command or network is needed,
+    and edges into dependencies are simply not emitted. Uses of third-party symbols the
     syntax names (`pkg.Name`, `pkg.T{Field: v}`) are recorded as
     external references instead (`reference-graphs.md`, step 2).
   - Type errors those stand-ins cause are ignored.

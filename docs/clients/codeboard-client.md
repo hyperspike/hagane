@@ -270,14 +270,19 @@ its earlier findings on the branch, and says what it introduced and
 fixed. Style findings are kept only where a maintainer turned them on
 for the scope.
 
-The client also has analysers of its own for Go: go vet's passes that
-need no types from outside the repository (assign, bools, ifaceassert,
-nilfunc, shift, structtag, unreachable) and three security rules (TLS
-certificate verification turned off, and SQL or a shell script built from
-non-constant values). `codeboard client findings analyze` prints what
-they find at the checked-out commit, and `--upload` sends it as the
-`codeboard-go` tool. To analyse after every sync that ingests a commit,
-opt the repository in, in `.codeboard/config`:
+The client also has analysers of its own. For Go: 33 of go vet's and
+gopls's passes (printf, copylocks, lostcancel, errorsas, nilness and
+others; types from third-party modules are unknown, so what touches them
+is not reported) and three security rules (TLS certificate verification
+turned off, and SQL or a shell script built from non-constant values).
+For Python, JavaScript and TypeScript, Java, Kotlin, C#, Rust and shell
+scripts: security rules on tree-sitter syntax (TLS verification turned
+off, SQL or shell commands built from non-constant values, `eval` of
+non-constant code, unsafe deserialisation in Python, and `curl | sh` in
+shell scripts). `codeboard client findings analyze` prints what they find
+at the checked-out commit, and `--upload` sends it as the `codeboard-go`
+and `codeboard-source` tools. To analyse after every sync that ingests a
+commit, opt the repository in, in `.codeboard/config`:
 
 ```
 analyze = on
@@ -285,8 +290,11 @@ analyze = on
 
 `CODEBOARD_CLIENT_ANALYZE=off` stops it for you whatever the repository
 says. `//nolint`, `//nolint:<rule>` and, for the security rules,
-`#nosec` on the finding's line mark it suppressed. Test and generated
-files are left out of the security rules, and generated files out of all.
+`#nosec` on the finding's line mark it suppressed; in other languages
+`nosec`, `NOSONAR`, `noqa`, `eslint-disable-line` and `pylint: disable=`
+work too, with the rule's id or the other linter's name for it. Test and
+generated files are left out of the security rules, and generated files
+out of all.
 
 ## Decision records as memory proposals
 
