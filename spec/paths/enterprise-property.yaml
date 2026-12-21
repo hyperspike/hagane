@@ -1,0 +1,58 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/PropertyParam'
+get:
+  operationId: getPropertyDefinition
+  summary: Get a custom repository property
+  tags: [rulesets]
+  x-permission: enterprise.properties.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The definition.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PropertyDefinition'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updatePropertyDefinition
+  summary: Change a custom repository property
+  description: An allowed value some repo holds can't be removed (409).
+  tags: [rulesets]
+  x-permission: enterprise.properties.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: property.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdatePropertyDefinition'}
+  responses:
+    '200':
+      description: The definition.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PropertyDefinition'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deletePropertyDefinition
+  summary: Delete a custom repository property
+  description: |
+    Its values go from every repo. Refused (409) while a ruleset selects
+    on it, since dropping it would silently stop the ruleset applying.
+  tags: [rulesets]
+  x-permission: enterprise.properties.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: property.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

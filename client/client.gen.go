@@ -381,6 +381,48 @@ func (e OwnerRefKind) Valid() bool {
 	}
 }
 
+// Defines values for PropertyEditableBy.
+const (
+	PropertyEditableByEnterprise PropertyEditableBy = "enterprise"
+	PropertyEditableByRepoAdmins PropertyEditableBy = "repo_admins"
+)
+
+// Valid indicates whether the value is a known member of the PropertyEditableBy enum.
+func (e PropertyEditableBy) Valid() bool {
+	switch e {
+	case PropertyEditableByEnterprise:
+		return true
+	case PropertyEditableByRepoAdmins:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PropertyType.
+const (
+	PropertyTypeMultiSelect  PropertyType = "multi_select"
+	PropertyTypeSingleSelect PropertyType = "single_select"
+	PropertyTypeString       PropertyType = "string"
+	PropertyTypeTrueFalse    PropertyType = "true_false"
+)
+
+// Valid indicates whether the value is a known member of the PropertyType enum.
+func (e PropertyType) Valid() bool {
+	switch e {
+	case PropertyTypeMultiSelect:
+		return true
+	case PropertyTypeSingleSelect:
+		return true
+	case PropertyTypeString:
+		return true
+	case PropertyTypeTrueFalse:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RepositoryObjectFormat.
 const (
 	RepositoryObjectFormatSha1   RepositoryObjectFormat = "sha1"
@@ -1264,6 +1306,24 @@ type CreateLegalHold struct {
 	User *string `json:"user,omitempty"`
 }
 
+// CreatePropertyDefinition defines model for CreatePropertyDefinition.
+type CreatePropertyDefinition struct {
+	AllowedValues *[]string `json:"allowed_values,omitempty"`
+
+	// DefaultValue A string, a boolean, or an array of strings, as the type is. A required property needs one.
+	DefaultValue any     `json:"default_value,omitempty"`
+	Description  *string `json:"description,omitempty"`
+
+	// EditableBy Who may set a repo's value. enterprise: only the enterprise's owners
+	// (setEnterpriseRepoProperties). repo_admins: a repo's admins too
+	// (replaceProperties). Rulesets select on properties, so a repo's admins
+	// setting one can move their repo in or out of a ruleset.
+	EditableBy *PropertyEditableBy `json:"editable_by,omitempty"`
+	Name       string              `json:"name"`
+	Required   *bool               `json:"required,omitempty"`
+	Type       PropertyType        `json:"type"`
+}
+
 // CreateRepository defines model for CreateRepository.
 type CreateRepository struct {
 	AutoInit      *bool   `json:"auto_init,omitempty"`
@@ -1672,6 +1732,60 @@ type Properties_AdditionalProperties struct {
 	union json.RawMessage
 }
 
+// PropertyCondition defines model for PropertyCondition.
+type PropertyCondition struct {
+	// Exclude The repo must match none.
+	Exclude *[]PropertyTarget `json:"exclude,omitempty"`
+
+	// Include The repo must match every target.
+	Include *[]PropertyTarget `json:"include,omitempty"`
+}
+
+// PropertyDefinition defines model for PropertyDefinition.
+type PropertyDefinition struct {
+	// AllowedValues For the select types.
+	AllowedValues []string  `json:"allowed_values"`
+	CreatedAt     time.Time `json:"created_at"`
+
+	// DefaultValue A string, a boolean, or an array of strings, as the type is; absent for none.
+	DefaultValue any    `json:"default_value,omitempty"`
+	Description  string `json:"description"`
+
+	// EditableBy Who may set a repo's value. enterprise: only the enterprise's owners
+	// (setEnterpriseRepoProperties). repo_admins: a repo's admins too
+	// (replaceProperties). Rulesets select on properties, so a repo's admins
+	// setting one can move their repo in or out of a ruleset.
+	EditableBy PropertyEditableBy `json:"editable_by"`
+	Name       string             `json:"name"`
+
+	// Required Every repo has a value: the default when none is set.
+	Required  bool         `json:"required"`
+	Type      PropertyType `json:"type"`
+	UpdatedAt time.Time    `json:"updated_at"`
+}
+
+// PropertyDefinitionPage defines model for PropertyDefinitionPage.
+type PropertyDefinitionPage struct {
+	Items []PropertyDefinition `json:"items"`
+}
+
+// PropertyEditableBy Who may set a repo's value. enterprise: only the enterprise's owners
+// (setEnterpriseRepoProperties). repo_admins: a repo's admins too
+// (replaceProperties). Rulesets select on properties, so a repo's admins
+// setting one can move their repo in or out of a ruleset.
+type PropertyEditableBy string
+
+// PropertyTarget defines model for PropertyTarget.
+type PropertyTarget struct {
+	Name string `json:"name"`
+
+	// Values A repo matches when one of its values is among these; a boolean as "true" or "false".
+	Values []string `json:"values"`
+}
+
+// PropertyType defines model for PropertyType.
+type PropertyType string
+
 // RefRules defines model for RefRules.
 type RefRules struct {
 	// Ref The full ref name.
@@ -1801,8 +1915,11 @@ type RulesetConditions struct {
 	// refs/heads/ or refs/tags/.
 	RefName PatternCondition `json:"ref_name"`
 
-	// RepositoryName Which of the org's or enterprise's repos it applies to (not on a repo's own ruleset). Names match case-insensitively.
+	// RepositoryName Which of the org's or enterprise's repos it applies to, by name (not on a repo's own ruleset). Names match case-insensitively. An org's or enterprise's ruleset needs this or repository_property; with both, a repo must meet both.
 	RepositoryName *PatternCondition `json:"repository_name,omitempty"`
+
+	// RepositoryProperty Which of the org's or enterprise's repos it applies to, by custom property (not on a repo's own ruleset).
+	RepositoryProperty *PropertyCondition `json:"repository_property,omitempty"`
 }
 
 // RulesetEnforcement active refuses; evaluate refuses nothing, and audits what it would have
@@ -1846,6 +1963,15 @@ type SetAgentRepository struct {
 type SetCollaborator struct {
 	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
 	Role string `json:"role"`
+}
+
+// SetEnterpriseRepoProperties defines model for SetEnterpriseRepoProperties.
+type SetEnterpriseRepoProperties struct {
+	// Properties Values to set; null unsets one (its default applies). Others are left as they are.
+	Properties map[string]any `json:"properties"`
+
+	// Repositories Repos as org/name.
+	Repositories []string `json:"repositories"`
 }
 
 // SetOrgMember defines model for SetOrgMember.
@@ -2115,6 +2241,20 @@ type UpdateBot struct {
 	SpiffeId *string `json:"spiffe_id,omitempty"`
 }
 
+// UpdatePropertyDefinition The type and name can't change.
+type UpdatePropertyDefinition struct {
+	AllowedValues *[]string `json:"allowed_values,omitempty"`
+
+	// ClearDefault Removes the default (not for a required property).
+	ClearDefault *bool `json:"clear_default,omitempty"`
+
+	// DefaultValue As for create.
+	DefaultValue *any                `json:"default_value,omitempty"`
+	Description  *string             `json:"description,omitempty"`
+	EditableBy   *PropertyEditableBy `json:"editable_by,omitempty"`
+	Required     *bool               `json:"required,omitempty"`
+}
+
 // UpdateRepository A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that false and empty values can be set, not mistaken for absent.
 type UpdateRepository struct {
@@ -2240,6 +2380,9 @@ type OrgParam = string
 
 // OwnerParam defines model for OwnerParam.
 type OwnerParam = string
+
+// PropertyParam defines model for PropertyParam.
+type PropertyParam = string
 
 // RefParam defines model for RefParam.
 type RefParam = string
@@ -2738,6 +2881,15 @@ type UpdateAuditStreamJSONRequestBody = UpdateAuditStream
 
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
+
+// CreatePropertyDefinitionJSONRequestBody defines body for CreatePropertyDefinition for application/json ContentType.
+type CreatePropertyDefinitionJSONRequestBody = CreatePropertyDefinition
+
+// UpdatePropertyDefinitionJSONRequestBody defines body for UpdatePropertyDefinition for application/json ContentType.
+type UpdatePropertyDefinitionJSONRequestBody = UpdatePropertyDefinition
+
+// SetEnterpriseRepoPropertiesJSONRequestBody defines body for SetEnterpriseRepoProperties for application/json ContentType.
+type SetEnterpriseRepoPropertiesJSONRequestBody = SetEnterpriseRepoProperties
 
 // UpdateRetentionJSONRequestBody defines body for UpdateRetention for application/json ContentType.
 type UpdateRetentionJSONRequestBody = UpdateRetention
@@ -3291,6 +3443,76 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPropertyDefinitions List the enterprise's custom repository properties
+	//
+	// Corresponds with GET /enterprises/{enterprise}/properties (the `ListPropertyDefinitions` operationId).
+	ListPropertyDefinitions(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePropertyDefinitionWithBody Define a custom repository property
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+	CreatePropertyDefinitionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePropertyDefinition Define a custom repository property
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+	CreatePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, body CreatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePropertyDefinition Delete a custom repository property
+	//
+	// Its values go from every repo. Refused (409) while a ruleset selects
+	// on it, since dropping it would silently stop the ruleset applying.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/properties/{property} (the `DeletePropertyDefinition` operationId).
+	DeletePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPropertyDefinition Get a custom repository property
+	//
+	// Corresponds with GET /enterprises/{enterprise}/properties/{property} (the `GetPropertyDefinition` operationId).
+	GetPropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePropertyDefinitionWithBody Change a custom repository property
+	//
+	// An allowed value some repo holds can't be removed (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+	UpdatePropertyDefinitionWithBody(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePropertyDefinition Change a custom repository property
+	//
+	// An allowed value some repo holds can't be removed (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+	UpdatePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseRepoPropertiesWithBody Set repos' custom property values
+	//
+	// The enterprise's owners set any property, on up to 30 repos at once,
+	// including those only the enterprise may set. All or nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+	SetEnterpriseRepoPropertiesWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseRepoProperties Set repos' custom property values
+	//
+	// The enterprise's owners set any property, on up to 30 repos at once,
+	// including those only the enterprise may set. All or nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+	SetEnterpriseRepoProperties(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRepoPropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRetention Get how long deleted data stays restorable
 	//
@@ -4918,6 +5140,166 @@ func (c *Client) GetLegalHold(ctx context.Context, enterprise EnterpriseParam, h
 // Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 func (c *Client) ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReleaseLegalHoldRequest(c.Server, enterprise, holdId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPropertyDefinitions List the enterprise's custom repository properties
+//
+// Corresponds with GET /enterprises/{enterprise}/properties (the `ListPropertyDefinitions` operationId).
+func (c *Client) ListPropertyDefinitions(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPropertyDefinitionsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePropertyDefinitionWithBody Define a custom repository property
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+func (c *Client) CreatePropertyDefinitionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePropertyDefinitionRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePropertyDefinition Define a custom repository property
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+func (c *Client) CreatePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, body CreatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePropertyDefinitionRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePropertyDefinition Delete a custom repository property
+//
+// Its values go from every repo. Refused (409) while a ruleset selects
+// on it, since dropping it would silently stop the ruleset applying.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/properties/{property} (the `DeletePropertyDefinition` operationId).
+func (c *Client) DeletePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePropertyDefinitionRequest(c.Server, enterprise, property)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPropertyDefinition Get a custom repository property
+//
+// Corresponds with GET /enterprises/{enterprise}/properties/{property} (the `GetPropertyDefinition` operationId).
+func (c *Client) GetPropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPropertyDefinitionRequest(c.Server, enterprise, property)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePropertyDefinitionWithBody Change a custom repository property
+//
+// An allowed value some repo holds can't be removed (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+func (c *Client) UpdatePropertyDefinitionWithBody(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePropertyDefinitionRequestWithBody(c.Server, enterprise, property, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePropertyDefinition Change a custom repository property
+//
+// An allowed value some repo holds can't be removed (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+func (c *Client) UpdatePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePropertyDefinitionRequest(c.Server, enterprise, property, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseRepoPropertiesWithBody Set repos' custom property values
+//
+// The enterprise's owners set any property, on up to 30 repos at once,
+// including those only the enterprise may set. All or nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+func (c *Client) SetEnterpriseRepoPropertiesWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseRepoPropertiesRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseRepoProperties Set repos' custom property values
+//
+// The enterprise's owners set any property, on up to 30 repos at once,
+// including those only the enterprise may set. All or nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+func (c *Client) SetEnterpriseRepoProperties(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRepoPropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseRepoPropertiesRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8681,6 +9063,270 @@ func NewReleaseLegalHoldRequest(server string, enterprise EnterpriseParam, holdI
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListPropertyDefinitionsRequest constructs an http.Request for the ListPropertyDefinitions method
+func NewListPropertyDefinitionsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/properties"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePropertyDefinitionRequest calls the generic CreatePropertyDefinition builder with application/json body
+func NewCreatePropertyDefinitionRequest(server string, enterprise EnterpriseParam, body CreatePropertyDefinitionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePropertyDefinitionRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreatePropertyDefinitionRequestWithBody constructs an http.Request for the CreatePropertyDefinition method, with any body, and a specified content type
+func NewCreatePropertyDefinitionRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/properties"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeletePropertyDefinitionRequest constructs an http.Request for the DeletePropertyDefinition method
+func NewDeletePropertyDefinitionRequest(server string, enterprise EnterpriseParam, property PropertyParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "property", property, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/properties/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPropertyDefinitionRequest constructs an http.Request for the GetPropertyDefinition method
+func NewGetPropertyDefinitionRequest(server string, enterprise EnterpriseParam, property PropertyParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "property", property, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/properties/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePropertyDefinitionRequest calls the generic UpdatePropertyDefinition builder with application/json body
+func NewUpdatePropertyDefinitionRequest(server string, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePropertyDefinitionRequestWithBody(server, enterprise, property, "application/json", bodyReader)
+}
+
+// NewUpdatePropertyDefinitionRequestWithBody constructs an http.Request for the UpdatePropertyDefinition method, with any body, and a specified content type
+func NewUpdatePropertyDefinitionRequestWithBody(server string, enterprise EnterpriseParam, property PropertyParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "property", property, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/properties/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSetEnterpriseRepoPropertiesRequest calls the generic SetEnterpriseRepoProperties builder with application/json body
+func NewSetEnterpriseRepoPropertiesRequest(server string, enterprise EnterpriseParam, body SetEnterpriseRepoPropertiesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseRepoPropertiesRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseRepoPropertiesRequestWithBody constructs an http.Request for the SetEnterpriseRepoProperties method, with any body, and a specified content type
+func NewSetEnterpriseRepoPropertiesRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/repo-properties"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -15562,6 +16208,82 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*ReleaseLegalHoldResponse, error)
 
+	// ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/properties (the `ListPropertyDefinitions` operationId).
+	ListPropertyDefinitionsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListPropertyDefinitionsResponse, error)
+
+	// CreatePropertyDefinitionWithBodyWithResponse Define a custom repository property
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+	CreatePropertyDefinitionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePropertyDefinitionResponse, error)
+
+	// CreatePropertyDefinitionWithResponse Define a custom repository property
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+	CreatePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePropertyDefinitionResponse, error)
+
+	// DeletePropertyDefinitionWithResponse Delete a custom repository property
+	//
+	// Its values go from every repo. Refused (409) while a ruleset selects
+	// on it, since dropping it would silently stop the ruleset applying.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/properties/{property} (the `DeletePropertyDefinition` operationId).
+	DeletePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*DeletePropertyDefinitionResponse, error)
+
+	// GetPropertyDefinitionWithResponse Get a custom repository property
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/properties/{property} (the `GetPropertyDefinition` operationId).
+	GetPropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*GetPropertyDefinitionResponse, error)
+
+	// UpdatePropertyDefinitionWithBodyWithResponse Change a custom repository property
+	//
+	// An allowed value some repo holds can't be removed (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+	UpdatePropertyDefinitionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePropertyDefinitionResponse, error)
+
+	// UpdatePropertyDefinitionWithResponse Change a custom repository property
+	//
+	// An allowed value some repo holds can't be removed (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+	UpdatePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePropertyDefinitionResponse, error)
+
+	// SetEnterpriseRepoPropertiesWithBodyWithResponse Set repos' custom property values
+	//
+	// The enterprise's owners set any property, on up to 30 repos at once,
+	// including those only the enterprise may set. All or nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+	SetEnterpriseRepoPropertiesWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseRepoPropertiesResponse, error)
+
+	// SetEnterpriseRepoPropertiesWithResponse Set repos' custom property values
+	//
+	// The enterprise's owners set any property, on up to 30 repos at once,
+	// including those only the enterprise may set. All or nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+	SetEnterpriseRepoPropertiesWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRepoPropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseRepoPropertiesResponse, error)
+
 	// GetRetentionWithResponse Get how long deleted data stays restorable
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -18058,6 +18780,364 @@ func (r ReleaseLegalHoldResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReleaseLegalHoldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPropertyDefinitionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PropertyDefinitionPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPropertyDefinitionsResponse) GetJSON200() *PropertyDefinitionPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPropertyDefinitionsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPropertyDefinitionsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPropertyDefinitionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPropertyDefinitionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPropertyDefinitionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPropertyDefinitionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePropertyDefinitionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PropertyDefinition
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePropertyDefinitionResponse) GetJSON201() *PropertyDefinition {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreatePropertyDefinitionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreatePropertyDefinitionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePropertyDefinitionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreatePropertyDefinitionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePropertyDefinitionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePropertyDefinitionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePropertyDefinitionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePropertyDefinitionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeletePropertyDefinitionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePropertyDefinitionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePropertyDefinitionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePropertyDefinitionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePropertyDefinitionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePropertyDefinitionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePropertyDefinitionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePropertyDefinitionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPropertyDefinitionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PropertyDefinition
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPropertyDefinitionResponse) GetJSON200() *PropertyDefinition {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPropertyDefinitionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPropertyDefinitionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPropertyDefinitionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPropertyDefinitionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPropertyDefinitionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPropertyDefinitionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePropertyDefinitionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PropertyDefinition
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePropertyDefinitionResponse) GetJSON200() *PropertyDefinition {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePropertyDefinitionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePropertyDefinitionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdatePropertyDefinitionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePropertyDefinitionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePropertyDefinitionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePropertyDefinitionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePropertyDefinitionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePropertyDefinitionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseRepoPropertiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseRepoPropertiesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseRepoPropertiesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseRepoPropertiesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseRepoPropertiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseRepoPropertiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseRepoPropertiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseRepoPropertiesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -25130,6 +26210,136 @@ func (c *ClientWithResponses) ReleaseLegalHoldWithResponse(ctx context.Context, 
 	return ParseReleaseLegalHoldResponse(rsp)
 }
 
+// ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/properties (the `ListPropertyDefinitions` operationId).
+func (c *ClientWithResponses) ListPropertyDefinitionsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListPropertyDefinitionsResponse, error) {
+	rsp, err := c.ListPropertyDefinitions(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPropertyDefinitionsResponse(rsp)
+}
+
+// CreatePropertyDefinitionWithBodyWithResponse Define a custom repository property
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+func (c *ClientWithResponses) CreatePropertyDefinitionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePropertyDefinitionResponse, error) {
+	rsp, err := c.CreatePropertyDefinitionWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePropertyDefinitionResponse(rsp)
+}
+
+// CreatePropertyDefinitionWithResponse Define a custom repository property
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/properties (the `CreatePropertyDefinition` operationId).
+func (c *ClientWithResponses) CreatePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePropertyDefinitionResponse, error) {
+	rsp, err := c.CreatePropertyDefinition(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePropertyDefinitionResponse(rsp)
+}
+
+// DeletePropertyDefinitionWithResponse Delete a custom repository property
+//
+// Its values go from every repo. Refused (409) while a ruleset selects
+// on it, since dropping it would silently stop the ruleset applying.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/properties/{property} (the `DeletePropertyDefinition` operationId).
+func (c *ClientWithResponses) DeletePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*DeletePropertyDefinitionResponse, error) {
+	rsp, err := c.DeletePropertyDefinition(ctx, enterprise, property, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePropertyDefinitionResponse(rsp)
+}
+
+// GetPropertyDefinitionWithResponse Get a custom repository property
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/properties/{property} (the `GetPropertyDefinition` operationId).
+func (c *ClientWithResponses) GetPropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, reqEditors ...RequestEditorFn) (*GetPropertyDefinitionResponse, error) {
+	rsp, err := c.GetPropertyDefinition(ctx, enterprise, property, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPropertyDefinitionResponse(rsp)
+}
+
+// UpdatePropertyDefinitionWithBodyWithResponse Change a custom repository property
+//
+// An allowed value some repo holds can't be removed (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+func (c *ClientWithResponses) UpdatePropertyDefinitionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePropertyDefinitionResponse, error) {
+	rsp, err := c.UpdatePropertyDefinitionWithBody(ctx, enterprise, property, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePropertyDefinitionResponse(rsp)
+}
+
+// UpdatePropertyDefinitionWithResponse Change a custom repository property
+//
+// An allowed value some repo holds can't be removed (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
+func (c *ClientWithResponses) UpdatePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePropertyDefinitionResponse, error) {
+	rsp, err := c.UpdatePropertyDefinition(ctx, enterprise, property, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePropertyDefinitionResponse(rsp)
+}
+
+// SetEnterpriseRepoPropertiesWithBodyWithResponse Set repos' custom property values
+//
+// The enterprise's owners set any property, on up to 30 repos at once,
+// including those only the enterprise may set. All or nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+func (c *ClientWithResponses) SetEnterpriseRepoPropertiesWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseRepoPropertiesResponse, error) {
+	rsp, err := c.SetEnterpriseRepoPropertiesWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseRepoPropertiesResponse(rsp)
+}
+
+// SetEnterpriseRepoPropertiesWithResponse Set repos' custom property values
+//
+// The enterprise's owners set any property, on up to 30 repos at once,
+// including those only the enterprise may set. All or nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/repo-properties (the `SetEnterpriseRepoProperties` operationId).
+func (c *ClientWithResponses) SetEnterpriseRepoPropertiesWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRepoPropertiesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseRepoPropertiesResponse, error) {
+	rsp, err := c.SetEnterpriseRepoProperties(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseRepoPropertiesResponse(rsp)
+}
+
 // GetRetentionWithResponse Get how long deleted data stays restorable
 //
 // Returns a wrapper object for the known response body format(s).
@@ -28212,6 +29422,280 @@ func ParseReleaseLegalHoldResponse(rsp *http.Response) (*ReleaseLegalHoldRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPropertyDefinitionsResponse parses an HTTP response from a ListPropertyDefinitionsWithResponse call
+func ParseListPropertyDefinitionsResponse(rsp *http.Response) (*ListPropertyDefinitionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPropertyDefinitionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PropertyDefinitionPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePropertyDefinitionResponse parses an HTTP response from a CreatePropertyDefinitionWithResponse call
+func ParseCreatePropertyDefinitionResponse(rsp *http.Response) (*CreatePropertyDefinitionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePropertyDefinitionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PropertyDefinition
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePropertyDefinitionResponse parses an HTTP response from a DeletePropertyDefinitionWithResponse call
+func ParseDeletePropertyDefinitionResponse(rsp *http.Response) (*DeletePropertyDefinitionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePropertyDefinitionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPropertyDefinitionResponse parses an HTTP response from a GetPropertyDefinitionWithResponse call
+func ParseGetPropertyDefinitionResponse(rsp *http.Response) (*GetPropertyDefinitionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPropertyDefinitionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PropertyDefinition
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePropertyDefinitionResponse parses an HTTP response from a UpdatePropertyDefinitionWithResponse call
+func ParseUpdatePropertyDefinitionResponse(rsp *http.Response) (*UpdatePropertyDefinitionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePropertyDefinitionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PropertyDefinition
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseRepoPropertiesResponse parses an HTTP response from a SetEnterpriseRepoPropertiesWithResponse call
+func ParseSetEnterpriseRepoPropertiesResponse(rsp *http.Response) (*SetEnterpriseRepoPropertiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseRepoPropertiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

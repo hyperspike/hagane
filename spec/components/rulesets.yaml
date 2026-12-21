@@ -29,7 +29,10 @@ RulesetConditions:
     ref_name: {$ref: '#/PatternCondition'}
     repository_name:
       allOf: [{$ref: '#/PatternCondition'}]
-      description: 'Which of the org''s or enterprise''s repos it applies to (not on a repo''s own ruleset). Names match case-insensitively.'
+      description: 'Which of the org''s or enterprise''s repos it applies to, by name (not on a repo''s own ruleset). Names match case-insensitively. An org''s or enterprise''s ruleset needs this or repository_property; with both, a repo must meet both.'
+    repository_property:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PropertyCondition'}]
+      description: 'Which of the org''s or enterprise''s repos it applies to, by custom property (not on a repo''s own ruleset).'
 PatternCondition:
   type: object
   required: [include]

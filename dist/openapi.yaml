@@ -2341,6 +2341,167 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/properties:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listPropertyDefinitions
+      summary: List the enterprise's custom repository properties
+      tags:
+        - rulesets
+      x-permission: enterprise.properties.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The definitions, by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyDefinitionPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createPropertyDefinition
+      summary: Define a custom repository property
+      tags:
+        - rulesets
+      x-permission: enterprise.properties.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: property.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePropertyDefinition'
+      responses:
+        '201':
+          description: The definition.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyDefinition'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/properties/{property}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/PropertyParam'
+    get:
+      operationId: getPropertyDefinition
+      summary: Get a custom repository property
+      tags:
+        - rulesets
+      x-permission: enterprise.properties.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The definition.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyDefinition'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updatePropertyDefinition
+      summary: Change a custom repository property
+      description: An allowed value some repo holds can't be removed (409).
+      tags:
+        - rulesets
+      x-permission: enterprise.properties.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: property.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePropertyDefinition'
+      responses:
+        '200':
+          description: The definition.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyDefinition'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deletePropertyDefinition
+      summary: Delete a custom repository property
+      description: |
+        Its values go from every repo. Refused (409) while a ruleset selects
+        on it, since dropping it would silently stop the ruleset applying.
+      tags:
+        - rulesets
+      x-permission: enterprise.properties.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: property.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/repo-properties:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    patch:
+      operationId: setEnterpriseRepoProperties
+      summary: Set repos' custom property values
+      description: |
+        The enterprise's owners set any property, on up to 30 repos at once,
+        including those only the enterprise may set. All or nothing.
+      tags:
+        - rulesets
+      x-permission: enterprise.properties.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.properties.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetEnterpriseRepoProperties'
+      responses:
+        '204':
+          description: Set.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/rulesets:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -4178,6 +4339,13 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    PropertyParam:
+      name: property
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z][a-z0-9_-]{0,62}$
     DeletedOrgParam:
       name: deleted_org
       in: path
@@ -5870,7 +6038,11 @@ components:
         repository_name:
           allOf:
             - $ref: '#/components/schemas/PatternCondition'
-          description: Which of the org's or enterprise's repos it applies to (not on a repo's own ruleset). Names match case-insensitively.
+          description: Which of the org's or enterprise's repos it applies to, by name (not on a repo's own ruleset). Names match case-insensitively. An org's or enterprise's ruleset needs this or repository_property; with both, a repo must meet both.
+        repository_property:
+          allOf:
+            - $ref: '#/components/schemas/PropertyCondition'
+          description: Which of the org's or enterprise's repos it applies to, by custom property (not on a repo's own ruleset).
     PatternCondition:
       type: object
       required:
@@ -6747,6 +6919,184 @@ components:
         repos:
           type: integer
           description: How many repos were deleted with it.
+    PropertyType:
+      type: string
+      enum:
+        - string
+        - single_select
+        - multi_select
+        - true_false
+      x-enum-varnames:
+        - PropertyTypeString
+        - PropertyTypeSingleSelect
+        - PropertyTypeMultiSelect
+        - PropertyTypeTrueFalse
+    PropertyEditableBy:
+      type: string
+      enum:
+        - enterprise
+        - repo_admins
+      x-enum-varnames:
+        - PropertyEditableByEnterprise
+        - PropertyEditableByRepoAdmins
+      description: |
+        Who may set a repo's value. enterprise: only the enterprise's owners
+        (setEnterpriseRepoProperties). repo_admins: a repo's admins too
+        (replaceProperties). Rulesets select on properties, so a repo's admins
+        setting one can move their repo in or out of a ruleset.
+    PropertyDefinition:
+      type: object
+      required:
+        - name
+        - type
+        - description
+        - allowed_values
+        - required
+        - editable_by
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/PropertyType'
+        description:
+          type: string
+        allowed_values:
+          type: array
+          items:
+            type: string
+          description: For the select types.
+        required:
+          type: boolean
+          description: 'Every repo has a value: the default when none is set.'
+        default_value:
+          description: A string, a boolean, or an array of strings, as the type is; absent for none.
+        editable_by:
+          $ref: '#/components/schemas/PropertyEditableBy'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PropertyDefinitionPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PropertyDefinition'
+    CreatePropertyDefinition:
+      type: object
+      required:
+        - name
+        - type
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,62}$
+        type:
+          $ref: '#/components/schemas/PropertyType'
+        description:
+          type: string
+          maxLength: 500
+        allowed_values:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            minLength: 1
+            maxLength: 75
+        required:
+          type: boolean
+        default_value:
+          description: A string, a boolean, or an array of strings, as the type is. A required property needs one.
+        editable_by:
+          $ref: '#/components/schemas/PropertyEditableBy'
+    UpdatePropertyDefinition:
+      type: object
+      minProperties: 1
+      description: The type and name can't change.
+      properties:
+        description:
+          type: string
+          maxLength: 500
+          x-go-type-skip-optional-pointer: false
+        allowed_values:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            minLength: 1
+            maxLength: 75
+          x-go-type-skip-optional-pointer: false
+        required:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        default_value:
+          description: As for create.
+          x-go-type-skip-optional-pointer: false
+        clear_default:
+          type: boolean
+          description: Removes the default (not for a required property).
+          x-go-type-skip-optional-pointer: false
+        editable_by:
+          allOf:
+            - $ref: '#/components/schemas/PropertyEditableBy'
+          x-go-type-skip-optional-pointer: false
+    SetEnterpriseRepoProperties:
+      type: object
+      required:
+        - repositories
+        - properties
+      properties:
+        repositories:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: string
+            pattern: ^[^/]+/[^/]+$
+          description: Repos as org/name.
+        properties:
+          type: object
+          description: Values to set; null unsets one (its default applies). Others are left as they are.
+          additionalProperties: true
+    PropertyTarget:
+      type: object
+      required:
+        - name
+        - values
+      properties:
+        name:
+          type: string
+        values:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 75
+          description: A repo matches when one of its values is among these; a boolean as "true" or "false".
+    PropertyCondition:
+      type: object
+      properties:
+        include:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/PropertyTarget'
+          description: The repo must match every target.
+        exclude:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/PropertyTarget'
+          description: The repo must match none.
     DeletedOrgPage:
       type: object
       required:

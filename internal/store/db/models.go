@@ -243,6 +243,20 @@ type Principal struct {
 	DeletedWithOrg bool
 }
 
+type PropertyDefinition struct {
+	ID            uuid.UUID
+	EnterpriseID  uuid.UUID
+	Name          string
+	Type          string
+	Description   string
+	AllowedValues []string
+	Required      bool
+	DefaultValue  []byte
+	EditableBy    string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type Repo struct {
 	ID             uuid.UUID
 	EnterpriseID   uuid.UUID
@@ -259,6 +273,7 @@ type Repo struct {
 	DeletedAt      *time.Time
 	GitdbID        *int64
 	DeletedWithOrg bool
+	Properties     []byte
 }
 
 type RepoGrant struct {
@@ -316,6 +331,8 @@ type Ruleset struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DeletedAt    *time.Time
+	PropInclude  []byte
+	PropExclude  []byte
 }
 
 type ScimToken struct {

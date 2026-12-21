@@ -1,0 +1,40 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listPropertyDefinitions
+  summary: List the enterprise's custom repository properties
+  tags: [rulesets]
+  x-permission: enterprise.properties.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The definitions, by name.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PropertyDefinitionPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createPropertyDefinition
+  summary: Define a custom repository property
+  tags: [rulesets]
+  x-permission: enterprise.properties.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: property.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreatePropertyDefinition'}
+  responses:
+    '201':
+      description: The definition.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PropertyDefinition'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1040,6 +1040,51 @@
     }
   },
   {
+    "name": "get_property_definition",
+    "title": "Get a custom repository property",
+    "description": "Get a custom repository property.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "property": {
+          "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "property"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "property": {
+          "in": "path",
+          "name": "property"
+        }
+      },
+      "id": "getPropertyDefinition",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/properties/{property}"
+    }
+  },
+  {
     "name": "get_raw_blob",
     "title": "Get a file's bytes",
     "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",
@@ -2537,6 +2582,42 @@
       "id": "listOrgTransfers",
       "method": "GET",
       "path": "/orgs/{org}/transfers"
+    }
+  },
+  {
+    "name": "list_property_definitions",
+    "title": "List the enterprise's custom repository properties",
+    "description": "List the enterprise's custom repository properties.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "listPropertyDefinitions",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/properties"
     }
   },
   {

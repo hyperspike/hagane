@@ -576,12 +576,6 @@ func (s *Server) GetTopics(context.Context, api.GetTopicsRequestObject) (api.Get
 func (s *Server) ReplaceTopics(context.Context, api.ReplaceTopicsRequestObject) (api.ReplaceTopicsResponseObject, error) {
 	return nil, notImplemented()
 }
-func (s *Server) GetProperties(context.Context, api.GetPropertiesRequestObject) (api.GetPropertiesResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) ReplaceProperties(context.Context, api.ReplacePropertiesRequestObject) (api.ReplacePropertiesResponseObject, error) {
-	return nil, notImplemented()
-}
 func (s *Server) SyncForkBranch(context.Context, api.SyncForkBranchRequestObject) (api.SyncForkBranchResponseObject, error) {
 	return nil, notImplemented()
 }

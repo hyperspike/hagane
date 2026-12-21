@@ -149,6 +149,12 @@ permissions:
   enterprise.retention.write:
     resource: enterprise
     description: Set how long deleted repos and branches stay restorable before they are purged.
+  enterprise.properties.read:
+    resource: enterprise
+    description: See the enterprise's custom repository properties.
+  enterprise.properties.write:
+    resource: enterprise
+    description: Define custom repository properties, and set any repo's values. A policy change, since rulesets select on them.
   enterprise.rulesets.read:
     resource: enterprise
     description: See the enterprise's rulesets.
@@ -207,11 +213,12 @@ scopes:
     extends: org:teams:read
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
-    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.retention.read]
+    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.retention.read,
+                  enterprise.properties.read]
   enterprise:admin:
     extends: enterprise:read
     permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
-                  enterprise.retention.write, enterprise.orgs.restore]
+                  enterprise.retention.write, enterprise.orgs.restore, enterprise.properties.write]
   user:read:
     permissions: [user.read]
   user:repos:
@@ -266,10 +273,11 @@ roles:
   enterprise:
     # Every principal of the enterprise.
     member:
-      permissions: [enterprise.roles.read]
+      permissions: [enterprise.roles.read, enterprise.properties.read]
     # Made with `hagane enterprise-owner`.
     owner:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
                     enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
-                    enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore]
+                    enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
+                    enterprise.properties.write]

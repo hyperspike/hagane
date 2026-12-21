@@ -42,10 +42,11 @@ func (q *Queries) AuditRulesetEvaluated(ctx context.Context, arg AuditRulesetEva
 
 const createRuleset = `-- name: CreateRuleset :one
 INSERT INTO rulesets (enterprise_id, org_id, repo_id, name, target, enforcement, ref_include, ref_exclude,
-  repo_include, repo_exclude, rules, bypass, created_by, created_at, updated_at)
+  repo_include, repo_exclude, prop_include, prop_exclude, rules, bypass, created_by, created_at, updated_at)
 VALUES ($1, $2::uuid, $3::uuid, $4, $5,
   $6, $7, $8, $9, $10,
-  $11, $12, hagane_current_principal(), $13, $13)
+  $11::jsonb, $12::jsonb,
+  $13, $14, hagane_current_principal(), $15, $15)
 RETURNING id
 `
 
@@ -60,6 +61,8 @@ type CreateRulesetParams struct {
 	RefExclude   []string
 	RepoInclude  []string
 	RepoExclude  []string
+	PropInclude  []byte
+	PropExclude  []byte
 	Rules        []byte
 	Bypass       []byte
 	Now          time.Time
@@ -77,6 +80,8 @@ func (q *Queries) CreateRuleset(ctx context.Context, arg CreateRulesetParams) (u
 		arg.RefExclude,
 		arg.RepoInclude,
 		arg.RepoExclude,
+		arg.PropInclude,
+		arg.PropExclude,
 		arg.Rules,
 		arg.Bypass,
 		arg.Now,
@@ -182,7 +187,7 @@ func (q *Queries) GitdbRulesets(ctx context.Context, arg GitdbRulesetsParams) ([
 
 const listRulesets = `-- name: ListRulesets :many
 
-SELECT id, enterprise_id, org_id, repo_id, name, target, enforcement, ref_include, ref_exclude, repo_include, repo_exclude, rules, bypass, created_by, created_at, updated_at, deleted_at FROM rulesets
+SELECT id, enterprise_id, org_id, repo_id, name, target, enforcement, ref_include, ref_exclude, repo_include, repo_exclude, rules, bypass, created_by, created_at, updated_at, deleted_at, prop_include, prop_exclude FROM rulesets
 WHERE enterprise_id = $1 AND deleted_at IS NULL
   AND CASE $2::text
     WHEN 'org' THEN org_id = $3::uuid
@@ -243,6 +248,8 @@ func (q *Queries) ListRulesets(ctx context.Context, arg ListRulesetsParams) ([]R
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.PropInclude,
+			&i.PropExclude,
 		); err != nil {
 			return nil, err
 		}
@@ -323,8 +330,9 @@ func (q *Queries) RepoRulesets(ctx context.Context, repoID uuid.UUID) ([]RepoRul
 const updateRuleset = `-- name: UpdateRuleset :exec
 UPDATE rulesets SET name = $1, target = $2, enforcement = $3,
   ref_include = $4, ref_exclude = $5, repo_include = $6,
-  repo_exclude = $7, rules = $8, bypass = $9, updated_at = $10
-WHERE id = $11 AND deleted_at IS NULL
+  repo_exclude = $7, prop_include = $8::jsonb, prop_exclude = $9::jsonb,
+  rules = $10, bypass = $11, updated_at = $12
+WHERE id = $13 AND deleted_at IS NULL
 `
 
 type UpdateRulesetParams struct {
@@ -335,6 +343,8 @@ type UpdateRulesetParams struct {
 	RefExclude  []string
 	RepoInclude []string
 	RepoExclude []string
+	PropInclude []byte
+	PropExclude []byte
 	Rules       []byte
 	Bypass      []byte
 	Now         time.Time
@@ -350,6 +360,8 @@ func (q *Queries) UpdateRuleset(ctx context.Context, arg UpdateRulesetParams) er
 		arg.RefExclude,
 		arg.RepoInclude,
 		arg.RepoExclude,
+		arg.PropInclude,
+		arg.PropExclude,
 		arg.Rules,
 		arg.Bypass,
 		arg.Now,

@@ -65,7 +65,16 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 		Target: api.RulesetTarget(r.Target), Enforcement: api.RulesetEnforcement(r.Enforcement),
 		Conditions: api.RulesetConditions{RefName: api.PatternCondition{Include: r.RefInclude, Exclude: r.RefExclude}},
 		Rules:      []api.RulesetRule{}, BypassActors: []api.BypassActor{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
-	if len(r.RepoInclude) > 0 {
+	var pi, pe []api.PropertyTarget
+	_ = json.Unmarshal(r.PropInclude, &pi)
+	_ = json.Unmarshal(r.PropExclude, &pe)
+	if len(pi) > 0 || len(pe) > 0 {
+		out.Conditions.RepositoryProperty = api.PropertyCondition{Include: pi, Exclude: pe}
+	}
+	// A ruleset that selects by property alone is stored as every repo by
+	// name; it reads back as it was given.
+	byPropOnly := (len(pi) > 0 || len(pe) > 0) && slices.Equal(r.RepoInclude, []string{"~ALL"}) && len(r.RepoExclude) == 0
+	if len(r.RepoInclude) > 0 && !byPropOnly {
 		out.Conditions.RepositoryName = api.PatternCondition{Include: r.RepoInclude, Exclude: r.RepoExclude}
 	}
 	var types []string
@@ -136,6 +145,7 @@ type rulesetFields struct {
 	name, target, enforcement string
 	refInclude, refExclude    []string
 	repoInclude, repoExclude  []string
+	propInclude, propExclude  []byte
 	rules, bypass             []byte
 }
 
@@ -155,8 +165,17 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 		if l.level == "repo" && (len(rn.Include) > 0 || len(rn.Exclude) > 0) {
 			return invalid("conditions.repository_name", "a repo's own ruleset has no repository condition")
 		}
-		if l.level != "repo" && len(rn.Include) == 0 {
-			return invalid("conditions.repository_name", "an org's or enterprise's ruleset names its repos (~ALL for every one)")
+		rp := cond.RepositoryProperty
+		byProp := len(rp.Include) > 0 || len(rp.Exclude) > 0
+		if l.level == "repo" && byProp {
+			return invalid("conditions.repository_property", "a repo's own ruleset has no repository condition")
+		}
+		if l.level != "repo" && len(rn.Include) == 0 && len(rp.Include) == 0 {
+			return invalid("conditions.repository_name",
+				"an org's or enterprise's ruleset names its repos (~ALL for every one) or selects them by property")
+		}
+		if err := checkTargets(ctx, l.eid, append(slices.Clone(rp.Include), rp.Exclude...)); err != nil {
+			return err
 		}
 		for _, p := range append(slices.Clone(rn.Include), rn.Exclude...) {
 			if !rules.ValidPattern(p) || p == "~DEFAULT_BRANCH" {
@@ -165,6 +184,11 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 		}
 		f.refInclude, f.refExclude = cond.RefName.Include, orEmpty(cond.RefName.Exclude)
 		f.repoInclude, f.repoExclude = orEmpty(rn.Include), orEmpty(rn.Exclude)
+		if l.level != "repo" && len(f.repoInclude) == 0 {
+			f.repoInclude = []string{"~ALL"}
+		}
+		f.propInclude, _ = json.Marshal(orEmptyTargets(rp.Include))
+		f.propExclude, _ = json.Marshal(orEmptyTargets(rp.Exclude))
 	}
 	if rs != nil {
 		var types []string
@@ -184,6 +208,44 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 			out = append(out, bypassActor{Kind: string(a.Kind), Name: a.Name})
 		}
 		f.bypass, _ = json.Marshal(out)
+	}
+	return nil
+}
+
+func orEmptyTargets(t []api.PropertyTarget) []api.PropertyTarget {
+	if t == nil {
+		return []api.PropertyTarget{}
+	}
+	return t
+}
+
+// checkTargets checks a property condition names properties the
+// enterprise defines, and for the selects and booleans, their values.
+func checkTargets(ctx context.Context, eid uuid.UUID, ts []api.PropertyTarget) error {
+	if len(ts) == 0 {
+		return nil
+	}
+	defs, err := definitions(ctx, eid, nil)
+	if err != nil {
+		return err
+	}
+	for _, t := range ts {
+		i := slices.IndexFunc(defs, func(d db.PropertyDefinition) bool { return d.Name == t.Name })
+		if i < 0 {
+			return invalid("conditions.repository_property", "the enterprise defines no property "+t.Name)
+		}
+		allowed := defs[i].AllowedValues
+		if defs[i].Type == "true_false" {
+			allowed = []string{"true", "false"}
+		}
+		if defs[i].Type == "string" {
+			continue
+		}
+		for _, v := range t.Values {
+			if !slices.Contains(allowed, v) {
+				return invalid("conditions.repository_property", t.Name+" has no value "+v)
+			}
+		}
 	}
 	return nil
 }
@@ -242,7 +304,8 @@ func (s *Server) createRuleset(ctx context.Context, l layer, b *api.CreateRulese
 	}
 	id, err := q(ctx).CreateRuleset(ctx, db.CreateRulesetParams{EnterpriseID: l.eid, OrgID: l.oid, RepoID: l.rid,
 		Name: f.name, Target: f.target, Enforcement: f.enforcement, RefInclude: f.refInclude, RefExclude: f.refExclude,
-		RepoInclude: f.repoInclude, RepoExclude: f.repoExclude, Rules: f.rules, Bypass: f.bypass, Now: s.now()})
+		RepoInclude: f.repoInclude, RepoExclude: f.repoExclude, PropInclude: f.propInclude, PropExclude: f.propExclude,
+		Rules: f.rules, Bypass: f.bypass, Now: s.now()})
 	if err != nil {
 		return api.Ruleset{}, internalError(err)
 	}
@@ -263,7 +326,8 @@ func (s *Server) updateRuleset(ctx context.Context, l layer, id uuid.UUID, b *ap
 	}
 	was := rulesetAPI(l, r)
 	f := rulesetFields{name: r.Name, target: r.Target, enforcement: r.Enforcement, refInclude: r.RefInclude,
-		refExclude: r.RefExclude, repoInclude: r.RepoInclude, repoExclude: r.RepoExclude, rules: r.Rules, bypass: r.Bypass}
+		refExclude: r.RefExclude, repoInclude: r.RepoInclude, repoExclude: r.RepoExclude, propInclude: r.PropInclude,
+		propExclude: r.PropExclude, rules: r.Rules, bypass: r.Bypass}
 	if b.Name != nil {
 		f.name = *b.Name
 	}
@@ -278,7 +342,7 @@ func (s *Server) updateRuleset(ctx context.Context, l layer, id uuid.UUID, b *ap
 	}
 	if err := q(ctx).UpdateRuleset(ctx, db.UpdateRulesetParams{ID: id, Name: f.name, Target: f.target, Enforcement: f.enforcement,
 		RefInclude: f.refInclude, RefExclude: f.refExclude, RepoInclude: f.repoInclude, RepoExclude: f.repoExclude,
-		Rules: f.rules, Bypass: f.bypass, Now: s.now()}); err != nil {
+		PropInclude: f.propInclude, PropExclude: f.propExclude, Rules: f.rules, Bypass: f.bypass, Now: s.now()}); err != nil {
 		return api.Ruleset{}, internalError(err)
 	}
 	r, err = getRuleset(ctx, l, id)

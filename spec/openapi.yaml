@@ -179,6 +179,12 @@ paths:
     $ref: paths/enterprise-legal-hold-release.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
+  /enterprises/{enterprise}/properties:
+    $ref: paths/enterprise-properties.yaml
+  /enterprises/{enterprise}/properties/{property}:
+    $ref: paths/enterprise-property.yaml
+  /enterprises/{enterprise}/repo-properties:
+    $ref: paths/enterprise-repo-properties.yaml
   /enterprises/{enterprise}/rulesets:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
@@ -340,6 +346,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    PropertyParam:
+      name: property
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z][a-z0-9_-]{0,62}$'}
     DeletedOrgParam:
       name: deleted_org
       in: path
@@ -734,6 +745,24 @@ components:
       $ref: components/legal.yaml#/Retention
     DeletedOrg:
       $ref: components/legal.yaml#/DeletedOrg
+    PropertyType:
+      $ref: components/properties.yaml#/PropertyType
+    PropertyEditableBy:
+      $ref: components/properties.yaml#/PropertyEditableBy
+    PropertyDefinition:
+      $ref: components/properties.yaml#/PropertyDefinition
+    PropertyDefinitionPage:
+      $ref: components/properties.yaml#/PropertyDefinitionPage
+    CreatePropertyDefinition:
+      $ref: components/properties.yaml#/CreatePropertyDefinition
+    UpdatePropertyDefinition:
+      $ref: components/properties.yaml#/UpdatePropertyDefinition
+    SetEnterpriseRepoProperties:
+      $ref: components/properties.yaml#/SetEnterpriseRepoProperties
+    PropertyTarget:
+      $ref: components/properties.yaml#/PropertyTarget
+    PropertyCondition:
+      $ref: components/properties.yaml#/PropertyCondition
     DeletedOrgPage:
       $ref: components/legal.yaml#/DeletedOrgPage
     UpdateRetention:

@@ -1120,6 +1120,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the enterprise's custom repository properties */
+        get: operations["listPropertyDefinitions"];
+        put?: never;
+        /** Define a custom repository property */
+        post: operations["createPropertyDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/properties/{property}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                property: components["parameters"]["PropertyParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a custom repository property */
+        get: operations["getPropertyDefinition"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a custom repository property
+         * @description Its values go from every repo. Refused (409) while a ruleset selects
+         *     on it, since dropping it would silently stop the ruleset applying.
+         */
+        delete: operations["deletePropertyDefinition"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a custom repository property
+         * @description An allowed value some repo holds can't be removed (409).
+         */
+        patch: operations["updatePropertyDefinition"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/repo-properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set repos' custom property values
+         * @description The enterprise's owners set any property, on up to 30 repos at once,
+         *     including those only the enterprise may set. All or nothing.
+         */
+        patch: operations["setEnterpriseRepoProperties"];
+        trace?: never;
+    };
     "/enterprises/{enterprise}/rulesets": {
         parameters: {
             query?: never;
@@ -2703,8 +2778,10 @@ export interface components {
         RulesetEnforcement: "active" | "evaluate" | "disabled";
         RulesetConditions: {
             ref_name: components["schemas"]["PatternCondition"];
-            /** @description Which of the org's or enterprise's repos it applies to (not on a repo's own ruleset). Names match case-insensitively. */
+            /** @description Which of the org's or enterprise's repos it applies to, by name (not on a repo's own ruleset). Names match case-insensitively. An org's or enterprise's ruleset needs this or repository_property; with both, a repo must meet both. */
             repository_name?: components["schemas"]["PatternCondition"];
+            /** @description Which of the org's or enterprise's repos it applies to, by custom property (not on a repo's own ruleset). */
+            repository_property?: components["schemas"]["PropertyCondition"];
         };
         /**
          * @description Globs: * matches within one path segment, ** across them, ? one
@@ -3103,6 +3180,75 @@ export interface components {
             /** @description How many repos were deleted with it. */
             repos: number;
         };
+        /** @enum {string} */
+        PropertyType: "string" | "single_select" | "multi_select" | "true_false";
+        /**
+         * @description Who may set a repo's value. enterprise: only the enterprise's owners
+         *     (setEnterpriseRepoProperties). repo_admins: a repo's admins too
+         *     (replaceProperties). Rulesets select on properties, so a repo's admins
+         *     setting one can move their repo in or out of a ruleset.
+         * @enum {string}
+         */
+        PropertyEditableBy: "enterprise" | "repo_admins";
+        PropertyDefinition: {
+            name: string;
+            type: components["schemas"]["PropertyType"];
+            description: string;
+            /** @description For the select types. */
+            allowed_values: string[];
+            /** @description Every repo has a value: the default when none is set. */
+            required: boolean;
+            /** @description A string, a boolean, or an array of strings, as the type is; absent for none. */
+            default_value?: unknown;
+            editable_by: components["schemas"]["PropertyEditableBy"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PropertyDefinitionPage: {
+            items: components["schemas"]["PropertyDefinition"][];
+        };
+        CreatePropertyDefinition: {
+            name: string;
+            type: components["schemas"]["PropertyType"];
+            description?: string;
+            allowed_values?: string[];
+            required?: boolean;
+            /** @description A string, a boolean, or an array of strings, as the type is. A required property needs one. */
+            default_value?: unknown;
+            editable_by?: components["schemas"]["PropertyEditableBy"];
+        };
+        /** @description The type and name can't change. */
+        UpdatePropertyDefinition: {
+            description?: string;
+            allowed_values?: string[];
+            required?: boolean;
+            /** @description As for create. */
+            default_value?: unknown;
+            /** @description Removes the default (not for a required property). */
+            clear_default?: boolean;
+            editable_by?: components["schemas"]["PropertyEditableBy"];
+        };
+        SetEnterpriseRepoProperties: {
+            /** @description Repos as org/name. */
+            repositories: string[];
+            /** @description Values to set; null unsets one (its default applies). Others are left as they are. */
+            properties: {
+                [key: string]: unknown;
+            };
+        };
+        PropertyTarget: {
+            name: string;
+            /** @description A repo matches when one of its values is among these; a boolean as "true" or "false". */
+            values: string[];
+        };
+        PropertyCondition: {
+            /** @description The repo must match every target. */
+            include?: components["schemas"]["PropertyTarget"][];
+            /** @description The repo must match none. */
+            exclude?: components["schemas"]["PropertyTarget"][];
+        };
         DeletedOrgPage: {
             items: components["schemas"]["DeletedOrg"][];
         };
@@ -3280,6 +3426,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        PropertyParam: string;
         DeletedOrgParam: string;
         LegalHoldParam: string;
         TrustDomainParam: string;
@@ -5472,6 +5619,173 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Retention"];
                 };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPropertyDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDefinitionPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createPropertyDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePropertyDefinition"];
+            };
+        };
+        responses: {
+            /** @description The definition. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDefinition"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPropertyDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                property: components["parameters"]["PropertyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDefinition"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePropertyDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                property: components["parameters"]["PropertyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePropertyDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                property: components["parameters"]["PropertyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePropertyDefinition"];
+            };
+        };
+        responses: {
+            /** @description The definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDefinition"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseRepoProperties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEnterpriseRepoProperties"];
+            };
+        };
+        responses: {
+            /** @description Set. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];

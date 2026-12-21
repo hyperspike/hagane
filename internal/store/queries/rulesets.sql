@@ -15,16 +15,18 @@ LIMIT sqlc.arg(lim);
 
 -- name: CreateRuleset :one
 INSERT INTO rulesets (enterprise_id, org_id, repo_id, name, target, enforcement, ref_include, ref_exclude,
-  repo_include, repo_exclude, rules, bypass, created_by, created_at, updated_at)
+  repo_include, repo_exclude, prop_include, prop_exclude, rules, bypass, created_by, created_at, updated_at)
 VALUES (sqlc.arg(enterprise_id), sqlc.narg(org_id)::uuid, sqlc.narg(repo_id)::uuid, sqlc.arg(name), sqlc.arg(target),
   sqlc.arg(enforcement), sqlc.arg(ref_include), sqlc.arg(ref_exclude), sqlc.arg(repo_include), sqlc.arg(repo_exclude),
+  sqlc.arg(prop_include)::jsonb, sqlc.arg(prop_exclude)::jsonb,
   sqlc.arg(rules), sqlc.arg(bypass), hagane_current_principal(), sqlc.arg(now), sqlc.arg(now))
 RETURNING id;
 
 -- name: UpdateRuleset :exec
 UPDATE rulesets SET name = sqlc.arg(name), target = sqlc.arg(target), enforcement = sqlc.arg(enforcement),
   ref_include = sqlc.arg(ref_include), ref_exclude = sqlc.arg(ref_exclude), repo_include = sqlc.arg(repo_include),
-  repo_exclude = sqlc.arg(repo_exclude), rules = sqlc.arg(rules), bypass = sqlc.arg(bypass), updated_at = sqlc.arg(now)
+  repo_exclude = sqlc.arg(repo_exclude), prop_include = sqlc.arg(prop_include)::jsonb, prop_exclude = sqlc.arg(prop_exclude)::jsonb,
+  rules = sqlc.arg(rules), bypass = sqlc.arg(bypass), updated_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: DeleteRuleset :exec
