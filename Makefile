@@ -21,7 +21,7 @@ GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 VULNCHECK_DIR ?= .
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval bench-vector generate check-generate grammars stdlib buf-lint buf-breaking lint gosec vulncheck checkov dev-idp-up dev-idp-down
+.PHONY: build-ui web-lint docs-screenshots image helm-lint check-alerts secret-scan dev-git-up test-mirror-remote k3d-up k3d-down rollback-drill backup-drill loadtest test-e2e help db-image db-up db-down dev-roles migrate run worker graph-worker build test test-security test-unit eval eval-tokens bench-vector generate check-generate grammars stdlib buf-lint buf-breaking lint gosec vulncheck checkov dev-idp-up dev-idp-down
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -79,6 +79,11 @@ test: db-up ## Unit and integration tests against real PostgreSQL
 
 eval: db-up ## Retrieval evaluation (needs CODEBOARD_OLLAMA_URL and CODEBOARD_EVAL_MODELS)
 	CODEBOARD_EVAL_OUT=$(CURDIR)/docs/eval go test -count=1 -v -timeout 60m ./integration/eval/
+
+eval-tokens: db-up ## Token benchmark tier 1 (docs/decisions/token-benchmark.md); CODEBOARD_TOKENBENCH_COUNT=api counts with count_tokens
+	CODEBOARD_TOKENBENCH=$(CURDIR)/research/tokenbench/codeboard/questions.json \
+		CODEBOARD_TOKENBENCH_OUT=$(CURDIR)/docs/eval/token-benchmark-tier1-codeboard.json \
+		go test -count=1 -v -timeout 30m -run TestTokenBenchTier1 ./integration/
 
 bench-vector: db-up ## Vector index benchmark; CODEBOARD_VECTOR_BENCH=20000,100000 sets sizes
 	CODEBOARD_VECTOR_BENCH=$${CODEBOARD_VECTOR_BENCH:-20000,100000} CODEBOARD_BENCH_OUT=$(CURDIR)/docs/eval/vectorbench-results.json \

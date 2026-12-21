@@ -1,6 +1,8 @@
 # Decision: a token and answer-quality benchmark for the code graph
 
-Status: proposed, 2026-11-29. Nothing is built yet.
+Status: proposed, 2026-11-29. Build-order steps 1 and 2 were built
+2026-12-21: ten pilot questions and tier 1. Results are in
+`docs/eval/token-benchmark-report.md`. Tier 2 is not built.
 
 ## Context
 
@@ -129,8 +131,17 @@ A fixed agent answers each question in separate arms:
 ### Where it lives
 
 - Questions, gold facts and anchors go in `research/tokenbench/<corpus>/`.
-- The tier 1 runner goes in Go under `integration/eval/`, run by
-  `make eval-tokens`, next to the retrieval evaluation.
+- The tier 1 runner goes in Go, run by `make eval-tokens`. As built it
+  is `integration/tokenbench_test.go`, not `integration/eval/`, so that
+  it can reuse the test server helpers.
+  - It syncs a copy of this repository's `.git` at the pinned commit; a
+    go-git clone would run `git-upload-pack`.
+  - Without API credentials it estimates tokens at four bytes a token and
+    says so. With `CODEBOARD_TOKENBENCH_COUNT=api` it calls `count_tokens`
+    and caches the counts in `research/tokenbench/token-cache.json`.
+  - The test server has no embeddings, so its `graph_query` ranks by
+    names alone. The report also gives a run against a deployment with
+    embeddings.
 - The tier 2 runner and grader go in `research/scripts/tokenbench/`.
 - Raw results go in `docs/eval/token-benchmark-*.json` and the write-up in
   `docs/eval/token-benchmark-report.md`. The write-up has the same "what it
