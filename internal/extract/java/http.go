@@ -68,7 +68,10 @@ type webClass struct {
 // annotation is a parsed annotation, Java's or Kotlin's: its simple name
 // and its arguments.
 type annotation struct {
-	name  string
+	name string
+	// qual is the name as written: "Scheduled", "CommandLine.Command" or
+	// fully qualified (entrypoints.go).
+	qual  string
 	value []ts.Node            // the positional value (or values of an array)
 	pairs map[string][]ts.Node // named arguments
 	line  int
@@ -82,9 +85,9 @@ func annotationsOf(n ts.Node) []annotation {
 		if a.Kind() != "annotation" && a.Kind() != "marker_annotation" {
 			continue
 		}
-		name := a.ChildByField("name").Text()
-		name = name[strings.LastIndexByte(name, '.')+1:]
-		an := annotation{name: name, pairs: map[string][]ts.Node{}, line: a.StartLine(), str: javaString}
+		qual := strings.Join(strings.Fields(a.ChildByField("name").Text()), "")
+		name := qual[strings.LastIndexByte(qual, '.')+1:]
+		an := annotation{name: name, qual: qual, pairs: map[string][]ts.Node{}, line: a.StartLine(), str: javaString}
 		for _, arg := range a.ChildByField("arguments").NamedChildren() {
 			if arg.Kind() == "element_value_pair" {
 				an.pairs[arg.ChildByField("key").Text()] = values(arg.ChildByField("value"))

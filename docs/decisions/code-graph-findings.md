@@ -305,20 +305,34 @@ repository. Tree-sitter query rules and graph rules come later.
     repository: one, an `eval "$var=$pw"` in a dev script; 0.15 seconds
     for 52 files.
 - **Graph rules** (`internal/analyze/graph.go`, tool `codeboard-graph`,
-  version 1), over the commit's whole extraction across languages (a
+  version 2), over the commit's whole extraction across languages (a
   sync passes the one it just made; `findings analyze` extracts again).
-  Entry points are HTTP routes (the handlers they call), the
-  implementations of protobuf rpcs and OpenAPI operations, and MCP
-  tools, none in tests. A breadth-first walk over `calls`, `invokes` and
-  `indirect_call` edges between functions and methods that are neither
-  tests nor generated gives each reached function its shortest chain
-  from the nearest entry, in key order, so the chain is the same on
-  every run; messages show it, shortened past six steps.
+  Entry points come in four classes, most exposed first:
+  1. requests: HTTP routes (the handlers they call), the implementations
+     of protobuf rpcs and OpenAPI operations, and MCP tools;
+  2. consumers (`consumer` nodes): queue, topic and event handlers and
+     Kubernetes controllers;
+  3. schedules (`schedule` nodes), and program commands that a
+     Kubernetes CronJob runs;
+  4. program commands (`command` nodes).
+
+  None of them may be in tests. The extractors' nodes and the
+  frameworks they recognise are described in `code-graph-entry-points.md`.
+  A breadth-first walk over `calls`, `invokes` and `indirect_call`
+  edges, between functions and methods that are neither tests nor
+  generated, runs once per class in that order. So a reached function
+  keeps the chain from the most exposed class that reaches it, and
+  within that class the shortest chain from the nearest entry, in key
+  order, the same on every run. Code that both a route and a nightly job
+  reach is reported as reached from the route. Messages name the entry
+  ("reached from consumer orders (nats): onOrder → …") and show the
+  chain, shortened past six steps. A program's `main` is not an entry,
+  because it reaches everything and would add only noise.
   - `entry-reaches-<rule>` for `sql-string-built`, `shell-command-built`,
     `code-eval` and `unsafe-deserialization`: the commit's own finding of
-    that rule (Go or source, not suppressed), inside a function a request
+    that rule (Go or source, not suppressed), inside a function an entry
     reaches, again at its level, with the chain. The finding says what
-    is wrong, this one that a request leads to it.
+    is wrong; this one says what leads to it.
   - `entry-reaches-raw-sql` (security, warning), only in a repository
     with an `sqlc.yaml`, `sqlc.yml` or `sqlc.json`: a reached function
     whose own SQL names a table or view, so it bypasses the generated
@@ -359,9 +373,13 @@ repository. Tree-sitter query rules and graph rules come later.
   extracts the commit again, took 7.1. The binary grew 2.4 MB (82.0 to
   84.5 MB stripped) for the embedded types, the added passes and the
   source rules.
-- Not built: data flow (a route parameter that reaches the built SQL,
-  rather than a route that reaches the function), and other entry points
-  (CLI commands, queue consumers, scheduled jobs).
+- With the other entry points (version 2), measured on 2026-12-21:
+  forgejo gains three findings, from its urfave/cli `recreate-table`
+  command, which formats table names into `ALTER TABLE`. cloudnative-pg's
+  14 reconcilers and argo-cd's informers and reconcilers add no
+  findings. This repository, owncast and memos are unchanged.
+- Not built: data flow, that is, a route parameter that reaches the
+  built SQL rather than a route that reaches the function.
 
 ## Open questions
 

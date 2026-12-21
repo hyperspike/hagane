@@ -331,6 +331,7 @@ func (f *kfile) classDecl(n ts.Node, parent *resolve.Def, kind string) {
 		f.classes[d] = w
 	}
 	f.r.typeSchema(anns, d)
+	f.r.entryClass(d, anns)
 	var ctor *resolve.Def
 	ctorOf := func() *resolve.Def {
 		if ctor == nil {
@@ -410,6 +411,7 @@ func (f *kfile) classDecl(n ts.Node, parent *resolve.Def, kind string) {
 			f.decl(c, d)
 		}
 	}
+	f.r.classEntries(d, header(n.Text(), n.StartByte(), body.StartByte()))
 }
 
 // isKotestSpec reports whether d extends a kotest spec style.
@@ -537,6 +539,7 @@ func (f *kfile) function(n ts.Node, parent *resolve.Def) {
 	}
 	f.testFunction(n, d)
 	f.r.annotatedRoutes(ktAnnotationsOf(n), d, f.classes[parent])
+	f.r.methodEntries(ktAnnotationsOf(n), d)
 	f.r.generatedAPI(d, ktModifier(n, "override"))
 	f.ktorRoutes(body, d)
 }

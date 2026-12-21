@@ -39,12 +39,13 @@ func ktAnnotationsOf(n ts.Node) []annotation {
 		for _, c := range a.NamedChildren() {
 			switch c.Kind() {
 			case "user_type":
-				an.name = lastSeg(ktTypePath(c))
+				an.qual = strings.Join(ktTypePath(c), ".")
 			case "constructor_invocation":
-				an.name = lastSeg(ktTypePath(c.ChildOfKind("user_type")))
+				an.qual = strings.Join(ktTypePath(c.ChildOfKind("user_type")), ".")
 				args = c.ChildOfKind("value_arguments")
 			}
 		}
+		an.name = an.qual[strings.LastIndexByte(an.qual, '.')+1:]
 		if an.name == "" {
 			continue
 		}

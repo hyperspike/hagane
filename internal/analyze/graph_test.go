@@ -101,9 +101,9 @@ func TestGraph(t *testing.T) {
 	}{
 		{RuleSecretUnread, "compose.yaml", 5, findings.LevelWarn, "APP_API_TOKEN is set here but no code in the repository reads it; the code reads APP_API_TOKN"},
 		{RuleSecretUnread, "compose.yaml", 6, findings.LevelWarn, "DOC_SECRET is set here but no code in the repository reads it: a credential"},
-		{RuleRawSQL, "api/h.go", 33, findings.LevelWarn, "helper writes SQL of its own (on users) rather than through sqlc, and a request reaches it: route GET /x: handle → helper"},
-		{reachesPrefix + ShellBuilt.Name, "api/h.go", 35, findings.LevelWarn, "the script sh runs is built, and a request reaches it: route GET /x: handle → helper"},
-		{RuleRawSQL, "api/h.go", 92, findings.LevelWarn, "a request reaches it: rpc pkg.Svc.Get: impl → store"},
+		{RuleRawSQL, "api/h.go", 33, findings.LevelWarn, "helper writes SQL of its own (on users) rather than through sqlc; reached from route GET /x: handle → helper"},
+		{reachesPrefix + ShellBuilt.Name, "api/h.go", 35, findings.LevelWarn, "the script sh runs is built; reached from route GET /x: handle → helper"},
+		{RuleRawSQL, "api/h.go", 92, findings.LevelWarn, "reached from rpc pkg.Svc.Get: impl → store"},
 	}
 	if len(got) != len(want) {
 		for _, f := range got {
@@ -162,6 +162,67 @@ func TestEditDistance(t *testing.T) {
 	}{{"TOKEN", "TOKN", 1}, {"A", "A", 0}, {"KEY", "KYE", 2}, {"ABCDEF", "A", 3}} {
 		if got := editDistance(tc.a, tc.b, 3); got != tc.want {
 			t.Errorf("%s %s: %d", tc.a, tc.b, got)
+		}
+	}
+}
+
+// Consumers, schedules and commands are entry points too, ranked below
+// requests: code a route and a schedule both reach shows the route. A
+// command a Kubernetes CronJob runs is a schedule.
+func TestGraphEntryClasses(t *testing.T) {
+	code := codegraph.File{Path: "w/w.go", Language: "go", Nodes: []codegraph.Node{
+		{Key: "w::route:GET /a", Kind: "route", Name: "GET /a"},
+		{Key: "w::consumer:orders onOrder", Kind: extract.ConsumerKind, Name: "onOrder", QualifiedName: "orders",
+			Attrs: map[string]any{"framework": "nats"}},
+		{Key: "w::schedule:@daily sweep", Kind: extract.ScheduleKind, Name: "sweep", QualifiedName: "@daily",
+			Attrs: map[string]any{"framework": "cron"}},
+		{Key: "w::command:tool migrate", Kind: extract.CommandKind, Name: "migrate", QualifiedName: "tool migrate"},
+		{Key: "w::command:tool gc", Kind: extract.CommandKind, Name: "gc", QualifiedName: "tool gc"},
+		fn("w::handleA", "handleA", 1, 2, nil),
+		fn("w::onOrder", "onOrder", 3, 4, nil),
+		fn("w::sweep", "sweep", 5, 6, nil),
+		fn("w::migrate", "migrate", 7, 8, nil),
+		fn("w::gc", "gc", 9, 10, nil),
+		fn("w::shared", "shared", 11, 12, nil),
+		fn("w::q1", "q1", 13, 14, nil),
+		fn("w::q2", "q2", 15, 16, nil),
+		fn("w::q3", "q3", 17, 18, nil),
+		fn("w::q4", "q4", 19, 20, nil),
+	}, Edges: []codegraph.Edge{
+		edge("w::route:GET /a", "w::handleA", "calls", 1),
+		edge("w::consumer:orders onOrder", "w::onOrder", "references", 3),
+		edge("w::schedule:@daily sweep", "w::sweep", "references", 5),
+		edge("w::command:tool migrate", "w::migrate", "references", 7),
+		edge("w::command:tool gc", "w::gc", "references", 9),
+		// shared: one step from the schedule, two from the route.
+		edge("w::sweep", "w::shared", "calls", 5),
+		edge("w::handleA", "w::q1", "calls", 1),
+		edge("w::q1", "w::shared", "calls", 1),
+		edge("w::onOrder", "w::q2", "calls", 3),
+		edge("w::migrate", "w::q3", "calls", 7),
+		edge("w::gc", "w::q4", "calls", 9),
+		edge("w::shared", "t", "references", 11),
+		edge("w::q2", "t", "references", 13),
+		edge("w::q3", "t", "references", 17),
+		edge("w::q4", "t", "references", 19),
+	}}
+	cron := codegraph.File{Path: "deploy/cron.yaml", Language: "yaml", Nodes: []codegraph.Node{
+		{Key: "deploy/cron.yaml::CronJob/nightly-gc", Kind: "k8s_resource", Name: "nightly-gc", QualifiedName: "CronJob/nightly-gc"},
+	}, Edges: []codegraph.Edge{edge("deploy/cron.yaml::CronJob/nightly-gc", "w::command:tool gc", "references", 9)}}
+	sqlFile := codegraph.File{Path: "s.sql", Language: "sql", Nodes: []codegraph.Node{{Key: "t", Kind: "table", Name: "t"}}}
+	got := Graph(extract.Options{FS: fstest.MapFS{"sqlc.yaml": {}}}, []codegraph.File{code, cron, sqlFile}, nil)
+	want := map[int]string{
+		11: "reached from route GET /a: handleA → q1 → shared",
+		13: "reached from consumer orders (nats): onOrder → q2",
+		17: "reached from command tool migrate: migrate → q3",
+		19: "reached from CronJob nightly-gc running command tool gc: gc → q4",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("%d findings: %+v", len(got), got)
+	}
+	for _, f := range got {
+		if w := want[f.StartLine]; !strings.HasSuffix(f.Message, w) {
+			t.Errorf("line %d: %q, want suffix %q", f.StartLine, f.Message, w)
 		}
 	}
 }

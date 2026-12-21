@@ -366,6 +366,7 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 					e.fixtureRefs(info, d.Body, key, path.Dir(rel))
 				}
 				e.emitRoutes(u, rel, d, key, attrs)
+				e.emitEntries(u, rel, f, d, key, attrs)
 			}
 			spans = append(spans, declSpan{docStart(d.Doc, d.Pos()), d.End(), key})
 		case *ast.GenDecl:
@@ -378,6 +379,7 @@ func (e *emitter) emitFile(u *unit, rel string, f *ast.File, pkgName string, att
 				case *ast.ValueSpec:
 					if key := e.emitValue(u, rel, d, sp, pkgName, attrs); key != "" {
 						spans = append(spans, declSpan{docStart(firstDoc(sp.Doc, d), sp.Pos()), sp.End(), key})
+						e.emitEntryValues(u, rel, f, sp, key, attrs)
 					}
 				}
 			}

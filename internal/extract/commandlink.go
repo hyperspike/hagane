@@ -22,7 +22,9 @@ func (l *linker) commandIndex() *commandIndex {
 	ix := &commandIndex{byPath: map[string][]string{}, roots: map[string]bool{}}
 	for _, f := range l.files {
 		for _, n := range f.Nodes {
-			if n.Kind == CommandKind && n.QualifiedName != "" {
+			// Spring Boot runners are commands no command line names:
+			// they run when the application starts.
+			if n.Kind == CommandKind && n.QualifiedName != "" && n.Attrs["framework"] != "spring-boot" {
 				ix.byPath[n.QualifiedName] = append(ix.byPath[n.QualifiedName], n.Key)
 				ix.roots[strings.Fields(n.QualifiedName)[0]] = true
 			}

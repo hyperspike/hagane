@@ -135,6 +135,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		reqCalls []reqCall
 		models   = map[string]map[string]any{}
 		reexp    = map[string][][2]string{}
+		entryNms = map[string]string{}
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -150,6 +151,9 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			reqCalls = append(reqCalls, f.reqCalls...)
 			for k, a := range f.models {
 				models[k] = a
+			}
+			for k, n := range f.entryNames {
+				entryNms[k] = n
 			}
 			if len(f.reexports) > 0 {
 				reexp[rel] = f.reexports
@@ -171,6 +175,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	files, w := resolve.Resolve(parsed)
 	extract.MarkModels(files, models)
+	nameEntries(files, entryNms)
 	markReexports(files, reexp)
 	refs = append(refs, resolveRPCs(pending, services)...)
 	sortRoutes(declared)
@@ -668,6 +673,9 @@ type file struct {
 	ext          map[string]extBinding
 	localImports map[string]localImport
 	reexports    [][2]string
+	// entryNames are the names of the file's schedule, consumer and
+	// command nodes by key, given after resolution (entrypoints.go).
+	entryNames map[string]string
 }
 
 func (f *file) module() *resolve.Module {
@@ -732,6 +740,7 @@ func (f *file) module() *resolve.Module {
 		f.formRequests()
 		f.navs = append(f.navs, f.comp.sfc.templateNavs(f.comp.src, f.compDef.Key)...)
 	}
+	f.entryPoints(root)
 	f.externalUses()
 	f.mod.Compact()
 	return f.mod

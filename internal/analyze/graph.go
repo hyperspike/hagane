@@ -24,7 +24,7 @@ const GraphTool = "codeboard-graph"
 
 // GraphVersion is the graph rules' version; bump it with any change to a
 // rule or its messages.
-const GraphVersion = "1"
+const GraphVersion = "2"
 
 // Graph rule ids.
 const (
@@ -137,14 +137,27 @@ func (g *graphIndex) enclosing(path string, line int) *graphNode {
 	return best
 }
 
-// entry is where a request comes in, and the code it runs first.
+// Entry classes, most exposed first: a function several classes reach is
+// reported with the first class's chain.
+const (
+	classRequest  = iota // routes, rpcs, OpenAPI operations, MCP tools
+	classConsumer        // queue, topic and event consumers, controllers
+	classSchedule        // scheduled tasks, and commands a CronJob runs
+	classCommand         // command-line subcommands
+)
+
+// entry is where outside input or time starts code running, and the code
+// it runs first.
 type entry struct {
-	what     string // "route GET /x", "rpc pkg.Svc.M", "MCP tool t"
+	what     string // "route GET /x", "rpc pkg.Svc.M", "consumer orders (nats)"
+	class    int
 	handlers []string
 }
 
 // entries are the graph's entry points: HTTP routes, the implementations
-// of protobuf rpcs and OpenAPI operations, and MCP tools.
+// of protobuf rpcs and OpenAPI operations, MCP tools, consumers,
+// schedules and program commands (extract.ConsumerKind, ScheduleKind,
+// CommandKind), ordered by class, then key.
 func (g *graphIndex) entries() []entry {
 	var out []entry
 	keys := make([]string, 0, len(g.nodes))
@@ -152,27 +165,36 @@ func (g *graphIndex) entries() []entry {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
+	// runs are the callable nodes an entry node references or calls.
+	runs := func(k string) []string {
+		var hs []string
+		for _, x := range g.out[k] {
+			if t := g.nodes[x.Dst]; t != nil && t.callable() && (callEdges[x.Kind] || x.Kind == "references") &&
+				!slices.Contains(hs, x.Dst) {
+				hs = append(hs, x.Dst)
+			}
+		}
+		return hs
+	}
+	framework := func(n *graphNode) string {
+		if fw, _ := n.Attrs["framework"].(string); fw != "" {
+			return " (" + fw + ")"
+		}
+		return ""
+	}
 	for _, k := range keys {
 		n := g.nodes[k]
 		if n.flag("test") || !codeLanguages[n.language] && n.Kind != "rpc" && n.Kind != "operation" {
 			continue
 		}
+		e := entry{class: -1}
 		switch n.Kind {
-		case "route", "tool":
-			e := entry{what: "route " + n.Name}
-			if n.Kind == "tool" {
-				e.what = "MCP tool " + n.Name
-			}
-			for _, x := range g.out[k] {
-				if t := g.nodes[x.Dst]; t != nil && t.callable() && (callEdges[x.Kind] || x.Kind == "references") {
-					e.handlers = append(e.handlers, x.Dst)
-				}
-			}
-			if len(e.handlers) > 0 {
-				out = append(out, e)
-			}
+		case "route":
+			e = entry{what: "route " + n.Name, class: classRequest, handlers: runs(k)}
+		case "tool":
+			e = entry{what: "MCP tool " + n.Name, class: classRequest, handlers: runs(k)}
 		case "rpc", "operation":
-			e := entry{what: n.Kind + " " + cmp.Or(n.QualifiedName, n.Name)}
+			e = entry{what: n.Kind + " " + cmp.Or(n.QualifiedName, n.Name), class: classRequest}
 			if n.Kind == "operation" {
 				e.what = "operation " + n.Name
 			}
@@ -181,16 +203,55 @@ func (g *graphIndex) entries() []entry {
 					e.handlers = append(e.handlers, x.Src)
 				}
 			}
-			if len(e.handlers) > 0 {
-				out = append(out, e)
+		case extract.ConsumerKind:
+			e = entry{what: "consumer " + cmp.Or(n.QualifiedName, n.Name) + framework(n), class: classConsumer, handlers: runs(k)}
+		case extract.ScheduleKind:
+			e = entry{what: "schedule " + cmp.Or(n.QualifiedName, n.Name) + framework(n), class: classSchedule, handlers: runs(k)}
+		case extract.CommandKind:
+			e = entry{what: "command " + cmp.Or(n.QualifiedName, n.Name), class: classCommand, handlers: runs(k)}
+			if job := g.cronJobRunning(k); job != "" {
+				e.what, e.class = "CronJob "+job+" running command "+cmp.Or(n.QualifiedName, n.Name), classSchedule
 			}
 		}
+		if e.class >= 0 && len(e.handlers) > 0 {
+			out = append(out, e)
+		}
 	}
+	slices.SortStableFunc(out, func(a, b entry) int { return cmp.Compare(a.class, b.class) })
 	return out
 }
 
-// reach walks calls from every entry point at once, breadth first, so
-// each callable node gets the shortest chain from the nearest entry.
+// cronJobRunning names a Kubernetes CronJob whose container runs command
+// node k (extract's command links), or "".
+func (g *graphIndex) cronJobRunning(k string) string {
+	for _, x := range g.in[k] {
+		src := g.nodes[x.Src]
+		if src == nil || x.Kind != "references" {
+			continue
+		}
+		// The link's source is the CronJob or a node inside it.
+		for _, cand := range []*graphNode{src, g.nodes[g.containerOf(x.Src)]} {
+			if cand != nil && cand.Kind == "k8s_resource" && strings.HasPrefix(cand.QualifiedName, "CronJob/") {
+				return strings.TrimPrefix(cand.QualifiedName, "CronJob/")
+			}
+		}
+	}
+	return ""
+}
+
+// containerOf is the node that contains k, or "".
+func (g *graphIndex) containerOf(k string) string {
+	for _, x := range g.in[k] {
+		if x.Kind == "contains" {
+			return x.Src
+		}
+	}
+	return ""
+}
+
+// reach walks calls from the entry points, breadth first, class by class,
+// so each callable node gets the shortest chain from the nearest entry of
+// the most exposed class that reaches it.
 // Entries and edges are walked in key order, so the chain is the same on
 // every run.
 type reach struct {
@@ -200,28 +261,35 @@ type reach struct {
 
 func (g *graphIndex) reach(entries []entry) reach {
 	r := reach{from: map[string]string{}, entry: map[string]int{}}
-	var queue []string
-	for i, e := range entries {
-		for _, h := range e.handlers {
-			if _, seen := r.from[h]; !seen {
-				r.from[h], r.entry[h] = "", i
-				queue = append(queue, h)
+	// One walk per class, most exposed first: what a request reaches keeps
+	// the request's chain even when a schedule reaches it in fewer steps.
+	for class := classRequest; class <= classCommand; class++ {
+		var queue []string
+		for i, e := range entries {
+			if e.class != class {
+				continue
+			}
+			for _, h := range e.handlers {
+				if _, seen := r.from[h]; !seen {
+					r.from[h], r.entry[h] = "", i
+					queue = append(queue, h)
+				}
 			}
 		}
-	}
-	for len(queue) > 0 {
-		k := queue[0]
-		queue = queue[1:]
-		for _, x := range g.out[k] {
-			if !callEdges[x.Kind] {
-				continue
-			}
-			if t := g.nodes[x.Dst]; t == nil || !t.callable() {
-				continue
-			}
-			if _, seen := r.from[x.Dst]; !seen {
-				r.from[x.Dst], r.entry[x.Dst] = k, r.entry[k]
-				queue = append(queue, x.Dst)
+		for len(queue) > 0 {
+			k := queue[0]
+			queue = queue[1:]
+			for _, x := range g.out[k] {
+				if !callEdges[x.Kind] {
+					continue
+				}
+				if t := g.nodes[x.Dst]; t == nil || !t.callable() {
+					continue
+				}
+				if _, seen := r.from[x.Dst]; !seen {
+					r.from[x.Dst], r.entry[x.Dst] = k, r.entry[k]
+					queue = append(queue, x.Dst)
+				}
 			}
 		}
 	}
@@ -267,7 +335,7 @@ func Graph(opts extract.Options, files []codegraph.File, prior []findings.Findin
 		}
 		out = append(out, findings.Finding{RuleID: reachesPrefix + f.RuleID, Level: cmp.Or(f.Level, findings.LevelWarn),
 			Category: findings.Security, Path: f.Path, StartLine: f.StartLine, EndLine: f.EndLine,
-			Message: fmt.Sprintf("%s, and a request reaches it: %s", strings.TrimSuffix(f.Message, "."), g.chain(r, entries, n.Key))})
+			Message: fmt.Sprintf("%s; reached from %s", strings.TrimSuffix(f.Message, "."), g.chain(r, entries, n.Key))})
 	}
 
 	if usesSQLC(opts) {
@@ -328,7 +396,7 @@ func (g *graphIndex) rawSQL(r reach, entries []entry) []findings.Finding {
 		slices.Sort(tables)
 		out = append(out, findings.Finding{RuleID: RuleRawSQL, Level: findings.LevelWarn, Category: findings.Security,
 			Path: n.path, StartLine: line, EndLine: line,
-			Message: fmt.Sprintf("%s writes SQL of its own (on %s) rather than through sqlc, and a request reaches it: %s",
+			Message: fmt.Sprintf("%s writes SQL of its own (on %s) rather than through sqlc; reached from %s",
 				n.Name, strings.Join(tables, ", "), g.chain(r, entries, k))})
 	}
 	return out

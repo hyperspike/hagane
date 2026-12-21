@@ -54,6 +54,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		mu     sync.Mutex
 		refs   []extract.Ref
 		webs   = map[string]web{}
+		ents   = map[string]entries{}
 		models []pyModel
 		reexp  = map[string][][2]string{}
 	)
@@ -68,6 +69,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 				reexp[rel] = f.reexports
 			}
 			webs[rel] = f.web
+			ents[rel] = f.entry
 			models = append(models, f.models...)
 			mu.Unlock()
 			return m
@@ -84,6 +86,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		}
 	}
 	resolveRoutes(webs, byPath, ix)
+	resolveEntrypoints(ents, byPath)
 	files, w := resolve.Resolve(parsed)
 	extract.MarkReexports(files, reexp)
 	slices.SortFunc(models, func(a, b pyModel) int { return strings.Compare(a.key, b.key) })
@@ -186,6 +189,9 @@ type file struct {
 	// (http.go).
 	web  web
 	refs []extract.Ref
+	// entry are the file's schedules, consumers and commands
+	// (entrypoints.go).
+	entry entries
 	// decorators are each definition's decorators, without the @, and
 	// params its parameter names (tests.go).
 	decorators map[*resolve.Def][]string
@@ -206,6 +212,7 @@ func (f *file) module() *resolve.Module {
 	f.mod.Summary = docstring(root)
 	f.block(root, nil, true)
 	f.http(root, src)
+	f.entrypoints(root)
 	f.grpc(root)
 	f.tests()
 	f.sqlRefs(root)

@@ -88,8 +88,10 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			refs = append(refs, r.refs...)
 		}
 	}
+	cmdEdges := picocliCommands(files)
 	out, w := resolve.Resolve(mods)
 	out, ext := addPackages(out, files)
+	out = commandEdges(out, cmdEdges)
 	return out, append(refs, ext...), append(warnings, w...), nil
 }
 
@@ -101,6 +103,8 @@ type raw struct {
 	imports []rawImport
 	// refs are requests and OpenAPI links for extract.Link (http.go).
 	refs []extract.Ref
+	// ep is the file's entry points (entrypoints.go).
+	ep entryState
 }
 
 type rawImport struct {
@@ -374,6 +378,7 @@ func (f *file) decl(n ts.Node, parent *resolve.Def) {
 			d.Type = typeRef(n.ChildByField("type"))
 			f.function(n, d)
 			f.methodRoutes(n, d, f.classes[parent])
+			f.r.methodEntries(annotationsOf(n), d)
 			f.generatedAPI(n, d)
 			f.testMethod(n, d)
 		}
@@ -409,6 +414,7 @@ func (f *file) typeDecl(n ts.Node, parent *resolve.Def, kind string) {
 		f.classes[d] = w
 	}
 	f.typeSchema(n, d)
+	f.r.entryClass(d, annotationsOf(n))
 	base := func(t ts.Node, rk string) {
 		if p := typePath(t); p != nil {
 			d.Bases = append(d.Bases, resolve.Ref{Path: p, Line: t.StartLine(), Kind: rk})
@@ -459,6 +465,15 @@ func (f *file) typeDecl(n ts.Node, parent *resolve.Def, kind string) {
 			f.decl(c, d)
 		}
 	}
+	f.r.classEntries(d, header(n.Text(), n.StartByte(), body.StartByte()))
+}
+
+// header is a declaration's text before its body.
+func header(text string, start, body int) string {
+	if body > start && body-start <= len(text) {
+		return text[:body-start]
+	}
+	return text
 }
 
 // function records a method's parameter, result and thrown types and its
