@@ -47,7 +47,7 @@ const identityProvider = `-- name: IdentityProvider :one
 
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, issuer::text AS issuer,
   client_id::text AS client_id, client_secret::text AS client_secret, scopes::text[] AS scopes,
-  subject_claim::text AS subject_claim
+  subject_claim::text AS subject_claim, kind::text AS kind, tenant_id::text AS tenant_id
 FROM hagane_identity_provider($1::text)
 `
 
@@ -59,6 +59,8 @@ type IdentityProviderRow struct {
 	ClientSecret string
 	Scopes       []string
 	SubjectClaim string
+	Kind         string
+	TenantID     string
 }
 
 // OIDC sign-in, before there is a principal: each is a SECURITY DEFINER
@@ -74,6 +76,8 @@ func (q *Queries) IdentityProvider(ctx context.Context, slug string) (IdentityPr
 		&i.ClientSecret,
 		&i.Scopes,
 		&i.SubjectClaim,
+		&i.Kind,
+		&i.TenantID,
 	)
 	return i, err
 }

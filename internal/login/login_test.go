@@ -348,3 +348,59 @@ func TestSubjectClaim(t *testing.T) {
 		t.Errorf("audit: %s %s", ev, detail)
 	}
 }
+
+// TestEntra: an Entra provider takes the subject from oid, and only from
+// its own tenant. The store pins its issuer to the tenant's; the mock IdP
+// can't have that issuer, so this test lifts the pin and checks tid alone.
+func TestEntra(t *testing.T) {
+	h := newHarness(t)
+	const tenant = "11111111-2222-4333-8444-555555555555"
+	if _, err := h.db.Super.Exec(ctx, `ALTER TABLE identity_providers DROP CONSTRAINT identity_providers_entra`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET kind = 'entra', tenant_id = $1, subject_claim = 'oid'`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	user := func(tid string) idptest.User {
+		return idptest.User{Subject: "pairwise-1", PreferredUsername: "alice", Extra: map[string]any{"oid": "sub-alice", "tid": tid}}
+	}
+	if resp := h.signIn(h.browser(), user(tenant), widgets); resp.StatusCode != 200 || resp.Request.URL.Path != widgets {
+		t.Fatalf("sign-in from the tenant ended at %s with %d", resp.Request.URL, resp.StatusCode)
+	}
+	if resp := h.signIn(h.browser(), user("99999999-2222-4333-8444-555555555555"), widgets); resp.StatusCode != 403 {
+		t.Errorf("sign-in from another tenant: %d", resp.StatusCode)
+	}
+	if ev, _, detail := h.lastAuth(); ev != "auth.login.failed" || !strings.Contains(detail, "wrong_tenant") {
+		t.Errorf("audit: %s %s", ev, detail)
+	}
+}
+
+// TestEntraPinned: the store won't hold an Entra provider open to other
+// tenants, or with a subject other than oid.
+func TestEntraPinned(t *testing.T) {
+	h := newHarness(t)
+	const tenant = "11111111-2222-4333-8444-555555555555"
+	// Each its own client id, so only the pin can refuse it.
+	add := func(slug, iss, claim, tid string) error {
+		_, err := h.db.Super.Exec(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id, kind, tenant_id, subject_claim)
+			VALUES ($1, $2, $3, $2, 'entra', nullif($4, ''), $5)`, fixture.EnterpriseAcme, slug, iss, tid, claim)
+		if err != nil && !strings.Contains(err.Error(), "identity_providers_entra") {
+			t.Errorf("%s: refused for another reason: %v", slug, err)
+		}
+		return err
+	}
+	if err := add("ok", "https://login.microsoftonline.com/"+tenant+"/v2.0", "oid", tenant); err != nil {
+		t.Fatalf("a pinned Entra provider: %v", err)
+	}
+	for name, c := range map[string][3]string{
+		"common":         {"https://login.microsoftonline.com/common/v2.0", "oid", tenant},
+		"organizations":  {"https://login.microsoftonline.com/organizations/v2.0", "oid", ""},
+		"another tenant": {"https://login.microsoftonline.com/99999999-2222-4333-8444-555555555555/v2.0", "oid", tenant},
+		"sub":            {"https://login.microsoftonline.com/" + tenant + "/v2.0", "sub", tenant},
+		"no tenant":      {"https://login.microsoftonline.com/" + tenant + "/v2.0", "oid", ""},
+	} {
+		if err := add("x-"+strings.ReplaceAll(name, " ", "-"), c[0], c[1], c[2]); err == nil {
+			t.Errorf("%s: an Entra provider the store should refuse", name)
+		}
+	}
+}

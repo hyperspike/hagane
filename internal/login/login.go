@@ -208,10 +208,24 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		ev.failed(w, "bad_id_token", "", "The sign-in provider's answer didn't verify.")
 		return
 	}
-	subject, ok := subjectOf(idt, idp.SubjectClaim)
+	var all map[string]any
+	if err := idt.Claims(&all); err != nil {
+		ev.failed(w, "bad_id_token", "", "The sign-in provider's answer didn't verify.")
+		return
+	}
+	subject, ok := subjectOf(idt, all, idp.SubjectClaim)
 	if !ok {
 		ev.failed(w, "no_subject", c.PreferredUsername, "The sign-in provider's answer has no "+idp.SubjectClaim+" claim.")
 		return
+	}
+	// An Entra oid is unique only in its tenant. The issuer is the tenant's
+	// own already (the store allows no other); tid says so too.
+	if idp.Kind == "entra" {
+		if tid, _ := all["tid"].(string); tid != idp.TenantID {
+			ev.subject = subject
+			ev.failed(w, "wrong_tenant", c.PreferredUsername, "This sign-in is from another Entra tenant.")
+			return
+		}
 	}
 	ev.subject, ev.amr, ev.acr = subject, c.AMR, c.ACR
 
@@ -251,13 +265,9 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 // subjectOf is the person's subject at the IdP: the ID token's sub, or the
 // claim the IdP names instead (identity_providers.subject_claim), such as
 // Entra's oid, so it matches the externalId SCIM provisioned.
-func subjectOf(idt *oidc.IDToken, claim string) (string, bool) {
+func subjectOf(idt *oidc.IDToken, all map[string]any, claim string) (string, bool) {
 	if claim == "" || claim == "sub" {
 		return idt.Subject, idt.Subject != ""
-	}
-	var all map[string]any
-	if err := idt.Claims(&all); err != nil {
-		return "", false
 	}
 	v, ok := all[claim].(string)
 	return v, ok && v != ""

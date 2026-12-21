@@ -109,6 +109,8 @@ type IdentityProvider struct {
 	IdleTimeout   pgtype.Interval
 	DisabledAt    *time.Time
 	SubjectClaim  string
+	Kind          string
+	TenantID      *string
 }
 
 type IdpGroup struct {

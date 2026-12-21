@@ -11,6 +11,9 @@
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
+//	hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url>) --client-id <id>
+//	                 add an OIDC identity provider, as the schema owner;
+//	                 --entra-tenant pins an Entra ID provider to its tenant
 //	hagane scim-token <idp>
 //	                 mint the identity provider's SCIM token, as the schema
 //	                 owner; its earlier tokens work for a day more
@@ -74,7 +77,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp>")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -91,6 +94,12 @@ func main() {
 		err = rotateKey(ctx)
 	case "scim-token":
 		err = scimToken(ctx, os.Args[2:])
+	case "idp":
+		if len(os.Args) < 3 || os.Args[2] != "add" {
+			err = errors.New("usage: hagane idp add <slug> ...")
+			break
+		}
+		err = idpAdd(ctx, os.Args[3:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}

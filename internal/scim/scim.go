@@ -12,8 +12,9 @@
 // scim-token), and sees and changes only the users and groups it
 // provisioned. A user is a Hagane principal; its login is the userName, or
 // the userName's part before "@". It signs in through the IdP as its
-// externalId (or its userName when the IdP sends none), so that must be
-// the subject the IdP's ID tokens carry in the IdP's subject claim.
+// externalId, which is required: the IdP's immutable id for the person,
+// the subject its ID tokens carry in the IdP's subject claim. Never the
+// userName, which an IdP may give to someone else.
 //
 // active false, or a DELETE, deactivates the account at once: it can't
 // sign in, its tokens, sessions and agents stop, and gitdb's

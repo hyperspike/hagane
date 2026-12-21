@@ -220,9 +220,16 @@ func TestUsers(t *testing.T) {
 		t.Errorf("sign-in link: %q %v", subj, err)
 	}
 	h.want(h.do(h.tok, "POST", "/Users", carla), 409, "carla again")
-	h.want(h.do(h.tok, "POST", "/Users", map[string]any{"userName": "dave@acme.test"}), 409, "a taken login")
-	h.want(h.do(h.tok, "POST", "/Users", map[string]any{"userName": "-x@acme.test"}), 400, "an invalid login")
+	h.want(h.do(h.tok, "POST", "/Users", map[string]any{"userName": "dave@acme.test", "externalId": "ext-dave"}), 409, "a taken login")
+	h.want(h.do(h.tok, "POST", "/Users", map[string]any{"userName": "-x@acme.test", "externalId": "ext-x"}), 400, "an invalid login")
 	h.want(h.do(h.tok, "POST", "/Users", map[string]any{"externalId": "x"}), 400, "no userName")
+	// The sign-in subject is the externalId, never the userName: an IdP can
+	// give a userName (an email address) to someone else.
+	r = h.do(h.tok, "POST", "/Users", map[string]any{"userName": "fred@acme.test"})
+	h.want(r, 400, "no externalId")
+	if !strings.Contains(r.body["detail"].(string), "externalId is required") {
+		t.Errorf("no externalId: %v", r.body)
+	}
 
 	r = h.do(h.tok, "GET", `/Users?filter=userName+eq+%22CARLA@acme.test%22`, nil)
 	h.want(r, 200, "filter by userName")
@@ -249,6 +256,8 @@ func TestUsers(t *testing.T) {
 	if got := h.git.take(); len(got) != 0 {
 		t.Errorf("gitdb on a patch that changes nothing there: %v", got)
 	}
+	h.want(h.do(h.tok, "PATCH", "/Users/"+id, patch(map[string]any{"op": "remove", "path": "externalId"})),
+		400, "remove the externalId")
 
 	// DELETE, then the IdP creates carla again: the same account comes back.
 	h.want(h.do(h.tok, "DELETE", "/Users/"+id, nil), 204, "delete carla")

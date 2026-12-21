@@ -1,0 +1,96 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var tenantID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// idpAdd is hagane idp add: an enterprise's OIDC identity provider, as the
+// schema owner. --entra-tenant fills in what Entra needs (its tenant's own
+// issuer, and oid as the subject) so it can't be set up open to other
+// tenants; the store refuses that combination anyway.
+func idpAdd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("idp add", flag.ContinueOnError)
+	enterprise := fs.String("enterprise", "", "the enterprise's slug (required)")
+	iss := fs.String("issuer", "", "the IdP's issuer URL (not with --entra-tenant)")
+	entra := fs.String("entra-tenant", "", "an Entra ID tenant id: the issuer and subject claim follow")
+	clientID := fs.String("client-id", "", "Hagane's client id at the IdP (required)")
+	secretFile := fs.String("client-secret-file", "", "a file holding the client secret (kept out of shell history)")
+	claim := fs.String("subject-claim", "sub", "the ID-token claim that is the person's subject (not with --entra-tenant)")
+	autoProvision := fs.Bool("auto-provision", false, "create a user on an unknown subject's first sign-in")
+	usage := errors.New("usage: hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url> [--subject-claim <claim>]) --client-id <id> [--client-secret-file <file>] [--auto-provision]")
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return usage
+	}
+	slug := args[0]
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || *enterprise == "" || *clientID == "" {
+		return usage
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	kind, tenant := "oidc", ""
+	switch {
+	case *entra != "" && (set["issuer"] || set["subject-claim"]):
+		return errors.New("--entra-tenant sets the issuer and subject claim; leave out --issuer and --subject-claim")
+	case *entra != "":
+		tenant = strings.ToLower(*entra)
+		if !tenantID.MatchString(tenant) {
+			return errors.New("--entra-tenant must be the tenant's id (a GUID), not common, organizations or a domain")
+		}
+		kind, *iss, *claim = "entra", "https://login.microsoftonline.com/"+tenant+"/v2.0", "oid"
+	case *iss == "":
+		return usage
+	case strings.Contains(*iss, "login.microsoftonline.com"):
+		return errors.New("for Entra ID use --entra-tenant, which pins the provider to your tenant")
+	}
+	secret := ""
+	if *secretFile != "" {
+		b, err := os.ReadFile(*secretFile)
+		if err != nil {
+			return err
+		}
+		secret = strings.TrimSpace(string(b))
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var id, ent string
+		err := tx.QueryRow(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id, client_secret,
+				auto_provision, subject_claim, kind, tenant_id)
+			SELECT e.id, $2, $3, $4, $5, $6, $7, $8, nullif($9, '') FROM enterprises e WHERE lower(e.slug) = lower($1)
+			RETURNING id::text, enterprise_id::text`,
+			*enterprise, slug, *iss, *clientID, secret, *autoProvision, *claim, kind, tenant).Scan(&id, &ent)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("no enterprise %q", *enterprise)
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, event, operation, actor_login, actor_kind, resource, detail)
+			VALUES ($1, 'idp.created', 'idp.created', 'hagane idp add', 'cli', 'idp:' || $2,
+				jsonb_build_object('slug', $3::text, 'kind', $4::text, 'issuer', $5::text, 'subject_claim', $6::text))`,
+			ent, id, slug, kind, *iss, *claim); err != nil {
+			return err
+		}
+		fmt.Printf("Added %s (%s, issuer %s, subject %s).\nSign-in: %s/login/%s\nRedirect URI to register at the IdP: %s/login/%s/callback\n",
+			slug, kind, *iss, *claim, baseURL(listenAddr()), slug, baseURL(listenAddr()), slug)
+		return nil
+	})
+}

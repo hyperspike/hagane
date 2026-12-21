@@ -121,6 +121,8 @@ func loginFor(userName string) string {
 	return userName
 }
 
+const noExternalID = "externalId is required: the IdP's immutable id for the person (Entra: objectId; Okta: the user's id), which its ID tokens carry as the subject."
+
 // --- handlers ---
 
 func (h *Handler) loadUser(ctx context.Context, p idp, id uuid.UUID) (db.SCIMUsersRow, bool, error) {
@@ -185,6 +187,10 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request, p idp) {
 		writeError(w, http.StatusBadRequest, "invalidValue", "userName is required.")
 		return
 	}
+	if a.externalID == "" {
+		writeError(w, http.StatusBadRequest, "invalidValue", noExternalID)
+		return
+	}
 	name, emails := a.json()
 	login := loginFor(a.userName)
 	res, err := h.q.SCIMCreateUser(r.Context(), db.SCIMCreateUserParams{Provider: p.id, Login: login,
@@ -201,6 +207,9 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request, p idp) {
 		return
 	case "taken_login":
 		writeError(w, http.StatusConflict, "uniqueness", fmt.Sprintf("The Hagane login %q is taken.", login))
+		return
+	case "no_external_id":
+		writeError(w, http.StatusBadRequest, "invalidValue", noExternalID)
 		return
 	case "invalid_login":
 		writeError(w, http.StatusBadRequest, "invalidValue",
@@ -293,6 +302,9 @@ func (h *Handler) writeUser(w http.ResponseWriter, r *http.Request, p idp, uid u
 		return true
 	case "exists":
 		writeError(w, http.StatusConflict, "uniqueness", "Another user has this userName or externalId.")
+		return true
+	case "no_external_id":
+		writeError(w, http.StatusBadRequest, "invalidValue", noExternalID)
 		return true
 	default:
 		internal(w, fmt.Errorf("scim: replace user: outcome %q", res.Outcome))
