@@ -23,6 +23,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an org
+         * @description Soft-deletes the org with its repos, bots and agents, and revokes the
+         *     bots' and agents' tokens. Nothing of it is reachable, over the API or
+         *     git, until the enterprise's owners restore it (restoreOrganization),
+         *     within the enterprise's deleted_retention_days. After that it is
+         *     purged: its repos and git data, teams, members and rulesets, unless a
+         *     legal hold covers it. A token needs the org:delete scope, which no
+         *     other scope includes.
+         */
+        delete: operations["deleteOrganization"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/repos": {
         parameters: {
             query?: never;
@@ -940,6 +968,55 @@ export interface paths {
         head?: never;
         /** Change a trust domain's bundle */
         patch: operations["updateTrustDomain"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/deleted-orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's deleted orgs
+         * @description Deleted orgs not yet purged, newest first, with when each will be.
+         */
+        get: operations["listDeletedOrgs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                deleted_org: components["parameters"]["DeletedOrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted org
+         * @description Brings the org back with the repos, bots and agents deleted with it
+         *     (not those deleted before it). Their tokens stay revoked. Refused
+         *     (409) once the org's retention has passed.
+         */
+        post: operations["restoreOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/enterprises/{enterprise}/legal-holds": {
@@ -2766,13 +2843,14 @@ export interface components {
             expires_at: string;
         };
         /**
-         * @description What the hold covers. enterprise: everything in it. org: the org's
-         *     repos, and those it has transferred away. repo: every repo the name had
-         *     in the org when the hold was placed, live or deleted, under whatever
-         *     name they have since.
+         * @description What the hold covers. enterprise: everything in it. org: the org, its
+         *     bots and agents, its repos, and those it has transferred away. repo:
+         *     every repo the name had in the org when the hold was placed, live or
+         *     deleted, under whatever name they have since. user: the user, bot or
+         *     agent, and a user's agents.
          * @enum {string}
          */
-        LegalHoldScope: "enterprise" | "org" | "repo";
+        LegalHoldScope: "enterprise" | "org" | "repo" | "user";
         LegalHold: {
             /** Format: uuid */
             id: string;
@@ -2781,6 +2859,8 @@ export interface components {
             org?: string;
             /** @description The repo name, for a repo hold. */
             repo?: string;
+            /** @description The login, for a user hold. */
+            user?: string;
             reason: string;
             /** @description Who placed it (login). */
             created_by: string;
@@ -2803,12 +2883,30 @@ export interface components {
             org?: string;
             /** @description For a repo hold. */
             repo?: string;
+            /** @description For a user hold: a login of the enterprise, live or deleted. */
+            user?: string;
             /** @description Why: the matter it is for. Seen only by those who may read holds. */
             reason: string;
         };
         Retention: {
             /** @description How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it. */
             deleted_retention_days: number;
+        };
+        DeletedOrg: {
+            login: string;
+            name: string;
+            /** Format: date-time */
+            deleted_at: string;
+            /**
+             * Format: date-time
+             * @description When it may be purged; restorable until then.
+             */
+            purge_after: string;
+            /** @description How many repos were deleted with it. */
+            repos: number;
+        };
+        DeletedOrgPage: {
+            items: components["schemas"]["DeletedOrg"][];
         };
         UpdateRetention: {
             deleted_retention_days: number;
@@ -2975,6 +3073,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        DeletedOrgParam: string;
         LegalHoldParam: string;
         TrustDomainParam: string;
         StreamIDParam: string;
@@ -3043,6 +3142,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Repository"];
                 };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
@@ -4908,6 +5029,56 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listDeletedOrgs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deleted orgs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedOrgPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    restoreOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                deleted_org: components["parameters"]["DeletedOrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

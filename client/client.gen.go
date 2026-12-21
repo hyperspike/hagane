@@ -302,6 +302,7 @@ const (
 	LegalHoldScopeEnterprise LegalHoldScope = "enterprise"
 	LegalHoldScopeOrg        LegalHoldScope = "org"
 	LegalHoldScopeRepo       LegalHoldScope = "repo"
+	LegalHoldScopeUser       LegalHoldScope = "user"
 )
 
 // Valid indicates whether the value is a known member of the LegalHoldScope enum.
@@ -312,6 +313,8 @@ func (e LegalHoldScope) Valid() bool {
 	case LegalHoldScopeOrg:
 		return true
 	case LegalHoldScopeRepo:
+		return true
+	case LegalHoldScopeUser:
 		return true
 	default:
 		return false
@@ -1198,11 +1201,15 @@ type CreateLegalHold struct {
 	// Repo For a repo hold.
 	Repo *string `json:"repo,omitempty"`
 
-	// Scope What the hold covers. enterprise: everything in it. org: the org's
-	// repos, and those it has transferred away. repo: every repo the name had
-	// in the org when the hold was placed, live or deleted, under whatever
-	// name they have since.
+	// Scope What the hold covers. enterprise: everything in it. org: the org, its
+	// bots and agents, its repos, and those it has transferred away. repo:
+	// every repo the name had in the org when the hold was placed, live or
+	// deleted, under whatever name they have since. user: the user, bot or
+	// agent, and a user's agents.
 	Scope LegalHoldScope `json:"scope"`
+
+	// User For a user hold: a login of the enterprise, live or deleted.
+	User *string `json:"user,omitempty"`
 }
 
 // CreateRepository defines model for CreateRepository.
@@ -1293,6 +1300,24 @@ type CreateWorkloadToken struct {
 
 	// Scopes OAuth scopes to narrow it to.
 	Scopes *[]string `json:"scopes,omitempty"`
+}
+
+// DeletedOrg defines model for DeletedOrg.
+type DeletedOrg struct {
+	DeletedAt time.Time `json:"deleted_at"`
+	Login     string    `json:"login"`
+	Name      string    `json:"name"`
+
+	// PurgeAfter When it may be purged; restorable until then.
+	PurgeAfter time.Time `json:"purge_after"`
+
+	// Repos How many repos were deleted with it.
+	Repos int `json:"repos"`
+}
+
+// DeletedOrgPage defines model for DeletedOrgPage.
+type DeletedOrgPage struct {
+	Items []DeletedOrg `json:"items"`
 }
 
 // FieldError defines model for FieldError.
@@ -1443,11 +1468,15 @@ type LegalHold struct {
 	// Repo The repo name, for a repo hold.
 	Repo *string `json:"repo,omitempty"`
 
-	// Scope What the hold covers. enterprise: everything in it. org: the org's
-	// repos, and those it has transferred away. repo: every repo the name had
-	// in the org when the hold was placed, live or deleted, under whatever
-	// name they have since.
+	// Scope What the hold covers. enterprise: everything in it. org: the org, its
+	// bots and agents, its repos, and those it has transferred away. repo:
+	// every repo the name had in the org when the hold was placed, live or
+	// deleted, under whatever name they have since. user: the user, bot or
+	// agent, and a user's agents.
 	Scope LegalHoldScope `json:"scope"`
+
+	// User The login, for a user hold.
+	User *string `json:"user,omitempty"`
 }
 
 // LegalHoldPage defines model for LegalHoldPage.
@@ -1455,10 +1484,11 @@ type LegalHoldPage struct {
 	Items []LegalHold `json:"items"`
 }
 
-// LegalHoldScope What the hold covers. enterprise: everything in it. org: the org's
-// repos, and those it has transferred away. repo: every repo the name had
-// in the org when the hold was placed, live or deleted, under whatever
-// name they have since.
+// LegalHoldScope What the hold covers. enterprise: everything in it. org: the org, its
+// bots and agents, its repos, and those it has transferred away. repo:
+// every repo the name had in the org when the hold was placed, live or
+// deleted, under whatever name they have since. user: the user, bot or
+// agent, and a user's agents.
 type LegalHoldScope string
 
 // LinkIdpGroup defines model for LinkIdpGroup.
@@ -2062,6 +2092,9 @@ type CommitIDParam = string
 
 // CursorParam defines model for CursorParam.
 type CursorParam = string
+
+// DeletedOrgParam defines model for DeletedOrgParam.
+type DeletedOrgParam = string
 
 // DirPathParam defines model for DirPathParam.
 type DirPathParam = string
@@ -3051,6 +3084,22 @@ type ClientInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 	VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListDeletedOrgs List the enterprise's deleted orgs
+	//
+	// Deleted orgs not yet purged, newest first, with when each will be.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/deleted-orgs (the `ListDeletedOrgs` operationId).
+	ListDeletedOrgs(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RestoreOrganization Restore a deleted org
+	//
+	// Brings the org back with the repos, bots and agents deleted with it
+	// (not those deleted before it). Their tokens stay revoked. Refused
+	// (409) once the org's retention has passed.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
+	RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLegalHolds List the enterprise's legal holds
 	//
 	// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -3281,6 +3330,19 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
 	UpdateTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrganization Delete an org
+	//
+	// Soft-deletes the org with its repos, bots and agents, and revokes the
+	// bots' and agents' tokens. Nothing of it is reachable, over the API or
+	// git, until the enterprise's owners restore it (restoreOrganization),
+	// within the enterprise's deleted_retention_days. After that it is
+	// purged: its repos and git data, teams, members and rulesets, unless a
+	// legal hold covers it. A token needs the org:delete scope, which no
+	// other scope includes.
+	//
+	// Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
+	DeleteOrganization(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAgents List the org's agents
 	//
@@ -4533,6 +4595,42 @@ func (c *Client) VerifyEnterpriseAuditLog(ctx context.Context, enterprise Enterp
 	return c.Client.Do(req)
 }
 
+// ListDeletedOrgs List the enterprise's deleted orgs
+//
+// Deleted orgs not yet purged, newest first, with when each will be.
+//
+// Corresponds with GET /enterprises/{enterprise}/deleted-orgs (the `ListDeletedOrgs` operationId).
+func (c *Client) ListDeletedOrgs(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDeletedOrgsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RestoreOrganization Restore a deleted org
+//
+// Brings the org back with the repos, bots and agents deleted with it
+// (not those deleted before it). Their tokens stay revoked. Refused
+// (409) once the org's retention has passed.
+//
+// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
+func (c *Client) RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestoreOrganizationRequest(c.Server, enterprise, deletedOrg)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLegalHolds List the enterprise's legal holds
 //
 // Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -5044,6 +5142,29 @@ func (c *Client) UpdateTrustDomainWithBody(ctx context.Context, enterprise Enter
 // Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
 func (c *Client) UpdateTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateTrustDomainRequest(c.Server, enterprise, trustDomain, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrganization Delete an org
+//
+// Soft-deletes the org with its repos, bots and agents, and revokes the
+// bots' and agents' tokens. Nothing of it is reachable, over the API or
+// git, until the enterprise's owners restore it (restoreOrganization),
+// within the enterprise's deleted_retention_days. After that it is
+// purged: its repos and git data, teams, members and rulesets, unless a
+// legal hold covers it. A token needs the org:delete scope, which no
+// other scope includes.
+//
+// Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
+func (c *Client) DeleteOrganization(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrganizationRequest(c.Server, org)
 	if err != nil {
 		return nil, err
 	}
@@ -7976,6 +8097,81 @@ func NewVerifyEnterpriseAuditLogRequest(server string, enterprise EnterprisePara
 	return req, nil
 }
 
+// NewListDeletedOrgsRequest constructs an http.Request for the ListDeletedOrgs method
+func NewListDeletedOrgsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/deleted-orgs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRestoreOrganizationRequest constructs an http.Request for the RestoreOrganization method
+func NewRestoreOrganizationRequest(server string, enterprise EnterpriseParam, deletedOrg DeletedOrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "deleted_org", deletedOrg, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/deleted-orgs/" + pathParam1 + "/restore"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListLegalHoldsRequest constructs an http.Request for the ListLegalHolds method
 func NewListLegalHoldsRequest(server string, enterprise EnterpriseParam, params *ListLegalHoldsParams) (*http.Request, error) {
 	var err error
@@ -9005,6 +9201,40 @@ func NewUpdateTrustDomainRequestWithBody(server string, enterprise EnterprisePar
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrganizationRequest constructs an http.Request for the DeleteOrganization method
+func NewDeleteOrganizationRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -14554,6 +14784,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 	VerifyEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseAuditLogResponse, error)
 
+	// ListDeletedOrgsWithResponse List the enterprise's deleted orgs
+	//
+	// Deleted orgs not yet purged, newest first, with when each will be.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/deleted-orgs (the `ListDeletedOrgs` operationId).
+	ListDeletedOrgsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListDeletedOrgsResponse, error)
+
+	// RestoreOrganizationWithResponse Restore a deleted org
+	//
+	// Brings the org back with the repos, bots and agents deleted with it
+	// (not those deleted before it). Their tokens stay revoked. Refused
+	// (409) once the org's retention has passed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
+	RestoreOrganizationWithResponse(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*RestoreOrganizationResponse, error)
+
 	// ListLegalHoldsWithResponse List the enterprise's legal holds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -14810,6 +15060,21 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
 	UpdateTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTrustDomainResponse, error)
+
+	// DeleteOrganizationWithResponse Delete an org
+	//
+	// Soft-deletes the org with its repos, bots and agents, and revokes the
+	// bots' and agents' tokens. Nothing of it is reachable, over the API or
+	// git, until the enterprise's owners restore it (restoreOrganization),
+	// within the enterprise's deleted_retention_days. After that it is
+	// purged: its repos and git data, teams, members and rulesets, unless a
+	// legal hold covers it. A token needs the org:delete scope, which no
+	// other scope includes.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
+	DeleteOrganizationWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrganizationResponse, error)
 
 	// ListAgentsWithResponse List the org's agents
 	//
@@ -16675,6 +16940,116 @@ func (r VerifyEnterpriseAuditLogResponse) ContentType() string {
 	return ""
 }
 
+type ListDeletedOrgsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeletedOrgPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDeletedOrgsResponse) GetJSON200() *DeletedOrgPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListDeletedOrgsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListDeletedOrgsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDeletedOrgsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDeletedOrgsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDeletedOrgsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDeletedOrgsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RestoreOrganizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RestoreOrganizationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RestoreOrganizationResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RestoreOrganizationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RestoreOrganizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RestoreOrganizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestoreOrganizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RestoreOrganizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLegalHoldsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -17894,6 +18269,54 @@ func (r UpdateTrustDomainResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateTrustDomainResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrganizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrganizationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrganizationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrganizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrganizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrganizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrganizationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23446,6 +23869,38 @@ func (c *ClientWithResponses) VerifyEnterpriseAuditLogWithResponse(ctx context.C
 	return ParseVerifyEnterpriseAuditLogResponse(rsp)
 }
 
+// ListDeletedOrgsWithResponse List the enterprise's deleted orgs
+//
+// Deleted orgs not yet purged, newest first, with when each will be.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/deleted-orgs (the `ListDeletedOrgs` operationId).
+func (c *ClientWithResponses) ListDeletedOrgsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListDeletedOrgsResponse, error) {
+	rsp, err := c.ListDeletedOrgs(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDeletedOrgsResponse(rsp)
+}
+
+// RestoreOrganizationWithResponse Restore a deleted org
+//
+// Brings the org back with the repos, bots and agents deleted with it
+// (not those deleted before it). Their tokens stay revoked. Refused
+// (409) once the org's retention has passed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
+func (c *ClientWithResponses) RestoreOrganizationWithResponse(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*RestoreOrganizationResponse, error) {
+	rsp, err := c.RestoreOrganization(ctx, enterprise, deletedOrg, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestoreOrganizationResponse(rsp)
+}
+
 // ListLegalHoldsWithResponse List the enterprise's legal holds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -23875,6 +24330,27 @@ func (c *ClientWithResponses) UpdateTrustDomainWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateTrustDomainResponse(rsp)
+}
+
+// DeleteOrganizationWithResponse Delete an org
+//
+// Soft-deletes the org with its repos, bots and agents, and revokes the
+// bots' and agents' tokens. Nothing of it is reachable, over the API or
+// git, until the enterprise's owners restore it (restoreOrganization),
+// within the enterprise's deleted_retention_days. After that it is
+// purged: its repos and git data, teams, members and rulesets, unless a
+// legal hold covers it. A token needs the org:delete scope, which no
+// other scope includes.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org} (the `DeleteOrganization` operationId).
+func (c *ClientWithResponses) DeleteOrganizationWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrganizationResponse, error) {
+	rsp, err := c.DeleteOrganization(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrganizationResponse(rsp)
 }
 
 // ListAgentsWithResponse List the org's agents
@@ -26235,6 +26711,89 @@ func ParseVerifyEnterpriseAuditLogResponse(rsp *http.Response) (*VerifyEnterpris
 	return response, nil
 }
 
+// ParseListDeletedOrgsResponse parses an HTTP response from a ListDeletedOrgsWithResponse call
+func ParseListDeletedOrgsResponse(rsp *http.Response) (*ListDeletedOrgsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDeletedOrgsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeletedOrgPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRestoreOrganizationResponse parses an HTTP response from a RestoreOrganizationWithResponse call
+func ParseRestoreOrganizationResponse(rsp *http.Response) (*RestoreOrganizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestoreOrganizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListLegalHoldsResponse parses an HTTP response from a ListLegalHoldsWithResponse call
 func ParseListLegalHoldsResponse(rsp *http.Response) (*ListLegalHoldsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -27134,6 +27693,42 @@ func ParseUpdateTrustDomainResponse(rsp *http.Response) (*UpdateTrustDomainRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrganizationResponse parses an HTTP response from a DeleteOrganizationWithResponse call
+func ParseDeleteOrganizationResponse(rsp *http.Response) (*DeleteOrganizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrganizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

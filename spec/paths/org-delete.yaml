@@ -1,0 +1,22 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+delete:
+  operationId: deleteOrganization
+  summary: Delete an org
+  description: |
+    Soft-deletes the org with its repos, bots and agents, and revokes the
+    bots' and agents' tokens. Nothing of it is reachable, over the API or
+    git, until the enterprise's owners restore it (restoreOrganization),
+    within the enterprise's deleted_retention_days. After that it is
+    purged: its repos and git data, teams, members and rulesets, unless a
+    legal hold covers it. A token needs the org:delete scope, which no
+    other scope includes.
+  tags: [members]
+  x-permission: org.delete
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

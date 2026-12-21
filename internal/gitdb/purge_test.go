@@ -24,3 +24,28 @@ func TestPurgeRepo(t *testing.T) {
 	// Its name is free.
 	newRepo(t, a, "doomed", false)
 }
+
+func TestEraseUserAndOrg(t *testing.T) {
+	g, a := start(t)
+	u, err := a.CreateUser(ctx, "leaver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.EraseUser(ctx, u.ID); err != nil {
+		t.Fatalf("erase user: %v", err)
+	}
+	if _, err := a.GetUser(ctx, "leaver"); err == nil {
+		t.Fatal("the erased user is still there")
+	}
+	if err := a.EraseUser(ctx, u.ID); err != nil {
+		t.Fatalf("erase user again: %v", err)
+	}
+
+	g.CreateOrg(t, "labs")
+	if err := a.EraseOrg(ctx, "labs"); err != nil {
+		t.Fatalf("erase org: %v", err)
+	}
+	if err := a.EraseOrg(ctx, "labs"); err != nil {
+		t.Fatalf("erase org again: %v", err)
+	}
+}

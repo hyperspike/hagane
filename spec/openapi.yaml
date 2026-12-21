@@ -89,6 +89,8 @@ tags:
 paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
+  /orgs/{org}:
+    $ref: paths/org-delete.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
   /orgs/{org}/teams:
@@ -161,6 +163,10 @@ paths:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
     $ref: paths/enterprise-trust-domain.yaml
+  /enterprises/{enterprise}/deleted-orgs:
+    $ref: paths/enterprise-deleted-orgs.yaml
+  /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore:
+    $ref: paths/enterprise-deleted-org-restore.yaml
   /enterprises/{enterprise}/legal-holds:
     $ref: paths/enterprise-legal-holds.yaml
   /enterprises/{enterprise}/legal-holds/{hold_id}:
@@ -266,6 +272,7 @@ components:
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
+            org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
     session:
@@ -318,6 +325,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    DeletedOrgParam:
+      name: deleted_org
+      in: path
+      required: true
+      schema: {type: string}
     LegalHoldParam:
       name: hold_id
       in: path
@@ -682,6 +694,10 @@ components:
       $ref: components/legal.yaml#/CreateLegalHold
     Retention:
       $ref: components/legal.yaml#/Retention
+    DeletedOrg:
+      $ref: components/legal.yaml#/DeletedOrg
+    DeletedOrgPage:
+      $ref: components/legal.yaml#/DeletedOrgPage
     UpdateRetention:
       $ref: components/legal.yaml#/UpdateRetention
     TrustDomain:

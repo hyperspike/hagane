@@ -99,6 +99,9 @@ permissions:
   org.teams.write:
     resource: org
     description: Create and delete teams; give them repositories and an IdP group. Holds team maintainer on every team.
+  org.delete:
+    resource: org
+    description: Delete the org, with its repos, bots and agents.
   org.transfers.respond:
     resource: org
     description: See the repositories offered to the org, and accept or reject them.
@@ -126,6 +129,9 @@ permissions:
   enterprise.audit.write:
     resource: enterprise
     description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
+  enterprise.orgs.restore:
+    resource: enterprise
+    description: See the enterprise's deleted orgs, and restore one before it is purged.
   enterprise.holds.read:
     resource: enterprise
     description: See the enterprise's legal holds, and why each was placed.
@@ -194,7 +200,7 @@ scopes:
   enterprise:admin:
     extends: enterprise:read
     permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
-                  enterprise.retention.write]
+                  enterprise.retention.write, enterprise.orgs.restore]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -204,6 +210,8 @@ scopes:
   audit:admin:
     extends: audit:read
     permissions: [enterprise.audit.write]
+  org:delete:
+    permissions: [org.delete]
   legal:read:
     permissions: [enterprise.holds.read, enterprise.retention.read]
   legal:admin:
@@ -236,7 +244,7 @@ roles:
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
-                    org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write]
+                    org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.
@@ -251,4 +259,4 @@ roles:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
                     enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
-                    enterprise.holds.write, enterprise.retention.read, enterprise.retention.write]
+                    enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore]

@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/DeletedOrgParam'
+post:
+  operationId: restoreOrganization
+  summary: Restore a deleted org
+  description: |
+    Brings the org back with the repos, bots and agents deleted with it
+    (not those deleted before it). Their tokens stay revoked. Refused
+    (409) once the org's retention has passed.
+  tags: [compliance]
+  x-permission: enterprise.orgs.restore
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.restored}
+  responses:
+    '204': {description: Restored.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

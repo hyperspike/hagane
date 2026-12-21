@@ -153,7 +153,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org FROM orgs WHERE id = $1
+SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org, purged_at FROM orgs WHERE id = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
@@ -167,33 +167,35 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 		&i.CreatedAt,
 		&i.DeletedAt,
 		&i.GitdbOrg,
+		&i.PurgedAt,
 	)
 	return i, err
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, o.login AS owner_login, o.gitdb_org
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1
 `
 
 type GetRepoRow struct {
-	ID            uuid.UUID
-	EnterpriseID  uuid.UUID
-	OrgID         uuid.UUID
-	Name          string
-	Description   string
-	Visibility    string
-	DefaultBranch string
-	ObjectFormat  string
-	Archived      bool
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
-	GitdbID       *int64
-	OwnerLogin    string
-	GitdbOrg      string
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	ObjectFormat   string
+	Archived       bool
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	DeletedWithOrg bool
+	OwnerLogin     string
+	GitdbOrg       string
 }
 
 func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error) {
@@ -214,6 +216,7 @@ func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error)
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.GitdbID,
+		&i.DeletedWithOrg,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 	)
@@ -259,7 +262,7 @@ func (q *Queries) ListDeletedBranches(ctx context.Context, arg ListDeletedBranch
 }
 
 const listOrgRepos = `-- name: ListOrgRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, o.login AS owner_login, o.gitdb_org
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = $1
   AND (r.deleted_at IS NOT NULL) = $2::boolean
@@ -278,22 +281,23 @@ type ListOrgReposParams struct {
 }
 
 type ListOrgReposRow struct {
-	ID            uuid.UUID
-	EnterpriseID  uuid.UUID
-	OrgID         uuid.UUID
-	Name          string
-	Description   string
-	Visibility    string
-	DefaultBranch string
-	ObjectFormat  string
-	Archived      bool
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
-	GitdbID       *int64
-	OwnerLogin    string
-	GitdbOrg      string
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	ObjectFormat   string
+	Archived       bool
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	DeletedWithOrg bool
+	OwnerLogin     string
+	GitdbOrg       string
 }
 
 // One page of an org's repos by name, live or deleted, holding the
@@ -329,6 +333,7 @@ func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]L
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.GitdbID,
+			&i.DeletedWithOrg,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 		); err != nil {
@@ -390,7 +395,7 @@ func (q *Queries) PutIdempotencyKey(ctx context.Context, arg PutIdempotencyKeyPa
 const restoreRepo = `-- name: RestoreRepo :one
 UPDATE repos SET deleted_at = NULL, version = version + 1, updated_at = $1
 WHERE id = $2 AND deleted_at IS NOT NULL
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org
 `
 
 type RestoreRepoParams struct {
@@ -416,6 +421,7 @@ func (q *Queries) RestoreRepo(ctx context.Context, arg RestoreRepoParams) (Repo,
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.GitdbID,
+		&i.DeletedWithOrg,
 	)
 	return i, err
 }
@@ -475,7 +481,7 @@ UPDATE repos SET
   version        = version + 1,
   updated_at     = $6
 WHERE id = $7 AND version = $8
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org
 `
 
 type UpdateRepoParams struct {
@@ -517,6 +523,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.GitdbID,
+		&i.DeletedWithOrg,
 	)
 	return i, err
 }

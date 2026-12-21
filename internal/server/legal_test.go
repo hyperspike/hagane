@@ -110,14 +110,29 @@ func TestRetention(t *testing.T) {
 
 // gitPurges records what the purge worker erased from gitdb.
 type gitPurges struct {
-	mu  sync.Mutex
-	ids []int64
+	mu         sync.Mutex
+	ids, users []int64
+	orgs       []string
 }
 
 func (g *gitPurges) PurgeRepo(_ context.Context, id int64) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.ids = append(g.ids, id)
+	return nil
+}
+
+func (g *gitPurges) EraseUser(_ context.Context, id int64) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.users = append(g.users, id)
+	return nil
+}
+
+func (g *gitPurges) EraseOrg(_ context.Context, org string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.orgs = append(g.orgs, org)
 	return nil
 }
 

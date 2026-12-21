@@ -12,6 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteOrg = `-- name: DeleteOrg :one
+SELECT hagane_delete_org($1::uuid, $2::timestamptz)::boolean AS deleted
+`
+
+type DeleteOrgParams struct {
+	OrgID uuid.UUID
+	At    time.Time
+}
+
+func (q *Queries) DeleteOrg(ctx context.Context, arg DeleteOrgParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteOrg, arg.OrgID, arg.At)
+	var deleted bool
+	err := row.Scan(&deleted)
+	return deleted, err
+}
+
 const getDeletedRetention = `-- name: GetDeletedRetention :one
 SELECT deleted_retention_days FROM enterprises WHERE id = $1
 `
@@ -23,12 +39,55 @@ func (q *Queries) GetDeletedRetention(ctx context.Context, enterpriseID uuid.UUI
 	return deleted_retention_days, err
 }
 
+const listDeletedOrgs = `-- name: ListDeletedOrgs :many
+SELECT id::uuid AS id, login::text AS login, name::text AS name, deleted_at::timestamptz AS deleted_at,
+  purge_after::timestamptz AS purge_after, repos::bigint AS repos
+FROM hagane_deleted_orgs($1::uuid)
+`
+
+type ListDeletedOrgsRow struct {
+	ID         uuid.UUID
+	Login      string
+	Name       string
+	DeletedAt  time.Time
+	PurgeAfter time.Time
+	Repos      int64
+}
+
+func (q *Queries) ListDeletedOrgs(ctx context.Context, enterpriseID uuid.UUID) ([]ListDeletedOrgsRow, error) {
+	rows, err := q.db.Query(ctx, listDeletedOrgs, enterpriseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeletedOrgsRow{}
+	for rows.Next() {
+		var i ListDeletedOrgsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.Name,
+			&i.DeletedAt,
+			&i.PurgeAfter,
+			&i.Repos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLegalHolds = `-- name: ListLegalHolds :many
 
-SELECT h.id, h.scope, coalesce(o.login, '')::text AS org_login, h.repo_name, h.reason,
+SELECT h.id, h.scope, coalesce(o.login, '')::text AS org_login, h.repo_name, coalesce(u.login, '')::text AS user_login, h.reason,
   coalesce(c.login, '')::text AS created_by, h.created_at, h.released_at, coalesce(rl.login, '')::text AS released_by
 FROM legal_holds h
 LEFT JOIN orgs o ON o.id = h.org_id
+LEFT JOIN principals u ON u.id = h.principal_id
 LEFT JOIN principals c ON c.id = h.created_by
 LEFT JOIN principals rl ON rl.id = h.released_by
 WHERE h.enterprise_id = $1
@@ -48,6 +107,7 @@ type ListLegalHoldsRow struct {
 	Scope      string
 	OrgLogin   string
 	RepoName   string
+	UserLogin  string
 	Reason     string
 	CreatedBy  string
 	CreatedAt  time.Time
@@ -70,6 +130,7 @@ func (q *Queries) ListLegalHolds(ctx context.Context, arg ListLegalHoldsParams) 
 			&i.Scope,
 			&i.OrgLogin,
 			&i.RepoName,
+			&i.UserLogin,
 			&i.Reason,
 			&i.CreatedBy,
 			&i.CreatedAt,
@@ -89,7 +150,7 @@ func (q *Queries) ListLegalHolds(ctx context.Context, arg ListLegalHoldsParams) 
 const placeLegalHold = `-- name: PlaceLegalHold :one
 SELECT coalesce(hold_id, '00000000-0000-0000-0000-000000000000')::uuid AS hold_id, problem::text AS problem
 FROM hagane_place_hold($1::uuid, $2::text, $3::text, $4::text,
-  $5::text, $6::timestamptz)
+  $5::text, $6::text, $7::timestamptz)
 `
 
 type PlaceLegalHoldParams struct {
@@ -97,6 +158,7 @@ type PlaceLegalHoldParams struct {
 	Scope        string
 	Org          string
 	Repo         string
+	UserLogin    string
 	Reason       string
 	At           time.Time
 }
@@ -112,6 +174,7 @@ func (q *Queries) PlaceLegalHold(ctx context.Context, arg PlaceLegalHoldParams) 
 		arg.Scope,
 		arg.Org,
 		arg.Repo,
+		arg.UserLogin,
 		arg.Reason,
 		arg.At,
 	)
@@ -152,6 +215,48 @@ func (q *Queries) PurgeClaim(ctx context.Context, arg PurgeClaimParams) (PurgeCl
 	return i, err
 }
 
+const purgeClaimOrg = `-- name: PurgeClaimOrg :one
+SELECT claimed::boolean AS claimed, gitdb_org FROM hagane_purge_claim_org($1::uuid, $2::timestamptz)
+`
+
+type PurgeClaimOrgParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+type PurgeClaimOrgRow struct {
+	Claimed  bool
+	GitdbOrg *string
+}
+
+func (q *Queries) PurgeClaimOrg(ctx context.Context, arg PurgeClaimOrgParams) (PurgeClaimOrgRow, error) {
+	row := q.db.QueryRow(ctx, purgeClaimOrg, arg.ID, arg.At)
+	var i PurgeClaimOrgRow
+	err := row.Scan(&i.Claimed, &i.GitdbOrg)
+	return i, err
+}
+
+const purgeClaimPrincipal = `-- name: PurgeClaimPrincipal :one
+SELECT claimed::boolean AS claimed, gitdb_id FROM hagane_purge_claim_principal($1::uuid, $2::timestamptz)
+`
+
+type PurgeClaimPrincipalParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+type PurgeClaimPrincipalRow struct {
+	Claimed bool
+	GitdbID *int64
+}
+
+func (q *Queries) PurgeClaimPrincipal(ctx context.Context, arg PurgeClaimPrincipalParams) (PurgeClaimPrincipalRow, error) {
+	row := q.db.QueryRow(ctx, purgeClaimPrincipal, arg.ID, arg.At)
+	var i PurgeClaimPrincipalRow
+	err := row.Scan(&i.Claimed, &i.GitdbID)
+	return i, err
+}
+
 const purgeDue = `-- name: PurgeDue :many
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id FROM hagane_purge_due($1::timestamptz)
 `
@@ -179,6 +284,86 @@ func (q *Queries) PurgeDue(ctx context.Context, at time.Time) ([]PurgeDueRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeDueOrgs = `-- name: PurgeDueOrgs :many
+SELECT id::uuid AS id FROM hagane_purge_due_orgs($1::timestamptz)
+`
+
+func (q *Queries) PurgeDueOrgs(ctx context.Context, at time.Time) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDueOrgs, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDuePrincipals = `-- name: PurgeDuePrincipals :many
+SELECT id::uuid AS id FROM hagane_purge_due_principals($1::timestamptz)
+`
+
+func (q *Queries) PurgeDuePrincipals(ctx context.Context, at time.Time) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDuePrincipals, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeOrg = `-- name: PurgeOrg :one
+SELECT hagane_purge_org($1::uuid, $2::timestamptz)::boolean AS purged
+`
+
+type PurgeOrgParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+func (q *Queries) PurgeOrg(ctx context.Context, arg PurgeOrgParams) (bool, error) {
+	row := q.db.QueryRow(ctx, purgeOrg, arg.ID, arg.At)
+	var purged bool
+	err := row.Scan(&purged)
+	return purged, err
+}
+
+const purgePrincipal = `-- name: PurgePrincipal :one
+SELECT hagane_purge_principal($1::uuid, $2::timestamptz)::boolean AS purged
+`
+
+type PurgePrincipalParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+func (q *Queries) PurgePrincipal(ctx context.Context, arg PurgePrincipalParams) (bool, error) {
+	row := q.db.QueryRow(ctx, purgePrincipal, arg.ID, arg.At)
+	var purged bool
+	err := row.Scan(&purged)
+	return purged, err
 }
 
 const purgeRepo = `-- name: PurgeRepo :one
@@ -212,6 +397,29 @@ func (q *Queries) ReleaseLegalHold(ctx context.Context, arg ReleaseLegalHoldPara
 	var released bool
 	err := row.Scan(&released)
 	return released, err
+}
+
+const restoreOrg = `-- name: RestoreOrg :one
+SELECT coalesce(org_id, '00000000-0000-0000-0000-000000000000')::uuid AS org_id, problem::text AS problem
+FROM hagane_restore_org($1::uuid, $2::text, $3::timestamptz)
+`
+
+type RestoreOrgParams struct {
+	EnterpriseID uuid.UUID
+	Org          string
+	At           time.Time
+}
+
+type RestoreOrgRow struct {
+	OrgID   uuid.UUID
+	Problem string
+}
+
+func (q *Queries) RestoreOrg(ctx context.Context, arg RestoreOrgParams) (RestoreOrgRow, error) {
+	row := q.db.QueryRow(ctx, restoreOrg, arg.EnterpriseID, arg.Org, arg.At)
+	var i RestoreOrgRow
+	err := row.Scan(&i.OrgID, &i.Problem)
+	return i, err
 }
 
 const setDeletedRetention = `-- name: SetDeletedRetention :one

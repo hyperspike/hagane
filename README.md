@@ -160,18 +160,23 @@ The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) o
 
 Not yet: the Iceberg export, KMS-encrypted stream secrets, and honouring a trusted proxy's forwarded address for `source_ip`.
 
-**Retention and legal hold.** A deleted repo or branch stays restorable for the enterprise's `deleted_retention_days`: 90 by default, at least 7 (`PUT /api/v1/enterprises/{enterprise}/retention`). After that, the server's hourly purge erases it:
-- **a repo** is erased from gitdb at once, skipping gitdb's own delete grace, then from Hagane with its grants, team grants, rulesets, transfers and branch restore points. Each purge is audited (`repo.purged`). A failed gitdb call leaves the repo for the next round;
-- **a branch's** restore point is forgotten (gitdb collects the objects itself).
+**Deleting an org.** `DELETE /api/v1/orgs/{org}` (its owners; a token needs the `org:delete` scope, which no other scope includes) soft-deletes the org with its live repos, bots and agents, and revokes the bots' and agents' tokens. Nothing of it is reachable over the API or git. The enterprise's owners see deleted orgs (`GET /enterprises/{enterprise}/deleted-orgs`) and may restore one (`POST .../deleted-orgs/{org}/restore`, `enterprise.orgs.restore`) until its retention passes. It comes back with exactly what was deleted with it; tokens stay revoked.
+
+**Retention and legal hold.** A deleted repo, branch, user, bot, agent or org stays restorable for the enterprise's `deleted_retention_days`: 90 by default, at least 7 (`PUT /api/v1/enterprises/{enterprise}/retention`). After that, the server's hourly purge erases it, from gitdb first and then from Hagane. If gitdb fails, the purge leaves it for the next round:
+- **a repo** is erased from gitdb at once, skipping gitdb's own delete grace, then from Hagane with its grants, team grants, rulesets, transfers and branch restore points (`repo.purged`);
+- **a branch's** restore point is forgotten (gitdb collects the objects itself);
+- **a user, bot or agent** is erased from gitdb (`EraseUser`). Hagane keeps a tombstone, `deleted-<id>`, so what names it still resolves, but deletes its credentials, identities, SCIM record, memberships and grants (`principal.purged`). Its login is free again;
+- **an org** waits until its repos, bots and agents are purged. Then it is erased from gitdb (`EraseOrg`: its replicas, pools and backups go and its key is destroyed), and Hagane keeps a tombstone, `deleted-org-<id>`, without teams, members or rulesets (`org.purged`). Its name is free again;
+- **the audit log** keeps the login, source address and user agent with which a purged user acted. Its records are hash-chained and can't be edited, so they go only with the audit log's own retention.
 
 A **legal hold** (`/enterprises/{enterprise}/legal-holds`, `enterprise.holds.write`, enterprise owners) stops that for what it covers:
-- *scopes:* the whole enterprise, an org, or a repo. An org hold also covers repos the org has since transferred away. A repo hold names every repo the name had in the org when it was placed, live or deleted, by id, so a rename doesn't escape it;
+- *scopes:* the whole enterprise, an org, a repo, or a user. An org hold also covers the org's bots and agents, and repos the org has since transferred away. A user hold also covers the user's agents. A repo hold names every repo the name had in the org when it was placed, live or deleted, by id, so a rename doesn't escape it;
 - *audit log:* while any hold in an enterprise is active, its audit log is not pruned either;
 - *immutable:* a hold is never changed or deleted, by the server or the database's owner. It is only released (`POST .../legal-holds/{id}/release`), once;
 - *confidential:* holds and their reasons are seen only with `enterprise.holds.read`. A held repo's admins notice nothing except that it isn't purged. Tokens need the `legal:read` or `legal:admin` scope; `enterprise:admin` doesn't reach holds;
 - *races:* a hold and a purge in the same enterprise take turns (an advisory lock), so a hold placed mid-purge waits and a purge after it sees the hold.
 
-Not yet: purging users and orgs (none are hard-deleted today), and crypto-shred, which a hold will refuse.
+Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 
 **How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members, which includes team members), the repo role an org role carries, team repo roles, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 

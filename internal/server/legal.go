@@ -15,7 +15,7 @@ import (
 // see changes, except that it isn't purged.
 
 func legalHoldAPI(r db.ListLegalHoldsRow) api.LegalHold {
-	out := api.LegalHold{Id: r.ID, Scope: api.LegalHoldScope(r.Scope), Org: r.OrgLogin, Repo: r.RepoName, Reason: r.Reason,
+	out := api.LegalHold{Id: r.ID, Scope: api.LegalHoldScope(r.Scope), Org: r.OrgLogin, Repo: r.RepoName, User: r.UserLogin, Reason: r.Reason,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, ReleasedBy: r.ReleasedBy}
 	if r.ReleasedAt != nil {
 		out.ReleasedAt = *r.ReleasedAt
@@ -79,20 +79,24 @@ func (s *Server) CreateLegalHold(ctx context.Context, req api.CreateLegalHoldReq
 	b := req.Body
 	switch b.Scope {
 	case api.LegalHoldScopeEnterprise:
-		if b.Org != "" || b.Repo != "" {
-			return nil, holdFieldProblem("org", "An enterprise hold names no org or repo.")
+		if b.Org != "" || b.Repo != "" || b.User != "" {
+			return nil, holdFieldProblem("org", "An enterprise hold names no org, repo or user.")
 		}
 	case api.LegalHoldScopeOrg:
-		if b.Org == "" || b.Repo != "" {
-			return nil, holdFieldProblem("org", "An org hold names its org, and no repo.")
+		if b.Org == "" || b.Repo != "" || b.User != "" {
+			return nil, holdFieldProblem("org", "An org hold names its org, and no repo or user.")
 		}
 	case api.LegalHoldScopeRepo:
-		if b.Org == "" || b.Repo == "" {
-			return nil, holdFieldProblem("repo", "A repo hold names its org and repo.")
+		if b.Org == "" || b.Repo == "" || b.User != "" {
+			return nil, holdFieldProblem("repo", "A repo hold names its org and repo, and no user.")
+		}
+	case api.LegalHoldScopeUser:
+		if b.User == "" || b.Org != "" || b.Repo != "" {
+			return nil, holdFieldProblem("user", "A user hold names its user, and no org or repo.")
 		}
 	}
 	r, err := q(ctx).PlaceLegalHold(ctx, db.PlaceLegalHoldParams{EnterpriseID: eid, Scope: string(b.Scope), Org: b.Org,
-		Repo: b.Repo, Reason: b.Reason, At: s.now()})
+		Repo: b.Repo, UserLogin: b.User, Reason: b.Reason, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -100,6 +104,8 @@ func (s *Server) CreateLegalHold(ctx context.Context, req api.CreateLegalHoldReq
 	case "":
 	case "org_not_found":
 		return nil, problem(http.StatusNotFound, "not_found", "The enterprise has no such org.")
+	case "user_not_found":
+		return nil, problem(http.StatusNotFound, "not_found", "The enterprise has no such user.")
 	case "repo_not_found":
 		return nil, problem(http.StatusNotFound, "not_found", "The org has never had a repository by that name.")
 	default:
@@ -107,7 +113,7 @@ func (s *Server) CreateLegalHold(ctx context.Context, req api.CreateLegalHoldReq
 	}
 	st := stateFrom(ctx)
 	st.resource = "legal_hold:" + r.HoldID.String()
-	st.detail = map[string]any{"scope": b.Scope, "org": b.Org, "repo": b.Repo}
+	st.detail = map[string]any{"scope": b.Scope, "org": b.Org, "repo": b.Repo, "user": b.User}
 	out, err := legalHold(ctx, eid, r.HoldID)
 	if err != nil {
 		return nil, err
@@ -136,7 +142,7 @@ func (s *Server) ReleaseLegalHold(ctx context.Context, req api.ReleaseLegalHoldR
 	}
 	st := stateFrom(ctx)
 	st.resource = "legal_hold:" + req.HoldId.String()
-	st.detail = map[string]any{"scope": cur.Scope, "org": cur.Org, "repo": cur.Repo}
+	st.detail = map[string]any{"scope": cur.Scope, "org": cur.Org, "repo": cur.Repo, "user": cur.User}
 	out, err := legalHold(ctx, eid, req.HoldId)
 	if err != nil {
 		return nil, err

@@ -112,6 +112,34 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    delete:
+      operationId: deleteOrganization
+      summary: Delete an org
+      description: |
+        Soft-deletes the org with its repos, bots and agents, and revokes the
+        bots' and agents' tokens. Nothing of it is reachable, over the API or
+        git, until the enterprise's owners restore it (restoreOrganization),
+        within the enterprise's deleted_retention_days. After that it is
+        purged: its repos and git data, teams, members and rulesets, unless a
+        legal hold covers it. A token needs the org:delete scope, which no
+        other scope includes.
+      tags:
+        - members
+      x-permission: org.delete
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/repos:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -2068,6 +2096,56 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/deleted-orgs:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listDeletedOrgs
+      summary: List the enterprise's deleted orgs
+      description: Deleted orgs not yet purged, newest first, with when each will be.
+      tags:
+        - compliance
+      x-permission: enterprise.orgs.restore
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The deleted orgs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedOrgPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/DeletedOrgParam'
+    post:
+      operationId: restoreOrganization
+      summary: Restore a deleted org
+      description: |
+        Brings the org back with the repos, bots and agents deleted with it
+        (not those deleted before it). Their tokens stay revoked. Refused
+        (409) once the org's retention has passed.
+      tags:
+        - compliance
+      x-permission: enterprise.orgs.restore
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.restored
+      responses:
+        '204':
+          description: Restored.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/legal-holds:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -3833,6 +3911,7 @@ components:
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
+            org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
     session:
@@ -3900,6 +3979,12 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    DeletedOrgParam:
+      name: deleted_org
+      in: path
+      required: true
+      schema:
+        type: string
     LegalHoldParam:
       name: hold_id
       in: path
@@ -6198,11 +6283,13 @@ components:
         - enterprise
         - org
         - repo
+        - user
       description: |
-        What the hold covers. enterprise: everything in it. org: the org's
-        repos, and those it has transferred away. repo: every repo the name had
-        in the org when the hold was placed, live or deleted, under whatever
-        name they have since.
+        What the hold covers. enterprise: everything in it. org: the org, its
+        bots and agents, its repos, and those it has transferred away. repo:
+        every repo the name had in the org when the hold was placed, live or
+        deleted, under whatever name they have since. user: the user, bot or
+        agent, and a user's agents.
     LegalHold:
       type: object
       required:
@@ -6223,6 +6310,9 @@ components:
         repo:
           type: string
           description: The repo name, for a repo hold.
+        user:
+          type: string
+          description: The login, for a user hold.
         reason:
           type: string
         created_by:
@@ -6261,6 +6351,9 @@ components:
         repo:
           type: string
           description: For a repo hold.
+        user:
+          type: string
+          description: 'For a user hold: a login of the enterprise, live or deleted.'
         reason:
           type: string
           minLength: 1
@@ -6274,6 +6367,38 @@ components:
         deleted_retention_days:
           type: integer
           description: How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it.
+    DeletedOrg:
+      type: object
+      required:
+        - login
+        - name
+        - deleted_at
+        - purge_after
+        - repos
+      properties:
+        login:
+          type: string
+        name:
+          type: string
+        deleted_at:
+          type: string
+          format: date-time
+        purge_after:
+          type: string
+          format: date-time
+          description: When it may be purged; restorable until then.
+        repos:
+          type: integer
+          description: How many repos were deleted with it.
+    DeletedOrgPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletedOrg'
     UpdateRetention:
       type: object
       required:

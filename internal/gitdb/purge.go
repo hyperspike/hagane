@@ -24,3 +24,30 @@ func (g *Git) PurgeRepo(ctx context.Context, id int64) error {
 	}
 	return nil
 }
+
+// EraseUser erases principal id from gitdb for good: its name,
+// identities and credentials (gitdb's EraseUser). One already erased is no
+// error.
+func (g *Git) EraseUser(ctx context.Context, id int64) error {
+	_, err := g.c.Admin.EraseUser(ctx, &adminv1.EraseUserRequest{Id: id})
+	if status.Code(err) == codes.NotFound {
+		return nil
+	}
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
+// EraseOrg starts erasing org from gitdb: its replicas, pools, backups and
+// key go, by gitdb's reconciler. One already erased is no error.
+func (g *Git) EraseOrg(ctx context.Context, org string) error {
+	_, err := g.c.Admin.EraseOrg(ctx, &adminv1.EraseOrgRequest{Org: org})
+	if status.Code(err) == codes.NotFound {
+		return nil
+	}
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
+}

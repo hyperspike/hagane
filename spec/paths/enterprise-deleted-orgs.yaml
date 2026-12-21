@@ -1,0 +1,18 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listDeletedOrgs
+  summary: List the enterprise's deleted orgs
+  description: Deleted orgs not yet purged, newest first, with when each will be.
+  tags: [compliance]
+  x-permission: enterprise.orgs.restore
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The deleted orgs.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DeletedOrgPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

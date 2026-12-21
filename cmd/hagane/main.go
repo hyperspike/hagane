@@ -336,6 +336,8 @@ func auditWorker(ctx context.Context, pool *pgxpool.Pool) (*auditlog.Worker, err
 type fakePurge struct{}
 
 func (fakePurge) PurgeRepo(context.Context, int64) error { return nil }
+func (fakePurge) EraseUser(context.Context, int64) error { return nil }
+func (fakePurge) EraseOrg(context.Context, string) error { return nil }
 
 func dialGitdb() (*gitdb.Git, error) {
 	a, err := env("HAGANE_GITDB_ADDR")

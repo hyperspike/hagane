@@ -189,6 +189,7 @@ type LegalHold struct {
 	CreatedAt    time.Time
 	ReleasedAt   *time.Time
 	ReleasedBy   *uuid.UUID
+	PrincipalID  *uuid.UUID
 }
 
 type LoginState struct {
@@ -214,6 +215,7 @@ type Org struct {
 	CreatedAt    time.Time
 	DeletedAt    *time.Time
 	GitdbOrg     string
+	PurgedAt     *time.Time
 }
 
 type OrgMember struct {
@@ -223,36 +225,39 @@ type OrgMember struct {
 }
 
 type Principal struct {
-	ID           uuid.UUID
-	EnterpriseID uuid.UUID
-	Login        string
-	Kind         string
-	OnBehalfOf   *uuid.UUID
-	DisplayName  string
-	CreatedAt    time.Time
-	DeletedAt    *time.Time
-	GitdbID      *int64
-	GitdbIssuer  *string
-	OrgID        *uuid.UUID
-	Description  string
-	SpiffeID     *string
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	Login          string
+	Kind           string
+	OnBehalfOf     *uuid.UUID
+	DisplayName    string
+	CreatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	GitdbIssuer    *string
+	OrgID          *uuid.UUID
+	Description    string
+	SpiffeID       *string
+	PurgedAt       *time.Time
+	DeletedWithOrg bool
 }
 
 type Repo struct {
-	ID            uuid.UUID
-	EnterpriseID  uuid.UUID
-	OrgID         uuid.UUID
-	Name          string
-	Description   string
-	Visibility    string
-	DefaultBranch string
-	ObjectFormat  string
-	Archived      bool
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
-	GitdbID       *int64
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	ObjectFormat   string
+	Archived       bool
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	DeletedWithOrg bool
 }
 
 type RepoGrant struct {

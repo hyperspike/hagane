@@ -1,11 +1,12 @@
 LegalHoldScope:
   type: string
-  enum: [enterprise, org, repo]
+  enum: [enterprise, org, repo, user]
   description: |
-    What the hold covers. enterprise: everything in it. org: the org's
-    repos, and those it has transferred away. repo: every repo the name had
-    in the org when the hold was placed, live or deleted, under whatever
-    name they have since.
+    What the hold covers. enterprise: everything in it. org: the org, its
+    bots and agents, its repos, and those it has transferred away. repo:
+    every repo the name had in the org when the hold was placed, live or
+    deleted, under whatever name they have since. user: the user, bot or
+    agent, and a user's agents.
 LegalHold:
   type: object
   required: [id, scope, reason, created_by, created_at]
@@ -14,6 +15,7 @@ LegalHold:
     scope: {$ref: '../openapi.yaml#/components/schemas/LegalHoldScope'}
     org: {type: string, description: 'The org, for an org or repo hold.'}
     repo: {type: string, description: 'The repo name, for a repo hold.'}
+    user: {type: string, description: 'The login, for a user hold.'}
     reason: {type: string}
     created_by: {type: string, description: 'Who placed it (login).'}
     created_at: {type: string, format: date-time}
@@ -33,6 +35,7 @@ CreateLegalHold:
     scope: {$ref: '../openapi.yaml#/components/schemas/LegalHoldScope'}
     org: {type: string, description: 'For an org or repo hold.'}
     repo: {type: string, description: 'For a repo hold.'}
+    user: {type: string, description: 'For a user hold: a login of the enterprise, live or deleted.'}
     reason: {type: string, minLength: 1, maxLength: 2000, description: 'Why: the matter it is for. Seen only by those who may read holds.'}
 Retention:
   type: object
@@ -46,3 +49,19 @@ UpdateRetention:
   required: [deleted_retention_days]
   properties:
     deleted_retention_days: {type: integer, minimum: 7, maximum: 3650, x-go-type-skip-optional-pointer: false}
+DeletedOrg:
+  type: object
+  required: [login, name, deleted_at, purge_after, repos]
+  properties:
+    login: {type: string}
+    name: {type: string}
+    deleted_at: {type: string, format: date-time}
+    purge_after: {type: string, format: date-time, description: 'When it may be purged; restorable until then.'}
+    repos: {type: integer, description: 'How many repos were deleted with it.'}
+DeletedOrgPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/DeletedOrg'}
