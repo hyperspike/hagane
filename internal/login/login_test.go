@@ -15,6 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/login/idptest"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
@@ -58,9 +59,16 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	idp := idptest.Start(t)
+	// The client secret is sealed, as the API and hagane idp store it.
+	key := secrets.RandomKey()
+	const pid = "99999999-9999-4999-8999-999999999999"
+	sealed, err := key.Seal(ctx, idp.ClientSecret, secrets.AAD("identity_providers", "client_secret", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := d.Super.Exec(ctx, `INSERT INTO identity_providers (id, enterprise_id, slug, issuer, client_id, client_secret)
-		VALUES ('99999999-9999-4999-8999-999999999999', $1, 'acme', $2, $3, $4)`,
-		fixture.EnterpriseAcme, idp.Issuer, idp.ClientID, idp.ClientSecret); err != nil {
+		VALUES ($5, $1, 'acme', $2, $3, $4)`,
+		fixture.EnterpriseAcme, idp.Issuer, idp.ClientID, sealed, pid); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Super.Exec(ctx, `INSERT INTO external_identities (provider_id, subject, principal_id)
@@ -75,7 +83,7 @@ func newHarness(t *testing.T) *harness {
 	ts := httptest.NewUnstartedServer(mux)
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
-	login.New(d.App, login.Options{BaseURL: ts.URL, HTTPClient: idp.Client(), Now: c.now}).Register(mux)
+	login.New(d.App, login.Options{BaseURL: ts.URL, HTTPClient: idp.Client(), Now: c.now, Secrets: key}).Register(mux)
 	return &harness{t: t, idp: idp, db: d, ts: ts, clock: c}
 }
 

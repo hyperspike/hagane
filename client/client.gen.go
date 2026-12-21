@@ -1304,7 +1304,7 @@ type CreateAuditStream struct {
 	Kind AuditStreamKind `json:"kind"`
 	Name string          `json:"name"`
 
-	// Secret The HMAC key, or the HEC token. It is never shown again.
+	// Secret The HMAC key, or the HEC token. It is sealed in the secret store (OpenBao) and never shown again; 503 when the server has no secret store.
 	Secret string `json:"secret"`
 	Url    string `json:"url"`
 }
@@ -1328,10 +1328,13 @@ type CreateBranch struct {
 
 // CreateEnterpriseIdentityProvider defines model for CreateEnterpriseIdentityProvider.
 type CreateEnterpriseIdentityProvider struct {
-	AutoProvision *bool   `json:"auto_provision,omitempty"`
-	ClientId      string  `json:"client_id"`
-	DisplayName   *string `json:"display_name,omitempty"`
-	IdleTimeout   *int    `json:"idle_timeout,omitempty"`
+	AutoProvision *bool  `json:"auto_provision,omitempty"`
+	ClientId      string `json:"client_id"`
+
+	// ClientSecret For a confidential client. Sealed in the secret store (OpenBao), never returned; 503 when the server has no secret store.
+	ClientSecret *string `json:"client_secret,omitempty"`
+	DisplayName  *string `json:"display_name,omitempty"`
+	IdleTimeout  *int    `json:"idle_timeout,omitempty"`
 
 	// Issuer An https URL; not for kind entra, whose issuer follows from its tenant.
 	Issuer *string `json:"issuer,omitempty"`
@@ -1542,7 +1545,7 @@ type EnterpriseIdentityProvider struct {
 	// DisplayName What the sign-in button says.
 	DisplayName string `json:"display_name"`
 
-	// HasClientSecret Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS.
+	// HasClientSecret Whether it has a client secret. The secret is write-only: it is sealed in the secret store and never read back.
 	HasClientSecret bool `json:"has_client_secret"`
 
 	// IdleTimeout Seconds a session may sit unused.
@@ -2416,14 +2419,17 @@ type UpdateBot struct {
 
 // UpdateEnterpriseIdentityProvider Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer.
 type UpdateEnterpriseIdentityProvider struct {
-	AutoProvision *bool     `json:"auto_provision,omitempty"`
-	ClientId      *string   `json:"client_id,omitempty"`
-	Disabled      *bool     `json:"disabled,omitempty"`
-	DisplayName   *string   `json:"display_name,omitempty"`
-	IdleTimeout   *int      `json:"idle_timeout,omitempty"`
-	RequiredAcr   *[]string `json:"required_acr,omitempty"`
-	Scopes        *[]string `json:"scopes,omitempty"`
-	SessionTtl    *int      `json:"session_ttl,omitempty"`
+	AutoProvision *bool   `json:"auto_provision,omitempty"`
+	ClientId      *string `json:"client_id,omitempty"`
+
+	// ClientSecret A new client secret, sealed in the secret store; "" removes it.
+	ClientSecret *string   `json:"client_secret,omitempty"`
+	Disabled     *bool     `json:"disabled,omitempty"`
+	DisplayName  *string   `json:"display_name,omitempty"`
+	IdleTimeout  *int      `json:"idle_timeout,omitempty"`
+	RequiredAcr  *[]string `json:"required_acr,omitempty"`
+	Scopes       *[]string `json:"scopes,omitempty"`
+	SessionTtl   *int      `json:"session_ttl,omitempty"`
 }
 
 // UpdatePropertyDefinition The type and name can't change.
@@ -3766,10 +3772,10 @@ type ClientInterface interface {
 
 	// CreateEnterpriseIdentityProviderWithBody Add an identity provider
 	//
-	// An OIDC provider people of the enterprise sign in with. It has no
-	// client secret: a confidential client gets one with
-	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-	// taken, or the issuer and client id are already a provider.
+	// An OIDC provider people of the enterprise sign in with. A client
+	// secret, for a confidential client, is sealed in the server's secret
+	// store and never read back. 409 when the slug is taken, or the issuer
+	// and client id are already a provider.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3778,10 +3784,10 @@ type ClientInterface interface {
 
 	// CreateEnterpriseIdentityProvider Add an identity provider
 	//
-	// An OIDC provider people of the enterprise sign in with. It has no
-	// client secret: a confidential client gets one with
-	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-	// taken, or the issuer and client id are already a provider.
+	// An OIDC provider people of the enterprise sign in with. A client
+	// secret, for a confidential client, is sealed in the server's secret
+	// store and never read back. 409 when the slug is taken, or the issuer
+	// and client id are already a provider.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5732,10 +5738,10 @@ func (c *Client) ListEnterpriseIdentityProviders(ctx context.Context, enterprise
 
 // CreateEnterpriseIdentityProviderWithBody Add an identity provider
 //
-// An OIDC provider people of the enterprise sign in with. It has no
-// client secret: a confidential client gets one with
-// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-// taken, or the issuer and client id are already a provider.
+// An OIDC provider people of the enterprise sign in with. A client
+// secret, for a confidential client, is sealed in the server's secret
+// store and never read back. 409 when the slug is taken, or the issuer
+// and client id are already a provider.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5754,10 +5760,10 @@ func (c *Client) CreateEnterpriseIdentityProviderWithBody(ctx context.Context, e
 
 // CreateEnterpriseIdentityProvider Add an identity provider
 //
-// An OIDC provider people of the enterprise sign in with. It has no
-// client secret: a confidential client gets one with
-// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-// taken, or the issuer and client id are already a provider.
+// An OIDC provider people of the enterprise sign in with. A client
+// secret, for a confidential client, is sealed in the server's secret
+// store and never read back. 409 when the slug is taken, or the issuer
+// and client id are already a provider.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -17941,10 +17947,10 @@ type ClientWithResponsesInterface interface {
 
 	// CreateEnterpriseIdentityProviderWithBodyWithResponse Add an identity provider
 	//
-	// An OIDC provider people of the enterprise sign in with. It has no
-	// client secret: a confidential client gets one with
-	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-	// taken, or the issuer and client id are already a provider.
+	// An OIDC provider people of the enterprise sign in with. A client
+	// secret, for a confidential client, is sealed in the server's secret
+	// store and never read back. 409 when the slug is taken, or the issuer
+	// and client id are already a provider.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17953,10 +17959,10 @@ type ClientWithResponsesInterface interface {
 
 	// CreateEnterpriseIdentityProviderWithResponse Add an identity provider
 	//
-	// An OIDC provider people of the enterprise sign in with. It has no
-	// client secret: a confidential client gets one with
-	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-	// taken, or the issuer and client id are already a provider.
+	// An OIDC provider people of the enterprise sign in with. A client
+	// secret, for a confidential client, is sealed in the server's secret
+	// store and never read back. 409 when the slug is taken, or the issuer
+	// and client id are already a provider.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -29088,10 +29094,10 @@ func (c *ClientWithResponses) ListEnterpriseIdentityProvidersWithResponse(ctx co
 
 // CreateEnterpriseIdentityProviderWithBodyWithResponse Add an identity provider
 //
-// An OIDC provider people of the enterprise sign in with. It has no
-// client secret: a confidential client gets one with
-// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-// taken, or the issuer and client id are already a provider.
+// An OIDC provider people of the enterprise sign in with. A client
+// secret, for a confidential client, is sealed in the server's secret
+// store and never read back. 409 when the slug is taken, or the issuer
+// and client id are already a provider.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -29106,10 +29112,10 @@ func (c *ClientWithResponses) CreateEnterpriseIdentityProviderWithBodyWithRespon
 
 // CreateEnterpriseIdentityProviderWithResponse Add an identity provider
 //
-// An OIDC provider people of the enterprise sign in with. It has no
-// client secret: a confidential client gets one with
-// `hagane idp add`, until secrets move to KMS. 409 when the slug is
-// taken, or the issuer and client id are already a provider.
+// An OIDC provider people of the enterprise sign in with. A client
+// secret, for a confidential client, is sealed in the server's secret
+// store and never read back. 409 when the slug is taken, or the issuer
+// and client id are already a provider.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

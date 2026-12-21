@@ -1138,10 +1138,10 @@ export interface paths {
         put?: never;
         /**
          * Add an identity provider
-         * @description An OIDC provider people of the enterprise sign in with. It has no
-         *     client secret: a confidential client gets one with
-         *     `hagane idp add`, until secrets move to KMS. 409 when the slug is
-         *     taken, or the issuer and client id are already a provider.
+         * @description An OIDC provider people of the enterprise sign in with. A client
+         *     secret, for a confidential client, is sealed in the server's secret
+         *     store and never read back. 409 when the slug is taken, or the issuer
+         *     and client id are already a provider.
          */
         post: operations["createEnterpriseIdentityProvider"];
         delete?: never;
@@ -3249,7 +3249,7 @@ export interface components {
             name: string;
             kind: components["schemas"]["AuditStreamKind"];
             url: string;
-            /** @description The HMAC key, or the HEC token. It is never shown again. */
+            /** @description The HMAC key, or the HEC token. It is sealed in the secret store (OpenBao) and never shown again; 503 when the server has no secret store. */
             secret: string;
             /** @default true */
             enabled: boolean;
@@ -3461,7 +3461,7 @@ export interface components {
             idle_timeout: number;
             /** @description Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none. */
             required_acr: string[];
-            /** @description Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS. */
+            /** @description Whether it has a client secret. The secret is write-only: it is sealed in the secret store and never read back. */
             has_client_secret: boolean;
             /** @description Nobody signs in with it, and its sessions stop working. */
             disabled: boolean;
@@ -3490,6 +3490,8 @@ export interface components {
             session_ttl?: number;
             idle_timeout?: number;
             required_acr?: string[];
+            /** @description For a confidential client. Sealed in the secret store (OpenBao), never returned; 503 when the server has no secret store. */
+            client_secret?: string;
         };
         /** @description Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer. */
         UpdateEnterpriseIdentityProvider: {
@@ -3501,6 +3503,8 @@ export interface components {
             idle_timeout?: number;
             required_acr?: string[];
             disabled?: boolean;
+            /** @description A new client secret, sealed in the secret store; "" removes it. */
+            client_secret?: string;
         };
         OrgSSO: {
             org: string;

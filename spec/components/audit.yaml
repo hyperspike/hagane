@@ -108,7 +108,7 @@ CreateAuditStream:
     name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$'}
     kind: {$ref: '#/AuditStreamKind'}
     url: {type: string, maxLength: 2048, pattern: '^https://'}
-    secret: {type: string, minLength: 16, maxLength: 512, description: 'The HMAC key, or the HEC token. It is never shown again.'}
+    secret: {type: string, minLength: 16, maxLength: 512, description: 'The HMAC key, or the HEC token. It is sealed in the secret store (OpenBao) and never shown again; 503 when the server has no secret store.'}
     enabled: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
     backfill: {type: boolean, default: false, description: 'Deliver every record kept, not only those from now on.'}
 UpdateAuditStream:

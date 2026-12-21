@@ -1781,6 +1781,8 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/audit-log/streams/{stream_id}:
@@ -1835,6 +1837,8 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
     delete:
@@ -2396,10 +2400,10 @@ paths:
       operationId: createEnterpriseIdentityProvider
       summary: Add an identity provider
       description: |
-        An OIDC provider people of the enterprise sign in with. It has no
-        client secret: a confidential client gets one with
-        `hagane idp add`, until secrets move to KMS. 409 when the slug is
-        taken, or the issuer and client id are already a provider.
+        An OIDC provider people of the enterprise sign in with. A client
+        secret, for a confidential client, is sealed in the server's secret
+        store and never read back. 409 when the slug is taken, or the issuer
+        and client id are already a provider.
       tags:
         - users
       x-permission: enterprise.idps.write
@@ -2426,6 +2430,8 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/identity-providers/{idp}:
@@ -2483,6 +2489,8 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/orgs/{org}/sso:
@@ -7041,7 +7049,7 @@ components:
           type: string
           minLength: 16
           maxLength: 512
-          description: The HMAC key, or the HEC token. It is never shown again.
+          description: The HMAC key, or the HEC token. It is sealed in the secret store (OpenBao) and never shown again; 503 when the server has no secret store.
         enabled:
           type: boolean
           default: true
@@ -7529,7 +7537,7 @@ components:
           description: Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none.
         has_client_secret:
           type: boolean
-          description: Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS.
+          description: 'Whether it has a client secret. The secret is write-only: it is sealed in the secret store and never read back.'
         disabled:
           type: boolean
           description: Nobody signs in with it, and its sessions stop working.
@@ -7601,6 +7609,11 @@ components:
             type: string
             minLength: 1
             maxLength: 200
+        client_secret:
+          type: string
+          writeOnly: true
+          maxLength: 1000
+          description: For a confidential client. Sealed in the secret store (OpenBao), never returned; 503 when the server has no secret store.
     UpdateEnterpriseIdentityProvider:
       type: object
       minProperties: 1
@@ -7645,6 +7658,12 @@ components:
           x-go-type-skip-optional-pointer: false
         disabled:
           type: boolean
+          x-go-type-skip-optional-pointer: false
+        client_secret:
+          type: string
+          writeOnly: true
+          maxLength: 1000
+          description: A new client secret, sealed in the secret store; "" removes it.
           x-go-type-skip-optional-pointer: false
     OrgSSO:
       type: object

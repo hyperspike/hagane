@@ -144,6 +144,23 @@ func (q *Queries) OrgSso(ctx context.Context, arg OrgSsoParams) (string, error) 
 	return slug, err
 }
 
+const setIdpSecret = `-- name: SetIdpSecret :one
+SELECT hagane_set_idp_secret($1::uuid, $2::text, $3::text)::boolean AS ok
+`
+
+type SetIdpSecretParams struct {
+	EnterpriseID uuid.UUID
+	Slug         string
+	Sealed       string
+}
+
+func (q *Queries) SetIdpSecret(ctx context.Context, arg SetIdpSecretParams) (bool, error) {
+	row := q.db.QueryRow(ctx, setIdpSecret, arg.EnterpriseID, arg.Slug, arg.Sealed)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const setOrgSso = `-- name: SetOrgSso :one
 SELECT hagane_set_org_sso($1::uuid, $2::text, $3::text)::text AS problem
 `

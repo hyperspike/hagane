@@ -20,10 +20,10 @@ post:
   operationId: createEnterpriseIdentityProvider
   summary: Add an identity provider
   description: |
-    An OIDC provider people of the enterprise sign in with. It has no
-    client secret: a confidential client gets one with
-    `hagane idp add`, until secrets move to KMS. 409 when the slug is
-    taken, or the issuer and client id are already a provider.
+    An OIDC provider people of the enterprise sign in with. A client
+    secret, for a confidential client, is sealed in the server's secret
+    store and never read back. 409 when the slug is taken, or the issuer
+    and client id are already a provider.
   tags: [users]
   x-permission: enterprise.idps.write
   x-surface: both
@@ -43,4 +43,5 @@ post:
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

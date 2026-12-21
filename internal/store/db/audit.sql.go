@@ -179,15 +179,16 @@ func (q *Queries) AuditUnanchored(ctx context.Context) ([]AuditUnanchoredRow, er
 }
 
 const createAuditStream = `-- name: CreateAuditStream :one
-INSERT INTO audit_streams (enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6,
-  CASE WHEN $7::boolean THEN 0
-    ELSE coalesce((SELECT max(seq) FROM audit_log WHERE enterprise_id = $1), 0) END,
-  hagane_current_principal(), $8, $8)
+INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  CASE WHEN $8::boolean THEN 0
+    ELSE coalesce((SELECT max(seq) FROM audit_log WHERE enterprise_id = $2), 0) END,
+  hagane_current_principal(), $9, $9)
 RETURNING id
 `
 
 type CreateAuditStreamParams struct {
+	ID           uuid.UUID
 	EnterpriseID uuid.UUID
 	Name         string
 	Kind         string
@@ -201,6 +202,7 @@ type CreateAuditStreamParams struct {
 // A new stream starts at the chain's head, or with backfill at its start.
 func (q *Queries) CreateAuditStream(ctx context.Context, arg CreateAuditStreamParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createAuditStream,
+		arg.ID,
 		arg.EnterpriseID,
 		arg.Name,
 		arg.Kind,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
@@ -30,6 +31,8 @@ type Fixture struct {
 	SPIFFEClient *http.Client
 	// SPIFFE is the server's verifier, for refreshing bundles.
 	SPIFFE *spiffe.Verifier
+	// Secrets is the server's secret store: a key of the test's own.
+	Secrets *secrets.KeyFile
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -52,8 +55,9 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	}
 	hc := &http.Client{Timeout: 10 * time.Second}
 	v := spiffe.New(d.App, spiffe.Options{Audience: SPIFFEAudience, HTTP: hc, Now: now})
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v}
+	sk := secrets.RandomKey()
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk})
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

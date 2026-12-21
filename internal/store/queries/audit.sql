@@ -72,8 +72,8 @@ ORDER BY lower(name), id;
 
 -- name: CreateAuditStream :one
 -- A new stream starts at the chain's head, or with backfill at its start.
-INSERT INTO audit_streams (enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at)
-VALUES (sqlc.arg(enterprise_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(url), sqlc.arg(secret), sqlc.arg(enabled),
+INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(url), sqlc.arg(secret), sqlc.arg(enabled),
   CASE WHEN sqlc.arg(backfill)::boolean THEN 0
     ELSE coalesce((SELECT max(seq) FROM audit_log WHERE enterprise_id = sqlc.arg(enterprise_id)), 0) END,
   hagane_current_principal(), sqlc.arg(at), sqlc.arg(at))

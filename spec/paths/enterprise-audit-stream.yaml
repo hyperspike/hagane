@@ -38,6 +38,7 @@ patch:
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 delete:
   operationId: deleteAuditStream

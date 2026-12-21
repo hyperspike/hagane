@@ -349,8 +349,14 @@ func (s *Server) CreateAuditStream(ctx context.Context, req api.CreateAuditStrea
 	}
 	b := req.Body
 	enabled := b.Enabled == nil || *b.Enabled
-	id, err := q(ctx).CreateAuditStream(ctx, db.CreateAuditStreamParams{EnterpriseID: eid, Name: b.Name, Kind: string(b.Kind),
-		Url: b.Url, Secret: b.Secret, Enabled: enabled, Backfill: b.Backfill, At: s.now()})
+	// The id is chosen here so the secret can be sealed to its row.
+	sid := uuid.New()
+	sealed, err := s.sealSecret(ctx, "audit_streams", "secret", sid, b.Secret)
+	if err != nil {
+		return nil, err
+	}
+	id, err := q(ctx).CreateAuditStream(ctx, db.CreateAuditStreamParams{ID: sid, EnterpriseID: eid, Name: b.Name, Kind: string(b.Kind),
+		Url: b.Url, Secret: sealed, Enabled: enabled, Backfill: b.Backfill, At: s.now()})
 	switch {
 	case store.IsUniqueViolation(err, "audit_streams_name"):
 		return nil, streamNameTaken()
@@ -375,8 +381,16 @@ func (s *Server) UpdateAuditStream(ctx context.Context, req api.UpdateAuditStrea
 		return nil, err
 	}
 	b := req.Body
+	var sealed *string
+	if b.Secret != nil {
+		v, err := s.sealSecret(ctx, "audit_streams", "secret", req.StreamId, *b.Secret)
+		if err != nil {
+			return nil, err
+		}
+		sealed = &v
+	}
 	n, err := q(ctx).UpdateAuditStream(ctx, db.UpdateAuditStreamParams{ID: req.StreamId, EnterpriseID: eid, Name: b.Name,
-		Url: b.Url, Secret: b.Secret, Enabled: b.Enabled, At: s.now()})
+		Url: b.Url, Secret: sealed, Enabled: b.Enabled, At: s.now()})
 	switch {
 	case store.IsUniqueViolation(err, "audit_streams_name"):
 		return nil, streamNameTaken()

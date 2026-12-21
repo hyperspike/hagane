@@ -34,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -47,6 +48,9 @@ type Options struct {
 	HTTPClient *http.Client
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Secrets opens the providers' sealed client secrets; secrets.None
+	// (legacy plaintext only) if nil.
+	Secrets secrets.Sealer
 }
 
 // Handler serves the sign-in routes.
@@ -65,6 +69,9 @@ func New(pool *pgxpool.Pool, opt Options) *Handler {
 	}
 	if opt.Now == nil {
 		opt.Now = time.Now
+	}
+	if opt.Secrets == nil {
+		opt.Secrets = secrets.None{}
 	}
 	opt.BaseURL = strings.TrimRight(opt.BaseURL, "/")
 	return &Handler{q: db.New(pool), opt: opt, providers: map[string]*oidc.Provider{}}
@@ -109,7 +116,8 @@ func (h *Handler) provider(ctx context.Context, issuer string) (*oidc.Provider, 
 }
 
 func (h *Handler) config(p *oidc.Provider, idp db.IdentityProviderRow, slug string) *oauth2.Config {
-	return &oauth2.Config{ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, Endpoint: p.Endpoint(),
+	// The client secret is opened only to exchange a code (callback).
+	return &oauth2.Config{ClientID: idp.ClientID, Endpoint: p.Endpoint(),
 		RedirectURL: h.opt.BaseURL + "/login/" + slug + "/callback", Scopes: idp.Scopes}
 }
 
@@ -195,7 +203,14 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The sign-in provider is unavailable.", http.StatusBadGateway)
 		return
 	}
-	tok, err := h.config(p, idp, ev.idp).Exchange(h.ctx(r), q.Get("code"), oauth2.VerifierOption(st.Verifier))
+	cfg := h.config(p, idp, ev.idp)
+	if cfg.ClientSecret, err = h.opt.Secrets.Open(r.Context(), idp.ClientSecret,
+		secrets.AAD("identity_providers", "client_secret", idp.ID.String())); err != nil {
+		slog.Error("login: the provider's client secret doesn't open", "idp", ev.idp, "err", err)
+		http.Error(w, "The sign-in provider is misconfigured. Tell an administrator.", http.StatusBadGateway)
+		return
+	}
+	tok, err := cfg.Exchange(h.ctx(r), q.Get("code"), oauth2.VerifierOption(st.Verifier))
 	if err != nil {
 		slog.Warn("login: code exchange", "idp", ev.idp, "err", err)
 		ev.failed(w, "exchange_failed", "", "The sign-in provider didn't accept the sign-in. Start again.")

@@ -19,6 +19,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
@@ -164,11 +165,23 @@ func (s *sink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func stream(t *testing.T, su *pgxpool.Pool, name, kind, url string) uuid.UUID {
+// streamKey seals the test's stream secrets.
+var streamKey = secrets.RandomKey()
+
+// stream adds a stream whose secret is 0123456789abcdef: sealed under
+// streamKey, or (sealed false) stored in the clear, as before sealing.
+func stream(t *testing.T, su *pgxpool.Pool, name, kind, url string, sealed bool) uuid.UUID {
 	t.Helper()
-	var id uuid.UUID
-	if err := su.QueryRow(ctx, `INSERT INTO audit_streams (enterprise_id, name, kind, url, secret, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, '0123456789abcdef', $5, $5) RETURNING id`, fixture.EnterpriseAcme, name, kind, url, fixture.Now).Scan(&id); err != nil {
+	id := uuid.New()
+	secret := "0123456789abcdef"
+	if sealed {
+		var err error
+		if secret, err = streamKey.Seal(ctx, secret, secrets.AAD("audit_streams", "secret", id.String())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := su.Exec(ctx, `INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, id, fixture.EnterpriseAcme, name, kind, url, secret, fixture.Now); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -187,13 +200,13 @@ func TestStreamsAndRetention(t *testing.T) {
 		t.Cleanup(ts.Close)
 		clients = append(clients, ts)
 	}
-	stream(t, su, "siem", "https", clients[0].URL)
-	stream(t, su, "splunk", "splunk_hec", clients[1].URL+"/services/collector")
-	broken := stream(t, su, "broken", "https", clients[2].URL)
+	stream(t, su, "siem", "https", clients[0].URL, true)
+	stream(t, su, "splunk", "splunk_hec", clients[1].URL+"/services/collector", false) // legacy plaintext
+	broken := stream(t, su, "broken", "https", clients[2].URL, true)
 
 	now := fixture.Now.Add(time.Hour)
 	w := auditlog.New(d.App, auditlog.Options{Anchors: &mem{objs: map[string][]byte{}}, HTTP: clients[0].Client(),
-		Batch: 2, Now: func() time.Time { return now }})
+		Batch: 2, Now: func() time.Time { return now }, Secrets: streamKey})
 	if n, err := w.Deliver(ctx); err != nil || n != 4 {
 		t.Fatalf("deliver: %d %v", n, err) // two records each to siem and splunk; broken fails
 	}

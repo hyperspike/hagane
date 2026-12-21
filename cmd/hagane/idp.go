@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/hyperspike/hagane/internal/secrets"
 )
 
 var tenantID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -55,12 +57,16 @@ func idpAdd(ctx context.Context, args []string) error {
 		return errors.New("for Entra ID use --entra-tenant, which pins the provider to your tenant")
 	}
 	secret := ""
+	var seal secrets.Sealer
 	if *secretFile != "" {
 		b, err := os.ReadFile(*secretFile)
 		if err != nil {
 			return err
 		}
 		secret = strings.TrimSpace(string(b))
+		if seal, err = secretStore(ctx); err != nil {
+			return err
+		}
 	}
 	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
 	if err != nil {
@@ -73,16 +79,25 @@ func idpAdd(ctx context.Context, args []string) error {
 	defer pool.Close()
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var id, ent string
-		err := tx.QueryRow(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id, client_secret,
+		err := tx.QueryRow(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id,
 				auto_provision, subject_claim, kind, tenant_id, display_name)
-			SELECT e.id, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10 FROM enterprises e WHERE lower(e.slug) = lower($1)
+			SELECT e.id, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9 FROM enterprises e WHERE lower(e.slug) = lower($1)
 			RETURNING id::text, enterprise_id::text`,
-			*enterprise, slug, *iss, *clientID, secret, *autoProvision, *claim, kind, tenant, *name).Scan(&id, &ent)
+			*enterprise, slug, *iss, *clientID, *autoProvision, *claim, kind, tenant, *name).Scan(&id, &ent)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("no enterprise %q", *enterprise)
 		}
 		if err != nil {
 			return err
+		}
+		if secret != "" {
+			sealed, err := seal.Seal(ctx, secret, secrets.AAD("identity_providers", "client_secret", id))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE identity_providers SET client_secret = $2 WHERE id = $1`, id, sealed); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, event, operation, actor_login, actor_kind, resource, detail)
 			VALUES ($1, 'idp.created', 'idp.created', 'hagane idp add', 'cli', 'idp:' || $2,
@@ -96,9 +111,10 @@ func idpAdd(ctx context.Context, args []string) error {
 	})
 }
 
-// idpSecret is hagane idp secret: sets a provider's client secret, as the
-// schema owner, such as for one added through the API, which can't hold
-// secrets until they move to KMS.
+// idpSecret is hagane idp secret: sets a provider's client secret, sealed
+// in the secret store, as the schema owner (the API's
+// updateEnterpriseIdentityProvider does the same for the enterprise's
+// owners).
 func idpSecret(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("idp secret", flag.ContinueOnError)
 	secretFile := fs.String("client-secret-file", "", "a file holding the client secret (required)")
@@ -118,6 +134,10 @@ func idpSecret(ctx context.Context, args []string) error {
 	if secret == "" {
 		return errors.New("the client secret file is empty")
 	}
+	seal, err := secretStore(ctx)
+	if err != nil {
+		return err
+	}
 	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
 	if err != nil {
 		return err
@@ -129,12 +149,19 @@ func idpSecret(ctx context.Context, args []string) error {
 	defer pool.Close()
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var id, ent string
-		err := tx.QueryRow(ctx, `UPDATE identity_providers SET client_secret = $2 WHERE slug = $1
-			RETURNING id::text, enterprise_id::text`, slug, secret).Scan(&id, &ent)
+		err := tx.QueryRow(ctx, `SELECT id::text, enterprise_id::text FROM identity_providers WHERE slug = $1 FOR UPDATE`,
+			slug).Scan(&id, &ent)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("no identity provider %q", slug)
 		}
 		if err != nil {
+			return err
+		}
+		sealed, err := seal.Seal(ctx, secret, secrets.AAD("identity_providers", "client_secret", id))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE identity_providers SET client_secret = $2 WHERE id = $1`, id, sealed); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, event, operation, actor_login, actor_kind, resource, detail)

@@ -27,3 +27,6 @@ SELECT coalesce(hagane_org_sso(sqlc.arg(enterprise_id)::uuid, sqlc.arg(org)::tex
 
 -- name: SetOrgSso :one
 SELECT hagane_set_org_sso(sqlc.arg(enterprise_id)::uuid, sqlc.arg(org)::text, sqlc.arg(idp)::text)::text AS problem;
+
+-- name: SetIdpSecret :one
+SELECT hagane_set_idp_secret(sqlc.arg(enterprise_id)::uuid, sqlc.arg(slug)::text, sqlc.arg(sealed)::text)::boolean AS ok;

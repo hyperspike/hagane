@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -11,14 +13,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // Identity providers and single sign-on for the enterprise's owners
 // (00029). Writes go through hagane_* functions that check
-// enterprise.idps.write; client secrets never leave the store, and are
-// only set by hagane idp add until they move to KMS.
+// enterprise.idps.write. Client secrets are write-only: sealed in the
+// secret store (00031), bound to their row, and never read back.
 
 var entraTenant = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -143,6 +146,11 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 	case id == nilID:
 		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners add identity providers.")
 	}
+	if b.ClientSecret != "" {
+		if err := s.setIdpSecret(ctx, eid, id, b.Slug, b.ClientSecret); err != nil {
+			return nil, err
+		}
+	}
 	r, err := enterpriseIdp(ctx, eid, b.Slug)
 	if err != nil {
 		return nil, err
@@ -203,13 +211,19 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 	case !ok:
 		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change identity providers.")
 	}
+	if b.ClientSecret != nil {
+		if err := s.setIdpSecret(ctx, eid, r.ID, r.Slug, *b.ClientSecret); err != nil {
+			return nil, err
+		}
+	}
 	r, err = enterpriseIdp(ctx, eid, req.Idp)
 	if err != nil {
 		return nil, err
 	}
 	out := idpAPI(r)
 	st := stateFrom(ctx)
-	st.resource, st.detail = "idp:"+r.ID.String(), map[string]any{"provider": out, "was": was}
+	st.resource, st.detail = "idp:"+r.ID.String(), map[string]any{"provider": out, "was": was,
+		"secret_changed": b.ClientSecret != nil}
 	return api.UpdateEnterpriseIdentityProvider200JSONResponse(out), nil
 }
 
@@ -268,6 +282,39 @@ func (s *Server) SetOrgSso(ctx context.Context, req api.SetOrgSsoRequestObject) 
 	st.org = req.Org
 	st.resource, st.detail = "org:"+req.Org, map[string]any{"identity_provider": out.IdentityProvider, "was": was.IdentityProvider}
 	return api.SetOrgSso200JSONResponse(out), nil
+}
+
+// sealSecret seals a secret the API was given for table.column of row
+// id: 503 no_secret_store without a store, so none is kept in the clear.
+func (s *Server) sealSecret(ctx context.Context, table, column string, id uuid.UUID, v string) (string, error) {
+	out, err := s.seal.Seal(ctx, v, secrets.AAD(table, column, id.String()))
+	if errors.Is(err, secrets.ErrNoStore) {
+		return "", problem(http.StatusServiceUnavailable, "no_secret_store",
+			"This server has no secret store to keep the secret in (HAGANE_BAO_ADDR).")
+	}
+	if err != nil {
+		slog.Error("secrets: seal", "table", table, "err", err)
+		return "", problem(http.StatusServiceUnavailable, "secret_store_unavailable", "The secret store didn't answer. Try again.")
+	}
+	return out, nil
+}
+
+func (s *Server) setIdpSecret(ctx context.Context, eid, id uuid.UUID, slug, v string) error {
+	sealed := ""
+	if v != "" {
+		var err error
+		if sealed, err = s.sealSecret(ctx, "identity_providers", "client_secret", id, v); err != nil {
+			return err
+		}
+	}
+	ok, err := q(ctx).SetIdpSecret(ctx, db.SetIdpSecretParams{EnterpriseID: eid, Slug: slug, Sealed: sealed})
+	if err != nil {
+		return internalError(err)
+	}
+	if !ok {
+		return problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change identity providers.")
+	}
+	return nil
 }
 
 // ssoRequired is the refusal of a request that hasn't met the org's

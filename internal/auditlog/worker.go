@@ -22,6 +22,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/egress"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -51,6 +52,9 @@ type Options struct {
 	AllowPrivate bool
 	// Batch is the most records one delivery carries (default 500).
 	Batch int
+	// Secrets opens the streams' sealed secrets; secrets.None (legacy
+	// plaintext only) if nil.
+	Secrets secrets.Sealer
 	// Now is the clock (default time.Now).
 	Now func() time.Time
 }
@@ -80,6 +84,9 @@ func New(pool *pgxpool.Pool, opt Options) *Worker {
 	}
 	if opt.PruneEvery <= 0 {
 		opt.PruneEvery = 24 * time.Hour
+	}
+	if opt.Secrets == nil {
+		opt.Secrets = secrets.None{}
 	}
 	if opt.Batch <= 0 {
 		opt.Batch = 500
@@ -285,6 +292,10 @@ func Signature(secret string, body []byte) string {
 }
 
 func (w *Worker) send(ctx context.Context, s db.PendingAuditStreamsRow, rows []Row) error {
+	secret, err := w.opt.Secrets.Open(ctx, s.Secret, secrets.AAD("audit_streams", "secret", s.ID.String()))
+	if err != nil {
+		return fmt.Errorf("the stream's secret doesn't open: %w", err)
+	}
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	for _, r := range rows {
@@ -312,10 +323,10 @@ func (w *Worker) send(ctx context.Context, s db.PendingAuditStreamsRow, rows []R
 	switch s.Kind {
 	case "splunk_hec":
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Splunk "+s.Secret)
+		req.Header.Set("Authorization", "Splunk "+secret)
 	default:
 		req.Header.Set("Content-Type", "application/x-ndjson")
-		req.Header.Set("X-Hagane-Signature", Signature(s.Secret, body.Bytes()))
+		req.Header.Set("X-Hagane-Signature", Signature(secret, body.Bytes()))
 		req.Header.Set("X-Hagane-Enterprise", s.Slug)
 		req.Header.Set("X-Hagane-Seq-Range", fmt.Sprintf("%d-%d", rows[0].Seq, rows[len(rows)-1].Seq))
 	}

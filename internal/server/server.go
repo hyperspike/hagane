@@ -23,6 +23,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -41,6 +42,7 @@ type Server struct {
 	skew   atomic.Int64 // Advance, for expiry tests
 	issuer *issuer.Issuer
 	spiffe *spiffe.Verifier
+	seal   secrets.Sealer
 }
 
 // Options configure a Server.
@@ -51,13 +53,19 @@ type Options struct {
 	Issuer *issuer.Issuer
 	// SPIFFE verifies bots' JWT-SVIDs; without one, none is accepted.
 	SPIFFE *spiffe.Verifier
+	// Secrets seals the secrets the API is given (client secrets, stream
+	// secrets); without one, setting any is 503.
+	Secrets secrets.Sealer
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE}
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets}
 	if s.clock == nil {
 		s.clock = time.Now
+	}
+	if s.seal == nil {
+		s.seal = secrets.None{}
 	}
 	return s
 }

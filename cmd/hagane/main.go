@@ -107,6 +107,7 @@ import (
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/purge"
 	"github.com/hyperspike/hagane/internal/scim"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
@@ -116,7 +117,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | enterprise-owner <enterprise> <login>")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -135,6 +136,8 @@ func main() {
 		err = scimToken(ctx, os.Args[2:])
 	case "enterprise-owner":
 		err = enterpriseOwner(ctx, os.Args[2:])
+	case "secrets":
+		err = secretsCmd(ctx, os.Args[2:])
 	case "idp":
 		switch {
 		case len(os.Args) >= 3 && os.Args[2] == "add":
@@ -247,10 +250,14 @@ func serve(ctx context.Context, args []string) error {
 	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
 		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
 	go refreshBundles(ctx, sv)
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv})
+	seal, err := serveSecrets(ctx)
+	if err != nil {
+		return err
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
-	login.New(pool, login.Options{BaseURL: base}).Register(mux)
+	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base}
 	if g, ok := git.(*gitdb.Git); ok {
 		so.Gitdb = g
@@ -273,7 +280,7 @@ func serve(ctx context.Context, args []string) error {
 		defer stopAuthz()
 	}
 
-	worker, err := auditWorker(ctx, pool)
+	worker, err := auditWorker(ctx, pool, seal)
 	if err != nil {
 		return err
 	}
@@ -321,8 +328,8 @@ func refreshBundles(ctx context.Context, sv *spiffe.Verifier) {
 
 // auditWorker is the audit log's background worker: anchors (with
 // HAGANE_AUDIT_ANCHOR_BUCKET), SIEM streams and retention.
-func auditWorker(ctx context.Context, pool *pgxpool.Pool) (*auditlog.Worker, error) {
-	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1"}
+func auditWorker(ctx context.Context, pool *pgxpool.Pool, seal secrets.Sealer) (*auditlog.Worker, error) {
+	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal}
 	if b := os.Getenv("HAGANE_AUDIT_ANCHOR_BUCKET"); b != "" {
 		st, err := auditlog.NewS3(ctx, auditlog.S3Options{URL: b, Endpoint: os.Getenv("HAGANE_AUDIT_S3_ENDPOINT"),
 			PathStyle: os.Getenv("HAGANE_AUDIT_S3_PATH_STYLE") == "1"})
