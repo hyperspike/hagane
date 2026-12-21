@@ -47,6 +47,7 @@ export const compareLink = (r: RepoRef, base: string, head: string): RouteLocati
 });
 
 export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
+export const queueLink = (r: RepoRef, branch: string): RouteLocationRaw => ({ name: "merge-queue", params: { owner: r.owner, repo: r.repo }, query: { branch } });
 export const hooksLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings-hooks", params: { owner: r.owner, repo: r.repo } });
 export const hookLink = (r: RepoRef, id?: string): RouteLocationRaw =>
   id ? { name: "settings-hook", params: { owner: r.owner, repo: r.repo, id } } : { name: "settings-hook-new", params: { owner: r.owner, repo: r.repo } };

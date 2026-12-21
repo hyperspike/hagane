@@ -32,6 +32,7 @@ export const router = createRouter({
         { path: "pulls/:number(\\d+)/files", name: "pull-files", component: () => import("@/pages/PullPage.vue") },
         { path: "labels", name: "labels", component: () => import("@/pages/LabelsPage.vue") },
         { path: "milestones", name: "milestones", component: () => import("@/pages/MilestonesPage.vue") },
+        { path: "queue", name: "merge-queue", component: () => import("@/pages/QueuePage.vue") },
         {
           path: "settings",
           component: () => import("@/pages/SettingsLayout.vue"),

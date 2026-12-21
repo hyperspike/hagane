@@ -24,7 +24,7 @@ import ReviewThread from "@/components/pulls/ReviewThread.vue";
 import { plural, shortSha } from "@/lib/format";
 import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
-import { done } from "@/lib/mutate";
+import { callSettled, done } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
 import { headLabel, headRepo } from "@/lib/pulls";
 import { groupThreads } from "@/lib/reviews";
@@ -80,7 +80,13 @@ const commits = useLoad(
 // Writes.
 const merge = (body: { method: MergeMethod; sha: string; delete_branch: boolean; commit_title?: string }) =>
   t.act(() => done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/merge", { params: { path: at.value }, body })));
-const autoMerge = (body: { method: MergeMethod; commit_title?: string } | null) =>
+const queue = (on: boolean) =>
+  t.act(() =>
+    on
+      ? callSettled(api.PUT("/repos/{owner}/{repo}/pulls/{number}/queue", { params: { path: at.value } })).then(() => undefined)
+      : done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/queue", { params: { path: at.value } })),
+  );
+const autoMerge = (body: { method?: MergeMethod; commit_title?: string } | null) =>
   t.act(() =>
     body
       ? done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/auto-merge", { params: { path: at.value }, body }))
@@ -175,10 +181,36 @@ const methodWords: Record<string, string> = { merge: "", squash: " (squashed)", 
 // Why auto-merge went off: by hand, or because it couldn't go on.
 const autoOff: Record<string, string> = {
   disabled: "turned off auto-merge",
+  queued: "Auto-merge added this to the merge queue",
   closed: "no longer auto-merges this: it was closed",
   no_permission: "no longer auto-merges this: they may no longer merge it",
   credential_ended: "no longer auto-merges this: the sign-in it ran as ended",
 };
+/** A timeline entry's number field, or 0. */
+const num = (item: TimelineItem, k: string) => {
+  const v = (item.data as Record<string, unknown> | undefined)?.[k];
+  return typeof v === "number" ? v : 0;
+};
+/** Things that happen on their own (put out of the queue, auto-merge acting) are told without an actor. */
+const actorless = (item: TimelineItem) =>
+  (item.kind === "removed_from_merge_queue" && str(item, "reason") !== "dequeued") ||
+  (item.kind === "auto_merge_disabled" && str(item, "reason") === "queued");
+/** A timeline entry's boolean field. */
+const flag = (item: TimelineItem, k: string) => (item.data as Record<string, unknown> | undefined)?.[k] === true;
+// Why it left the queue: taken out, or put out.
+const dequeueReasons: Record<string, string> = {
+  dequeued: "removed this from the merge queue",
+  closed: "Left the merge queue: it was closed",
+  draft: "Left the merge queue: it became a draft",
+  head_moved: "Left the merge queue: its branch was pushed to",
+  conflicts: "Left the merge queue: it conflicts with the base",
+  base_missing: "Left the merge queue: the base branch is gone",
+  no_merge_queue: "Left the merge queue: the base no longer has one",
+};
+function dequeueWords(reason: string): string {
+  if (reason.startsWith("checks failed")) return `Left the merge queue: ${reason}`;
+  return dequeueReasons[reason] ?? "removed this from the merge queue";
+}
 const headWords: Record<string, string> = {
   merge: "updated the branch, merging the base in",
   rebase: "rebased the branch on the base",
@@ -268,20 +300,24 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           </article>
           <div v-else class="event small secondary">
             <Icon
-              :name="item.kind === 'merged' ? 'git-merge' : item.kind.startsWith('auto_merge') ? 'clock' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
+              :name="item.kind === 'merged' ? 'git-merge' : item.kind.endsWith('merge_queue') ? 'git-merge-queue' : item.kind.startsWith('auto_merge') ? 'clock' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
               class="muted"
             />
-            <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
-            <strong>{{ item.actor?.login ?? "ghost" }}</strong>
+            <template v-if="!actorless(item)">
+              <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
+              <strong>{{ item.actor?.login ?? "ghost" }}</strong>{{ " " }}
+            </template>
             <template v-if="item.kind === 'merged'">
               merged <RouterLink v-if="str(item, 'sha')" :to="commitLink(repoRef, str(item, 'sha'))" class="sha">{{ shortSha(str(item, "sha")) }}</RouterLink> into
-              <strong>{{ str(item, "base") }}</strong>{{ methodWords[str(item, "method")] ?? "" }}
+              <strong>{{ str(item, "base") }}</strong>{{ methodWords[str(item, "method")] ?? "" }}<template v-if="flag(item, 'merge_queue')"> via the merge queue</template>
             </template>
             <template v-else-if="item.kind === 'base_changed'">changed the base from <strong>{{ str(item, "from") }}</strong> to <strong>{{ str(item, "to") }}</strong></template>
             <template v-else-if="item.kind === 'head_updated'">
               {{ headWords[str(item, "method")] ?? "pushed to the branch" }}
               <RouterLink v-if="str(item, 'to')" :to="commitLink(repoRef, str(item, 'to'))" class="sha">{{ shortSha(str(item, "to")) }}</RouterLink>
             </template>
+            <template v-else-if="item.kind === 'added_to_merge_queue'">added this to the <strong>{{ str(item, "base") }}</strong> merge queue<template v-if="num(item, 'position')"> (number {{ num(item, "position") }})</template></template>
+            <template v-else-if="item.kind === 'removed_from_merge_queue'">{{ dequeueWords(str(item, "reason")) }}</template>
             <template v-else-if="item.kind === 'auto_merge_enabled'">turned on auto-merge<template v-if="str(item, 'method')"> ({{ str(item, "method").replace("_", "-") }})</template></template>
             <template v-else-if="item.kind === 'auto_merge_disabled'">{{ autoOff[str(item, "reason")] ?? "turned off auto-merge" }}</template>
             <template v-else-if="item.kind === 'converted_to_draft'">marked this as a draft</template>
@@ -314,7 +350,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               />
             </div>
           </section>
-          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" @auto="autoMerge" />
+          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" @auto="autoMerge" @queue="queue" />
         </template>
         <template #sidebar-top>
           <section class="side-section" aria-labelledby="s-reviewers">

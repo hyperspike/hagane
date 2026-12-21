@@ -84,6 +84,7 @@ const decision: Record<string, string> = { approved: "Approved", changes_request
               <RouterLink :to="pullLink(repoRef, p.number)" class="title">{{ p.issue.title }}</RouterLink>
               <StatusIcon v-if="p.head.sha && p.issue.state === 'open'" :repo="repoRef" :sha="p.head.sha" />
               <span v-if="p.draft && !p.merged && p.issue.state === 'open'" class="tag tag-outline">Draft</span>
+              <span v-if="p.merge_queue_entry" class="tag tag-outline"><Icon name="git-merge-queue" :size="12" />Queued</span>
               <LabelChip v-for="l in p.issue.labels" :key="l.id" :name="l.name" :color="l.color" :to="issuesLink(repoRef, { labels: l.name })" />
             </div>
             <p class="muted small">

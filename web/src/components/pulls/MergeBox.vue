@@ -9,7 +9,7 @@ import type { MergeMethod, Pull } from "@/api/types";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
-import { commitLink, type RepoRef } from "@/lib/links";
+import { commitLink, queueLink, type RepoRef } from "@/lib/links";
 import { plural } from "@/lib/format";
 import ChecksList from "@/components/checks/ChecksList.vue";
 import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
@@ -19,7 +19,8 @@ const emit = defineEmits<{
   merge: [body: { method: MergeMethod; sha: string; delete_branch: boolean; commit_title?: string }];
   update: [method: "merge" | "rebase"];
   draft: [draft: boolean];
-  auto: [body: { method: MergeMethod; commit_title?: string } | null];
+  auto: [body: { method?: MergeMethod; commit_title?: string } | null];
+  queue: [on: boolean];
 }>();
 const p = computed(() => props.pull);
 const method = ref<MergeMethod>("merge");
@@ -41,6 +42,20 @@ watch(() => props.pull, () => checks.reload());
 const showChecks = ref<boolean | null>(null);
 const checksOpen = computed(() => showChecks.value ?? checks.data?.state !== "success");
 const checksHead: Record<string, string> = { success: "All checks have passed", failure: "Some checks failed", error: "Some checks errored", pending: "Some checks haven't finished" };
+// The merge queue: a base with one is merged into only through it, so
+// those who may merge queue instead, by the queue rule's method. Being
+// behind doesn't stop queueing (the queue tests on the base's tip);
+// anything else the rules want does, and auto-merge then queues it once
+// nothing does.
+const queued = computed(() => p.value.merge_queue_entry);
+const canQueue = computed(() => !!p.value.viewer_can.enqueue);
+const holdsQueue = computed(
+  () =>
+    p.value.draft ||
+    p.value.mergeable === false ||
+    !p.value.head.sha ||
+    !!p.value.merge_blockers?.some((b) => b.kind !== "behind" && !b.evaluate && !b.bypassed),
+);
 const blocked = computed(() => p.value.draft || p.value.mergeable === false || !p.value.head.sha);
 // Auto-merge: for when it can't merge yet (rules, checks); it merges as
 // soon as nothing blocks. Turning it on takes the method and title chosen.
@@ -138,14 +153,37 @@ function merge() {
       <div v-if="auto" class="row auto">
         <Icon name="clock" class="text-attention" />
         <p>
-          <strong>Auto-merge is on.</strong> It will {{ methodLabel(auto.method) }} once nothing blocks it.
+          <strong>Auto-merge is on.</strong>
+          <template v-if="canQueue">It will join the merge queue once nothing else blocks it.</template>
+          <template v-else>It will {{ methodLabel(auto.method) }} once nothing blocks it.</template>
           <span class="secondary small">Turned on by {{ auto.enabled_by.login }} <RelTime :at="auto.enabled_at" />.</span>
           <span v-if="auto.last_error" class="small text-danger last-error">Last try: {{ auto.last_error }}</span>
         </p>
         <span class="spacer" />
         <button v-if="canAuto" type="button" class="btn btn-small" :disabled="busy" @click="emit('auto', null)">Turn off auto-merge</button>
       </div>
-      <form v-if="p.viewer_can.merge || (canAuto && !auto && !p.draft)" class="merge-form" @submit.prevent="merge">
+      <div v-if="queued" class="row queued">
+        <Icon name="git-merge-queue" class="text-attention" />
+        <p>
+          <strong v-if="queued.state === 'batched'">Being tested in the merge queue.</strong>
+          <strong v-else>Queued to merge into <span class="mono">{{ queued.base }}</span>: {{ queued.position === 1 ? "next" : `number ${queued.position}` }}.</strong>
+          <span class="secondary small">
+            Added by {{ queued.enqueued_by.login }} <RelTime :at="queued.enqueued_at" />; it will {{ methodLabel(queued.method) }} once its checks pass.
+            <template v-if="queued.candidate_sha"> Checks run on <RouterLink :to="commitLink(repo, queued.candidate_sha)" class="sha">{{ shortSha(queued.candidate_sha) }}</RouterLink>.</template>
+            <RouterLink :to="queueLink(repo, queued.base)">See the queue</RouterLink>
+          </span>
+        </p>
+        <span class="spacer" />
+        <button v-if="canQueue" type="button" class="btn btn-small" :disabled="busy" @click="emit('queue', false)">Remove from queue</button>
+      </div>
+      <div v-else-if="canQueue" class="queue-actions field-row">
+        <button type="button" class="btn btn-primary" :disabled="busy || holdsQueue" @click="emit('queue', true)"><Icon name="git-merge-queue" />Add to merge queue</button>
+        <button v-if="canAuto && !auto && holdsQueue && !p.draft && p.head.sha" type="button" class="btn" :disabled="busy" @click="emit('auto', {})">
+          <Icon name="clock" />Queue when ready
+        </button>
+        <RouterLink :to="queueLink(repo, p.base.ref)" class="small">See the queue</RouterLink>
+      </div>
+      <form v-if="!canQueue && !queued && (p.viewer_can.merge || (canAuto && !auto && !p.draft))" class="merge-form" @submit.prevent="merge">
         <div class="field-row">
           <label for="mb-method" class="sr-only">How to merge</label>
           <select id="mb-method" v-model="method" class="input">
@@ -166,7 +204,7 @@ function merge() {
           <span><span>Delete <span class="mono">{{ p.head.ref }}</span> after merging</span></span>
         </label>
       </form>
-      <p v-else-if="!p.draft && !auto && !p.merge_blockers?.some((b) => !b.evaluate && !b.bypassed)" class="small secondary">Only those who may merge into {{ p.base.ref }} can merge this.</p>
+      <p v-else-if="!p.draft && !auto && !queued && !canQueue && !p.merge_blockers?.some((b) => !b.evaluate && !b.bypassed)" class="small secondary">Only those who may merge into {{ p.base.ref }} can merge this.</p>
       <p v-if="p.viewer_can.edit && !p.draft" class="small">
         <button type="button" class="link-button" :disabled="busy" @click="emit('draft', true)">Convert to draft</button>
       </p>

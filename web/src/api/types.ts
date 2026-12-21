@@ -43,3 +43,4 @@ export type CommitStatus = S["CommitStatus"];
 export type CombinedStatus = S["CombinedStatus"];
 export type Webhook = S["Webhook"];
 export type WebhookDelivery = S["WebhookDelivery"];
+export type MergeQueueEntry = S["MergeQueueEntry"];

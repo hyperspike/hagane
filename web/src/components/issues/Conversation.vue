@@ -125,7 +125,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
         <div v-else-if="ISSUE_KINDS.has(item.kind)" class="event small secondary">
           <Icon :name="ICONS[item.kind] ?? 'dot-fill'" class="muted" />
           <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
-          <strong>{{ item.actor?.login ?? "ghost" }}</strong>
+          <strong>{{ item.actor?.login ?? "ghost" }}</strong>{{ " " }}
           <template v-if="item.kind === 'closed'">closed this {{ reasons[str(item, 'state_reason')] ?? "" }}</template>
           <template v-else-if="item.kind === 'reopened'">reopened this</template>
           <template v-else-if="item.kind === 'renamed'">changed the title from <del>{{ str(item, "from") }}</del> to <ins>{{ str(item, "to") }}</ins></template>

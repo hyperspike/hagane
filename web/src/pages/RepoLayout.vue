@@ -25,7 +25,7 @@ const canFork = computed(() => !!repo.data?.viewer_permissions?.includes("repo.f
 const canIssues = computed(() => !!repo.data?.viewer_permissions?.includes("repo.issues.read"));
 const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "milestones"].includes(String(route.name)));
 const canPulls = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.read"));
-const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files"].includes(String(route.name)));
+const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files", "merge-queue"].includes(String(route.name)));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
 </script>
 
