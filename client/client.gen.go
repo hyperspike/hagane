@@ -297,6 +297,27 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for LegalHoldScope.
+const (
+	LegalHoldScopeEnterprise LegalHoldScope = "enterprise"
+	LegalHoldScopeOrg        LegalHoldScope = "org"
+	LegalHoldScopeRepo       LegalHoldScope = "repo"
+)
+
+// Valid indicates whether the value is a known member of the LegalHoldScope enum.
+func (e LegalHoldScope) Valid() bool {
+	switch e {
+	case LegalHoldScopeEnterprise:
+		return true
+	case LegalHoldScopeOrg:
+		return true
+	case LegalHoldScopeRepo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgMemberKind.
 const (
 	OrgMemberKindAgent OrgMemberKind = "agent"
@@ -615,6 +636,27 @@ func (e ExportEnterpriseAuditLogParamsFormat) Valid() bool {
 	case ExportEnterpriseAuditLogParamsFormatCsv:
 		return true
 	case ExportEnterpriseAuditLogParamsFormatJsonl:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListLegalHoldsParamsState.
+const (
+	ListLegalHoldsParamsStateActive   ListLegalHoldsParamsState = "active"
+	ListLegalHoldsParamsStateAll      ListLegalHoldsParamsState = "all"
+	ListLegalHoldsParamsStateReleased ListLegalHoldsParamsState = "released"
+)
+
+// Valid indicates whether the value is a known member of the ListLegalHoldsParamsState enum.
+func (e ListLegalHoldsParamsState) Valid() bool {
+	switch e {
+	case ListLegalHoldsParamsStateActive:
+		return true
+	case ListLegalHoldsParamsStateAll:
+		return true
+	case ListLegalHoldsParamsStateReleased:
 		return true
 	default:
 		return false
@@ -1145,6 +1187,24 @@ type CreateGitToken struct {
 // can do. Omitted: write if the credential asking allows it, else read.
 type CreateGitTokenAccess string
 
+// CreateLegalHold defines model for CreateLegalHold.
+type CreateLegalHold struct {
+	// Org For an org or repo hold.
+	Org *string `json:"org,omitempty"`
+
+	// Reason Why: the matter it is for. Seen only by those who may read holds.
+	Reason string `json:"reason"`
+
+	// Repo For a repo hold.
+	Repo *string `json:"repo,omitempty"`
+
+	// Scope What the hold covers. enterprise: everything in it. org: the org's
+	// repos, and those it has transferred away. repo: every repo the name had
+	// in the org when the hold was placed, live or deleted, under whatever
+	// name they have since.
+	Scope LegalHoldScope `json:"scope"`
+}
+
 // CreateRepository defines model for CreateRepository.
 type CreateRepository struct {
 	AutoInit      *bool   `json:"auto_init,omitempty"`
@@ -1362,6 +1422,45 @@ type JWKS struct {
 	AdditionalProperties map[string]any   `json:"-"`
 }
 
+// LegalHold defines model for LegalHold.
+type LegalHold struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Who placed it (login).
+	CreatedBy string             `json:"created_by"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Org The org, for an org or repo hold.
+	Org    *string `json:"org,omitempty"`
+	Reason string  `json:"reason"`
+
+	// ReleasedAt When it was released; absent while active.
+	ReleasedAt *time.Time `json:"released_at,omitempty"`
+
+	// ReleasedBy Who released it (login); absent while active.
+	ReleasedBy *string `json:"released_by,omitempty"`
+
+	// Repo The repo name, for a repo hold.
+	Repo *string `json:"repo,omitempty"`
+
+	// Scope What the hold covers. enterprise: everything in it. org: the org's
+	// repos, and those it has transferred away. repo: every repo the name had
+	// in the org when the hold was placed, live or deleted, under whatever
+	// name they have since.
+	Scope LegalHoldScope `json:"scope"`
+}
+
+// LegalHoldPage defines model for LegalHoldPage.
+type LegalHoldPage struct {
+	Items []LegalHold `json:"items"`
+}
+
+// LegalHoldScope What the hold covers. enterprise: everything in it. org: the org's
+// repos, and those it has transferred away. repo: every repo the name had
+// in the org when the hold was placed, live or deleted, under whatever
+// name they have since.
+type LegalHoldScope string
+
 // LinkIdpGroup defines model for LinkIdpGroup.
 type LinkIdpGroup struct {
 	GroupId openapi_types.UUID `json:"group_id"`
@@ -1509,6 +1608,12 @@ type RepositoryObjectFormat string
 type RepositoryPage struct {
 	Items      []Repository `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
+}
+
+// Retention defines model for Retention.
+type Retention struct {
+	// DeletedRetentionDays How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it.
+	DeletedRetentionDays int `json:"deleted_retention_days"`
 }
 
 // Role defines model for Role.
@@ -1878,6 +1983,11 @@ type UpdateRepository struct {
 	Visibility    *Visibility `json:"visibility,omitempty"`
 }
 
+// UpdateRetention defines model for UpdateRetention.
+type UpdateRetention struct {
+	DeletedRetentionDays int `json:"deleted_retention_days"`
+}
+
 // UpdateRole A partial update. permissions replaces the list; repo_role "" carries none.
 type UpdateRole struct {
 	Description *string   `json:"description,omitempty"`
@@ -1970,6 +2080,9 @@ type IfMatchParam = string
 
 // IfNoneMatchParam defines model for IfNoneMatchParam.
 type IfNoneMatchParam = string
+
+// LegalHoldParam defines model for LegalHoldParam.
+type LegalHoldParam = openapi_types.UUID
 
 // LimitParam defines model for LimitParam.
 type LimitParam = int
@@ -2088,6 +2201,14 @@ type ExportEnterpriseAuditLogParamsFormat string
 type VerifyEnterpriseAuditLogParams struct {
 	FromSeq *int64 `form:"from_seq,omitempty" json:"from_seq,omitempty"`
 }
+
+// ListLegalHoldsParams defines parameters for ListLegalHolds.
+type ListLegalHoldsParams struct {
+	State *ListLegalHoldsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// ListLegalHoldsParamsState defines parameters for ListLegalHolds.
+type ListLegalHoldsParamsState string
 
 // ListRolesParams defines parameters for ListRoles.
 type ListRolesParams struct {
@@ -2428,6 +2549,12 @@ type CreateAuditStreamJSONRequestBody = CreateAuditStream
 
 // UpdateAuditStreamJSONRequestBody defines body for UpdateAuditStream for application/json ContentType.
 type UpdateAuditStreamJSONRequestBody = UpdateAuditStream
+
+// CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
+type CreateLegalHoldJSONRequestBody = CreateLegalHold
+
+// UpdateRetentionJSONRequestBody defines body for UpdateRetention for application/json ContentType.
+type UpdateRetentionJSONRequestBody = UpdateRetention
 
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = CreateRole
@@ -2923,6 +3050,72 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 	VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListLegalHolds List the enterprise's legal holds
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
+	ListLegalHolds(ctx context.Context, enterprise EnterpriseParam, params *ListLegalHoldsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLegalHoldWithBody Place a legal hold
+	//
+	// Nothing the hold covers is purged while it is active, however long
+	// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+	// can't be changed or deleted, only released.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+	CreateLegalHoldWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLegalHold Place a legal hold
+	//
+	// Nothing the hold covers is purged while it is active, however long
+	// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+	// can't be changed or deleted, only released.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+	CreateLegalHold(ctx context.Context, enterprise EnterpriseParam, body CreateLegalHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLegalHold Get a legal hold
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id} (the `GetLegalHold` operationId).
+	GetLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseLegalHold Release a legal hold
+	//
+	// What it covered is purged as usual again, if no other hold covers it.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
+	ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRetention Get how long deleted data stays restorable
+	//
+	// Corresponds with GET /enterprises/{enterprise}/retention (the `GetRetention` operationId).
+	GetRetention(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRetentionWithBody Set how long deleted data stays restorable
+	//
+	// Deleted repos and branches are purged this many days after deletion,
+	// unless a legal hold covers them. The audit log has its own retention
+	// (updateAuditSettings).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+	UpdateRetentionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRetention Set how long deleted data stays restorable
+	//
+	// Deleted repos and branches are purged this many days after deletion,
+	// unless a legal hold covers them. The audit log has its own retention
+	// (updateAuditSettings).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+	UpdateRetention(ctx context.Context, enterprise EnterpriseParam, body UpdateRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRoles List the enterprise's roles
 	//
@@ -4330,6 +4523,152 @@ func (c *Client) UpdateAuditStream(ctx context.Context, enterprise EnterprisePar
 // Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 func (c *Client) VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyEnterpriseAuditLogRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListLegalHolds List the enterprise's legal holds
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
+func (c *Client) ListLegalHolds(ctx context.Context, enterprise EnterpriseParam, params *ListLegalHoldsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLegalHoldsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLegalHoldWithBody Place a legal hold
+//
+// Nothing the hold covers is purged while it is active, however long
+// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+// can't be changed or deleted, only released.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+func (c *Client) CreateLegalHoldWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLegalHoldRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLegalHold Place a legal hold
+//
+// Nothing the hold covers is purged while it is active, however long
+// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+// can't be changed or deleted, only released.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+func (c *Client) CreateLegalHold(ctx context.Context, enterprise EnterpriseParam, body CreateLegalHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLegalHoldRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLegalHold Get a legal hold
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id} (the `GetLegalHold` operationId).
+func (c *Client) GetLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLegalHoldRequest(c.Server, enterprise, holdId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseLegalHold Release a legal hold
+//
+// What it covered is purged as usual again, if no other hold covers it.
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
+func (c *Client) ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseLegalHoldRequest(c.Server, enterprise, holdId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRetention Get how long deleted data stays restorable
+//
+// Corresponds with GET /enterprises/{enterprise}/retention (the `GetRetention` operationId).
+func (c *Client) GetRetention(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRetentionRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRetentionWithBody Set how long deleted data stays restorable
+//
+// Deleted repos and branches are purged this many days after deletion,
+// unless a legal hold covers them. The audit log has its own retention
+// (updateAuditSettings).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+func (c *Client) UpdateRetentionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRetentionRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRetention Set how long deleted data stays restorable
+//
+// Deleted repos and branches are purged this many days after deletion,
+// unless a legal hold covers them. The audit log has its own retention
+// (updateAuditSettings).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+func (c *Client) UpdateRetention(ctx context.Context, enterprise EnterpriseParam, body UpdateRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRetentionRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7633,6 +7972,277 @@ func NewVerifyEnterpriseAuditLogRequest(server string, enterprise EnterprisePara
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListLegalHoldsRequest constructs an http.Request for the ListLegalHolds method
+func NewListLegalHoldsRequest(server string, enterprise EnterpriseParam, params *ListLegalHoldsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateLegalHoldRequest calls the generic CreateLegalHold builder with application/json body
+func NewCreateLegalHoldRequest(server string, enterprise EnterpriseParam, body CreateLegalHoldJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateLegalHoldRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateLegalHoldRequestWithBody constructs an http.Request for the CreateLegalHold method, with any body, and a specified content type
+func NewCreateLegalHoldRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetLegalHoldRequest constructs an http.Request for the GetLegalHold method
+func NewGetLegalHoldRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReleaseLegalHoldRequest constructs an http.Request for the ReleaseLegalHold method
+func NewReleaseLegalHoldRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1 + "/release"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRetentionRequest constructs an http.Request for the GetRetention method
+func NewGetRetentionRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRetentionRequest calls the generic UpdateRetention builder with application/json body
+func NewUpdateRetentionRequest(server string, enterprise EnterpriseParam, body UpdateRetentionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRetentionRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateRetentionRequestWithBody constructs an http.Request for the UpdateRetention method, with any body, and a specified content type
+func NewUpdateRetentionRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -13944,6 +14554,80 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 	VerifyEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseAuditLogResponse, error)
 
+	// ListLegalHoldsWithResponse List the enterprise's legal holds
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
+	ListLegalHoldsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListLegalHoldsParams, reqEditors ...RequestEditorFn) (*ListLegalHoldsResponse, error)
+
+	// CreateLegalHoldWithBodyWithResponse Place a legal hold
+	//
+	// Nothing the hold covers is purged while it is active, however long
+	// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+	// can't be changed or deleted, only released.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+	CreateLegalHoldWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLegalHoldResponse, error)
+
+	// CreateLegalHoldWithResponse Place a legal hold
+	//
+	// Nothing the hold covers is purged while it is active, however long
+	// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+	// can't be changed or deleted, only released.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+	CreateLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateLegalHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLegalHoldResponse, error)
+
+	// GetLegalHoldWithResponse Get a legal hold
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id} (the `GetLegalHold` operationId).
+	GetLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*GetLegalHoldResponse, error)
+
+	// ReleaseLegalHoldWithResponse Release a legal hold
+	//
+	// What it covered is purged as usual again, if no other hold covers it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
+	ReleaseLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*ReleaseLegalHoldResponse, error)
+
+	// GetRetentionWithResponse Get how long deleted data stays restorable
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/retention (the `GetRetention` operationId).
+	GetRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetRetentionResponse, error)
+
+	// UpdateRetentionWithBodyWithResponse Set how long deleted data stays restorable
+	//
+	// Deleted repos and branches are purged this many days after deletion,
+	// unless a legal hold covers them. The audit log has its own retention
+	// (updateAuditSettings).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+	UpdateRetentionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRetentionResponse, error)
+
+	// UpdateRetentionWithResponse Set how long deleted data stays restorable
+	//
+	// Deleted repos and branches are purged this many days after deletion,
+	// unless a legal hold covers them. The audit log has its own retention
+	// (updateAuditSettings).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+	UpdateRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRetentionResponse, error)
+
 	// ListRolesWithResponse List the enterprise's roles
 	//
 	// Built-in and custom, at every level.
@@ -15985,6 +16669,357 @@ func (r VerifyEnterpriseAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyEnterpriseAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListLegalHoldsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LegalHoldPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLegalHoldsResponse) GetJSON200() *LegalHoldPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListLegalHoldsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListLegalHoldsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLegalHoldsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLegalHoldsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLegalHoldsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLegalHoldsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateLegalHoldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *LegalHold
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateLegalHoldResponse) GetJSON201() *LegalHold {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateLegalHoldResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateLegalHoldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateLegalHoldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateLegalHoldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateLegalHoldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateLegalHoldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateLegalHoldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetLegalHoldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LegalHold
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLegalHoldResponse) GetJSON200() *LegalHold {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLegalHoldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLegalHoldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLegalHoldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLegalHoldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLegalHoldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLegalHoldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReleaseLegalHoldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LegalHold
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReleaseLegalHoldResponse) GetJSON200() *LegalHold {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReleaseLegalHoldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReleaseLegalHoldResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReleaseLegalHoldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReleaseLegalHoldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReleaseLegalHoldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReleaseLegalHoldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReleaseLegalHoldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Retention
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRetentionResponse) GetJSON200() *Retention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRetentionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Retention
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRetentionResponse) GetJSON200() *Retention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateRetentionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRetentionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -22411,6 +23446,128 @@ func (c *ClientWithResponses) VerifyEnterpriseAuditLogWithResponse(ctx context.C
 	return ParseVerifyEnterpriseAuditLogResponse(rsp)
 }
 
+// ListLegalHoldsWithResponse List the enterprise's legal holds
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
+func (c *ClientWithResponses) ListLegalHoldsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListLegalHoldsParams, reqEditors ...RequestEditorFn) (*ListLegalHoldsResponse, error) {
+	rsp, err := c.ListLegalHolds(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLegalHoldsResponse(rsp)
+}
+
+// CreateLegalHoldWithBodyWithResponse Place a legal hold
+//
+// Nothing the hold covers is purged while it is active, however long
+// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+// can't be changed or deleted, only released.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+func (c *ClientWithResponses) CreateLegalHoldWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLegalHoldResponse, error) {
+	rsp, err := c.CreateLegalHoldWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLegalHoldResponse(rsp)
+}
+
+// CreateLegalHoldWithResponse Place a legal hold
+//
+// Nothing the hold covers is purged while it is active, however long
+// ago it was deleted, and the enterprise's audit log is not pruned. Holds
+// can't be changed or deleted, only released.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds (the `CreateLegalHold` operationId).
+func (c *ClientWithResponses) CreateLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateLegalHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLegalHoldResponse, error) {
+	rsp, err := c.CreateLegalHold(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLegalHoldResponse(rsp)
+}
+
+// GetLegalHoldWithResponse Get a legal hold
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id} (the `GetLegalHold` operationId).
+func (c *ClientWithResponses) GetLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*GetLegalHoldResponse, error) {
+	rsp, err := c.GetLegalHold(ctx, enterprise, holdId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLegalHoldResponse(rsp)
+}
+
+// ReleaseLegalHoldWithResponse Release a legal hold
+//
+// What it covered is purged as usual again, if no other hold covers it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
+func (c *ClientWithResponses) ReleaseLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*ReleaseLegalHoldResponse, error) {
+	rsp, err := c.ReleaseLegalHold(ctx, enterprise, holdId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseLegalHoldResponse(rsp)
+}
+
+// GetRetentionWithResponse Get how long deleted data stays restorable
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/retention (the `GetRetention` operationId).
+func (c *ClientWithResponses) GetRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetRetentionResponse, error) {
+	rsp, err := c.GetRetention(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRetentionResponse(rsp)
+}
+
+// UpdateRetentionWithBodyWithResponse Set how long deleted data stays restorable
+//
+// Deleted repos and branches are purged this many days after deletion,
+// unless a legal hold covers them. The audit log has its own retention
+// (updateAuditSettings).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+func (c *ClientWithResponses) UpdateRetentionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRetentionResponse, error) {
+	rsp, err := c.UpdateRetentionWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRetentionResponse(rsp)
+}
+
+// UpdateRetentionWithResponse Set how long deleted data stays restorable
+//
+// Deleted repos and branches are purged this many days after deletion,
+// unless a legal hold covers them. The audit log has its own retention
+// (updateAuditSettings).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/retention (the `UpdateRetention` operationId).
+func (c *ClientWithResponses) UpdateRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRetentionResponse, error) {
+	rsp, err := c.UpdateRetention(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRetentionResponse(rsp)
+}
+
 // ListRolesWithResponse List the enterprise's roles
 //
 // Built-in and custom, at every level.
@@ -25058,6 +26215,267 @@ func ParseVerifyEnterpriseAuditLogResponse(rsp *http.Response) (*VerifyEnterpris
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLegalHoldsResponse parses an HTTP response from a ListLegalHoldsWithResponse call
+func ParseListLegalHoldsResponse(rsp *http.Response) (*ListLegalHoldsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLegalHoldsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LegalHoldPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateLegalHoldResponse parses an HTTP response from a CreateLegalHoldWithResponse call
+func ParseCreateLegalHoldResponse(rsp *http.Response) (*CreateLegalHoldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateLegalHoldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest LegalHold
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLegalHoldResponse parses an HTTP response from a GetLegalHoldWithResponse call
+func ParseGetLegalHoldResponse(rsp *http.Response) (*GetLegalHoldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLegalHoldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LegalHold
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReleaseLegalHoldResponse parses an HTTP response from a ReleaseLegalHoldWithResponse call
+func ParseReleaseLegalHoldResponse(rsp *http.Response) (*ReleaseLegalHoldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReleaseLegalHoldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LegalHold
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRetentionResponse parses an HTTP response from a GetRetentionWithResponse call
+func ParseGetRetentionResponse(rsp *http.Response) (*GetRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Retention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRetentionResponse parses an HTTP response from a UpdateRetentionWithResponse call
+func ParseUpdateRetentionResponse(rsp *http.Response) (*UpdateRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Retention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

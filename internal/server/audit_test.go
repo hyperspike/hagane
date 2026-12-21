@@ -3,9 +3,9 @@ package server_test
 import (
 	"bytes"
 	"context"
-	"net/http"
 	"encoding/csv"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -116,7 +116,10 @@ func TestAuditExport(t *testing.T) {
 	// The actor controls its user agent, and an auditor opens CSV in a
 	// spreadsheet.
 	c, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "Exported"},
-		func(_ context.Context, r *http.Request) error { r.Header.Set("User-Agent", "=cmd|' /C calc'!A0"); return nil })
+		func(_ context.Context, r *http.Request) error {
+			r.Header.Set("User-Agent", "=cmd|' /C calc'!A0")
+			return nil
+		})
 	want(t, "create a team", c, err, 201)
 	for _, b := range []string{"x1", "x2"} {
 		r, err := h.as(fixture.TokenBob).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: b, From: "main"})

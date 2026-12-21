@@ -10,8 +10,8 @@ import (
 
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
-	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/store/pgtest"

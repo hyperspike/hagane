@@ -62,6 +62,12 @@ tags:
       git rule evaluation, in the same transaction as what it records. Each
       enterprise's records form a hash chain, so a change after the fact
       shows.
+  - name: compliance
+    description: |
+      Retention and legal hold. A deleted repo or branch stays restorable
+      for the enterprise's retention, then is purged; a legal hold stops
+      that for what it covers, and stops the audit log being pruned, until
+      it is released.
   - name: workloads
     description: |
       Bots and agents. Each belongs to an org and is a member of it, and
@@ -2062,6 +2068,177 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/legal-holds:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listLegalHolds
+      summary: List the enterprise's legal holds
+      tags:
+        - compliance
+      x-permission: enterprise.holds.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum:
+              - active
+              - released
+              - all
+            default: all
+      responses:
+        '200':
+          description: The holds, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHoldPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createLegalHold
+      summary: Place a legal hold
+      description: |
+        Nothing the hold covers is purged while it is active, however long
+        ago it was deleted, and the enterprise's audit log is not pruned. Holds
+        can't be changed or deleted, only released.
+      tags:
+        - compliance
+      x-permission: enterprise.holds.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: legal.hold.placed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLegalHold'
+      responses:
+        '201':
+          description: The hold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/legal-holds/{hold_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LegalHoldParam'
+    get:
+      operationId: getLegalHold
+      summary: Get a legal hold
+      tags:
+        - compliance
+      x-permission: enterprise.holds.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The hold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/legal-holds/{hold_id}/release:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LegalHoldParam'
+    post:
+      operationId: releaseLegalHold
+      summary: Release a legal hold
+      description: What it covered is purged as usual again, if no other hold covers it.
+      tags:
+        - compliance
+      x-permission: enterprise.holds.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: legal.hold.released
+      responses:
+        '200':
+          description: The released hold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/retention:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getRetention
+      summary: Get how long deleted data stays restorable
+      tags:
+        - compliance
+      x-permission: enterprise.retention.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Retention'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateRetention
+      summary: Set how long deleted data stays restorable
+      description: |
+        Deleted repos and branches are purged this many days after deletion,
+        unless a legal hold covers them. The audit log has its own retention
+        (updateAuditSettings).
+      tags:
+        - compliance
+      x-permission: enterprise.retention.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: retention.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRetention'
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Retention'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/rulesets:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -3656,6 +3833,8 @@ components:
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
+            legal:read: See the enterprise's legal holds and retention.
+            legal:admin: Place and release legal holds.
     session:
       type: apiKey
       in: cookie
@@ -3721,6 +3900,13 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    LegalHoldParam:
+      name: hold_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     TrustDomainParam:
       name: trust_domain
       in: path
@@ -6006,6 +6192,98 @@ components:
         expires_at:
           type: string
           format: date-time
+    LegalHoldScope:
+      type: string
+      enum:
+        - enterprise
+        - org
+        - repo
+      description: |
+        What the hold covers. enterprise: everything in it. org: the org's
+        repos, and those it has transferred away. repo: every repo the name had
+        in the org when the hold was placed, live or deleted, under whatever
+        name they have since.
+    LegalHold:
+      type: object
+      required:
+        - id
+        - scope
+        - reason
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          $ref: '#/components/schemas/LegalHoldScope'
+        org:
+          type: string
+          description: The org, for an org or repo hold.
+        repo:
+          type: string
+          description: The repo name, for a repo hold.
+        reason:
+          type: string
+        created_by:
+          type: string
+          description: Who placed it (login).
+        created_at:
+          type: string
+          format: date-time
+        released_at:
+          type: string
+          format: date-time
+          description: When it was released; absent while active.
+        released_by:
+          type: string
+          description: Who released it (login); absent while active.
+    LegalHoldPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegalHold'
+    CreateLegalHold:
+      type: object
+      required:
+        - scope
+        - reason
+      properties:
+        scope:
+          $ref: '#/components/schemas/LegalHoldScope'
+        org:
+          type: string
+          description: For an org or repo hold.
+        repo:
+          type: string
+          description: For a repo hold.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 'Why: the matter it is for. Seen only by those who may read holds.'
+    Retention:
+      type: object
+      required:
+        - deleted_retention_days
+      properties:
+        deleted_retention_days:
+          type: integer
+          description: How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it.
+    UpdateRetention:
+      type: object
+      required:
+        - deleted_retention_days
+      properties:
+        deleted_retention_days:
+          type: integer
+          minimum: 7
+          maximum: 3650
+          x-go-type-skip-optional-pointer: false
     TrustDomain:
       type: object
       required:

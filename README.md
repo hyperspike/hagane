@@ -160,6 +160,19 @@ The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) o
 
 Not yet: the Iceberg export, KMS-encrypted stream secrets, and honouring a trusted proxy's forwarded address for `source_ip`.
 
+**Retention and legal hold.** A deleted repo or branch stays restorable for the enterprise's `deleted_retention_days`: 90 by default, at least 7 (`PUT /api/v1/enterprises/{enterprise}/retention`). After that, the server's hourly purge erases it:
+- **a repo** is erased from gitdb at once, skipping gitdb's own delete grace, then from Hagane with its grants, team grants, rulesets, transfers and branch restore points. Each purge is audited (`repo.purged`). A failed gitdb call leaves the repo for the next round;
+- **a branch's** restore point is forgotten (gitdb collects the objects itself).
+
+A **legal hold** (`/enterprises/{enterprise}/legal-holds`, `enterprise.holds.write`, enterprise owners) stops that for what it covers:
+- *scopes:* the whole enterprise, an org, or a repo. An org hold also covers repos the org has since transferred away. A repo hold names every repo the name had in the org when it was placed, live or deleted, by id, so a rename doesn't escape it;
+- *audit log:* while any hold in an enterprise is active, its audit log is not pruned either;
+- *immutable:* a hold is never changed or deleted, by the server or the database's owner. It is only released (`POST .../legal-holds/{id}/release`), once;
+- *confidential:* holds and their reasons are seen only with `enterprise.holds.read`. A held repo's admins notice nothing except that it isn't purged. Tokens need the `legal:read` or `legal:admin` scope; `enterprise:admin` doesn't reach holds;
+- *races:* a hold and a purge in the same enterprise take turns (an advisory lock), so a hold placed mid-purge waits and a purge after it sees the hold.
+
+Not yet: purging users and orgs (none are hard-deleted today), and crypto-shred, which a hold will refuse.
+
 **How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members, which includes team members), the repo role an org role carries, team repo roles, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 
 ## Where the design lives

@@ -126,6 +126,18 @@ permissions:
   enterprise.audit.write:
     resource: enterprise
     description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
+  enterprise.holds.read:
+    resource: enterprise
+    description: See the enterprise's legal holds, and why each was placed.
+  enterprise.holds.write:
+    resource: enterprise
+    description: Place a legal hold, or release one.
+  enterprise.retention.read:
+    resource: enterprise
+    description: See how long deleted repos and branches stay restorable.
+  enterprise.retention.write:
+    resource: enterprise
+    description: Set how long deleted repos and branches stay restorable before they are purged.
   enterprise.rulesets.read:
     resource: enterprise
     description: See the enterprise's rulesets.
@@ -178,10 +190,11 @@ scopes:
     extends: org:teams:read
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
-    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read]
+    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.retention.read]
   enterprise:admin:
     extends: enterprise:read
-    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write]
+    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
+                  enterprise.retention.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -191,6 +204,11 @@ scopes:
   audit:admin:
     extends: audit:read
     permissions: [enterprise.audit.write]
+  legal:read:
+    permissions: [enterprise.holds.read, enterprise.retention.read]
+  legal:admin:
+    extends: legal:read
+    permissions: [enterprise.holds.write]
 
 roles:
   repo:
@@ -232,4 +250,5 @@ roles:
     owner:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
-                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write]
+                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
+                    enterprise.holds.write, enterprise.retention.read, enterprise.retention.write]

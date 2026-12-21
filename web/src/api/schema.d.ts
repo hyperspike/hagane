@@ -942,6 +942,103 @@ export interface paths {
         patch: operations["updateTrustDomain"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/legal-holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the enterprise's legal holds */
+        get: operations["listLegalHolds"];
+        put?: never;
+        /**
+         * Place a legal hold
+         * @description Nothing the hold covers is purged while it is active, however long
+         *     ago it was deleted, and the enterprise's audit log is not pruned. Holds
+         *     can't be changed or deleted, only released.
+         */
+        post: operations["createLegalHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/legal-holds/{hold_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a legal hold */
+        get: operations["getLegalHold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/legal-holds/{hold_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a legal hold
+         * @description What it covered is purged as usual again, if no other hold covers it.
+         */
+        post: operations["releaseLegalHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** Get how long deleted data stays restorable */
+        get: operations["getRetention"];
+        /**
+         * Set how long deleted data stays restorable
+         * @description Deleted repos and branches are purged this many days after deletion,
+         *     unless a legal hold covers them. The audit log has its own retention
+         *     (updateAuditSettings).
+         */
+        put: operations["updateRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/rulesets": {
         parameters: {
             query?: never;
@@ -2668,6 +2765,54 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /**
+         * @description What the hold covers. enterprise: everything in it. org: the org's
+         *     repos, and those it has transferred away. repo: every repo the name had
+         *     in the org when the hold was placed, live or deleted, under whatever
+         *     name they have since.
+         * @enum {string}
+         */
+        LegalHoldScope: "enterprise" | "org" | "repo";
+        LegalHold: {
+            /** Format: uuid */
+            id: string;
+            scope: components["schemas"]["LegalHoldScope"];
+            /** @description The org, for an org or repo hold. */
+            org?: string;
+            /** @description The repo name, for a repo hold. */
+            repo?: string;
+            reason: string;
+            /** @description Who placed it (login). */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was released; absent while active.
+             */
+            released_at?: string;
+            /** @description Who released it (login); absent while active. */
+            released_by?: string;
+        };
+        LegalHoldPage: {
+            items: components["schemas"]["LegalHold"][];
+        };
+        CreateLegalHold: {
+            scope: components["schemas"]["LegalHoldScope"];
+            /** @description For an org or repo hold. */
+            org?: string;
+            /** @description For a repo hold. */
+            repo?: string;
+            /** @description Why: the matter it is for. Seen only by those who may read holds. */
+            reason: string;
+        };
+        Retention: {
+            /** @description How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it. */
+            deleted_retention_days: number;
+        };
+        UpdateRetention: {
+            deleted_retention_days: number;
+        };
         TrustDomain: {
             /** @description The trust domain, as in spiffe://<name>/... */
             name: string;
@@ -2830,6 +2975,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        LegalHoldParam: string;
         TrustDomainParam: string;
         StreamIDParam: string;
         TokenIDParam: string;
@@ -4758,6 +4904,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrustDomain"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listLegalHolds: {
+        parameters: {
+            query?: {
+                state?: "active" | "released" | "all";
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The holds, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLegalHold"];
+            };
+        };
+        responses: {
+            /** @description The hold. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHold"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hold. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHold"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    releaseLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The released hold. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHold"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRetention"];
+            };
+        };
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

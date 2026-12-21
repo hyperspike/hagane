@@ -97,6 +97,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mcpgw"
+	"github.com/hyperspike/hagane/internal/purge"
 	"github.com/hyperspike/hagane/internal/scim"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -266,6 +267,11 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	go worker.Run(ctx, 15*time.Second)
+	var purger purge.Git = fakePurge{}
+	if g, ok := git.(*gitdb.Git); ok {
+		purger = g
+	}
+	go purge.New(pool, purger, nil).Run(ctx, time.Hour)
 
 	hs := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
@@ -325,6 +331,11 @@ func auditWorker(ctx context.Context, pool *pgxpool.Pool) (*auditlog.Worker, err
 	}
 	return auditlog.New(pool, opt), nil
 }
+
+// fakePurge purges nothing from the fake gitdb: its repos live in memory.
+type fakePurge struct{}
+
+func (fakePurge) PurgeRepo(context.Context, int64) error { return nil }
 
 func dialGitdb() (*gitdb.Git, error) {
 	a, err := env("HAGANE_GITDB_ADDR")

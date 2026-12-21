@@ -234,6 +234,18 @@ func TestStreamsAndRetention(t *testing.T) {
 	if _, err := su.Exec(ctx, `UPDATE audit_streams SET enabled = false WHERE id = $1`, broken); err != nil {
 		t.Fatal(err)
 	}
+	// A legal hold anywhere in the enterprise keeps the whole log (00023).
+	var hold string
+	if err := su.QueryRow(ctx, `INSERT INTO legal_holds (enterprise_id, scope, reason, created_at) VALUES ($1, 'enterprise', 'Matter', $2)
+		RETURNING id`, fixture.EnterpriseAcme, fixture.Now).Scan(&hold); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := w.Prune(ctx); err != nil || len(rows) != 0 {
+		t.Fatalf("prune, under a legal hold: %+v %v", rows, err)
+	}
+	if _, err := su.Exec(ctx, `UPDATE legal_holds SET released_at = $2, released_by = $3 WHERE id = $1`, hold, fixture.Now, fixture.Alice); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := w.Prune(ctx)
 	if err != nil || len(rows) != 1 || rows[0].Through != 3 || rows[0].Removed != 3 {
 		t.Fatalf("prune: %+v %v", rows, err)

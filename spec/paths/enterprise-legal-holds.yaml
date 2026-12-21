@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listLegalHolds
+  summary: List the enterprise's legal holds
+  tags: [compliance]
+  x-permission: enterprise.holds.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: state
+      in: query
+      schema: {type: string, enum: [active, released, all], default: all}
+  responses:
+    '200':
+      description: The holds, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LegalHoldPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createLegalHold
+  summary: Place a legal hold
+  description: |
+    Nothing the hold covers is purged while it is active, however long
+    ago it was deleted, and the enterprise's audit log is not pruned. Holds
+    can't be changed or deleted, only released.
+  tags: [compliance]
+  x-permission: enterprise.holds.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: legal.hold.placed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateLegalHold'}
+  responses:
+    '201':
+      description: The hold.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LegalHold'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

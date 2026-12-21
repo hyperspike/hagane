@@ -1,0 +1,48 @@
+LegalHoldScope:
+  type: string
+  enum: [enterprise, org, repo]
+  description: |
+    What the hold covers. enterprise: everything in it. org: the org's
+    repos, and those it has transferred away. repo: every repo the name had
+    in the org when the hold was placed, live or deleted, under whatever
+    name they have since.
+LegalHold:
+  type: object
+  required: [id, scope, reason, created_by, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    scope: {$ref: '../openapi.yaml#/components/schemas/LegalHoldScope'}
+    org: {type: string, description: 'The org, for an org or repo hold.'}
+    repo: {type: string, description: 'The repo name, for a repo hold.'}
+    reason: {type: string}
+    created_by: {type: string, description: 'Who placed it (login).'}
+    created_at: {type: string, format: date-time}
+    released_at: {type: string, format: date-time, description: 'When it was released; absent while active.'}
+    released_by: {type: string, description: 'Who released it (login); absent while active.'}
+LegalHoldPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/LegalHold'}
+CreateLegalHold:
+  type: object
+  required: [scope, reason]
+  properties:
+    scope: {$ref: '../openapi.yaml#/components/schemas/LegalHoldScope'}
+    org: {type: string, description: 'For an org or repo hold.'}
+    repo: {type: string, description: 'For a repo hold.'}
+    reason: {type: string, minLength: 1, maxLength: 2000, description: 'Why: the matter it is for. Seen only by those who may read holds.'}
+Retention:
+  type: object
+  required: [deleted_retention_days]
+  properties:
+    deleted_retention_days:
+      type: integer
+      description: 'How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it.'
+UpdateRetention:
+  type: object
+  required: [deleted_retention_days]
+  properties:
+    deleted_retention_days: {type: integer, minimum: 7, maximum: 3650, x-go-type-skip-optional-pointer: false}

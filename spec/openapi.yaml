@@ -62,6 +62,12 @@ tags:
       git rule evaluation, in the same transaction as what it records. Each
       enterprise's records form a hash chain, so a change after the fact
       shows.
+  - name: compliance
+    description: |
+      Retention and legal hold. A deleted repo or branch stays restorable
+      for the enterprise's retention, then is purged; a legal hold stops
+      that for what it covers, and stops the audit log being pruned, until
+      it is released.
   - name: workloads
     description: |
       Bots and agents. Each belongs to an org and is a member of it, and
@@ -155,6 +161,14 @@ paths:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
     $ref: paths/enterprise-trust-domain.yaml
+  /enterprises/{enterprise}/legal-holds:
+    $ref: paths/enterprise-legal-holds.yaml
+  /enterprises/{enterprise}/legal-holds/{hold_id}:
+    $ref: paths/enterprise-legal-hold.yaml
+  /enterprises/{enterprise}/legal-holds/{hold_id}/release:
+    $ref: paths/enterprise-legal-hold-release.yaml
+  /enterprises/{enterprise}/retention:
+    $ref: paths/enterprise-retention.yaml
   /enterprises/{enterprise}/rulesets:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
@@ -252,6 +266,8 @@ components:
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
+            legal:read: See the enterprise's legal holds and retention.
+            legal:admin: Place and release legal holds.
     session:
       type: apiKey
       in: cookie
@@ -302,6 +318,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    LegalHoldParam:
+      name: hold_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     TrustDomainParam:
       name: trust_domain
       in: path
@@ -651,6 +672,18 @@ components:
       $ref: components/workloads.yaml#/CreateWorkloadToken
     NewWorkloadToken:
       $ref: components/workloads.yaml#/NewWorkloadToken
+    LegalHoldScope:
+      $ref: components/legal.yaml#/LegalHoldScope
+    LegalHold:
+      $ref: components/legal.yaml#/LegalHold
+    LegalHoldPage:
+      $ref: components/legal.yaml#/LegalHoldPage
+    CreateLegalHold:
+      $ref: components/legal.yaml#/CreateLegalHold
+    Retention:
+      $ref: components/legal.yaml#/Retention
+    UpdateRetention:
+      $ref: components/legal.yaml#/UpdateRetention
     TrustDomain:
       $ref: components/spiffe.yaml#/TrustDomain
     TrustDomainKey:

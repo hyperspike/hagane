@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LegalHoldParam'
+post:
+  operationId: releaseLegalHold
+  summary: Release a legal hold
+  description: What it covered is purged as usual again, if no other hold covers it.
+  tags: [compliance]
+  x-permission: enterprise.holds.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: legal.hold.released}
+  responses:
+    '200':
+      description: The released hold.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LegalHold'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -114,11 +114,12 @@ type DeletedBranch struct {
 }
 
 type Enterprise struct {
-	ID                 uuid.UUID
-	Slug               string
-	Name               string
-	CreatedAt          time.Time
-	AuditRetentionDays *int32
+	ID                   uuid.UUID
+	Slug                 string
+	Name                 string
+	CreatedAt            time.Time
+	AuditRetentionDays   *int32
+	DeletedRetentionDays int32
 }
 
 type EnterpriseMember struct {
@@ -174,6 +175,20 @@ type IdpGroup struct {
 type IdpGroupMember struct {
 	GroupID     uuid.UUID
 	PrincipalID uuid.UUID
+}
+
+type LegalHold struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Scope        string
+	OrgID        *uuid.UUID
+	RepoName     string
+	RepoIds      []uuid.UUID
+	Reason       string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	ReleasedAt   *time.Time
+	ReleasedBy   *uuid.UUID
 }
 
 type LoginState struct {
