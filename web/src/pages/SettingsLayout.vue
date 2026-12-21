@@ -6,7 +6,7 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
-import { hooksLink, settingsLink } from "@/lib/links";
+import { hooksLink, rulesLink, settingsLink } from "@/lib/links";
 import { ApiError } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 import { SETTINGS_PERMS } from "@/lib/settings";
@@ -16,8 +16,13 @@ const { ref: repoRef, repo } = useRepo();
 const can = (p: string) => !!repo.data?.viewer_permissions?.includes(p);
 const any = computed(() => SETTINGS_PERMS.some(can));
 const general = computed(() => SETTINGS_PERMS.filter((p) => p !== "repo.webhooks.read").some(can));
-const section = computed(() => (String(route.name).startsWith("settings-hook") ? "hooks" : "general"));
-const allowed = computed(() => (section.value === "hooks" ? can("repo.webhooks.read") : general.value));
+const section = computed(() => {
+  const n = String(route.name);
+  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : "general";
+});
+const allowed = computed(() =>
+  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" ? can("repo.rulesets.read") : general.value,
+);
 const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this repository's settings." });
 </script>
 
@@ -28,6 +33,9 @@ const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change
       <nav class="settings-nav" aria-label="Settings">
         <RouterLink v-if="general" :to="settingsLink(repoRef)" :class="{ on: section === 'general' }" :aria-current="section === 'general' ? 'page' : undefined">
           <Icon name="gear" />General
+        </RouterLink>
+        <RouterLink v-if="can('repo.rulesets.read')" :to="rulesLink(repoRef)" :class="{ on: section === 'rules' }" :aria-current="section === 'rules' ? 'page' : undefined">
+          <Icon name="shield-lock" />Rulesets
         </RouterLink>
         <RouterLink v-if="can('repo.webhooks.read')" :to="hooksLink(repoRef)" :class="{ on: section === 'hooks' }" :aria-current="section === 'hooks' ? 'page' : undefined">
           <Icon name="webhook" />Webhooks

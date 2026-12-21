@@ -1,0 +1,311 @@
+<script setup lang="ts">
+// One ruleset, a repo's or an org's, or a new one: its name and whether
+// it's on; which branches or tags (and, for an org, which repos); which
+// rules, with their settings; who may bypass it; and deleting it.
+import { computed, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import Loading from "@/components/Loading.vue";
+import { useLoad } from "@/lib/load";
+import { failure } from "@/lib/mutate";
+import { RULES, blankForm, fromForm, toForm, type RulesetForm } from "@/lib/rulesets";
+import type { RulesetScope } from "@/lib/rulesetScope";
+
+const props = defineProps<{ scope: RulesetScope; scopeKey: string; id: string; canWrite: boolean }>();
+const router = useRouter();
+const rs = useLoad(() => `${props.scopeKey}#${props.id}`, () => (props.id ? props.scope.get(props.id) : Promise.resolve(undefined)));
+const form = reactive<RulesetForm>(blankForm(props.scope.org));
+watch(() => rs.data, (r) => r && Object.assign(form, toForm(r)), { immediate: true });
+
+const enforcements = [
+  { value: "active", label: "Active", help: "Its rules are enforced." },
+  { value: "evaluate", label: "Evaluate", help: "Nothing is refused; what would have been is recorded in the audit log, to try a policy first." },
+  { value: "disabled", label: "Off", help: "It does nothing." },
+] as const;
+const none = computed(() => !RULES.some((r) => form.rules[r.type]));
+const busy = ref(false);
+const error = ref("");
+const saved = ref(false);
+async function save() {
+  busy.value = true;
+  error.value = "";
+  saved.value = false;
+  try {
+    const body = fromForm(form, props.scope.org);
+    if (props.id) {
+      rs.data = await props.scope.update(props.id, body);
+      saved.value = true;
+    } else {
+      const r = await props.scope.create(body);
+      await router.replace(props.scope.link(r.id));
+    }
+  } catch (e) {
+    error.value = failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const deleting = ref(false);
+async function remove() {
+  busy.value = true;
+  error.value = "";
+  try {
+    await props.scope.remove(props.id);
+    await router.push(props.scope.listLink);
+  } catch (e) {
+    error.value = failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const addBypass = () => form.bypass.push({ kind: "team", name: "" });
+const bypassHelp = { user: "A user or bot, by login", team: "A team of the organization, by slug", role: "Anyone holding a repo role, by name" };
+</script>
+
+<template>
+  <div class="stack">
+    <p><RouterLink :to="scope.listLink" class="small"><Icon name="arrow-left" :size="12" /> Rulesets</RouterLink></p>
+    <ErrorState v-if="rs.error" :error="rs.error" />
+    <Loading v-else-if="id && !rs.data" />
+    <form v-else class="stack" @submit.prevent="save">
+      <fieldset class="plain stack" :disabled="!canWrite || busy">
+        <section class="box" aria-labelledby="re-h">
+          <h2 id="re-h" class="box-header h">{{ id ? "Ruleset" : "New ruleset" }}</h2>
+          <div class="pad stack-sm">
+            <div class="field">
+              <label for="re-name">Name</label>
+              <input id="re-name" v-model="form.name" class="input" required maxlength="100" />
+            </div>
+            <div class="field">
+              <span class="label">Enforcement</span>
+              <label v-for="e in enforcements" :key="e.value" class="choice">
+                <input v-model="form.enforcement" type="radio" name="re-enf" :value="e.value" />
+                <span>{{ e.label }} <span class="help small secondary">{{ e.help }}</span></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="box" aria-labelledby="re-t-h">
+          <h2 id="re-t-h" class="box-header h">Applies to</h2>
+          <div class="pad stack-sm">
+            <div class="field">
+              <label for="re-target">Refs</label>
+              <select id="re-target" v-model="form.target" class="input narrow">
+                <option value="branch">Branches</option>
+                <option value="tag">Tags</option>
+              </select>
+            </div>
+            <div class="two">
+              <div class="field">
+                <label for="re-inc">Include</label>
+                <textarea id="re-inc" v-model="form.refInclude" class="input mono" rows="3" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="re-exc">Exclude <span class="muted">(optional)</span></label>
+                <textarea id="re-exc" v-model="form.refExclude" class="input mono" rows="3" spellcheck="false" />
+              </div>
+            </div>
+            <p class="help small secondary">
+              One pattern a line. <span class="mono">*</span> matches within a path segment, <span class="mono">**</span> across them;
+              <span class="mono">~DEFAULT_BRANCH</span> is the default branch, <span class="mono">~ALL</span> everything.
+            </p>
+            <template v-if="scope.org">
+              <div class="two">
+                <div class="field">
+                  <label for="re-rinc">Repositories</label>
+                  <textarea id="re-rinc" v-model="form.repoInclude" class="input mono" rows="3" spellcheck="false" />
+                </div>
+                <div class="field">
+                  <label for="re-rexc">Except <span class="muted">(optional)</span></label>
+                  <textarea id="re-rexc" v-model="form.repoExclude" class="input mono" rows="3" spellcheck="false" />
+                </div>
+              </div>
+              <p class="help small secondary">Repository names, one pattern a line; <span class="mono">*</span> is every repository.</p>
+              <p v-if="form.repoProperty" class="small">
+                Also only repositories whose custom properties match
+                <span class="mono">{{ (form.repoProperty.include ?? []).map((t) => `${t.name}=${t.values.join("|")}`).join(", ") || "—" }}</span>
+                <template v-if="form.repoProperty.exclude?.length">, except <span class="mono">{{ form.repoProperty.exclude.map((t) => `${t.name}=${t.values.join("|")}`).join(", ") }}</span></template>.
+                <span class="secondary">Kept as it is.</span>
+              </p>
+            </template>
+          </div>
+        </section>
+
+        <section class="box" aria-labelledby="re-r-h">
+          <h2 id="re-r-h" class="box-header h">Rules</h2>
+          <ul class="list">
+            <li v-for="r in RULES" :key="r.type" class="box-row rule">
+              <label class="choice">
+                <input v-model="form.rules[r.type]" type="checkbox" />
+                <span>{{ r.label }} <span class="help small secondary">{{ r.help }}</span></span>
+              </label>
+              <div v-if="r.type === 'pull_request' && form.rules.pull_request" class="params stack-sm">
+                <div class="field">
+                  <label for="re-appr">Approvals needed</label>
+                  <input id="re-appr" v-model.number="form.approvals" type="number" min="0" max="10" class="input narrow" />
+                </div>
+                <label class="choice"><input v-model="form.dismissStale" type="checkbox" /><span>Count only approvals of the head as it is now</span></label>
+                <label class="choice"><input v-model="form.codeOwners" type="checkbox" /><span>Require approval from code owners</span></label>
+                <label class="choice"><input v-model="form.threads" type="checkbox" /><span>Require every line-comment thread resolved</span></label>
+              </div>
+              <div v-if="r.type === 'required_status_checks' && form.rules.required_status_checks" class="params stack-sm">
+                <div class="field">
+                  <label for="re-checks">Checks</label>
+                  <textarea id="re-checks" v-model="form.checks" class="input mono" rows="3" spellcheck="false" placeholder="ci/build" />
+                  <p class="help small secondary">Status contexts, one a line.</p>
+                </div>
+                <label class="choice"><input v-model="form.strict" type="checkbox" /><span>Require the branch to be up to date <span class="help small secondary">so the checks ran on what will merge</span></span></label>
+              </div>
+              <div v-if="r.type === 'merge_queue' && form.rules.merge_queue" class="params two three">
+                <div class="field">
+                  <label for="re-qm">Merge by</label>
+                  <select id="re-qm" v-model="form.queueMethod" class="input">
+                    <option value="merge">Merge commit</option>
+                    <option value="squash">Squash</option>
+                    <option value="rebase">Rebase</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="re-qb">Batch size</label>
+                  <input id="re-qb" v-model.number="form.queueBatch" type="number" min="1" max="100" class="input" />
+                </div>
+                <div class="field">
+                  <label for="re-qt">Checks time out after (minutes)</label>
+                  <input id="re-qt" v-model.number="form.queueTimeout" type="number" min="1" max="360" class="input" />
+                </div>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="box" aria-labelledby="re-b-h">
+          <h2 id="re-b-h" class="box-header h">Bypass</h2>
+          <div class="pad stack-sm">
+            <p class="small secondary">Who the ruleset doesn't apply to. Agents never bypass.</p>
+            <div v-for="(b, i) in form.bypass" :key="i" class="field-row">
+              <label :for="`re-bk-${i}`" class="sr-only">Kind {{ i + 1 }}</label>
+              <select :id="`re-bk-${i}`" v-model="b.kind" class="input">
+                <option value="team">Team</option>
+                <option value="user">User or bot</option>
+                <option value="role">Repo role</option>
+              </select>
+              <label :for="`re-bn-${i}`" class="sr-only">Name {{ i + 1 }}</label>
+              <input :id="`re-bn-${i}`" v-model="b.name" class="input mono grow" :placeholder="bypassHelp[b.kind]" autocomplete="off" spellcheck="false" />
+              <button type="button" class="btn btn-small" :aria-label="`Remove bypass ${i + 1}`" @click="form.bypass.splice(i, 1)">Remove</button>
+            </div>
+            <p><button type="button" class="btn btn-small" @click="addBypass">Add bypass</button></p>
+          </div>
+        </section>
+      </fieldset>
+
+      <div v-if="canWrite" class="form-actions">
+        <button type="submit" class="btn btn-primary" :disabled="busy || !form.name.trim() || none || !form.refInclude.trim()">
+          {{ id ? "Save changes" : "Create ruleset" }}
+        </button>
+        <span v-if="none" class="small secondary">Choose at least one rule.</span>
+        <span v-if="saved" class="small text-success" role="status">Saved.</span>
+      </div>
+      <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
+    </form>
+
+    <section v-if="id && rs.data && canWrite" class="box danger" aria-labelledby="re-d-h">
+      <h2 id="re-d-h" class="box-header h">Delete this ruleset</h2>
+      <div class="pad stack-sm">
+        <p v-if="!deleting"><button type="button" class="btn" @click="deleting = true">Delete {{ rs.data.name }}…</button></p>
+        <p v-else class="field-row">
+          <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">Delete ruleset</button>
+          <button type="button" class="btn" @click="deleting = false">Cancel</button>
+        </p>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.h {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.pad {
+  padding: var(--space-4);
+}
+
+.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stack-sm p {
+  margin: 0;
+}
+
+.label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.narrow {
+  max-width: 200px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rule {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-weight: normal;
+}
+
+.params {
+  margin-left: var(--space-5);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border-subtle);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.danger {
+  border-color: var(--color-danger-bg);
+}
+
+@media (max-width: 767.98px) {
+  .two,
+  .three {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

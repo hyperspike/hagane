@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { blankForm, fromForm, summary, toForm } from "./rulesets.ts";
+import type { Ruleset } from "@/api/types";
+
+const rs = {
+  id: "1", name: "Protect", level: "org", source: "acme", target: "branch", enforcement: "evaluate",
+  conditions: { ref_name: { include: ["~DEFAULT_BRANCH", "release/*"], exclude: ["release/old"] }, repository_name: { include: ["*"] }, repository_property: { include: [{ name: "tier", values: ["1"] }] } },
+  rules: [
+    { type: "pull_request", parameters: { required_approving_review_count: 2, dismiss_stale_reviews_on_push: true } },
+    { type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci/build" }, { context: "ci/test" }], strict_required_status_checks_policy: true } },
+    { type: "non_fast_forward" },
+  ],
+  bypass_actors: [{ kind: "team", name: "release" }],
+  created_at: "", updated_at: "",
+} as Ruleset;
+
+test("round trip, property condition kept", () => {
+  const out = fromForm(toForm(rs), true);
+  assert.deepEqual(out.conditions, rs.conditions);
+  assert.deepEqual(out.rules.map((r) => r.type), ["pull_request", "required_status_checks", "non_fast_forward"]);
+  assert.equal(out.rules[0]!.parameters!.required_approving_review_count, 2);
+  assert.deepEqual(out.rules[1]!.parameters!.required_status_checks, [{ context: "ci/build" }, { context: "ci/test" }]);
+  assert.equal(out.enforcement, "evaluate");
+  assert.deepEqual(out.bypass_actors, [{ kind: "team", name: "release" }]);
+});
+test("a repo's ruleset names no repositories; blank bypass rows go", () => {
+  const f = { ...blankForm(false), name: " Main ", rules: { ...blankForm(false).rules, deletion: true }, bypass: [{ kind: "user" as const, name: " " }] };
+  const out = fromForm(f, false);
+  assert.deepEqual(out, { name: "Main", target: "branch", enforcement: "active", conditions: { ref_name: { include: ["~DEFAULT_BRANCH"] } }, rules: [{ type: "deletion" }], bypass_actors: [] });
+});
+test("summary", () => {
+  assert.equal(summary(rs), "Require a pull request, Require status checks, Block force pushes · the default branch, release/*");
+});

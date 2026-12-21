@@ -54,3 +54,7 @@ export type CreateWorkloadToken = S["CreateWorkloadToken"];
 export type AgentRepository = S["AgentRepository"];
 export type CommitVerification = S["CommitVerification"];
 export type SigningKey = S["SigningKey"];
+export type Ruleset = S["Ruleset"];
+export type CreateRuleset = S["CreateRuleset"];
+export type RulesetRule = S["RulesetRule"];
+export type BypassActor = S["BypassActor"];
