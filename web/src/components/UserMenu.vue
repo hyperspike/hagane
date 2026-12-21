@@ -50,6 +50,7 @@ async function out() {
         <div v-if="session.user.display_name" class="muted ellipsis">{{ session.user.display_name }}</div>
       </div>
       <RouterLink :to="`/${session.user.login}`" role="menuitem" class="item">Your profile</RouterLink>
+      <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-keys' }" role="menuitem" class="item">Signing keys</RouterLink>
       <button type="button" role="menuitem" class="item" :disabled="signingOut" @click="out">
         {{ signingOut ? "Signing out…" : "Sign out" }}
       </button>

@@ -48,6 +48,7 @@ const baseRules = useLoad(
   () => `${props.repo.owner}/${props.repo.repo}@${p.value.base.ref}`,
   () => call(api.GET("/repos/{owner}/{repo}/rules", { params: { path: props.repo, query: { ref: p.value.base.ref } } })),
 );
+const signedOnly = computed(() => !!baseRules.data?.rules.some((r) => r.type === "required_signatures"));
 const linear = computed(() => !!baseRules.data?.rules.some((r) => r.type === "required_linear_history"));
 const methods = computed(() => (linear.value ? allMethods.filter((m) => m.value !== "merge") : allMethods));
 watch(linear, (l) => l && method.value === "merge" && (method.value = "squash"), { immediate: true });
@@ -160,6 +161,10 @@ function merge() {
         <RouterLink v-if="canResolve" :to="conflictsLink(repo, p.number)" class="btn btn-small">Resolve conflicts</RouterLink>
       </div>
       <div v-else-if="p.mergeable" class="row"><Icon name="check" class="text-success" /><p>No conflicts with the base branch.</p></div>
+      <div v-if="signedOnly" class="row">
+        <Icon name="shield-lock" class="muted" />
+        <p><span class="mono">{{ p.base.ref }}</span> takes only commits with verified signatures.</p>
+      </div>
       <div v-if="p.draft" class="row">
         <Icon name="git-pull-request" class="muted" />
         <p>This is a draft: it can't be merged until it is ready for review.</p>

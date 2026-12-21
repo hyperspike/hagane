@@ -5,6 +5,7 @@
 // changed compare head with the merge base. Every write reloads the pull
 // request, its reviews and line comments, and the conversation.
 import StatusIcon from "@/components/checks/StatusIcon.vue";
+import VerifiedBadge from "@/components/VerifiedBadge.vue";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -437,6 +438,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
             <Avatar :name="c.author.name" :size="20" />
             <span class="strong">{{ c.author.name }}</span>
             <RouterLink :to="commitLink(repoRef, c.id)" class="link-plain ellipsis">{{ c.subject }}</RouterLink>
+            <VerifiedBadge :v="c.verification" />
             <StatusIcon :repo="repoRef" :sha="c.id" />
             <span class="spacer" />
             <RouterLink :to="commitLink(repoRef, c.id)" class="sha">{{ shortSha(c.id) }}</RouterLink>

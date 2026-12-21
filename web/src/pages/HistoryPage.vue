@@ -2,6 +2,7 @@
 // A revision's history, optionally of one path: commits by day, newest
 // first, each with its id and a link to the tree at that commit.
 import StatusIcon from "@/components/checks/StatusIcon.vue";
+import VerifiedBadge from "@/components/VerifiedBadge.vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
@@ -58,8 +59,11 @@ const days = computed(() => groupBy(commits.items, (c) => dayLabel(c.committer.d
         <ol class="box list">
           <li v-for="c in d.items" :key="c.id" class="box-row commit">
             <div class="main">
-              <RouterLink :to="commitLink(repoRef, c.id)" class="subject link-plain strong">{{ c.subject }}</RouterLink>
-              <StatusIcon :repo="repoRef" :sha="c.id" />
+              <div class="title">
+                <RouterLink :to="commitLink(repoRef, c.id)" class="subject link-plain strong">{{ c.subject }}</RouterLink>
+                <VerifiedBadge :v="c.verification" />
+                <StatusIcon :repo="repoRef" :sha="c.id" />
+              </div>
               <div class="meta muted">
                 <Avatar :name="c.author.name" :size="20" />
                 <span class="strong author">{{ c.author.name }}</span>
@@ -122,6 +126,13 @@ const days = computed(() => groupBy(commits.items, (c) => dayLabel(c.committer.d
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .subject {

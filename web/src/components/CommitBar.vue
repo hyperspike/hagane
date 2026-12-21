@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The latest-commit strip on top of a file table or file view.
 import StatusIcon from "./checks/StatusIcon.vue";
+import VerifiedBadge from "@/components/VerifiedBadge.vue";
 import type { GitCommit } from "@/api/types";
 import type { RouteLocationRaw } from "vue-router";
 import type { RepoRef } from "@/lib/links";
@@ -19,6 +20,7 @@ defineProps<{ repo: RepoRef; commit: GitCommit; history?: RouteLocationRaw }>();
     <span class="author strong">{{ commit.author.name }}</span>
     <RouterLink :to="commitLink(repo, commit.id)" class="sha">{{ shortSha(commit.id) }}</RouterLink>
     <RouterLink :to="commitLink(repo, commit.id)" class="subject link-plain ellipsis">{{ commit.subject }}</RouterLink>
+    <VerifiedBadge :v="commit.verification" />
     <StatusIcon :repo="repo" :sha="commit.id" />
     <span class="spacer" />
     <RelTime :at="commit.committer.date" class="muted when" />

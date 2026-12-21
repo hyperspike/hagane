@@ -52,3 +52,5 @@ export type WorkloadToken = S["WorkloadToken"];
 export type NewWorkloadToken = S["NewWorkloadToken"];
 export type CreateWorkloadToken = S["CreateWorkloadToken"];
 export type AgentRepository = S["AgentRepository"];
+export type CommitVerification = S["CommitVerification"];
+export type SigningKey = S["SigningKey"];

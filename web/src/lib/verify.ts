@@ -1,0 +1,19 @@
+// What a commit's signature says, in words.
+import type { CommitVerification } from "@/api/types";
+
+export const reasonWords: Record<CommitVerification["reason"], string> = {
+  valid: "Signed with a key of its signer, who has the committer's email.",
+  unsigned: "Not signed.",
+  unknown_key: "Signed with a key no one in the enterprise has added.",
+  bad_signature: "The signature doesn't match the commit.",
+  unverified_email: "Signed with a key whose owner doesn't have the committer's email.",
+  unsupported: "Signed with an X.509 certificate, which Hagane doesn't check.",
+  malformed: "The signature can't be read.",
+};
+
+/** Who signed it, and with what, for a verified commit. */
+export function signedBy(v: CommitVerification): string {
+  if (v.signer === "hagane") return "Signed by Hagane, which made it.";
+  const kind = v.kind === "gpg" ? "GPG" : v.kind === "ssh" ? "SSH" : "";
+  return [v.signer ? `Signed by ${v.signer}` : "Signed", kind ? `with an ${kind === "SSH" ? "SSH" : "OpenPGP"} key` : ""].filter(Boolean).join(" ") + ".";
+}

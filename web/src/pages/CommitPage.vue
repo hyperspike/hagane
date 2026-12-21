@@ -13,6 +13,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural, shortSha } from "@/lib/format";
+import VerifiedBadge from "@/components/VerifiedBadge.vue";
 import { commitLink, param, treeLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { messageRest } from "@/lib/text";
@@ -50,7 +51,8 @@ const totals = computed(() => {
           <span v-if="view.data.commit.committer.name !== view.data.commit.author.name" class="secondary">
             · committed by <span class="strong">{{ view.data.commit.committer.name }}</span>
           </span>
-          <span v-if="view.data.commit.signed" class="tag tag-outline"><Icon name="shield-lock" :size="12" />Signed</span>
+          <VerifiedBadge v-if="view.data.commit.verification" :v="view.data.commit.verification" />
+          <span v-else-if="view.data.commit.signed" class="tag tag-outline"><Icon name="shield-lock" :size="12" />Signed</span>
           <span class="spacer" />
           <span v-if="view.data.commit.parent_ids.length" class="parents">
             {{ view.data.commit.parent_ids.length > 1 ? "parents" : "parent" }}
