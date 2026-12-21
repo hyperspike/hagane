@@ -34,6 +34,9 @@ const instructionsText = "## Code graph (Codeboard)\n" +
 	"  declaration's source.\n" +
 	"- **Before searching:** `graph_find` for a name, `graph_search` for a\n" +
 	"  meaning, `graph_query` for a question, `graph_grep` for text.\n" +
+	"- **For quick navigation:** `graph_lookup` answers def, callers,\n" +
+	"  callees, importers, tests, outline and chain as `file:line` lines,\n" +
+	"  for a fraction of the tokens of the JSON tools.\n" +
 	"- **Before changing code:** `graph_affected` lists what depends on a\n" +
 	"  node and the tests to run; `graph_impact` assesses a set of changes.\n" +
 	"- **To see how two things connect:** `graph_path`.\n" +

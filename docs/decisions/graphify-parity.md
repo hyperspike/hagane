@@ -87,10 +87,9 @@ Roughly in order of size.
    Mermaid call flow of one function, as graphify draws.
 5. **Terse lookups.** graphify's `def`, `callers`, `callees`, `chain`,
    `importers`, `tests` and `outline` answer with bare `file:line` lines,
-   as a cheaper alternative to its `query`. `graph_find`, `graph_neighbors`,
-   `graph_path` and `graph_node` answer the same questions, but in JSON
-   with every edge's metadata; whether a compact mode is worth having is
-   for the token benchmark to say.
+   as a cheaper alternative to its `query`. Closed 2026-12-21:
+   `graph_lookup` answers the same seven questions in plain text, 4 to 7
+   times smaller than the JSON tools' answers (`compact-lookups.md`).
 
 Smaller differences, not planned: direct Neo4j and FalkorDB push (the
 Cypher export loads into either), live PostgreSQL schema introspection
@@ -143,7 +142,7 @@ graphify released v0.9.123 to v0.9.132 between 2026-11-28 and
 | --- | --- |
 | `graphify cycles` and an `import_cycles` MCP tool (v0.9.123) | `graph_cycles`, already built |
 | Java interface dispatch, VB.NET cross-file calls (v0.9.126) | Java dispatch already built; VB.NET not extracted |
-| Terse lookup commands (v0.9.127) | Gap 5 |
+| Terse lookup commands (v0.9.127) | Gap 5: `graph_lookup`, built |
 | Mermaid call-flow export, with a size cap (v0.9.132) | Gap 4: a module-level diff in Mermaid, capped, is built; a call flow is not |
 | Secrets redacted from document text before it reaches an LLM backend (v0.9.131) | Codeboard sends document bodies to no model; `graph_source` redacts credentials |
 | Faster cold builds with byte-identical `graph.json` (v0.9.125) | Extraction is deterministic; no comparable measurement |
