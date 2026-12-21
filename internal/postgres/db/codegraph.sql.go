@@ -175,6 +175,38 @@ func (q *Queries) CodeAllNodesForChangeLog(ctx context.Context, graphID uuid.UUI
 	return items, nil
 }
 
+const codeCargoPackages = `-- name: CodeCargoPackages :many
+SELECT key, file_path FROM code_nodes
+WHERE graph_id = $1 AND kind = 'package' AND (file_path = 'Cargo.toml' OR file_path LIKE '%/Cargo.toml')
+`
+
+type CodeCargoPackagesRow struct {
+	Key      string
+	FilePath string
+}
+
+// The package nodes of Cargo manifests, for mapping Rust files to their
+// crates (crate: rule patterns).
+func (q *Queries) CodeCargoPackages(ctx context.Context, graphID uuid.UUID) ([]CodeCargoPackagesRow, error) {
+	rows, err := q.db.Query(ctx, codeCargoPackages, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeCargoPackagesRow
+	for rows.Next() {
+		var i CodeCargoPackagesRow
+		if err := rows.Scan(&i.Key, &i.FilePath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeChangeLogRetentionDays = `-- name: CodeChangeLogRetentionDays :one
 SELECT retention_days FROM code_change_log_settings
 `

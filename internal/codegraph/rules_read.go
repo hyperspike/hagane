@@ -131,6 +131,17 @@ func moduleGraph(ctx context.Context, q *db.Queries, g Graph) (ModuleGraph, erro
 		}
 		mg.Edges = append(mg.Edges, ModuleEdge{From: from, To: to, File: r.OriginPath, Line: intOf(r.Line), Test: a.Test})
 	}
+	cargo, err := q.CodeCargoPackages(ctx, g.ID)
+	if err != nil {
+		return mg, err
+	}
+	if len(cargo) > 0 {
+		manifests := make(map[string]string, len(cargo))
+		for _, c := range cargo {
+			manifests[c.FilePath] = crateOfKey(c.Key)
+		}
+		mg.Crates = RustCrates(manifests, mg.moduleKeys())
+	}
 	return mg, nil
 }
 
@@ -171,9 +182,10 @@ func RulesForModule(rules []Rule, g ModuleGraph, key string) []NodeRule {
 	if u, ok := g.Units[key]; ok {
 		key = u
 	}
+	ev := newRuleEval(g)
 	components := map[string]bool{}
 	for _, r := range rules {
-		if r.Kind == RuleComponent && matchAny(r.From, key) {
+		if r.Kind == RuleComponent && ev.matchAny(r.From, key) {
 			components[r.Name] = true
 		}
 	}
@@ -181,7 +193,7 @@ func RulesForModule(rules []Rule, g ModuleGraph, key string) []NodeRule {
 		if r.Kind == RuleDepends {
 			return slices.ContainsFunc(append(slices.Clone(r.From), r.To...), func(c string) bool { return components[c] })
 		}
-		return matchAny(r.From, key) || matchAny(r.To, key)
+		return ev.matchAny(r.From, key) || ev.matchAny(r.To, key)
 	}
 	var out []NodeRule
 	for _, r := range CheckRules(rules, g, nil, 0) {

@@ -274,6 +274,29 @@ Imports between dependency nodes (lockfiles) are left out too. Unlike
 cycles, Rust is kept: a rule about layering inside a crate is meaningful.
 A pattern must match a module that imports or is imported, or a package.
 
+### Rust crates
+
+A Rust file is its own module, so layering between modules inside one
+crate stays expressible (`forbid crates/core/src/domain/** ->
+crates/core/src/infra/**`). A pattern `crate:NAME` also matches every file
+module of a crate (built 2026-12-21). `NAME` is the crate's name;
+hyphens and underscores are alike, and it may be a glob (`crate:api_*`).
+
+```
+forbid crate:api -> crate:db      # go through core
+allow  dep:cargo:sqlx <- crate:db
+component web crate:api crate:web_*
+```
+
+A file belongs to the crate whose manifest directory is the deepest one
+holding it (`RustCrates`). The manifests are the `package` nodes of
+`Cargo.toml` files, which the extractor already emits. The client reads
+them from its extraction and the server with `CodeCargoPackages`, so no
+extractor change was needed. Folding files into crates, as Go folds files
+into packages, was the alternative. It was rejected because rules could
+then no longer reach inside a crate. A `crate:` pattern that matches no
+module makes the rule invalid, as a path pattern does.
+
 ## MCP prompts: asking the questions
 
 Built 2026-12-21 as the table below describes. Arguments are filled in as

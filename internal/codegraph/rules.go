@@ -213,6 +213,15 @@ func checkModuleGlob(p string) error {
 	if p == "->" || p == "<-" {
 		return fmt.Errorf("unexpected %s", p)
 	}
+	if name, ok := strings.CutPrefix(p, CratePrefix); ok {
+		if name == "" || strings.Contains(name, "/") {
+			return fmt.Errorf("pattern %q: crate: takes a crate name, or a glob of one", p)
+		}
+		if _, err := path.Match(name, ""); err != nil {
+			return fmt.Errorf("pattern %q: %v", p, err)
+		}
+		return nil
+	}
 	for _, seg := range strings.Split(p, "/") {
 		if seg == "**" {
 			continue
@@ -256,8 +265,69 @@ func matchModuleSegments(ps, ns []string) bool {
 	return len(ns) == 0
 }
 
-func matchAny(patterns []string, key string) bool {
-	return slices.ContainsFunc(patterns, func(p string) bool { return MatchModule(p, key) })
+// CratePrefix starts a pattern naming a Rust crate rather than a path:
+// crate:api matches every file module of the crate named api (hyphens and
+// underscores alike), and crate:api_* every crate whose name matches.
+const CratePrefix = "crate:"
+
+// matchCrate matches a module against a pattern, through crates (module
+// key -> crate name) for a crate: pattern.
+func matchCrate(crates map[string]string, pattern, key string) bool {
+	name, ok := strings.CutPrefix(pattern, CratePrefix)
+	if !ok {
+		return MatchModule(pattern, key)
+	}
+	c, ok := crates[key]
+	if !ok {
+		return false
+	}
+	m, _ := path.Match(crateName(name), c)
+	return m
+}
+
+// crateName is a crate's name as Rust code names it: hyphens become
+// underscores.
+func crateName(n string) string { return strings.ReplaceAll(n, "-", "_") }
+
+// RustCrates maps each Rust file module (a key ending in .rs) to its
+// crate: the crate whose manifest directory is the deepest one holding the
+// file. manifests maps a Cargo manifest's path to the crate it declares.
+func RustCrates(manifests map[string]string, modules []string) map[string]string {
+	if len(manifests) == 0 {
+		return nil
+	}
+	dirs := map[string]string{}
+	for p, name := range manifests {
+		dirs[path.Dir(p)] = crateName(name)
+	}
+	out := map[string]string{}
+	for _, m := range modules {
+		if !strings.HasSuffix(m, ".rs") {
+			continue
+		}
+		for d := path.Dir(m); ; d = path.Dir(d) {
+			if c, ok := dirs[d]; ok {
+				out[m] = c
+				break
+			}
+			if d == "." || d == "/" {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// isCargoManifest reports whether p is a Cargo manifest's path.
+func isCargoManifest(p string) bool { return p == "Cargo.toml" || strings.HasSuffix(p, "/Cargo.toml") }
+
+// crateOfKey is the crate name of a Cargo package node's key
+// (crates/api/Cargo.toml::api).
+func crateOfKey(key string) string {
+	if i := strings.LastIndex(key, "::"); i >= 0 {
+		return key[i+2:]
+	}
+	return ""
 }
 
 // ModuleEdge is one import between modules: From imports To, made by the
@@ -275,6 +345,9 @@ type ModuleGraph struct {
 	// others the caller knows of (packages without imports). Sorted.
 	Modules []string
 	Edges   []ModuleEdge
+	// Crates maps each Rust file module to its crate's name, for crate:
+	// patterns (RustCrates).
+	Crates map[string]string
 	// Units maps each file folded into a package to the package's key;
 	// other files are their own modules. Rules do not need it; module
 	// diffs use it to find the modules a change touches.
@@ -406,13 +479,14 @@ func boolInt(b bool) int {
 type ruleEval struct {
 	components *components
 	modules    []string
+	crates     map[string]string
 	// adj[withTests] lists, per module, its first import of each other
 	// module, by target.
 	adj [2]map[string][]importEdge
 }
 
 func newRuleEval(g ModuleGraph) *ruleEval {
-	ev := &ruleEval{}
+	ev := &ruleEval{crates: g.Crates}
 	seen := map[string]bool{}
 	add := func(m string) {
 		if m != "" && !seen[m] {
@@ -457,10 +531,15 @@ func adjacency(edges []importEdge) map[string][]importEdge {
 	return adj
 }
 
+// matchAny matches a module against patterns, crate: ones included.
+func (ev *ruleEval) matchAny(patterns []string, key string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool { return matchCrate(ev.crates, p, key) })
+}
+
 func (ev *ruleEval) matching(patterns []string) []string {
 	var out []string
 	for _, m := range ev.modules {
-		if matchAny(patterns, m) {
+		if ev.matchAny(patterns, m) {
 			out = append(out, m)
 		}
 	}
@@ -471,7 +550,7 @@ func (ev *ruleEval) matching(patterns []string) []string {
 // renamed package should fail loudly, not pass forever.
 func (ev *ruleEval) unmatched(patterns []string) string {
 	for _, p := range patterns {
-		if !slices.ContainsFunc(ev.modules, func(m string) bool { return MatchModule(p, m) }) {
+		if !slices.ContainsFunc(ev.modules, func(m string) bool { return matchCrate(ev.crates, p, m) }) {
 			return p
 		}
 	}
@@ -498,14 +577,14 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 	case RuleForbidDirect:
 		for _, a := range ev.matching(r.From) {
 			for _, e := range adj[a] {
-				if e.to != a && matchAny(r.To, e.to) {
+				if e.to != a && ev.matchAny(r.To, e.to) {
 					out = append(out, RuleViolation{Key: id + "|" + a + ">" + e.to, From: a, To: e.to, Path: []CycleHop{hop(e)}})
 				}
 			}
 		}
 	case RuleForbid:
 		for _, a := range ev.matching(r.From) {
-			for _, p := range reachable(adj, a, func(m string) bool { return m != a && matchAny(r.To, m) }) {
+			for _, p := range reachable(adj, a, func(m string) bool { return m != a && ev.matchAny(r.To, m) }) {
 				b := p[len(p)-1].to
 				path := make([]CycleHop, len(p))
 				for i, e := range p {
@@ -518,11 +597,11 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 		// Only From may import To directly; modules within To may import
 		// each other.
 		for _, x := range ev.modules {
-			if matchAny(r.From, x) || matchAny(r.To, x) {
+			if ev.matchAny(r.From, x) || ev.matchAny(r.To, x) {
 				continue
 			}
 			for _, e := range adj[x] {
-				if matchAny(r.To, e.to) {
+				if ev.matchAny(r.To, e.to) {
 					out = append(out, RuleViolation{Key: id + "|" + x + ">" + e.to, From: x, To: e.to, Path: []CycleHop{hop(e)}})
 				}
 			}
@@ -533,7 +612,7 @@ func (ev *ruleEval) check(r Rule) ([]RuleViolation, string) {
 		var edges []importEdge
 		for _, a := range ev.matching(r.From) {
 			for _, e := range adj[a] {
-				if matchAny(r.From, e.to) {
+				if ev.matchAny(r.From, e.to) {
 					edges = append(edges, e)
 				}
 			}
@@ -647,7 +726,28 @@ func ModuleGraphFromFiles(files []File) ModuleGraph {
 	}
 	slices.Sort(g.Modules)
 	g.Modules = slices.Compact(g.Modules)
+	manifests := map[string]string{}
+	for _, f := range files {
+		if isCargoManifest(f.Path) {
+			for _, n := range f.Nodes {
+				if n.Kind == "package" {
+					manifests[f.Path] = crateOfKey(n.Key)
+				}
+			}
+		}
+	}
+	g.Crates = RustCrates(manifests, g.moduleKeys())
 	return g
+}
+
+// moduleKeys is every module of g: Modules and both ends of every edge.
+func (g ModuleGraph) moduleKeys() []string {
+	keys := slices.Clone(g.Modules)
+	for _, e := range g.Edges {
+		keys = append(keys, e.From, e.To)
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
 }
 
 // RulesFromFiles returns the rules an extraction recorded, by line.

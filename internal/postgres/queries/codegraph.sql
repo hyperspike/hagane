@@ -790,3 +790,9 @@ GROUP BY file_path, community;
 -- name: CodeComplexities :many
 SELECT key, (attrs->>'complexity')::integer AS complexity
 FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]) AND attrs ? 'complexity';
+
+-- The package nodes of Cargo manifests, for mapping Rust files to their
+-- crates (crate: rule patterns).
+-- name: CodeCargoPackages :many
+SELECT key, file_path FROM code_nodes
+WHERE graph_id = @graph_id AND kind = 'package' AND (file_path = 'Cargo.toml' OR file_path LIKE '%/Cargo.toml');

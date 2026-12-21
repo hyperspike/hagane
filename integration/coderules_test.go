@@ -297,3 +297,28 @@ func TestCodeGraphHotspotDiff(t *testing.T) {
 		t.Fatalf("hotspots %+v", h)
 	}
 }
+
+// TestCodeGraphRustCrateRules: graph_rules matches crate: patterns against
+// the Rust files of each crate, found from the stored Cargo package nodes.
+func TestCodeGraphRustCrateRules(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	manifest := func(dir, name string) codegraph.File {
+		p := dir + "/Cargo.toml"
+		return codegraph.File{Path: p, Language: "toml", Nodes: []codegraph.Node{{Key: p, Kind: "file", Name: "Cargo.toml"},
+			{Key: p + "::" + name, Kind: "package", Name: name}}}
+	}
+	rs := func(path string, imports ...string) codegraph.File { return importer(path, "rust", false, imports...) }
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{
+		manifest("crates/api", "api"), manifest("crates/db-store", "db-store"),
+		rs("crates/api/src/lib.rs", "crates/api/src/routes.rs"), rs("crates/api/src/routes.rs", "crates/db-store/src/lib.rs"),
+		rs("crates/db-store/src/lib.rs"),
+		rules.File("forbid crate:api -> crate:db_store\nforbid crate:db-store -> crate:api\n")}})
+	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Rules) != 2 || rep.Rules[0].Status != codegraph.RuleViolated || rep.Rules[0].Total != 2 || rep.Rules[1].Status != codegraph.RuleHolds {
+		t.Fatalf("rules %+v", rep.Rules)
+	}
+}

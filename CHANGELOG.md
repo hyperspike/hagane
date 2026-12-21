@@ -97,6 +97,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Forked from Team Memory as Codeboard: module path `vouchersecurity.com/codeboard`, binary `codeboard`, `CODEBOARD_*` environment variables, `codeboard_*` database roles, `cb_*` SQL functions, `Codeboard-*` mirror commit trailers and Helm chart `deploy/helm/codeboard`. Existing Team Memory databases and mirrors are not compatible with these names.
 
 ### Added
+- Architecture rules can name Rust crates. `crate:api` matches every file of the crate `api`; names may be globs, and hyphens and underscores are alike. Files stay modules, so layering inside a crate still works with path patterns. Works in `codeboard client rules check` and `graph_rules`.
 - Baselines for findings and hotspots: CI can fail only on what a branch adds.
   - `graph_findings` takes `baseline` and marks each finding `in_baseline`.
   - `graph_diff` between branches lists new, more complex and fixed hotspots, by complexity.
