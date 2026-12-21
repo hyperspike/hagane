@@ -173,6 +173,9 @@ func serve(ctx context.Context, args []string) error {
 		if err := g.CheckIssuer(ctx, base, server.GitdbAudience); err != nil {
 			slog.Warn("git tokens won't work", "err", err)
 		}
+		if err := g.CheckActAs(ctx); err != nil {
+			slog.Warn("gitdb calls for signed-in users will be refused", "err", err)
+		}
 	}
 	is := issuer.New(pool, issuer.Options{URL: base})
 	if err := is.Init(ctx); err != nil {

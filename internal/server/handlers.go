@@ -221,8 +221,9 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	}
 	// gitdb last, so a refusal above leaves nothing behind there. If the
 	// commit fails after this, gitdb holds a repo with no row: a reconciler
-	// sweep will remove those (not built yet).
-	gid, err := s.git.CreateRepo(ctx, NewRepo{ID: created.ID, Org: created.GitdbOrg, Name: GitdbName(created.Name),
+	// sweep will remove those (not built yet). As the service account: see
+	// AsService.
+	gid, err := s.git.CreateRepo(AsService(ctx), NewRepo{ID: created.ID, Org: created.GitdbOrg, Name: GitdbName(created.Name),
 		ObjectFormat: created.ObjectFormat, DefaultBranch: created.DefaultBranch, AutoInit: b.AutoInit, Author: authorOf(p, s.now())})
 	if err != nil {
 		return nil, gitError(err)
@@ -479,7 +480,8 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 	if !ok {
 		return nil, notFound()
 	}
-	gctx := ctx
+	// As the service account: see AsService.
+	gctx := AsService(ctx)
 	created := RefUpdate{Name: req.Body.NewName, New: c}
 	conflict := func(err error) error {
 		if errors.Is(err, ErrRefConflict) {

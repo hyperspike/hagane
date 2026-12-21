@@ -21,6 +21,10 @@ type Principal struct {
 	Enterprise      string
 	// For agents: the human's id and login.
 	OnBehalfOf, OnBehalfLogin string
+	// GitdbUser is the gitdb user Hagane's gitdb calls act for: the
+	// principal's own, or an agent's human's. "" until that account is
+	// synced to gitdb, and then the calls are the service account's alone.
+	GitdbUser string
 }
 
 // Credential is how the caller authenticated. A credential narrows what its
@@ -44,7 +48,30 @@ const (
 	stateKey
 	approvalKey
 	txKey
+	asServiceKey
 )
+
+// GitdbUser is the gitdb user the request's gitdb calls act for, so gitdb
+// records who did a write next to Hagane's service account: "" for an
+// anonymous caller, one not yet in gitdb, or under AsService.
+func GitdbUser(ctx context.Context) string {
+	if ctx.Value(asServiceKey) != nil {
+		return ""
+	}
+	if p := principalFrom(ctx); p != nil {
+		return p.GitdbUser
+	}
+	return ""
+}
+
+// AsService makes the gitdb calls under ctx Hagane's own, acting for no
+// one. It is for what Hagane authorizes whole and gitdb would check piece
+// by piece against the user: creating a repo (Hagane's AuthzProvider can't
+// see it until its gitdb id is recorded) and renaming a branch (to gitdb a
+// delete, which needs more than the rename does, and a SetHead).
+func AsService(ctx context.Context) context.Context {
+	return context.WithValue(ctx, asServiceKey, true)
+}
 
 func principalFrom(ctx context.Context) *Principal {
 	p, _ := ctx.Value(principalKey).(*Principal)

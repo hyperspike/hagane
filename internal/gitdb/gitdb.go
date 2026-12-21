@@ -3,11 +3,16 @@
 // repos; gitdb.admin.v1 creates and renames them and syncs users. One
 // address, one credential.
 //
-// Hagane calls as its forge service account. Repos are addressed by
-// gitdb's int64 id, which renames and transfers keep. Hagane authorizes
-// every request before it gets here, so gitdb's own refusals
-// (PERMISSION_DENIED from a ref rule, FAILED_PRECONDITION on an archived
-// repo) come back as problems with gitdb's message.
+// Hagane calls as its forge service account. On gitdb.git.v1 it also acts
+// for the request's user (server.GitdbUser) through gitdb-acting-for, so
+// gitdb's ref log and event stream name who wrote, and gitdb asks Hagane's
+// AuthzProvider about that user rather than the service account. That
+// needs act_as on the service account. Admin calls never act for anyone:
+// gitdb refuses the header there. Repos are addressed by gitdb's int64 id,
+// which renames and transfers keep. Hagane authorizes every request before
+// it gets here, so gitdb's own refusals (PERMISSION_DENIED from a ref rule
+// or for a user disabled in gitdb, FAILED_PRECONDITION on an archived repo)
+// come back as problems with gitdb's message.
 package gitdb
 
 import (
@@ -74,6 +79,15 @@ func New(cfg Config) (*Git, error) {
 
 // Close closes the connection.
 func (g *Git) Close() error { return g.c.Close() }
+
+// as is ctx for a gitdb.git.v1 call: acting for the request's gitdb user,
+// if it has one.
+func as(ctx context.Context) context.Context {
+	if u := server.GitdbUser(ctx); u != "" {
+		return client.ActingFor(ctx, u)
+	}
+	return ctx
+}
 
 func repoOf(k server.RepoKey) *gitv1.Repository {
 	return &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: k.GitdbID}}
@@ -230,7 +244,7 @@ func fileStat(f *gitv1.FileStat) api.FileStat {
 // --- reads ---
 
 func (g *Git) TreeView(ctx context.Context, k server.RepoKey, ref, dir, token string, limit int, count bool) (api.TreeView, server.Pin, error) {
-	r, err := g.c.View.GetTreeView(ctx, &gitv1.GetTreeViewRequest{Header: read(k), Revision: ref, Path: []byte(dir),
+	r, err := g.c.View.GetTreeView(as(ctx), &gitv1.GetTreeViewRequest{Header: read(k), Revision: ref, Path: []byte(dir),
 		Page: &gitv1.Page{Size: int32(limit), Token: token}, CountCommits: count})
 	if err != nil {
 		return api.TreeView{}, server.Pin{}, statusError(err)
@@ -253,7 +267,7 @@ func (g *Git) TreeView(ctx context.Context, k server.RepoKey, ref, dir, token st
 const blobLimit = 1 << 20
 
 func (g *Git) BlobView(ctx context.Context, k server.RepoKey, ref, p string) (api.BlobView, server.Pin, error) {
-	r, err := g.c.View.GetBlobView(ctx, &gitv1.GetBlobViewRequest{Header: read(k), Revision: ref, Path: []byte(p), Limit: blobLimit})
+	r, err := g.c.View.GetBlobView(as(ctx), &gitv1.GetBlobViewRequest{Header: read(k), Revision: ref, Path: []byte(p), Limit: blobLimit})
 	if err != nil {
 		return api.BlobView{}, server.Pin{}, statusError(err)
 	}
@@ -269,7 +283,7 @@ func (g *Git) BlobView(ctx context.Context, k server.RepoKey, ref, p string) (ap
 // returning, so a missing path is an error here and not a broken body.
 func (g *Git) RawBlob(ctx context.Context, k server.RepoKey, ref, p string) (io.Reader, int64, server.Pin, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	stream, err := g.c.Blob.GetBlob(ctx, &gitv1.GetBlobRequest{Header: read(k), Revision: ref, Path: []byte(p)})
+	stream, err := g.c.Blob.GetBlob(as(ctx), &gitv1.GetBlobRequest{Header: read(k), Revision: ref, Path: []byte(p)})
 	if err != nil {
 		cancel()
 		return nil, 0, server.Pin{}, statusError(err)
@@ -313,11 +327,11 @@ func (g *Git) CommitView(ctx context.Context, k server.RepoKey, id string) (api.
 		eg, _ = errgroup.WithContext(ctx)
 	)
 	eg.Go(func() (err error) {
-		c, err = g.c.Commit.GetCommit(ctx, &gitv1.GetCommitRequest{Header: read(k), Revision: id})
+		c, err = g.c.Commit.GetCommit(as(ctx), &gitv1.GetCommitRequest{Header: read(k), Revision: id})
 		return err
 	})
 	eg.Go(func() error {
-		stream, err := g.c.Diff.CommitDiff(ctx, &gitv1.CommitDiffRequest{Header: read(k), Revision: id})
+		stream, err := g.c.Diff.CommitDiff(as(ctx), &gitv1.CommitDiffRequest{Header: read(k), Revision: id})
 		if err != nil {
 			return err
 		}
@@ -343,7 +357,7 @@ func (g *Git) CommitView(ctx context.Context, k server.RepoKey, id string) (api.
 }
 
 func (g *Git) CompareView(ctx context.Context, k server.RepoKey, base, head string, threeDot, mergeable bool) (api.CompareView, server.Pin, error) {
-	r, err := g.c.View.GetCompareView(ctx, &gitv1.GetCompareViewRequest{Header: read(k), Base: base, Head: head,
+	r, err := g.c.View.GetCompareView(as(ctx), &gitv1.GetCompareViewRequest{Header: read(k), Base: base, Head: head,
 		MergeBase: threeDot, CheckMergeable: mergeable})
 	if err != nil {
 		return api.CompareView{}, server.Pin{}, statusError(err)
@@ -395,7 +409,7 @@ func (g *Git) CompareFiles(ctx context.Context, k server.RepoKey, baseID, headID
 	key := fmt.Sprintf("%d\x00%s\x00%s", k.GitdbID, baseID, headID)
 	list, ok := g.files.get(key)
 	if !ok {
-		r, err := g.c.Diff.FileList(ctx, &gitv1.FileListRequest{Header: read(k), Base: baseID, Head: headID})
+		r, err := g.c.Diff.FileList(as(ctx), &gitv1.FileListRequest{Header: read(k), Base: baseID, Head: headID})
 		if err != nil {
 			return nil, 0, server.Pin{}, statusError(err)
 		}
@@ -414,7 +428,7 @@ func (g *Git) CompareFiles(ctx context.Context, k server.RepoKey, baseID, headID
 			opts.Paths[len(opts.Paths)-1] = f.GetOldPath()
 		}
 	}
-	stream, err := g.c.Diff.CompareDiff(ctx, &gitv1.CompareDiffRequest{Header: read(k), Base: baseID, Head: headID, Options: opts})
+	stream, err := g.c.Diff.CompareDiff(as(ctx), &gitv1.CompareDiffRequest{Header: read(k), Base: baseID, Head: headID, Options: opts})
 	if err != nil {
 		return nil, 0, server.Pin{}, statusError(err)
 	}
@@ -438,7 +452,7 @@ func (g *Git) CompareFiles(ctx context.Context, k server.RepoKey, baseID, headID
 }
 
 func (g *Git) Blame(ctx context.Context, k server.RepoKey, ref, p string, from, to int) (api.BlameView, server.Pin, error) {
-	stream, err := g.c.Blame.Blame(ctx, &gitv1.BlameRequest{Header: read(k), Revision: ref, Path: []byte(p),
+	stream, err := g.c.Blame.Blame(as(ctx), &gitv1.BlameRequest{Header: read(k), Revision: ref, Path: []byte(p),
 		FirstLine: int32(from), LastLine: int32(to)})
 	if err != nil {
 		return api.BlameView{}, server.Pin{}, statusError(err)
@@ -474,7 +488,7 @@ func (g *Git) Blame(ctx context.Context, k server.RepoKey, ref, p string, from, 
 	}
 	// Blame names the revision it read in no field of its own; the first
 	// range's commit is not it. Resolve it, cheaply.
-	c, err := g.c.Commit.GetCommit(ctx, &gitv1.GetCommitRequest{Header: read(k), Revision: ref})
+	c, err := g.c.Commit.GetCommit(as(ctx), &gitv1.GetCommitRequest{Header: read(k), Revision: ref})
 	if err != nil {
 		return api.BlameView{}, server.Pin{}, statusError(err)
 	}
@@ -485,7 +499,7 @@ func (g *Git) Blame(ctx context.Context, k server.RepoKey, ref, p string, from, 
 // Generation is the repo's generation, from the cheapest read. The ref
 // event stream will keep it in PostgreSQL instead (no gitdb call).
 func (g *Git) Generation(ctx context.Context, k server.RepoKey) (int64, error) {
-	r, err := g.c.Repository.Exists(ctx, &gitv1.ExistsRequest{Header: read(k)})
+	r, err := g.c.Repository.Exists(as(ctx), &gitv1.ExistsRequest{Header: read(k)})
 	if err != nil {
 		return 0, statusError(err)
 	}
@@ -497,7 +511,7 @@ func (g *Git) Generation(ctx context.Context, k server.RepoKey) (int64, error) {
 const heads = "refs/heads/"
 
 func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, limit int) ([]server.Ref, string, error) {
-	r, err := g.c.Ref.ListRefs(ctx, &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{heads},
+	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{heads},
 		Page: &gitv1.Page{Size: int32(limit), Token: token}})
 	if err != nil {
 		return nil, "", statusError(err)
@@ -510,7 +524,7 @@ func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, 
 }
 
 func (g *Git) Branch(ctx context.Context, k server.RepoKey, name string) (string, bool, error) {
-	r, err := g.c.Ref.FindBranch(ctx, &gitv1.FindBranchRequest{Header: read(k), Name: heads + name})
+	r, err := g.c.Ref.FindBranch(as(ctx), &gitv1.FindBranchRequest{Header: read(k), Name: heads + name})
 	if status.Code(err) == codes.NotFound {
 		// A missing branch, or a missing repo: the caller has already
 		// resolved the repo, so it is the branch.
@@ -527,7 +541,7 @@ func (g *Git) UpdateRefs(ctx context.Context, k server.RepoKey, updates ...serve
 	for _, u := range updates {
 		req.Changes = append(req.Changes, &gitv1.RefChange{Name: heads + u.Name, OldTarget: u.Old, NewTarget: u.New})
 	}
-	_, err := g.c.Ref.UpdateRefs(ctx, req)
+	_, err := g.c.Ref.UpdateRefs(as(ctx), req)
 	if err != nil {
 		return statusError(err)
 	}
@@ -535,7 +549,7 @@ func (g *Git) UpdateRefs(ctx context.Context, k server.RepoKey, updates ...serve
 }
 
 func (g *Git) SetHead(ctx context.Context, k server.RepoKey, branch string) error {
-	_, err := g.c.Repository.SetHead(ctx, &gitv1.SetHeadRequest{Header: write(k), Branch: heads + branch})
+	_, err := g.c.Repository.SetHead(as(ctx), &gitv1.SetHeadRequest{Header: write(k), Branch: heads + branch})
 	if err != nil {
 		return statusError(err)
 	}
@@ -568,7 +582,7 @@ func (g *Git) CreateRepo(ctx context.Context, nr server.NewRepo) (int64, error) 
 }
 
 func (g *Git) initialCommit(ctx context.Context, k server.RepoKey, nr server.NewRepo) error {
-	stream, err := g.c.Operation.CommitFiles(ctx)
+	stream, err := g.c.Operation.CommitFiles(as(ctx))
 	if err != nil {
 		return statusError(err)
 	}
@@ -735,4 +749,31 @@ func (g *Git) CheckIssuer(ctx context.Context, issuer, audience string) error {
 		slog.Warn("gitdb: Hagane's issuer has auto_provision on; Hagane links users itself, so turn it off")
 	}
 	return nil
+}
+
+// ErrNoActAs is CheckActAs's answer when gitdb won't let Hagane act for
+// its users.
+var ErrNoActAs = errors.New("Hagane's gitdb service account lacks act_as")
+
+// probeUser is no gitdb user (a login can't start with "-"), so naming it
+// costs gitdb one lookup and changes nothing.
+const probeUser = "-hagane-act-as-probe"
+
+// CheckActAs says whether the service account may act for users. gitdb
+// can't be asked directly, but it checks act_as before it looks the user
+// up, so acting for a user that doesn't exist tells: "needs act_as"
+// without it, "no active user" with it.
+func (g *Git) CheckActAs(ctx context.Context) error {
+	_, err := g.c.Repository.Exists(client.ActingFor(ctx, probeUser),
+		&gitv1.ExistsRequest{Header: &gitv1.ReadHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: 1}}}})
+	st, _ := status.FromError(err)
+	switch {
+	case err == nil:
+		return nil
+	case st.Code() == codes.PermissionDenied && strings.Contains(st.Message(), "act_as"):
+		return fmt.Errorf("%w: run gitdb service-account act-as <org> <name> on", ErrNoActAs)
+	case st.Code() == codes.PermissionDenied:
+		return nil // the probe user isn't there, as it never is
+	}
+	return statusError(err)
 }

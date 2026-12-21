@@ -208,3 +208,18 @@ func isStatus(err error, code int) bool {
 	var p *server.Problem
 	return errors.As(err, &p) && p.Status == code
 }
+
+// TestCheckActAs: the startup probe tells whether gitdb lets Hagane act for
+// its users.
+func TestCheckActAs(t *testing.T) {
+	ctx := context.Background()
+	g, a := start(t)
+	if err := a.CheckActAs(ctx); err != nil {
+		t.Fatalf("with act_as: %v", err)
+	}
+	org, account, _ := strings.Cut(g.Forge, "/")
+	g.Admin(t, "service-account", "act-as", org, account, "off")
+	if err := a.CheckActAs(ctx); !errors.Is(err, gitdb.ErrNoActAs) {
+		t.Fatalf("without act_as: %v", err)
+	}
+}

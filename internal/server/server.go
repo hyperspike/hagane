@@ -117,7 +117,8 @@ func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *
 	if err != nil {
 		return nil, nil, err
 	}
-	p := &Principal{ID: row.PrincipalID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String()}
+	p := &Principal{ID: row.PrincipalID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String(),
+		GitdbUser: row.GitdbUser}
 	if row.Kind == "agent" {
 		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
 	}

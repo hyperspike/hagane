@@ -18,7 +18,7 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   login::text AS login, kind::text AS kind, enterprise_id::uuid AS enterprise_id,
   coalesce(on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of,
   on_behalf_login::text AS on_behalf_login,
-  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, gitdb_user::text AS gitdb_user
 FROM hagane_authenticate($1::bytea, $2::timestamptz)
 `
 
@@ -39,6 +39,7 @@ type AuthenticateRow struct {
 	OnBehalfOf     uuid.UUID
 	OnBehalfLogin  string
 	LastUsedAt     time.Time
+	GitdbUser      string
 }
 
 // Runs before the request transaction (no principal yet): the function is
@@ -58,6 +59,7 @@ func (q *Queries) Authenticate(ctx context.Context, arg AuthenticateParams) (Aut
 		&i.OnBehalfOf,
 		&i.OnBehalfLogin,
 		&i.LastUsedAt,
+		&i.GitdbUser,
 	)
 	return i, err
 }
