@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import AppFooter from "@/components/AppFooter.vue";
+import AppHeader from "@/components/AppHeader.vue";
+</script>
+
+<template>
+  <a class="sr-only skip" href="#main">Skip to content</a>
+  <AppHeader />
+  <main id="main" class="main">
+    <RouterView />
+  </main>
+  <AppFooter />
+</template>
+
+<style scoped>
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.skip:focus {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  width: auto;
+  height: auto;
+  padding: 8px 12px;
+  clip: auto;
+  background: var(--color-surface-page);
+}
+</style>

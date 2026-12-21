@@ -1,0 +1,33 @@
+// URLs follow Forgejo's shape where it is unambiguous: /{owner},
+// /{owner}/{repo}, and under the repo tree/, blob/, blame/ (each with one
+// :ref segment, so a ref holding "/" is %2F-encoded), commit/{sha},
+// branches and compare.
+import { createRouter, createWebHistory } from "vue-router";
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: "/", name: "home", component: () => import("@/pages/HomePage.vue") },
+    { path: "/:owner", name: "owner", component: () => import("@/pages/OwnerPage.vue") },
+    {
+      path: "/:owner/:repo",
+      component: () => import("@/pages/RepoLayout.vue"),
+      children: [
+        { path: "", name: "repo", component: () => import("@/pages/TreePage.vue") },
+        { path: "tree/:ref/:path*", name: "tree", component: () => import("@/pages/TreePage.vue") },
+        { path: "blob/:ref/:path+", name: "blob", component: () => import("@/pages/BlobPage.vue") },
+        { path: "blame/:ref/:path+", name: "blame", component: () => import("@/pages/BlamePage.vue") },
+        { path: "commit/:sha([0-9a-f]{40}|[0-9a-f]{64})", name: "commit", component: () => import("@/pages/CommitPage.vue") },
+        { path: "branches", name: "branches", component: () => import("@/pages/BranchesPage.vue") },
+        { path: "compare", name: "compare", component: () => import("@/pages/ComparePage.vue") },
+      ],
+    },
+    { path: "/:rest(.*)*", name: "not-found", component: () => import("@/pages/NotFoundPage.vue") },
+  ],
+  scrollBehavior(to, from, saved) {
+    if (saved) return saved;
+    if (to.hash) return { el: to.hash, top: 80 };
+    if (to.path !== from.path) return { top: 0 };
+    return false;
+  },
+});

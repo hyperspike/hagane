@@ -39,20 +39,34 @@ generate: bundle ## Generate everything from the bundle, and the sqlc queries.
 	go tool oapi-codegen -config internal/api/oapi-codegen.yaml $(BUNDLE)
 	go tool oapi-codegen -config client/oapi-codegen.yaml $(BUNDLE)
 	$(BIN)/openapi-typescript $(BUNDLE) -o web/src/api/schema.d.ts
+	node web/scripts/gen.mjs
 	$(GOTOOL) sqlc generate
 	$(GOTOOL) sqlc vet
 
 .PHONY: check-generated
 check-generated: generate ## Fail if generated files differ from what is committed (CI).
-	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api
+	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts
 
 .PHONY: test
 test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL.
 	go test ./...
 
 .PHONY: web-check
-web-check: node_modules ## Type-check the SPA client against the generated types.
-	$(BIN)/tsc -p web --noEmit
+web-check: node_modules ## Type-check the SPA, run its unit tests, and allow v-html only in SafeHtml.vue.
+	$(BIN)/vue-tsc -p web --noEmit
+	$(BIN)/tsc --noEmit --strict --skipLibCheck false web/src/api/schema.d.ts
+	node --test 'web/src/**/*.test.ts'
+	@! grep -rn --include='*.vue' 'v-html' web/src | grep -v '^web/src/components/SafeHtml.vue:' \
+		|| { echo 'v-html is allowed only in SafeHtml.vue (docs/research/ui-security.md §2.2)'; exit 1; }
+
+.PHONY: web
+web: node_modules ## Build the SPA into web/dist, which the hagane binary embeds.
+	$(BIN)/vite build --config web/vite.config.ts
+	@touch web/dist/.keep
+
+.PHONY: web-dev
+web-dev: node_modules ## Vite on 127.0.0.1:5173, proxying to `make serve`, as the fixture's alice (HAGANE_DEV_SESSION).
+	HAGANE_DEV_SESSION=$(or $(HAGANE_DEV_SESSION),sess-alice) $(BIN)/vite --config web/vite.config.ts
 
 .PHONY: breaking
 breaking: bundle ## Fail on breaking changes against the bundle on $(BASE_REF) (oasdiff).
@@ -84,7 +98,7 @@ serve: dev-db ## Run hagane on :8080 against the dev database, seeding the fixtu
 		HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve -fixture; fi
 
 .PHONY: build
-build: ## Build bin/hagane.
+build: web ## Build bin/hagane, with the SPA.
 	go build -o bin/hagane ./cmd/hagane
 
 .PHONY: docs

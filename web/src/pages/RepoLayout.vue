@@ -1,0 +1,82 @@
+<script setup lang="ts">
+// The repo header (owner / name, badges, tabs) around every repo page. It
+// loads the repo once and provides it to the page below.
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+import { api } from "@/api/client";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import Loading from "@/components/Loading.vue";
+import { branchesLink, ownerLink, param, repoLink } from "@/lib/links";
+import { call, useLoad } from "@/lib/load";
+import { provideRepo } from "@/lib/repo";
+
+const route = useRoute();
+const ref = computed(() => ({ owner: param(route.params.owner), repo: param(route.params.repo) }));
+const repo = useLoad(ref, () => call(api.GET("/repos/{owner}/{repo}", { params: { path: ref.value } })));
+provideRepo({ ref, repo });
+
+const codeActive = computed(() => ["repo", "tree", "blob", "blame", "commit"].includes(String(route.name)));
+const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
+</script>
+
+<template>
+  <div class="repo-layout">
+    <div class="repo-header">
+      <div class="container">
+        <div class="title-row">
+          <Icon :name="repo.data?.visibility === 'private' ? 'lock' : 'repo'" :size="24" class="secondary" />
+          <h1 class="title">
+            <RouterLink :to="ownerLink(ref.owner)" class="link-plain">{{ ref.owner }}</RouterLink>
+            <span class="slash">/</span>
+            <RouterLink :to="repoLink(ref)" class="link-plain strong">{{ ref.repo }}</RouterLink>
+          </h1>
+          <template v-if="repo.data">
+            <span v-if="repo.data.visibility !== 'public'" class="tag tag-outline">{{ repo.data.visibility === "private" ? "Private" : "Internal" }}</span>
+            <span v-if="repo.data.archived" class="tag tag-outline">Archived</span>
+            <span v-if="repo.data.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
+          </template>
+        </div>
+        <nav class="tabs" aria-label="Repository">
+          <RouterLink :to="repoLink(ref)" class="tab" :class="{ active: codeActive }" :aria-current="codeActive ? 'page' : undefined">
+            <Icon name="code" />Code
+          </RouterLink>
+          <RouterLink :to="branchesLink(ref)" class="tab" :class="{ active: branchesActive }" :aria-current="branchesActive ? 'page' : undefined">
+            <Icon name="git-branch" />Branches
+          </RouterLink>
+        </nav>
+      </div>
+    </div>
+    <div v-if="repo.error" class="container page">
+      <ErrorState :error="repo.error" />
+    </div>
+    <div v-else-if="!repo.data" class="container page"><Loading /></div>
+    <RouterView v-else />
+  </div>
+</template>
+
+<style scoped>
+.repo-header {
+  border-bottom: var(--border-width) solid var(--color-border-default);
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: 18px;
+  padding-bottom: 6px;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-lg);
+  overflow-wrap: anywhere;
+}
+
+.slash {
+  padding: 0 4px;
+}
+</style>

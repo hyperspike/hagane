@@ -1,0 +1,49 @@
+// Route locations for the repo pages. Refs may contain "/" (feature/x):
+// the router encodes it inside the single :ref segment as %2F. Paths are
+// repeatable params, so their "/" stay as they are.
+import type { RouteLocationRaw } from "vue-router";
+
+export interface RepoRef {
+  owner: string;
+  repo: string;
+}
+
+const segs = (path: string) => (path ? path.split("/") : []);
+
+export const repoLink = (r: RepoRef): RouteLocationRaw => ({ name: "repo", params: { owner: r.owner, repo: r.repo } });
+
+export const treeLink = (r: RepoRef, ref: string, path = ""): RouteLocationRaw => ({
+  name: "tree",
+  params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
+});
+
+export const blobLink = (r: RepoRef, ref: string, path: string, line?: number): RouteLocationRaw => ({
+  name: "blob",
+  params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
+  ...(line ? { hash: `#L${line}` } : {}),
+});
+
+export const blameLink = (r: RepoRef, ref: string, path: string): RouteLocationRaw => ({
+  name: "blame",
+  params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
+});
+
+export const commitLink = (r: RepoRef, sha: string): RouteLocationRaw => ({
+  name: "commit",
+  params: { owner: r.owner, repo: r.repo, sha },
+});
+
+export const branchesLink = (r: RepoRef): RouteLocationRaw => ({ name: "branches", params: { owner: r.owner, repo: r.repo } });
+
+export const compareLink = (r: RepoRef, base: string, head: string): RouteLocationRaw => ({
+  name: "compare",
+  params: { owner: r.owner, repo: r.repo },
+  query: { base, head },
+});
+
+export const ownerLink = (owner: string): RouteLocationRaw => ({ name: "owner", params: { owner } });
+
+/** A route param as one string (repeatable params arrive as arrays). */
+export function param(v: string | string[] | undefined): string {
+  return Array.isArray(v) ? v.join("/") : (v ?? "");
+}

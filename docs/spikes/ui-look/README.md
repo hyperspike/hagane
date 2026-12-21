@@ -3,7 +3,7 @@
 **Question:** what does Forgejo's UI look like, measured precisely enough to rebuild it in new Vue components and new CSS? And what do the S2 pages need from the API that the spec doesn't give yet?
 
 **Answer:**
-- **The look reduces to a small system.** There are about 34 colour roles per theme, one 4px radius, two weights in common use (500 and 600), a 14px/20px body and a 12px/20px code size. The chrome is a 49px header, a 1280px container and 32px gutters. [tokens.json](tokens.json) holds all of it under Hagane's own names.
+- **The look reduces to a small system.** There are about 34 colour roles per theme, one 4px radius, two weights in common use (500 and 600), a 14px/20px body and a 12px/20px code size. The chrome is a 49px header, a 1280px container and 32px gutters. [tokens.json](tokens.json) holds all of it under Hagane's own names, as measured. The SPA's working copy is [web/tokens.json](../../../web/tokens.json), which changes two diff-stat colours for contrast on the box header.
 - **Contrast.** Most of the UI passes WCAG 2.2 AA. The failures are concentrated in the syntax-highlighting palettes, plus five UI colours. The SPA needs its own syntax palette, so the look "kept" here is a corrected one (see [Contrast](#contrast-wcag-22-aa)).
 - **The icons are Octicons** (MIT), so the SPA can use them directly. Nothing else is reused.
 - **The spec has gaps for the S2 pages.** It has no "who am I" and no viewer permissions on a repo. It has no commit history, no tags, no user or org profile and no list of my repos. Nothing renders markdown, and the sign-in page can't list IdPs. All of these block the SPA shell or the code browser (see [Pages and the API](#pages-and-the-api)).

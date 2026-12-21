@@ -20,7 +20,9 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/scim` | SCIM 2.0 provisioning (`/scim/v2/Users`, `/Groups`): IdPs create, change and deactivate users and push their groups |
 | `internal/gitdb` | `server.Git` on gitdb: gitdb's gRPC API through the `github.com/hyperspike/gitdb/api` client: `gitdb.git.v1` for repo contents and refs, `gitdb.admin.v1` for creating and renaming repos and syncing users |
 | `tools/` | A separate module for heavy build tools (sqlc) |
+| `web/` | The SPA: Vue 3 and vue-router, built by Vite into `web/dist`, which the binary embeds and serves at `/` (package `web`, with the CSP) |
 | `web/src/api` | The SPA's generated types and client |
+| `web/tokens.json` | The design tokens (from [spike 6](docs/spikes/ui-look/README.md)); `make generate` writes `web/src/styles/tokens.css` and the Octicons subset in `web/src/icons.gen.ts` |
 
 ## What it is
 
@@ -29,7 +31,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
   - Every operation carries `x-permission`, `x-agent` and, on writes, `x-audit`.
 - **Storage on gitdb.** Hagane has no local repos and no `git` binary. Git transport, reads, diffs, blame, merges, edits and conflicts all go through gitdb's public gRPC API (`gitdb.git.v1`, gitdb milestone M5, built 2026-12-20).
 - **Postgres only**, with sqlc and goose. A transactional event outbox, S3 for blobs, and stateless pods.
-- **UI:** a Vue 3 + Vite SPA served by Hagane on `/api/ui`. It recreates Forgejo's look and copies none of it.
+- **UI:** a Vue 3 + Vite SPA, served by Hagane at `/` and talking to `/api/ui`. It recreates Forgejo's look and copies none of it.
 - **Compatibility:**
   - the Actions runner protocol (forgejo-runner and gitea-runner);
   - GitHub Actions workflow syntax;
@@ -39,6 +41,8 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 
 - `make all`: the whole pipeline. Tests start PostgreSQL in Docker (testcontainers), or use `HAGANE_TEST_DATABASE_URL`.
 - `make serve`: a development PostgreSQL in Docker, migrated and seeded, and the server on `127.0.0.1:8080`. Try `curl -H 'Authorization: Bearer tok-alice' localhost:8080/api/v1/repos/acme/widgets`.
+- `make web-dev`: the SPA on `127.0.0.1:5173` with hot reload, proxying `/api/ui` to `make serve` with the fixture's session for alice (set `HAGANE_DEV_SESSION` for another). Open `localhost:5173/acme/widgets`.
+- `make web`: build the SPA into `web/dist`; `make build` does it first. A binary built without it says so at `/`. `make web-check` type-checks the SPA, runs its unit tests, and allows `v-html` only in `SafeHtml.vue`.
 - `hagane migrate` (as the schema owner, `HAGANE_MIGRATE_DATABASE_URL`) and `hagane serve` (as `hagane_app`, `HAGANE_DATABASE_URL`).
 
 **gitdb.** `hagane serve` uses gitdb when `HAGANE_GITDB_ADDR` is set (with `HAGANE_GITDB_TOKEN`, and `HAGANE_GITDB_INSECURE=1` for plaintext), and an in-memory fake otherwise. The mapping:

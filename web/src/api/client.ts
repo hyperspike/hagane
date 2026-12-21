@@ -46,8 +46,12 @@ export async function allBranches(owner: string, repo: string): Promise<string[]
   return names;
 }
 
-// @ts-expect-error: the spec has no page-number pagination, so this must not compile.
-void api.GET("/repos/{owner}/{repo}/branches", { params: { path: { owner: "a", repo: "b" }, query: { page: 2 } } });
+// A compile-time check only, never called: the spec has no page-number
+// pagination, so this must not compile.
+export function _noPageNumbers() {
+  // @ts-expect-error: no `page` query parameter.
+  void api.GET("/repos/{owner}/{repo}/branches", { params: { path: { owner: "a", repo: "b" }, query: { page: 2 } } });
+}
 
 // The approvals inbox: what the human's agents are waiting on.
 export async function pendingApprovals(): Promise<Approval[]> {
