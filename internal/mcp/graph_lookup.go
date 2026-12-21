@@ -133,7 +133,7 @@ func (g *graphTools) lookupText(ctx context.Context, p memory.Principal, ref cod
 			w.line(loc(n.Node.File, siteLine(op, n)), n.Node.Kind, display(n.Node), certainty(n.Provenance, n.Confidence))
 		}
 	case lookupTests:
-		im := codegraph.Impact{}
+		var im codegraph.Impact
 		var err error
 		if gr, im, err = g.graph.Affected(ctx, p, ref, node, 0, limit); err != nil {
 			return "", err
@@ -171,7 +171,7 @@ func (g *graphTools) lookupText(ctx context.Context, p memory.Principal, ref cod
 		if to == "" {
 			return "", &memory.ValidationError{Msg: "to is required for chain"}
 		}
-		path := codegraph.Path{}
+		var path codegraph.Path
 		var err error
 		if gr, path, err = g.graph.ShortestPath(ctx, p, ref, node, to, 0, lookupCallKinds, true); err != nil {
 			return "", err
@@ -207,22 +207,25 @@ func siteLine(op string, n codegraph.Neighbor) int {
 // answer with fields separated by two spaces.
 type lookupWriter struct{ strings.Builder }
 
+// put appends s; a strings.Builder never fails to write.
+func (w *lookupWriter) put(s string) { _, _ = w.WriteString(s) }
+
 func (w *lookupWriter) head(gr codegraph.Graph, what string, n, limit int) {
-	w.WriteString(LookupNotice + "\n# " + clean(what) + " @ " + clean(gr.Repo) + "@" + clean(gr.Ref))
+	w.put(LookupNotice + "\n# " + clean(what) + " @ " + clean(gr.Repo) + "@" + clean(gr.Ref))
 	if c := gr.HeadCommit; len(c) >= 12 {
-		w.WriteString(" " + c[:12])
+		w.put(" " + c[:12])
 	}
 	switch {
 	case n == 0:
-		w.WriteString(": none\n")
+		w.put(": none\n")
 	case limit > 0 && n >= limit:
-		w.WriteString(": " + strconv.Itoa(n) + " (the limit; there may be more)\n")
+		w.put(": " + strconv.Itoa(n) + " (the limit; there may be more)\n")
 	default:
-		w.WriteString(": " + strconv.Itoa(n) + "\n")
+		w.put(": " + strconv.Itoa(n) + "\n")
 	}
 }
 
-func (w *lookupWriter) note(s string) { w.WriteString("# " + clean(s) + "\n") }
+func (w *lookupWriter) note(s string) { w.put("# " + clean(s) + "\n") }
 
 func (w *lookupWriter) line(fields ...string) {
 	var parts []string
@@ -231,7 +234,7 @@ func (w *lookupWriter) line(fields ...string) {
 			parts = append(parts, f)
 		}
 	}
-	w.WriteString(strings.Join(parts, "  ") + "\n")
+	w.put(strings.Join(parts, "  ") + "\n")
 }
 
 // clean keeps a value on one line: control characters, line and
