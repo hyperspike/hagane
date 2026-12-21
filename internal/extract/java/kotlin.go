@@ -148,7 +148,7 @@ func (f *kfile) importHeader(n ts.Node) {
 		} else {
 			// import a.b.C.*: C's members (an object's, an enum's), not
 			// modelled; C itself.
-			f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, names: rest})
+			f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, names: rest, members: true})
 		}
 		return
 	}
@@ -513,7 +513,7 @@ func (f *kfile) function(n ts.Node, parent *resolve.Def) {
 			params = true
 		case "function_body":
 			body = c
-		case "user_type", "nullable_type":
+		case "user_type", "nullable_type", "function_type":
 			if params && c.Field() != "receiver" {
 				result = c
 			}
@@ -539,6 +539,7 @@ func (f *kfile) function(n ts.Node, parent *resolve.Def) {
 	}
 	f.testFunction(n, d)
 	f.r.annotatedRoutes(ktAnnotationsOf(n), d, f.classes[parent])
+	f.r.lambdaResult(d, result)
 	f.r.methodEntries(ktAnnotationsOf(n), d)
 	f.r.generatedAPI(d, ktModifier(n, "override"))
 	f.ktorRoutes(body, d)
@@ -587,6 +588,9 @@ func (f *kfile) property(n ts.Node, parent *resolve.Def) {
 		d.Type = ktTypeRef(typ)
 		if d.Type == nil {
 			d.Type = constructed(init)
+		}
+		if ktModifier(n, "const") && recv == nil {
+			f.r.constant(d, "", init)
 		}
 		for _, c := range n.NamedChildren() {
 			switch c.Kind() {

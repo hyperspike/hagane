@@ -59,17 +59,18 @@ type srcLang struct {
 	grammar *ts.Language
 	test    func(rel string) bool
 	check   func(f *srcFile)
+	flow    *flowSpec // nil: no summaries
 }
 
 var (
-	pythonLang = &srcLang{ts.Python, pyTest, checkPython}
-	tsLang     = &srcLang{ts.TypeScript, jsTest, checkJS}
-	tsxLang    = &srcLang{ts.TSX, jsTest, checkJS}
-	javaLang   = &srcLang{ts.Java, jvmTest, checkJava}
-	kotlinLang = &srcLang{ts.Kotlin, jvmTest, checkKotlin}
-	csLang     = &srcLang{ts.CSharp, csTest, checkCSharp}
-	rustLang   = &srcLang{ts.Rust, rustTest, checkRust}
-	bashLang   = &srcLang{ts.Bash, bashTest, checkBash}
+	pythonLang = &srcLang{ts.Python, pyTest, checkPython, pyFlow}
+	tsLang     = &srcLang{ts.TypeScript, jsTest, checkJS, jsFlow}
+	tsxLang    = &srcLang{ts.TSX, jsTest, checkJS, jsFlow}
+	javaLang   = &srcLang{ts.Java, jvmTest, checkJava, javaFlow}
+	kotlinLang = &srcLang{ts.Kotlin, jvmTest, checkKotlin, kotlinFlow}
+	csLang     = &srcLang{ts.CSharp, csTest, checkCSharp, nil}
+	rustLang   = &srcLang{ts.Rust, rustTest, checkRust, nil}
+	bashLang   = &srcLang{ts.Bash, bashTest, checkBash, nil}
 )
 
 // langFor picks a file's language by its name; extensionless shell
@@ -153,6 +154,13 @@ func minified(src []byte) bool {
 // eslint-disable-line no-eval, pylint: disable=eval-used. Matching is
 // case-insensitive.
 func Source(ctx context.Context, opts extract.Options) ([]findings.Finding, int, []string, error) {
+	out, files, _, warnings, err := source(ctx, opts)
+	return out, files, warnings, err
+}
+
+// source is Source, with the files' function summaries for the graph
+// rules' data flow (FileFlow), in the languages srcFlow knows.
+func source(ctx context.Context, opts extract.Options) ([]findings.Finding, int, []FileFlow, []string, error) {
 	fsys := extract.FSOf(opts)
 	var paths []string
 	langs := map[string]*srcLang{}
@@ -174,32 +182,40 @@ func Source(ctx context.Context, opts extract.Options) ([]findings.Finding, int,
 		return nil
 	})
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, 0, nil, nil, err
+	}
+	type result struct {
+		found []findings.Finding
+		flow  FileFlow
 	}
 	results, ok, warnings, err := ts.ParseFiles(ctx, fsys, paths, func(rel string) *ts.Language { return langs[rel].grammar },
-		func(rel string, tree *ts.Tree) []findings.Finding {
+		func(rel string, tree *ts.Tree) result {
 			f := &srcFile{rel: rel, tree: tree, root: tree.Root()}
 			langs[rel].check(f)
 			f.suppress()
-			return f.out
+			return result{f.out, srcFlow(f, langs[rel].flow)}
 		})
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, 0, nil, nil, err
 	}
 	out := []findings.Finding{}
+	var flows []FileFlow
 	files := 0
 	for i, r := range results {
 		if !ok[i] {
 			continue
 		}
 		files++
-		out = append(out, r...)
+		out = append(out, r.found...)
+		if len(r.flow.Funcs) > 0 {
+			flows = append(flows, r.flow)
+		}
 	}
 	slices.SortFunc(out, func(a, b findings.Finding) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), cmp.Compare(a.StartLine, b.StartLine), strings.Compare(a.RuleID, b.RuleID),
 			strings.Compare(a.Message, b.Message))
 	})
-	return out, files, warnings, nil
+	return out, files, flows, warnings, nil
 }
 
 // srcFile is one parsed file and its findings.
@@ -208,6 +224,7 @@ type srcFile struct {
 	tree *ts.Tree
 	root ts.Node
 	out  []findings.Finding
+	at   []ts.Node // the node each finding was reported at
 }
 
 // report adds a finding at n.
@@ -223,6 +240,7 @@ func (f *srcFile) report(n ts.Node, rule, msg string) {
 	}
 	f.out = append(f.out, findings.Finding{RuleID: rule, Level: level, Category: findings.Security, Path: f.rel,
 		StartLine: n.StartLine(), EndLine: n.EndLine(), Message: msg})
+	f.at = append(f.at, n)
 }
 
 // suppress marks the findings a comment on their first or last line

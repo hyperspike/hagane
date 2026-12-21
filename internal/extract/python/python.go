@@ -87,6 +87,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 	}
 	resolveRoutes(webs, byPath, ix)
 	resolveEntrypoints(ents, byPath)
+	addLambdas(lambdaFunctions(fsys, opts, ix), byPath)
 	files, w := resolve.Resolve(parsed)
 	extract.MarkReexports(files, reexp)
 	slices.SortFunc(models, func(a, b pyModel) int { return strings.Compare(a.key, b.key) })

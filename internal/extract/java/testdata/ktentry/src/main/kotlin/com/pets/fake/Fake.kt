@@ -10,3 +10,8 @@ class Fake : Runnable {
 
     override fun run() {}
 }
+
+// A RequestHandler from elsewhere.
+class FakeHandler : com.acme.RequestHandler<String, String> {
+    fun handleRequest(s: String, c: Any): String = s
+}

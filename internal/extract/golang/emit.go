@@ -98,6 +98,9 @@ type emitter struct {
 	anon []anonCall
 	// mux collects routers, their routes and middleware (middleware.go).
 	mux *muxState
+	// consumerFields caches each unit's message consumers kept on struct
+	// fields (entrypoints.go).
+	consumerFields map[*unit]*fieldConsumers
 }
 
 func newEmitter(s *state) *emitter {

@@ -88,6 +88,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			refs = append(refs, r.refs...)
 		}
 	}
+	deferredEntries(files, fsys, opts)
 	cmdEdges := picocliCommands(files)
 	out, w := resolve.Resolve(mods)
 	out, ext := addPackages(out, files)
@@ -114,6 +115,9 @@ type rawImport struct {
 	wildcard bool
 	// alias is a Kotlin `import a.B as C`'s C.
 	alias string
+	// members marks an import of a class's members: Java's `import
+	// static a.B.*`, Kotlin's `import a.B.*` (names ends with B).
+	members bool
 }
 
 // addPackages adds a package node per package, in its first file, with
@@ -315,7 +319,7 @@ func (f *file) importDecl(n ts.Node) {
 		f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, wildcard: true})
 	case star:
 		// import static a.b.C.*: C's members, not modelled; C itself.
-		f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, names: rest})
+		f.r.imports = append(f.r.imports, rawImport{line: line, pkg: pkg, names: rest, members: true})
 	case len(rest) > 0:
 		f.r.mod.Imports = append(f.r.mod.Imports, &resolve.Import{Line: line, Package: pkg,
 			Local: rest[len(rest)-1], Names: rest})
@@ -398,6 +402,9 @@ func (f *file) decl(n ts.Node, parent *resolve.Def) {
 			d.Type = typeRef(typ)
 			f.uses(typ, d, nil)
 			f.uses(dc.ChildByField("value"), d, locals(dc))
+			if parent.Kind == "interface" || hasModifier(n, "static") && hasModifier(n, "final") {
+				f.r.constant(d, typ.Text(), dc.ChildByField("value"))
+			}
 		}
 	case "static_initializer", "block":
 		f.uses(n, parent, locals(n))

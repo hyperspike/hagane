@@ -24,7 +24,7 @@ const GraphTool = "codeboard-graph"
 
 // GraphVersion is the graph rules' version; bump it with any change to a
 // rule or its messages.
-const GraphVersion = "2"
+const GraphVersion = "3"
 
 // Graph rule ids.
 const (
@@ -314,12 +314,14 @@ func (g *graphIndex) chain(r reach, entries []entry, k string) string {
 
 // Graph runs the graph rules over a commit's extraction. prior are the
 // commit's other findings (Go and source rules), whose security findings
-// an entry point may reach. opts is the commit, read to tell whether it
-// writes SQL with sqlc.
-func Graph(opts extract.Options, files []codegraph.File, prior []findings.Finding) []findings.Finding {
+// an entry point may reach, and summaries the analyses' function
+// summaries (FileFlow), which tell whether the entry's input flows to
+// them. opts is the commit, read to tell whether it writes SQL with sqlc.
+func Graph(opts extract.Options, files []codegraph.File, prior []findings.Finding, summaries []FileFlow) []findings.Finding {
 	g := indexGraph(files)
 	entries := g.entries()
 	r := g.reach(entries)
+	fl := g.flow(entries, summaries)
 	out := []findings.Finding{}
 
 	for _, f := range prior {
@@ -333,9 +335,22 @@ func Graph(opts extract.Options, files []codegraph.File, prior []findings.Findin
 		if _, ok := r.from[n.Key]; !ok {
 			continue
 		}
-		out = append(out, findings.Finding{RuleID: reachesPrefix + f.RuleID, Level: cmp.Or(f.Level, findings.LevelWarn),
-			Category: findings.Security, Path: f.Path, StartLine: f.StartLine, EndLine: f.EndLine,
-			Message: fmt.Sprintf("%s; reached from %s", strings.TrimSuffix(f.Message, "."), g.chain(r, entries, n.Key))})
+		msg := strings.TrimSuffix(f.Message, ".")
+		level := cmp.Or(f.Level, findings.LevelWarn)
+		switch s, ok := fl.reaching(f.Path, f.StartLine, f.RuleID); {
+		case ok:
+			// The entry's input itself reaches the line: the finding to fix
+			// first.
+			msg = fmt.Sprintf("%s; input flows to it from %s", msg, fl.describe(s))
+			level = findings.LevelError
+		case fl.known(f.Path, f.StartLine, f.RuleID):
+			msg = fmt.Sprintf("%s; reached from %s, but no entry's input was seen to flow to it", msg,
+				g.chain(r, entries, n.Key))
+		default:
+			msg = fmt.Sprintf("%s; reached from %s", msg, g.chain(r, entries, n.Key))
+		}
+		out = append(out, findings.Finding{RuleID: reachesPrefix + f.RuleID, Level: level, Category: findings.Security,
+			Path: f.Path, StartLine: f.StartLine, EndLine: f.EndLine, Message: msg})
 	}
 
 	if usesSQLC(opts) {

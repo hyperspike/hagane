@@ -1,0 +1,1 @@
+exports.SUBJECT = 'updates.*';

@@ -305,7 +305,7 @@ repository. Tree-sitter query rules and graph rules come later.
     repository: one, an `eval "$var=$pw"` in a dev script; 0.15 seconds
     for 52 files.
 - **Graph rules** (`internal/analyze/graph.go`, tool `codeboard-graph`,
-  version 2), over the commit's whole extraction across languages (a
+  version 3), over the commit's whole extraction across languages (a
   sync passes the one it just made; `findings analyze` extracts again).
   Entry points come in four classes, most exposed first:
   1. requests: HTTP routes (the handlers they call), the implementations
@@ -378,8 +378,74 @@ repository. Tree-sitter query rules and graph rules come later.
   command, which formats table names into `ALTER TABLE`. cloudnative-pg's
   14 reconcilers and argo-cd's informers and reconcilers add no
   findings. This repository, owncast and memos are unchanged.
-- Not built: data flow, that is, a route parameter that reaches the
-  built SQL rather than a route that reaches the function.
+- **Data flow** (graph rules version 3, `internal/analyze/flow.go`). A
+  reached finding now says whether the entry's input reaches the value
+  at its line, not only the function.
+  - **Function summaries.** The Go analysis (`goflow.go`, by `go/types`
+    object) and the source analysis (`srcflow.go`, by name, for Python,
+    JavaScript and TypeScript, Java and Kotlin) summarise each function:
+    - its parameters, the receiver (Go's, `self`, `cls`, `this`) left
+      out;
+    - for each call, which parameters each argument derives from, by
+      position (and by keyword in Python and Kotlin);
+    - for each finding of a reachable rule, which parameters the reported
+      value derives from (the query or script argument; for a call such
+      as `pickle.loads(x)`, its arguments).
+  - **Derivation.** Within a function it is flow-insensitive: a
+    variable assigned from an expression that mentions a parameter or
+    such a variable derives from it, and so do loop variables and
+    destructured names.
+    - A builder's or list's own writes fill it: `WriteString`, `append`,
+      `push`, `add`, `put` and the like.
+    - In Go, a pointer passed to a call fills from the call's other
+      arguments, and from a decoder's or binder's receiver
+      (`json.NewDecoder(r.Body).Decode(&v)`, gin's `ShouldBindJSON`).
+    - Other methods do not fill their object. An xorm session that a
+      table name was passed to does not taint what it then reads from
+      the database: that is what the first measurement on forgejo
+      reported falsely.
+    - A Flask or Quart module's imported `request` counts as an input of
+      the handler that reads it.
+  - **The walk.** Every parameter of an entry's handler holds the
+    entry's input (the request, the message, the command's arguments).
+    The graph rules walk `calls`, `invokes` and `indirect_call` edges,
+    class by class as for reach, carrying which parameter holds it. A
+    call edge from F to G passes it to G's parameter j when one of F's
+    calls named like G passes, at position j (or by G's parameter name),
+    an argument derived from the parameter holding it. Arguments past
+    G's last parameter go to the last (variadics). Edges carry no
+    argument lists, and the extractors keep one edge per caller and
+    callee, so calls are matched by the callee's name, not by line.
+  - **Messages.** A finding whose value derives from a parameter that
+    holds input is reported at level error, with the flow and the
+    parameter at each step: "input flows to it from route /items:
+    items(r) → list(t)". One whose function has a summary but no input
+    reaching it keeps its level and says "reached from …, but no
+    entry's input was seen to flow to it". Without a summary (C#, Rust,
+    shell, or a function the summaries could not map to a node) the
+    message is version 2's.
+  - **Limits.**
+    - Input carried between functions in fields, globals, channels,
+      closures returned to the caller or the database is not followed:
+      a handler that stores a value on its receiver and a method that
+      reads it are not joined.
+    - An inline handler (an entry whose handler is a function literal)
+      has no node, so every parameter of the functions it calls is taken
+      as input.
+    - Names stand for one variable throughout a function in the source
+      languages, so a shadowed name derives from both.
+    - Sanitisers are not known: an input checked against an allow-list,
+      or converted to a number, still flows.
+  - **Measured on 2026-12-21:**
+    - forgejo: one of its ten reached findings has a flow, from
+      `recreate-table`'s arguments, which choose the tables whose names
+      `renameTable` formats into `ALTER TABLE`. The other nine are table
+      and sequence names the code or the database supplies.
+    - memos: none of its 73 has a flow. Each joins constant `WHERE` or
+      `SET` fragments and passes the values as parameters, so the rule
+      now separates them from real injections.
+    - This repository and owncast have no reached findings of those
+      rules.
 
 ## Open questions
 

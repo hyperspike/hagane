@@ -2,6 +2,7 @@ package com.shop.msg;
 
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.cloud.stream.annotation.StreamListener;
+import org.springframework.cloud.stream.messaging.Sink;
 import org.springframework.jms.annotation.JmsListener;
 import org.springframework.kafka.annotation.KafkaListener;
 import io.awspring.cloud.sqs.annotation.SqsListener;

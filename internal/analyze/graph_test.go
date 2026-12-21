@@ -92,7 +92,7 @@ func TestGraph(t *testing.T) {
 		{RuleID: "assign", Category: findings.Correctness, Path: "api/h.go", StartLine: 37, Message: "not a security rule"},
 	}
 	sqlc := extract.Options{FS: fstest.MapFS{"db/sqlc.yaml": {Data: []byte("version: 2\n")}}}
-	got := Graph(sqlc, graphFixture(), prior)
+	got := Graph(sqlc, graphFixture(), prior, nil)
 	want := []struct {
 		rule, path string
 		line       int
@@ -132,7 +132,7 @@ func TestGraph(t *testing.T) {
 	}
 
 	// Without sqlc, SQL of a function's own is how the repository works.
-	for _, f := range Graph(extract.Options{FS: fstest.MapFS{}}, graphFixture(), nil) {
+	for _, f := range Graph(extract.Options{FS: fstest.MapFS{}}, graphFixture(), nil, nil) {
 		if f.RuleID == RuleRawSQL {
 			t.Errorf("raw SQL reported without sqlc: %+v", f)
 		}
@@ -149,7 +149,7 @@ func TestGraphChainShortened(t *testing.T) {
 	}
 	f.Edges = append(f.Edges, edge("h", "t", "references", 9))
 	files := []codegraph.File{f, {Path: "s.sql", Language: "sql", Nodes: []codegraph.Node{{Key: "t", Kind: "table", Name: "t"}}}}
-	got := Graph(extract.Options{FS: fstest.MapFS{"sqlc.json": {}}}, files, nil)
+	got := Graph(extract.Options{FS: fstest.MapFS{"sqlc.json": {}}}, files, nil, nil)
 	if len(got) != 1 || !strings.HasSuffix(got[0].Message, "route GET /: a → b → (3 more) → f → g → h") {
 		t.Fatalf("%+v", got)
 	}
@@ -210,7 +210,7 @@ func TestGraphEntryClasses(t *testing.T) {
 		{Key: "deploy/cron.yaml::CronJob/nightly-gc", Kind: "k8s_resource", Name: "nightly-gc", QualifiedName: "CronJob/nightly-gc"},
 	}, Edges: []codegraph.Edge{edge("deploy/cron.yaml::CronJob/nightly-gc", "w::command:tool gc", "references", 9)}}
 	sqlFile := codegraph.File{Path: "s.sql", Language: "sql", Nodes: []codegraph.Node{{Key: "t", Kind: "table", Name: "t"}}}
-	got := Graph(extract.Options{FS: fstest.MapFS{"sqlc.yaml": {}}}, []codegraph.File{code, cron, sqlFile}, nil)
+	got := Graph(extract.Options{FS: fstest.MapFS{"sqlc.yaml": {}}}, []codegraph.File{code, cron, sqlFile}, nil, nil)
 	want := map[int]string{
 		11: "reached from route GET /a: handleA → q1 → shared",
 		13: "reached from consumer orders (nats): onOrder → q2",

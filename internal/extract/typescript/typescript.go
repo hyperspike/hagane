@@ -135,7 +135,7 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 		reqCalls []reqCall
 		models   = map[string]map[string]any{}
 		reexp    = map[string][][2]string{}
-		entryNms = map[string]string{}
+		eps      []*fileEntries
 	)
 	mods, ok, warnings, err := ts.ParseFilesPrep(ctx, fsys, paths, lang, prep,
 		func(rel string, tree *ts.Tree) *resolve.Module {
@@ -152,8 +152,8 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			for k, a := range f.models {
 				models[k] = a
 			}
-			for k, n := range f.entryNames {
-				entryNms[k] = n
+			if f.entries != nil {
+				eps = append(eps, f.entries)
 			}
 			if len(f.reexports) > 0 {
 				reexp[rel] = f.reexports
@@ -173,9 +173,12 @@ func (Extractor) ExtractRefs(ctx context.Context, opts extract.Options) ([]codeg
 			parsed = append(parsed, m)
 		}
 	}
+	entryNms, renamed, cmdEdges := linkEntries(eps)
+	refs = renameRefs(refs, renamed)
 	files, w := resolve.Resolve(parsed)
 	extract.MarkModels(files, models)
 	nameEntries(files, entryNms)
+	files = commandEdges(files, cmdEdges)
 	markReexports(files, reexp)
 	refs = append(refs, resolveRPCs(pending, services)...)
 	sortRoutes(declared)
@@ -673,9 +676,9 @@ type file struct {
 	ext          map[string]extBinding
 	localImports map[string]localImport
 	reexports    [][2]string
-	// entryNames are the names of the file's schedule, consumer and
-	// command nodes by key, given after resolution (entrypoints.go).
-	entryNames map[string]string
+	// entries are the file's schedule, consumer and command nodes and
+	// what linking them across files needs (entrylink.go).
+	entries *fileEntries
 }
 
 func (f *file) module() *resolve.Module {

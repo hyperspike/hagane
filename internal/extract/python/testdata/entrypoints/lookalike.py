@@ -41,3 +41,8 @@ def work():
 
 
 worker.add_job(work, "interval", minutes=1)
+
+
+@registry.callback()
+def not_callback():
+    pass

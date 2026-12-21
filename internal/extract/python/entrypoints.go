@@ -45,7 +45,15 @@ import (
 //   - Kafka: a function that iterates over a kafka-python KafkaConsumer it
 //     constructs (aiokafka's AIOKafkaConsumer with async for), or calls
 //     .poll() or .consume() on a confluent-kafka Consumer; one node per
-//     topic (constructor arguments or subscribe([...])).
+//     topic (constructor arguments or subscribe([...])). A consumer a
+//     class keeps on an attribute (self.consumer = KafkaConsumer(...) in
+//     __init__) makes each method that reads it a handler.
+//   - rq, rq-scheduler and django-rq (rq.go).
+//   - AWS Lambda handlers named by SAM, CloudFormation and Serverless
+//     templates (lambda.go).
+//
+// Topics, queues, task names and specs resolve module-level and class
+// constants across modules (constants.go); keys use the resolved value.
 //   - kopf: @kopf.on.create, update, delete, resume and event; one node
 //     per handler and resource ("zalando.org/v1/kopfexamples"), with the
 //     events in attrs.events.
@@ -55,8 +63,12 @@ import (
 // typer's @app.command() on a typer.Typer(). The path is the groups'
 // names and the command's, joined by spaces, each name= or the
 // function's name with _ as -; add_command(cmd, name=) and
-// add_typer(app, name=) nest them. A typer app without a name adds no
-// word.
+// add_typer(app, name=) nest them, across modules: a command or group
+// imported from another module, or a group imported (or re-exported) and
+// given subcommands there, gets its full path. A typer app without a name
+// adds no word, unless it is added under another and has a callback,
+// whose name is then its word; @app.callback() is the app's own command
+// (none for an unnamed root app).
 
 // pyObj is an object entry points hang off: a Celery or faust app, an
 // APScheduler scheduler, a typer app or a click group.
@@ -88,6 +100,10 @@ type pyEntry struct {
 	sig     string
 	summary string
 	attrs   map[string]any
+	// objSource: the source is the receiver's name (an rq queue's), or
+	// the framework's when it has none. group: the command is the receiver
+	// group's own (a typer callback).
+	objSource, group bool
 }
 
 // pyMount nests a command or typer app under a group.
@@ -102,6 +118,21 @@ type entries struct {
 	aliases map[string][2]string // imported names, for re-exported objects
 	mounts  []pyMount
 	items   []pyEntry
+	// consts are the module-level constants by name ("ORDERS",
+	// "Topics.ORDERS"), stars the files the module star-imports, and vals
+	// the values the items' placeholders stand for (constants.go).
+	consts map[string]pyVal
+	stars  []string
+	vals   []pyVal
+	// callbacks are typer @app.callback() functions' words, by app.
+	callbacks []pyCallback
+}
+
+// pyCallback is a typer app's callback, which names a sub-app added
+// without a name.
+type pyCallback struct {
+	app  [2]string
+	word string
 }
 
 var (
@@ -195,18 +226,10 @@ func commandWord(call ts.Node, fn string) string {
 	return strings.ReplaceAll(fn, "_", "-")
 }
 
-// valueText is an argument's value as written, a plain string unquoted.
-func valueText(n ts.Node) string {
-	if s, ok := plainString(n); ok {
-		return s
-	}
-	return resolve.Flatten(n.Text())
-}
-
 // triggerSpec is an APScheduler trigger and its arguments, from the
 // arguments after the first skip positional ones; "" without a cron or
 // interval trigger.
-func triggerSpec(call ts.Node, skip int) string {
+func (f *file) triggerSpec(call ts.Node, skip int) string {
 	var trigger ts.Node
 	var parts []string
 	pos := 0
@@ -217,7 +240,7 @@ func triggerSpec(call ts.Node, skip int) string {
 			case name == "trigger":
 				trigger = a.ChildByField("value")
 			case !apsOptions[name]:
-				parts = append(parts, name+"="+valueText(a.ChildByField("value")))
+				parts = append(parts, name+"="+f.text(a.ChildByField("value")))
 			}
 			continue
 		}
@@ -243,11 +266,11 @@ func triggerSpec(call ts.Node, skip int) string {
 }
 
 // kwSpec writes the named keyword arguments of call: "interval=60".
-func kwSpec(call ts.Node, names ...string) string {
+func (f *file) kwSpec(call ts.Node, names ...string) string {
 	var parts []string
 	for _, n := range names {
 		if v := kwArg(call, n); !v.IsNull() {
-			parts = append(parts, n+"="+valueText(v))
+			parts = append(parts, n+"="+f.text(v))
 		}
 	}
 	return strings.Join(parts, " ")
@@ -266,6 +289,7 @@ func (f *file) entrypoints(root ts.Node) {
 			e.aliases[imp.Local] = [2]string{imp.File, imp.Names[0]}
 		}
 	}
+	f.constants(root)
 	topics := map[string]string{} // faust: variable -> topic name
 	for _, st := range root.NamedChildren() {
 		if st.Kind() != "expression_statement" {
@@ -292,9 +316,15 @@ func (f *file) entrypoints(root ts.Node) {
 			e.objs[v] = pyObj{kind: "click", name: commandWord(right, v)}
 		case full == "flask_apscheduler.APScheduler" || strings.HasPrefix(full, "apscheduler.") && strings.HasSuffix(full, "Scheduler"):
 			e.objs[v] = pyObj{kind: "apscheduler"}
+		case rqQueues[full]:
+			e.objs[v] = pyObj{kind: "rq", name: f.rqQueueName(right, 0)}
+		case rqSchedulers[full]:
+			e.objs[v] = pyObj{kind: "rq-scheduler", name: f.rqQueueName(right, 0)}
 		case fn.Kind() == "attribute" && fn.ChildByField("attribute").Text() == "topic":
-			if s, ok := firstString(right.ChildByField("arguments")); ok {
-				topics[v] = s
+			if args := right.ChildByField("arguments").NamedChildren(); len(args) > 0 && args[0].Kind() != "keyword_argument" {
+				if s, ok := f.str(args[0]); ok {
+					topics[v] = s
+				}
 			}
 		}
 	}
@@ -304,6 +334,8 @@ func (f *file) entrypoints(root ts.Node) {
 			f.entryDecorators(n, topics)
 		case "function_definition":
 			f.kafkaConsumers(n)
+		case "class_definition":
+			f.kafkaFields(n)
 		case "assignment":
 			l := n.ChildByField("left")
 			name := l.Text()
@@ -369,12 +401,12 @@ func (f *file) entryDecorators(n ts.Node, topics map[string]string) {
 			return &f.entry.items[len(f.entry.items)-1]
 		}
 		celery := func(need string) {
-			task := kwString(call, "name")
+			task := f.strKw(call, "name")
 			if task == "" {
 				task = qualify(f.dotted, name)
 			}
 			if x := add(extract.ConsumerKind, "celery", need, task); x != nil {
-				if q := kwString(call, "queue"); q != "" {
+				if q := f.strKw(call, "queue"); q != "" {
 					x.attrs = map[string]any{"queue": q}
 				}
 			}
@@ -388,16 +420,34 @@ func (f *file) entryDecorators(n ts.Node, topics map[string]string) {
 			celery("")
 		case celeryPeriodic[full]:
 			if v := kwArg(call, "run_every"); !v.IsNull() {
-				add(extract.ScheduleKind, "celery", "", resolve.Flatten(v.Text()))
+				add(extract.ScheduleKind, "celery", "", f.text(v))
 			}
 		case full == "dramatiq.actor":
-			actor := kwString(call, "actor_name")
+			actor := f.strKw(call, "actor_name")
 			if actor == "" {
 				actor = name
 			}
 			if x := add(extract.ConsumerKind, "dramatiq", "", actor); x != nil {
-				if q := kwString(call, "queue_name"); q != "" {
+				if q := f.strKw(call, "queue_name"); q != "" {
 					x.attrs = map[string]any{"queue": q}
+				}
+			}
+		case rqJobs[full]:
+			queue := "rq"
+			if !call.IsNull() {
+				q := kwArg(call, "queue")
+				if args := call.ChildByField("arguments").NamedChildren(); q.IsNull() && len(args) > 0 && args[0].Kind() != "keyword_argument" {
+					q = args[0]
+				}
+				if !q.IsNull() {
+					queue = f.rqQueueArg(q)
+				}
+			}
+			if x := add(extract.ConsumerKind, "rq", "", queue); x != nil && !call.IsNull() {
+				// A queue imported from another module names it.
+				if q := call.ChildByField("arguments").NamedChildren(); len(q) > 0 && (q[0].Kind() == "identifier" || q[0].Kind() == "attribute") &&
+					f.boundCall(q[0]).IsNull() {
+					x.receiver, x.objSource = f.routerID(q[0]), true
 				}
 			}
 		case full == "click.command" || full == "click.group":
@@ -407,7 +457,7 @@ func (f *file) entryDecorators(n ts.Node, topics map[string]string) {
 			}
 			add(extract.CommandKind, "click", "", word)
 		case full == "kopf.timer" || full == "kopf.on.timer":
-			if spec := kwSpec(call, "interval", "idle", "initial_delay"); spec != "" {
+			if spec := f.kwSpec(call, "interval", "idle", "initial_delay"); spec != "" {
 				if x := add(extract.ScheduleKind, "kopf", "", spec); x != nil {
 					if r := kopfResource(call); r != "" {
 						x.attrs = map[string]any{"resource": r}
@@ -430,11 +480,11 @@ func (f *file) entryDecorators(n ts.Node, topics map[string]string) {
 		case full != "" || attr == "":
 		case attr == "task":
 			celery("celery")
-			if spec := triggerSpec(call, 0); spec != "" {
+			if spec := f.triggerSpec(call, 0); spec != "" {
 				add(extract.ScheduleKind, "apscheduler", "apscheduler", spec)
 			}
 		case attr == "scheduled_job":
-			add(extract.ScheduleKind, "apscheduler", "apscheduler", triggerSpec(call, 0))
+			add(extract.ScheduleKind, "apscheduler", "apscheduler", f.triggerSpec(call, 0))
 		case attr == "agent":
 			src := "faust"
 			if args := call.ChildByField("arguments").NamedChildren(); len(args) > 0 && args[0].Kind() != "keyword_argument" {
@@ -442,24 +492,28 @@ func (f *file) entryDecorators(n ts.Node, topics map[string]string) {
 				case a.Kind() == "identifier" && topics[a.Text()] != "":
 					src = topics[a.Text()]
 				case a.Kind() == "call":
-					if s, ok := firstString(a.ChildByField("arguments")); ok {
-						src = s
-					} else {
-						src = resolve.Flatten(a.Text())
+					src = resolve.Flatten(a.Text())
+					if args := a.ChildByField("arguments").NamedChildren(); len(args) > 0 && args[0].Kind() != "keyword_argument" {
+						if s, ok := f.str(args[0]); ok {
+							src = s
+						}
 					}
 				default:
-					src = valueText(a)
+					src = f.text(a)
 				}
 			}
 			add(extract.ConsumerKind, "faust", "faust", src)
 		case attr == "timer" && !call.IsNull():
-			spec := kwSpec(call, "interval")
+			spec := f.kwSpec(call, "interval")
 			if args := call.ChildByField("arguments").NamedChildren(); spec == "" && len(args) > 0 {
-				spec = valueText(args[0])
+				spec = f.text(args[0])
 			}
 			add(extract.ScheduleKind, "faust", "faust", spec)
 		case attr == "crontab" && !call.IsNull():
-			s, _ := firstString(call.ChildByField("arguments"))
+			var s string
+			if args := call.ChildByField("arguments").NamedChildren(); len(args) > 0 && args[0].Kind() != "keyword_argument" {
+				s, _ = f.str(args[0])
+			}
 			add(extract.ScheduleKind, "faust", "faust", s)
 		case attr == "command" || attr == "group":
 			word := commandWord(call, name)
@@ -469,6 +523,11 @@ func (f *file) entryDecorators(n ts.Node, topics map[string]string) {
 			add(extract.CommandKind, "click", "click", word)
 			if attr == "command" {
 				add(extract.CommandKind, "typer", "typer", word)
+			}
+		case attr == "callback" && !call.IsNull():
+			if x := add(extract.CommandKind, "typer", "typer", "callback"); x != nil {
+				x.group, x.source = true, kwString(call, "name")
+				f.entry.callbacks = append(f.entry.callbacks, pyCallback{app: x.receiver, word: commandWord(ts.Node{}, name)})
 			}
 		}
 	}
@@ -515,7 +574,7 @@ func (f *file) registration(n ts.Node) {
 	sig := resolve.Flatten(clipLine(n.Text()))
 	switch fn.ChildByField("attribute").Text() {
 	case "add_job":
-		spec := triggerSpec(n, 1)
+		spec := f.triggerSpec(n, 1)
 		h := kwArg(n, "func")
 		if h.IsNull() && len(args) > 0 && args[0].Kind() != "keyword_argument" {
 			h = args[0]
@@ -562,9 +621,14 @@ func (f *file) registration(n ts.Node) {
 			handler: path, from: from, start: line, end: end, sig: sig})
 	case "add_command", "add_typer":
 		if len(args) > 0 && args[0].Kind() != "keyword_argument" {
-			f.entry.mounts = append(f.entry.mounts, pyMount{parent: f.routerID(obj), child: f.routerID(args[0]),
-				name: kwString(n, "name")})
+			name := kwString(n, "name")
+			if len(args) > 1 && name == "" {
+				name, _ = plainString(args[1])
+			}
+			f.entry.mounts = append(f.entry.mounts, pyMount{parent: f.routerID(obj), child: f.routerID(args[0]), name: name})
 		}
+	case "enqueue", "enqueue_call", "enqueue_in", "enqueue_at", "cron", "schedule":
+		f.rqCall(n, fn.ChildByField("attribute").Text(), obj, args)
 	case "update":
 		if v := kwArg(n, "beat_schedule"); !v.IsNull() {
 			f.beat(v)
@@ -591,9 +655,9 @@ func (f *file) beat(dict ts.Node) {
 			k, _ := plainString(q.ChildByField("key"))
 			switch k {
 			case "task":
-				task, _ = plainString(q.ChildByField("value"))
+				task, _ = f.str(q.ChildByField("value"))
 			case "schedule":
-				spec = resolve.Flatten(q.ChildByField("value").Text())
+				spec = f.text(q.ChildByField("value"))
 			}
 		}
 		if task == "" || spec == "" {
@@ -612,6 +676,84 @@ func (f *file) beat(dict ts.Node) {
 var kafkaFrameworks = map[string]string{"kafka.KafkaConsumer": "kafka-python", "confluent_kafka.Consumer": "confluent-kafka",
 	"confluent_kafka.DeserializingConsumer": "confluent-kafka", "aiokafka.AIOKafkaConsumer": "aiokafka"}
 
+// kafkaReads are the methods that read a consumer's messages.
+var kafkaReads = map[string]bool{"poll": true, "consume": true, "getone": true, "getmany": true}
+
+// kafkaConsumer is a Kafka consumer a function or class constructs.
+type kafkaConsumer struct {
+	framework  string
+	topics     []string
+	start, end int
+	sig        string
+	used       bool
+}
+
+// kafkaConsumer is the consumer call constructs, or nil. Positional
+// arguments are topics, except for confluent-kafka, whose first is the
+// configuration.
+func (f *file) kafkaConsumer(call ts.Node) *kafkaConsumer {
+	if call.Kind() != "call" {
+		return nil
+	}
+	fw := kafkaFrameworks[f.extPath(call.ChildByField("function"))]
+	if fw == "" {
+		return nil
+	}
+	c := &kafkaConsumer{framework: fw, start: call.StartLine(), end: call.EndLine(), sig: resolve.Flatten(clipLine(call.Text()))}
+	if fw != "confluent-kafka" {
+		for _, a := range call.ChildByField("arguments").NamedChildren() {
+			if a.Kind() == "keyword_argument" {
+				continue
+			}
+			if s, ok := f.str(a); ok {
+				c.topics = append(c.topics, s)
+			}
+		}
+	}
+	return c
+}
+
+// subscribe adds the topics of a subscribe([...]) call.
+func (f *file) subscribe(c *kafkaConsumer, call ts.Node) {
+	a := kwArg(call, "topics")
+	if args := call.ChildByField("arguments").NamedChildren(); a.IsNull() && len(args) > 0 && args[0].Kind() != "keyword_argument" {
+		a = args[0]
+	}
+	if a.Kind() == "list" || a.Kind() == "tuple" || a.Kind() == "set" {
+		for _, t := range a.NamedChildren() {
+			if s, ok := f.str(t); ok {
+				c.topics = append(c.topics, s)
+			}
+		}
+	} else if s, ok := f.str(a); ok {
+		c.topics = append(c.topics, s)
+	}
+}
+
+// addKafka records a consumer read by the function d, one node per topic.
+func (f *file) addKafka(c *kafkaConsumer, d *resolve.Def) {
+	topics := c.topics
+	if len(topics) == 0 {
+		topics = []string{c.framework}
+	}
+	for _, t := range topics {
+		f.entry.items = append(f.entry.items, pyEntry{kind: extract.ConsumerKind, framework: c.framework, source: t,
+			handler: f.member(d), from: f.rel, start: c.start, end: c.end, sig: c.sig, summary: d.Summary})
+	}
+}
+
+// bodyWalk walks a function's body, not the functions and classes in it.
+func bodyWalk(fn ts.Node, visit func(ts.Node)) {
+	fn.ChildByField("body").Walk(func(x ts.Node) bool {
+		switch x.Kind() {
+		case "function_definition", "class_definition", "lambda", "decorated_definition":
+			return false
+		}
+		visit(x)
+		return true
+	})
+}
+
 // kafkaConsumers records the Kafka consumers a function constructs and
 // reads from: iterating over it, or calling poll, consume, getone or
 // getmany on it.
@@ -619,39 +761,16 @@ func (f *file) kafkaConsumers(fn ts.Node) {
 	if f.ext == nil {
 		return
 	}
-	type consumer struct {
-		framework  string
-		topics     []string
-		start, end int
-		sig        string
-		used       bool
-	}
-	var all []*consumer
-	vars := map[string]*consumer{}
-	construct := func(call ts.Node) *consumer {
-		fw := kafkaFrameworks[f.extPath(call.ChildByField("function"))]
-		if fw == "" {
-			return nil
-		}
-		c := &consumer{framework: fw, start: call.StartLine(), end: call.EndLine(), sig: resolve.Flatten(clipLine(call.Text()))}
-		for _, a := range call.ChildByField("arguments").NamedChildren() {
-			if s, ok := plainString(a); ok {
-				c.topics = append(c.topics, s)
-			}
-		}
-		all = append(all, c)
-		return c
-	}
-	fn.ChildByField("body").Walk(func(x ts.Node) bool {
+	var all []*kafkaConsumer
+	vars := map[string]*kafkaConsumer{}
+	bodyWalk(fn, func(x ts.Node) {
 		switch x.Kind() {
-		case "function_definition", "class_definition", "lambda", "decorated_definition":
-			return false
 		case "assignment":
 			l, r := x.ChildByField("left"), x.ChildByField("right")
-			if l.Kind() == "identifier" && r.Kind() == "call" {
-				if c := construct(r); c != nil {
+			if l.Kind() == "identifier" {
+				if c := f.kafkaConsumer(r); c != nil {
 					vars[l.Text()] = c
-					return false
+					all = append(all, c)
 				}
 			}
 		case "for_statement":
@@ -661,8 +780,9 @@ func (f *file) kafkaConsumers(fn ts.Node) {
 					c.used = true
 				}
 			case "call":
-				if c := construct(r); c != nil {
+				if c := f.kafkaConsumer(r); c != nil {
 					c.used = true
+					all = append(all, c)
 				}
 			}
 		case "call":
@@ -674,22 +794,13 @@ func (f *file) kafkaConsumers(fn ts.Node) {
 			if c == nil {
 				break
 			}
-			switch cf.ChildByField("attribute").Text() {
-			case "poll", "consume", "getone", "getmany":
+			switch m := cf.ChildByField("attribute").Text(); {
+			case kafkaReads[m]:
 				c.used = true
-			case "subscribe":
-				a := kwArg(x, "topics")
-				if args := x.ChildByField("arguments").NamedChildren(); a.IsNull() && len(args) > 0 {
-					a = args[0]
-				}
-				for _, t := range a.NamedChildren() {
-					if s, ok := plainString(t); ok {
-						c.topics = append(c.topics, s)
-					}
-				}
+			case m == "subscribe":
+				f.subscribe(c, x)
 			}
 		}
-		return true
 	})
 	var d *resolve.Def
 	for _, c := range all {
@@ -701,13 +812,89 @@ func (f *file) kafkaConsumers(fn ts.Node) {
 				return
 			}
 		}
-		topics := c.topics
-		if len(topics) == 0 {
-			topics = []string{c.framework}
+		f.addKafka(c, d)
+	}
+}
+
+// kafkaFields records the Kafka consumers a class keeps on an attribute
+// (self.consumer = KafkaConsumer(...), in __init__ or any method) and
+// reads in a method: the method that reads it is the handler, whether or
+// not it is the one that constructs it. subscribe on the attribute, in
+// any method, adds topics.
+func (f *file) kafkaFields(class ts.Node) {
+	if f.ext == nil {
+		return
+	}
+	var methods []ts.Node
+	for _, st := range class.ChildByField("body").NamedChildren() {
+		if st.Kind() == "decorated_definition" {
+			st = st.ChildByField("definition")
 		}
-		for _, t := range topics {
-			f.entry.items = append(f.entry.items, pyEntry{kind: extract.ConsumerKind, framework: c.framework, source: t,
-				handler: f.member(d), from: f.rel, start: c.start, end: c.end, sig: c.sig, summary: d.Summary})
+		if st.Kind() == "function_definition" {
+			methods = append(methods, st)
+		}
+	}
+	field := func(n ts.Node) string {
+		if p := chain(n); len(p) == 2 && p[0] == resolve.Self {
+			return p[1]
+		}
+		return ""
+	}
+	fields := map[string]*kafkaConsumer{}
+	var order []string
+	readers := map[string][]ts.Node{}
+	for _, m := range methods {
+		bodyWalk(m, func(x ts.Node) {
+			read := ""
+			switch x.Kind() {
+			case "assignment":
+				if a := field(x.ChildByField("left")); a != "" {
+					if c := f.kafkaConsumer(x.ChildByField("right")); c != nil {
+						if old := fields[a]; old != nil {
+							c.topics = append(c.topics, old.topics...)
+						} else {
+							order = append(order, a)
+						}
+						fields[a] = c
+					}
+				}
+			case "for_statement":
+				read = field(x.ChildByField("right"))
+			case "call":
+				cf := x.ChildByField("function")
+				if cf.Kind() != "attribute" {
+					break
+				}
+				a := field(cf.ChildByField("object"))
+				switch name := cf.ChildByField("attribute").Text(); {
+				case a == "":
+				case kafkaReads[name]:
+					read = a
+				case name == "subscribe":
+					c := fields[a]
+					if c == nil {
+						// Subscribed before the constructor is seen: kept for it.
+						c = &kafkaConsumer{}
+						fields[a] = c
+						order = append(order, a)
+					}
+					f.subscribe(c, x)
+				}
+			}
+			if read != "" && !slices.ContainsFunc(readers[read], func(n ts.Node) bool { return n.StartByte() == m.StartByte() }) {
+				readers[read] = append(readers[read], m)
+			}
+		})
+	}
+	for _, a := range order {
+		c := fields[a]
+		if c.framework == "" {
+			continue
+		}
+		for _, m := range readers[a] {
+			if d := f.defOf(m); d != nil {
+				f.addKafka(c, d)
+			}
 		}
 	}
 }
@@ -724,16 +911,41 @@ func resolveEntrypoints(ents map[string]entries, mods map[string]*resolve.Module
 	aliases := map[[2]string][2]string{}
 	mounts := map[[2]string]pyMount{}
 	for _, rel := range files {
-		e := ents[rel]
-		for v, o := range e.objs {
-			objs[[2]string{rel, v}] = o
-		}
-		for v, a := range e.aliases {
+		for v, a := range ents[rel].aliases {
 			aliases[[2]string{rel, v}] = a
 		}
+	}
+	// canon follows re-exports to the declaration.
+	canon := func(id [2]string) [2]string {
+		for range 4 {
+			a, ok := aliases[id]
+			if !ok {
+				break
+			}
+			id = a
+		}
+		return id
+	}
+	// Constants in sources, specs, task names and attributes.
+	cs := newConsts(ents, aliases)
+	for _, rel := range files {
+		e := ents[rel]
+		for i := range e.items {
+			it := &e.items[i]
+			it.source, it.task = cs.sub(rel, it.source), cs.sub(rel, it.task)
+			for k, v := range it.attrs {
+				if s, ok := v.(string); ok {
+					it.attrs[k] = cs.sub(rel, s)
+				}
+			}
+		}
+		for v, o := range e.objs {
+			o.name = cs.sub(rel, o.name)
+			objs[[2]string{rel, v}] = o
+		}
 		for _, m := range e.mounts {
-			if _, seen := mounts[m.child]; !seen {
-				mounts[m.child] = m
+			if c := canon(m.child); mounts[c] == (pyMount{}) {
+				mounts[c] = m
 			}
 		}
 	}
@@ -751,6 +963,15 @@ func resolveEntrypoints(ents map[string]entries, mods map[string]*resolve.Module
 			id = a
 		}
 		return id, pyObj{}, false
+	}
+	// callbacks name typer sub-apps added without a name.
+	callbacks := map[[2]string]string{}
+	for _, rel := range files {
+		for _, cb := range ents[rel].callbacks {
+			if id, _, ok := find(cb.app); ok && callbacks[id] == "" {
+				callbacks[id] = cb.word
+			}
+		}
 	}
 	// valid: a click group declared under another (@cli.group()) counts
 	// only when that one is a click group too.
@@ -778,6 +999,9 @@ func resolveEntrypoints(ents map[string]entries, mods map[string]*resolve.Module
 				if m.name != "" {
 					name = m.name
 				}
+				if name == "" && o.kind == "typer" {
+					name = callbacks[id2]
+				}
 			}
 			if name != "" {
 				words = append(words, name)
@@ -798,7 +1022,7 @@ func resolveEntrypoints(ents map[string]entries, mods map[string]*resolve.Module
 			return valid(e.receiver, e.need, 0)
 		}
 		_, o, ok := find(e.receiver)
-		return ok && o.kind == e.need
+		return ok && slices.Contains(strings.Split(e.need, "|"), o.kind)
 	}
 	// Celery task names, for beat entries.
 	type taskRef struct {
@@ -837,6 +1061,14 @@ func resolveEntrypoints(ents map[string]entries, mods map[string]*resolve.Module
 				}
 				e.from, e.handler = t.from, t.handler
 			}
+			if e.objSource {
+				if _, o, ok := find(e.receiver); ok && (o.kind == "rq" || o.kind == "rq-scheduler") {
+					e.source = o.name
+				}
+				if e.source == "" {
+					e.source = "rq"
+				}
+			}
 			var key, name, qual string
 			switch e.kind {
 			case extract.CommandKind:
@@ -848,10 +1080,21 @@ func resolveEntrypoints(ents map[string]entries, mods map[string]*resolve.Module
 					}
 				}
 				var words []string
-				if parent != ([2]string{}) {
-					words = pathOf(parent)
+				switch {
+				case e.group:
+					// A typer callback: the app's own command.
+					if words = pathOf(e.receiver); len(words) == 0 && word != "" {
+						words = []string{word}
+					}
+					if len(words) == 0 {
+						continue
+					}
+					word = words[len(words)-1]
+				case parent != ([2]string{}):
+					words = append(pathOf(parent), word)
+				default:
+					words = []string{word}
 				}
-				words = append(words, word)
 				if !slices.ContainsFunc(words, func(w string) bool { return !extract.CommandName(w) }) {
 					qual = strings.Join(words, " ")
 					key, name = rel+"::command:"+qual, word

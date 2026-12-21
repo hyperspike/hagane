@@ -1,0 +1,21 @@
+spring:
+  cloud:
+    function:
+      definition: orders;enrich;ticks
+    stream:
+      function:
+        bindings:
+          enrich-in-0: enrichInput
+      bindings:
+        orders-in-0:
+          destination: shop.orders,shop.retries
+        enrichInput:
+          destination: raw
+        ticks-out-0:
+          destination: clock
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  cloud.stream.bindings.orders-in-0.destination: dev.orders

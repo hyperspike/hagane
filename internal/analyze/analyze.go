@@ -108,6 +108,8 @@ type Result struct {
 	Packages int
 	Duration time.Duration
 	Warnings []string
+	// Flows are the packages' function summaries, for the graph rules.
+	Flows []FileFlow
 }
 
 // Options are an analysis's inputs besides the commit's files.
@@ -136,9 +138,11 @@ func Go(ctx context.Context, opts extract.Options, o Options) (Result, error) {
 			return Result{}, err
 		}
 		p := Package{Fset: tp.Fset, Files: tp.Files, Paths: tp.Paths, Pkg: tp.Pkg, Info: tp.Info}
-		res.Run.Findings = append(res.Run.Findings, Analyze(p, func(name string) ([]byte, error) {
+		found, flows := analyzeFlows(p, func(name string) ([]byte, error) {
 			return fs.ReadFile(fsys, name)
-		}, &res.Warnings)...)
+		}, &res.Warnings)
+		res.Run.Findings = append(res.Run.Findings, found...)
+		res.Flows = append(res.Flows, flows...)
 	}
 	slices.SortFunc(res.Run.Findings, func(a, b findings.Finding) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), cmp.Compare(a.StartLine, b.StartLine), strings.Compare(a.RuleID, b.RuleID),
@@ -151,7 +155,15 @@ func Go(ctx context.Context, opts extract.Options, o Options) (Result, error) {
 // Analyze runs the set on one package and returns its findings. Generated
 // files are skipped, and the security rules skip test files.
 func Analyze(p Package, readFile func(string) ([]byte, error), warnings *[]string) []findings.Finding {
+	out, _ := analyzeFlows(p, readFile, warnings)
+	return out
+}
+
+// analyzeFlows is Analyze, with the package's function summaries for the
+// graph rules' data flow (FileFlow).
+func analyzeFlows(p Package, readFile func(string) ([]byte, error), warnings *[]string) ([]findings.Finding, []FileFlow) {
 	var out []findings.Finding
+	sinks := map[string][]goSink{}
 	gen, test := map[string]bool{}, map[string]bool{}
 	notes := map[string]map[int][]string{} // path -> line -> comments on it
 	for i, f := range p.Files {
@@ -184,6 +196,12 @@ func Analyze(p Package, readFile func(string) ([]byte, error), warnings *[]strin
 	}
 	diags, w := run(p, security, readFile)
 	add(diags, findings.Security)
+	for _, d := range diags {
+		if slices.Contains(reachable, d.Analyzer) {
+			sinks[d.Path] = append(sinks[d.Path], goSink{rule: d.Analyzer, line: d.Line, pos: d.pos})
+		}
+	}
+	flows := goFlows(p, func(path string) bool { return gen[path] || test[path] }, sinks)
 	*warnings = append(*warnings, w...)
 	fill(p)
 	unknown := unknownSpans(p)
@@ -196,7 +214,7 @@ func Analyze(p Package, readFile func(string) ([]byte, error), warnings *[]strin
 	})
 	add(diags, findings.Correctness)
 	*warnings = append(*warnings, w...)
-	return out
+	return out, flows
 }
 
 // suppressed reports whether a comment on the finding's line suppresses
@@ -251,7 +269,7 @@ func All(ctx context.Context, opts extract.Options, o Options) (Commit, error) {
 	if err != nil {
 		return Commit{}, err
 	}
-	src, files, warnings, err := Source(ctx, opts)
+	src, files, srcFlows, warnings, err := source(ctx, opts)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -267,7 +285,8 @@ func All(ctx context.Context, opts extract.Options, o Options) (Commit, error) {
 	}
 	return Commit{
 		Runs: []findings.Run{g.Run, {Tool: SourceTool, Version: SourceVersion, Findings: src},
-			{Tool: GraphTool, Version: GraphVersion, Findings: Graph(opts, graph, slices.Concat(g.Run.Findings, src))}},
+			{Tool: GraphTool, Version: GraphVersion, Findings: Graph(opts, graph, slices.Concat(g.Run.Findings, src),
+				slices.Concat(g.Flows, srcFlows))}},
 		Packages: g.Packages, Files: files, Duration: time.Since(start), Warnings: warnings,
 	}, nil
 }
