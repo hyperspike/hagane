@@ -308,7 +308,8 @@ func (g *graphTools) register(s *mcp.Server) {
 		"and the groups it belongs to: endpoint flows (an rpc, operation or route with its callers in any language, handlers and middleware) "+
 		"and change sets (3+ files that change together). external_uses lists the symbols it uses in dependencies (cobra.Command.Execute), "+
 		"each with the dependency graph's node once fetched; pass that dependency and the node's key back to graph_node or graph_source "+
-		"to read it. On a dependency's node, used_by lists the code in your scopes that uses it. A function or method carries its "+
+		"to read it. On a dependency's node, used_by lists the code in your scopes that uses it. On a package or file, rules lists the "+
+		"architecture rules (.codeboard/rules) that name its module or that it breaks, with the violations involving it. A function or method carries its "+
 		"complexity and nesting; file_commits says how often its file changed recently, and hotspot marks complex code that changes often. "+
 		"For writers of the scope, findings lists CI's lint and security findings inside the node (a file: the whole file; a declaration: its lines, so a class holds its methods where they nest)."), g.node)
 	mcp.AddTool(s, add("graph_neighbors", "List a node's direct neighbours: out = what it calls, imports or inherits; in = what calls, imports or inherits it. "+
@@ -501,6 +502,9 @@ func (g *graphTools) node(ctx context.Context, req *mcp.CallToolRequest, in grap
 		out := map[string]any{"graph": gr, "outgoing": d.Out, "incoming": d.In, "groups": d.Groups}
 		if len(d.ExternalUses) > 0 {
 			out["external_uses"] = d.ExternalUses
+		}
+		if len(d.Rules) > 0 {
+			out["rules"] = d.Rules
 		}
 		if len(d.UsedBy) > 0 {
 			out["used_by"] = d.UsedBy

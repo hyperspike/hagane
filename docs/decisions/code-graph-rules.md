@@ -10,8 +10,12 @@ summary, so also in `pr_impact` and `pr_triage`) and `codeboard client
 diagram` (`module-diff-diagram.md`). Both compare the head's rules against
 each branch's module graph, each the other's baseline (`RuleChanges`). A
 `graph_diff` from ingest history (`since`) has none, as an older commit's
-module graph cannot be rebuilt. Not yet built: rules on `graph_node`, the
-signal on introduction and the MCP prompts. Code:
+module graph cannot be rebuilt. `graph_node` on a package or file lists
+the rules that name its module or that it breaks (an `allow` rule names
+only the modules allowed), with the violations involving it
+(`RulesForModule`); declarations carry none, so that the common lookup
+does not read the whole module graph. Not yet built: the signal on
+introduction and the MCP prompts. Code:
 `internal/codegraph/rules.go` (parsing and evaluation, shared by server
 and client), `internal/codegraph/rules_read.go`, `internal/extract/rules`,
 `internal/client/rules.go`, `cmd/codeboard/client_rules.go`. The

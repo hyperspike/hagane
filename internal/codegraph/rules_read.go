@@ -3,6 +3,7 @@ package codegraph
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -130,4 +131,81 @@ func moduleGraph(ctx context.Context, q *db.Queries, g Graph) (ModuleGraph, erro
 		mg.Edges = append(mg.Edges, ModuleEdge{From: from, To: to, File: r.OriginPath, Line: intOf(r.Line), Test: a.Test})
 	}
 	return mg, nil
+}
+
+// NodeRule is an architecture rule that names a module. Status is the
+// rule's over the whole graph; Involving counts its violations that
+// involve the module, and Violations lists the first of them.
+type NodeRule struct {
+	Rule
+	Status     string          `json:"status"`
+	Involving  int             `json:"involving"`
+	Violations []RuleViolation `json:"violations,omitempty"`
+}
+
+// maxNodeRuleViolations bounds the violations listed per rule on a node.
+const maxNodeRuleViolations = 10
+
+// nodeRules is the rules naming the module of the package or file key,
+// for graph_node; nil when the graph has no rules or none names it.
+func nodeRules(ctx context.Context, q *db.Queries, g Graph, key string) ([]NodeRule, error) {
+	rules, err := storedRules(ctx, q, g)
+	if err != nil || len(rules) == 0 {
+		return nil, err
+	}
+	mg, err := moduleGraph(ctx, q, g)
+	if err != nil {
+		return nil, err
+	}
+	return RulesForModule(rules, mg, key), nil
+}
+
+// RulesForModule picks, from rules checked against g, those that name the
+// module key (or, for a file in a package, that package) or that it
+// violates (an allow rule names only the modules allowed), each with the
+// violations that involve it: as an end, a cycle member or a hop. A
+// depends rule names components, so it counts when the module is in one
+// of them.
+func RulesForModule(rules []Rule, g ModuleGraph, key string) []NodeRule {
+	if u, ok := g.Units[key]; ok {
+		key = u
+	}
+	components := map[string]bool{}
+	for _, r := range rules {
+		if r.Kind == RuleComponent && matchAny(r.From, key) {
+			components[r.Name] = true
+		}
+	}
+	names := func(r Rule) bool {
+		if r.Kind == RuleDepends {
+			return slices.ContainsFunc(append(slices.Clone(r.From), r.To...), func(c string) bool { return components[c] })
+		}
+		return matchAny(r.From, key) || matchAny(r.To, key)
+	}
+	var out []NodeRule
+	for _, r := range CheckRules(rules, g, nil, 0) {
+		if r.Error != "" {
+			continue
+		}
+		nr := NodeRule{Rule: r.Rule, Status: r.Status}
+		for _, v := range r.Violations {
+			if !involves(v, key) {
+				continue
+			}
+			if nr.Involving++; len(nr.Violations) < maxNodeRuleViolations {
+				nr.Violations = append(nr.Violations, v)
+			}
+		}
+		if nr.Involving > 0 || names(r.Rule) {
+			out = append(out, nr)
+		}
+	}
+	return out
+}
+
+func involves(v RuleViolation, key string) bool {
+	if v.From == key || v.To == key || slices.Contains(v.Members, key) {
+		return true
+	}
+	return slices.ContainsFunc(v.Path, func(h CycleHop) bool { return h.From == key || h.To == key })
 }

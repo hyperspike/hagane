@@ -462,6 +462,10 @@ type NodeDetail struct {
 	// (docs/decisions/code-complexity.md).
 	FileCommits int  `json:"file_commits,omitempty"`
 	Hotspot     bool `json:"hotspot,omitempty"`
+	// Rules, on a package or file node of a graph with a rules file, are
+	// the architecture rules that name its module, each with the
+	// violations that involve the module (code-graph-rules.md).
+	Rules []NodeRule `json:"rules,omitempty"`
 }
 
 // Node returns one node (by key or unique name) and up to limit neighbours
@@ -483,6 +487,11 @@ func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, se
 		}
 		if d.Groups, err = groupsOf(ctx, q, g.ID, []uuid.UUID{n.ID}, nil, nil); err != nil {
 			return err
+		}
+		if n.Kind == "package" || n.Kind == "file" {
+			if d.Rules, err = nodeRules(ctx, q, g, n.Key); err != nil {
+				return err
+			}
 		}
 		lim := clamp(limit, DefaultLimit, MaxLimit)
 		if g.reference {

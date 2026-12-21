@@ -154,6 +154,14 @@ func TestCodeGraphModuleDiff(t *testing.T) {
 	if err != nil || im.Rules == nil || len(im.Rules.Introduced) != 1 || !strings.Contains(im.Summary, "1 violations introduced, 0 fixed") {
 		t.Fatalf("impact rules %+v, %q, %v", im.Rules, im.Summary, err)
 	}
+	// graph_node on a package names the rules about it and its violations.
+	_, nd, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: scope, Repo: "payments-api", Ref: "feature"}, "api", 0)
+	if err != nil || len(nd.Rules) != 1 || nd.Rules[0].Status != codegraph.RuleViolated || nd.Rules[0].Involving != 1 {
+		t.Fatalf("node rules %+v, %v", nd.Rules, err)
+	}
+	if _, nd, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "old", 0); err != nil || len(nd.Rules) != 0 {
+		t.Fatalf("a module no rule names: %+v, %v", nd.Rules, err)
+	}
 	// Reversed, the violation is fixed.
 	if gd, err := f.graphs.Diff(ctx, f.writer, scope, "", "feature", "main", 0); err != nil || gd.Rules == nil || len(gd.Rules.Fixed) != 1 || len(gd.Rules.Introduced) != 0 {
 		t.Fatalf("reversed diff rules %+v, %v", gd.Rules, err)

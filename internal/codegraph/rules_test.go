@@ -1,6 +1,7 @@
 package codegraph
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -299,4 +300,40 @@ func TestComponents(t *testing.T) {
 			t.Errorf("keys %v vs %v", a, b)
 		}
 	})
+}
+
+// RulesForModule lists the rules naming a module, with only the
+// violations that involve it.
+func TestRulesForModule(t *testing.T) {
+	rules := ParseRules("forbid api -> db\nacyclic *\nforbid cmd -> api\nforbid nope -> \nallow db <- svc\n")
+	g := ruleGraph()
+	g.Units = map[string]string{"api/a.go": "api"}
+	summarize := func(rs []NodeRule) []string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, fmt.Sprintf("%s %s %d", r.Text, r.Status, r.Involving))
+		}
+		return out
+	}
+	for _, c := range []struct {
+		key  string
+		want []string
+	}{
+		// api: both forbid rules name it; acyclic * matches it, but api is
+		// in no cycle.
+		{"api", []string{"forbid api -> db violated 1", "acyclic * violated 0", "forbid cmd -> api holds 0"}},
+		// An allow rule names only svc and db, but cmd breaks it.
+		{"cmd", []string{"acyclic * violated 0", "forbid cmd -> api holds 0", "allow db <- svc violated 1"}},
+		// A file stands for its package.
+		{"api/a.go", []string{"forbid api -> db violated 1", "acyclic * violated 0", "forbid cmd -> api holds 0"}},
+		// util is in the svc-util cycle.
+		{"util", []string{"acyclic * violated 1"}},
+		// svc is a hop on api's chain to db, in the cycle, and the module
+		// the allow rule allows.
+		{"svc", []string{"forbid api -> db violated 1", "acyclic * violated 1", "allow db <- svc violated 0"}},
+	} {
+		if got := summarize(RulesForModule(rules, g, c.key)); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.key, got, c.want)
+		}
+	}
 }
