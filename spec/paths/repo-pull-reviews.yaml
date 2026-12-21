@@ -9,6 +9,8 @@ get:
   x-permission: repo.pulls.read
   x-surface: both
   x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
   responses:
     '200':
       description: Oldest first.

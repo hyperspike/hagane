@@ -68,3 +68,32 @@ func TestRenderIssueBodies(t *testing.T) {
 		t.Errorf("timeline: %s", tl.Body)
 	}
 }
+
+func TestRenderReviewBodies(t *testing.T) {
+	h := newHarness(t)
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	p, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "X", Head: "feature/x", Base: "main"})
+	want(t, "open", p, err, 201)
+	n := p.JSON201.Number
+	r, err := alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", n, client.CreatePullReview{Event: client.ReviewEventComment,
+		Body: ptr("Looks **fine**"), Comments: &[]client.ReviewCommentDraft{{Path: "pkg/w/w.go", Line: 1, Body: "a `name`"}}})
+	want(t, "review", r, err, 201)
+
+	plain, err := bob.ListPullReviewsWithResponse(ctx, "acme", "widgets", n, nil)
+	want(t, "reviews", plain, err, 200)
+	if val(plain.JSON200.Items[0].BodyHtml) != "" {
+		t.Errorf("html without asking: %s", plain.Body)
+	}
+	rh := client.ListPullReviewsParamsRenderRenderHTML
+	rv, err := bob.ListPullReviewsWithResponse(ctx, "acme", "widgets", n, &client.ListPullReviewsParams{Render: &rh})
+	want(t, "reviews rendered", rv, err, 200)
+	if !strings.Contains(val(rv.JSON200.Items[0].BodyHtml), "<strong>fine</strong>") {
+		t.Errorf("review: %s", rv.Body)
+	}
+	ch := client.ListPullReviewCommentsParamsRenderRenderHTML
+	lc, err := bob.ListPullReviewCommentsWithResponse(ctx, "acme", "widgets", n, &client.ListPullReviewCommentsParams{Render: &ch})
+	want(t, "line comments rendered", lc, err, 200)
+	if len(lc.JSON200.Items) != 1 || !strings.Contains(val(lc.JSON200.Items[0].BodyHtml), "<code>name</code>") {
+		t.Errorf("line comments: %s", lc.Body)
+	}
+}

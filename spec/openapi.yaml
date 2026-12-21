@@ -596,7 +596,7 @@ components:
       name: render
       in: query
       description: |
-        html adds `body_html` to the issues and comments in the answer: the
+        html adds `body_html` to the issues, comments and reviews in the answer: the
         Markdown body as sanitized HTML, as getRenderedFile renders a README
         at the default branch. Insert it only through a sanitizer again
         (ui-security.md §2.2).

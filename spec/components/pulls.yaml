@@ -126,6 +126,7 @@ PullReview:
     author: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     state: {$ref: '#/PullReviewState'}
     body: {type: string}
+    body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
     commit_sha: {type: string, description: The head commit reviewed.}
     stale: {type: boolean, description: The head has moved since.}
     submitted_at: {type: string, format: date-time}
@@ -188,6 +189,7 @@ PullReviewComment:
     commit_sha: {type: string}
     outdated: {type: boolean, description: The head has moved since it was written.}
     body: {type: string}
+    body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
     resolved: {type: boolean, description: 'The thread''s; on its first comment.'}
     resolved_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     created_at: {type: string, format: date-time}

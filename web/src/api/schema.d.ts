@@ -3814,6 +3814,8 @@ export interface components {
             author: components["schemas"]["PrincipalRef"];
             state: components["schemas"]["PullReviewState"];
             body: string;
+            /** @description The body as sanitized HTML; only with render=html. */
+            body_html?: string;
             /** @description The head commit reviewed. */
             commit_sha: string;
             /** @description The head has moved since. */
@@ -3880,6 +3882,8 @@ export interface components {
             /** @description The head has moved since it was written. */
             outdated: boolean;
             body: string;
+            /** @description The body as sanitized HTML; only with render=html. */
+            body_html?: string;
             /** @description The thread's; on its first comment. */
             resolved: boolean;
             resolved_by?: components["schemas"]["PrincipalRef"];
@@ -5762,7 +5766,7 @@ export interface components {
          */
         HighlightParam: boolean;
         /**
-         * @description html adds `body_html` to the issues and comments in the answer: the
+         * @description html adds `body_html` to the issues, comments and reviews in the answer: the
          *     Markdown body as sanitized HTML, as getRenderedFile renders a README
          *     at the default branch. Insert it only through a sanitizer again
          *     (ui-security.md §2.2).
@@ -9061,7 +9065,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
                  *     Markdown body as sanitized HTML, as getRenderedFile renders a README
                  *     at the default branch. Insert it only through a sanitizer again
                  *     (ui-security.md §2.2).
@@ -9144,7 +9148,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
                  *     Markdown body as sanitized HTML, as getRenderedFile renders a README
                  *     at the default branch. Insert it only through a sanitizer again
                  *     (ui-security.md §2.2).
@@ -9456,7 +9460,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
                  *     Markdown body as sanitized HTML, as getRenderedFile renders a README
                  *     at the default branch. Insert it only through a sanitizer again
                  *     (ui-security.md §2.2).
@@ -9651,7 +9655,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description html adds `body_html` to the issues and comments in the answer: the
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
                  *     Markdown body as sanitized HTML, as getRenderedFile renders a README
                  *     at the default branch. Insert it only through a sanitizer again
                  *     (ui-security.md §2.2).
@@ -10220,7 +10224,15 @@ export interface operations {
     };
     listPullReviews: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
             header?: never;
             path: {
                 /** @description User or org login. */
@@ -10409,6 +10421,13 @@ export interface operations {
     listPullReviewComments: {
         parameters: {
             query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];

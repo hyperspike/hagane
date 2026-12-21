@@ -9,7 +9,7 @@ import (
 	"github.com/hyperspike/hagane/internal/markup"
 )
 
-// renderBodies fills in body_html on the issues and comments of an answer
+// renderBodies fills in body_html on the issues, comments and reviews of an answer
 // when the request asks for render=html (RenderParam). It runs closest to
 // the handler, after authorize has found the repo; the handlers know
 // nothing of it.
@@ -49,6 +49,22 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		case api.ListIssueComments200JSONResponse:
 			for i := range v.Items {
 				if err = comment(&v.Items[i]); err != nil {
+					break
+				}
+			}
+		case api.ListPullReviews200JSONResponse:
+			for i := range v.Items {
+				h, e := html(v.Items[i].Body)
+				v.Items[i].BodyHtml, err = h, e
+				if err != nil {
+					break
+				}
+			}
+		case api.ListPullReviewComments200JSONResponse:
+			for i := range v.Items {
+				h, e := html(v.Items[i].Body)
+				v.Items[i].BodyHtml, err = h, e
+				if err != nil {
 					break
 				}
 			}

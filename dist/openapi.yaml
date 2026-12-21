@@ -4544,6 +4544,8 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
       responses:
         '200':
           description: Oldest first.
@@ -4752,6 +4754,7 @@ paths:
       x-surface: both
       x-agent: allow
       parameters:
+        - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -7266,7 +7269,7 @@ components:
       name: render
       in: query
       description: |
-        html adds `body_html` to the issues and comments in the answer: the
+        html adds `body_html` to the issues, comments and reviews in the answer: the
         Markdown body as sanitized HTML, as getRenderedFile renders a README
         at the default branch. Insert it only through a sanitizer again
         (ui-security.md §2.2).
@@ -8088,6 +8091,9 @@ components:
           $ref: '#/components/schemas/PullReviewState'
         body:
           type: string
+        body_html:
+          type: string
+          description: The body as sanitized HTML; only with render=html.
         commit_sha:
           type: string
           description: The head commit reviewed.
@@ -8244,6 +8250,9 @@ components:
           description: The head has moved since it was written.
         body:
           type: string
+        body_html:
+          type: string
+          description: The body as sanitized HTML; only with render=html.
         resolved:
           type: boolean
           description: The thread's; on its first comment.

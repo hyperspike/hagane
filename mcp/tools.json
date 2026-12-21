@@ -2472,7 +2472,7 @@
           "type": "string"
         },
         "render": {
-          "description": "html adds `body_html` to the issues and comments in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
           "enum": [
             "html"
           ],
@@ -4321,7 +4321,7 @@
           "type": "string"
         },
         "render": {
-          "description": "html adds `body_html` to the issues and comments in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
           "enum": [
             "html"
           ],
@@ -4406,7 +4406,7 @@
           "type": "string"
         },
         "render": {
-          "description": "html adds `body_html` to the issues and comments in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
           "enum": [
             "html"
           ],
@@ -4519,7 +4519,7 @@
           "type": "string"
         },
         "render": {
-          "description": "html adds `body_html` to the issues and comments in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
           "enum": [
             "html"
           ],
@@ -5284,6 +5284,13 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
           "type": "string"
         },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
         "repo": {
           "pattern": "^[A-Za-z0-9._-]{1,100}$",
           "type": "string"
@@ -5320,6 +5327,10 @@
           "in": "path",
           "name": "owner"
         },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
         "repo": {
           "in": "path",
           "name": "repo"
@@ -5345,6 +5356,13 @@
         "owner": {
           "description": "User or org login.",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
           "type": "string"
         },
         "repo": {
@@ -5374,6 +5392,10 @@
         "owner": {
           "in": "path",
           "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
         },
         "repo": {
           "in": "path",

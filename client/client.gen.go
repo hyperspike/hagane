@@ -1596,6 +1596,36 @@ func (e ListPullsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListPullReviewCommentsParamsRender.
+const (
+	ListPullReviewCommentsParamsRenderRenderHTML ListPullReviewCommentsParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListPullReviewCommentsParamsRender enum.
+func (e ListPullReviewCommentsParamsRender) Valid() bool {
+	switch e {
+	case ListPullReviewCommentsParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPullReviewsParamsRender.
+const (
+	ListPullReviewsParamsRenderRenderHTML ListPullReviewsParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListPullReviewsParamsRender enum.
+func (e ListPullReviewsParamsRender) Valid() bool {
+	switch e {
+	case ListPullReviewsParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTagsParamsSort.
 const (
 	Created ListTagsParamsSort = "created"
@@ -3247,6 +3277,9 @@ type PullReview struct {
 	Author PrincipalRef `json:"author"`
 	Body   string       `json:"body"`
 
+	// BodyHtml The body as sanitized HTML; only with render=html.
+	BodyHtml *string `json:"body_html,omitempty"`
+
 	// CommitSha The head commit reviewed.
 	CommitSha      string     `json:"commit_sha"`
 	DismissMessage *string    `json:"dismiss_message,omitempty"`
@@ -3267,8 +3300,11 @@ type PullReview struct {
 // PullReviewComment defines model for PullReviewComment.
 type PullReviewComment struct {
 	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
-	Author    PrincipalRef       `json:"author"`
-	Body      string             `json:"body"`
+	Author PrincipalRef `json:"author"`
+	Body   string       `json:"body"`
+
+	// BodyHtml The body as sanitized HTML; only with render=html.
+	BodyHtml  *string            `json:"body_html,omitempty"`
 	CommitSha string             `json:"commit_sha"`
 	CreatedAt time.Time          `json:"created_at"`
 	EditedAt  *time.Time         `json:"edited_at"`
@@ -4767,7 +4803,7 @@ type ListRepoWebhookDeliveriesParams struct {
 
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
-	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
 	// Markdown body as sanitized HTML, as getRenderedFile renders a README
 	// at the default branch. Insert it only through a sanitizer again
 	// (ui-security.md §2.2).
@@ -4812,7 +4848,7 @@ type ListIssuesParamsDirection string
 
 // GetIssueParams defines parameters for GetIssue.
 type GetIssueParams struct {
-	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
 	// Markdown body as sanitized HTML, as getRenderedFile renders a README
 	// at the default branch. Insert it only through a sanitizer again
 	// (ui-security.md §2.2).
@@ -4824,7 +4860,7 @@ type GetIssueParamsRender string
 
 // ListIssueCommentsParams defines parameters for ListIssueComments.
 type ListIssueCommentsParams struct {
-	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
 	// Markdown body as sanitized HTML, as getRenderedFile renders a README
 	// at the default branch. Insert it only through a sanitizer again
 	// (ui-security.md §2.2).
@@ -4840,7 +4876,7 @@ type ListIssueCommentsParamsRender string
 
 // ListIssueTimelineParams defines parameters for ListIssueTimeline.
 type ListIssueTimelineParams struct {
-	// Render html adds `body_html` to the issues and comments in the answer: the
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
 	// Markdown body as sanitized HTML, as getRenderedFile renders a README
 	// at the default branch. Insert it only through a sanitizer again
 	// (ui-security.md §2.2).
@@ -4899,16 +4935,37 @@ type ListPullsParamsState string
 
 // ListPullReviewCommentsParams defines parameters for ListPullReviewComments.
 type ListPullReviewCommentsParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListPullReviewCommentsParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListPullReviewCommentsParamsRender defines parameters for ListPullReviewComments.
+type ListPullReviewCommentsParamsRender string
 
 // MergePullParams defines parameters for MergePull.
 type MergePullParams struct {
 	// ApprovalId For agents, the approved Approval that unlocks this call.
 	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
+
+// ListPullReviewsParams defines parameters for ListPullReviews.
+type ListPullReviewsParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListPullReviewsParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// ListPullReviewsParamsRender defines parameters for ListPullReviews.
+type ListPullReviewsParamsRender string
 
 // GetRawBlobParams defines parameters for GetRawBlob.
 type GetRawBlobParams struct {
@@ -7614,7 +7671,7 @@ type ClientInterface interface {
 	// ListPullReviews List a pull request's reviews
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
-	ListPullReviews(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListPullReviews(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreatePullReviewWithBody Review a pull request
 	//
@@ -12741,8 +12798,8 @@ func (c *Client) RemovePullTeamReviewRequest(ctx context.Context, owner OwnerPar
 // ListPullReviews List a pull request's reviews
 //
 // Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
-func (c *Client) ListPullReviews(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListPullReviewsRequest(c.Server, owner, repo, number)
+func (c *Client) ListPullReviews(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPullReviewsRequest(c.Server, owner, repo, number, params)
 	if err != nil {
 		return nil, err
 	}
@@ -24494,6 +24551,18 @@ func NewListPullReviewCommentsRequest(server string, owner OwnerParam, repo Repo
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -25074,7 +25143,7 @@ func NewRemovePullTeamReviewRequestRequest(server string, owner OwnerParam, repo
 }
 
 // NewListPullReviewsRequest constructs an http.Request for the ListPullReviews method
-func NewListPullReviewsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+func NewListPullReviewsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -25111,6 +25180,33 @@ func NewListPullReviewsRequest(server string, owner OwnerParam, repo RepoParam, 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -29442,7 +29538,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
-	ListPullReviewsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListPullReviewsResponse, error)
+	ListPullReviewsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewsParams, reqEditors ...RequestEditorFn) (*ListPullReviewsResponse, error)
 
 	// CreatePullReviewWithBodyWithResponse Review a pull request
 	//
@@ -47480,8 +47576,8 @@ func (c *ClientWithResponses) RemovePullTeamReviewRequestWithResponse(ctx contex
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/reviews (the `ListPullReviews` operationId).
-func (c *ClientWithResponses) ListPullReviewsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListPullReviewsResponse, error) {
-	rsp, err := c.ListPullReviews(ctx, owner, repo, number, reqEditors...)
+func (c *ClientWithResponses) ListPullReviewsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewsParams, reqEditors ...RequestEditorFn) (*ListPullReviewsResponse, error) {
+	rsp, err := c.ListPullReviews(ctx, owner, repo, number, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

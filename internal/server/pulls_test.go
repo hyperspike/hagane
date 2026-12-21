@@ -160,7 +160,7 @@ func TestPulls(t *testing.T) {
 	if p.Head.Sha != tip || p.Commits != 3 {
 		t.Fatalf("after a push %+v", p.Head)
 	}
-	rv, err := bob.ListPullReviewsWithResponse(ctx, "acme", "widgets", 1)
+	rv, err := bob.ListPullReviewsWithResponse(ctx, "acme", "widgets", 1, nil)
 	want(t, "reviews", rv, err, 200)
 	if len(rv.JSON200.Items) != 2 || !rv.JSON200.Items[0].Stale {
 		t.Fatalf("reviews %+v", rv.JSON200.Items)
@@ -458,7 +458,7 @@ func TestReviewWorkflow(t *testing.T) {
 	}
 	count := func(c *client.ClientWithResponses) (reviews, comments int) {
 		t.Helper()
-		r, err := c.ListPullReviewsWithResponse(ctx, "acme", "widgets", 1)
+		r, err := c.ListPullReviewsWithResponse(ctx, "acme", "widgets", 1, nil)
 		want(t, "reviews", r, err, 200)
 		l, err := c.ListPullReviewCommentsWithResponse(ctx, "acme", "widgets", 1, nil)
 		want(t, "comments", l, err, 200)
