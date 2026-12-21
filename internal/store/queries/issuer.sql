@@ -1,5 +1,16 @@
 -- name: SigningKeys :many
-SELECT kid, private_key, created_at FROM signing_keys WHERE retired_at IS NULL ORDER BY created_at DESC, kid LIMIT 16;
+-- The published keys: live, or retired at a time still to come (handed
+-- over to Transit). A key without private_key only verifies.
+SELECT kid, private_key, public_key, created_at FROM signing_keys
+WHERE retired_at IS NULL OR retired_at > sqlc.arg(at)::timestamptz
+ORDER BY created_at DESC, kid LIMIT 16;
+
+-- name: HandOverSigningKey :exec
+-- Drops a key's private half, keeping its public key published until
+-- retire_at (or its own retirement, if sooner).
+UPDATE signing_keys SET private_key = NULL, public_key = sqlc.arg(public_key),
+  retired_at = least(coalesce(retired_at, sqlc.arg(retire_at)::timestamptz), sqlc.arg(retire_at)::timestamptz)
+WHERE kid = sqlc.arg(kid) AND private_key IS NOT NULL;
 
 -- name: AddSigningKey :exec
 INSERT INTO signing_keys (kid, private_key, created_at) VALUES (sqlc.arg(kid), sqlc.arg(private_key), sqlc.arg(created_at));

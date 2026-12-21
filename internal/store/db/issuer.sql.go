@@ -69,6 +69,25 @@ func (q *Queries) GitdbRepoIDs(ctx context.Context, ids []uuid.UUID) ([]GitdbRep
 	return items, nil
 }
 
+const handOverSigningKey = `-- name: HandOverSigningKey :exec
+UPDATE signing_keys SET private_key = NULL, public_key = $1,
+  retired_at = least(coalesce(retired_at, $2::timestamptz), $2::timestamptz)
+WHERE kid = $3 AND private_key IS NOT NULL
+`
+
+type HandOverSigningKeyParams struct {
+	PublicKey []byte
+	RetireAt  time.Time
+	Kid       string
+}
+
+// Drops a key's private half, keeping its public key published until
+// retire_at (or its own retirement, if sooner).
+func (q *Queries) HandOverSigningKey(ctx context.Context, arg HandOverSigningKeyParams) error {
+	_, err := q.db.Exec(ctx, handOverSigningKey, arg.PublicKey, arg.RetireAt, arg.Kid)
+	return err
+}
+
 const retireSigningKeys = `-- name: RetireSigningKeys :exec
 UPDATE signing_keys SET retired_at = $1::timestamptz
 WHERE retired_at IS NULL AND kid NOT IN (
@@ -87,17 +106,22 @@ func (q *Queries) RetireSigningKeys(ctx context.Context, arg RetireSigningKeysPa
 }
 
 const signingKeys = `-- name: SigningKeys :many
-SELECT kid, private_key, created_at FROM signing_keys WHERE retired_at IS NULL ORDER BY created_at DESC, kid LIMIT 16
+SELECT kid, private_key, public_key, created_at FROM signing_keys
+WHERE retired_at IS NULL OR retired_at > $1::timestamptz
+ORDER BY created_at DESC, kid LIMIT 16
 `
 
 type SigningKeysRow struct {
 	Kid        string
 	PrivateKey []byte
+	PublicKey  []byte
 	CreatedAt  time.Time
 }
 
-func (q *Queries) SigningKeys(ctx context.Context) ([]SigningKeysRow, error) {
-	rows, err := q.db.Query(ctx, signingKeys)
+// The published keys: live, or retired at a time still to come (handed
+// over to Transit). A key without private_key only verifies.
+func (q *Queries) SigningKeys(ctx context.Context, at time.Time) ([]SigningKeysRow, error) {
+	rows, err := q.db.Query(ctx, signingKeys, at)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +129,12 @@ func (q *Queries) SigningKeys(ctx context.Context) ([]SigningKeysRow, error) {
 	items := []SigningKeysRow{}
 	for rows.Next() {
 		var i SigningKeysRow
-		if err := rows.Scan(&i.Kid, &i.PrivateKey, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Kid,
+			&i.PrivateKey,
+			&i.PublicKey,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

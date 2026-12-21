@@ -239,10 +239,18 @@ func serve(ctx context.Context, args []string) error {
 			slog.Warn("gitdb calls for signed-in users will be refused", "err", err)
 		}
 	}
-	is := issuer.New(pool, issuer.Options{URL: base})
+	seal, err := serveSecrets(ctx)
+	if err != nil {
+		return err
+	}
+	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(seal, pool)})
 	if err := is.Init(ctx); err != nil {
 		return err
 	}
+	if _, ok := seal.(*secrets.Transit); !ok {
+		slog.Warn("issuer: signing keys are in the database (development); set HAGANE_BAO_ADDR to keep them in OpenBao")
+	}
+	slog.Info("issuer", "keys", is.Backend())
 	aud := os.Getenv("HAGANE_SPIFFE_AUDIENCE")
 	if aud == "" {
 		aud = base
@@ -250,10 +258,6 @@ func serve(ctx context.Context, args []string) error {
 	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
 		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
 	go refreshBundles(ctx, sv)
-	seal, err := serveSecrets(ctx)
-	if err != nil {
-		return err
-	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
@@ -486,11 +490,26 @@ func rotateKey(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	if err := issuer.New(pool, issuer.Options{}).Rotate(ctx); err != nil {
+	seal, err := secrets.FromEnv()
+	if err != nil {
 		return err
 	}
-	slog.Info("rotated the signing key; servers pick it up within a minute")
+	is := issuer.New(pool, issuer.Options{Keys: issuerKeys(seal, pool)})
+	if err := is.Rotate(ctx); err != nil {
+		return err
+	}
+	slog.Info("rotated the signing key; servers pick it up within a minute", "keys", is.Backend())
 	return nil
+}
+
+// issuerKeys is where the issuer's keys are: OpenBao Transit (the key
+// HAGANE_BAO_ISSUER_KEY, default hagane-issuer) when the secret store is
+// OpenBao, else signing_keys.
+func issuerKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
+	if t, ok := seal.(*secrets.Transit); ok {
+		return issuer.NewTransitKeys(t.Signer(os.Getenv("HAGANE_BAO_ISSUER_KEY")), pool, nil)
+	}
+	return issuer.NewDBKeys(pool, nil)
 }
 
 func listenAddr() string {

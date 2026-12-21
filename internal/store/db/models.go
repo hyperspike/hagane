@@ -364,6 +364,7 @@ type SigningKey struct {
 	PrivateKey []byte
 	CreatedAt  time.Time
 	RetiredAt  *time.Time
+	PublicKey  []byte
 }
 
 type SpiffeTrustDomain struct {

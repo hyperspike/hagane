@@ -45,7 +45,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - `make web`: build the SPA into `web/dist`; `make build` does it first. A binary built without it says so at `/`. `make web-check` type-checks the SPA, runs its unit tests, and lets only `SafeHtml.vue` insert HTML (Markdown from `getRenderedFile`, sanitized again by DOMPurify under Trusted Types).
 - `hagane migrate` (as the schema owner, `HAGANE_MIGRATE_DATABASE_URL`) and `hagane serve` (as `hagane_app`, `HAGANE_DATABASE_URL`).
 
-**Secrets.** The secrets Hagane has to use, not just check (an identity provider's client secret, an audit stream's HMAC key or Splunk token), are sealed outside Postgres and stored only as ciphertext (`hgs1:…`). Each one is bound to its table, column and row, so a value copied to another row, or a backup without the key, opens to nothing.
+**Secrets.** (The issuer's signing keys are under *Signing keys*, below.) The secrets Hagane has to use, not just check (an identity provider's client secret, an audit stream's HMAC key or Splunk token), are sealed outside Postgres and stored only as ciphertext (`hgs1:…`). Each one is bound to its table, column and row, so a value copied to another row, or a backup without the key, opens to nothing.
 - **OpenBao** (or Vault) Transit, for production: `HAGANE_BAO_ADDR` and `HAGANE_BAO_TOKEN_FILE`, re-read on each use so an agent can renew the token. The mount is `HAGANE_BAO_TRANSIT_MOUNT` (default `transit`) and the key `HAGANE_BAO_TRANSIT_KEY` (default `hagane-secrets`, an aes256-gcm96 key created on first use). The token needs create and read on the key, and encrypt and decrypt with it. The key never leaves OpenBao, and rotating it there leaves old values opening.
 - **A key file**, for development: `hagane secrets keygen <file>`, then `HAGANE_SECRETS_KEY_FILE`. The file must be mode 0600.
 - With neither, `hagane serve` warns and refuses to take secrets (503 `no_secret_store`) rather than keep them in the clear.
@@ -157,7 +157,10 @@ hagane sync-gitdb-users        # create Hagane's users in gitdb and link them to
 
 Leave `--auto-provision` off: Hagane links users itself, and with it on, the next token for an unlinked subject would make a fresh gitdb user. `hagane serve` checks gitdb's trust at startup and warns if git tokens won't work.
 
-Signing keys live in `signing_keys` (KMS later). `hagane rotate-signing-key` signs with a new key and keeps the previous one published, so rotate no more often than tokens live (8h at most).
+**Signing keys.** With OpenBao (`HAGANE_BAO_ADDR`), the issuer signs with a Transit `ecdsa-p256` key, `HAGANE_BAO_ISSUER_KEY` (default `hagane-issuer`, created on first use). The private key never leaves OpenBao. Each version of the key is one JWKS key, and its `kid` is the key's thumbprint. The token needs read and create on the key, update on `sign/<key>`, and to rotate, update on `keys/<key>/rotate`.
+- Without OpenBao (development), keys live in `signing_keys`, and `hagane serve` warns.
+- On a server's first start with OpenBao, the keys in `signing_keys` are handed over: their private halves are deleted, and their public keys stay published for 8h, so tokens they signed still verify.
+- `hagane rotate-signing-key` signs with a new key, on either backend, and keeps the previous one published, so rotate no more often than tokens live (8h at most).
 
 The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) on the same test PostgreSQL. Until gitdb is published, `go.mod` replaces both gitdb modules with `../gitdb`, so this repo needs gitdb checked out beside it.
 

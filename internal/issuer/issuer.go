@@ -5,24 +5,24 @@
 //	GET /.well-known/openid-configuration
 //	GET /.well-known/jwks.json
 //
-// Keys are ES256, kept in signing_keys. The newest live key signs; every
-// live key is published, so a rotation doesn't break tokens in flight.
-// Rotation retires all but the two newest keys, so rotate no more often
-// than the longest token lifetime (8h). Each server reloads the keys every
-// minute, so a rotation reaches every replica.
+// Keys are ES256, in a Keyring: OpenBao's Transit engine in production
+// (TransitKeys: the private key never leaves OpenBao), or signing_keys in
+// development (DBKeys). The newest key signs; every published key is in
+// the JWKS, so a rotation doesn't break tokens in flight. Rotation keeps
+// the two newest keys, so rotate no more often than the longest token
+// lifetime (8h). Each server reloads the keys every minute, so a rotation
+// reaches every replica.
 package issuer
 
 import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	_ "crypto/sha256" // for crypto.SHA256
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -32,8 +32,6 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // Options configure the issuer.
@@ -43,75 +41,81 @@ type Options struct {
 	URL string
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Keys is where the signing keys live; signing_keys (DBKeys) if nil.
+	Keys Keyring
 }
 
 // Issuer signs tokens.
 type Issuer struct {
-	q   *db.Queries
-	url string
-	now func() time.Time
+	keys Keyring
+	url  string
+	now  func() time.Time
 
-	mu     sync.Mutex
-	keys   []key // newest first
-	loaded time.Time
+	mu        sync.Mutex
+	published []PublicKey // newest (the signing key) first
+	loaded    time.Time
 }
 
-type key struct {
-	kid  string
-	priv *ecdsa.PrivateKey
+// PublicKey is a published key.
+type PublicKey struct {
+	Kid string
+	Key *ecdsa.PublicKey
+}
+
+// Keyring keeps the signing keys.
+type Keyring interface {
+	// Init makes a key if there is none to sign with.
+	Init(ctx context.Context) error
+	// Keys are the published keys, the signing key first.
+	Keys(ctx context.Context) ([]PublicKey, error)
+	// Sign signs input (the JWS signing input) with key kid: ES256, r || s.
+	Sign(ctx context.Context, kid string, input []byte) ([]byte, error)
+	// Rotate makes a new signing key, keeping the one before published.
+	Rotate(ctx context.Context) error
+	// Name is the backend, for logs.
+	Name() string
 }
 
 // reload is how often the keys are read again.
 const reload = time.Minute
+
+// MaxTTL is the longest token the issuer signs; a retired key stays
+// published at least this long.
+const MaxTTL = 8 * time.Hour
 
 // New returns an issuer on pool (as hagane_app). Call Init before use.
 func New(pool *pgxpool.Pool, opt Options) *Issuer {
 	if opt.Now == nil {
 		opt.Now = time.Now
 	}
-	return &Issuer{q: db.New(pool), url: strings.TrimRight(opt.URL, "/"), now: opt.Now}
+	if opt.Keys == nil {
+		opt.Keys = NewDBKeys(pool, opt.Now)
+	}
+	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now}
 }
 
 // URL is the issuer.
 func (i *Issuer) URL() string { return i.url }
 
+// Backend names where the keys are.
+func (i *Issuer) Backend() string { return i.keys.Name() }
+
 // Init makes a key if there is none, and loads the keys.
 func (i *Issuer) Init(ctx context.Context) error {
-	keys, err := i.load(ctx)
-	if err != nil {
-		return err
-	}
-	if len(keys) == 0 {
-		if err := i.add(ctx); err != nil {
-			return err
-		}
-	}
-	_, err = i.load(ctx)
-	return err
-}
-
-// Rotate makes a new signing key and retires all but it and the one before.
-func (i *Issuer) Rotate(ctx context.Context) error {
-	if err := i.add(ctx); err != nil {
-		return err
-	}
-	if err := i.q.RetireSigningKeys(ctx, db.RetireSigningKeysParams{At: i.now(), Keep: 2}); err != nil {
+	if err := i.keys.Init(ctx); err != nil {
 		return err
 	}
 	_, err := i.load(ctx)
 	return err
 }
 
-func (i *Issuer) add(ctx context.Context) error {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
+// Rotate makes a new signing key and retires all but it and the one before.
+func (i *Issuer) Rotate(ctx context.Context) error {
+	if err := i.keys.Rotate(ctx); err != nil {
 		return err
 	}
-	der, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return err
-	}
-	return i.q.AddSigningKey(ctx, db.AddSigningKeyParams{Kid: kid(&priv.PublicKey), PrivateKey: der, CreatedAt: i.now()})
+	_, err := i.load(ctx)
+	return err
 }
 
 // kid is the key's RFC 7638 thumbprint, so it names the key itself.
@@ -123,32 +127,20 @@ func kid(pub *ecdsa.PublicKey) string {
 	return base64.RawURLEncoding.EncodeToString(tp)
 }
 
-func (i *Issuer) load(ctx context.Context) ([]key, error) {
-	rows, err := i.q.SigningKeys(ctx)
+func (i *Issuer) load(ctx context.Context) ([]PublicKey, error) {
+	keys, err := i.keys.Keys(ctx)
 	if err != nil {
 		return nil, err
 	}
-	keys := make([]key, 0, len(rows))
-	for _, r := range rows {
-		k, err := x509.ParsePKCS8PrivateKey(r.PrivateKey)
-		if err != nil {
-			return nil, err
-		}
-		priv, ok := k.(*ecdsa.PrivateKey)
-		if !ok {
-			return nil, errors.New("issuer: a signing key is not ECDSA")
-		}
-		keys = append(keys, key{kid: r.Kid, priv: priv})
-	}
 	i.mu.Lock()
-	i.keys, i.loaded = keys, time.Now()
+	i.published, i.loaded = keys, time.Now()
 	i.mu.Unlock()
 	return keys, nil
 }
 
-func (i *Issuer) current(ctx context.Context) ([]key, error) {
+func (i *Issuer) current(ctx context.Context) ([]PublicKey, error) {
 	i.mu.Lock()
-	keys, fresh := i.keys, time.Since(i.loaded) < reload
+	keys, fresh := i.published, time.Since(i.loaded) < reload
 	i.mu.Unlock()
 	if fresh && len(keys) > 0 {
 		return keys, nil
@@ -158,6 +150,26 @@ func (i *Issuer) current(ctx context.Context) ([]key, error) {
 		err = errors.New("issuer: no signing key (run Init)")
 	}
 	return keys, err
+}
+
+// opaque signs one token with the keyring, for go-jose.
+type opaque struct {
+	ctx  context.Context
+	keys Keyring
+	pub  PublicKey
+}
+
+func (o opaque) Public() *jose.JSONWebKey {
+	return &jose.JSONWebKey{Key: o.pub.Key, KeyID: o.pub.Kid, Algorithm: string(jose.ES256), Use: "sig"}
+}
+
+func (o opaque) Algs() []jose.SignatureAlgorithm { return []jose.SignatureAlgorithm{jose.ES256} }
+
+func (o opaque) SignPayload(payload []byte, alg jose.SignatureAlgorithm) ([]byte, error) {
+	if alg != jose.ES256 {
+		return nil, fmt.Errorf("issuer: %s isn't ES256", alg)
+	}
+	return o.keys.Sign(o.ctx, o.pub.Kid, payload)
 }
 
 // Token is what to sign.
@@ -175,9 +187,11 @@ func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	k := keys[0]
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: k.priv},
-		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", k.kid))
+	if t.TTL > MaxTTL {
+		return "", time.Time{}, fmt.Errorf("issuer: a token lives at most %s", MaxTTL)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: opaque{ctx: ctx, keys: i.keys, pub: keys[0]}},
+		(&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -213,7 +227,7 @@ func (i *Issuer) Register(mux *http.ServeMux) {
 		}
 		set := jose.JSONWebKeySet{}
 		for _, k := range keys {
-			set.Keys = append(set.Keys, jose.JSONWebKey{Key: &k.priv.PublicKey, KeyID: k.kid, Algorithm: "ES256", Use: "sig"})
+			set.Keys = append(set.Keys, jose.JSONWebKey{Key: k.Key, KeyID: k.Kid, Algorithm: "ES256", Use: "sig"})
 		}
 		write(w, set)
 	})
