@@ -609,6 +609,9 @@ type CreateTeam struct {
 	Description *string `json:"description,omitempty"`
 	Name        string  `json:"name"`
 
+	// Parent A team of the org to put this one under.
+	Parent *string `json:"parent,omitempty"`
+
 	// Slug Defaults to the name, lowercased, with other characters as -.
 	Slug *string `json:"slug,omitempty"`
 }
@@ -885,6 +888,9 @@ type Team struct {
 	// Org The org's login.
 	Org string `json:"org"`
 
+	// Parent The parent team's slug. Members of a team hold the repo roles of every team above it.
+	Parent *string `json:"parent"`
+
 	// Slug The team's handle in URLs; it doesn't change.
 	Slug      string    `json:"slug"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -1049,6 +1055,9 @@ type UpdateRepository struct {
 type UpdateTeam struct {
 	Description *string `json:"description,omitempty"`
 	Name        *string `json:"name,omitempty"`
+
+	// Parent The parent team's slug, or empty for none. Moving a team changes its members' access, so it takes org.teams.write.
+	Parent *string `json:"parent,omitempty"`
 }
 
 // Visibility public: anyone. limited: any signed-in user in the cell. internal: any
@@ -1658,7 +1667,7 @@ type ClientInterface interface {
 
 	// DeleteTeam Delete a team
 	//
-	// Its members and repository roles stop counting at once.
+	// Its members and repository roles stop counting at once. 409 while it has child teams.
 	//
 	// Corresponds with DELETE /orgs/{org}/teams/{team} (the `DeleteTeam` operationId).
 	DeleteTeam(ctx context.Context, org OrgParam, team TeamParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1668,18 +1677,22 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/teams/{team} (the `GetTeam` operationId).
 	GetTeam(ctx context.Context, org OrgParam, team TeamParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateTeamWithBody Rename or describe a team
+	// UpdateTeamWithBody Rename, describe or move a team
 	//
-	// Its maintainers, and the org's owners.
+	// Its maintainers, and the org's owners; moving it under another team
+	// (parent) is the owners' alone. 409 when the move would put the team
+	// below itself or nest teams more than 8 deep.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PATCH /orgs/{org}/teams/{team} (the `UpdateTeam` operationId).
 	UpdateTeamWithBody(ctx context.Context, org OrgParam, team TeamParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateTeam Rename or describe a team
+	// UpdateTeam Rename, describe or move a team
 	//
-	// Its maintainers, and the org's owners.
+	// Its maintainers, and the org's owners; moving it under another team
+	// (parent) is the owners' alone. 409 when the move would put the team
+	// below itself or nest teams more than 8 deep.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2315,7 +2328,7 @@ func (c *Client) CreateTeam(ctx context.Context, org OrgParam, body CreateTeamJS
 
 // DeleteTeam Delete a team
 //
-// Its members and repository roles stop counting at once.
+// Its members and repository roles stop counting at once. 409 while it has child teams.
 //
 // Corresponds with DELETE /orgs/{org}/teams/{team} (the `DeleteTeam` operationId).
 func (c *Client) DeleteTeam(ctx context.Context, org OrgParam, team TeamParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2345,9 +2358,11 @@ func (c *Client) GetTeam(ctx context.Context, org OrgParam, team TeamParam, reqE
 	return c.Client.Do(req)
 }
 
-// UpdateTeamWithBody Rename or describe a team
+// UpdateTeamWithBody Rename, describe or move a team
 //
-// Its maintainers, and the org's owners.
+// Its maintainers, and the org's owners; moving it under another team
+// (parent) is the owners' alone. 409 when the move would put the team
+// below itself or nest teams more than 8 deep.
 //
 // Takes any type of body and a specified content type.
 //
@@ -2364,9 +2379,11 @@ func (c *Client) UpdateTeamWithBody(ctx context.Context, org OrgParam, team Team
 	return c.Client.Do(req)
 }
 
-// UpdateTeam Rename or describe a team
+// UpdateTeam Rename, describe or move a team
 //
-// Its maintainers, and the org's owners.
+// Its maintainers, and the org's owners; moving it under another team
+// (parent) is the owners' alone. 409 when the move would put the team
+// below itself or nest teams more than 8 deep.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6740,7 +6757,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteTeamWithResponse Delete a team
 	//
-	// Its members and repository roles stop counting at once.
+	// Its members and repository roles stop counting at once. 409 while it has child teams.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -6754,18 +6771,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/teams/{team} (the `GetTeam` operationId).
 	GetTeamWithResponse(ctx context.Context, org OrgParam, team TeamParam, reqEditors ...RequestEditorFn) (*GetTeamResponse, error)
 
-	// UpdateTeamWithBodyWithResponse Rename or describe a team
+	// UpdateTeamWithBodyWithResponse Rename, describe or move a team
 	//
-	// Its maintainers, and the org's owners.
+	// Its maintainers, and the org's owners; moving it under another team
+	// (parent) is the owners' alone. 409 when the move would put the team
+	// below itself or nest teams more than 8 deep.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /orgs/{org}/teams/{team} (the `UpdateTeam` operationId).
 	UpdateTeamWithBodyWithResponse(ctx context.Context, org OrgParam, team TeamParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTeamResponse, error)
 
-	// UpdateTeamWithResponse Rename or describe a team
+	// UpdateTeamWithResponse Rename, describe or move a team
 	//
-	// Its maintainers, and the org's owners.
+	// Its maintainers, and the org's owners; moving it under another team
+	// (parent) is the owners' alone. 409 when the move would put the team
+	// below itself or nest teams more than 8 deep.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7686,6 +7707,8 @@ type CreateTeamResponse struct {
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Team
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -7697,6 +7720,11 @@ type CreateTeamResponse struct {
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r CreateTeamResponse) GetJSON201() *Team {
 	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateTeamResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -7748,6 +7776,8 @@ type DeleteTeamResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -7755,6 +7785,11 @@ type DeleteTeamResponse struct {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r DeleteTeamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteTeamResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -7853,6 +7888,8 @@ type UpdateTeamResponse struct {
 	JSON200 *Team
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -7865,6 +7902,11 @@ func (r UpdateTeamResponse) GetJSON200() *Team {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r UpdateTeamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateTeamResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -10634,7 +10676,7 @@ func (c *ClientWithResponses) CreateTeamWithResponse(ctx context.Context, org Or
 
 // DeleteTeamWithResponse Delete a team
 //
-// Its members and repository roles stop counting at once.
+// Its members and repository roles stop counting at once. 409 while it has child teams.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -10660,9 +10702,11 @@ func (c *ClientWithResponses) GetTeamWithResponse(ctx context.Context, org OrgPa
 	return ParseGetTeamResponse(rsp)
 }
 
-// UpdateTeamWithBodyWithResponse Rename or describe a team
+// UpdateTeamWithBodyWithResponse Rename, describe or move a team
 //
-// Its maintainers, and the org's owners.
+// Its maintainers, and the org's owners; moving it under another team
+// (parent) is the owners' alone. 409 when the move would put the team
+// below itself or nest teams more than 8 deep.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10675,9 +10719,11 @@ func (c *ClientWithResponses) UpdateTeamWithBodyWithResponse(ctx context.Context
 	return ParseUpdateTeamResponse(rsp)
 }
 
-// UpdateTeamWithResponse Rename or describe a team
+// UpdateTeamWithResponse Rename, describe or move a team
 //
-// Its maintainers, and the org's owners.
+// Its maintainers, and the org's owners; moving it under another team
+// (parent) is the owners' alone. 409 when the move would put the team
+// below itself or nest teams more than 8 deep.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11847,6 +11893,13 @@ func ParseCreateTeamResponse(rsp *http.Response) (*CreateTeamResponse, error) {
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -11896,6 +11949,13 @@ func ParseDeleteTeamResponse(rsp *http.Response) (*DeleteTeamResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -11976,6 +12036,13 @@ func ParseUpdateTeamResponse(rsp *http.Response) (*UpdateTeamResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

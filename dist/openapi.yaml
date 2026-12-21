@@ -198,6 +198,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Team'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         '409':
@@ -229,8 +231,11 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
     patch:
       operationId: updateTeam
-      summary: Rename or describe a team
-      description: Its maintainers, and the org's owners.
+      summary: Rename, describe or move a team
+      description: |
+        Its maintainers, and the org's owners; moving it under another team
+        (parent) is the owners' alone. 409 when the move would put the team
+        below itself or nest teams more than 8 deep.
       tags:
         - teams
       x-permission: team.settings.write
@@ -253,12 +258,14 @@ paths:
                 $ref: '#/components/schemas/Team'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
     delete:
       operationId: deleteTeam
       summary: Delete a team
-      description: Its members and repository roles stop counting at once.
+      description: Its members and repository roles stop counting at once. 409 while it has child teams.
       tags:
         - teams
       x-permission: org.teams.write
@@ -271,6 +278,8 @@ paths:
           description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/teams/{team}/members:
@@ -2768,6 +2777,10 @@ components:
         slug:
           type: string
           description: The team's handle in URLs; it doesn't change.
+        parent:
+          type: string
+          nullable: true
+          description: The parent team's slug. Members of a team hold the repo roles of every team above it.
         name:
           type: string
         description:
@@ -2814,6 +2827,10 @@ components:
         description:
           type: string
           maxLength: 2048
+        parent:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          description: A team of the org to put this one under.
     UpdateTeam:
       type: object
       description: |
@@ -2829,6 +2846,11 @@ components:
         description:
           type: string
           maxLength: 2048
+          x-go-type-skip-optional-pointer: false
+        parent:
+          type: string
+          pattern: ^$|^[a-z0-9][a-z0-9-]{0,62}$
+          description: The parent team's slug, or empty for none. Moving a team changes its members' access, so it takes org.teams.write.
           x-go-type-skip-optional-pointer: false
     TeamMember:
       type: object

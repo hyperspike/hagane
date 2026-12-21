@@ -174,6 +174,12 @@ func IsCode(err error, code string) bool {
 	return errors.As(err, &pe) && pe.Code == code
 }
 
+// IsConstraint says err is a PostgreSQL error naming the constraint.
+func IsConstraint(err error, constraint string) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.ConstraintName == constraint
+}
+
 // NotFound says err is a query that returned no row.
 func NotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

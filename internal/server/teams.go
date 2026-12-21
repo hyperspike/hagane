@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -44,7 +45,7 @@ func team(ctx context.Context, org, slug string) (db.ListTeamsRow, error) {
 }
 
 func teamAPI(t db.ListTeamsRow) api.Team {
-	out := api.Team{Id: t.ID, Org: t.OrgLogin, Slug: t.Slug, Name: t.Name, Description: t.Description,
+	out := api.Team{Id: t.ID, Org: t.OrgLogin, Slug: t.Slug, Parent: t.ParentSlug, Name: t.Name, Description: t.Description,
 		MembersCount: int(t.MembersCount), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 	if t.IdpGroupID != uuid.Nil {
 		out.IdpGroup = api.IdpGroup{Id: t.IdpGroupID, DisplayName: t.GroupName, Idp: t.GroupIdp, MembersCount: int(t.GroupMembersCount)}
@@ -114,12 +115,21 @@ func (s *Server) CreateTeam(ctx context.Context, req api.CreateTeamRequestObject
 				Errors: []FieldError{{Field: "slug", Message: "required when the name has no letters or digits"}}}
 		}
 	}
-	_, err = q(ctx).CreateTeam(ctx, db.CreateTeamParams{OrgID: oid, Slug: slug, Name: b.Name, Description: b.Description, Now: s.now()})
+	var parent *uuid.UUID
+	if b.Parent != "" {
+		pt, err := parentTeam(ctx, req.Org, b.Parent)
+		if err != nil {
+			return nil, err
+		}
+		parent = &pt
+	}
+	_, err = q(ctx).CreateTeam(ctx, db.CreateTeamParams{OrgID: oid, Slug: slug, Name: b.Name, Description: b.Description,
+		ParentID: parent, Now: s.now()})
 	if store.IsUniqueViolation(err, "teams_live_slug") {
 		return nil, problem(http.StatusConflict, "slug_taken", "The org has a team with that slug.")
 	}
 	if err != nil {
-		return nil, internalError(err)
+		return nil, nestError(err)
 	}
 	t, err := team(ctx, req.Org, slug)
 	if err != nil {
@@ -142,8 +152,31 @@ func (s *Server) UpdateTeam(ctx context.Context, req api.UpdateTeamRequestObject
 	if err != nil {
 		return nil, err
 	}
-	if _, err := q(ctx).UpdateTeam(ctx, db.UpdateTeamParams{ID: t.ID, Name: req.Body.Name, Description: req.Body.Description, Now: s.now()}); err != nil {
-		return nil, internalError(err)
+	if p := req.Body.Parent; p != nil {
+		// Moving a team changes its members' access: the owners' alone.
+		org, err := q(ctx).AuthorizeOrg(ctx, req.Org)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if !hasPerm(org.Effective, "org.teams.write") {
+			return nil, problem(http.StatusForbidden, "forbidden", "Moving a team takes org.teams.write.")
+		}
+		var parent *uuid.UUID
+		if *p != "" {
+			pt, err := parentTeam(ctx, req.Org, *p)
+			if err != nil {
+				return nil, err
+			}
+			parent = &pt
+		}
+		if err := q(ctx).SetTeamParent(ctx, db.SetTeamParentParams{ID: t.ID, ParentID: parent, Now: s.now()}); err != nil {
+			return nil, nestError(err)
+		}
+	}
+	if req.Body.Name != nil || req.Body.Description != nil {
+		if _, err := q(ctx).UpdateTeam(ctx, db.UpdateTeamParams{ID: t.ID, Name: req.Body.Name, Description: req.Body.Description, Now: s.now()}); err != nil {
+			return nil, internalError(err)
+		}
 	}
 	audited(ctx, t)
 	out, err := reread(ctx, req.Org, t)
@@ -159,6 +192,9 @@ func (s *Server) DeleteTeam(ctx context.Context, req api.DeleteTeamRequestObject
 		return nil, err
 	}
 	if err := q(ctx).DeleteTeam(ctx, db.DeleteTeamParams{ID: t.ID, Now: s.now()}); err != nil {
+		if store.IsConstraint(err, "teams_children") {
+			return nil, problem(http.StatusConflict, "has_children", "The team has child teams; move or delete them first.")
+		}
 		return nil, internalError(err)
 	}
 	audited(ctx, t)
@@ -383,4 +419,32 @@ func (s *Server) ListOrgIdpGroups(ctx context.Context, req api.ListOrgIdpGroupsR
 		page.Items = append(page.Items, api.IdpGroup{Id: r.ID, DisplayName: r.DisplayName, Idp: r.Idp, MembersCount: int(r.MembersCount)})
 	}
 	return api.ListOrgIdpGroups200JSONResponse(page), nil
+}
+
+// parentTeam is the org's live team by slug, to nest another under; 400 when
+// there is none.
+func parentTeam(ctx context.Context, org, slug string) (uuid.UUID, error) {
+	t, err := team(ctx, org, slug)
+	if err != nil {
+		var p *Problem
+		if errors.As(err, &p) && p.Status == http.StatusNotFound {
+			return uuid.Nil, &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "The org has no team by that slug.",
+				Errors: []FieldError{{Field: "parent", Message: "not a team of the org"}}}
+		}
+		return uuid.Nil, err
+	}
+	return t.ID, nil
+}
+
+// nestError is hagane_teams_nest's refusal, or err.
+func nestError(err error) error {
+	switch {
+	case store.IsConstraint(err, "teams_parent_cycle"):
+		return problem(http.StatusConflict, "cycle", "A team can't be below itself.")
+	case store.IsConstraint(err, "teams_parent_depth"):
+		return problem(http.StatusConflict, "too_deep", "Teams nest at most 8 deep.")
+	case store.IsConstraint(err, "teams_parent_org"):
+		return problem(http.StatusConflict, "no_parent", "The parent isn't a live team of the org.")
+	}
+	return internalError(err)
 }

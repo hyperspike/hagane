@@ -18,8 +18,11 @@ get:
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 patch:
   operationId: updateTeam
-  summary: Rename or describe a team
-  description: Its maintainers, and the org's owners.
+  summary: Rename, describe or move a team
+  description: |
+    Its maintainers, and the org's owners; moving it under another team
+    (parent) is the owners' alone. 409 when the move would put the team
+    below itself or nest teams more than 8 deep.
   tags: [teams]
   x-permission: team.settings.write
   x-surface: both
@@ -37,11 +40,12 @@ patch:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/Team'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 delete:
   operationId: deleteTeam
   summary: Delete a team
-  description: Its members and repository roles stop counting at once.
+  description: Its members and repository roles stop counting at once. 409 while it has child teams.
   tags: [teams]
   x-permission: org.teams.write
   x-surface: both
@@ -50,4 +54,5 @@ delete:
   responses:
     '204': {description: Deleted.}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -2,6 +2,7 @@
 
 -- name: ListTeams :many
 SELECT t.id, t.slug, t.name, t.description, t.created_at, t.updated_at, o.login AS org_login,
+  coalesce(pt.slug, '')::text AS parent_slug,
   coalesce(t.idp_group_id, '00000000-0000-0000-0000-000000000000')::uuid AS idp_group_id,
   coalesce(g.display_name, '')::text AS group_name, coalesce(hagane_idp_slug(g.provider_id), '')::text AS group_idp,
   (SELECT count(*) FROM team_membership x JOIN principals p ON p.id = x.principal_id AND p.deleted_at IS NULL
@@ -9,6 +10,7 @@ SELECT t.id, t.slug, t.name, t.description, t.created_at, t.updated_at, o.login 
   (SELECT count(*) FROM idp_group_members gm JOIN principals p ON p.id = gm.principal_id AND p.deleted_at IS NULL
    WHERE gm.group_id = g.id)::bigint AS group_members_count
 FROM teams t JOIN orgs o ON o.id = t.org_id LEFT JOIN idp_groups g ON g.id = t.idp_group_id
+LEFT JOIN teams pt ON pt.id = t.parent_id
 WHERE t.org_id = sqlc.arg(org_id) AND t.deleted_at IS NULL
   AND (sqlc.arg(slug)::text = '' OR t.slug = sqlc.arg(slug)::text)
   AND t.slug > sqlc.arg(after)::text
@@ -16,8 +18,8 @@ ORDER BY t.slug
 LIMIT sqlc.arg(lim);
 
 -- name: CreateTeam :one
-INSERT INTO teams (enterprise_id, org_id, slug, name, description, created_at, updated_at)
-SELECT o.enterprise_id, o.id, sqlc.arg(slug), sqlc.arg(name), sqlc.arg(description), sqlc.arg(now), sqlc.arg(now)
+INSERT INTO teams (enterprise_id, org_id, slug, name, description, parent_id, created_at, updated_at)
+SELECT o.enterprise_id, o.id, sqlc.arg(slug), sqlc.arg(name), sqlc.arg(description), sqlc.narg(parent_id)::uuid, sqlc.arg(now), sqlc.arg(now)
 FROM orgs o WHERE o.id = sqlc.arg(org_id)
 RETURNING id;
 
@@ -105,3 +107,6 @@ LIMIT sqlc.arg(lim);
 -- name: AuthorizeTeam :one
 SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held
 FROM hagane_authorize_team(sqlc.arg(org_login)::text, sqlc.arg(slug)::text);
+
+-- name: SetTeamParent :exec
+UPDATE teams SET parent_id = sqlc.narg(parent_id)::uuid, updated_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND deleted_at IS NULL;

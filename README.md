@@ -72,7 +72,7 @@ Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL
 - a team's repo list shows only the repos the caller can see;
 - deleting a team takes its access away at once. Its slug is then free for a new team, which starts empty.
 
-Not yet: nested teams.
+- teams nest: a team may have a parent in its org (`"parent": "eng"` on creating or updating it). Members of a team hold the repo roles of every team above it, but aren't members of those teams. Only org owners move a team, since that changes access. The tree can't loop, nests at most 8 deep, and a team with child teams can't be deleted until they're moved or deleted.
 
 **Transfers.** A repo moves to another org of its enterprise in two steps, as in gitdb:
 - its admin offers it (`POST /api/v1/repos/{owner}/{repo}/transfer` with `{"new_owner": "beta"}`), and can withdraw the offer (`DELETE` on the same path);

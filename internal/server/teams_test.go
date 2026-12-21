@@ -301,3 +301,87 @@ func TestTeamMaintainers(t *testing.T) {
 	m, err = h.as(fixture.TokenBobReadOnly).AddTeamMemberWithResponse(ctx, "acme", "ops", "bob", client.SetTeamMember{})
 	want(t, "read-only token", m, err, 403)
 }
+
+// TestNestedTeams: a team's members hold the repo roles of the teams above
+// it, without being their members; the tree stays a tree, at most 8 deep,
+// and only owners move teams in it.
+func TestNestedTeams(t *testing.T) {
+	h := newHarness(t)
+	_, erin := addErin(t, h)
+	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
+	create := func(name, parent string) {
+		t.Helper()
+		body := client.CreateTeam{Name: name}
+		if parent != "" {
+			body.Parent = &parent
+		}
+		c, err := alice.CreateTeamWithResponse(ctx, "acme", body)
+		want(t, "create "+name, c, err, 201)
+		if c.JSON201.Parent == nil && parent != "" || c.JSON201.Parent != nil && *c.JSON201.Parent != parent {
+			t.Fatalf("%s's parent %v, want %q", name, c.JSON201.Parent, parent)
+		}
+	}
+	np, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "x", Parent: ptr("nope")})
+	want(t, "an unknown parent", np, err, 400)
+	create("eng", "")
+	create("backend", "eng")
+	create("db", "backend")
+
+	m, err := alice.AddTeamMemberWithResponse(ctx, "acme", "db", "erin", client.SetTeamMember{})
+	want(t, "erin on db", m, err, 204)
+	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "db", "dave", client.SetTeamMember{Role: ptr(client.Maintainer)})
+	want(t, "dave maintains db", m, err, 204)
+	sr, err := alice.SetTeamRepositoryWithResponse(ctx, "acme", "eng", "widgets", client.SetTeamRepository{Role: "read"})
+	want(t, "eng reads widgets", sr, err, 200)
+
+	r, err := h.as(erin).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "erin reads through eng", r, err, 200)
+	b, err := h.as(erin).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "e", From: "main"})
+	want(t, "erin, read only", b, err, 403)
+	sr, err = alice.SetTeamRepositoryWithResponse(ctx, "acme", "backend", "widgets", client.SetTeamRepository{Role: "write"})
+	want(t, "backend writes widgets", sr, err, 200)
+	b, err = h.as(erin).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "e", From: "main"})
+	want(t, "erin writes through backend", b, err, 201)
+	ms, err := alice.ListTeamMembersWithResponse(ctx, "acme", "eng", nil)
+	want(t, "eng's members", ms, err, 200)
+	if len(ms.JSON200.Items) != 0 {
+		t.Fatalf("eng lists its children's members: %+v", ms.JSON200.Items)
+	}
+
+	u, err := alice.UpdateTeamWithResponse(ctx, "acme", "eng", client.UpdateTeam{Parent: ptr("db")})
+	want(t, "eng under its own grandchild", u, err, 409)
+	u, err = alice.UpdateTeamWithResponse(ctx, "acme", "eng", client.UpdateTeam{Parent: ptr("eng")})
+	want(t, "eng under itself", u, err, 409)
+	u, err = dave.UpdateTeamWithResponse(ctx, "acme", "db", client.UpdateTeam{Parent: ptr("")})
+	want(t, "a maintainer moves the team", u, err, 403)
+	u, err = dave.UpdateTeamWithResponse(ctx, "acme", "db", client.UpdateTeam{Name: ptr("Databases")})
+	want(t, "a maintainer renames it", u, err, 200)
+	d, err := alice.DeleteTeamWithResponse(ctx, "acme", "backend")
+	want(t, "delete a team with children", d, err, 409)
+
+	// 3 deep now; 5 more make 8, and a ninth is refused.
+	parent := "db"
+	for _, n := range []string{"l4", "l5", "l6", "l7", "l8"} {
+		create(n, parent)
+		parent = n
+	}
+	c, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "l9", Parent: ptr("l8")})
+	want(t, "a ninth level", c, err, 409)
+	// Moving a subtree counts its depth too: l4..l8 under l8 would be 13.
+	create("side", "")
+	u, err = alice.UpdateTeamWithResponse(ctx, "acme", "side", client.UpdateTeam{Parent: ptr("l8")})
+	want(t, "side under l8, 9 deep", u, err, 409)
+	u, err = alice.UpdateTeamWithResponse(ctx, "acme", "side", client.UpdateTeam{Parent: ptr("l7")})
+	want(t, "side under l7, 8 deep", u, err, 200)
+	if u.JSON200.Parent == nil || *u.JSON200.Parent != "l7" {
+		t.Fatalf("moved %+v", u.JSON200)
+	}
+
+	// db to the root: erin keeps nothing on widgets.
+	u, err = alice.UpdateTeamWithResponse(ctx, "acme", "db", client.UpdateTeam{Parent: ptr("")})
+	want(t, "db to the root", u, err, 200)
+	r, err = h.as(erin).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "erin, db at the root", r, err, 404)
+	d, err = alice.DeleteTeamWithResponse(ctx, "acme", "backend")
+	want(t, "delete backend, now childless", d, err, 204)
+}

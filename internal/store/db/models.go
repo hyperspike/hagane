@@ -265,6 +265,7 @@ type Team struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DeletedAt    *time.Time
+	ParentID     *uuid.UUID
 }
 
 type TeamMember struct {

@@ -80,14 +80,16 @@ export interface paths {
         post?: never;
         /**
          * Delete a team
-         * @description Its members and repository roles stop counting at once.
+         * @description Its members and repository roles stop counting at once. 409 while it has child teams.
          */
         delete: operations["deleteTeam"];
         options?: never;
         head?: never;
         /**
-         * Rename or describe a team
-         * @description Its maintainers, and the org's owners.
+         * Rename, describe or move a team
+         * @description Its maintainers, and the org's owners; moving it under another team
+         *     (parent) is the owners' alone. 409 when the move would put the team
+         *     below itself or nest teams more than 8 deep.
          */
         patch: operations["updateTeam"];
         trace?: never;
@@ -1291,6 +1293,8 @@ export interface components {
             org: string;
             /** @description The team's handle in URLs; it doesn't change. */
             slug: string;
+            /** @description The parent team's slug. Members of a team hold the repo roles of every team above it. */
+            parent?: string | null;
             name: string;
             description: string;
             /** @description The IdP group the team takes its members from, if linked. */
@@ -1310,6 +1314,8 @@ export interface components {
             /** @description Defaults to the name, lowercased, with other characters as -. */
             slug?: string;
             description?: string;
+            /** @description A team of the org to put this one under. */
+            parent?: string;
         };
         /**
          * @description A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
@@ -1318,6 +1324,8 @@ export interface components {
         UpdateTeam: {
             name?: string;
             description?: string;
+            /** @description The parent team's slug, or empty for none. Moving a team changes its members' access, so it takes org.teams.write. */
+            parent?: string;
         };
         TeamMember: {
             login: string;
@@ -1673,6 +1681,7 @@ export interface operations {
                     "application/json": components["schemas"]["Team"];
                 };
             };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
@@ -1725,6 +1734,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -1755,6 +1765,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

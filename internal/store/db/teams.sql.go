@@ -61,9 +61,9 @@ func (q *Queries) ClearTeamMembers(ctx context.Context, teamID uuid.UUID) error 
 }
 
 const createTeam = `-- name: CreateTeam :one
-INSERT INTO teams (enterprise_id, org_id, slug, name, description, created_at, updated_at)
-SELECT o.enterprise_id, o.id, $1, $2, $3, $4, $4
-FROM orgs o WHERE o.id = $5
+INSERT INTO teams (enterprise_id, org_id, slug, name, description, parent_id, created_at, updated_at)
+SELECT o.enterprise_id, o.id, $1, $2, $3, $4::uuid, $5, $5
+FROM orgs o WHERE o.id = $6
 RETURNING id
 `
 
@@ -71,6 +71,7 @@ type CreateTeamParams struct {
 	Slug        string
 	Name        string
 	Description string
+	ParentID    *uuid.UUID
 	Now         time.Time
 	OrgID       uuid.UUID
 }
@@ -80,6 +81,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (uuid.UU
 		arg.Slug,
 		arg.Name,
 		arg.Description,
+		arg.ParentID,
 		arg.Now,
 		arg.OrgID,
 	)
@@ -333,6 +335,7 @@ func (q *Queries) ListTeamRepos(ctx context.Context, arg ListTeamReposParams) ([
 const listTeams = `-- name: ListTeams :many
 
 SELECT t.id, t.slug, t.name, t.description, t.created_at, t.updated_at, o.login AS org_login,
+  coalesce(pt.slug, '')::text AS parent_slug,
   coalesce(t.idp_group_id, '00000000-0000-0000-0000-000000000000')::uuid AS idp_group_id,
   coalesce(g.display_name, '')::text AS group_name, coalesce(hagane_idp_slug(g.provider_id), '')::text AS group_idp,
   (SELECT count(*) FROM team_membership x JOIN principals p ON p.id = x.principal_id AND p.deleted_at IS NULL
@@ -340,6 +343,7 @@ SELECT t.id, t.slug, t.name, t.description, t.created_at, t.updated_at, o.login 
   (SELECT count(*) FROM idp_group_members gm JOIN principals p ON p.id = gm.principal_id AND p.deleted_at IS NULL
    WHERE gm.group_id = g.id)::bigint AS group_members_count
 FROM teams t JOIN orgs o ON o.id = t.org_id LEFT JOIN idp_groups g ON g.id = t.idp_group_id
+LEFT JOIN teams pt ON pt.id = t.parent_id
 WHERE t.org_id = $1 AND t.deleted_at IS NULL
   AND ($2::text = '' OR t.slug = $2::text)
   AND t.slug > $3::text
@@ -362,6 +366,7 @@ type ListTeamsRow struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	OrgLogin          string
+	ParentSlug        string
 	IdpGroupID        uuid.UUID
 	GroupName         string
 	GroupIdp          string
@@ -392,6 +397,7 @@ func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]ListTea
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.OrgLogin,
+			&i.ParentSlug,
 			&i.IdpGroupID,
 			&i.GroupName,
 			&i.GroupIdp,
@@ -433,6 +439,21 @@ type RemoveTeamRepoParams struct {
 
 func (q *Queries) RemoveTeamRepo(ctx context.Context, arg RemoveTeamRepoParams) error {
 	_, err := q.db.Exec(ctx, removeTeamRepo, arg.TeamID, arg.RepoID)
+	return err
+}
+
+const setTeamParent = `-- name: SetTeamParent :exec
+UPDATE teams SET parent_id = $1::uuid, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL
+`
+
+type SetTeamParentParams struct {
+	ParentID *uuid.UUID
+	Now      time.Time
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetTeamParent(ctx context.Context, arg SetTeamParentParams) error {
+	_, err := q.db.Exec(ctx, setTeamParent, arg.ParentID, arg.Now, arg.ID)
 	return err
 }
 

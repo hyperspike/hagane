@@ -37,6 +37,7 @@ post:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/Team'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

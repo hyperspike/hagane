@@ -5,6 +5,7 @@ Team:
     id: {type: string, format: uuid}
     org: {type: string, description: 'The org''s login.'}
     slug: {type: string, description: 'The team''s handle in URLs; it doesn''t change.'}
+    parent: {type: string, nullable: true, description: 'The parent team''s slug. Members of a team hold the repo roles of every team above it.'}
     name: {type: string}
     description: {type: string}
     idp_group: {type: object, allOf: [{$ref: '#/IdpGroup'}], nullable: true, description: 'The IdP group the team takes its members from, if linked.'}
@@ -24,6 +25,7 @@ CreateTeam:
     name: {type: string, minLength: 1, maxLength: 100}
     slug: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$', description: 'Defaults to the name, lowercased, with other characters as -.'}
     description: {type: string, maxLength: 2048}
+    parent: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$', description: 'A team of the org to put this one under.'}
 UpdateTeam:
   type: object
   description: |
@@ -33,6 +35,11 @@ UpdateTeam:
   properties:
     name: {type: string, minLength: 1, maxLength: 100, x-go-type-skip-optional-pointer: false}
     description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+    parent:
+      type: string
+      pattern: '^$|^[a-z0-9][a-z0-9-]{0,62}$'
+      description: 'The parent team''s slug, or empty for none. Moving a team changes its members'' access, so it takes org.teams.write.'
+      x-go-type-skip-optional-pointer: false
 TeamMember:
   type: object
   required: [login, kind, display_name, role]

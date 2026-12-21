@@ -72,4 +72,23 @@ func TestTeamsOverGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "dave out of the group", func() bool { return !reads() })
+
+	// Nested: dave on a child of a team with read; moving the child out
+	// takes it away, through Watch.
+	for _, c := range []client.CreateTeam{{Name: "Platform"}, {Name: "Child", Parent: ptr("platform")}} {
+		if r, _ := alice.CreateTeamWithResponse(ctx, "acme", c); r.StatusCode() != 201 {
+			t.Fatalf("create %s: %d %s", c.Name, r.StatusCode(), r.Body)
+		}
+	}
+	if r, _ := alice.SetTeamRepositoryWithResponse(ctx, "acme", "platform", "gadgets", client.SetTeamRepository{Role: "read"}); r.StatusCode() != 200 {
+		t.Fatalf("grant platform: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := alice.AddTeamMemberWithResponse(ctx, "acme", "child", "dave", client.SetTeamMember{}); r.StatusCode() != 204 {
+		t.Fatalf("add dave to child: %d %s", r.StatusCode(), r.Body)
+	}
+	waitFor(t, "dave through the parent", reads)
+	if r, _ := alice.UpdateTeamWithResponse(ctx, "acme", "child", client.UpdateTeam{Parent: ptr("")}); r.StatusCode() != 200 {
+		t.Fatalf("move child: %d %s", r.StatusCode(), r.Body)
+	}
+	waitFor(t, "dave, the child moved out", func() bool { return !reads() })
 }
