@@ -40,8 +40,7 @@ async function save() {
   if (form.description !== (r.description ?? "")) body.description = form.description;
   if (form.visibility !== r.visibility) body.visibility = form.visibility;
   if (form.default_branch !== r.default_branch) body.default_branch = form.default_branch;
-  // Topics wait for the server's replaceTopics.
-  const topicsChanged = false;
+  const topicsChanged = topicList.value.join(" ") !== (r.topics ?? []).join(" ");
   if (!Object.keys(body).length && !topicsChanged) {
     status.value = "Nothing to save.";
     return;
@@ -79,6 +78,11 @@ async function save() {
       <div class="field">
         <label for="s-desc">Description</label>
         <textarea id="s-desc" v-model="form.description" class="input" maxlength="2048" rows="2" />
+      </div>
+      <div class="field">
+        <label for="s-topics">Topics</label>
+        <input id="s-topics" v-model="form.topics" class="input" aria-describedby="s-topics-help" autocomplete="off" spellcheck="false" />
+        <span id="s-topics-help" class="help">Separated by spaces: lowercase letters, digits, dots and dashes; up to 25.</span>
       </div>
       <fieldset class="field">
         <legend class="label">Visibility</legend>

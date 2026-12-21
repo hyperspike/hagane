@@ -183,7 +183,7 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, o.login AS owner_login, o.gitdb_org
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1
 `
@@ -205,6 +205,7 @@ type GetRepoRow struct {
 	GitdbID        *int64
 	DeletedWithOrg bool
 	Properties     []byte
+	Topics         []string
 	OwnerLogin     string
 	GitdbOrg       string
 }
@@ -229,6 +230,7 @@ func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error)
 		&i.GitdbID,
 		&i.DeletedWithOrg,
 		&i.Properties,
+		&i.Topics,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 	)
@@ -274,7 +276,7 @@ func (q *Queries) ListDeletedBranches(ctx context.Context, arg ListDeletedBranch
 }
 
 const listOrgRepos = `-- name: ListOrgRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, o.login AS owner_login, o.gitdb_org
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = $1
   AND (r.deleted_at IS NOT NULL) = $2::boolean
@@ -309,6 +311,7 @@ type ListOrgReposRow struct {
 	GitdbID        *int64
 	DeletedWithOrg bool
 	Properties     []byte
+	Topics         []string
 	OwnerLogin     string
 	GitdbOrg       string
 }
@@ -348,6 +351,7 @@ func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]L
 			&i.GitdbID,
 			&i.DeletedWithOrg,
 			&i.Properties,
+			&i.Topics,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 		); err != nil {
@@ -409,7 +413,7 @@ func (q *Queries) PutIdempotencyKey(ctx context.Context, arg PutIdempotencyKeyPa
 const restoreRepo = `-- name: RestoreRepo :one
 UPDATE repos SET deleted_at = NULL, version = version + 1, updated_at = $1
 WHERE id = $2 AND deleted_at IS NOT NULL
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics
 `
 
 type RestoreRepoParams struct {
@@ -437,6 +441,7 @@ func (q *Queries) RestoreRepo(ctx context.Context, arg RestoreRepoParams) (Repo,
 		&i.GitdbID,
 		&i.DeletedWithOrg,
 		&i.Properties,
+		&i.Topics,
 	)
 	return i, err
 }
@@ -471,6 +476,26 @@ func (q *Queries) SetRepoGitdbID(ctx context.Context, arg SetRepoGitdbIDParams) 
 	return err
 }
 
+const setRepoTopics = `-- name: SetRepoTopics :one
+UPDATE repos SET topics = $1::text[], version = version + 1, updated_at = $2
+WHERE id = $3 AND deleted_at IS NULL
+RETURNING topics
+`
+
+type SetRepoTopicsParams struct {
+	Topics []string
+	Now    time.Time
+	ID     uuid.UUID
+}
+
+// Topics change the repo, so its version (ETag) moves too.
+func (q *Queries) SetRepoTopics(ctx context.Context, arg SetRepoTopicsParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, setRepoTopics, arg.Topics, arg.Now, arg.ID)
+	var topics []string
+	err := row.Scan(&topics)
+	return topics, err
+}
+
 const softDeleteRepo = `-- name: SoftDeleteRepo :exec
 UPDATE repos SET deleted_at = $1::timestamptz, version = version + 1
 WHERE id = $2 AND deleted_at IS NULL
@@ -496,7 +521,7 @@ UPDATE repos SET
   version        = version + 1,
   updated_at     = $6
 WHERE id = $7 AND version = $8
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics
 `
 
 type UpdateRepoParams struct {
@@ -540,6 +565,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.GitdbID,
 		&i.DeletedWithOrg,
 		&i.Properties,
+		&i.Topics,
 	)
 	return i, err
 }

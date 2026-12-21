@@ -461,6 +461,7 @@ type Repo struct {
 	GitdbID        *int64
 	DeletedWithOrg bool
 	Properties     []byte
+	Topics         []string
 }
 
 type RepoGrant struct {

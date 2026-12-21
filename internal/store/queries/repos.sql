@@ -94,3 +94,9 @@ DELETE FROM deleted_branches WHERE repo_id = $1 AND name = $2;
 
 -- name: SetRepoGitdbID :exec
 UPDATE repos SET gitdb_id = sqlc.arg(gitdb_id)::bigint WHERE id = sqlc.arg(id) AND gitdb_id IS NULL;
+
+-- name: SetRepoTopics :one
+-- Topics change the repo, so its version (ETag) moves too.
+UPDATE repos SET topics = sqlc.arg(topics)::text[], version = version + 1, updated_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL
+RETURNING topics;

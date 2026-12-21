@@ -28,6 +28,7 @@ type repoRow struct {
 	Archived                                                  bool
 	Version                                                   int64
 	GitdbID                                                   int64 // 0 until gitdb has it
+	Topics                                                    []string
 	Created, Updated, DeletedAt                               time.Time
 }
 
@@ -36,6 +37,7 @@ func fromRepo(r db.Repo, owner, gitdbOrg string) *repoRow {
 		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg,
 		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
 		ObjectFormat: r.ObjectFormat, Archived: r.Archived, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
+		Topics: r.Topics,
 	}
 	if r.DeletedAt != nil {
 		out.DeletedAt = *r.DeletedAt
@@ -62,7 +64,7 @@ const renameRedirect = 30 * 24 * time.Hour
 func fromGetRepo(r db.GetRepoRow) *repoRow {
 	return fromRepo(db.Repo{ID: r.ID, EnterpriseID: r.EnterpriseID, OrgID: r.OrgID, Name: r.Name, Description: r.Description,
 		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived,
-		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID},
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID, Topics: r.Topics},
 		r.OwnerLogin, r.GitdbOrg)
 }
 
@@ -83,6 +85,7 @@ func (s *Server) toAPI(r *repoRow) api.Repository {
 		DefaultBranch: r.DefaultBranch,
 		ObjectFormat:  api.RepositoryObjectFormat(r.ObjectFormat),
 		Archived:      r.Archived,
+		Topics:        r.Topics,
 		DeletedAt:     r.DeletedAt,
 		CreatedAt:     r.Created,
 		UpdatedAt:     r.Updated,
@@ -568,12 +571,6 @@ func (s *Server) ListForks(context.Context, api.ListForksRequestObject) (api.Lis
 	return nil, notImplemented()
 }
 func (s *Server) CreateFork(context.Context, api.CreateForkRequestObject) (api.CreateForkResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) GetTopics(context.Context, api.GetTopicsRequestObject) (api.GetTopicsResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) ReplaceTopics(context.Context, api.ReplaceTopicsRequestObject) (api.ReplaceTopicsResponseObject, error) {
 	return nil, notImplemented()
 }
 func (s *Server) SyncForkBranch(context.Context, api.SyncForkBranchRequestObject) (api.SyncForkBranchResponseObject, error) {
