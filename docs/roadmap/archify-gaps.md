@@ -16,8 +16,9 @@ Baselines for findings and hotspots (section 4) were built 2026-12-21.
 So were rules over Rust crates (`crate:api`) and Go standard library
 packages (`std:go:os/exec`), see
 [architecture rules](../decisions/code-graph-rules.md). Unresolved imports
-(section 6) are counted for Python and TypeScript relative imports since
-2026-12-21; other languages are not yet counted.
+(section 6) are counted since 2026-12-21 for Python and TypeScript
+relative imports, Rust `mod` declarations, Zig `@import` and Bash
+`source`; other languages are not yet counted.
 
 ## What Archify is, briefly
 
@@ -222,8 +223,10 @@ gap too.
 ## 6. Say what the graph does not know
 
 **Built** 2026-12-20: see [unresolved calls](../decisions/unresolved-calls.md).
-Relative imports in Python and TypeScript that match no file are counted
-since 2026-12-21; other imports are not.
+Imports that match no file are counted since 2026-12-21: relative imports
+in Python and TypeScript, Rust `mod` declarations with no file, Zig
+`@import` of a missing file and Bash `source` of a missing repository
+path. Other languages' imports are not.
 
 **Archify:** every capture names its call model (for example
 `js-ts-lexical-v5`), and its documents list exactly what each model leaves
