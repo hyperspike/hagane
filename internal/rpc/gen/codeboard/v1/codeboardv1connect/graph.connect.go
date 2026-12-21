@@ -46,6 +46,8 @@ const (
 	// GraphServiceUploadFindingsProcedure is the procedure name of the GraphService's UploadFindings
 	// RPC.
 	GraphServiceUploadFindingsProcedure = "/codeboard.v1.GraphService/UploadFindings"
+	// GraphServiceCheckProcedure is the procedure name of the GraphService's Check RPC.
+	GraphServiceCheckProcedure = "/codeboard.v1.GraphService/Check"
 )
 
 var (
@@ -119,6 +121,13 @@ var (
 			Procedure:  GraphServiceUploadFindingsProcedure,
 		}
 	})
+	graphServiceCheckSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_codeboard_v1_graph_proto.Services().ByName("GraphService").Methods().ByName("Check"),
+			Procedure:  GraphServiceCheckProcedure,
+		}
+	})
 )
 
 // GraphServiceClient is a client for the codeboard.v1.GraphService service.
@@ -188,6 +197,16 @@ type GraphServiceClient interface {
 	// invalid results and maps each finding to a declaration. Needs writer
 	// on the scope; at most 50 runs and 50,000 findings.
 	UploadFindings(context.Context, *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error)
+	// Check compares a branch (head) with the branch it merges into (base,
+	// default main or master) and lists the problems the head adds: rule
+	// violations, findings at or above min_level in the given categories
+	// (for the tools that uploaded to both; writers only), and hotspots it
+	// makes or makes more complex. passed is false when a blocking problem
+	// exists: new violations and findings always block, hotspots only with
+	// hotspots_block. Existing problems never block: a ratchet for CI
+	// (docs/roadmap/archify-gaps.md, section 4). Needs reader on the scope;
+	// NOT_FOUND when a graph does not exist.
+	Check(context.Context, *v1.CheckRequest) (*v1.CheckResponse, error)
 }
 
 // NewGraphServiceClient constructs a client for the codeboard.v1.GraphService service. Multiple
@@ -263,6 +282,16 @@ type GraphServiceHandler interface {
 	// invalid results and maps each finding to a declaration. Needs writer
 	// on the scope; at most 50 runs and 50,000 findings.
 	UploadFindings(context.Context, *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error)
+	// Check compares a branch (head) with the branch it merges into (base,
+	// default main or master) and lists the problems the head adds: rule
+	// violations, findings at or above min_level in the given categories
+	// (for the tools that uploaded to both; writers only), and hotspots it
+	// makes or makes more complex. passed is false when a blocking problem
+	// exists: new violations and findings always block, hotspots only with
+	// hotspots_block. Existing problems never block: a ratchet for CI
+	// (docs/roadmap/archify-gaps.md, section 4). Needs reader on the scope;
+	// NOT_FOUND when a graph does not exist.
+	Check(context.Context, *v1.CheckRequest) (*v1.CheckResponse, error)
 }
 
 // RegisterGraphServiceHandler registers svc as the codeboard.v1.GraphService implementation on
@@ -280,6 +309,7 @@ func RegisterGraphServiceHandler(server *connect.Server, svc GraphServiceHandler
 		connect.Method{Spec: graphServiceImportDocumentsSpec(), Handler: adapter.importDocuments},
 		connect.Method{Spec: graphServiceNodeStatsSpec(), Handler: adapter.nodeStats},
 		connect.Method{Spec: graphServiceUploadFindingsSpec(), Handler: adapter.uploadFindings},
+		connect.Method{Spec: graphServiceCheckSpec(), Handler: adapter.check},
 	)
 }
 
@@ -324,6 +354,10 @@ func (UnimplementedGraphServiceHandler) NodeStats(context.Context, *v1.NodeStats
 
 func (UnimplementedGraphServiceHandler) UploadFindings(context.Context, *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.UploadFindings is not implemented")
+}
+
+func (UnimplementedGraphServiceHandler) Check(context.Context, *v1.CheckRequest) (*v1.CheckResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "codeboard.v1.GraphService.Check is not implemented")
 }
 
 type graphServiceClient struct {
@@ -405,6 +439,14 @@ func (c *graphServiceClient) NodeStats(ctx context.Context, req *v1.NodeStatsReq
 func (c *graphServiceClient) UploadFindings(ctx context.Context, req *v1.UploadFindingsRequest) (*v1.UploadFindingsResponse, error) {
 	var res v1.UploadFindingsResponse
 	if err := c.client.CallUnary(ctx, graphServiceUploadFindingsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *graphServiceClient) Check(ctx context.Context, req *v1.CheckRequest) (*v1.CheckResponse, error) {
+	var res v1.CheckResponse
+	if err := c.client.CallUnary(ctx, graphServiceCheckSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -526,6 +568,18 @@ func (h graphServiceHandler) uploadFindings(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.UploadFindings(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h graphServiceHandler) check(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CheckRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Check(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -69,7 +69,9 @@ func (d *Diff) add(f DiffFinding, introduced bool) {
 }
 
 // finish sorts each list, most severe first, and caps it.
-func (d *Diff) finish() {
+func (d *Diff) finish() { d.finishAt(MaxDiffListed) }
+
+func (d *Diff) finishAt(limit int) {
 	for _, l := range []*[]DiffFinding{&d.Introduced, &d.Fixed} {
 		slices.SortFunc(*l, func(a, b DiffFinding) int {
 			if c := severityRank(a.Severity) - severityRank(b.Severity); c != 0 {
@@ -83,7 +85,7 @@ func (d *Diff) finish() {
 			}
 			return cmpString(a.Key, b.Key)
 		})
-		*l = (*l)[:min(len(*l), MaxDiffListed)]
+		*l = (*l)[:min(len(*l), limit)]
 	}
 	slices.Sort(d.Tools)
 	slices.SortFunc(d.NotCompared, func(a, b NotCompared) int { return cmpString(a.Tool, b.Tool) })
@@ -136,6 +138,16 @@ func branchTools(ctx context.Context, q *db.Queries, sc db.Scope, b Branch, rows
 // that uploaded to both. It returns nil when p may not read findings or
 // neither branch has any.
 func (s *Service) Branches(ctx context.Context, p memory.Principal, base, head Branch) (*Diff, error) {
+	return s.branches(ctx, p, base, head, MaxDiffListed)
+}
+
+// BranchesAll is Branches without the cap on its lists, for a check that
+// must see every introduced finding to filter them.
+func (s *Service) BranchesAll(ctx context.Context, p memory.Principal, base, head Branch) (*Diff, error) {
+	return s.branches(ctx, p, base, head, maxDiffRows)
+}
+
+func (s *Service) branches(ctx context.Context, p memory.Principal, base, head Branch, limit int) (*Diff, error) {
 	d := &Diff{Introduced: []DiffFinding{}, Fixed: []DiffFinding{}, Tools: []string{}}
 	ok, err := s.readable(ctx, p, head, func(q *db.Queries, sc db.Scope) error {
 		read := func(b Branch) ([]db.CodeFinding, map[string]bool, error) {
@@ -192,7 +204,7 @@ func (s *Service) Branches(ctx context.Context, p memory.Principal, base, head B
 	if !ok || err != nil || len(d.Tools)+len(d.NotCompared) == 0 {
 		return nil, err
 	}
-	d.finish()
+	d.finishAt(limit)
 	return d, nil
 }
 

@@ -123,6 +123,22 @@ history for [co-change](co-change.md).
   embedded, and not in `graph_find` unless `kinds` names it: it is named by
   its file's path and would otherwise match every search for the file.
 
+### Between branches
+
+Built 2026-12-21. `graph_diff` between branches adds `hotspots`, each list
+riskiest first, at most 50 per list with totals:
+- **new**: a head hotspot whose base complexity was under the threshold,
+  or which was not there;
+- **worse**: a head hotspot whose complexity rose;
+- **fixed**: a base hotspot whose head complexity is under the threshold,
+  or which is gone.
+
+The comparison is by complexity alone. A hotspot also needs churn, and
+churn moves with history, not with the code, so a declaration does not
+become new because its file crossed a commit-count step.
+`codeboard client check` lists new and worse hotspots, and fails on
+them only with `--hotspots-block`.
+
 ### Ranking
 
 `graph_report` has a hotspots section (stored report format 4), after the

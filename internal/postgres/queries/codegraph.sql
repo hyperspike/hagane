@@ -784,3 +784,9 @@ ON CONFLICT (graph_id, src, kind, ecosystem, package, target_key, bound_node) DO
 SELECT file_path, community::integer AS community, count(*)::bigint AS nodes
 FROM code_nodes WHERE graph_id = @graph_id AND community IS NOT NULL
 GROUP BY file_path, community;
+
+-- The complexity of the given nodes that have one, for comparing
+-- hotspots between branches (graph_diff).
+-- name: CodeComplexities :many
+SELECT key, (attrs->>'complexity')::integer AS complexity
+FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]) AND attrs ? 'complexity';

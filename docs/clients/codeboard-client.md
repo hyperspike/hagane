@@ -116,6 +116,7 @@ reconnect them (`/mcp` in Claude Code) to start a new one.
 | `codeboard client daemon list\|status\|stop` | The watch list; sessions and watchers; drain and exit |
 | `codeboard client sync` | Sync the checked-out commit once and print the outcome |
 | `codeboard client report [-o FILE\|-]` | Write the branch's graph report to `GRAPH_REPORT.md` (see below) |
+| `codeboard client check [--base BRANCH] [--head BRANCH] [--min-level L] [--category LIST] [--hotspots-block] [--json]` | Fail CI only on problems a synced branch adds against its base: new rule violations, findings and (with `--hotspots-block`) hotspots. Exit 1 when one blocks, 2 when the check cannot run |
 | `codeboard client diagram --base REV [--rev REV] [--format mermaid\|svg]` | Draw a change's modules, dependencies and broken or fixed rules as Mermaid or SVG (see "Pull requests"); sends nothing |
 | `codeboard client watch` | Commit sync only, in the foreground |
 | `codeboard client mcp` | MCP on stdio only |

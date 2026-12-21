@@ -44,6 +44,10 @@ type GraphDiff struct {
 	// A diff from ingest history has none: the graph at an older commit
 	// cannot be rebuilt.
 	Rules *RulesDiff `json:"rules,omitempty"`
+	// Hotspots are the hotspots the head adds, makes more complex and
+	// fixes against the base (HotspotDiff), when either has any. A diff
+	// from ingest history has none.
+	Hotspots *HotspotDiff `json:"hotspots,omitempty"`
 }
 
 // DiffCounts counts node changes.
@@ -175,7 +179,10 @@ func (s *Service) Diff(ctx context.Context, p memory.Principal, scope, repo, bas
 		}
 		d.Capped = int64(len(nodes)) < d.Nodes.Added+d.Nodes.Removed+d.Nodes.Changed ||
 			int64(len(edges)) < d.Edges.Added+d.Edges.Removed
-		d.Rules, err = rulesDiff(ctx, q, d.Base, d.Head)
+		if d.Rules, err = rulesDiff(ctx, q, d.Base, d.Head); err != nil {
+			return err
+		}
+		d.Hotspots, err = hotspotDiff(ctx, q, d.Base.ID, d.Head.ID)
 		return err
 	})
 	d.Files = nonNilSlice(d.Files)

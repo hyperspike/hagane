@@ -24,6 +24,7 @@ const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp|report [fla
        codeboard client hook|hook-guard|install-hooks|install-instructions
        codeboard client rules check [flags] [DIR]
        codeboard client diagram --base REV [flags] [DIR]
+       codeboard client check [--base BRANCH] [--head BRANCH] [flags] [DIR]
 
 Runs beside a coding session in the git repository containing DIR (default .).
 
@@ -43,6 +44,9 @@ Runs beside a coding session in the git repository containing DIR (default .).
   diagram
          draw a change's modules, dependencies and rules as Mermaid, for
          a pull request comment; see "client diagram -h"
+  check  fail CI only on problems a branch adds against its base: new
+         rule violations, findings and (optionally) hotspots, from the
+         server; see "client check -h"
   findings
          upload SARIF findings from CI for the branch; see
          "client findings upload -h"
@@ -140,6 +144,8 @@ func clientCmd(ctx context.Context, args []string) error {
 		return clientDiagramCmd(ctx, args[1:], os.Stdout)
 	case "findings":
 		return clientFindingsCmd(ctx, args[1:], os.Stdout, os.Stderr)
+	case "check":
+		return clientCheckCmd(ctx, args[1:], os.Stdout, os.Stderr)
 	case "run", "shim", "sync", "watch", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)

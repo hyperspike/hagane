@@ -253,3 +253,47 @@ func TestCodeGraphReportComponentsAgainstCommunities(t *testing.T) {
 		t.Fatalf("markdown:\n%s", md)
 	}
 }
+
+// TestCodeGraphHotspotDiff: graph_diff between branches lists the
+// hotspots a branch adds, makes more complex and fixes, by complexity.
+func TestCodeGraphHotspotDiff(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	file := func(path string, commits int, fns map[string]int) codegraph.File {
+		g := codegraph.File{Path: path, Language: "go", Nodes: []codegraph.Node{{Key: path, Kind: "file", Name: path}}}
+		line := 1
+		for name, c := range fns {
+			n := codegraph.Node{Key: path + "::" + name, Kind: "function", Name: name, StartLine: line, EndLine: line + 5}
+			if c > 1 {
+				n.Attrs = map[string]any{codegraph.AttrComplexity: c}
+			}
+			g.Nodes = append(g.Nodes, n)
+			line += 10
+		}
+		return g
+	}
+	churn := func(paths ...string) codegraph.File {
+		h := codegraph.File{Path: codegraph.HistoryPath}
+		for _, p := range paths {
+			h.Nodes = append(h.Nodes, codegraph.Node{Key: codegraph.ChurnKey(p), Kind: codegraph.ChurnKind, Name: p,
+				Attrs: map[string]any{"commits": 8}})
+		}
+		return h
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{
+		file("a.go", 8, map[string]int{"Grow": 12, "Simplify": 15, "Keep": 11, "Born": 4}),
+		churn("a.go")}})
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true,
+		Files: []codegraph.File{file("a.go", 8, map[string]int{"Grow": 18, "Simplify": 3, "Keep": 11, "Born": 14}), churn("a.go")}})
+	d, err := f.graphs.Diff(ctx, f.writer, scope, "", "", "feature", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := d.Hotspots
+	if h == nil || h.NewTotal != 1 || h.New[0].Key != "a.go::Born" || h.New[0].Before != 4 ||
+		h.WorseTotal != 1 || h.Worse[0].Key != "a.go::Grow" || h.Worse[0].Before != 12 ||
+		h.FixedTotal != 1 || h.Fixed[0].Key != "a.go::Simplify" || h.Fixed[0].Complexity != 3 {
+		t.Fatalf("hotspots %+v", h)
+	}
+}

@@ -518,6 +518,43 @@ func (q *Queries) CodeCommunityTop(ctx context.Context, arg CodeCommunityTopPara
 	return items, nil
 }
 
+const codeComplexities = `-- name: CodeComplexities :many
+SELECT key, (attrs->>'complexity')::integer AS complexity
+FROM code_nodes WHERE graph_id = $1 AND key = ANY($2::text[]) AND attrs ? 'complexity'
+`
+
+type CodeComplexitiesParams struct {
+	GraphID uuid.UUID
+	Keys    []string
+}
+
+type CodeComplexitiesRow struct {
+	Key        string
+	Complexity int32
+}
+
+// The complexity of the given nodes that have one, for comparing
+// hotspots between branches (graph_diff).
+func (q *Queries) CodeComplexities(ctx context.Context, arg CodeComplexitiesParams) ([]CodeComplexitiesRow, error) {
+	rows, err := q.db.Query(ctx, codeComplexities, arg.GraphID, arg.Keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeComplexitiesRow
+	for rows.Next() {
+		var i CodeComplexitiesRow
+		if err := rows.Scan(&i.Key, &i.Complexity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeDegreePercentile = `-- name: CodeDegreePercentile :one
 SELECT coalesce(percentile_disc($1::float8) WITHIN GROUP (ORDER BY degree), 0)::integer
 FROM code_nodes WHERE graph_id = $2

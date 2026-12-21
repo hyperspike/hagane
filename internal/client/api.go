@@ -266,6 +266,16 @@ func (a *API) Report(ctx context.Context, scope, repo, ref string) (GraphReport,
 	return GraphReport{Markdown: res.GetMarkdown(), HeadCommit: res.GetHeadCommit(), AnalyticsPending: res.GetAnalyticsPending()}, nil
 }
 
+// Check asks the server which problems head adds against base: new rule
+// violations, findings and hotspots (the Check RPC).
+func (a *API) Check(ctx context.Context, req *codeboardv1.CheckRequest) (*codeboardv1.CheckResponse, error) {
+	res, err := a.graphClient().Check(ctx, req)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return res, nil
+}
+
 // NodeStats returns the server-computed fields of a branch graph's nodes
 // (degree, hub score, community), with the graph they describe, for the
 // local index (localgraph.go).

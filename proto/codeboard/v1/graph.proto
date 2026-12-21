@@ -74,6 +74,60 @@ service GraphService {
   // invalid results and maps each finding to a declaration. Needs writer
   // on the scope; at most 50 runs and 50,000 findings.
   rpc UploadFindings(UploadFindingsRequest) returns (UploadFindingsResponse);
+  // Check compares a branch (head) with the branch it merges into (base,
+  // default main or master) and lists the problems the head adds: rule
+  // violations, findings at or above min_level in the given categories
+  // (for the tools that uploaded to both; writers only), and hotspots it
+  // makes or makes more complex. passed is false when a blocking problem
+  // exists: new violations and findings always block, hotspots only with
+  // hotspots_block. Existing problems never block: a ratchet for CI
+  // (docs/roadmap/archify-gaps.md, section 4). Needs reader on the scope;
+  // NOT_FOUND when a graph does not exist.
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+message CheckRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  string repo = 2;
+  // The branch the change merges into; "" for main or master.
+  string base = 3;
+  // The change's branch, synced to the server.
+  string head = 4;
+  // Lowest finding level that blocks: error, warning (default) or note.
+  string min_level = 5;
+  // Finding categories that block; default security and correctness.
+  repeated string categories = 6;
+  // New and worse hotspots block too.
+  bool hotspots_block = 7;
+}
+
+message CheckProblem {
+  // rule, finding or hotspot.
+  string kind = 1;
+  // Stable identity: the violation key, finding key or node key.
+  string key = 2;
+  // One line naming the problem.
+  string title = 3;
+  string path = 4;
+  int32 line = 5;
+  // More: the import chain, the finding's message, the complexity change.
+  string detail = 6;
+  bool blocking = 7;
+}
+
+message CheckResponse {
+  bool passed = 1;
+  // The problems, blocking first, at most 200; problems_total counts all.
+  repeated CheckProblem problems = 2;
+  int32 problems_total = 3;
+  // What was not compared and why (a tool without a base upload, findings
+  // for a reader, truncated lists).
+  repeated string notes = 4;
+  string base_ref = 5;
+  string base_commit = 6;
+  string head_ref = 7;
+  string head_commit = 8;
 }
 
 message UploadFindingsRequest {

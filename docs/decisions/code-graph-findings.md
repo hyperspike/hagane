@@ -199,6 +199,15 @@ repository. Tree-sitter query rules and graph rules come later.
   such upload, as when the commit is older than its kept history, is
   `not_compared` with the reason. Suppressed findings are neither
   introduced nor fixed.
+- **Baselines** (2026-12-21, `docs/roadmap/archify-gaps.md`, section 4).
+  - `graph_findings` takes `baseline`: a branch, or `""` for main. Each
+    listed finding gains `in_baseline`, and `new` counts the branch's
+    unsuppressed findings the baseline lacks. Only tools that uploaded
+    to both branches count; the others are `not_compared`.
+  - `codeboard client check --base main` fails CI only on new findings.
+    It reads the same comparison uncapped, so filtering by level and
+    category sees every introduced finding. A reader's check lists no
+    findings and says so.
 
 - **The client's Go analysers** (`internal/analyze`, tool `codeboard-go`,
   version 2). They run on the packages the Go extractor parses and

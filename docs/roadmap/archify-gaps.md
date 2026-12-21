@@ -12,8 +12,8 @@ still the latest release, and the commits since (to `35b2230`) change its
 website (benchmark pages, a client-side Mermaid editor) and governance,
 not the Skill, its rules or its languages.
 
-Still open across the built sections: baselines for findings and
-hotspots (section 4 covers rule violations only). Unresolved imports
+Baselines for findings and hotspots (section 4) were built 2026-12-21.
+Unresolved imports
 (section 6) are counted for Python and TypeScript relative imports since
 2026-12-21; other languages are not yet counted.
 
@@ -160,9 +160,16 @@ queue of claimable work.
 ## 4. Baselines, so CI fails only on new problems
 
 **Built** 2026-12-20, with the rules: see "Baselines" in
-[architecture rules](../decisions/code-graph-rules.md). Baselines cover
-rule violations only so far; findings and hotspots will use the same keys
-once they exist.
+[architecture rules](../decisions/code-graph-rules.md). Findings and
+hotspots followed on 2026-12-21:
+- `graph_findings` takes `baseline` and marks each finding `in_baseline`
+  ([findings](../decisions/code-graph-findings.md));
+- `graph_diff` lists new, worse and fixed hotspots
+  ([complexity](../decisions/code-complexity.md));
+- `codeboard client check --base main` is the server-backed CI gate for
+  all three. It fails only on what the branch adds: findings at or above
+  a level and in chosen categories, and hotspots only when asked. Archify
+  fails at a configured severity in the same way.
 
 **Archify:** `review.json` compares each run with a saved baseline. The CI
 check fails only on findings at or above a configured severity, and the

@@ -297,6 +297,11 @@ type ListInput struct {
 	Path, Node, Rule, Tool, Severity, Category string
 	IncludeSuppressed                          bool
 	Limit                                      int
+	// Baseline, when set, is a branch of the same repository ("" for its
+	// main or master graph) whose findings already exist: each listed
+	// finding says whether the baseline has it, and New counts those it
+	// does not (docs/roadmap/archify-gaps.md, section 4).
+	Baseline *string
 }
 
 // Listed is a branch's findings.
@@ -305,6 +310,13 @@ type Listed struct {
 	Findings []Stored        `json:"findings"`
 	// Counts are unsuppressed findings per tool and rule, most first.
 	Counts []Count `json:"counts"`
+	// With a baseline: the baseline's graph, how many of the branch's
+	// unsuppressed findings it lacks (from the tools that uploaded to
+	// both), and the tools that uploaded to only one, whose findings are
+	// not compared.
+	Baseline    *codegraph.Graph `json:"baseline,omitempty"`
+	New         *int             `json:"new,omitempty"`
+	NotCompared []NotCompared    `json:"not_compared,omitempty"`
 }
 
 // Stored is a finding as stored.
@@ -326,6 +338,9 @@ type Stored struct {
 	// finding, while it stayed in every upload since (for findings
 	// uploaded before history was kept, the first upload after).
 	FirstSeenCommit string `json:"first_seen_commit,omitempty"`
+	// InBaseline, when listed with a baseline, marks a finding the
+	// baseline branch also has.
+	InBaseline bool `json:"in_baseline,omitempty"`
 }
 
 // Count is how many findings a rule has.
@@ -360,6 +375,13 @@ func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (L
 		return out, err
 	}
 	out.Graph = g
+	var base codegraph.Graph
+	if in.Baseline != nil {
+		if base, _, err = s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: g.Repo, Ref: strings.TrimSpace(*in.Baseline)}, nil); err != nil {
+			return out, err
+		}
+		out.Baseline = &base
+	}
 	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		sc, err := memory.ResolveScopeTx(ctx, tx.Q, in.Scope)
 		if err != nil {
@@ -378,6 +400,11 @@ func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (L
 		for _, r := range rows {
 			out.Findings = append(out.Findings, stored(r))
 		}
+		if out.Baseline != nil {
+			if err := markBaseline(ctx, tx.Q, sc, Branch{Repo: g.Repo, Ref: g.Ref}, Branch{Repo: base.Repo, Ref: base.Ref}, &out); err != nil {
+				return err
+			}
+		}
 		counts, err := tx.Q.FindingCounts(ctx, db.FindingCountsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref})
 		for _, c := range counts {
 			out.Counts = append(out.Counts, Count{Tool: c.Tool, RuleID: c.RuleID, Category: c.Category, N: int(c.N)})
@@ -385,6 +412,48 @@ func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (L
 		return err
 	})
 	return out, err
+}
+
+// markBaseline compares the branch's findings with the baseline's by key,
+// for the tools that uploaded to both: it marks the listed findings the
+// baseline has and counts the unsuppressed ones it lacks.
+func markBaseline(ctx context.Context, q *db.Queries, sc db.Scope, head, base Branch, out *Listed) error {
+	read := func(b Branch) ([]db.CodeFinding, map[string]bool, error) {
+		rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref, MaxRows: maxDiffRows})
+		if err != nil {
+			return nil, nil, err
+		}
+		tools, err := branchTools(ctx, q, sc, b, rows)
+		return rows, tools, err
+	}
+	baseRows, baseTools, err := read(base)
+	if err != nil {
+		return err
+	}
+	headRows, headTools, err := read(head)
+	if err != nil {
+		return err
+	}
+	inBase := make(map[string]bool, len(baseRows))
+	for _, r := range baseRows {
+		inBase[codegraph.FindingKey(r.Tool, r.Fingerprint)] = true
+	}
+	n := 0
+	for _, r := range headRows {
+		if baseTools[r.Tool] && !r.Suppressed && !inBase[codegraph.FindingKey(r.Tool, r.Fingerprint)] {
+			n++
+		}
+	}
+	out.New = &n
+	for i := range out.Findings {
+		out.Findings[i].InBaseline = inBase[out.Findings[i].Key]
+	}
+	for _, t := range keys(headTools) {
+		if !baseTools[t] {
+			out.NotCompared = append(out.NotCompared, NotCompared{Tool: t, Reason: "no upload on " + base.Ref})
+		}
+	}
+	return nil
 }
 
 func stored(r db.CodeFinding) Stored {

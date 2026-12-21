@@ -87,7 +87,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1], os.Args[2:]); err != nil {
-		if errors.Is(err, errRulesFailed) {
+		if errors.Is(err, errRulesFailed) || errors.Is(err, errCheckFailed) {
 			os.Exit(1) // the check printed why
 		}
 		fmt.Fprintln(os.Stderr, "error:", err)
