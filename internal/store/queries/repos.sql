@@ -100,3 +100,29 @@ UPDATE repos SET gitdb_id = sqlc.arg(gitdb_id)::bigint WHERE id = sqlc.arg(id) A
 UPDATE repos SET topics = sqlc.arg(topics)::text[], version = version + 1, updated_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING topics;
+
+-- name: CreateFork :exec
+-- As CreateRepo, for a fork of src.
+INSERT INTO repos (id, enterprise_id, org_id, name, description, visibility, default_branch,
+  object_format, created_at, updated_at, fork_of, fork_root)
+SELECT sqlc.arg(id), o.enterprise_id, o.id, sqlc.arg(name), sqlc.arg(description), sqlc.arg(visibility),
+  sqlc.arg(default_branch), sqlc.arg(object_format), sqlc.arg(now), sqlc.arg(now), sqlc.arg(src)::uuid, sqlc.arg(root)::uuid
+FROM orgs o WHERE o.id = sqlc.arg(org_id);
+
+-- name: ListForks :many
+SELECT r.*, o.login AS owner_login, o.gitdb_org
+FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE r.fork_of = sqlc.arg(src) AND r.deleted_at IS NULL
+  AND (o.login, r.name) > (sqlc.arg(after_owner)::text, sqlc.arg(after_name)::text)
+  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
+ORDER BY o.login, r.name
+LIMIT sqlc.arg(lim);
+
+-- name: RepoByName :one
+-- A repo by owner and name, as the caller sees it.
+SELECT r.*, o.login AS owner_login, o.gitdb_org
+FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE lower(o.login) = lower(sqlc.arg(owner)::text) AND lower(r.name) = lower(sqlc.arg(name)::text) AND r.deleted_at IS NULL;
+
+-- name: RequestRepoPerms :one
+SELECT hagane_request_repo_perms(sqlc.arg(repo_id)::uuid)::text[] AS perms;

@@ -48,10 +48,9 @@ func (s *Server) getPull(ctx context.Context, sc scope, number int64) (db.Issue,
 }
 
 // tips are a pull request's branches now: "" for one that's gone.
-func (s *Server) tips(ctx context.Context, sc scope, p db.Pull) (head, base string, err error) {
-	head, _, err = s.git.Branch(ctx, sc.repo.key(), p.HeadRef)
-	if err != nil {
-		return "", "", gitError(err)
+func (s *Server) tips(ctx context.Context, sc scope, i db.Issue, p db.Pull) (head, base string, err error) {
+	if head, err = s.headTip(ctx, sc, i.Number, p); err != nil {
+		return "", "", err
 	}
 	base, _, err = s.git.Branch(ctx, sc.repo.key(), p.BaseRef)
 	if err != nil {
@@ -152,10 +151,18 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 	if err != nil {
 		return nil, internalError(err)
 	}
+	heads, err := q(ctx).PullHeadRepos(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	headRepos := map[uuid.UUID]string{}
+	for _, h := range heads {
+		headRepos[h.IssueID] = h.OwnerLogin + "/" + h.Name
+	}
 	canWrite := sc.p != nil && !sc.repo.Archived
 	for n, i := range issues {
 		p := pulls[i.ID]
-		a := api.Pull{Number: i.Number, Issue: is[n], Head: api.PullBranch{Ref: p.HeadRef, Sha: p.HeadSha},
+		a := api.Pull{Number: i.Number, Issue: is[n], Head: api.PullBranch{Ref: p.HeadRef, Sha: p.HeadSha, CrossRepo: p.CrossRepo, Repo: headRepos[i.ID]},
 			Base: api.PullBranch{Ref: p.BaseRef, Sha: p.BaseSha}, Draft: p.Draft, Merged: p.MergedAt != nil,
 			RequestedReviewers: []api.PrincipalRef{}, RequestedTeams: []api.PullTeamRef{}}
 		if p.MergedAt != nil {
@@ -219,7 +226,7 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 
 // pullAPI is one pull request, with its branches read now.
 func (s *Server) pullAPI(ctx context.Context, sc scope, i db.Issue, p db.Pull) (api.Pull, error) {
-	head, base, err := s.tips(ctx, sc, p)
+	head, base, err := s.tips(ctx, sc, i, p)
 	if err != nil {
 		return api.Pull{}, err
 	}
@@ -329,10 +336,22 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if title == "" {
 		return nil, problem(http.StatusBadRequest, "invalid_request", "The title is blank.")
 	}
-	if b.Head == b.Base {
+	var fork *repoRow
+	if b.HeadRepo != "" {
+		var err error
+		if fork, err = s.forkHead(ctx, sc, b.HeadRepo); err != nil {
+			return nil, err
+		}
+	}
+	if fork == nil && b.Head == b.Base {
 		return nil, problem(http.StatusBadRequest, "same_branch", "head and base are the same branch.")
 	}
-	head, ok, err := s.git.Branch(ctx, sc.repo.key(), b.Head)
+	headKey := sc.repo.key()
+	var headRepoID *uuid.UUID
+	if fork != nil {
+		headKey, headRepoID = fork.key(), ptrUUID(fork.ID)
+	}
+	head, ok, err := s.git.Branch(ctx, headKey, b.Head)
 	if err != nil {
 		return nil, gitError(err)
 	}
@@ -346,21 +365,30 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if !ok {
 		return nil, noBranch("base", b.Base)
 	}
-	if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base}); err == nil {
+	if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base, HeadRepoID: headRepoID}); err == nil {
 		return nil, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+b.Head+" into "+b.Base+" is open.")
 	} else if !store.NotFound(err) {
 		return nil, internalError(err)
 	}
-	view, _, err := s.git.CompareView(ctx, sc.repo.key(), base, head, true, false)
-	if err != nil {
-		return nil, gitError(err)
-	}
-	if view.Ahead == 0 {
-		return nil, problem(http.StatusBadRequest, "no_commits", b.Head+" has nothing that "+b.Base+" doesn't.")
-	}
 	n, err := q(ctx).NextIssueNumber(ctx, sc.rid)
 	if err != nil {
 		return nil, internalError(err)
+	}
+	// A fork's head is mirrored into the base before the base can compare it.
+	if fork != nil {
+		if err := s.mirror(ctx, sc, n, headRepo{key: headKey, cross: true}, head); err != nil {
+			return nil, err
+		}
+	}
+	view, _, err := s.git.CompareView(ctx, sc.repo.key(), base, head, true, false)
+	if err == nil && view.Ahead == 0 {
+		err = problem(http.StatusBadRequest, "no_commits", b.Head+" has nothing that "+b.Base+" doesn't.")
+	}
+	if err != nil {
+		if fork != nil {
+			s.dropMirror(ctx, sc, n, head)
+		}
+		return nil, gitError(err)
 	}
 	actor, behalf := sc.actor()
 	i, err := q(ctx).CreateIssue(ctx, db.CreateIssueParams{RepoID: sc.rid, Number: n, Kind: "pull", Title: title, Body: b.Body,
@@ -368,9 +396,10 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if err != nil {
 		return nil, internalError(err)
 	}
-	p := db.Pull{IssueID: i.ID, RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base, HeadSha: head, BaseSha: base, Draft: b.Draft}
+	p := db.Pull{IssueID: i.ID, RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base, HeadSha: head, BaseSha: base, Draft: b.Draft,
+		HeadRepoID: headRepoID, CrossRepo: fork != nil}
 	if err := q(ctx).CreatePull(ctx, db.CreatePullParams{IssueID: i.ID, RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base,
-		HeadSha: head, BaseSha: base, Draft: b.Draft}); err != nil {
+		HeadSha: head, BaseSha: base, Draft: b.Draft, HeadRepoID: headRepoID}); err != nil {
 		return nil, internalError(err)
 	}
 	files := make([]string, len(view.Files))
@@ -384,7 +413,7 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if err != nil {
 		return nil, err
 	}
-	pullAudited(ctx, i, map[string]any{"title": title, "head": b.Head, "base": b.Base, "draft": b.Draft})
+	pullAudited(ctx, i, map[string]any{"title": title, "head": b.Head, "head_repo": b.HeadRepo, "base": b.Base, "draft": b.Draft})
 	pullEvent(ctx, "pull.opened", out, nil)
 	return api.CreatePull201JSONResponse(out), nil
 }
@@ -434,7 +463,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		if err := pullOpen(i, p); err != nil {
 			return nil, err
 		}
-		if *b.Base == p.HeadRef {
+		if *b.Base == p.HeadRef && !p.CrossRepo {
 			return nil, problem(http.StatusBadRequest, "same_branch", "head and base are the same branch.")
 		}
 		sha, ok, err := s.git.Branch(ctx, sc.repo.key(), *b.Base)
@@ -444,7 +473,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		if !ok {
 			return nil, noBranch("base", *b.Base)
 		}
-		if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: *b.Base}); err == nil {
+		if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: *b.Base, HeadRepoID: p.HeadRepoID}); err == nil {
 			return nil, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+p.HeadRef+" into "+*b.Base+" is open.")
 		} else if !store.NotFound(err) {
 			return nil, internalError(err)
@@ -482,7 +511,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 			if p.MergedAt != nil {
 				return nil, problem(http.StatusConflict, "merged", "A merged pull request can't be reopened.")
 			}
-			if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: p.BaseRef}); err == nil {
+			if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadRepoID: p.HeadRepoID}); err == nil {
 				return nil, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+p.HeadRef+" into "+p.BaseRef+" is open.")
 			} else if !store.NotFound(err) {
 				return nil, internalError(err)
@@ -559,7 +588,7 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	if b.Method != nil {
 		method = *b.Method
 	}
-	head, base, err := s.tips(ctx, sc, p)
+	head, base, err := s.tips(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -570,6 +599,8 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 		return nil, problem(http.StatusConflict, "base_missing", "The branch "+p.BaseRef+" is gone.")
 	case b.Sha != "" && b.Sha != head:
 		return nil, headMoved(head)
+	case b.DeleteBranch && p.CrossRepo:
+		return nil, problem(http.StatusBadRequest, "fork_head", "delete_branch doesn't reach a fork's branch; delete it there.")
 	}
 	// The base's pull_request rules: what they still need blocks the merge
 	// (evaluate-mode ones are audited instead).
@@ -678,7 +709,7 @@ func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchR
 		return nil, err
 	}
 	b := req.Body
-	head, base, err := s.tips(ctx, sc, p)
+	head, base, err := s.tips(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -697,12 +728,31 @@ func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchR
 	if rebase {
 		m.Method, m.Message, op = "rebase_onto_source", "", rules.ForcePush
 	}
-	if err := s.checkRules(ctx, sc.repo, fullRef(p.HeadRef), op, "updatePullBranch"); err != nil {
+	// A fork's head is written in the fork, as the caller, from the base.
+	hr, err := s.headForWrite(ctx, sc, p)
+	if err != nil {
 		return nil, err
 	}
-	sha, err := s.git.Merge(ctx, sc.repo.key(), m)
+	if hr.ID != sc.repo.ID {
+		if ok, err := s.canPush(ctx, sc, hr); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, &Problem{Status: http.StatusForbidden, Code: "forbidden", Title: "Forbidden",
+				Detail: "Updating the head writes to " + hr.Owner + "/" + hr.Name + ", which needs repo.branches.write there."}
+		}
+		m.SourceRepo = new(sc.repo.key())
+	}
+	if err := s.checkRules(ctx, hr, fullRef(p.HeadRef), op, "updatePullBranch"); err != nil {
+		return nil, err
+	}
+	sha, err := s.git.Merge(ctx, hr.key(), m)
 	if err != nil {
 		return nil, mergeProblem(err, p.HeadRef)
+	}
+	if p.CrossRepo {
+		if err := s.mirror(ctx, sc, i.Number, headRepo{key: hr.key(), cross: true}, sha); err != nil {
+			return nil, err
+		}
 	}
 	if err := q(ctx).UpdatePull(ctx, db.UpdatePullParams{IssueID: i.ID, HeadSha: &sha, BaseSha: &base}); err != nil {
 		return nil, internalError(err)

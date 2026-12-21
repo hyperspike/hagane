@@ -545,7 +545,7 @@
   {
     "name": "create_fork",
     "title": "Fork a repository",
-    "description": "Fork a repository. A fork of a private repo is private. Creating in the target also needs org.repos.create there.",
+    "description": "Fork a repository. The fork shares the source's objects in gitdb and takes its visibility\n(a fork of a private or internal repo is private if it is in another\nenterprise). Creating in the target also needs org.repos.create there.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -553,13 +553,15 @@
           "properties": {
             "default_branch_only": {
               "default": true,
+              "description": "Keep only the default branch in the fork.",
               "type": "boolean"
             },
             "name": {
+              "description": "The fork's name; the source's by default.",
               "type": "string"
             },
             "organization": {
-              "description": "Fork into this org; omitted means the caller.",
+              "description": "Fork into this org, where you need org.repos.create. Required while repos are an org's.",
               "type": "string"
             }
           },
@@ -1026,6 +1028,11 @@
               "description": "The branch with the change.",
               "maxLength": 255,
               "minLength": 1,
+              "type": "string"
+            },
+            "head_repo": {
+              "description": "The repo head is in, as owner/name, if not this one: a repo of its fork network you can read.",
+              "pattern": "^[^/]+/[^/]+$",
               "type": "string"
             },
             "title": {
@@ -7025,7 +7032,7 @@
   {
     "name": "sync_fork_branch",
     "title": "Fast-forward a fork's branch from its upstream",
-    "description": "Fast-forward a fork's branch from its upstream.",
+    "description": "Fast-forward a fork's branch from its upstream. Moves the branch to the upstream's branch of the same name, which must\ncontain it (409 diverged otherwise). The branch's rulesets apply.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

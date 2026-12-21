@@ -23,12 +23,15 @@ import (
 // the outbox before then.
 
 // headNow is the head's tip, or the commit last seen when the branch is gone.
-func (s *Server) headNow(ctx context.Context, sc scope, p db.Pull) (string, error) {
-	h, ok, err := s.git.Branch(ctx, sc.repo.key(), p.HeadRef)
-	if err != nil {
-		return "", gitError(err)
+func (s *Server) headNow(ctx context.Context, sc scope, i db.Issue, p db.Pull) (string, error) {
+	if p.MergedAt != nil {
+		return p.HeadSha, nil
 	}
-	if !ok || p.MergedAt != nil {
+	h, err := s.headTip(ctx, sc, i.Number, p)
+	if err != nil {
+		return "", err
+	}
+	if h == "" {
 		return p.HeadSha, nil
 	}
 	return h, nil
@@ -119,7 +122,7 @@ func (s *Server) ListPullReviews(ctx context.Context, req api.ListPullReviewsReq
 	if err != nil {
 		return nil, err
 	}
-	head, err := s.headNow(ctx, sc, p)
+	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +235,7 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 			return nil, internalError(err)
 		}
 	}
-	head, err := s.headNow(ctx, sc, p)
+	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +324,7 @@ func (s *Server) SubmitPullReview(ctx context.Context, req api.SubmitPullReviewR
 	if err := reviewable(sc, i, state, body, int(cs)); err != nil {
 		return nil, err
 	}
-	head, err := s.headNow(ctx, sc, p)
+	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -389,7 +392,7 @@ func (s *Server) DismissPullReview(ctx context.Context, req api.DismissPullRevie
 	if err := s.timeline(ctx, sc, i.ID, "review_dismissed", map[string]any{"review_id": r.ID, "message": req.Body.Message}); err != nil {
 		return nil, internalError(err)
 	}
-	head, err := s.headNow(ctx, sc, p)
+	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +426,7 @@ func (s *Server) ListPullReviewComments(ctx context.Context, req api.ListPullRev
 	if len(rows) > lim {
 		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
 	}
-	head, err := s.headNow(ctx, sc, p)
+	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +448,7 @@ func (s *Server) reviewComment(ctx context.Context, sc scope, i db.Issue, id uui
 }
 
 func (s *Server) oneComment(ctx context.Context, sc scope, i db.Issue, p db.Pull, c db.PullReviewComment) (api.PullReviewComment, error) {
-	head, err := s.headNow(ctx, sc, p)
+	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return api.PullReviewComment{}, err
 	}
@@ -497,7 +500,7 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 		if b.Path == "" || b.Line == 0 {
 			return nil, problem(http.StatusBadRequest, "invalid_request", "A new thread needs path and line.")
 		}
-		head, err := s.headNow(ctx, sc, p)
+		head, err := s.headNow(ctx, sc, i, p)
 		if err != nil {
 			return nil, err
 		}

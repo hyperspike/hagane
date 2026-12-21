@@ -44,7 +44,35 @@ type fakeRepo struct {
 	commits  map[string]*fakeCommit
 	branches map[string]string
 	tags     map[string]string // lightweight, so name -> commit
+	refs     map[string]string // full refs other than branches and tags (refs/pull/N/head)
 	offered  string            // the org it is offered to, while it is
+	forkOf   string            // the source's Hagane id
+}
+
+// borrow copies into r the commits src has from id down, as gitdb copies a
+// fork network's objects with a write.
+func (r *fakeRepo) borrow(src *fakeRepo, id string) {
+	if id == "" || r.commits[id] != nil {
+		return
+	}
+	c := src.commits[id]
+	if c == nil {
+		return
+	}
+	r.commits[id] = c
+	r.borrow(src, c.parent)
+	r.borrow(src, c.parent2)
+}
+
+// network says a and b are in one fork network.
+func (g *FakeGit) network(a, b string) bool {
+	root := func(id string) string {
+		for g.repos[id] != nil && g.repos[id].forkOf != "" {
+			id = g.repos[id].forkOf
+		}
+		return id
+	}
+	return root(a) == root(b)
 }
 
 type fakeCommit struct {
@@ -160,6 +188,24 @@ func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 	return g.nextID, nil
 }
 
+// Fork copies src's commits and refs into a new repo, as a fork network's
+// shared pool would let it see them.
+func (g *FakeGit) Fork(_ context.Context, src RepoKey, id, org, name string) (int64, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(src.ID)
+	if err != nil {
+		return 0, err
+	}
+	if g.repos[id] != nil {
+		return 0, problem(http.StatusConflict, "exists", "The repository exists in gitdb.")
+	}
+	g.repos[id] = &fakeRepo{path: org + "/" + name, gen: 1, head: r.head, commits: maps.Clone(r.commits),
+		branches: maps.Clone(r.branches), tags: maps.Clone(r.tags), forkOf: src.ID}
+	g.nextID++
+	return g.nextID, nil
+}
+
 // RenameRepo is metadata in gitdb; the fake keys repos by Hagane id, so it
 // only records the call.
 func (g *FakeGit) RenameRepo(_ context.Context, key RepoKey, to string, _ time.Duration) error {
@@ -216,6 +262,17 @@ func (g *FakeGit) Branch(_ context.Context, key RepoKey, name string) (string, b
 
 // UpdateRefs applies every update or none, each a compare-and-set, and
 // bumps the generation once, as gitdb's ref transaction does.
+func (g *FakeGit) Ref(_ context.Context, key RepoKey, full string) (string, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return "", false, err
+	}
+	c, ok := r.refs[full]
+	return c, ok, nil
+}
+
 func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdate) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -227,6 +284,19 @@ func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdat
 		return errInTransfer
 	}
 	for _, u := range updates {
+		if u.Source != nil {
+			src := g.repos[u.Source.ID]
+			if src == nil || !g.network(key.ID, u.Source.ID) {
+				return problem(http.StatusBadRequest, "invalid_request", "The source isn't in the fork network.")
+			}
+			r.borrow(src, u.New)
+		}
+		if u.Full {
+			if r.refs[u.Name] != u.Old {
+				return ErrRefConflict
+			}
+			continue
+		}
 		if r.branches[u.Name] != u.Old {
 			return ErrRefConflict
 		}
@@ -238,10 +308,17 @@ func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdat
 		}
 	}
 	for _, u := range updates {
+		m := r.branches
+		if u.Full {
+			if r.refs == nil {
+				r.refs = map[string]string{}
+			}
+			m = r.refs
+		}
 		if u.New == "" {
-			delete(r.branches, u.Name)
+			delete(m, u.Name)
 		} else {
-			r.branches[u.Name] = u.New
+			m[u.Name] = u.New
 		}
 	}
 	r.gen++
@@ -271,8 +348,12 @@ func (r *fakeRepo) resolve(ref string) (*fakeCommit, error) {
 		if id, ok := r.tags[strings.TrimPrefix(ref, "refs/tags/")]; ok {
 			return r.commits[id], nil
 		}
+	case strings.HasPrefix(ref, "refs/"):
+		if id, ok := r.refs[ref]; ok {
+			return r.commits[id], nil
+		}
 	case commitID.MatchString(ref):
-		for _, tip := range r.branches {
+		for _, tip := range slices.Concat(slices.Collect(maps.Values(r.branches)), slices.Collect(maps.Values(r.refs))) {
 			for c := r.commits[tip]; c != nil; c = r.commits[c.parent] {
 				if c.id == ref {
 					return c, nil
@@ -734,10 +815,17 @@ func (g *FakeGit) Merge(_ context.Context, key RepoKey, m Merge) (string, error)
 	if tip != m.ExpectedTarget {
 		return "", ErrRefConflict
 	}
-	src, err := r.resolve(m.Source)
+	from := r
+	if m.SourceRepo != nil {
+		if from = g.repos[m.SourceRepo.ID]; from == nil || !g.network(key.ID, m.SourceRepo.ID) {
+			return "", problem(http.StatusBadRequest, "invalid_request", "The source isn't in the fork network.")
+		}
+	}
+	src, err := from.resolve(m.Source)
 	if err != nil {
 		return "", err
 	}
+	r.borrow(from, src.id)
 	tgt, when := r.commits[tip], m.Author.Date
 	mb := r.mergeBase(tgt, src)
 	if m.Method == "fast_forward" {

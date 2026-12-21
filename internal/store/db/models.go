@@ -388,6 +388,8 @@ type Pull struct {
 	MergedBy       *uuid.UUID
 	MergeCommitSha *string
 	MergeMethod    *string
+	HeadRepoID     *uuid.UUID
+	CrossRepo      bool
 }
 
 type PullReview struct {
@@ -474,6 +476,8 @@ type Repo struct {
 	DeletedWithOrg bool
 	Properties     []byte
 	Topics         []string
+	ForkOf         *uuid.UUID
+	ForkRoot       *uuid.UUID
 }
 
 type RepoGrant struct {

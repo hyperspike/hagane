@@ -353,3 +353,51 @@ func TestCommitFiles(t *testing.T) {
 		t.Fatalf("commit %+v: %v", cv.Commit, err)
 	}
 }
+
+// TestForkNetwork: a fork, its branch mirrored into the upstream as
+// refs/pull/1/head and merged there, and the upstream fast-forwarded into
+// the fork.
+func TestForkNetwork(t *testing.T) {
+	g, a := start(t)
+	g.CreateOrg(t, "bobs")
+	up := newRepo(t, a, "widgets", true)
+	id := uuid.NewString()
+	gid, err := a.Fork(ctx, up, id, "bobs", "widgets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fork := server.RepoKey{ID: id, GitdbID: gid}
+	main, ok, err := a.Branch(ctx, fork, "main")
+	if err != nil || !ok {
+		t.Fatalf("the fork's main: %v %v", ok, err)
+	}
+	if err := a.UpdateRefs(ctx, fork, server.RefUpdate{Name: "fix", New: main}); err != nil {
+		t.Fatal(err)
+	}
+	who := api.Signature{Name: "bob", Email: "bob@acme.test", Date: time.Now()}
+	fix, err := a.CommitFiles(ctx, fork, server.Commit{Branch: "fix", ExpectedTarget: main, Message: "Fix\n", Author: who,
+		Files: map[string]string{"README.md": "# fixed\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The mirror, as Hagane makes it.
+	if err := a.UpdateRefs(ctx, up, server.RefUpdate{Name: "refs/pull/1/head", New: fix, Full: true, Source: &fork}); err != nil {
+		t.Fatalf("mirror: %v", err)
+	}
+	if m, ok, err := a.Ref(ctx, up, "refs/pull/1/head"); err != nil || !ok || m != fix {
+		t.Fatalf("the mirror: %q %v %v", m, ok, err)
+	}
+	cv, _, err := a.CompareView(ctx, up, main, fix, true, true)
+	if err != nil || cv.Ahead != 1 || !cv.Mergeable.Mergeable {
+		t.Fatalf("compare: %d ahead, %+v, %v", cv.Ahead, cv.Mergeable, err)
+	}
+	merged, err := a.Merge(ctx, up, server.Merge{Target: "main", ExpectedTarget: main, Source: fix, Method: "merge", Message: "Merge\n", Author: who})
+	if err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	// Sync: the fork's main fast-forwards to the upstream's.
+	got, err := a.Merge(ctx, fork, server.Merge{Target: "main", ExpectedTarget: main, Source: merged, Method: "fast_forward", Author: who, SourceRepo: &up})
+	if err != nil || got != merged {
+		t.Fatalf("sync: %s, %v", got, err)
+	}
+}

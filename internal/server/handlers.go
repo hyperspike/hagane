@@ -30,6 +30,7 @@ type repoRow struct {
 	GitdbID                                                   int64 // 0 until gitdb has it
 	Topics                                                    []string
 	Created, Updated, DeletedAt                               time.Time
+	ForkOf, ForkRoot                                          *uuid.UUID
 }
 
 func fromRepo(r db.Repo, owner, gitdbOrg string) *repoRow {
@@ -37,7 +38,7 @@ func fromRepo(r db.Repo, owner, gitdbOrg string) *repoRow {
 		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg,
 		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
 		ObjectFormat: r.ObjectFormat, Archived: r.Archived, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
-		Topics: r.Topics,
+		Topics: r.Topics, ForkOf: r.ForkOf, ForkRoot: r.ForkRoot,
 	}
 	if r.DeletedAt != nil {
 		out.DeletedAt = *r.DeletedAt
@@ -64,7 +65,8 @@ const renameRedirect = 30 * 24 * time.Hour
 func fromGetRepo(r db.GetRepoRow) *repoRow {
 	return fromRepo(db.Repo{ID: r.ID, EnterpriseID: r.EnterpriseID, OrgID: r.OrgID, Name: r.Name, Description: r.Description,
 		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived,
-		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID, Topics: r.Topics},
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID, Topics: r.Topics,
+		ForkOf: r.ForkOf, ForkRoot: r.ForkRoot},
 		r.OwnerLogin, r.GitdbOrg)
 }
 
@@ -89,7 +91,16 @@ func (s *Server) toAPI(r *repoRow) api.Repository {
 		DeletedAt:     r.DeletedAt,
 		CreatedAt:     r.Created,
 		UpdatedAt:     r.Updated,
+		ForkOf:        deref(r.ForkOf),
 	}
+}
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
 }
 
 func etag(r *repoRow) string { return fmt.Sprintf(`"v%d"`, r.Version) }
@@ -565,15 +576,6 @@ func notImplemented() error {
 }
 
 func (s *Server) CreateUserRepository(context.Context, api.CreateUserRepositoryRequestObject) (api.CreateUserRepositoryResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) ListForks(context.Context, api.ListForksRequestObject) (api.ListForksResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) CreateFork(context.Context, api.CreateForkRequestObject) (api.CreateForkResponseObject, error) {
-	return nil, notImplemented()
-}
-func (s *Server) SyncForkBranch(context.Context, api.SyncForkBranchRequestObject) (api.SyncForkBranchResponseObject, error) {
 	return nil, notImplemented()
 }
 

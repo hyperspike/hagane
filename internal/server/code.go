@@ -62,10 +62,15 @@ type Git interface {
 	//	UpdateRefs    RefService.UpdateRefs: one transaction, each update a
 	//	              compare-and-set on its old value
 	CreateRepo(ctx context.Context, repo NewRepo) (gitdbID int64, err error)
+	// Fork forks src into gitdb org as name, sharing its object pool, for
+	// the Hagane repo id, and returns the fork's gitdb id.
+	Fork(ctx context.Context, src RepoKey, id, org, name string) (gitdbID int64, err error)
 	RenameRepo(ctx context.Context, repo RepoKey, to string, redirect time.Duration) error
 	SetHead(ctx context.Context, repo RepoKey, branch string) error
 	ListBranches(ctx context.Context, repo RepoKey, pageToken string, limit int) (refs []Ref, next string, err error)
 	Branch(ctx context.Context, repo RepoKey, name string) (commit string, ok bool, err error)
+	// Ref is a full ref's target (refs/pull/N/head), if it exists.
+	Ref(ctx context.Context, repo RepoKey, full string) (commit string, ok bool, err error)
 	UpdateRefs(ctx context.Context, repo RepoKey, updates ...RefUpdate) error
 
 	// Merge merges m.Source into the branch m.Target, which must be at
@@ -115,6 +120,8 @@ type Ref struct{ Name, Commit string }
 type Merge struct {
 	Target, ExpectedTarget, Source, Method, Message string
 	Author                                          api.Signature
+	// SourceRepo resolves Source in another repo of the fork network.
+	SourceRepo *RepoKey
 }
 
 // Commit is a commit of whole files to a branch.
@@ -137,7 +144,14 @@ func (e *MergeConflict) Error() string {
 
 // RefUpdate moves a branch from Old to New. Old "" means the branch must
 // not exist; New "" deletes it.
-type RefUpdate struct{ Name, Old, New string }
+// RefUpdate is one ref's compare-and-set: a branch by name, or with Full a
+// full ref name (refs/pull/N/head). Source takes New from another repo of
+// the fork network, copying in what this one lacks.
+type RefUpdate struct {
+	Name, Old, New string
+	Full           bool
+	Source         *RepoKey
+}
 
 // ErrRefConflict is a lost compare-and-set: some branch wasn't at its Old.
 var ErrRefConflict = errors.New("ref conflict")

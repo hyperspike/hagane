@@ -72,6 +72,44 @@ func (q *Queries) AuthorizeRepo(ctx context.Context, arg AuthorizeRepoParams) (A
 	return i, err
 }
 
+const createFork = `-- name: CreateFork :exec
+INSERT INTO repos (id, enterprise_id, org_id, name, description, visibility, default_branch,
+  object_format, created_at, updated_at, fork_of, fork_root)
+SELECT $1, o.enterprise_id, o.id, $2, $3, $4,
+  $5, $6, $7, $7, $8::uuid, $9::uuid
+FROM orgs o WHERE o.id = $10
+`
+
+type CreateForkParams struct {
+	ID            uuid.UUID
+	Name          string
+	Description   string
+	Visibility    string
+	DefaultBranch string
+	ObjectFormat  string
+	Now           time.Time
+	Src           uuid.UUID
+	Root          uuid.UUID
+	OrgID         uuid.UUID
+}
+
+// As CreateRepo, for a fork of src.
+func (q *Queries) CreateFork(ctx context.Context, arg CreateForkParams) error {
+	_, err := q.db.Exec(ctx, createFork,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.Visibility,
+		arg.DefaultBranch,
+		arg.ObjectFormat,
+		arg.Now,
+		arg.Src,
+		arg.Root,
+		arg.OrgID,
+	)
+	return err
+}
+
 const createRepo = `-- name: CreateRepo :exec
 INSERT INTO repos (id, enterprise_id, org_id, name, description, visibility, default_branch,
   object_format, created_at, updated_at)
@@ -183,7 +221,7 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, o.login AS owner_login, o.gitdb_org
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1
 `
@@ -206,6 +244,8 @@ type GetRepoRow struct {
 	DeletedWithOrg bool
 	Properties     []byte
 	Topics         []string
+	ForkOf         *uuid.UUID
+	ForkRoot       *uuid.UUID
 	OwnerLogin     string
 	GitdbOrg       string
 }
@@ -231,6 +271,8 @@ func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error)
 		&i.DeletedWithOrg,
 		&i.Properties,
 		&i.Topics,
+		&i.ForkOf,
+		&i.ForkRoot,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 	)
@@ -275,8 +317,96 @@ func (q *Queries) ListDeletedBranches(ctx context.Context, arg ListDeletedBranch
 	return items, nil
 }
 
+const listForks = `-- name: ListForks :many
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, o.login AS owner_login, o.gitdb_org
+FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE r.fork_of = $1 AND r.deleted_at IS NULL
+  AND (o.login, r.name) > ($2::text, $3::text)
+  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
+ORDER BY o.login, r.name
+LIMIT $4
+`
+
+type ListForksParams struct {
+	Src        *uuid.UUID
+	AfterOwner string
+	AfterName  string
+	Lim        int32
+}
+
+type ListForksRow struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	ObjectFormat   string
+	Archived       bool
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	DeletedWithOrg bool
+	Properties     []byte
+	Topics         []string
+	ForkOf         *uuid.UUID
+	ForkRoot       *uuid.UUID
+	OwnerLogin     string
+	GitdbOrg       string
+}
+
+func (q *Queries) ListForks(ctx context.Context, arg ListForksParams) ([]ListForksRow, error) {
+	rows, err := q.db.Query(ctx, listForks,
+		arg.Src,
+		arg.AfterOwner,
+		arg.AfterName,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListForksRow{}
+	for rows.Next() {
+		var i ListForksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EnterpriseID,
+			&i.OrgID,
+			&i.Name,
+			&i.Description,
+			&i.Visibility,
+			&i.DefaultBranch,
+			&i.ObjectFormat,
+			&i.Archived,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.GitdbID,
+			&i.DeletedWithOrg,
+			&i.Properties,
+			&i.Topics,
+			&i.ForkOf,
+			&i.ForkRoot,
+			&i.OwnerLogin,
+			&i.GitdbOrg,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrgRepos = `-- name: ListOrgRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, o.login AS owner_login, o.gitdb_org
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, o.login AS owner_login, o.gitdb_org
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = $1
   AND (r.deleted_at IS NOT NULL) = $2::boolean
@@ -312,6 +442,8 @@ type ListOrgReposRow struct {
 	DeletedWithOrg bool
 	Properties     []byte
 	Topics         []string
+	ForkOf         *uuid.UUID
+	ForkRoot       *uuid.UUID
 	OwnerLogin     string
 	GitdbOrg       string
 }
@@ -352,6 +484,8 @@ func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]L
 			&i.DeletedWithOrg,
 			&i.Properties,
 			&i.Topics,
+			&i.ForkOf,
+			&i.ForkRoot,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 		); err != nil {
@@ -410,10 +544,86 @@ func (q *Queries) PutIdempotencyKey(ctx context.Context, arg PutIdempotencyKeyPa
 	return err
 }
 
+const repoByName = `-- name: RepoByName :one
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, o.login AS owner_login, o.gitdb_org
+FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE lower(o.login) = lower($1::text) AND lower(r.name) = lower($2::text) AND r.deleted_at IS NULL
+`
+
+type RepoByNameParams struct {
+	Owner string
+	Name  string
+}
+
+type RepoByNameRow struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	ObjectFormat   string
+	Archived       bool
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	DeletedWithOrg bool
+	Properties     []byte
+	Topics         []string
+	ForkOf         *uuid.UUID
+	ForkRoot       *uuid.UUID
+	OwnerLogin     string
+	GitdbOrg       string
+}
+
+// A repo by owner and name, as the caller sees it.
+func (q *Queries) RepoByName(ctx context.Context, arg RepoByNameParams) (RepoByNameRow, error) {
+	row := q.db.QueryRow(ctx, repoByName, arg.Owner, arg.Name)
+	var i RepoByNameRow
+	err := row.Scan(
+		&i.ID,
+		&i.EnterpriseID,
+		&i.OrgID,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.DefaultBranch,
+		&i.ObjectFormat,
+		&i.Archived,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.GitdbID,
+		&i.DeletedWithOrg,
+		&i.Properties,
+		&i.Topics,
+		&i.ForkOf,
+		&i.ForkRoot,
+		&i.OwnerLogin,
+		&i.GitdbOrg,
+	)
+	return i, err
+}
+
+const requestRepoPerms = `-- name: RequestRepoPerms :one
+SELECT hagane_request_repo_perms($1::uuid)::text[] AS perms
+`
+
+func (q *Queries) RequestRepoPerms(ctx context.Context, repoID uuid.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, requestRepoPerms, repoID)
+	var perms []string
+	err := row.Scan(&perms)
+	return perms, err
+}
+
 const restoreRepo = `-- name: RestoreRepo :one
 UPDATE repos SET deleted_at = NULL, version = version + 1, updated_at = $1
 WHERE id = $2 AND deleted_at IS NOT NULL
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root
 `
 
 type RestoreRepoParams struct {
@@ -442,6 +652,8 @@ func (q *Queries) RestoreRepo(ctx context.Context, arg RestoreRepoParams) (Repo,
 		&i.DeletedWithOrg,
 		&i.Properties,
 		&i.Topics,
+		&i.ForkOf,
+		&i.ForkRoot,
 	)
 	return i, err
 }
@@ -521,7 +733,7 @@ UPDATE repos SET
   version        = version + 1,
   updated_at     = $6
 WHERE id = $7 AND version = $8
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root
 `
 
 type UpdateRepoParams struct {
@@ -566,6 +778,8 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.DeletedWithOrg,
 		&i.Properties,
 		&i.Topics,
+		&i.ForkOf,
+		&i.ForkRoot,
 	)
 	return i, err
 }

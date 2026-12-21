@@ -2124,10 +2124,13 @@ type CreateEnterpriseIdentityProvider struct {
 
 // CreateFork defines model for CreateFork.
 type CreateFork struct {
-	DefaultBranchOnly *bool   `json:"default_branch_only,omitempty"`
-	Name              *string `json:"name,omitempty"`
+	// DefaultBranchOnly Keep only the default branch in the fork.
+	DefaultBranchOnly *bool `json:"default_branch_only,omitempty"`
 
-	// Organization Fork into this org; omitted means the caller.
+	// Name The fork's name; the source's by default.
+	Name *string `json:"name,omitempty"`
+
+	// Organization Fork into this org, where you need org.repos.create. Required while repos are an org's.
 	Organization *string `json:"organization,omitempty"`
 }
 
@@ -2221,8 +2224,11 @@ type CreatePull struct {
 	Draft *bool   `json:"draft,omitempty"`
 
 	// Head The branch with the change.
-	Head  string `json:"head"`
-	Title string `json:"title"`
+	Head string `json:"head"`
+
+	// HeadRepo The repo head is in, as owner/name, if not this one: a repo of its fork network you can read.
+	HeadRepo *string `json:"head_repo,omitempty"`
+	Title    string  `json:"title"`
 }
 
 // CreatePullReview defines model for CreatePullReview.
@@ -3128,8 +3134,14 @@ type Pull struct {
 
 // PullBranch defines model for PullBranch.
 type PullBranch struct {
+	// CrossRepo The head is in another repo of the base's fork network.
+	CrossRepo *bool `json:"cross_repo,omitempty"`
+
 	// Ref The branch.
 	Ref string `json:"ref"`
+
+	// Repo The fork the head is in, as owner/name: only for a head from another repo ("" once that repo is gone).
+	Repo *string `json:"repo,omitempty"`
 
 	// Sha Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.
 	Sha string `json:"sha"`
@@ -3300,8 +3312,10 @@ type Repository struct {
 	Description *string    `json:"description,omitempty"`
 
 	// EnterpriseId The tenant.
-	EnterpriseId openapi_types.UUID  `json:"enterprise_id"`
-	ForkOf       *openapi_types.UUID `json:"fork_of"`
+	EnterpriseId openapi_types.UUID `json:"enterprise_id"`
+
+	// ForkOf The repo this is a fork of.
+	ForkOf *openapi_types.UUID `json:"fork_of"`
 
 	// FullName Example: acme/widgets
 	FullName string `json:"full_name"`
@@ -6782,6 +6796,9 @@ type ClientInterface interface {
 
 	// SyncForkBranch Fast-forward a fork's branch from its upstream
 	//
+	// Moves the branch to the upstream's branch of the same name, which must
+	// contain it (409 diverged otherwise). The branch's rulesets apply.
+	//
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranch(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6872,7 +6889,9 @@ type ClientInterface interface {
 
 	// CreateForkWithBody Fork a repository
 	//
-	// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+	// The fork shares the source's objects in gitdb and takes its visibility
+	// (a fork of a private or internal repo is private if it is in another
+	// enterprise). Creating in the target also needs org.repos.create there.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -6881,7 +6900,9 @@ type ClientInterface interface {
 
 	// CreateFork Fork a repository
 	//
-	// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+	// The fork shares the source's objects in gitdb and takes its visibility
+	// (a fork of a private or internal repo is private if it is in another
+	// enterprise). Creating in the target also needs org.repos.create there.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -10975,6 +10996,9 @@ func (c *Client) RestoreBranch(ctx context.Context, owner OwnerParam, repo RepoP
 
 // SyncForkBranch Fast-forward a fork's branch from its upstream
 //
+// Moves the branch to the upstream's branch of the same name, which must
+// contain it (409 diverged otherwise). The branch's rulesets apply.
+//
 // Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 func (c *Client) SyncForkBranch(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSyncForkBranchRequest(c.Server, owner, repo, branch)
@@ -11175,7 +11199,9 @@ func (c *Client) ListForks(ctx context.Context, owner OwnerParam, repo RepoParam
 
 // CreateForkWithBody Fork a repository
 //
-// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+// The fork shares the source's objects in gitdb and takes its visibility
+// (a fork of a private or internal repo is private if it is in another
+// enterprise). Creating in the target also needs org.repos.create there.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11194,7 +11220,9 @@ func (c *Client) CreateForkWithBody(ctx context.Context, owner OwnerParam, repo 
 
 // CreateFork Fork a repository
 //
-// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+// The fork shares the source's objects in gitdb and takes its visibility
+// (a fork of a private or internal repo is private if it is in another
+// enterprise). Creating in the target also needs org.repos.create there.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -28303,6 +28331,9 @@ type ClientWithResponsesInterface interface {
 
 	// SyncForkBranchWithResponse Fast-forward a fork's branch from its upstream
 	//
+	// Moves the branch to the upstream's branch of the same name, which must
+	// contain it (409 diverged otherwise). The branch's rulesets apply.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
@@ -28411,7 +28442,9 @@ type ClientWithResponsesInterface interface {
 
 	// CreateForkWithBodyWithResponse Fork a repository
 	//
-	// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+	// The fork shares the source's objects in gitdb and takes its visibility
+	// (a fork of a private or internal repo is private if it is in another
+	// enterprise). Creating in the target also needs org.repos.create there.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -28420,7 +28453,9 @@ type ClientWithResponsesInterface interface {
 
 	// CreateForkWithResponse Fork a repository
 	//
-	// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+	// The fork shares the source's objects in gitdb and takes its visibility
+	// (a fork of a private or internal repo is private if it is in another
+	// enterprise). Creating in the target also needs org.repos.create there.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -37832,6 +37867,8 @@ type CreateForkResponse struct {
 	HTTPResponse *http.Response
 	// JSON202 the response for an HTTP 202 `application/json` response
 	JSON202 *Repository
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -37843,6 +37880,11 @@ type CreateForkResponse struct {
 // GetJSON202 returns the response for an HTTP 202 `application/json` response
 func (r CreateForkResponse) GetJSON202() *Repository {
 	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateForkResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -45630,6 +45672,9 @@ func (c *ClientWithResponses) RestoreBranchWithResponse(ctx context.Context, own
 
 // SyncForkBranchWithResponse Fast-forward a fork's branch from its upstream
 //
+// Moves the branch to the upstream's branch of the same name, which must
+// contain it (409 diverged otherwise). The branch's rulesets apply.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
@@ -45804,7 +45849,9 @@ func (c *ClientWithResponses) ListForksWithResponse(ctx context.Context, owner O
 
 // CreateForkWithBodyWithResponse Fork a repository
 //
-// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+// The fork shares the source's objects in gitdb and takes its visibility
+// (a fork of a private or internal repo is private if it is in another
+// enterprise). Creating in the target also needs org.repos.create there.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45819,7 +45866,9 @@ func (c *ClientWithResponses) CreateForkWithBodyWithResponse(ctx context.Context
 
 // CreateForkWithResponse Fork a repository
 //
-// A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+// The fork shares the source's objects in gitdb and takes its visibility
+// (a fork of a private or internal repo is private if it is in another
+// enterprise). Creating in the target also needs org.repos.create there.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -54129,6 +54178,13 @@ func ParseCreateForkResponse(rsp *http.Response) (*CreateForkResponse, error) {
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

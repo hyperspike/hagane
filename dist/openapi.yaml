@@ -5857,7 +5857,10 @@ paths:
     post:
       operationId: createFork
       summary: Fork a repository
-      description: A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+      description: |
+        The fork shares the source's objects in gitdb and takes its visibility
+        (a fork of a private or internal repo is private if it is in another
+        enterprise). Creating in the target also needs org.repos.create there.
       tags:
         - repos
       x-permission: repo.fork
@@ -5879,6 +5882,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Repository'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         '409':
@@ -6266,6 +6271,9 @@ paths:
     post:
       operationId: syncForkBranch
       summary: Fast-forward a fork's branch from its upstream
+      description: |
+        Moves the branch to the upstream's branch of the same name, which must
+        contain it (409 diverged otherwise). The branch's rulesets apply.
       tags:
         - branches
       x-permission: repo.branches.write
@@ -7499,6 +7507,12 @@ components:
         sha:
           type: string
           description: 'Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.'
+        repo:
+          type: string
+          description: 'The fork the head is in, as owner/name: only for a head from another repo ("" once that repo is gone).'
+        cross_repo:
+          type: boolean
+          description: The head is in another repo of the base's fork network.
     PullRequestRuleParameters:
       type: object
       properties:
@@ -7792,6 +7806,10 @@ components:
           minLength: 1
           maxLength: 255
           description: The branch with the change.
+        head_repo:
+          type: string
+          pattern: ^[^/]+/[^/]+$
+          description: 'The repo head is in, as owner/name, if not this one: a repo of its fork network you can read.'
         base:
           type: string
           minLength: 1
@@ -9090,6 +9108,7 @@ components:
           type: string
           format: uuid
           nullable: true
+          description: The repo this is a fork of.
         topics:
           type: array
           items:
@@ -9321,12 +9340,14 @@ components:
       properties:
         organization:
           type: string
-          description: Fork into this org; omitted means the caller.
+          description: Fork into this org, where you need org.repos.create. Required while repos are an org's.
         name:
           type: string
+          description: The fork's name; the source's by default.
         default_branch_only:
           type: boolean
           default: true
+          description: Keep only the default branch in the fork.
     Topics:
       type: object
       required:

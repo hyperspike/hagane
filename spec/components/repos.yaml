@@ -26,7 +26,7 @@ Repository:
     default_branch: {type: string}
     object_format: {type: string, enum: [sha1, sha256]}
     archived: {type: boolean}
-    fork_of: {type: string, format: uuid, nullable: true}
+    fork_of: {type: string, format: uuid, nullable: true, description: The repo this is a fork of.}
     topics: {type: array, items: {type: string}}
     deleted_at:
       type: string
@@ -131,9 +131,9 @@ AcceptTransfer:
 CreateFork:
   type: object
   properties:
-    organization: {type: string, description: Fork into this org; omitted means the caller.}
-    name: {type: string}
-    default_branch_only: {type: boolean, default: true}
+    organization: {type: string, description: 'Fork into this org, where you need org.repos.create. Required while repos are an org''s.'}
+    name: {type: string, description: The fork's name; the source's by default.}
+    default_branch_only: {type: boolean, default: true, description: Keep only the default branch in the fork.}
 Topics:
   type: object
   required: [topics]

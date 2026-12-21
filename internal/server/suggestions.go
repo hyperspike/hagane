@@ -89,10 +89,6 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 	if err := sc.writable(); err != nil {
 		return nil, err
 	}
-	if !sc.has("repo.branches.write") {
-		return nil, &Problem{Status: http.StatusForbidden, Code: "forbidden", Title: "Forbidden",
-			Detail: "Applying a suggestion pushes to the head branch, which needs repo.branches.write."}
-	}
 	i, p, err := s.getPull(ctx, sc, req.Number)
 	if err != nil {
 		return nil, err
@@ -103,11 +99,22 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 	if i.LockedAt != nil && !sc.triage() {
 		return nil, issueLocked()
 	}
-	head, ok, err := s.git.Branch(ctx, sc.repo.key(), p.HeadRef)
+	// The head is written where it is (a fork, for a fork's), as the caller.
+	hr, err := s.headForWrite(ctx, sc, p)
 	if err != nil {
-		return nil, gitError(err)
+		return nil, err
 	}
-	if !ok {
+	if ok, err := s.canPush(ctx, sc, hr); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, &Problem{Status: http.StatusForbidden, Code: "forbidden", Title: "Forbidden",
+			Detail: "Applying a suggestion pushes to the head branch, which needs repo.branches.write in " + hr.Owner + "/" + hr.Name + "."}
+	}
+	head, err := s.headTip(ctx, sc, i.Number, p)
+	if err != nil {
+		return nil, err
+	}
+	if head == "" {
 		return nil, problem(http.StatusConflict, "head_missing", "The branch "+p.HeadRef+" is gone.")
 	}
 	byFile := map[string][]patch{}
@@ -159,7 +166,7 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 			return nil, err
 		}
 	}
-	if err := s.checkRules(ctx, sc.repo, fullRef(p.HeadRef), rules.Update, "applyPullSuggestions"); err != nil {
+	if err := s.checkRules(ctx, hr, fullRef(p.HeadRef), rules.Update, "applyPullSuggestions"); err != nil {
 		return nil, err
 	}
 	msg := req.Body.Message
@@ -185,7 +192,7 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 		msg += "\nSuggested by @" + strings.Join(credit, ", @") + " in #" + strconv.FormatInt(i.Number, 10) + ".\n"
 	}
 	// The commit is in gitdb now, as the caller, outside this transaction.
-	sha, err := s.git.CommitFiles(ctx, sc.repo.key(), Commit{Branch: p.HeadRef, ExpectedTarget: head, Message: msg,
+	sha, err := s.git.CommitFiles(ctx, hr.key(), Commit{Branch: p.HeadRef, ExpectedTarget: head, Message: msg,
 		Author: authorOf(sc.p, s.now()), Files: files})
 	if errors.Is(err, ErrRefConflict) {
 		return nil, headMoved(head)
@@ -205,6 +212,11 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 		}
 		if _, err := q(ctx).ResolveReviewThread(ctx, db.ResolveReviewThreadParams{ID: root, At: &now, By: actor}); err != nil {
 			return nil, internalError(err)
+		}
+	}
+	if p.CrossRepo {
+		if err := s.mirror(ctx, sc, i.Number, headRepo{key: hr.key(), cross: true}, sha); err != nil {
+			return nil, err
 		}
 	}
 	if err := q(ctx).UpdatePull(ctx, db.UpdatePullParams{IssueID: i.ID, HeadSha: &sha}); err != nil {

@@ -1,6 +1,7 @@
 -- name: CreatePull :exec
-INSERT INTO pulls (issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft)
-VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.arg(head_ref), sqlc.arg(base_ref), sqlc.arg(head_sha), sqlc.arg(base_sha), sqlc.arg(draft));
+INSERT INTO pulls (issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, head_repo_id, cross_repo)
+VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.arg(head_ref), sqlc.arg(base_ref), sqlc.arg(head_sha), sqlc.arg(base_sha), sqlc.arg(draft),
+  sqlc.narg(head_repo_id), sqlc.narg(head_repo_id)::uuid IS NOT NULL);
 
 -- name: GetPull :one
 SELECT * FROM pulls WHERE issue_id = sqlc.arg(issue_id);
@@ -12,6 +13,7 @@ SELECT * FROM pulls WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]);
 -- The open pull request from head into base, if any.
 SELECT i.number FROM pulls p JOIN issues i ON i.id = p.issue_id
 WHERE p.repo_id = sqlc.arg(repo_id) AND p.head_ref = sqlc.arg(head_ref) AND p.base_ref = sqlc.arg(base_ref)
+  AND p.head_repo_id IS NOT DISTINCT FROM sqlc.narg(head_repo_id)::uuid
   AND i.state = 'open' AND i.deleted_at IS NULL
 LIMIT 1;
 
@@ -155,3 +157,8 @@ DELETE FROM pull_review_team_requests WHERE issue_id = sqlc.arg(issue_id) AND te
 
 -- name: TeamReviewRequests :many
 SELECT * FROM pull_review_team_requests WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY at, team_id;
+
+-- name: PullHeadRepos :many
+SELECT h.issue_id::uuid AS issue_id, h.repo_id::uuid AS repo_id, h.owner_login::text AS owner_login, h.name::text AS name,
+  h.gitdb_id::bigint AS gitdb_id, h.default_branch::text AS default_branch
+FROM hagane_pull_head_repos(sqlc.arg(ids)::uuid[]) AS h;

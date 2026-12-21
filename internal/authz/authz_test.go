@@ -54,6 +54,8 @@ func TestDecide(t *testing.T) {
 		{"read", authzv1.Op_OP_READ, "", reader, true},
 		{"reader pushes", authzv1.Op_OP_WRITE, "refs/heads/x", reader, false},
 		{"writer pushes", authzv1.Op_OP_WRITE, "refs/heads/x", writer, true},
+		{"nobody pushes refs/pull", authzv1.Op_OP_WRITE, "refs/pull/1/head", writer, false},
+		{"reading refs/pull", authzv1.Op_OP_READ, "refs/pull/1/head", reader, true},
 		{"writer deletes a branch", authzv1.Op_OP_DELETE_REF, "refs/heads/x", writer, true},
 		{"nobody deletes the default branch", authzv1.Op_OP_DELETE_REF, "refs/heads/main", writer, false},
 		{"nobody rewrites the default branch", authzv1.Op_OP_FORCE_PUSH, "refs/heads/main", writer, false},

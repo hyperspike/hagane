@@ -2934,7 +2934,9 @@ export interface paths {
         put?: never;
         /**
          * Fork a repository
-         * @description A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+         * @description The fork shares the source's objects in gitdb and takes its visibility
+         *     (a fork of a private or internal repo is private if it is in another
+         *     enterprise). Creating in the target also needs org.repos.create there.
          */
         post: operations["createFork"];
         delete?: never;
@@ -3157,7 +3159,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Fast-forward a fork's branch from its upstream */
+        /**
+         * Fast-forward a fork's branch from its upstream
+         * @description Moves the branch to the upstream's branch of the same name, which must
+         *     contain it (409 diverged otherwise). The branch's rulesets apply.
+         */
         post: operations["syncForkBranch"];
         delete?: never;
         options?: never;
@@ -3543,6 +3549,10 @@ export interface components {
             ref: string;
             /** @description Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged. */
             sha: string;
+            /** @description The fork the head is in, as owner/name: only for a head from another repo ("" once that repo is gone). */
+            repo?: string;
+            /** @description The head is in another repo of the base's fork network. */
+            cross_repo?: boolean;
         };
         PullRequestRuleParameters: {
             /** @description Approvals from those who may merge, other than the author. */
@@ -3662,6 +3672,8 @@ export interface components {
             body?: string;
             /** @description The branch with the change. */
             head: string;
+            /** @description The repo head is in, as owner/name, if not this one: a repo of its fork network you can read. */
+            head_repo?: string;
             /** @description The branch to merge it into. */
             base: string;
             draft?: boolean;
@@ -4204,7 +4216,10 @@ export interface components {
             /** @enum {string} */
             object_format: "sha1" | "sha256";
             archived: boolean;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The repo this is a fork of.
+             */
             fork_of?: string | null;
             topics?: string[];
             /**
@@ -4324,10 +4339,14 @@ export interface components {
             next_cursor?: string | null;
         };
         CreateFork: {
-            /** @description Fork into this org; omitted means the caller. */
+            /** @description Fork into this org, where you need org.repos.create. Required while repos are an org's. */
             organization?: string;
+            /** @description The fork's name; the source's by default. */
             name?: string;
-            /** @default true */
+            /**
+             * @description Keep only the default branch in the fork.
+             * @default true
+             */
             default_branch_only: boolean;
         };
         Topics: {
@@ -11434,6 +11453,7 @@ export interface operations {
                     "application/json": components["schemas"]["Repository"];
                 };
             };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

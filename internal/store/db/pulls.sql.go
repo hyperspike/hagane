@@ -35,18 +35,20 @@ func (q *Queries) ApplySuggestion(ctx context.Context, arg ApplySuggestionParams
 }
 
 const createPull = `-- name: CreatePull :exec
-INSERT INTO pulls (issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO pulls (issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, head_repo_id, cross_repo)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8, $8::uuid IS NOT NULL)
 `
 
 type CreatePullParams struct {
-	IssueID uuid.UUID
-	RepoID  uuid.UUID
-	HeadRef string
-	BaseRef string
-	HeadSha string
-	BaseSha string
-	Draft   bool
+	IssueID    uuid.UUID
+	RepoID     uuid.UUID
+	HeadRef    string
+	BaseRef    string
+	HeadSha    string
+	BaseSha    string
+	Draft      bool
+	HeadRepoID *uuid.UUID
 }
 
 func (q *Queries) CreatePull(ctx context.Context, arg CreatePullParams) error {
@@ -58,6 +60,7 @@ func (q *Queries) CreatePull(ctx context.Context, arg CreatePullParams) error {
 		arg.HeadSha,
 		arg.BaseSha,
 		arg.Draft,
+		arg.HeadRepoID,
 	)
 	return err
 }
@@ -251,7 +254,7 @@ func (q *Queries) DismissPullReview(ctx context.Context, arg DismissPullReviewPa
 }
 
 const getPull = `-- name: GetPull :one
-SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method FROM pulls WHERE issue_id = $1
+SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo FROM pulls WHERE issue_id = $1
 `
 
 func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) {
@@ -269,6 +272,8 @@ func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) 
 		&i.MergedBy,
 		&i.MergeCommitSha,
 		&i.MergeMethod,
+		&i.HeadRepoID,
+		&i.CrossRepo,
 	)
 	return i, err
 }
@@ -576,19 +581,26 @@ func (q *Queries) MyPendingReview(ctx context.Context, arg MyPendingReviewParams
 const openPullFor = `-- name: OpenPullFor :one
 SELECT i.number FROM pulls p JOIN issues i ON i.id = p.issue_id
 WHERE p.repo_id = $1 AND p.head_ref = $2 AND p.base_ref = $3
+  AND p.head_repo_id IS NOT DISTINCT FROM $4::uuid
   AND i.state = 'open' AND i.deleted_at IS NULL
 LIMIT 1
 `
 
 type OpenPullForParams struct {
-	RepoID  uuid.UUID
-	HeadRef string
-	BaseRef string
+	RepoID     uuid.UUID
+	HeadRef    string
+	BaseRef    string
+	HeadRepoID *uuid.UUID
 }
 
 // The open pull request from head into base, if any.
 func (q *Queries) OpenPullFor(ctx context.Context, arg OpenPullForParams) (int64, error) {
-	row := q.db.QueryRow(ctx, openPullFor, arg.RepoID, arg.HeadRef, arg.BaseRef)
+	row := q.db.QueryRow(ctx, openPullFor,
+		arg.RepoID,
+		arg.HeadRef,
+		arg.BaseRef,
+		arg.HeadRepoID,
+	)
 	var number int64
 	err := row.Scan(&number)
 	return number, err
@@ -642,6 +654,48 @@ func (q *Queries) PublishReviewComments(ctx context.Context, arg PublishReviewCo
 	return result.RowsAffected(), nil
 }
 
+const pullHeadRepos = `-- name: PullHeadRepos :many
+SELECT h.issue_id::uuid AS issue_id, h.repo_id::uuid AS repo_id, h.owner_login::text AS owner_login, h.name::text AS name,
+  h.gitdb_id::bigint AS gitdb_id, h.default_branch::text AS default_branch
+FROM hagane_pull_head_repos($1::uuid[]) AS h
+`
+
+type PullHeadReposRow struct {
+	IssueID       uuid.UUID
+	RepoID        uuid.UUID
+	OwnerLogin    string
+	Name          string
+	GitdbID       int64
+	DefaultBranch string
+}
+
+func (q *Queries) PullHeadRepos(ctx context.Context, ids []uuid.UUID) ([]PullHeadReposRow, error) {
+	rows, err := q.db.Query(ctx, pullHeadRepos, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PullHeadReposRow{}
+	for rows.Next() {
+		var i PullHeadReposRow
+		if err := rows.Scan(
+			&i.IssueID,
+			&i.RepoID,
+			&i.OwnerLogin,
+			&i.Name,
+			&i.GitdbID,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pullReviewer = `-- name: PullReviewer :one
 SELECT coalesce(hagane_pull_reviewer($1::uuid, $2::text)::text, '')::text AS id
 `
@@ -660,7 +714,7 @@ func (q *Queries) PullReviewer(ctx context.Context, arg PullReviewerParams) (str
 }
 
 const pullsByIssue = `-- name: PullsByIssue :many
-SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method FROM pulls WHERE issue_id = ANY($1::uuid[])
+SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo FROM pulls WHERE issue_id = ANY($1::uuid[])
 `
 
 func (q *Queries) PullsByIssue(ctx context.Context, ids []uuid.UUID) ([]Pull, error) {
@@ -684,6 +738,8 @@ func (q *Queries) PullsByIssue(ctx context.Context, ids []uuid.UUID) ([]Pull, er
 			&i.MergedBy,
 			&i.MergeCommitSha,
 			&i.MergeMethod,
+			&i.HeadRepoID,
+			&i.CrossRepo,
 		); err != nil {
 			return nil, err
 		}

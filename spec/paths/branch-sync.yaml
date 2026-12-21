@@ -5,6 +5,9 @@ parameters:
 post:
   operationId: syncForkBranch
   summary: Fast-forward a fork's branch from its upstream
+  description: |
+    Moves the branch to the upstream's branch of the same name, which must
+    contain it (409 diverged otherwise). The branch's rulesets apply.
   tags: [branches]
   x-permission: repo.branches.write
   x-surface: both

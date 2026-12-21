@@ -571,10 +571,31 @@ func (g *Git) Branch(ctx context.Context, k server.RepoKey, name string) (string
 	return r.GetRef().GetTarget(), true, nil
 }
 
+func (g *Git) Ref(ctx context.Context, k server.RepoKey, full string) (string, bool, error) {
+	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{full}})
+	if err != nil {
+		return "", false, statusError(err)
+	}
+	for _, ref := range r.GetRefs() {
+		if ref.GetName() == full {
+			return ref.GetTarget(), true, nil
+		}
+	}
+	return "", false, nil
+}
+
 func (g *Git) UpdateRefs(ctx context.Context, k server.RepoKey, updates ...server.RefUpdate) error {
 	req := &gitv1.UpdateRefsRequest{Header: write(k)}
 	for _, u := range updates {
-		req.Changes = append(req.Changes, &gitv1.RefChange{Name: heads + u.Name, OldTarget: u.Old, NewTarget: u.New})
+		name := heads + u.Name
+		if u.Full {
+			name = u.Name
+		}
+		c := &gitv1.RefChange{Name: name, OldTarget: u.Old, NewTarget: u.New}
+		if u.Source != nil {
+			c.SourceRepositoryId = u.Source.GitdbID
+		}
+		req.Changes = append(req.Changes, c)
 	}
 	_, err := g.c.Ref.UpdateRefs(as(ctx), req)
 	if err != nil {
@@ -594,8 +615,12 @@ func (g *Git) Merge(ctx context.Context, k server.RepoKey, m server.Merge) (stri
 	}
 	who := &gitv1.Signature{Name: []byte(m.Author.Name), Email: []byte(m.Author.Email),
 		When: timestamppb.New(m.Author.Date), Timezone: "+0000"}
-	r, err := g.c.Operation.MergeBranch(as(ctx), &gitv1.MergeBranchRequest{Header: write(k), TargetBranch: heads + m.Target,
-		ExpectedTarget: m.ExpectedTarget, Source: m.Source, Method: method, Author: who, Committer: who, Message: []byte(m.Message)})
+	req := &gitv1.MergeBranchRequest{Header: write(k), TargetBranch: heads + m.Target,
+		ExpectedTarget: m.ExpectedTarget, Source: m.Source, Method: method, Author: who, Committer: who, Message: []byte(m.Message)}
+	if m.SourceRepo != nil {
+		req.SourceRepositoryId = m.SourceRepo.GitdbID
+	}
+	r, err := g.c.Operation.MergeBranch(as(ctx), req)
 	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
 		// A conflict carries its paths; a refused fast-forward, none.
 		c := &server.MergeConflict{}
@@ -680,6 +705,15 @@ func (g *Git) CreateRepo(ctx context.Context, nr server.NewRepo) (int64, error) 
 		return id, err
 	}
 	return id, nil
+}
+
+// Fork forks src through the admin API, as the service account.
+func (g *Git) Fork(ctx context.Context, src server.RepoKey, _, org, name string) (int64, error) {
+	r, err := g.c.Admin.ForkRepo(ctx, &adminv1.ForkRepoRequest{Repository: repoOf(src), Org: org, Name: name})
+	if err != nil {
+		return 0, statusError(err)
+	}
+	return r.GetRepo().GetId(), nil
 }
 
 func (g *Git) initialCommit(ctx context.Context, k server.RepoKey, nr server.NewRepo) error {

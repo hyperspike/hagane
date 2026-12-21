@@ -4,6 +4,8 @@ PullBranch:
   properties:
     ref: {type: string, description: The branch.}
     sha: {type: string, description: 'Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.'}
+    repo: {type: string, description: 'The fork the head is in, as owner/name: only for a head from another repo ("" once that repo is gone).'}
+    cross_repo: {type: boolean, description: The head is in another repo of the base's fork network.}
 MergeMethod:
   type: string
   enum: [merge, squash, rebase, fast_forward]
@@ -76,6 +78,7 @@ CreatePull:
     title: {type: string, minLength: 1, maxLength: 256}
     body: {type: string, maxLength: 65536}
     head: {type: string, minLength: 1, maxLength: 255, description: The branch with the change.}
+    head_repo: {type: string, pattern: '^[^/]+/[^/]+$', description: 'The repo head is in, as owner/name, if not this one: a repo of its fork network you can read.'}
     base: {type: string, minLength: 1, maxLength: 255, description: The branch to merge it into.}
     draft: {type: boolean}
 UpdatePull:

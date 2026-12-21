@@ -22,7 +22,10 @@ get:
 post:
   operationId: createFork
   summary: Fork a repository
-  description: A fork of a private repo is private. Creating in the target also needs org.repos.create there.
+  description: |
+    The fork shares the source's objects in gitdb and takes its visibility
+    (a fork of a private or internal repo is private if it is in another
+    enterprise). Creating in the target also needs org.repos.create there.
   tags: [repos]
   x-permission: repo.fork
   x-surface: both
@@ -40,6 +43,7 @@ post:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

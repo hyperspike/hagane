@@ -205,6 +205,10 @@ func Decide(op authzv1.Op, ref string, row db.GitdbCheckRow) (bool, string) {
 	default:
 		return false, "unknown operation"
 	}
+	// refs/pull/N/head mirrors a fork's pull request head: Hagane's own.
+	if op != authzv1.Op_OP_READ && op != authzv1.Op_OP_ADMIN && strings.HasPrefix(ref, "refs/pull/") {
+		return false, "refs/pull/ is Hagane's: push your branch, and the pull request follows"
+	}
 	if !slices.Contains(row.Perms, need) {
 		if slices.Contains(row.Perms, "repo.contents.read") {
 			return false, "you need " + need + " on this repository"
