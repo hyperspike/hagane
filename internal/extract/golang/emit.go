@@ -279,12 +279,6 @@ func (e *emitter) emitUnit(u *unit) {
 		if test {
 			attrs = map[string]any{"test": true}
 		}
-		if std := e.stdImports(f); len(std) > 0 {
-			if attrs == nil {
-				attrs = map[string]any{}
-			}
-			attrs[codegraph.AttrStdImports] = std
-		}
 		// "// Code generated ... DO NOT EDIT." marks sqlc, protoc and
 		// similar output: real code, but not where people make changes.
 		if ast.IsGenerated(f) {
@@ -293,8 +287,18 @@ func (e *emitter) emitUnit(u *unit) {
 			}
 			attrs["generated"] = true
 		}
+		// attrs is shared with the file's declarations (emitFile); the
+		// standard library imports are the file node's alone.
+		fattrs := attrs
+		if std := e.stdImports(f); len(std) > 0 {
+			fattrs = maps.Clone(attrs)
+			if fattrs == nil {
+				fattrs = map[string]any{}
+			}
+			fattrs[codegraph.AttrStdImports] = std
+		}
 		e.node(rel, codegraph.Node{Key: rel, Kind: "file", Name: path.Base(rel), StartLine: 1,
-			EndLine: e.line(f.FileEnd), Attrs: attrs})
+			EndLine: e.line(f.FileEnd), Attrs: fattrs})
 		e.extracted(pkgKey, rel, "contains", 0)
 		for _, imp := range f.Imports {
 			ip, err := strconv.Unquote(imp.Path.Value)
@@ -317,37 +321,26 @@ func (e *emitter) emitUnit(u *unit) {
 	e.xormUnit(u)
 }
 
-// Bounds on a file's AttrStdImports, so it stays well under the server's
-// attrs limit (16 KiB, which fails the whole ingest) whatever a file
-// imports: the standard library has about 300 packages and no path near
-// 64 bytes.
-const (
-	maxStdImports   = 128
-	maxStdImportLen = 64
-)
-
 // stdImports lists f's standard library imports as "path:line", in
 // source order, each path once (codegraph.AttrStdImports). An import path
 // whose first element has no dot and is not in the corpus is the standard
 // library's, as for dependencies above; cgo's "C" is not a package.
 func (e *emitter) stdImports(f *ast.File) []string {
-	var out []string
-	seen := map[string]bool{}
+	var std extract.StdImports
 	for _, imp := range f.Imports {
 		ip, err := strconv.Unquote(imp.Path.Value)
-		if err != nil || ip == "C" || ip == "" || len(ip) > maxStdImportLen || seen[ip] || len(out) == maxStdImports {
+		if err != nil || ip == "C" {
 			continue
 		}
-		seen[ip] = true
 		if _, inCorpus := e.s.pkgs[ip]; inCorpus {
 			continue
 		}
 		if first, _, _ := strings.Cut(ip, "/"); strings.Contains(first, ".") {
 			continue
 		}
-		out = append(out, ip+":"+strconv.Itoa(e.line(imp.Pos())))
+		std.Add(ip, e.line(imp.Pos()))
 	}
-	return out
+	return std.List()
 }
 
 // declSpan maps a source range to the key of the declaration covering it,

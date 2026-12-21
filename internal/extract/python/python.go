@@ -180,8 +180,11 @@ type file struct {
 	rel  string
 	tree *ts.Tree
 	// attrs are the attribute names already declared per class.
-	attrs  map[*resolve.Def]map[string]bool
-	mod    *resolve.Module
+	attrs map[*resolve.Def]map[string]bool
+	mod   *resolve.Module
+	// std are the standard library modules imported
+	// (codegraph.AttrStdImports).
+	std    extract.StdImports
 	dotted string
 	// deferred counts enclosing blocks that do not run when the module is
 	// imported (if TYPE_CHECKING:, if __name__ == "__main__":).
@@ -224,12 +227,39 @@ func (f *file) module() *resolve.Module {
 			f.mod.Comments = append(f.mod.Comments, resolve.Comment{Line: n.StartLine(), Pos: n.StartByte(), Text: n.Text()})
 		case "call", "subscript":
 			envAccess(f.mod, n)
+		case "import_statement", "import_from_statement":
+			f.stdImport(n)
 		}
 		return true
 	})
 	f.externalUses()
+	f.mod.StdImports = f.std.List()
 	f.mod.Compact()
 	return f.mod
+}
+
+// stdImport records an import statement anywhere in the file, inside
+// functions too (lazy imports), of a standard library module that is not
+// in the corpus: std:python:os/path (codegraph.AttrStdImports). Unlike
+// imports(), it binds nothing.
+func (f *file) stdImport(st ts.Node) {
+	add := func(module string) {
+		if top, _, _ := strings.Cut(module, "."); stdlib[top] && f.ix.resolve(f.rel, module) == "" {
+			f.std.Add(strings.ReplaceAll(module, ".", "/"), st.StartLine())
+		}
+	}
+	if st.Kind() == "import_from_statement" {
+		if m := st.ChildByField("module_name"); m.Kind() != "relative_import" {
+			add(m.Text())
+		}
+		return
+	}
+	for _, n := range st.ChildrenByField("name") {
+		if n.Kind() == "aliased_import" {
+			n = n.ChildByField("name")
+		}
+		add(n.Text())
+	}
 }
 
 // block handles the statements of a module or class body. Module-level

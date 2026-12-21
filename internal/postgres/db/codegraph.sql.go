@@ -2541,18 +2541,19 @@ func (q *Queries) CodeResolutionByLanguage(ctx context.Context, graphID uuid.UUI
 }
 
 const codeStdImports = `-- name: CodeStdImports :many
-SELECT key, file_path, attrs FROM code_nodes
-WHERE graph_id = $1 AND kind = 'file' AND language = 'go' AND attrs ? 'std_imports'
+SELECT key, file_path, coalesce(language, '')::text AS language, attrs FROM code_nodes
+WHERE graph_id = $1 AND kind = 'file' AND attrs ? 'std_imports'
 `
 
 type CodeStdImportsRow struct {
 	Key      string
 	FilePath string
+	Language string
 	Attrs    []byte
 }
 
-// Go file nodes with standard library imports (attrs.std_imports), for
-// std: rule patterns.
+// File nodes with standard library imports (attrs.std_imports), for
+// std: rule patterns (codegraph.StdEcosystems names the languages).
 func (q *Queries) CodeStdImports(ctx context.Context, graphID uuid.UUID) ([]CodeStdImportsRow, error) {
 	rows, err := q.db.Query(ctx, codeStdImports, graphID)
 	if err != nil {
@@ -2562,7 +2563,12 @@ func (q *Queries) CodeStdImports(ctx context.Context, graphID uuid.UUID) ([]Code
 	var items []CodeStdImportsRow
 	for rows.Next() {
 		var i CodeStdImportsRow
-		if err := rows.Scan(&i.Key, &i.FilePath, &i.Attrs); err != nil {
+		if err := rows.Scan(
+			&i.Key,
+			&i.FilePath,
+			&i.Language,
+			&i.Attrs,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

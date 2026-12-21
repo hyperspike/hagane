@@ -136,6 +136,10 @@ func moduleGraph(ctx context.Context, q *db.Queries, g Graph) (ModuleGraph, erro
 		return mg, err
 	}
 	for _, r := range std {
+		eco, ok := StdEcosystems[r.Language]
+		if !ok {
+			continue
+		}
 		var a struct {
 			Test bool `json:"test"`
 			Std  any  `json:"std_imports"`
@@ -147,7 +151,7 @@ func moduleGraph(ctx context.Context, q *db.Queries, g Graph) (ModuleGraph, erro
 		if u, ok := unit[from]; ok {
 			from = u
 		}
-		mg.Std = append(mg.Std, StdImportEdges("go", from, r.FilePath, a.Test, a.Std)...)
+		mg.Std = append(mg.Std, StdImportEdges(eco, from, r.FilePath, a.Test, a.Std)...)
 	}
 	cargo, err := q.CodeCargoPackages(ctx, g.ID)
 	if err != nil {

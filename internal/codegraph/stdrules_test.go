@@ -64,3 +64,56 @@ func TestStdRules(t *testing.T) {
 		}
 	}
 }
+
+// Each language's standard library has its ecosystem in the key; files
+// of languages without one are left alone.
+func TestStdRulesByLanguage(t *testing.T) {
+	g := ModuleGraphFromFiles([]File{
+		{Path: "tools/run.py", Language: "python", Nodes: []Node{{Key: "tools/run.py", Kind: "file", Attrs: map[string]any{AttrStdImports: []string{"subprocess:2"}}}}},
+		{Path: "app/src/lib.rs", Language: "rust", Nodes: []Node{{Key: "app/src/lib.rs", Kind: "file", Attrs: map[string]any{AttrStdImports: []string{"std/process:1"}}}}},
+		{Path: "x.lua", Language: "lua", Nodes: []Node{{Key: "x.lua", Kind: "file", Attrs: map[string]any{AttrStdImports: []string{"os:1"}}}}},
+	})
+	var to []string
+	for _, e := range g.Std {
+		to = append(to, e.To)
+	}
+	if strings.Join(to, " ") != "std:python:subprocess std:rust:std/process" {
+		t.Fatalf("std %v", to)
+	}
+	res := CheckRules(ParseRules("forbid tools/** -> std:python:subprocess\nforbid app/** -> std:rust:std/process\nforbid app/** -> std:python:**\n"), g, nil, 0)
+	if res[0].Status != RuleViolated || res[1].Status != RuleViolated || res[2].Status != RuleHolds {
+		t.Errorf("%+v", res)
+	}
+}
+
+func TestEcosystemPatterns(t *testing.T) {
+	for _, c := range []struct {
+		pattern, key string
+		want         bool
+	}{
+		{"std:python:**", "std:python:os/path", true},
+		{"std:python:**", "std:go:os", false},
+		{"std:go:net/**", "std:go:net", true},
+		{"std:go:net/**", "std:go:net/http/httptest", true},
+		{"std:go:os/*", "std:go:os/exec", true},
+		{"std:go:os/*", "std:go:os", false},
+		{"std:*:**", "std:rust:std/process", true},
+		{"dep:go:**", "dep:go:github.com/x/y", true},
+		{"dep:go:github.com/modelcontextprotocol/*", "dep:go:github.com/modelcontextprotocol/go-sdk", true},
+		{"dep:cargo:*", "dep:cargo:serde", true},
+		{"dep:*", "dep:cargo:serde", true}, // no ECO part: matched as before
+		{"std:python:**", "internal/std:python:x", false},
+	} {
+		if got := MatchModule(c.pattern, c.key); got != c.want {
+			t.Errorf("MatchModule(%q, %q) = %v", c.pattern, c.key, got)
+		}
+	}
+	for _, p := range []string{"std:python:**", "std:*:**", "dep:go:**"} {
+		if err := checkModuleGlob(p); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+	if checkModuleGlob("std:[:x") == nil {
+		t.Error("a bad ecosystem glob passed")
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/extract"
 	"vouchersecurity.com/codeboard/internal/extract/extracttest"
 )
 
@@ -51,6 +52,15 @@ func B() { a.A(); _ = run.Command; fmt.Println(y.Z) }
 	if got, ok := g.Nodes["a/a.go"].Attrs[codegraph.AttrStdImports]; ok {
 		t.Errorf("a/a.go std_imports = %v, want none", got)
 	}
+	// Declarations share the file's other attributes (test), not these.
+	for k, n := range g.Nodes {
+		if _, ok := n.Attrs[codegraph.AttrStdImports]; ok && n.Kind != "file" {
+			t.Errorf("%s (%s) has std_imports", k, n.Kind)
+		}
+	}
+	if g.Nodes["b::TestB"].Attrs["test"] != true {
+		t.Error("TestB lost its test attribute")
+	}
 }
 
 func asStrings(v any) []string {
@@ -86,7 +96,7 @@ func TestStdImportsBounded(t *testing.T) {
 	}
 	g := extracttest.Run(t, Extractor{}, root)
 	got := asStrings(g.Nodes["a.go"].Attrs[codegraph.AttrStdImports])
-	if len(got) != maxStdImports || got[0] != "fmt:4" || slices.ContainsFunc(got[1:], func(s string) bool { return strings.HasPrefix(s, "fmt:") }) {
+	if len(got) != extract.MaxStdImports || got[0] != "fmt:4" || slices.ContainsFunc(got[1:], func(s string) bool { return strings.HasPrefix(s, "fmt:") }) {
 		t.Fatalf("%d entries, first %v", len(got), got[:2])
 	}
 	if n, _ := json.Marshal(g.Nodes["a.go"].Attrs); len(n) > 12000 {

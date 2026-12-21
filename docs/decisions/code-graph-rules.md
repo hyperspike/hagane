@@ -118,8 +118,10 @@ There are three kinds of rule:
 
 Patterns are globs over module keys: a Go package, another language's
 file, `dep:ecosystem:name`, `crate:NAME` (a Rust crate) or
-`std:go:path` (a Go standard library package; see "Standard library
-imports"). They match what `graph_cycles` already
+`std:ECO:path` (a standard library module of Go, Python or Rust; see
+"Standard library imports"). In `std:` and `dep:` patterns the
+`std:ECO:` part is a segment of its own, so `std:python:**` matches all
+of Python's standard library and `dep:go:**` every Go dependency. They match what `graph_cycles` already
 treats as modules. Test code is left out, as it is for cycles, unless a
 rule says `with tests`.
 
@@ -347,9 +349,31 @@ Three details:
   `graph_neighbors` cannot answer who imports `os/exec`. `graph_rules`
   can, with a rule.
 
-Other languages' standard libraries (Python's `subprocess`, Rust's
-`std::process`) can use the same attribute, with their ecosystem in the
-key.
+Python and Rust followed the same day (extractor `codeboard/114`):
+- **Python, `std:python:os/path`.**
+  - The module path is written with slashes.
+  - It counts when its top-level name is in `sys.stdlib_module_names`
+    and no repository module resolves it. A local `logging.py` is not
+    the standard library.
+  - Imports inside functions count too, since lazy imports are common.
+  - The list is CPython 3.15's (`internal/extract/python/stdlib.go`,
+    regenerated with `research/scripts/python-stdlib.py`). A module a
+    later Python adds is missed until then, which leaves a rule
+    unchecked, never wrong.
+- **Rust, `std:rust:std/process`.**
+  - The key is the crate (`std`, `core`, `alloc`) and its top module.
+  - It comes from `use` declarations. A path written out in full at a
+    call (`std::process::Command::new`) is not an import, and is not
+    seen.
+  - A workspace crate or a name in scope called `core` is not the
+    standard library.
+
+`codegraph.StdEcosystems` maps a file's language to the key's ecosystem.
+Both the client and the server read the list from file nodes only. The
+first Go version also put it on every declaration, because a Go file's
+attributes are shared with its declarations; that was fixed in
+`codeboard/114`. This repository has 4,066 entries in 870 Go files and 18
+in 4 Python files: 53 KB in all.
 
 ## MCP prompts: asking the questions
 

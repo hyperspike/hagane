@@ -223,6 +223,12 @@ func checkModuleGlob(p string) error {
 		}
 		return nil
 	}
+	if pre, rest, ok := ecoPrefix(p); ok {
+		if _, err := path.Match(pre, ""); err != nil {
+			return fmt.Errorf("pattern %q: %v", p, err)
+		}
+		p = rest
+	}
 	for _, seg := range strings.Split(p, "/") {
 		if seg == "**" {
 			continue
@@ -241,8 +247,32 @@ func checkModuleGlob(p string) error {
 // any run of characters within a segment and ** for any number of whole
 // segments. Dependency keys (dep:go:github.com/x/y) match by their slash
 // segments, too.
+//
+// In std:ECO:PATH and dep:ECO:NAME patterns the std:ECO: part is a
+// segment of its own, so std:python:** matches every module of Python's
+// standard library.
 func MatchModule(pattern, key string) bool {
+	if pp, prest, ok := ecoPrefix(pattern); ok {
+		kp, krest, ok := ecoPrefix(key)
+		if m, _ := path.Match(pp, kp); !ok || !m {
+			return false
+		}
+		pattern, key = prest, krest
+	}
 	return matchModuleSegments(strings.Split(pattern, "/"), strings.Split(key, "/"))
+}
+
+// ecoPrefix splits a std: or dep: key or pattern into its "std:ECO:" part
+// and the rest.
+func ecoPrefix(s string) (prefix, rest string, ok bool) {
+	if !strings.HasPrefix(s, StdPrefix) && !strings.HasPrefix(s, depPrefixKey) {
+		return "", "", false
+	}
+	i := strings.IndexByte(s[4:], ':')
+	if i < 0 || strings.Contains(s[:4+i], "/") {
+		return "", "", false
+	}
+	return s[:4+i+1], s[4+i+1:], true
 }
 
 func matchModuleSegments(ps, ns []string) bool {
@@ -689,6 +719,11 @@ const depPrefixKey = "dep:"
 // std:go:os/exec (StdKey).
 const StdPrefix = "std:"
 
+// StdEcosystems names, per language whose extractor records
+// AttrStdImports, the ecosystem its std: keys use: std:go:os/exec,
+// std:python:subprocess, std:rust:std/process.
+var StdEcosystems = map[string]string{"go": "go", "python": "python", "rust": "rust"}
+
 // StdKey is the module key of package p of ecosystem eco's standard
 // library.
 func StdKey(eco, p string) string { return StdPrefix + eco + ":" + p }
@@ -780,7 +815,8 @@ func ModuleGraphFromFiles(files []File) ModuleGraph {
 		}
 	}
 	for _, f := range files {
-		if f.Language != "go" {
+		eco, ok := StdEcosystems[f.Language]
+		if !ok {
 			continue
 		}
 		for _, n := range f.Nodes {
@@ -789,7 +825,7 @@ func ModuleGraphFromFiles(files []File) ModuleGraph {
 				if u, ok := unit[from]; ok {
 					from = u
 				}
-				g.Std = append(g.Std, StdImportEdges("go", from, f.Path, nodes[n.Key].test, v)...)
+				g.Std = append(g.Std, StdImportEdges(eco, from, f.Path, nodes[n.Key].test, v)...)
 			}
 		}
 	}

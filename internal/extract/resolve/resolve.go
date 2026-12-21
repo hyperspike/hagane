@@ -83,7 +83,10 @@ type Module struct {
 	// the repository) that matched no file in the corpus
 	// (codegraph.AttrUnresolvedImports).
 	MissingImports []int
-	Comments       []Comment
+	// StdImports are the file's imports of its language's standard
+	// library (codegraph.AttrStdImports), on the file node only.
+	StdImports []string
+	Comments   []Comment
 	// Uses at module level (outside any declaration), attributed to the
 	// file node.
 	Uses []Use
@@ -390,8 +393,18 @@ func (c *Corpus) declare(m *Module) {
 	if m.Generated {
 		attrs["generated"] = true
 	}
+	// attrs is shared with the module's declarations; the standard
+	// library imports are the file's alone.
+	fattrs := attrs
+	if len(m.StdImports) > 0 {
+		fattrs = maps.Clone(attrs)
+		if fattrs == nil {
+			fattrs = map[string]any{}
+		}
+		fattrs[codegraph.AttrStdImports] = slices.Clone(m.StdImports)
+	}
 	c.node(m.Path, codegraph.Node{Key: m.Path, Kind: "file", Name: lastSegment(m.Path), StartLine: 1, EndLine: max(m.Lines, 1),
-		Summary: m.Summary, Attrs: attrs})
+		Summary: m.Summary, Attrs: fattrs})
 	top := map[string]*Def{}
 	c.top[m] = top
 	other := map[string]bool{}

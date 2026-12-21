@@ -335,6 +335,9 @@ func (t *tree) descend(from string, rest []string) (string, []string) {
 }
 
 // finish rewrites a file's paths now that the module tree is known.
+// stdCrates are the crates of Rust's standard library.
+var stdCrates = map[string]bool{"std": true, "core": true, "alloc": true}
+
 func (t *tree) finish(r *raw) *resolve.Module {
 	m := r.mod
 	n := t.nodes[m.Path]
@@ -355,12 +358,23 @@ func (t *tree) finish(r *raw) *resolve.Module {
 	// Names a `use` binds to a path in a declared crate, for paths in code
 	// that start with them (use serde_json::Value; ... Value::from).
 	external := map[string][]string{}
+	var std extract.StdImports
+	defer func() { m.StdImports = std.List() }()
 	for _, u := range r.uses {
 		if len(u.segs) == 0 {
 			continue
 		}
 		local := u.local
 		from, rest, ok := t.head(m.Path, r, u.segs, u.inline)
+		if ok && from == resolve.Extern && stdCrates[u.segs[0]] {
+			// std::process::Command is std:rust:std/process: the crate
+			// and its top module (codegraph.AttrStdImports).
+			p := u.segs[0]
+			if len(u.segs) > 1 && u.segs[1] != "self" {
+				p += "/" + u.segs[1]
+			}
+			std.Add(p, u.line)
+		}
 		if ok && from == resolve.Extern {
 			t.useDep(m.Path, n, u.segs, u.line, true, false)
 			if local != "" && !u.star {
