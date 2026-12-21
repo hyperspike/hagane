@@ -10,7 +10,8 @@ import type { MergeMethod, Pull } from "@/api/types";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
-import { commitLink, queueLink, type RepoRef } from "@/lib/links";
+import { commitLink, conflictsLink, queueLink, type RepoRef } from "@/lib/links";
+import { useRepo } from "@/lib/repo";
 import { call, useLoad } from "@/lib/load";
 import { plural } from "@/lib/format";
 import ChecksList from "@/components/checks/ChecksList.vue";
@@ -25,6 +26,9 @@ const emit = defineEmits<{
   queue: [on: boolean];
 }>();
 const p = computed(() => props.pull);
+// Resolving commits a merge to the head branch: not a fork's.
+const { repo: repoInfo } = useRepo();
+const canResolve = computed(() => p.value.issue.state === "open" && !p.value.head.cross_repo && !!repoInfo.data?.viewer_permissions?.includes("repo.pulls.merge"));
 const method = ref<MergeMethod>("merge");
 const title = ref("");
 const del = ref(false);
@@ -151,8 +155,9 @@ function merge() {
         <Icon name="alert" class="text-danger" />
         <p>
           It conflicts with <span class="mono">{{ p.base.ref }}</span><template v-if="p.conflicted_paths"> in {{ plural(p.conflicted_paths, "file") }}</template>: resolve
-          them on the branch before merging.
+          them <template v-if="canResolve">here or </template>on the branch before merging.
         </p>
+        <RouterLink v-if="canResolve" :to="conflictsLink(repo, p.number)" class="btn btn-small">Resolve conflicts</RouterLink>
       </div>
       <div v-else-if="p.mergeable" class="row"><Icon name="check" class="text-success" /><p>No conflicts with the base branch.</p></div>
       <div v-if="p.draft" class="row">

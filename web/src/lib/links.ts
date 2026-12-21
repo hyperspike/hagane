@@ -85,6 +85,7 @@ export const labelsLink = (r: RepoRef): RouteLocationRaw => ({ name: "labels", p
 
 export const milestonesLink = (r: RepoRef): RouteLocationRaw => ({ name: "milestones", params: { owner: r.owner, repo: r.repo } });
 
+export const conflictsLink = (r: RepoRef, number: number): RouteLocationRaw => ({ name: "pull-conflicts", params: { owner: r.owner, repo: r.repo, number: String(number) } });
 export const pullsLink = (r: RepoRef, query: Record<string, string> = {}): RouteLocationRaw => ({
   name: "pulls",
   params: { owner: r.owner, repo: r.repo },
