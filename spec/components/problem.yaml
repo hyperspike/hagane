@@ -17,6 +17,9 @@ Problem:
     errors:
       type: array
       items: {$ref: '#/FieldError'}
+    sign_in:
+      type: string
+      description: 'Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.'
 FieldError:
   type: object
   required: [field, message]

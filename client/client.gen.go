@@ -1879,8 +1879,11 @@ type Problem struct {
 
 	// Instance The request id.
 	Instance *string `json:"instance,omitempty"`
-	Status   int     `json:"status"`
-	Title    string  `json:"title"`
+
+	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.
+	SignIn *string `json:"sign_in,omitempty"`
+	Status int     `json:"status"`
+	Title  string  `json:"title"`
 
 	// Type A URI naming the problem type.
 	//

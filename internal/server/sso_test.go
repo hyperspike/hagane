@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -77,7 +78,7 @@ func TestEnterpriseSSO(t *testing.T) {
 	}
 	r, err = bob.GetRepositoryWithResponse(ctx, "acme", "widgets")
 	want(t, "bob without an okta identity", r, err, 403)
-	if code(t, r.Body) != "sso_required" {
+	if code(t, r.Body) != "sso_required" || !strings.Contains(string(r.Body), `"sign_in":"/login/okta"`) {
 		t.Fatalf("code %s", r.Body)
 	}
 	tm, err := bob.ListTeamsWithResponse(ctx, "acme", nil)

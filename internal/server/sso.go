@@ -320,6 +320,8 @@ func (s *Server) setIdpSecret(ctx context.Context, eid, id uuid.UUID, slug, v st
 // ssoRequired is the refusal of a request that hasn't met the org's
 // single sign-on.
 func ssoRequired(slug string) *Problem {
-	return problem(http.StatusForbidden, "sso_required",
+	p := problem(http.StatusForbidden, "sso_required",
 		"This org requires signing in with "+slug+": /login/"+slug+" (or, for a token, an identity there).")
+	p.SignIn = "/login/" + slug
+	return p
 }

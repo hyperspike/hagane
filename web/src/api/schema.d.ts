@@ -2418,6 +2418,8 @@ export interface components {
             /** @description A stable machine-readable code, e.g. `agent_approval_required`. */
             code?: string;
             errors?: components["schemas"]["FieldError"][];
+            /** @description Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to. */
+            sign_in?: string;
         };
         FieldError: {
             field: string;

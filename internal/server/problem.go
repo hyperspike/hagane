@@ -19,6 +19,7 @@ type Problem struct {
 	Title  string
 	Detail string
 	Errors []FieldError
+	SignIn string      // sso_required: where to sign in
 	Header http.Header // extra response headers, such as WWW-Authenticate
 }
 
@@ -51,6 +52,9 @@ func writeProblem(w http.ResponseWriter, r *http.Request, p *Problem) {
 	}
 	if len(p.Errors) > 0 {
 		body["errors"] = p.Errors
+	}
+	if p.SignIn != "" {
+		body["sign_in"] = p.SignIn
 	}
 	for k, v := range p.Header {
 		w.Header()[k] = v
