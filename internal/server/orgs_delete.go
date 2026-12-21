@@ -3,8 +3,12 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -69,4 +73,52 @@ func (s *Server) RestoreOrganization(ctx context.Context, req api.RestoreOrganiz
 	st.resource = "org:" + req.DeletedOrg
 	st.detail = map[string]any{"org": req.DeletedOrg, "org_id": r.OrgID}
 	return api.RestoreOrganization204Response{}, nil
+}
+
+// CreateOrganization makes an org in the enterprise, owned by the caller,
+// then in gitdb. A gitdb failure undoes Hagane's row (the transaction
+// rolls back); a retry finds gitdb's org there and goes on.
+func (s *Server) CreateOrganization(ctx context.Context, req api.CreateOrganizationRequestObject) (api.CreateOrganizationResponseObject, error) {
+	p := principalFrom(ctx)
+	if p == nil {
+		return nil, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")
+	}
+	if p.Kind != "user" {
+		return nil, problem(http.StatusForbidden, "forbidden", "Only users own orgs.")
+	}
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	id, err := q(ctx).CreateOrg(ctx, db.CreateOrgParams{EnterpriseID: eid, Login: b.Login, Name: strings.TrimSpace(b.Name), At: s.now()})
+	switch {
+	case store.IsUniqueViolation(err, ""):
+		return nil, problem(http.StatusConflict, "name_taken", "The name "+b.Login+" is taken.")
+	case store.IsCode(err, "42501"):
+		return nil, problem(http.StatusForbidden, "forbidden", "You need enterprise.orgs.create.")
+	case err != nil:
+		return nil, internalError(err)
+	}
+	if err := s.git.CreateOrg(AsService(ctx), strings.ToLower(b.Login)); err != nil {
+		return nil, gitError(err)
+	}
+	o, err := q(ctx).GetOrg(ctx, id)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	st := stateFrom(ctx)
+	st.resource, st.org, st.detail = "org:"+o.Login, o.Login, map[string]any{"org_id": o.ID, "login": o.Login, "name": o.Name}
+	held, err := q(ctx).MyOrgPerms(ctx, o.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	perms := []string{}
+	for _, p := range held {
+		if specmeta.Permissions[p] == "org" && !slices.Contains(perms, p) {
+			perms = append(perms, p)
+		}
+	}
+	slices.Sort(perms)
+	return api.CreateOrganization201JSONResponse{Id: o.ID, Login: o.Login, Name: o.Name, CreatedAt: o.CreatedAt, ViewerPermissions: perms}, nil
 }

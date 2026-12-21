@@ -1,0 +1,29 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+post:
+  operationId: createOrganization
+  summary: Create an org
+  description: |
+    In the enterprise, with you as its owner; Hagane creates it in gitdb
+    too. Its login takes a name no user, org or reserved word has (409
+    name_taken). Users only: a bot or agent can't own an org.
+  tags: [members]
+  x-permission: enterprise.orgs.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateOrganization'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

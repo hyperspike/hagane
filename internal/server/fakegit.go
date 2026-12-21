@@ -35,6 +35,8 @@ type FakeGit struct {
 	// gitdb user, for the events of writes made for one.
 	log     []RefEvent
 	UserIDs map[string]int64
+	// Orgs are those CreateOrg made.
+	Orgs []string
 	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
 	Renames []string
 	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
@@ -228,6 +230,16 @@ func (g *FakeGit) Tip(repo, name string) string {
 
 // CreateRepo makes an empty repo, or with AutoInit one commit on its
 // default branch. Its gitdb id is a counter.
+// CreateOrg records the org, for tests.
+func (g *FakeGit) CreateOrg(_ context.Context, name string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !slices.Contains(g.Orgs, name) {
+		g.Orgs = append(g.Orgs, name)
+	}
+	return nil
+}
+
 func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

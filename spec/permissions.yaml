@@ -176,6 +176,9 @@ permissions:
   enterprise.audit.write:
     resource: enterprise
     description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
+  enterprise.orgs.create:
+    resource: enterprise
+    description: Create orgs in the enterprise, owning them.
   enterprise.orgs.restore:
     resource: enterprise
     description: See the enterprise's deleted orgs, and restore one before it is purged.
@@ -298,7 +301,7 @@ scopes:
   enterprise:admin:
     extends: enterprise:read
     permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
-                  enterprise.retention.write, enterprise.orgs.restore, enterprise.properties.write]
+                  enterprise.retention.write, enterprise.orgs.restore, enterprise.orgs.create, enterprise.properties.write]
   user:read:
     permissions: [user.read]
   user:profile:
@@ -368,4 +371,4 @@ roles:
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
                     enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
-                    enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write]
+                    enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write]

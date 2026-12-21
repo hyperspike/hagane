@@ -197,6 +197,8 @@ paths:
     $ref: paths/enterprise-idps.yaml
   /enterprises/{enterprise}/identity-providers/{idp}:
     $ref: paths/enterprise-idp.yaml
+  /enterprises/{enterprise}/orgs:
+    $ref: paths/enterprise-orgs.yaml
   /enterprises/{enterprise}/orgs/{org}/sso:
     $ref: paths/enterprise-org-sso.yaml
   /enterprises/{enterprise}/bots:
@@ -990,6 +992,8 @@ components:
       $ref: components/users.yaml#/IdentityProviderList
     Organization:
       $ref: components/users.yaml#/Organization
+    CreateOrganization:
+      $ref: components/users.yaml#/CreateOrganization
     OrganizationPage:
       $ref: components/users.yaml#/OrganizationPage
     CommitPage:

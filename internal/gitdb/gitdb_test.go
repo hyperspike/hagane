@@ -503,3 +503,20 @@ func TestSpeculativeMerge(t *testing.T) {
 		t.Fatalf("third entry %+v", rs[2])
 	}
 }
+
+// TestCreateOrg: an org made twice is one org, which takes repos.
+func TestCreateOrg(t *testing.T) {
+	g, a := start(t)
+	for range 2 {
+		if err := a.CreateOrg(ctx, "beta"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Without Hagane as its authz provider (which lets the forge do
+	// anything), gitdb needs the forge granted the new org.
+	g.Admin(t, "grant", "add", "beta", "--principal", g.Forge, "--role", "admin")
+	if _, err := a.CreateRepo(ctx, server.NewRepo{ID: uuid.NewString(), Org: "beta", Name: "first", ObjectFormat: "sha1",
+		DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+}

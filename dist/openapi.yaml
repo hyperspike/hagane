@@ -2591,6 +2591,44 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/orgs:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: createOrganization
+      summary: Create an org
+      description: |
+        In the enterprise, with you as its owner; Hagane creates it in gitdb
+        too. Its login takes a name no user, org or reserved word has (409
+        name_taken). Users only: a bot or agent can't own an org.
+      tags:
+        - members
+      x-permission: enterprise.orgs.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganization'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/orgs/{org}/sso:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -10101,6 +10139,18 @@ components:
         avatar_url:
           type: string
           description: The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+    CreateOrganization:
+      type: object
+      required:
+        - login
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$
+        name:
+          type: string
+          maxLength: 255
+          description: The display name.
     OrganizationPage:
       type: object
       required:

@@ -12,6 +12,29 @@ import (
 	"github.com/google/uuid"
 )
 
+const createOrg = `-- name: CreateOrg :one
+SELECT hagane_create_org($1::uuid, $2::text, $3::text, $4::timestamptz)::uuid AS id
+`
+
+type CreateOrgParams struct {
+	EnterpriseID uuid.UUID
+	Login        string
+	Name         string
+	At           time.Time
+}
+
+func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createOrg,
+		arg.EnterpriseID,
+		arg.Login,
+		arg.Name,
+		arg.At,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listMyOrgs = `-- name: ListMyOrgs :many
 SELECT o.id, o.login, o.name, o.created_at,
        (SELECT effective FROM hagane_authorize_org(o.login))::text[] AS effective,
@@ -67,4 +90,15 @@ func (q *Queries) ListMyOrgs(ctx context.Context, arg ListMyOrgsParams) ([]ListM
 		return nil, err
 	}
 	return items, nil
+}
+
+const myOrgPerms = `-- name: MyOrgPerms :one
+SELECT hagane_principal_org_perms(hagane_current_principal(), $1::uuid)::text[] AS perms
+`
+
+func (q *Queries) MyOrgPerms(ctx context.Context, orgID uuid.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, myOrgPerms, orgID)
+	var perms []string
+	err := row.Scan(&perms)
+	return perms, err
 }

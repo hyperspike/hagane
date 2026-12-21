@@ -1202,6 +1202,31 @@ export interface paths {
         patch: operations["updateEnterpriseIdentityProvider"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an org
+         * @description In the enterprise, with you as its owner; Hagane creates it in gitdb
+         *     too. Its login takes a name no user, org or reserved word has (409
+         *     name_taken). Users only: a bot or agent can't own an org.
+         */
+        post: operations["createOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/orgs/{org}/sso": {
         parameters: {
             query?: never;
@@ -4727,6 +4752,11 @@ export interface components {
             viewer_permissions: string[];
             /** @description The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set. */
             avatar_url?: string;
+        };
+        CreateOrganization: {
+            login: string;
+            /** @description The display name. */
+            name?: string;
         };
         OrganizationPage: {
             items: components["schemas"]["Organization"][];
@@ -8342,6 +8372,37 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrganization"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

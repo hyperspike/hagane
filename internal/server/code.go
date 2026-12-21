@@ -62,6 +62,9 @@ type Git interface {
 	//	UpdateRefs    RefService.UpdateRefs: one transaction, each update a
 	//	              compare-and-set on its old value
 	CreateRepo(ctx context.Context, repo NewRepo) (gitdbID int64, err error)
+	// CreateOrg creates an org (by its gitdb name), as the service account;
+	// one that exists already is no error.
+	CreateOrg(ctx context.Context, name string) error
 	// Fork forks src into gitdb org as name, sharing its object pool, for
 	// the Hagane repo id, and returns the fork's gitdb id.
 	Fork(ctx context.Context, src RepoKey, id, org, name string) (gitdbID int64, err error)

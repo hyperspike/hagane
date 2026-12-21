@@ -759,6 +759,18 @@ func (g *Git) SetHead(ctx context.Context, k server.RepoKey, branch string) erro
 
 // CreateRepo creates the repo in gitdb, then for AutoInit commits a README
 // on the default branch, then points HEAD at the default branch.
+// CreateOrg creates an org.
+func (g *Git) CreateOrg(ctx context.Context, name string) error {
+	_, err := g.c.Admin.CreateOrg(ctx, &adminv1.CreateOrgRequest{Name: name})
+	if status.Code(err) == codes.AlreadyExists {
+		return nil
+	}
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
 func (g *Git) CreateRepo(ctx context.Context, nr server.NewRepo) (int64, error) {
 	if nr.ObjectFormat != "sha1" {
 		return 0, &server.Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "gitdb stores SHA-1 repos only."}

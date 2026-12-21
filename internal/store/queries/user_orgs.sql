@@ -12,3 +12,9 @@ WHERE o.enterprise_id = hagane_current_enterprise()
   AND o.login COLLATE "C" > sqlc.arg(after)::text
 ORDER BY o.login COLLATE "C"
 LIMIT sqlc.arg(lim);
+
+-- name: CreateOrg :one
+SELECT hagane_create_org(sqlc.arg(enterprise_id)::uuid, sqlc.arg(login)::text, sqlc.arg(name)::text, sqlc.arg(at)::timestamptz)::uuid AS id;
+
+-- name: MyOrgPerms :one
+SELECT hagane_principal_org_perms(hagane_current_principal(), sqlc.arg(org_id)::uuid)::text[] AS perms;
