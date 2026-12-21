@@ -5,11 +5,13 @@
 // since then is refused (409 head_moved) rather than merged unseen.
 import { headLabel } from "@/lib/pulls";
 import { computed, ref, watch } from "vue";
+import { api } from "@/api/client";
 import type { MergeMethod, Pull } from "@/api/types";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
 import { commitLink, queueLink, type RepoRef } from "@/lib/links";
+import { call, useLoad } from "@/lib/load";
 import { plural } from "@/lib/format";
 import ChecksList from "@/components/checks/ChecksList.vue";
 import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
@@ -30,12 +32,21 @@ const defaultTitle = computed(() =>
   method.value === "squash" ? `${p.value.issue.title} (#${p.value.number})` : `Merge pull request #${p.value.number} from ${headLabel(p.value)}`,
 );
 watch(defaultTitle, (t) => (title.value = t), { immediate: true });
-const methods: { value: MergeMethod; label: string }[] = [
+const allMethods: { value: MergeMethod; label: string }[] = [
   { value: "merge", label: "Create a merge commit" },
   { value: "squash", label: "Squash and merge" },
   { value: "rebase", label: "Rebase and merge" },
   { value: "fast_forward", label: "Fast-forward" },
 ];
+// A base that requires linear history refuses merge commits: offer the
+// rest, starting with squash.
+const baseRules = useLoad(
+  () => `${props.repo.owner}/${props.repo.repo}@${p.value.base.ref}`,
+  () => call(api.GET("/repos/{owner}/{repo}/rules", { params: { path: props.repo, query: { ref: p.value.base.ref } } })),
+);
+const linear = computed(() => !!baseRules.data?.rules.some((r) => r.type === "required_linear_history"));
+const methods = computed(() => (linear.value ? allMethods.filter((m) => m.value !== "merge") : allMethods));
+watch(linear, (l) => l && method.value === "merge" && (method.value = "squash"), { immediate: true });
 // The head's checks, read again whenever the page reloads the pull request.
 const checks = useStatus(() => ({ repo: props.repo, sha: p.value.head.sha || undefined }));
 watch(() => props.pull, () => checks.reload());
@@ -62,7 +73,7 @@ const blocked = computed(() => p.value.draft || p.value.mergeable === false || !
 const auto = computed(() => p.value.auto_merge);
 const canAuto = computed(() => !!p.value.viewer_can.auto_merge);
 const waiting = computed(() => !p.value.viewer_can.merge || (!!checks.data?.statuses.length && checks.data.state !== "success"));
-const methodLabel = (m: MergeMethod) => methods.find((x) => x.value === m)?.label.toLowerCase() ?? m;
+const methodLabel = (m: MergeMethod) => allMethods.find((x) => x.value === m)?.label.toLowerCase() ?? m;
 function enableAuto() {
   emit("auto", {
     method: method.value,

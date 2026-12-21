@@ -4,11 +4,26 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
 import { ownerLink } from "@/lib/links";
+import { call } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
 import { useOrg } from "@/lib/org";
 
 const { login, org, can } = useOrg();
 const router = useRouter();
+const name = ref(org.data?.name ?? "");
+const naming = ref({ busy: false, error: "", saved: false });
+async function rename() {
+  naming.value = { busy: true, error: "", saved: false };
+  try {
+    org.data = await call(api.PATCH("/orgs/{org}", { params: { path: { org: login.value } }, body: { name: name.value.trim() } }));
+    name.value = org.data.name ?? "";
+    naming.value.saved = true;
+  } catch (e) {
+    naming.value.error = failure(e);
+  } finally {
+    naming.value.busy = false;
+  }
+}
 const confirming = ref(false);
 const typed = ref("");
 const busy = ref(false);
@@ -31,12 +46,21 @@ async function remove() {
   <div class="stack">
     <section class="box" aria-labelledby="og-h">
       <h2 id="og-h" class="box-header h">Profile</h2>
-      <div class="pad">
-        <p>
-          <template v-if="can('org.profile.write')">Change the organization's picture on <RouterLink :to="ownerLink(login)">its page</RouterLink>.</template>
-          <template v-else>Its picture is changed by those who manage its profile.</template>
-          <span class="secondary"> Its name is set by the enterprise.</span>
-        </p>
+      <form v-if="can('org.profile.write')" class="pad stack-sm" @submit.prevent="rename">
+        <div class="field">
+          <label for="og-name">Display name</label>
+          <input id="og-name" v-model="name" class="input" maxlength="255" :placeholder="login" />
+          <p class="help small secondary">Shown instead of <span class="mono">{{ login }}</span> where there's room. Leave it empty for none.</p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" :disabled="naming.busy || name.trim() === (org.data?.name ?? '')">Save</button>
+          <span v-if="naming.saved" class="small text-success" role="status">Saved.</span>
+        </div>
+        <p v-if="naming.error" class="text-danger" role="alert">{{ naming.error }}</p>
+        <p class="small secondary">Change its picture on <RouterLink :to="ownerLink(login)">its page</RouterLink>.</p>
+      </form>
+      <div v-else class="pad">
+        <p class="secondary">Its name and picture are changed by its owners.</p>
       </div>
     </section>
     <section v-if="can('org.delete')" class="box danger" aria-labelledby="od-h">

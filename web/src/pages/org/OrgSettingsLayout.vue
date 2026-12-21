@@ -23,12 +23,18 @@ const sections = computed(() =>
     { key: "", label: "General", icon: "gear", show: can("org.delete") || can("org.profile.write") },
     { key: "members", label: "Members", icon: "person", show: can("org.members.read") },
     { key: "teams", label: "Teams", icon: "people", show: can("org.teams.read") },
+    { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
+    { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
-  ].filter((s) => s.show) as { key: "" | "members" | "teams" | "hooks"; label: string; icon: "gear" | "person" | "people" | "webhook" }[],
+  ].filter((s) => s.show) as {
+    key: "" | "members" | "teams" | "bots" | "agents" | "hooks";
+    label: string;
+    icon: "gear" | "person" | "people" | "hubot" | "cpu" | "webhook";
+  }[],
 );
 const section = computed(() => {
   const n = String(route.name);
-  return n === "org-team" ? "teams" : n.startsWith("org-hook") ? "hooks" : n === "org-settings" ? "" : n.replace("org-", "");
+  return n === "org-team" ? "teams" : n === "org-bot" ? "bots" : n === "org-agent" ? "agents" : n.startsWith("org-hook") ? "hooks" : n === "org-settings" ? "" : n.replace("org-", "");
 });
 const allowed = computed(() => sections.value.some((s) => s.key === section.value));
 const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this organization's settings." });

@@ -42,7 +42,7 @@ function go() {
         <h2 id="orgs-h" class="h2">Your organizations</h2>
         <span class="spacer" />
         <span class="field-row">
-          <RouterLink :to="{ name: 'new-org' }" class="btn btn-small"><Icon name="organization" />New organization</RouterLink>
+          <RouterLink v-if="session.user?.enterprise_permissions.includes('enterprise.orgs.create')" :to="{ name: 'new-org' }" class="btn btn-small"><Icon name="organization" />New organization</RouterLink>
           <RouterLink v-if="canCreate" :to="{ name: 'new-repo' }" class="btn btn-small btn-primary"><Icon name="plus" />New repository</RouterLink>
         </span>
       </header>
