@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 
 	"vouchersecurity.com/codeboard/migrations"
 )
@@ -48,8 +49,26 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return migrateDB(ctx, db)
 }
 
+// Waiting for another migrator's lock: polled every second, for up to ten
+// minutes, since some migrations rewrite large tables.
+const (
+	migrationLockPollSeconds = 1
+	migrationLockPolls       = 600
+)
+
+// migrateDB applies pending migrations while holding goose's session-level
+// advisory lock, so migrators racing on one database (serve --migrate on
+// several replicas, or beside the migrate Job) apply each migration once: the
+// others wait, then find nothing pending. The lock lives on one connection and
+// SQL migrations run on that connection, so it is released if the process
+// dies. It needs a direct connection, not a transaction-mode pooler; behind
+// one, use goose.WithLocker(lock.NewPostgresTableLocker()) instead.
 func migrateDB(ctx context.Context, db *sql.DB) error {
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	locker, err := lock.NewPostgresSessionLocker(lock.WithLockTimeout(migrationLockPollSeconds, migrationLockPolls))
+	if err != nil {
+		return fmt.Errorf("goose lock: %w", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithSessionLocker(locker))
 	if err != nil {
 		return fmt.Errorf("goose: %w", err)
 	}
