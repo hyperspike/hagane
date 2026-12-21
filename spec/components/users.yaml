@@ -45,6 +45,30 @@ CreateOrganization:
   properties:
     login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'}
     name: {type: string, maxLength: 255, description: The display name.}
+SigningKey:
+  type: object
+  required: [id, kind, title, fingerprint, emails, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    kind: {type: string, enum: [ssh, gpg], x-enum-varnames: [SigningKeySSH, SigningKeyGPG]}
+    title: {type: string}
+    fingerprint: {type: string, description: 'OpenSSH''s ("SHA256:...") or the OpenPGP primary key''s, in hex.'}
+    emails:
+      type: array
+      items: {type: string}
+      description: An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these.
+    created_at: {type: string, format: date-time}
+SigningKeyList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/SigningKey'}}
+AddSigningKey:
+  type: object
+  required: [key]
+  properties:
+    title: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    key: {type: string, maxLength: 65536, description: An SSH public key or an armored OpenPGP public key.}
 UpdateOrganization:
   type: object
   properties:

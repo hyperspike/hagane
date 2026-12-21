@@ -2853,6 +2853,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/signing-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your signing keys
+         * @description The SSH and OpenPGP keys your commits' signatures verify with.
+         */
+        get: operations["listSigningKeys"];
+        put?: never;
+        /**
+         * Add a signing key
+         * @description Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+         *     user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+         *     A commit then shows as verified when its signature checks out with
+         *     the key and its committer email is one of yours (from your identity
+         *     provider). Only users have signing keys. A key someone in your
+         *     enterprise has already added is refused (409 key_taken).
+         */
+        post: operations["addSigningKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/signing-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a signing key
+         * @description Commits signed with it no longer show as verified.
+         */
+        delete: operations["deleteSigningKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/avatar": {
         parameters: {
             query?: never;
@@ -4777,8 +4828,10 @@ export interface components {
             subject: string;
             /** @description The whole message, up to 64 KiB. Only on single-commit reads. */
             body?: string;
-            /** @description Carries a signature. Verification is the forge's (later). */
+            /** @description Carries a signature. */
             signed?: boolean;
+            /** @description Whether the signature checks out; on single-commit reads, and on commit lists for signed commits. */
+            verification?: components["schemas"]["CommitVerification"];
         };
         AuthenticatedUser: {
             login: string;
@@ -4842,6 +4895,44 @@ export interface components {
             login: string;
             /** @description The display name. */
             name?: string;
+        };
+        SigningKey: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ssh" | "gpg";
+            title: string;
+            /** @description OpenSSH's ("SHA256:...") or the OpenPGP primary key's, in hex. */
+            fingerprint: string;
+            /** @description An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these. */
+            emails: string[];
+            /** Format: date-time */
+            created_at: string;
+        };
+        SigningKeyList: {
+            items: components["schemas"]["SigningKey"][];
+        };
+        AddSigningKey: {
+            title?: string;
+            /** @description An SSH public key or an armored OpenPGP public key. */
+            key: string;
+        };
+        CommitVerification: {
+            verified: boolean;
+            /**
+             * @description valid: signed with a key of the signer, whose emails include the
+             *     committer's (or by Hagane itself, for what it wrote). unknown_key:
+             *     no one in the enterprise has added the key. unverified_email: the
+             *     key's owner doesn't have the committer's email. unsupported: an
+             *     X.509 signature.
+             * @enum {string}
+             */
+            reason: "valid" | "unsigned" | "unknown_key" | "bad_signature" | "unverified_email" | "unsupported" | "malformed";
+            /** @enum {string} */
+            kind?: "ssh" | "gpg";
+            /** @description The key's owner's login, or "hagane" for what Hagane wrote. */
+            signer?: string;
+            key_fingerprint?: string;
         };
         UpdateOrganization: {
             /** @description The display name; empty clears it. Absent leaves it. */
@@ -11665,6 +11756,76 @@ export interface operations {
                 };
             };
             401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSigningKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your keys, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKeyList"];
+                };
+            };
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addSigningKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSigningKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteSigningKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

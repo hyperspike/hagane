@@ -1,0 +1,18 @@
+parameters:
+  - name: key_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+delete:
+  operationId: deleteSigningKey
+  summary: Remove a signing key
+  description: Commits signed with it no longer show as verified.
+  tags: [users]
+  x-permission: user.keys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.key.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

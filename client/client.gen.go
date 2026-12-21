@@ -186,6 +186,57 @@ func (e CollaboratorKind) Valid() bool {
 	}
 }
 
+// Defines values for CommitVerificationKind.
+const (
+	VerifyGPG CommitVerificationKind = "gpg"
+	VerifySSH CommitVerificationKind = "ssh"
+)
+
+// Valid indicates whether the value is a known member of the CommitVerificationKind enum.
+func (e CommitVerificationKind) Valid() bool {
+	switch e {
+	case VerifyGPG:
+		return true
+	case VerifySSH:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommitVerificationReason.
+const (
+	VerifyBadSignature    CommitVerificationReason = "bad_signature"
+	VerifyMalformed       CommitVerificationReason = "malformed"
+	VerifyUnknownKey      CommitVerificationReason = "unknown_key"
+	VerifyUnsigned        CommitVerificationReason = "unsigned"
+	VerifyUnsupported     CommitVerificationReason = "unsupported"
+	VerifyUnverifiedEmail CommitVerificationReason = "unverified_email"
+	VerifyValid           CommitVerificationReason = "valid"
+)
+
+// Valid indicates whether the value is a known member of the CommitVerificationReason enum.
+func (e CommitVerificationReason) Valid() bool {
+	switch e {
+	case VerifyBadSignature:
+		return true
+	case VerifyMalformed:
+		return true
+	case VerifyUnknownKey:
+		return true
+	case VerifyUnsigned:
+		return true
+	case VerifyUnsupported:
+		return true
+	case VerifyUnverifiedEmail:
+		return true
+	case VerifyValid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateGitTokenAccess.
 const (
 	Read  CreateGitTokenAccess = "read"
@@ -924,6 +975,24 @@ func (e RulesetTarget) Valid() bool {
 	case RulesetTargetBranch:
 		return true
 	case RulesetTargetTag:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SigningKeyKind.
+const (
+	SigningKeyGPG SigningKeyKind = "gpg"
+	SigningKeySSH SigningKeyKind = "ssh"
+)
+
+// Valid indicates whether the value is a known member of the SigningKeyKind enum.
+func (e SigningKeyKind) Valid() bool {
+	switch e {
+	case SigningKeyGPG:
+		return true
+	case SigningKeySSH:
 		return true
 	default:
 		return false
@@ -1767,6 +1836,13 @@ type AcceptTransfer struct {
 	Teams *[]TransferTeam `json:"teams,omitempty"`
 }
 
+// AddSigningKey defines model for AddSigningKey.
+type AddSigningKey struct {
+	// Key An SSH public key or an armored OpenPGP public key.
+	Key   string  `json:"key"`
+	Title *string `json:"title,omitempty"`
+}
+
 // Agent defines model for Agent.
 type Agent struct {
 	CreatedAt   time.Time `json:"created_at"`
@@ -2215,6 +2291,33 @@ type CommitStatus struct {
 	State       StatusState        `json:"state"`
 	TargetUrl   string             `json:"target_url"`
 }
+
+// CommitVerification defines model for CommitVerification.
+type CommitVerification struct {
+	KeyFingerprint *string                 `json:"key_fingerprint,omitempty"`
+	Kind           *CommitVerificationKind `json:"kind,omitempty"`
+
+	// Reason valid: signed with a key of the signer, whose emails include the
+	// committer's (or by Hagane itself, for what it wrote). unknown_key:
+	// no one in the enterprise has added the key. unverified_email: the
+	// key's owner doesn't have the committer's email. unsupported: an
+	// X.509 signature.
+	Reason CommitVerificationReason `json:"reason"`
+
+	// Signer The key's owner's login, or "hagane" for what Hagane wrote.
+	Signer   *string `json:"signer,omitempty"`
+	Verified bool    `json:"verified"`
+}
+
+// CommitVerificationKind defines model for CommitVerification.Kind.
+type CommitVerificationKind string
+
+// CommitVerificationReason valid: signed with a key of the signer, whose emails include the
+// committer's (or by Hagane itself, for what it wrote). unknown_key:
+// no one in the enterprise has added the key. unverified_email: the
+// key's owner doesn't have the committer's email. unsupported: an
+// X.509 signature.
+type CommitVerificationReason string
 
 // CommitView A commit and its changes against its first parent, for the commit page.
 type CommitView struct {
@@ -2810,12 +2913,13 @@ type GitCommit struct {
 	Id        string    `json:"id"`
 	ParentIds []string  `json:"parent_ids"`
 
-	// Signed Carries a signature. Verification is the forge's (later).
+	// Signed Carries a signature.
 	Signed *bool `json:"signed,omitempty"`
 
 	// Subject The first paragraph on one line.
-	Subject string `json:"subject"`
-	TreeId  string `json:"tree_id"`
+	Subject      string              `json:"subject"`
+	TreeId       string              `json:"tree_id"`
+	Verification *CommitVerification `json:"verification,omitempty"`
 }
 
 // GitToken defines model for GitToken.
@@ -3895,6 +3999,28 @@ type Signature struct {
 	Date  time.Time `json:"date"`
 	Email string    `json:"email"`
 	Name  string    `json:"name"`
+}
+
+// SigningKey defines model for SigningKey.
+type SigningKey struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Emails An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these.
+	Emails []string `json:"emails"`
+
+	// Fingerprint OpenSSH's ("SHA256:...") or the OpenPGP primary key's, in hex.
+	Fingerprint string             `json:"fingerprint"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        SigningKeyKind     `json:"kind"`
+	Title       string             `json:"title"`
+}
+
+// SigningKeyKind defines model for SigningKey.Kind.
+type SigningKeyKind string
+
+// SigningKeyList defines model for SigningKeyList.
+type SigningKeyList struct {
+	Items []SigningKey `json:"items"`
 }
 
 // StateReason Why the issue is in its state; reopened after a reopen.
@@ -5601,6 +5727,9 @@ type CreateGitTokenJSONRequestBody = CreateGitToken
 
 // CreateUserRepositoryJSONRequestBody defines body for CreateUserRepository for application/json ContentType.
 type CreateUserRepositoryJSONRequestBody = CreateRepository
+
+// AddSigningKeyJSONRequestBody defines body for AddSigningKey for application/json ContentType.
+type AddSigningKeyJSONRequestBody = AddSigningKey
 
 // Getter for additional properties for JWKS. Returns the specified
 // element and whether it was found
@@ -8465,6 +8594,48 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSigningKeys List your signing keys
+	//
+	// The SSH and OpenPGP keys your commits' signatures verify with.
+	//
+	// Corresponds with GET /user/signing-keys (the `ListSigningKeys` operationId).
+	ListSigningKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSigningKeyWithBody Add a signing key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+	// A commit then shows as verified when its signature checks out with
+	// the key and its committer email is one of yours (from your identity
+	// provider). Only users have signing keys. A key someone in your
+	// enterprise has already added is refused (409 key_taken).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+	AddSigningKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSigningKey Add a signing key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+	// A commit then shows as verified when its signature checks out with
+	// the key and its committer email is one of yours (from your identity
+	// provider). Only users have signing keys. A key someone in your
+	// enterprise has already added is refused (409 key_taken).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+	AddSigningKey(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSigningKey Remove a signing key
+	//
+	// Commits signed with it no longer show as verified.
+	//
+	// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
+	DeleteSigningKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetUser Get a user, bot or agent
 	//
@@ -14287,6 +14458,88 @@ func (c *Client) CreateUserRepositoryWithBody(ctx context.Context, params *Creat
 // Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 func (c *Client) CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateUserRepositoryRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSigningKeys List your signing keys
+//
+// The SSH and OpenPGP keys your commits' signatures verify with.
+//
+// Corresponds with GET /user/signing-keys (the `ListSigningKeys` operationId).
+func (c *Client) ListSigningKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSigningKeysRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSigningKeyWithBody Add a signing key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+// A commit then shows as verified when its signature checks out with
+// the key and its committer email is one of yours (from your identity
+// provider). Only users have signing keys. A key someone in your
+// enterprise has already added is refused (409 key_taken).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+func (c *Client) AddSigningKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSigningKeyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSigningKey Add a signing key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+// A commit then shows as verified when its signature checks out with
+// the key and its committer email is one of yours (from your identity
+// provider). Only users have signing keys. A key someone in your
+// enterprise has already added is refused (409 key_taken).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+func (c *Client) AddSigningKey(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSigningKeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSigningKey Remove a signing key
+//
+// Commits signed with it no longer show as verified.
+//
+// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
+func (c *Client) DeleteSigningKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSigningKeyRequest(c.Server, keyId)
 	if err != nil {
 		return nil, err
 	}
@@ -28206,6 +28459,107 @@ func NewCreateUserRepositoryRequestWithBody(server string, params *CreateUserRep
 	return req, nil
 }
 
+// NewListSigningKeysRequest constructs an http.Request for the ListSigningKeys method
+func NewListSigningKeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/signing-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddSigningKeyRequest calls the generic AddSigningKey builder with application/json body
+func NewAddSigningKeyRequest(server string, body AddSigningKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddSigningKeyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAddSigningKeyRequestWithBody constructs an http.Request for the AddSigningKey method, with any body, and a specified content type
+func NewAddSigningKeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/signing-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteSigningKeyRequest constructs an http.Request for the DeleteSigningKey method
+func NewDeleteSigningKeyRequest(server string, keyId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key_id", keyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/signing-keys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetUserRequest constructs an http.Request for the GetUser method
 func NewGetUserRequest(server string, login LoginParam) (*http.Request, error) {
 	var err error
@@ -31285,6 +31639,52 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepositoryWithResponse(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserRepositoryResponse, error)
+
+	// ListSigningKeysWithResponse List your signing keys
+	//
+	// The SSH and OpenPGP keys your commits' signatures verify with.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/signing-keys (the `ListSigningKeys` operationId).
+	ListSigningKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSigningKeysResponse, error)
+
+	// AddSigningKeyWithBodyWithResponse Add a signing key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+	// A commit then shows as verified when its signature checks out with
+	// the key and its committer email is one of yours (from your identity
+	// provider). Only users have signing keys. A key someone in your
+	// enterprise has already added is refused (409 key_taken).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+	AddSigningKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSigningKeyResponse, error)
+
+	// AddSigningKeyWithResponse Add a signing key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+	// A commit then shows as verified when its signature checks out with
+	// the key and its committer email is one of yours (from your identity
+	// provider). Only users have signing keys. A key someone in your
+	// enterprise has already added is refused (409 key_taken).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+	AddSigningKeyWithResponse(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSigningKeyResponse, error)
+
+	// DeleteSigningKeyWithResponse Remove a signing key
+	//
+	// Commits signed with it no longer show as verified.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
+	DeleteSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSigningKeyResponse, error)
 
 	// GetUserWithResponse Get a user, bot or agent
 	//
@@ -45434,6 +45834,164 @@ func (r CreateUserRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type ListSigningKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigningKeyList
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSigningKeysResponse) GetJSON200() *SigningKeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSigningKeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSigningKeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSigningKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSigningKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSigningKeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSigningKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SigningKey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddSigningKeyResponse) GetJSON201() *SigningKey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddSigningKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddSigningKeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddSigningKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSigningKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSigningKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSigningKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSigningKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteSigningKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSigningKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteSigningKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSigningKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSigningKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSigningKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSigningKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetUserResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -50384,6 +50942,76 @@ func (c *ClientWithResponses) CreateUserRepositoryWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseCreateUserRepositoryResponse(rsp)
+}
+
+// ListSigningKeysWithResponse List your signing keys
+//
+// The SSH and OpenPGP keys your commits' signatures verify with.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/signing-keys (the `ListSigningKeys` operationId).
+func (c *ClientWithResponses) ListSigningKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSigningKeysResponse, error) {
+	rsp, err := c.ListSigningKeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSigningKeysResponse(rsp)
+}
+
+// AddSigningKeyWithBodyWithResponse Add a signing key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+// A commit then shows as verified when its signature checks out with
+// the key and its committer email is one of yours (from your identity
+// provider). Only users have signing keys. A key someone in your
+// enterprise has already added is refused (409 key_taken).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+func (c *ClientWithResponses) AddSigningKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSigningKeyResponse, error) {
+	rsp, err := c.AddSigningKeyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSigningKeyResponse(rsp)
+}
+
+// AddSigningKeyWithResponse Add a signing key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+// A commit then shows as verified when its signature checks out with
+// the key and its committer email is one of yours (from your identity
+// provider). Only users have signing keys. A key someone in your
+// enterprise has already added is refused (409 key_taken).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
+func (c *ClientWithResponses) AddSigningKeyWithResponse(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSigningKeyResponse, error) {
+	rsp, err := c.AddSigningKey(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSigningKeyResponse(rsp)
+}
+
+// DeleteSigningKeyWithResponse Remove a signing key
+//
+// Commits signed with it no longer show as verified.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
+func (c *ClientWithResponses) DeleteSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSigningKeyResponse, error) {
+	rsp, err := c.DeleteSigningKey(ctx, keyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSigningKeyResponse(rsp)
 }
 
 // GetUserWithResponse Get a user, bot or agent
@@ -61411,6 +62039,122 @@ func ParseCreateUserRepositoryResponse(rsp *http.Response) (*CreateUserRepositor
 			headers.ETag = &value
 		}
 		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListSigningKeysResponse parses an HTTP response from a ListSigningKeysWithResponse call
+func ParseListSigningKeysResponse(rsp *http.Response) (*ListSigningKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSigningKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigningKeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSigningKeyResponse parses an HTTP response from a AddSigningKeyWithResponse call
+func ParseAddSigningKeyResponse(rsp *http.Response) (*AddSigningKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSigningKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SigningKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSigningKeyResponse parses an HTTP response from a DeleteSigningKeyWithResponse call
+func ParseDeleteSigningKeyResponse(rsp *http.Response) (*DeleteSigningKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSigningKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

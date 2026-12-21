@@ -224,6 +224,12 @@ permissions:
   user.profile.write:
     resource: self
     description: Set or remove your avatar.
+  user.keys.read:
+    resource: self
+    description: See your commit signing keys.
+  user.keys.write:
+    resource: self
+    description: Add and remove your commit signing keys, which make your signed commits show as verified.
   users.read:
     resource: anyone
     description: See the profiles of users, bots and agents in your enterprise.
@@ -306,6 +312,8 @@ scopes:
     permissions: [user.read]
   user:profile:
     permissions: [user.profile.write]
+  user:keys:
+    permissions: [user.keys.read, user.keys.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:

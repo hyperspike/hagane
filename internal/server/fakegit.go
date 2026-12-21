@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/signing"
 )
 
 // FakeGit stands in for gitdb until its Go client lands: a tiny linear history per repo,
@@ -37,6 +38,8 @@ type FakeGit struct {
 	UserIDs map[string]int64
 	// Orgs are those CreateOrg made.
 	Orgs []string
+	// Forge are gitdb's signing keys, for ForgeKeys.
+	Forge []signing.ForgeKey
 	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
 	Renames []string
 	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
@@ -87,6 +90,8 @@ type fakeCommit struct {
 	parent2             string // a merge's source
 	when                time.Time
 	files               map[string]string // the whole tree: path -> content
+	sig                 *SignedPayload    // SignCommit's
+	committer           string            // the committer's email; the fixture's when empty
 }
 
 // fakeChange is one step of a fixture history.
@@ -487,7 +492,11 @@ func objID(s string) string {
 func (r *fakeRepo) toAPI(c *fakeCommit, body bool) api.GitCommit {
 	subject, _, _ := strings.Cut(c.message, "\n")
 	sig := api.Signature{Name: "Alice", Email: "alice@acme.test", Date: c.when}
-	out := api.GitCommit{Id: c.id, TreeId: objID(c.under("")), ParentIds: []string{}, Author: sig, Committer: sig, Subject: subject}
+	out := api.GitCommit{Id: c.id, TreeId: objID(c.under("")), ParentIds: []string{}, Author: sig, Committer: sig, Subject: subject,
+		Signed: c.sig != nil}
+	if c.committer != "" {
+		out.Committer.Email = c.committer
+	}
 	if c.parent != "" {
 		out.ParentIds = []string{c.parent}
 	}
@@ -1025,6 +1034,38 @@ func (g *FakeGit) ResolveConflicts(ctx context.Context, key RepoKey, res Resolve
 	r.gen++
 	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + res.Target, Old: tip, New: out.id})
 	return out.id, nil
+}
+
+// SignCommit gives a fake commit a signature over payload, and the
+// committer email payload names, as a signed push would.
+func (g *FakeGit) SignCommit(repo, id string, sig, payload []byte) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c := g.repos[repo].commits[id]
+	c.sig = &SignedPayload{Signature: sig, Payload: payload}
+	c.committer = signing.Committer(payload)
+}
+
+func (g *FakeGit) CommitSignatures(ctx context.Context, key RepoKey, ids []string) (map[string]SignedPayload, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]SignedPayload{}
+	for _, id := range ids {
+		if c := r.commits[id]; c != nil && c.sig != nil {
+			out[id] = *c.sig
+		}
+	}
+	return out, nil
+}
+
+func (g *FakeGit) ForgeKeys(context.Context) ([]signing.ForgeKey, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.Forge, nil
 }
 
 func (g *FakeGit) SpeculativeMerge(ctx context.Context, key RepoKey, target, expected string, entries []SpecEntry) ([]SpecResult, error) {

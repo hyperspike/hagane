@@ -97,6 +97,20 @@ type Avatar struct {
 	UpdatedAt    time.Time
 }
 
+type CommitSigningKey struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	Kind         string
+	Title        string
+	PublicKey    string
+	Fingerprint  string
+	KeyIds       []string
+	Emails       []string
+	CreatedAt    time.Time
+	DeletedAt    *time.Time
+}
+
 type CommitStatus struct {
 	ID          uuid.UUID
 	Seq         int64

@@ -19,6 +19,7 @@ import (
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
@@ -541,5 +542,50 @@ func TestCreateOrg(t *testing.T) {
 	if _, err := a.CreateRepo(ctx, server.NewRepo{ID: uuid.NewString(), Org: "beta", Name: "first", ObjectFormat: "sha1",
 		DefaultBranch: "main"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestForgeSignatures: with gitdb signing what API writes make, a commit
+// Hagane writes verifies as signed by hagane, through ListSigningKeys and
+// include_signature; a pushed unsigned commit has no signature.
+func TestForgeSignatures(t *testing.T) {
+	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), SigningKeyDir: t.TempDir()})
+	g.CreateOrg(t, "acme")
+	a, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, Token: g.ForgeToken, Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	k := newRepo(t, a, "signed", true)
+	main, _, err := a.Branch(ctx, k, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := a.CommitFiles(ctx, k, server.Commit{Branch: "main", ExpectedTarget: main, Message: "Edit\n",
+		Author: api.Signature{Name: "alice", Email: "alice@acme.test", Date: time.Now()}, Files: map[string]string{"README.md": "x\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed := g.Push(t, "acme/signed", "main", map[string]string{"p.txt": "p\n"})
+	sigs, err := a.CommitSignatures(ctx, k, []string{c, pushed})
+	if err != nil || len(sigs) != 1 || len(sigs[c].Signature) == 0 {
+		t.Fatalf("signatures %v: %v", sigs, err)
+	}
+	fks, err := a.ForgeKeys(ctx)
+	if err != nil || len(fks) == 0 {
+		t.Fatalf("forge keys %v: %v", fks, err)
+	}
+	var forge []signing.Key
+	for _, f := range fks {
+		ks, err := f.Keys()
+		if err != nil {
+			t.Fatal(err)
+		}
+		forge = append(forge, ks...)
+	}
+	none := func([]string) ([]signing.Owned, error) { return nil, nil }
+	res, err := signing.Check(sigs[c].Signature, sigs[c].Payload, forge, none, time.Now())
+	if err != nil || !res.Verified || res.Signer != "hagane" {
+		t.Fatalf("verification %+v: %v", res, err)
 	}
 }

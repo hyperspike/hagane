@@ -43,6 +43,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -61,6 +62,10 @@ type Config struct {
 type Git struct {
 	c     *client.Client
 	files fileLists
+
+	forgeMu   sync.Mutex
+	forgeKeys []signing.ForgeKey
+	forgeAt   time.Time
 }
 
 var _ server.Git = (*Git)(nil)
@@ -730,6 +735,49 @@ func (g *Git) IsAncestor(ctx context.Context, repo int64, ancestor, descendant s
 // BranchTip is a branch's commit, by the repo's gitdb id (authz.History).
 func (g *Git) BranchTip(ctx context.Context, repo int64, branch string) (string, bool, error) {
 	return g.Branch(ctx, server.RepoKey{GitdbID: repo}, branch)
+}
+
+// CommitSignatures reads signed commits' signatures and payloads.
+func (g *Git) CommitSignatures(ctx context.Context, k server.RepoKey, ids []string) (map[string]server.SignedPayload, error) {
+	out := map[string]server.SignedPayload{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	r, err := g.c.Commit.GetCommits(as(ctx), &gitv1.GetCommitsRequest{Header: read(k), Revisions: ids, IncludeSignature: true})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	for _, c := range r.GetCommits() {
+		if len(c.GetSignature()) > 0 {
+			out[c.GetId()] = server.SignedPayload{Signature: c.GetSignature(), Payload: c.GetSignedPayload()}
+		}
+	}
+	return out, nil
+}
+
+// forgeKeysTTL is how long gitdb's signing keys are kept: a rotation adds a
+// version, and every older one stays listed, so a stale list only misses
+// the newest key for a while.
+const forgeKeysTTL = 5 * time.Minute
+
+// ForgeKeys lists gitdb's signing keys, cached for forgeKeysTTL.
+func (g *Git) ForgeKeys(ctx context.Context) ([]signing.ForgeKey, error) {
+	g.forgeMu.Lock()
+	defer g.forgeMu.Unlock()
+	if g.forgeKeys != nil && time.Since(g.forgeAt) < forgeKeysTTL {
+		return g.forgeKeys, nil
+	}
+	r, err := g.c.Admin.ListSigningKeys(ctx, &adminv1.ListSigningKeysRequest{})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	keys := make([]signing.ForgeKey, 0, len(r.GetKeys()))
+	for _, k := range r.GetKeys() {
+		keys = append(keys, signing.ForgeKey{PublicKey: k.GetPublicKey(), Created: k.GetCreated().AsTime(),
+			OpenPGPFingerprint: k.GetOpenpgpFingerprint()})
+	}
+	g.forgeKeys, g.forgeAt = keys, time.Now()
+	return keys, nil
 }
 
 // ListConflicts lists how merging source into target conflicts.

@@ -5728,6 +5728,87 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/signing-keys:
+    get:
+      operationId: listSigningKeys
+      summary: List your signing keys
+      description: The SSH and OpenPGP keys your commits' signatures verify with.
+      tags:
+        - users
+      x-permission: user.keys.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your keys, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningKeyList'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: addSigningKey
+      summary: Add a signing key
+      description: |
+        Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+        user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+        A commit then shows as verified when its signature checks out with
+        the key and its committer email is one of yours (from your identity
+        provider). Only users have signing keys. A key someone in your
+        enterprise has already added is refused (409 key_taken).
+      tags:
+        - users
+      x-permission: user.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.key.added
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddSigningKey'
+      responses:
+        '201':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningKey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/signing-keys/{key_id}:
+    parameters:
+      - name: key_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteSigningKey
+      summary: Remove a signing key
+      description: Commits signed with it no longer show as verified.
+      tags:
+        - users
+      x-permission: user.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.key.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/avatar:
     put:
       operationId: setAuthenticatedUserAvatar
@@ -7328,6 +7409,7 @@ components:
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:read: See who you are signed in as.
             user:profile: Set or remove your avatar.
+            user:keys: See, add and remove your commit signing keys.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
@@ -10225,7 +10307,10 @@ components:
           description: The whole message, up to 64 KiB. Only on single-commit reads.
         signed:
           type: boolean
-          description: Carries a signature. Verification is the forge's (later).
+          description: Carries a signature.
+        verification:
+          $ref: '#/components/schemas/CommitVerification'
+          description: Whether the signature checks out; on single-commit reads, and on commit lists for signed commits.
     AuthenticatedUser:
       type: object
       required:
@@ -10362,6 +10447,107 @@ components:
           type: string
           maxLength: 255
           description: The display name.
+    SigningKey:
+      type: object
+      required:
+        - id
+        - kind
+        - title
+        - fingerprint
+        - emails
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - ssh
+            - gpg
+          x-enum-varnames:
+            - SigningKeySSH
+            - SigningKeyGPG
+        title:
+          type: string
+        fingerprint:
+          type: string
+          description: OpenSSH's ("SHA256:...") or the OpenPGP primary key's, in hex.
+        emails:
+          type: array
+          items:
+            type: string
+          description: An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these.
+        created_at:
+          type: string
+          format: date-time
+    SigningKeyList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SigningKey'
+    AddSigningKey:
+      type: object
+      required:
+        - key
+      properties:
+        title:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        key:
+          type: string
+          maxLength: 65536
+          description: An SSH public key or an armored OpenPGP public key.
+    CommitVerification:
+      type: object
+      required:
+        - verified
+        - reason
+      properties:
+        verified:
+          type: boolean
+        reason:
+          type: string
+          enum:
+            - valid
+            - unsigned
+            - unknown_key
+            - bad_signature
+            - unverified_email
+            - unsupported
+            - malformed
+          x-enum-varnames:
+            - VerifyValid
+            - VerifyUnsigned
+            - VerifyUnknownKey
+            - VerifyBadSignature
+            - VerifyUnverifiedEmail
+            - VerifyUnsupported
+            - VerifyMalformed
+          description: |
+            valid: signed with a key of the signer, whose emails include the
+            committer's (or by Hagane itself, for what it wrote). unknown_key:
+            no one in the enterprise has added the key. unverified_email: the
+            key's owner doesn't have the committer's email. unsupported: an
+            X.509 signature.
+        kind:
+          type: string
+          enum:
+            - ssh
+            - gpg
+          x-enum-varnames:
+            - VerifySSH
+            - VerifyGPG
+        signer:
+          type: string
+          description: The key's owner's login, or "hagane" for what Hagane wrote.
+        key_fingerprint:
+          type: string
     UpdateOrganization:
       type: object
       properties:

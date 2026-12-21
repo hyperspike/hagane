@@ -1,0 +1,460 @@
+// Package signing verifies commit signatures: SSH signatures (git's
+// gpg.format=ssh) and OpenPGP ones (gpg), against users' registered keys
+// and gitdb's own signing keys. It reads keys and signatures; it holds no
+// secret and signs nothing.
+package signing
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"hash"
+	"strings"
+	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
+	"golang.org/x/crypto/ssh"
+)
+
+// Kinds of keys and signatures.
+const (
+	SSH = "ssh"
+	GPG = "gpg"
+)
+
+// Key is a public key that may sign commits.
+type Key struct {
+	Kind string
+	// Fingerprint is OpenSSH's ("SHA256:...") or the OpenPGP primary key's
+	// (40 hex digits, upper case).
+	Fingerprint string
+	// KeyIDs are what a signature names its key by: the SSH fingerprint, or
+	// the 16-hex-digit ids of an OpenPGP key and its subkeys.
+	KeyIDs []string
+	// Emails are an OpenPGP key's user ids' addresses (what it claims, not
+	// what Hagane knows of its owner).
+	Emails []string
+	// Public is the key as stored: an authorized-keys line without its
+	// comment, or the armored OpenPGP key.
+	Public string
+	// pgpKey is a gitdb key's OpenPGP form, which has no armored key.
+	pgpKey *packet.PublicKey
+}
+
+// ErrKey is a key that can't be used.
+var ErrKey = errors.New("signing: not a usable public key")
+
+// ParseKey reads an SSH public key ("ssh-ed25519 AAAA... comment") or an
+// armored OpenPGP public key with exactly one primary key.
+func ParseKey(text string) (Key, error) {
+	text = strings.TrimSpace(text)
+	if strings.HasPrefix(text, "-----BEGIN PGP PUBLIC KEY BLOCK-----") {
+		return parsePGPKey(text)
+	}
+	if strings.HasPrefix(text, "-----BEGIN PGP PRIVATE KEY BLOCK-----") {
+		return Key{}, fmt.Errorf("%w: that is a private key; give the public one", ErrKey)
+	}
+	pub, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(text))
+	if err != nil || len(bytes.TrimSpace(rest)) > 0 {
+		return Key{}, fmt.Errorf("%w: neither an SSH public key nor an armored OpenPGP one", ErrKey)
+	}
+	if _, ok := pub.(ssh.CryptoPublicKey); !ok {
+		return Key{}, fmt.Errorf("%w: an SSH certificate or security key handle; give the plain public key", ErrKey)
+	}
+	fp := ssh.FingerprintSHA256(pub)
+	return Key{Kind: SSH, Fingerprint: fp, KeyIDs: []string{fp},
+		Public: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))}, nil
+}
+
+func parsePGPKey(text string) (Key, error) {
+	el, err := openpgp.ReadArmoredKeyRing(strings.NewReader(text))
+	if err != nil {
+		return Key{}, fmt.Errorf("%w: %v", ErrKey, err)
+	}
+	if len(el) != 1 {
+		return Key{}, fmt.Errorf("%w: give one key, not %d", ErrKey, len(el))
+	}
+	e := el[0]
+	if e.PrivateKey != nil {
+		return Key{}, fmt.Errorf("%w: that is a private key; give the public one", ErrKey)
+	}
+	k := Key{Kind: GPG, Fingerprint: strings.ToUpper(hex.EncodeToString(e.PrimaryKey.Fingerprint)), Public: text,
+		KeyIDs: []string{keyID(e.PrimaryKey.KeyId)}}
+	for _, s := range e.Subkeys {
+		k.KeyIDs = append(k.KeyIDs, keyID(s.PublicKey.KeyId))
+	}
+	for _, id := range e.Identities {
+		if id.UserId != nil && id.UserId.Email != "" {
+			k.Emails = append(k.Emails, id.UserId.Email)
+		}
+	}
+	return k, nil
+}
+
+func keyID(id uint64) string { return fmt.Sprintf("%016X", id) }
+
+// SplitCommit cuts a raw commit object into its signature and what it
+// signs: the object without that header, as git verify-commit takes it.
+// A sha256 repo's gpgsig-sha256 comes first, else gpgsig. An unsigned
+// commit gives nil, nil.
+func SplitCommit(raw []byte, sha256 bool) (sig, payload []byte) {
+	hdr, msg, found := bytes.Cut(raw, []byte("\n\n"))
+	lines := bytes.Split(hdr, []byte("\n"))
+	want := []string{"gpgsig", "gpgsig-sha256"}
+	if sha256 {
+		want[0], want[1] = want[1], want[0]
+	}
+	for _, key := range want {
+		prefix := []byte(key + " ")
+		var p bytes.Buffer
+		in, got := false, false
+		for _, line := range lines {
+			switch {
+			case !got && bytes.HasPrefix(line, prefix):
+				sig, in, got = append([]byte(nil), line[len(prefix):]...), true, true
+				continue
+			case in && len(line) > 0 && line[0] == ' ':
+				sig = append(append(sig, '\n'), line[1:]...)
+				continue
+			}
+			in = false
+			p.Write(line)
+			p.WriteByte('\n')
+		}
+		if !got {
+			continue
+		}
+		if found {
+			p.WriteByte('\n')
+			p.Write(msg)
+		}
+		return append(sig, '\n'), p.Bytes()
+	}
+	return nil, nil
+}
+
+// Committer reads a raw commit's committer email.
+func Committer(raw []byte) string {
+	hdr, _, _ := bytes.Cut(raw, []byte("\n\n"))
+	for _, line := range bytes.Split(hdr, []byte("\n")) {
+		if v, ok := bytes.CutPrefix(line, []byte("committer ")); ok {
+			lt, gt := bytes.LastIndexByte(v, '<'), bytes.LastIndexByte(v, '>')
+			if lt >= 0 && gt > lt {
+				return string(v[lt+1 : gt])
+			}
+		}
+	}
+	return ""
+}
+
+// Signature is what a signature says of its key, before it is checked.
+type Signature struct {
+	Kind string
+	// KeyIDs are the ids to look its key up by: the SSH key's fingerprint,
+	// or the OpenPGP issuer's key id (and fingerprint's id).
+	KeyIDs []string
+	ssh    *sshsig
+	pgp    *packet.Signature
+}
+
+// ErrUnsupported is a signature in a format Hagane doesn't verify (X.509).
+var ErrUnsupported = errors.New("signing: unsupported signature format")
+
+// ErrMalformed is a signature that can't be read.
+var ErrMalformed = errors.New("signing: malformed signature")
+
+// ParseSignature reads an armored signature.
+func ParseSignature(armored []byte) (Signature, error) {
+	t := bytes.TrimSpace(armored)
+	switch {
+	case bytes.HasPrefix(t, []byte("-----BEGIN SSH SIGNATURE-----")):
+		s, err := parseSSHSig(t)
+		if err != nil {
+			return Signature{}, err
+		}
+		return Signature{Kind: SSH, KeyIDs: []string{ssh.FingerprintSHA256(s.pub)}, ssh: s}, nil
+	case bytes.HasPrefix(t, []byte("-----BEGIN PGP SIGNATURE-----")):
+		blk, err := armor.Decode(bytes.NewReader(t))
+		if err != nil {
+			return Signature{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+		}
+		p, err := packet.Read(blk.Body)
+		if err != nil {
+			return Signature{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+		}
+		sig, ok := p.(*packet.Signature)
+		if !ok {
+			return Signature{}, fmt.Errorf("%w: not a signature packet", ErrMalformed)
+		}
+		out := Signature{Kind: GPG, pgp: sig}
+		if sig.IssuerKeyId != nil {
+			out.KeyIDs = append(out.KeyIDs, keyID(*sig.IssuerKeyId))
+		}
+		if n := len(sig.IssuerFingerprint); n >= 8 {
+			id := strings.ToUpper(hex.EncodeToString(sig.IssuerFingerprint[n-8:])) // a v4 key id is its fingerprint's low 64 bits
+			if len(out.KeyIDs) == 0 || out.KeyIDs[0] != id {
+				out.KeyIDs = append(out.KeyIDs, id)
+			}
+		}
+		if len(out.KeyIDs) == 0 {
+			return Signature{}, fmt.Errorf("%w: it names no key", ErrMalformed)
+		}
+		return out, nil
+	case bytes.HasPrefix(t, []byte("-----BEGIN SIGNED MESSAGE-----")), bytes.HasPrefix(t, []byte("-----BEGIN CMS-----")):
+		return Signature{}, ErrUnsupported
+	}
+	return Signature{}, ErrMalformed
+}
+
+// ErrBadSignature is a signature that doesn't verify with the key.
+var ErrBadSignature = errors.New("signing: the signature doesn't verify")
+
+// Verify checks s over payload with k, at now (for OpenPGP expiry and
+// revocation).
+func (s Signature) Verify(payload []byte, k Key, now time.Time) error {
+	switch {
+	case s.Kind != k.Kind:
+		return ErrBadSignature
+	case s.ssh != nil:
+		pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(k.Public))
+		if err != nil {
+			return ErrKey
+		}
+		return s.ssh.verify(payload, pub)
+	case s.pgp != nil && k.pgpKey != nil:
+		if s.pgp.IssuerKeyId != nil && *s.pgp.IssuerKeyId != k.pgpKey.KeyId {
+			return ErrBadSignature
+		}
+		h, err := s.pgp.PrepareVerify()
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrUnsupported, err)
+		}
+		h.Write(payload)
+		if err := k.pgpKey.VerifySignature(h, s.pgp); err != nil {
+			return fmt.Errorf("%w: %v", ErrBadSignature, err)
+		}
+		return nil
+	case s.pgp != nil:
+		el, err := openpgp.ReadArmoredKeyRing(strings.NewReader(k.Public))
+		if err != nil {
+			return ErrKey
+		}
+		var buf bytes.Buffer
+		if err := s.pgp.Serialize(&buf); err != nil {
+			return ErrMalformed
+		}
+		cfg := &packet.Config{Time: func() time.Time { return now }}
+		if _, err := openpgp.CheckDetachedSignature(el, bytes.NewReader(payload), &buf, cfg); err != nil {
+			return fmt.Errorf("%w: %v", ErrBadSignature, err)
+		}
+		return nil
+	}
+	return ErrMalformed
+}
+
+// ForgeKey is one of gitdb's signing keys, as ListSigningKeys gives it.
+type ForgeKey struct {
+	// PublicKey is the ed25519 key in authorized-keys form.
+	PublicKey string
+	// Created is its creation time, which its OpenPGP form hashes.
+	Created time.Time
+	// OpenPGPFingerprint is the fingerprint gitdb gives that form.
+	OpenPGPFingerprint string
+}
+
+// Keys gives a gitdb signing key as an SSH and an OpenPGP Key. Its
+// OpenPGP form is built from the same ed25519 key and creation time, as a
+// v4 EdDSA key, and must have the fingerprint gitdb gives.
+func (f ForgeKey) Keys() ([]Key, error) {
+	k, err := ParseKey(f.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	out := []Key{k}
+	pub, _, _, _, _ := ssh.ParseAuthorizedKey([]byte(f.PublicKey))
+	cp, ok := pub.(ssh.CryptoPublicKey)
+	if !ok || f.OpenPGPFingerprint == "" {
+		return out, nil
+	}
+	ed, ok := cp.CryptoPublicKey().(ed25519.PublicKey)
+	if !ok {
+		return out, nil
+	}
+	pk, err := pgpEdDSA(ed, f.Created)
+	if err != nil {
+		return nil, err
+	}
+	fp := strings.ToUpper(hex.EncodeToString(pk.Fingerprint))
+	if !strings.EqualFold(fp, f.OpenPGPFingerprint) {
+		return nil, fmt.Errorf("signing: gitdb's key %s has OpenPGP fingerprint %s, not %s", k.Fingerprint, fp, f.OpenPGPFingerprint)
+	}
+	return append(out, Key{Kind: GPG, Fingerprint: fp, KeyIDs: []string{keyID(pk.KeyId)}, Public: "", pgpKey: pk}), nil
+}
+
+// pgpEdDSA builds the v4 EdDSA key packet for an ed25519 key (RFC 4880bis:
+// algorithm 22, the Ed25519 curve's OID, the point prefixed 0x40).
+func pgpEdDSA(pub ed25519.PublicKey, created time.Time) (*packet.PublicKey, error) {
+	oid := []byte{0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x0f, 0x01}
+	var body bytes.Buffer
+	body.WriteByte(4)
+	_ = binary.Write(&body, binary.BigEndian, uint32(created.Unix())) //nolint:gosec // OpenPGP v4 times are 32-bit
+	body.WriteByte(22)
+	body.WriteByte(byte(len(oid)))
+	body.Write(oid)
+	point := append([]byte{0x40}, pub...)
+	_ = binary.Write(&body, binary.BigEndian, uint16(len(point)*8-1)) // the MPI's bit count: 0x40 has 7 significant bits
+	body.Write(point)
+	pkt := append([]byte{0x99}, byte(body.Len()>>8), byte(body.Len())) // old format, tag 6, two-byte length
+	pkt = append(pkt, body.Bytes()...)
+	p, err := packet.Read(bytes.NewReader(pkt))
+	if err != nil {
+		return nil, err
+	}
+	pk, ok := p.(*packet.PublicKey)
+	if !ok {
+		return nil, errors.New("signing: not a public key packet")
+	}
+	return pk, nil
+}
+
+// --- SSHSIG (OpenSSH's PROTOCOL.sshsig) ---
+
+type sshsig struct {
+	pub       ssh.PublicKey
+	namespace string
+	hash      string
+	sig       *ssh.Signature
+}
+
+func parseSSHSig(armored []byte) (*sshsig, error) {
+	b64 := strings.Join(strings.Fields(strings.TrimSuffix(strings.TrimPrefix(string(armored),
+		"-----BEGIN SSH SIGNATURE-----"), "-----END SSH SIGNATURE-----")), "")
+	blob, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || !bytes.HasPrefix(blob, []byte("SSHSIG")) {
+		return nil, ErrMalformed
+	}
+	var w struct {
+		Version   uint32
+		PublicKey []byte
+		Namespace string
+		Reserved  string
+		Hash      string
+		Signature []byte
+	}
+	if err := ssh.Unmarshal(blob[6:], &w); err != nil || w.Version != 1 {
+		return nil, ErrMalformed
+	}
+	pub, err := ssh.ParsePublicKey(w.PublicKey)
+	if err != nil {
+		return nil, ErrMalformed
+	}
+	var sig ssh.Signature
+	if err := ssh.Unmarshal(w.Signature, &sig); err != nil {
+		return nil, ErrMalformed
+	}
+	return &sshsig{pub: pub, namespace: w.Namespace, hash: w.Hash, sig: &sig}, nil
+}
+
+func (s *sshsig) verify(msg []byte, want ssh.PublicKey) error {
+	if !bytes.Equal(s.pub.Marshal(), want.Marshal()) || s.namespace != "git" {
+		return ErrBadSignature
+	}
+	var h hash.Hash
+	switch s.hash {
+	case "sha512":
+		h = sha512.New()
+	case "sha256":
+		h = sha256.New()
+	default:
+		return ErrUnsupported
+	}
+	h.Write(msg)
+	signed := append([]byte("SSHSIG"), ssh.Marshal(struct {
+		Namespace, Reserved, Hash string
+		Digest                    []byte
+	}{s.namespace, "", s.hash, h.Sum(nil)})...)
+	if err := want.Verify(signed, s.sig); err != nil {
+		return ErrBadSignature
+	}
+	return nil
+}
+
+// Owned is a user's registered key, with what verification needs of its
+// owner: their login and their emails (lower case).
+type Owned struct {
+	Key
+	Login  string
+	Emails []string
+}
+
+// Result is a commit's verification. Reason is valid, unsigned,
+// unknown_key, bad_signature, unverified_email, unsupported or malformed.
+type Result struct {
+	Verified                  bool
+	Reason, Kind, Signer, Key string
+}
+
+// Check verifies a commit's signature over payload: with gitdb's keys
+// (forge; the signer is then "hagane"), else with the users' keys lookup
+// finds by the ids the signature names, one of whose owners must have the
+// committer's email. An error is lookup's.
+func Check(sig, payload []byte, forge []Key, lookup func(ids []string) ([]Owned, error), now time.Time) (Result, error) {
+	if len(sig) == 0 {
+		return Result{Reason: "unsigned"}, nil
+	}
+	s, err := ParseSignature(sig)
+	switch {
+	case errors.Is(err, ErrUnsupported):
+		return Result{Reason: "unsupported"}, nil
+	case err != nil:
+		return Result{Reason: "malformed"}, nil
+	}
+	named := func(k Key) bool {
+		for _, a := range k.KeyIDs {
+			for _, b := range s.KeyIDs {
+				if strings.EqualFold(a, b) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, k := range forge {
+		if k.Kind == s.Kind && named(k) {
+			if s.Verify(payload, k, now) == nil {
+				return Result{Verified: true, Reason: "valid", Kind: s.Kind, Signer: "hagane", Key: k.Fingerprint}, nil
+			}
+			return Result{Reason: "bad_signature", Kind: s.Kind, Key: k.Fingerprint}, nil
+		}
+	}
+	keys, err := lookup(s.KeyIDs)
+	if err != nil {
+		return Result{}, err
+	}
+	committer := strings.ToLower(Committer(payload))
+	out := Result{Reason: "unknown_key", Kind: s.Kind}
+	for _, k := range keys {
+		if k.Kind != s.Kind || !named(k.Key) {
+			continue
+		}
+		if s.Verify(payload, k.Key, now) != nil {
+			out = Result{Reason: "bad_signature", Kind: s.Kind, Key: k.Fingerprint}
+			continue
+		}
+		for _, e := range k.Emails {
+			if committer != "" && e == committer {
+				return Result{Verified: true, Reason: "valid", Kind: s.Kind, Signer: k.Login, Key: k.Fingerprint}, nil
+			}
+		}
+		out = Result{Reason: "unverified_email", Kind: s.Kind, Signer: k.Login, Key: k.Fingerprint}
+	}
+	return out, nil
+}

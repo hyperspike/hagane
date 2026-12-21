@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/markup"
 )
 
@@ -88,6 +89,13 @@ type Git interface {
 	// isn't), as the request's user: OperationService.CommitFiles. Each
 	// path must exist. It returns the new tip.
 	CommitFiles(ctx context.Context, repo RepoKey, c Commit) (commit string, err error)
+	// CommitSignatures reads the signatures of commits (at most 1000):
+	// each signed one's signature and what it signs. CommitService.GetCommits
+	// with include_signature.
+	CommitSignatures(ctx context.Context, repo RepoKey, ids []string) (map[string]SignedPayload, error)
+	// ForgeKeys are gitdb's own signing keys, which sign what Hagane's
+	// writes make: AdminService.ListSigningKeys.
+	ForgeKeys(ctx context.Context) ([]signing.ForgeKey, error)
 	// ListConflicts says how merging source into target conflicts, with
 	// each text conflict's merged file: ConflictService.ListConflicts.
 	ListConflicts(ctx context.Context, repo RepoKey, target, source string) ([]Conflict, error)
@@ -177,6 +185,9 @@ type Conflict struct {
 	Merged              string
 	TooLarge            bool
 }
+
+// SignedPayload is a commit's signature and the bytes it signs.
+type SignedPayload struct{ Signature, Payload []byte }
 
 // Resolve is a conflicted merge with the caller's contents: Files maps
 // each conflicted path to its content, nil to delete it.
@@ -403,7 +414,11 @@ func (b rawBlob) VisitGetRawBlobResponse(w http.ResponseWriter) error {
 
 func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) (api.GetCommitResponseObject, error) {
 	r := s.repoFrom(ctx)
-	parts := []string{req.Sha}
+	kp, err := keysPart(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{req.Sha, kp}
 	if req.Params.Highlight {
 		parts = append(parts, "highlight")
 	}
@@ -417,13 +432,21 @@ func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) 
 	if req.Params.Highlight {
 		highlightDiffs(view.Files)
 	}
+	one := []api.GitCommit{view.Commit}
+	s.verifyCommits(ctx, r, one)
+	view.Commit = one[0]
 	etag, cache := etagFor(0, true, "commit", parts...)
+	cache = signedCache(cache, one)
 	return api.GetCommit200JSONResponse{Body: view, Headers: api.GetCommit200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 
 func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsRequestObject) (api.CompareCommitsResponseObject, error) {
 	r, p := s.repoFrom(ctx), req.Params
-	parts := []string{p.Base, p.Head, strconv.FormatBool(p.ThreeDot), strconv.FormatBool(p.Mergeable)}
+	kp, err := keysPart(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{p.Base, p.Head, strconv.FormatBool(p.ThreeDot), strconv.FormatBool(p.Mergeable), kp}
 	fixed := immutable(p.Base, p.Head)
 	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "compare", parts...); err != nil || ok {
 		return api.CompareCommits304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
@@ -432,7 +455,9 @@ func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsReque
 	if err != nil {
 		return nil, gitError(err)
 	}
+	s.verifyCommits(ctx, r, view.Commits)
 	etag, cache := etagFor(pin.Generation, fixed, "compare", parts...)
+	cache = signedCache(cache, view.Commits)
 	return api.CompareCommits200JSONResponse{Body: view, Headers: api.CompareCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 
@@ -502,7 +527,11 @@ func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObje
 	if err != nil {
 		return nil, err
 	}
-	parts := []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit))}
+	kp, err := keysPart(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit)), kp}
 	fixed := immutable(p.Ref)
 	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "commits", parts...); err != nil || ok {
 		return api.ListCommits304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
@@ -515,10 +544,12 @@ func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObje
 	if page.Items == nil {
 		page.Items = []api.GitCommit{}
 	}
+	s.verifyCommits(ctx, r, page.Items)
 	if next != "" {
 		page.NextCursor = encodeCursor(next)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "commits", parts...)
+	cache = signedCache(cache, page.Items)
 	return api.ListCommits200JSONResponse{Body: page, Headers: api.ListCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 

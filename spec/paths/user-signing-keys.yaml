@@ -1,0 +1,44 @@
+get:
+  operationId: listSigningKeys
+  summary: List your signing keys
+  description: The SSH and OpenPGP keys your commits' signatures verify with.
+  tags: [users]
+  x-permission: user.keys.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your keys, oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SigningKeyList'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addSigningKey
+  summary: Add a signing key
+  description: |
+    Adds an SSH public key ("ssh-ed25519 AAAA...", as git's
+    user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
+    A commit then shows as verified when its signature checks out with
+    the key and its committer email is one of yours (from your identity
+    provider). Only users have signing keys. A key someone in your
+    enterprise has already added is refused (409 key_taken).
+  tags: [users]
+  x-permission: user.keys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.key.added}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddSigningKey'}
+  responses:
+    '201':
+      description: The key.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SigningKey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

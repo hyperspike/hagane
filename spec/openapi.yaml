@@ -321,6 +321,10 @@ paths:
     $ref: paths/repo-rules.yaml
   /user:
     $ref: paths/user.yaml
+  /user/signing-keys:
+    $ref: paths/user-signing-keys.yaml
+  /user/signing-keys/{key_id}:
+    $ref: paths/user-signing-key.yaml
   /user/avatar:
     $ref: paths/user-avatar.yaml
   /user/orgs:
@@ -426,6 +430,7 @@ components:
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:read: See who you are signed in as.
             user:profile: Set or remove your avatar.
+            user:keys: See, add and remove your commit signing keys.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
@@ -1004,6 +1009,14 @@ components:
       $ref: components/users.yaml#/Organization
     CreateOrganization:
       $ref: components/users.yaml#/CreateOrganization
+    SigningKey:
+      $ref: components/users.yaml#/SigningKey
+    SigningKeyList:
+      $ref: components/users.yaml#/SigningKeyList
+    AddSigningKey:
+      $ref: components/users.yaml#/AddSigningKey
+    CommitVerification:
+      $ref: components/code.yaml#/CommitVerification
     UpdateOrganization:
       $ref: components/users.yaml#/UpdateOrganization
     OrganizationPage:
