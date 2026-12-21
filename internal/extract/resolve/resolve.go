@@ -77,9 +77,13 @@ type Module struct {
 	Summary string
 	// Defs are every declaration in the file, enclosing ones before the
 	// ones they contain.
-	Defs     []*Def
-	Imports  []*Import
-	Comments []Comment
+	Defs    []*Def
+	Imports []*Import
+	// MissingImports are the lines of relative imports (naming a path in
+	// the repository) that matched no file in the corpus
+	// (codegraph.AttrUnresolvedImports).
+	MissingImports []int
+	Comments       []Comment
 	// Uses at module level (outside any declaration), attributed to the
 	// file node.
 	Uses []Use
@@ -1436,12 +1440,19 @@ func (c *Corpus) files() []codegraph.File {
 	for _, r := range c.recs {
 		for i := range r.Nodes {
 			n := &r.Nodes[i]
-			k := codegraph.AttrUnlinkedCalls
-			v := c.unlinked[n.Key]
+			set := map[string]int{codegraph.AttrUnlinkedCalls: c.unlinked[n.Key]}
 			if n.Key == r.Path && n.Kind == "file" {
-				k, v = codegraph.AttrUnresolvedCalls, c.unresolved[r.Path]
+				set = map[string]int{codegraph.AttrUnresolvedCalls: c.unresolved[r.Path]}
+				if m := c.mods[r.Path]; m != nil {
+					lines := slices.Clone(m.MissingImports)
+					slices.Sort(lines)
+					set[codegraph.AttrUnresolvedImports] = len(slices.Compact(lines))
+				}
 			}
-			if v > 0 {
+			for k, v := range set {
+				if v <= 0 {
+					continue
+				}
 				attrs := maps.Clone(n.Attrs) // module attrs are shared between nodes
 				if attrs == nil {
 					attrs = map[string]any{}

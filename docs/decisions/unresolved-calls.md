@@ -57,8 +57,24 @@ Swift code has 34,626 dropped calls, and its generated protobuf
 
 ## Not covered
 
-- Unresolved imports: front ends mark an import outside the corpus with no
-  file, and cannot tell a dependency from a broken relative import.
+- Unresolved imports, in part. Built 2026-12-21 (extractor
+  `codeboard/111`): the Python and TypeScript/JavaScript front ends record
+  relative imports (`from .x import`, `./x`, `../x`) that match no file.
+  The resolver stores the count of such statements as the file node's
+  `unresolved_imports`. `graph_report`'s resolution table adds a column
+  for it (report format 6), and `graph_node` and `graph_find` show it on
+  the file.
+  - Not counted:
+    - TypeScript imports of assets (styles, images, data);
+    - `from . import name` when the package's `__init__.py` exists, since
+      it may define the name;
+    - imports of dependencies, since a front end cannot tell a missing
+      dependency from one it does not see.
+  - The other front ends with relative imports (Rust `crate::` and
+    `super::`, Zig, Bash `source`) do not count them yet.
+  - The client's local index does not store the count, so `graph_find`
+    answered locally leaves it out.
+  - Measured on this repository: 0 in 40 TypeScript and Python files.
 - Go functions passed as values: a function with incoming `references`
   edges may be called through a function value elsewhere. Marking those is
   a possible refinement.

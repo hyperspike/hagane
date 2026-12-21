@@ -509,6 +509,12 @@ func (f *file) imports(st ts.Node) {
 			return f.ix.resolve(f.rel, name)
 		}
 		target := find(modName)
+		missing := relative && target == ""
+		defer func() {
+			if missing {
+				f.mod.MissingImports = append(f.mod.MissingImports, line)
+			}
+		}()
 		if st.HasChild("wildcard_import") {
 			f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, File: target, Star: true})
 			f.reexport("*", target, "*")
@@ -526,6 +532,7 @@ func (f *file) imports(st ts.Node) {
 			// `from pkg import mod` names a submodule when there is one.
 			sub := strings.TrimPrefix(modName+"."+sym, ".")
 			if file := find(sub); file != "" {
+				missing = false // from . import mod: a submodule
 				f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, Local: alias, File: file})
 				f.reexport(alias, file, "")
 				continue

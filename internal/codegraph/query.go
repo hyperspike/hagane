@@ -108,6 +108,9 @@ type NodeView struct {
 	// target is unknown (AttrUnlinkedCalls, AttrUnresolvedCalls).
 	UnlinkedCalls   int `json:"unlinked_calls,omitempty"`
 	UnresolvedCalls int `json:"unresolved_calls,omitempty"`
+	// UnresolvedImports, on a file, counts its relative imports that
+	// matched no file (AttrUnresolvedImports).
+	UnresolvedImports int `json:"unresolved_imports,omitempty"`
 	// Complexity and Nesting, on a function or method, are its cyclomatic
 	// complexity and deepest nesting of control structures
 	// (AttrComplexity, AttrNesting); 0 when its code is straight-line.
@@ -1081,6 +1084,7 @@ func nodeView(n db.CodeNode, short bool) NodeView {
 		Signature: deref(n.Signature), Summary: deref(n.Summary), Degree: int(n.Degree), HubScore: n.HubScore, Test: testInfo(n.Attrs)}
 	a := measuredAttrs(n.Attrs)
 	v.UnlinkedCalls, v.UnresolvedCalls, v.Complexity, v.Nesting = a.Unlinked, a.Unresolved, a.Complexity, a.Nesting
+	v.UnresolvedImports = a.UnresolvedImports
 	if n.Community != nil {
 		c := int(*n.Community)
 		v.Community = &c
@@ -1097,13 +1101,16 @@ type nodeMeasures struct {
 	Unresolved int `json:"unresolved_calls"` // AttrUnresolvedCalls
 	Complexity int `json:"complexity"`       // AttrComplexity
 	Nesting    int `json:"nesting"`          // AttrNesting
+	// AttrUnresolvedImports
+	UnresolvedImports int `json:"unresolved_imports"`
 }
 
 // measuredAttrs reads a node's nodeMeasures, parsing its attributes only
 // when one may be there.
 func measuredAttrs(attrs []byte) nodeMeasures {
 	var a nodeMeasures
-	if !bytes.Contains(attrs, []byte(`_calls"`)) && !bytes.Contains(attrs, []byte(`"complexity"`)) {
+	if !bytes.Contains(attrs, []byte(`_calls"`)) && !bytes.Contains(attrs, []byte(`"complexity"`)) &&
+		!bytes.Contains(attrs, []byte(`_imports"`)) {
 		return a
 	}
 	if json.Unmarshal(attrs, &a) != nil {

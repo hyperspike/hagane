@@ -103,6 +103,10 @@ type LanguageResolution struct {
 	// UnlinkedDeclarations are declarations some unresolved call may run:
 	// "no callers" on them is not proof.
 	UnlinkedDeclarations int64 `json:"unlinked_declarations"`
+	// UnresolvedImports are relative imports that matched no file
+	// (AttrUnresolvedImports): their edges, and what flows through them,
+	// are missing.
+	UnresolvedImports int64 `json:"unresolved_imports"`
 }
 
 // Hotspot is a function or method that is complex and whose file changes
@@ -217,7 +221,7 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 // with any change to what a report holds or how it is computed, so a stored
 // report would differ from a fresh one: readers then ignore the stored
 // reports, and the graph worker rebuilds them.
-const reportFormat = 5 // 2: architecture rules; 3: resolution; 4: hotspots; 5: components against communities
+const reportFormat = 6 // 2: architecture rules; 3: resolution; 4: hotspots; 5: components against communities; 6: unresolved imports
 
 // Tag identifies a stored report's contents, for an HTTP ETag: the same tag
 // means the same report. It is empty for a report built per request (the
@@ -278,9 +282,9 @@ func buildReport(ctx context.Context, q *db.Queries, graph uuid.UUID) (Report, e
 			return err
 		}
 		for _, x := range res {
-			if x.UnresolvedCalls > 0 || x.UnlinkedNodes > 0 {
+			if x.UnresolvedCalls > 0 || x.UnlinkedNodes > 0 || x.UnresolvedImports > 0 {
 				r.Resolution = append(r.Resolution, LanguageResolution{Language: x.Language, Files: x.Files, Calls: x.Calls,
-					UnresolvedCalls: x.UnresolvedCalls, UnlinkedDeclarations: x.UnlinkedNodes})
+					UnresolvedCalls: x.UnresolvedCalls, UnlinkedDeclarations: x.UnlinkedNodes, UnresolvedImports: x.UnresolvedImports})
 			}
 		}
 		hot, err := q.CodeHotspots(ctx, db.CodeHotspotsParams{GraphID: g.ID, MinComplexity: hotspotMinComplexity,
@@ -697,10 +701,12 @@ func (r Report) Markdown(g Graph) string {
 	}
 	if len(r.Resolution) > 0 {
 		b.WriteString("\n## What the graph cannot see\n\nCalls the extractor could not link to one target (too many declarations share " +
-			"the name, or, in Go, a call through a function value). A declaration they may call can have callers the graph does not show.\n\n" +
-			"| Language | Files | Call edges | Unresolved calls | Declarations with unlinked calls |\n| --- | --- | --- | --- | --- |\n")
+			"the name, or, in Go, a call through a function value). A declaration they may call can have callers the graph does not show. " +
+			"Unresolved imports are relative imports that match no file: the graph has no edge for them.\n\n" +
+			"| Language | Files | Call edges | Unresolved calls | Declarations with unlinked calls | Unresolved imports |\n| --- | --- | --- | --- | --- | --- |\n")
 		for _, x := range r.Resolution {
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", mdCell(x.Language), x.Files, x.Calls, x.UnresolvedCalls, x.UnlinkedDeclarations)
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d |\n", mdCell(x.Language), x.Files, x.Calls, x.UnresolvedCalls, x.UnlinkedDeclarations,
+				x.UnresolvedImports)
 		}
 	}
 	if len(r.Questions) > 0 {

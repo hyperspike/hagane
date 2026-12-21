@@ -2415,7 +2415,8 @@ WITH n AS (
   SELECT coalesce(x.language, '') AS language,
          count(*) FILTER (WHERE x.kind = 'file') AS files,
          coalesce(sum((x.attrs->>'unresolved_calls')::bigint) FILTER (WHERE x.kind = 'file'), 0) AS unresolved_calls,
-         count(*) FILTER (WHERE x.attrs->>'unlinked_calls' IS NOT NULL) AS unlinked_nodes
+         count(*) FILTER (WHERE x.attrs->>'unlinked_calls' IS NOT NULL) AS unlinked_nodes,
+         coalesce(sum((x.attrs->>'unresolved_imports')::bigint) FILTER (WHERE x.kind = 'file'), 0) AS unresolved_imports
   FROM code_nodes x WHERE x.graph_id = $1 GROUP BY 1
 ), c AS (
   SELECT coalesce(a.language, '') AS language, count(*) AS calls
@@ -2423,24 +2424,26 @@ WITH n AS (
   WHERE e.graph_id = $1 AND e.kind = 'calls' GROUP BY 1
 )
 SELECT n.language::text AS language, n.files::bigint AS files, coalesce(c.calls, 0)::bigint AS calls,
-       n.unresolved_calls::bigint AS unresolved_calls, n.unlinked_nodes::bigint AS unlinked_nodes
+       n.unresolved_calls::bigint AS unresolved_calls, n.unlinked_nodes::bigint AS unlinked_nodes,
+       n.unresolved_imports::bigint AS unresolved_imports
 FROM n LEFT JOIN c ON c.language = n.language
 WHERE n.files > 0 OR c.calls > 0
 ORDER BY 4 DESC, 3 DESC, 1
 `
 
 type CodeResolutionByLanguageRow struct {
-	Language        string
-	Files           int64
-	Calls           int64
-	UnresolvedCalls int64
-	UnlinkedNodes   int64
+	Language          string
+	Files             int64
+	Calls             int64
+	UnresolvedCalls   int64
+	UnlinkedNodes     int64
+	UnresolvedImports int64
 }
 
 // What extraction could not resolve, per language (graph_report): files,
 // call edges, calls whose target is unknown (file attrs.unresolved_calls),
-// and declarations named by calls that were not linked
-// (attrs.unlinked_calls).
+// declarations named by calls that were not linked (attrs.unlinked_calls),
+// and relative imports that matched no file (attrs.unresolved_imports).
 func (q *Queries) CodeResolutionByLanguage(ctx context.Context, graphID uuid.UUID) ([]CodeResolutionByLanguageRow, error) {
 	rows, err := q.db.Query(ctx, codeResolutionByLanguage, graphID)
 	if err != nil {
@@ -2456,6 +2459,7 @@ func (q *Queries) CodeResolutionByLanguage(ctx context.Context, graphID uuid.UUI
 			&i.Calls,
 			&i.UnresolvedCalls,
 			&i.UnlinkedNodes,
+			&i.UnresolvedImports,
 		); err != nil {
 			return nil, err
 		}

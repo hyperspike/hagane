@@ -68,6 +68,12 @@ const (
 	// whose target the extractor could not determine: dropped as too
 	// ambiguous, or (Go) made through a function value.
 	AttrUnresolvedCalls = "unresolved_calls"
+	// AttrUnresolvedImports, on a file node, counts the import statements
+	// in the file that name a path in the repository (a relative import)
+	// that matches no file: broken, generated at build time, or outside
+	// what was extracted. Imports of dependencies are not counted, since a
+	// front end cannot tell a missing dependency from one it does not see.
+	AttrUnresolvedImports = "unresolved_imports"
 )
 
 // Complexity attributes (docs/decisions/code-complexity.md), on functions

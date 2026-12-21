@@ -12,9 +12,10 @@ still the latest release, and the commits since (to `35b2230`) change its
 website (benchmark pages, a client-side Mermaid editor) and governance,
 not the Skill, its rules or its languages.
 
-Still open across the built sections: unresolved *imports* (section 6
-counts calls only), and baselines for findings and hotspots (section 4
-covers rule violations only).
+Still open across the built sections: baselines for findings and
+hotspots (section 4 covers rule violations only). Unresolved imports
+(section 6) are counted for Python and TypeScript relative imports since
+2026-12-21; other languages are not yet counted.
 
 ## What Archify is, briefly
 
@@ -212,7 +213,8 @@ gap too.
 ## 6. Say what the graph does not know
 
 **Built** 2026-12-20: see [unresolved calls](../decisions/unresolved-calls.md).
-Imports are not covered.
+Relative imports in Python and TypeScript that match no file are counted
+since 2026-12-21; other imports are not.
 
 **Archify:** every capture names its call model (for example
 `js-ts-lexical-v5`), and its documents list exactly what each model leaves

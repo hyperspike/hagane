@@ -837,6 +837,7 @@ func (f *file) importStatement(st ts.Node) {
 	if req := st.ChildOfKind("import_require_clause"); !req.IsNull() {
 		// import x = require("y")
 		target = f.r.resolve(f.rel, unquote(req.ChildByField("source")))
+		f.missing(line, unquote(req.ChildByField("source")), target)
 		f.bind(line, req.ChildOfKind("identifier").Text(), target)
 		if target == "" {
 			f.extern(line, req.ChildOfKind("identifier").Text(), unquote(req.ChildByField("source")))
@@ -844,6 +845,7 @@ func (f *file) importStatement(st ts.Node) {
 		return
 	}
 	spec := unquote(st.ChildByField("source"))
+	f.missing(line, spec, target)
 	if target == "" {
 		f.assetRef(line, unquote(st.ChildByField("source")))
 		f.cssModuleImport(clause, f.r.asset(f.rel, unquote(st.ChildByField("source"))), line)
@@ -886,6 +888,29 @@ func (f *file) importStatement(st ts.Node) {
 	}
 }
 
+// assetExts are the extensions of imports that load files other than
+// code (styles, images, data), which bundlers resolve: a missing one is
+// not an unresolved code import.
+var assetExts = map[string]bool{".css": true, ".scss": true, ".sass": true, ".less": true, ".styl": true, ".svg": true, ".png": true,
+	".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true, ".ico": true, ".json": true, ".html": true, ".md": true,
+	".mdx": true, ".txt": true, ".wasm": true, ".woff": true, ".woff2": true, ".ttf": true, ".otf": true, ".mp3": true, ".mp4": true,
+	".webm": true, ".graphql": true, ".gql": true, ".yaml": true, ".yml": true, ".csv": true, ".glsl": true, ".vue": true, ".svelte": true}
+
+// missing records a relative code import (./x, ../x) that matched no
+// file (codegraph.AttrUnresolvedImports). Package imports, and imports of
+// assets and of components other front ends own, are not counted.
+func (f *file) missing(line int, spec, target string) {
+	relative := strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") || spec == "." || spec == ".."
+	if target != "" || !relative {
+		return
+	}
+	spec, _, _ = strings.Cut(spec, "?") // ./worker.js?worker
+	if assetExts[strings.ToLower(path.Ext(spec))] {
+		return
+	}
+	f.mod.MissingImports = append(f.mod.MissingImports, line)
+}
+
 func (f *file) bind(line int, local, target string, names ...string) {
 	f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: line, Local: local, File: target, Names: names})
 	if target != "" && local != "" {
@@ -904,6 +929,7 @@ func (f *file) exportStatement(st ts.Node, scope *resolve.Def) {
 	}
 	if src := st.ChildByField("source"); !src.IsNull() {
 		target := f.r.resolve(f.rel, unquote(src))
+		f.missing(line, unquote(src), target)
 		switch {
 		case st.HasChild("namespace_export"):
 			f.bind(line, st.ChildOfKind("namespace_export").NamedChildren()[0].Text(), target)
@@ -1279,7 +1305,9 @@ func (f *file) variables(st, outer ts.Node, scope *resolve.Def) {
 func (f *file) requireOrUses(st ts.Node, scope *resolve.Def) {
 	if x := st.NamedChildren(); len(x) == 1 {
 		if spec, ok := requireCall(x[0]); ok {
-			f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: st.StartLine(), File: f.r.resolve(f.rel, spec)})
+			target := f.r.resolve(f.rel, spec)
+			f.missing(st.StartLine(), spec, target)
+			f.mod.Imports = append(f.mod.Imports, &resolve.Import{Line: st.StartLine(), File: target})
 			return
 		}
 	}
@@ -1317,6 +1345,7 @@ func (f *file) uses(n ts.Node, d *resolve.Def) {
 				// import("./x"): a dynamic import.
 				if args := x.ChildByField("arguments").NamedChildren(); len(args) == 1 && args[0].Kind() == "string" {
 					target := f.r.resolve(f.rel, unquote(args[0]))
+					f.missing(x.StartLine(), unquote(args[0]), target)
 					if target == "" {
 						f.assetRef(x.StartLine(), unquote(args[0]))
 					}
