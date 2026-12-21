@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -86,5 +87,12 @@ func TestPushes(t *testing.T) {
 	}
 	if ev := events(); ev["pull.merged"] != 1 {
 		t.Fatalf("events %v", ev)
+	}
+	audited := false
+	for _, a := range h.srv.Audit(t) {
+		audited = audited || (a.Event == "pull.merged" && a.Operation == "push" && a.Actor == "bob" && strings.HasPrefix(a.Resource, "pull:"))
+	}
+	if !audited {
+		t.Fatal("the outside merge isn't audited")
 	}
 }

@@ -211,7 +211,7 @@ Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 **Push events** (00044, `internal/server/pushes.go`). `hagane serve` consumes gitdb's `StreamRefUpdates`, every committed ref change by git or API, from a cursor it stores. The first run starts from now. Each (repo, generation) is handled once.
 - **The outbox:** each branch or tag change writes `push.created`, `push.updated` or `push.deleted` (readable with `repo.contents.read`): the ref, before and after, `via` git or api, and the pusher. The pusher is the user a service acted for, else whoever pushed. If Hagane doesn't know them, or it's Hagane's own write, the actor is `hagane`, a bot.
 - **Open pull requests:** a push to a head updates `head_sha`, adds a `head_updated` entry, writes `pull.synchronize` and mirrors a fork's head into the base. Hagane's own head writes (updating the branch, applying suggestions) record this in their request, and the stream finds nothing left to do.
-- **Merges outside Hagane:** a push to a base records its new tip. If the head is now in the base, pushed there outside Hagane, the pull request is merged by the pusher, with no `merge_method`, and closed (`pull.merged`, with `outside`). Hagane's own merges are left to their request.
+- **Merges outside Hagane:** a push to a base records its new tip. If the head is now in the base, pushed there outside Hagane, the pull request is merged by the pusher, with no `merge_method`, and closed (`pull.merged`, with `outside`). It's audited as `pull.merged` (operation `push`, by the pusher) in the same transaction (00049). Hagane's own merges are left to their request.
 - **Events are lighter:** `pull.*` events from the stream carry the pull request's number and branches, not the whole pull request.
 - **Running:** the consumer runs as no one, through worker-only functions, and prunes its record of handled transactions after 30 days.
 
@@ -259,7 +259,7 @@ Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 - **Batches:** a worker in `hagane serve` batches the head of each queue with gitdb's `SpeculativeMerge`: candidate *i* is the branch's tip with entries 1 to *i* merged, published at `refs/merge-queue/<branch>/<entry>`. `merge_group.checks_requested` tells CI which candidates to check. CI reports the branch's required statuses (its `required_status_checks` contexts) on each candidate.
 - **Landing:** the longest prefix whose candidate passed lands with one fast-forward of the branch. Those pull requests are merged by whoever queued them, closed, and get `pull.merged` (with `merge_queue`). With no required checks, a batch lands at once.
 - **Leaving the queue:** an entry whose checks fail, or are still pending at the timeout, leaves with a `removed_from_merge_queue` timeline entry and `pull.dequeued`. So does an entry that conflicts, or whose pull request is pushed to, closed or made a draft. The entries after it are batched again. The batch's refs are deleted after it ends.
-- **Unaudited landing:** the landing itself isn't an audit record, as no request makes it. Queueing and dequeuing are audited.
+- **Audit:** queueing and dequeuing are audited by their requests. Each landed pull request gets a `pull.merged` record (operation `mergeQueue`, by whoever queued it), written in the same transaction as the merge (00049).
 
 Not yet: cross-references and closing keywords, notifications and mentions, body edit history, issue templates, dependencies, pins, org-wide labels, and search across repos.
 

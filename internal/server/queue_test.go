@@ -165,6 +165,15 @@ func TestMergeQueue(t *testing.T) {
 	if !g.JSON200.Merged || g.JSON200.MergedBy.Login != "alice" || git.Tip(W, "main") != *es[0].CandidateSha {
 		t.Fatalf("#2: merged %v by %+v", g.JSON200.Merged, g.JSON200.MergedBy)
 	}
+	audited := map[string]int{}
+	for _, a := range h.srv.Audit(t) {
+		if a.Event == "pull.merged" && a.Operation == "mergeQueue" {
+			audited[a.Actor]++
+		}
+	}
+	if audited["bob"] != 1 || audited["alice"] != 1 {
+		t.Fatalf("queue merges audited %v", audited)
+	}
 	ev, err := alice.ListRepoEventsWithResponse(ctx, "acme", "widgets", &client.ListRepoEventsParams{Limit: ptr(100)})
 	want(t, "events", ev, err, 200)
 	kinds := map[string]int{}
