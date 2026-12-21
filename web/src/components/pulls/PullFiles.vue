@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // A pull request's files against its merge base, with the line comments
 // that still apply shown at their lines. On a line's +: comment now, or
-// add it to a pending review, which goes with the review submitted at the
-// top (approve, request changes or comment).
+// add it to your pending review (kept by the server, seen only by you
+// until you submit it at the top: approve, request changes or comment). A
+// comment on the head's side can suggest a change, which those who may
+// push apply as a commit.
+import { groupThreads } from "@/lib/reviews";
 import { computed, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
-import type { FileDiff, Pull, PullReviewComment } from "@/api/types";
+import type { FileDiff, Pull, PullReview, PullReviewComment } from "@/api/types";
 import DiffFile from "@/components/DiffFile.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -23,10 +26,22 @@ export interface Draft {
   side: Side;
   body: string;
 }
-const props = defineProps<{ pull: Pull; repo: RepoRef; comments: PullReviewComment[]; canComment: boolean; canReview: boolean; busy: boolean }>();
+const props = defineProps<{
+  pull: Pull;
+  repo: RepoRef;
+  comments: PullReviewComment[];
+  pending: PullReview | undefined;
+  canComment: boolean;
+  canReview: boolean;
+  canApply: boolean;
+  busy: boolean;
+}>();
 const emit = defineEmits<{
   comment: [d: Draft];
-  review: [event: "approve" | "request_changes" | "comment", body: string, drafts: Draft[]];
+  later: [d: Draft];
+  review: [event: "approve" | "request_changes" | "comment", body: string];
+  discard: [];
+  apply: [c: PullReviewComment];
   reply: [root: PullReviewComment, body: string];
   resolve: [root: PullReviewComment, on: boolean];
   edit: [c: PullReviewComment, body: string];
@@ -61,73 +76,72 @@ watch(
   { immediate: true },
 );
 
-// Threads that still apply, by file and "side:line".
+// Threads that still apply, by file and "side:line"; the outdated apart,
+// as their lines may be gone.
+const all = computed(() => groupThreads(props.comments));
+const outdated = computed(() => all.value.filter((th) => th[0]!.outdated));
 const threads = computed(() => {
-  const roots = new Map<string, PullReviewComment[]>();
-  for (const c of props.comments) {
-    const root = c.in_reply_to ?? c.id;
-    if (!roots.has(root)) roots.set(root, []);
-    roots.get(root)!.push(c);
-  }
   const byFile = new Map<string, Map<string, PullReviewComment[][]>>();
-  for (const list of roots.values()) {
-    const r = list.find((c) => !c.in_reply_to) ?? list[0]!;
+  for (const th of all.value) {
+    const r = th[0]!;
     if (r.outdated) continue;
     const at = `${r.side}:${r.line}`;
     if (!byFile.has(r.path)) byFile.set(r.path, new Map());
     const m = byFile.get(r.path)!;
     if (!m.has(at)) m.set(at, []);
-    m.get(at)!.push([r, ...list.filter((c) => c !== r)]);
+    m.get(at)!.push(th);
   }
   return byFile;
 });
 
-const drafts = ref<Draft[]>([]);
-const form = reactive({ path: "", side: "right" as Side, line: 0, body: "" });
-function open(path: string, side: Side, line: number) {
-  Object.assign(form, { path, side, line, body: "" });
+const pendingCount = computed(() => props.comments.filter((c) => c.pending).length);
+const form = reactive({ path: "", side: "right" as Side, line: 0, body: "", text: "" });
+function open(path: string, side: Side, line: number, text: string) {
+  Object.assign(form, { path, side, line, body: "", text });
+}
+function suggest() {
+  form.body = (form.body ? form.body.replace(/\n*$/, "\n\n") : "") + "```suggestion\n" + form.text + "\n```\n";
 }
 const formKey = computed(() => (form.path ? `${form.side}:${form.line}` : ""));
 function annotated(path: string): Set<string> {
   const s = new Set(threads.value.get(path)?.keys() ?? []);
-  for (const d of drafts.value) if (d.path === path) s.add(`${d.side}:${d.line}`);
   if (form.path === path) s.add(formKey.value);
   return s;
 }
-const draftsAt = (path: string, side: Side, line: number) => drafts.value.filter((d) => d.path === path && d.side === side && d.line === line);
 function now() {
   emit("comment", { path: form.path, line: form.line, side: form.side, body: form.body });
   form.path = "";
 }
 function later() {
-  drafts.value.push({ path: form.path, line: form.line, side: form.side, body: form.body });
+  emit("later", { path: form.path, line: form.line, side: form.side, body: form.body });
   form.path = "";
 }
 
 const reviewing = reactive({ open: false, body: "", event: "comment" as "approve" | "request_changes" | "comment" });
 function submit() {
-  emit("review", reviewing.event, reviewing.body, drafts.value);
+  emit("review", reviewing.event, reviewing.body);
 }
 /** Called by the page once the review went in. */
 function reviewed() {
-  drafts.value = [];
   Object.assign(reviewing, { open: false, body: "", event: "comment" });
 }
 defineExpose({ reviewed });
-const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.length && !reviewing.body.trim());
+const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.value && !reviewing.body.trim());
 </script>
 
 <template>
   <div class="stack">
     <div v-if="canComment" class="review-bar">
       <p class="secondary small">
-        <template v-if="drafts.length">{{ plural(drafts.length, "pending comment") }} in your review.</template>
+        <template v-if="pendingCount">{{ plural(pendingCount, "pending comment") }} in your review.</template>
+        <template v-else-if="pending">Your review is started.</template>
         <template v-else>Hover a line and press + to comment on it.</template>
       </p>
       <span class="spacer" />
       <button type="button" class="btn btn-primary btn-small" :aria-expanded="reviewing.open" @click="reviewing.open = !reviewing.open">
-        Review changes<template v-if="drafts.length"> ({{ drafts.length }})</template>
+        Review changes<template v-if="pendingCount"> ({{ pendingCount }})</template>
       </button>
+      <button v-if="pending" type="button" class="btn btn-small" :disabled="busy" @click="emit('discard')">Discard review</button>
     </div>
     <form v-if="reviewing.open" class="box review-form" @submit.prevent="submit">
       <label for="rv-body" class="label">Your review</label>
@@ -150,6 +164,24 @@ const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.
       </div>
     </form>
 
+    <details v-if="outdated.length" class="box outdated">
+      <summary class="box-header">{{ plural(outdated.length, "outdated conversation") }}, on lines the branch has since changed</summary>
+      <div class="outdated-body">
+        <ReviewThread
+          v-for="th in outdated"
+          :key="th[0]!.id"
+          :comments="th"
+          :can-reply="canComment"
+          :can-apply="false"
+          :busy="busy"
+          show-path
+          @reply="(r, b) => emit('reply', r, b)"
+          @resolve="(r, on) => emit('resolve', r, on)"
+          @edit="(c, b) => emit('edit', c, b)"
+          @remove="(c) => emit('remove', c)"
+        />
+      </div>
+    </details>
     <p v-if="!ids.head" class="box box-empty">The head branch is gone, so its files can't be shown.</p>
     <ErrorState v-else-if="files.error" :error="files.error" />
     <Loading v-else-if="files.loading && !files.items.length" />
@@ -162,7 +194,7 @@ const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.
       :head-id="ids.head"
       :commentable="canComment"
       :annotated="annotated(f.path)"
-      @comment="(side, line) => open(f.path, side, line)"
+      @comment="(side, line, text) => open(f.path, side, line, text)"
     >
       <template #line="{ side, line }">
         <div class="annotations">
@@ -171,21 +203,21 @@ const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.
             :key="th[0]!.id"
             :comments="th"
             :can-reply="canComment"
+            :can-apply="canApply"
             :busy="busy"
+            @apply="(c) => emit('apply', c)"
             @reply="(r, b) => emit('reply', r, b)"
             @resolve="(r, on) => emit('resolve', r, on)"
             @edit="(c, b) => emit('edit', c, b)"
             @remove="(c) => emit('remove', c)"
           />
-          <div v-for="(d, k) in draftsAt(f.path, side, line)" :key="k" class="draft small">
-            <span class="tag tag-outline">Pending</span> {{ d.body }}
-            <button type="button" class="link-button" @click="drafts.splice(drafts.indexOf(d), 1)">Remove</button>
-          </div>
           <form v-if="form.path === f.path && formKey === `${side}:${line}`" class="line-form" @submit.prevent="now">
             <label :for="`lf-${f.path}`" class="sr-only">Comment on line {{ line }}</label>
             <textarea :id="`lf-${f.path}`" v-model="form.body" class="input" rows="3" placeholder="Leave a comment" />
             <div class="form-actions">
-              <button type="button" class="btn btn-small btn-primary" :disabled="!form.body.trim()" @click="later">Add to review</button>
+              <button v-if="side === 'right'" type="button" class="btn btn-small" title="Propose new text for this line" @click="suggest">Suggest a change</button>
+              <span class="spacer" />
+              <button type="button" class="btn btn-small btn-primary" :disabled="busy || !form.body.trim()" @click="later">{{ pending ? "Add to review" : "Start a review" }}</button>
               <button type="submit" class="btn btn-small" :disabled="busy || !form.body.trim()">Comment now</button>
               <button type="button" class="btn btn-small" @click="form.path = ''">Cancel</button>
             </div>
@@ -199,6 +231,17 @@ const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.
 </template>
 
 <style scoped>
+.outdated summary {
+  cursor: pointer;
+}
+
+.outdated-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
 .review-bar {
   display: flex;
   align-items: center;
@@ -231,12 +274,6 @@ const needsBody = computed(() => reviewing.event !== "approve" && !drafts.value.
 .annotations {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-
-.draft {
-  display: flex;
-  align-items: center;
   gap: var(--space-2);
 }
 

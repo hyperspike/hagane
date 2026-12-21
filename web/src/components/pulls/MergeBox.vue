@@ -64,9 +64,20 @@ function merge() {
           <template v-if="p.review_decision === 'approved'">Approved.</template>
           <template v-else-if="p.review_decision === 'changes_requested'">Changes requested.</template>
           <template v-else>No approving review yet.</template>
-          <span v-if="p.requested_reviewers.length" class="secondary"> Waiting on {{ p.requested_reviewers.map((r) => r.login).join(", ") }}.</span>
+          <span v-if="p.requested_reviewers.length || p.requested_teams.length" class="secondary">
+            Waiting on {{ [...p.requested_reviewers.map((r) => r.login), ...p.requested_teams.map((t) => `${t.name} (team)`)].join(", ") }}.
+          </span>
         </p>
       </div>
+      <ul v-if="p.merge_blockers?.length" class="blockers" aria-label="What the rules still need">
+        <li v-for="b in p.merge_blockers" :key="`${b.ruleset_id}:${b.kind}`" class="row">
+          <Icon :name="b.evaluate || b.bypassed ? 'alert' : 'x'" :class="b.evaluate || b.bypassed ? 'muted' : 'text-danger'" />
+          <p>
+            {{ b.message }}
+            <span class="secondary small">({{ b.ruleset }}<template v-if="b.evaluate">, evaluate only</template><template v-if="b.bypassed">, you may bypass it</template>)</span>
+          </p>
+        </li>
+      </ul>
       <div v-if="!p.head.sha" class="row"><Icon name="alert" class="text-danger" /><p>The head branch <span class="mono">{{ p.head.ref }}</span> is gone.</p></div>
       <div v-else-if="p.behind" class="row">
         <Icon name="sync" class="muted" />
@@ -108,7 +119,7 @@ function merge() {
           <span><span>Delete <span class="mono">{{ p.head.ref }}</span> after merging</span></span>
         </label>
       </form>
-      <p v-else-if="!p.draft" class="small secondary">Only those who may merge into {{ p.base.ref }} can merge this.</p>
+      <p v-else-if="!p.draft && !p.merge_blockers?.some((b) => !b.evaluate && !b.bypassed)" class="small secondary">Only those who may merge into {{ p.base.ref }} can merge this.</p>
       <p v-if="p.viewer_can.edit && !p.draft" class="small">
         <button type="button" class="link-button" :disabled="busy" @click="emit('draft', true)">Convert to draft</button>
       </p>
@@ -133,6 +144,15 @@ function merge() {
 
 .row p {
   margin: 0;
+}
+
+.blockers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .spacer {

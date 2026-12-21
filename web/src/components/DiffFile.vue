@@ -14,7 +14,7 @@ import CodeRuns from "./CodeRuns.vue";
 import Icon from "./Icon.vue";
 
 const props = defineProps<{ repo: RepoRef; file: FileDiff | FileStat; headId: string; id?: string; commentable?: boolean; annotated?: Set<string> }>();
-const emit = defineEmits<{ comment: [side: "left" | "right", line: number] }>();
+const emit = defineEmits<{ comment: [side: "left" | "right", line: number, text: string] }>();
 defineSlots<{ line?: (p: { side: "left" | "right"; line: number }) => unknown }>();
 /** Where a comment on a row goes: a removed line on the left (base), the others on the right (head). */
 function anchor(r: { kind: string; oldLine?: number; newLine?: number }): { side: "left" | "right"; line: number } | undefined {
@@ -79,7 +79,7 @@ const statusLabel: Record<FileStat["status"], string> = {
                     type="button"
                     class="add-comment"
                     :aria-label="`Comment on line ${anchor(r)!.line}${anchor(r)!.side === 'left' ? ' (removed)' : ''}`"
-                    @click="emit('comment', anchor(r)!.side, anchor(r)!.line)"
+                    @click="emit('comment', anchor(r)!.side, anchor(r)!.line, r.text)"
                   >
                     +
                   </button>

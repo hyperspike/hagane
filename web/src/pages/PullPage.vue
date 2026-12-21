@@ -25,6 +25,7 @@ import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { done } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
+import { groupThreads } from "@/lib/reviews";
 import { str, useThread } from "@/lib/thread";
 
 const route = useRoute();
@@ -83,16 +84,28 @@ const setDraft = (draft: boolean) => t.act(() => done(api.PATCH("/repos/{owner}/
 const lineComment = (d: Draft) =>
   t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { ...d, commit_sha: p.value!.head.sha } })));
 const files = ref<InstanceType<typeof PullFiles>>();
-const review = (event: "approve" | "request_changes" | "comment", body: string, drafts: Draft[]) =>
+/** Your pending review: the server shows it only to you. */
+const pending = computed(() => reviews.data?.find((r) => r.state === "pending"));
+const later = (d: Draft) =>
   t.act(async () => {
-    await done(
-      api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews", {
-        params: { path: at.value },
-        body: { event, commit_sha: p.value!.head.sha, ...(body.trim() ? { body } : {}), ...(drafts.length ? { comments: drafts } : {}) },
-      }),
-    );
+    let id = pending.value?.id;
+    if (!id) {
+      const r = await call(api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews", { params: { path: at.value }, body: { event: "pending", commit_sha: p.value!.head.sha } }));
+      id = r.id;
+    }
+    await done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { ...d, review_id: id, commit_sha: p.value!.head.sha } }));
+  });
+const review = (event: "approve" | "request_changes" | "comment", body: string) =>
+  t.act(async () => {
+    const extra = { commit_sha: p.value!.head.sha, ...(body.trim() ? { body } : {}) };
+    if (pending.value)
+      await done(api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission", { params: { path: { ...at.value, review_id: pending.value.id } }, body: { event, ...extra } }));
+    else await done(api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews", { params: { path: at.value }, body: { event, ...extra } }));
     files.value?.reviewed();
   });
+const discard = () => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}", { params: { path: { ...at.value, review_id: pending.value!.id } } })));
+const canApply = computed(() => open.value && !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.branches.write") && !!p.value?.head.sha);
+const apply = (c: PullReviewComment) => t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/suggestions", { params: { path: at.value }, body: { comment_ids: [c.id] } })));
 const reply = (root: PullReviewComment, body: string) =>
   t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { body, in_reply_to: root.id, side: root.side } })));
 const resolve = (root: PullReviewComment, on: boolean) =>
@@ -105,11 +118,19 @@ const editRC = (c: PullReviewComment, body: string) =>
   t.act(() => done(api.PATCH("/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}", { params: { path: { ...at.value, comment_id: c.id } }, body: { body } })));
 const removeRC = (c: PullReviewComment) => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}", { params: { path: { ...at.value, comment_id: c.id } } })));
 const reviewer = ref("");
+const reviewerKind = ref<"person" | "team">("person");
 const requestReviewer = () =>
   t.act(async () => {
-    await done(api.POST("/repos/{owner}/{repo}/pulls/{number}/requested-reviewers", { params: { path: at.value }, body: { reviewers: [reviewer.value.trim()] } }));
+    const v = reviewer.value.trim();
+    await done(
+      api.POST("/repos/{owner}/{repo}/pulls/{number}/requested-reviewers", {
+        params: { path: at.value },
+        body: reviewerKind.value === "team" ? { team_reviewers: [v] } : { reviewers: [v] },
+      }),
+    );
     reviewer.value = "";
   });
+const unrequestTeam = (team: string) => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}", { params: { path: { ...at.value, team } } })));
 const unrequest = (login: string) => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}", { params: { path: { ...at.value, login } } })));
 const dismissing = ref("");
 const dismissMessage = ref("");
@@ -121,6 +142,8 @@ const dismiss = (r: PullReview) =>
   });
 
 // Reviews and their threads, for the conversation.
+/** Threads begun outside a review ("Comment now"), oldest first. */
+const loose = computed(() => groupThreads(comments.data ?? []).filter((th) => !th[0]!.review_id));
 const reviewById = computed(() => new Map((reviews.data ?? []).map((r) => [r.id, r])));
 const threadsOf = (reviewId: string): PullReviewComment[][] => {
   const all = comments.data ?? [];
@@ -129,11 +152,18 @@ const threadsOf = (reviewId: string): PullReviewComment[][] => {
 /** Latest verdict per reviewer, for the sidebar. */
 const verdicts = computed(() => {
   const m = new Map<string, PullReview>();
-  for (const r of reviews.data ?? []) if (r.state !== "commented") m.set(r.author.login, r);
+  for (const r of reviews.data ?? []) if (r.state !== "commented" && r.state !== "pending") m.set(r.author.login, r);
   return [...m.values()];
 });
 const verdictWords: Record<string, string> = { approved: "approved", changes_requested: "requested changes", commented: "reviewed", dismissed: "reviewed (dismissed)" };
 const methodWords: Record<string, string> = { merge: "", squash: " (squashed)", rebase: " (rebased)", fast_forward: " (fast-forward)" };
+const headWords: Record<string, string> = {
+  merge: "updated the branch, merging the base in",
+  rebase: "rebased the branch on the base",
+  suggestions: "applied suggested changes",
+};
+/** A review request's person, or its team. */
+const who = (item: TimelineItem) => str(item, "reviewer") || (str(item, "team") ? `the ${str(item, "team")} team` : "someone");
 const triage = computed(() => !!i.value?.viewer_can.triage && open.value);
 const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_id"));
 </script>
@@ -205,6 +235,8 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
                 :can-reply="canComment"
                 :busy="t.busy"
                 show-path
+                :can-apply="canApply"
+                @apply="apply"
                 @reply="reply"
                 @resolve="resolve"
                 @edit="editRC"
@@ -225,13 +257,13 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
             </template>
             <template v-else-if="item.kind === 'base_changed'">changed the base from <strong>{{ str(item, "from") }}</strong> to <strong>{{ str(item, "to") }}</strong></template>
             <template v-else-if="item.kind === 'head_updated'">
-              updated the branch<template v-if="str(item, 'method')"> ({{ str(item, "method") === "rebase" ? "rebased" : "merged the base in" }})</template>
+              {{ headWords[str(item, "method")] ?? "pushed to the branch" }}
               <RouterLink v-if="str(item, 'to')" :to="commitLink(repoRef, str(item, 'to'))" class="sha">{{ shortSha(str(item, "to")) }}</RouterLink>
             </template>
             <template v-else-if="item.kind === 'converted_to_draft'">marked this as a draft</template>
             <template v-else-if="item.kind === 'ready_for_review'">marked this ready for review</template>
-            <template v-else-if="item.kind === 'review_requested'">requested a review from <strong>{{ str(item, "reviewer") }}</strong></template>
-            <template v-else-if="item.kind === 'review_request_removed'">removed the review request for <strong>{{ str(item, "reviewer") }}</strong></template>
+            <template v-else-if="item.kind === 'review_requested'">requested a review from <strong>{{ who(item) }}</strong></template>
+            <template v-else-if="item.kind === 'review_request_removed'">removed the review request for <strong>{{ who(item) }}</strong></template>
             <template v-else-if="item.kind === 'review_dismissed'">dismissed a review<template v-if="str(item, 'message')">: {{ str(item, "message") }}</template></template>
             <template v-else-if="item.kind === 'reviewed'">reviewed</template>
             <template v-else>{{ item.kind.replace(/_/g, " ") }}</template>
@@ -239,17 +271,41 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           </div>
         </template>
         <template #before-composer>
+          <section v-if="loose.length" class="box" aria-labelledby="loose-h">
+            <h2 id="loose-h" class="box-header h2">Comments on the code</h2>
+            <div class="review-body">
+              <ReviewThread
+                v-for="th in loose"
+                :key="th[0]!.id"
+                :comments="th"
+                :can-reply="canComment"
+                :can-apply="canApply"
+                :busy="t.busy"
+                show-path
+                @apply="apply"
+                @reply="reply"
+                @resolve="resolve"
+                @edit="editRC"
+                @remove="removeRC"
+              />
+            </div>
+          </section>
           <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" />
         </template>
         <template #sidebar-top>
           <section class="side-section" aria-labelledby="s-reviewers">
             <div class="side-head"><h2 id="s-reviewers" class="h2">Reviewers</h2></div>
             <form v-if="triage" class="field-row" @submit.prevent="requestReviewer">
-              <label for="rq-login" class="sr-only">Request a review from</label>
-              <input id="rq-login" v-model="reviewer" class="input input-small grow" placeholder="Login" autocomplete="off" spellcheck="false" />
+              <label for="rq-kind" class="sr-only">Person or team</label>
+              <select id="rq-kind" v-model="reviewerKind" class="input input-small">
+                <option value="person">Person</option>
+                <option value="team">Team</option>
+              </select>
+              <label for="rq-login" class="sr-only">{{ reviewerKind === "team" ? "Team slug" : "Login" }}</label>
+              <input id="rq-login" v-model="reviewer" class="input input-small grow" :placeholder="reviewerKind === 'team' ? 'Team slug' : 'Login'" autocomplete="off" spellcheck="false" />
               <button type="submit" class="btn btn-small" :disabled="t.busy || !reviewer.trim()">Request</button>
             </form>
-            <p v-if="!p.requested_reviewers.length && !verdicts.length" class="small muted">None yet</p>
+            <p v-if="!p.requested_reviewers.length && !p.requested_teams.length && !verdicts.length" class="small muted">None yet</p>
             <ul class="people">
               <li v-for="r in verdicts" :key="r.id">
                 <Avatar :name="r.author.login" :src="r.author.avatar_url" :size="20" />
@@ -265,6 +321,12 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
                 <span class="login">{{ r.login }}</span>
                 <Icon name="clock" class="muted" label="Review requested" />
                 <button v-if="triage" type="button" class="btn btn-small icon-btn" :aria-label="`Remove the request for ${r.login}`" @click="unrequest(r.login)"><Icon name="x" /></button>
+              </li>
+              <li v-for="tm in p.requested_teams" :key="tm.slug">
+                <Icon name="people" class="muted" />
+                <span class="login">{{ tm.name }} <span class="muted small">(team)</span></span>
+                <Icon name="clock" class="muted" label="Review requested" />
+                <button v-if="triage" type="button" class="btn btn-small icon-btn" :aria-label="`Remove the request for team ${tm.name}`" @click="unrequestTeam(tm.slug)"><Icon name="x" /></button>
               </li>
             </ul>
           </section>
@@ -293,10 +355,15 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           :pull="p"
           :repo="repoRef"
           :comments="comments.data ?? []"
+          :pending="pending"
+          :can-apply="canApply"
           :can-comment="canComment"
           :can-review="p.viewer_can.review"
           :busy="t.busy"
           @comment="lineComment"
+          @later="later"
+          @discard="discard"
+          @apply="apply"
           @review="review"
           @reply="reply"
           @resolve="resolve"

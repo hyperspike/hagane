@@ -9,12 +9,13 @@ import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
 
-const props = defineProps<{ comments: PullReviewComment[]; canReply: boolean; busy: boolean; showPath?: boolean }>();
+const props = defineProps<{ comments: PullReviewComment[]; canReply: boolean; busy: boolean; showPath?: boolean; canApply?: boolean }>();
 const emit = defineEmits<{
   reply: [root: PullReviewComment, body: string];
   resolve: [root: PullReviewComment, on: boolean];
   edit: [c: PullReviewComment, body: string];
   remove: [c: PullReviewComment];
+  apply: [c: PullReviewComment];
 }>();
 const root = computed(() => props.comments[0]!);
 const open = ref(!root.value.resolved);
@@ -34,6 +35,7 @@ function reply() {
   <div class="thread" :class="{ resolved: root.resolved }">
     <header class="thread-head small">
       <span v-if="showPath" class="mono">{{ root.path }}:{{ root.line }}<template v-if="root.side === 'left'"> (removed)</template></span>
+      <span v-if="root.pending" class="tag tag-outline">Pending: only you see it</span>
       <span v-if="root.outdated" class="tag tag-outline">Outdated</span>
       <span v-if="root.resolved" class="secondary"><Icon name="check" :size="12" /> Resolved by {{ root.resolved_by?.login ?? "someone" }}</span>
       <span class="spacer" />
@@ -64,8 +66,13 @@ function reply() {
         </form>
         <SafeHtml v-else-if="c.body_html" :html="c.body_html" />
         <p v-else class="plain">{{ c.body }}</p>
+        <div v-if="c.suggestion" class="suggestion small">
+          <template v-if="c.suggestion.applied_commit_sha"><Icon name="check" :size="12" class="text-success" /> Suggestion applied in <span class="mono">{{ c.suggestion.applied_commit_sha.slice(0, 10) }}</span></template>
+          <button v-else-if="c.suggestion.applicable && canApply" type="button" class="btn btn-small" :disabled="busy" @click="emit('apply', c)">Apply suggestion</button>
+          <span v-else-if="!c.pending" class="muted">This suggestion can't be applied as the branch is now.</span>
+        </div>
       </article>
-      <form v-if="canReply" class="reply" @submit.prevent="reply">
+      <form v-if="canReply && !root.pending" class="reply" @submit.prevent="reply">
         <label :for="`rr-${root.id}`" class="sr-only">Reply</label>
         <textarea :id="`rr-${root.id}`" v-model="draft" class="input" rows="2" placeholder="Reply" />
         <div class="form-actions">
@@ -109,6 +116,12 @@ function reply() {
   gap: var(--space-1);
   padding-bottom: var(--space-2);
   border-bottom: var(--border-width) solid var(--color-border-subtle);
+}
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .plain {
