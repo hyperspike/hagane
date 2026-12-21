@@ -38,3 +38,6 @@ export type Pull = S["Pull"];
 export type PullReview = S["PullReview"];
 export type PullReviewComment = S["PullReviewComment"];
 export type MergeMethod = S["MergeMethod"];
+export type StatusState = S["StatusState"];
+export type CommitStatus = S["CommitStatus"];
+export type CombinedStatus = S["CombinedStatus"];

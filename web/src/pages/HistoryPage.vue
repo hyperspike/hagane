@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A revision's history, optionally of one path: commits by day, newest
 // first, each with its id and a link to the tree at that commit.
+import StatusIcon from "@/components/checks/StatusIcon.vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
@@ -58,6 +59,7 @@ const days = computed(() => groupBy(commits.items, (c) => dayLabel(c.committer.d
           <li v-for="c in d.items" :key="c.id" class="box-row commit">
             <div class="main">
               <RouterLink :to="commitLink(repoRef, c.id)" class="subject link-plain strong">{{ c.subject }}</RouterLink>
+              <StatusIcon :repo="repoRef" :sha="c.id" />
               <div class="meta muted">
                 <Avatar :name="c.author.name" :size="20" />
                 <span class="strong author">{{ c.author.name }}</span>

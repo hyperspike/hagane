@@ -11,6 +11,8 @@ import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
 import { commitLink, type RepoRef } from "@/lib/links";
 import { plural } from "@/lib/format";
+import ChecksList from "@/components/checks/ChecksList.vue";
+import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
 
 const props = defineProps<{ pull: Pull; repo: RepoRef; busy: boolean }>();
 const emit = defineEmits<{
@@ -32,6 +34,12 @@ const methods: { value: MergeMethod; label: string }[] = [
   { value: "rebase", label: "Rebase and merge" },
   { value: "fast_forward", label: "Fast-forward" },
 ];
+// The head's checks, read again whenever the page reloads the pull request.
+const checks = useStatus(() => ({ repo: props.repo, sha: p.value.head.sha || undefined }));
+watch(() => props.pull, () => checks.reload());
+const showChecks = ref<boolean | null>(null);
+const checksOpen = computed(() => showChecks.value ?? checks.data?.state !== "success");
+const checksHead: Record<string, string> = { success: "All checks have passed", failure: "Some checks failed", error: "Some checks errored", pending: "Some checks haven't finished" };
 const blocked = computed(() => p.value.draft || p.value.mergeable === false || !p.value.head.sha);
 function merge() {
   emit("merge", {
@@ -69,6 +77,17 @@ function merge() {
             Waiting on {{ [...p.requested_reviewers.map((r) => r.login), ...p.requested_teams.map((t) => `${t.name} (team)`)].join(", ") }}.
           </span>
         </p>
+      </div>
+      <div v-if="checks.data?.statuses.length" class="checks">
+        <div class="row">
+          <Icon :name="stateIcon[checks.data.state]" :class="stateClass[checks.data.state]" />
+          <p>{{ checksHead[checks.data.state] }} <span class="secondary small">({{ summary(checks.data) }})</span></p>
+          <span class="spacer" />
+          <button type="button" class="btn btn-small" :aria-expanded="checksOpen" aria-controls="mb-checks" @click="showChecks = !checksOpen">
+            {{ checksOpen ? "Hide checks" : "Show checks" }}
+          </button>
+        </div>
+        <div v-show="checksOpen" id="mb-checks" class="checks-list"><ChecksList :statuses="checks.data.statuses" /></div>
       </div>
       <ul v-if="p.merge_blockers?.length" class="blockers" aria-label="What the rules still need">
         <li v-for="b in p.merge_blockers" :key="`${b.ruleset_id}:${b.kind}`" class="row">
@@ -146,6 +165,10 @@ function merge() {
 
 .row p {
   margin: 0;
+}
+
+.checks-list {
+  margin: var(--space-1) 0 0 var(--space-5);
 }
 
 .blockers {

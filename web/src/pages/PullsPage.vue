@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A repo's pull requests: open, merged or closed, with their branches,
 // review state and labels. New pull request starts at the compare page.
+import StatusIcon from "@/components/checks/StatusIcon.vue";
 import { headLabel } from "@/lib/pulls";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
@@ -81,6 +82,7 @@ const decision: Record<string, string> = { approved: "Approved", changes_request
           <div class="main">
             <div class="title-line">
               <RouterLink :to="pullLink(repoRef, p.number)" class="title">{{ p.issue.title }}</RouterLink>
+              <StatusIcon v-if="p.head.sha && p.issue.state === 'open'" :repo="repoRef" :sha="p.head.sha" />
               <span v-if="p.draft && !p.merged && p.issue.state === 'open'" class="tag tag-outline">Draft</span>
               <LabelChip v-for="l in p.issue.labels" :key="l.id" :name="l.name" :color="l.color" :to="issuesLink(repoRef, { labels: l.name })" />
             </div>

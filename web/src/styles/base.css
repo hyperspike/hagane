@@ -249,6 +249,10 @@ textarea {
   color: var(--color-danger-text);
 }
 
+.text-attention {
+  color: var(--color-attention-text);
+}
+
 .text-success {
   color: var(--color-success-text);
 }

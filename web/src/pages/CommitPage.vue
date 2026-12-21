@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // A commit: its message, author and parents, then its diff against the
 // first parent.
+import ChecksList from "@/components/checks/ChecksList.vue";
+import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
@@ -23,6 +25,8 @@ const view = useLoad(
   () => [repoRef.value, sha.value],
   () => call(api.GET("/repos/{owner}/{repo}/commits/{sha}", { params: { path: { ...repoRef.value, sha: sha.value }, query: { highlight: true } } })),
 );
+// The route may name the commit by a short id; checks are by the full one.
+const checks = useStatus(() => ({ repo: repoRef.value, sha: view.data?.commit.id }));
 const totals = computed(() => {
   const files = view.data?.files ?? [];
   return { files: files.length, additions: files.reduce((n, f) => n + f.additions, 0), deletions: files.reduce((n, f) => n + f.deletions, 0) };
@@ -54,6 +58,13 @@ const totals = computed(() => {
           </span>
           <span class="parents">commit <span class="sha">{{ shortSha(view.data.commit.id) }}</span></span>
         </div>
+      </section>
+      <section v-if="checks.data?.statuses.length" class="box" aria-labelledby="checks-h">
+        <h2 id="checks-h" class="box-header checks-h">
+          <Icon :name="stateIcon[checks.data.state]" :class="stateClass[checks.data.state]" />
+          Checks <span class="secondary small">{{ summary(checks.data) }}</span>
+        </h2>
+        <div class="checks-body"><ChecksList :statuses="checks.data.statuses" /></div>
       </section>
       <p class="summary">
         <Icon name="file" class="secondary" />
@@ -110,6 +121,18 @@ const totals = computed(() => {
   align-items: center;
   gap: 6px;
   color: var(--color-text-secondary);
+}
+
+.checks-h {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.checks-body {
+  padding: var(--space-2) var(--space-4);
 }
 
 .summary {

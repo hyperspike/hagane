@@ -105,6 +105,7 @@
   --color-danger-bg: #dc2626;
   --color-danger-text: oklch(0.53 0.17 27);
   --color-success-text: oklch(0.50 0.17 145);
+  --color-attention-text: oklch(0.52 0.12 70);
 }
 
 :root[data-theme="dark"] {
@@ -161,6 +162,7 @@
   --color-danger-bg: #b91c1c;
   --color-danger-text: oklch(0.72 0.19 27);
   --color-success-text: oklch(0.68 0.19 145);
+  --color-attention-text: oklch(0.80 0.14 80);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -218,6 +220,7 @@
     --color-danger-bg: #b91c1c;
     --color-danger-text: oklch(0.72 0.19 27);
     --color-success-text: oklch(0.68 0.19 145);
+    --color-attention-text: oklch(0.80 0.14 80);
   }
 }
 
