@@ -25,6 +25,7 @@ import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { done } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
+import { headLabel, headRepo } from "@/lib/pulls";
 import { groupThreads } from "@/lib/reviews";
 import { str, useThread } from "@/lib/thread";
 
@@ -104,7 +105,14 @@ const review = (event: "approve" | "request_changes" | "comment", body: string) 
     files.value?.reviewed();
   });
 const discard = () => t.act(() => done(api.DELETE("/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}", { params: { path: { ...at.value, review_id: pending.value!.id } } })));
-const canApply = computed(() => open.value && !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.branches.write") && !!p.value?.head.sha);
+// Applying pushes to the head: in a fork, viewer_can.update_branch says you may.
+const canApply = computed(
+  () =>
+    open.value &&
+    !repo.data?.archived &&
+    !!p.value?.head.sha &&
+    (p.value.head.cross_repo ? p.value.viewer_can.update_branch : !!repo.data?.viewer_permissions?.includes("repo.branches.write")),
+);
 const apply = (c: PullReviewComment) => t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/suggestions", { params: { path: at.value }, body: { comment_ids: [c.id] } })));
 const reply = (root: PullReviewComment, body: string) =>
   t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { body, in_reply_to: root.id, side: root.side } })));
@@ -181,8 +189,8 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
             <template v-if="p.merged"> merged {{ plural(p.commits, "commit") }} into </template>
             <template v-else> wants to merge {{ plural(p.commits, "commit") }} into </template>
             <RouterLink :to="treeLink(repoRef, p.base.ref)" class="branch">{{ p.base.ref }}</RouterLink> from
-            <RouterLink v-if="p.head.sha" :to="treeLink(repoRef, p.head.ref)" class="branch">{{ p.head.ref }}</RouterLink>
-            <span v-else class="branch">{{ p.head.ref }}</span>
+            <RouterLink v-if="p.head.sha && headRepo(p, repoRef)" :to="treeLink(headRepo(p, repoRef)!, p.head.ref)" class="branch">{{ headLabel(p) }}</RouterLink>
+            <span v-else class="branch">{{ headLabel(p) }}</span>
           </span>
         </template>
         <nav class="pull-tabs" aria-label="Pull request">

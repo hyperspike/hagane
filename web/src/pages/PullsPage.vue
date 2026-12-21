@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A repo's pull requests: open, merged or closed, with their branches,
 // review state and labels. New pull request starts at the compare page.
+import { headLabel } from "@/lib/pulls";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
@@ -89,7 +90,7 @@ const decision: Record<string, string> = { approved: "Approved", changes_request
               <template v-else-if="p.issue.state === 'closed' && p.issue.closed_at">closed <RelTime :at="p.issue.closed_at" /></template>
               <template v-else>opened <RelTime :at="p.issue.created_at" /></template>
               by <RouterLink :to="pullsLink(repoRef, { ...(state === 'open' ? {} : { state }), author: p.issue.author.login })" class="link-plain">{{ p.issue.author.login }}</RouterLink>
-              · <span class="mono">{{ p.head.ref }}</span> → <span class="mono">{{ p.base.ref }}</span>
+              · <span class="mono">{{ headLabel(p) }}</span> → <span class="mono">{{ p.base.ref }}</span>
               <template v-if="decision[p.review_decision] && !p.merged"> · <span :class="p.review_decision === 'approved' ? 'text-success' : 'text-danger'">{{ decision[p.review_decision] }}</span></template>
             </p>
           </div>

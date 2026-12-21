@@ -3,6 +3,7 @@
 // decision, behind its base, conflicts) and, for those who may, merging
 // and updating the branch. Merge sends the head commit shown, so a push
 // since then is refused (409 head_moved) rather than merged unseen.
+import { headLabel } from "@/lib/pulls";
 import { computed, ref, watch } from "vue";
 import type { MergeMethod, Pull } from "@/api/types";
 import Icon from "@/components/Icon.vue";
@@ -22,7 +23,7 @@ const method = ref<MergeMethod>("merge");
 const title = ref("");
 const del = ref(false);
 const defaultTitle = computed(() =>
-  method.value === "squash" ? `${p.value.issue.title} (#${p.value.number})` : `Merge pull request #${p.value.number} from ${p.value.head.ref}`,
+  method.value === "squash" ? `${p.value.issue.title} (#${p.value.number})` : `Merge pull request #${p.value.number} from ${headLabel(p.value)}`,
 );
 watch(defaultTitle, (t) => (title.value = t), { immediate: true });
 const methods: { value: MergeMethod; label: string }[] = [
@@ -78,7 +79,7 @@ function merge() {
           </p>
         </li>
       </ul>
-      <div v-if="!p.head.sha" class="row"><Icon name="alert" class="text-danger" /><p>The head branch <span class="mono">{{ p.head.ref }}</span> is gone.</p></div>
+      <div v-if="!p.head.sha" class="row"><Icon name="alert" class="text-danger" /><p>The head branch <span class="mono">{{ headLabel(p) }}</span> is gone.</p></div>
       <div v-else-if="p.behind" class="row">
         <Icon name="sync" class="muted" />
         <p>{{ plural(p.behind, "commit") }} behind <span class="mono">{{ p.base.ref }}</span>.</p>
@@ -114,7 +115,8 @@ function merge() {
           <label for="mb-title">Commit message</label>
           <input id="mb-title" v-model="title" class="input" maxlength="256" />
         </div>
-        <label class="choice">
+        <!-- A fork's branch is its owner's to delete. -->
+        <label v-if="!p.head.cross_repo" class="choice">
           <input v-model="del" type="checkbox" />
           <span><span>Delete <span class="mono">{{ p.head.ref }}</span> after merging</span></span>
         </label>
