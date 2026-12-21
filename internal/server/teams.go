@@ -185,7 +185,8 @@ func (s *Server) ListTeamMembers(ctx context.Context, req api.ListTeamMembersReq
 			page.NextCursor = encodeCursor(rows[limit-1].Login)
 			break
 		}
-		page.Items = append(page.Items, api.TeamMember{Login: r.Login, Kind: api.TeamMemberKind(r.Kind), DisplayName: r.DisplayName})
+		page.Items = append(page.Items, api.TeamMember{Login: r.Login, Kind: api.TeamMemberKind(r.Kind), DisplayName: r.DisplayName,
+			Role: api.TeamRole(r.Role)})
 	}
 	return api.ListTeamMembers200JSONResponse(page), nil
 }
@@ -216,7 +217,11 @@ func (s *Server) AddTeamMember(ctx context.Context, req api.AddTeamMemberRequest
 	if err != nil {
 		return nil, err
 	}
-	if err := q(ctx).AddTeamMember(ctx, db.AddTeamMemberParams{TeamID: t.ID, PrincipalID: pid}); err != nil {
+	role := api.Member
+	if req.Body != nil && req.Body.Role != "" {
+		role = req.Body.Role
+	}
+	if err := q(ctx).AddTeamMember(ctx, db.AddTeamMemberParams{TeamID: t.ID, PrincipalID: pid, Role: string(role)}); err != nil {
 		return nil, internalError(err)
 	}
 	audited(ctx, t)

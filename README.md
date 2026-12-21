@@ -68,10 +68,11 @@ Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL
 **Teams.** A team is in one org (`/api/v1/orgs/{org}/teams`), with members and a role on each of its repos (`PUT .../teams/{team}/repos/{repo}` with `{"role": "write"}`). Its members are members of the org (the built-in `member` role) and hold the team's repo roles. That's in the permission function, so the API, RLS and gitdb all see it at once:
 - members are the enterprise's users and bots, added by login, or the members of an IdP group (`PUT .../teams/{team}/idp-group`, from the groups `GET /api/v1/orgs/{org}/idp-groups` lists). A linked team's members can't be changed by hand. Linking drops its own list, and unlinking leaves it empty;
 - org owners manage teams (`org.teams.write`) and members see them (`org.teams.read`). Agents may read teams but not change them;
+- a team's maintainers (`PUT .../members/{login}` with `{"role": "maintainer"}`) add, promote and remove its members and rename and describe it, as the built-in team role `maintainer` allows. Org owners hold that role on every team. Deleting a team, its repo roles and its IdP group stay the owners', and a trigger keeps that so under RLS too. An IdP-linked team has no maintainers: the IdP manages its members;
 - a team's repo list shows only the repos the caller can see;
 - deleting a team takes its access away at once. Its slug is then free for a new team, which starts empty.
 
-Not yet: team maintainers, nested teams, and teams in a repo transfer.
+Not yet: nested teams, and teams in a repo transfer.
 
 **gitdb asks Hagane.** With `HAGANE_AUTHZ_LISTEN` set, `hagane serve` also serves gitdb's AuthzProvider. gitdb's router then asks Hagane about every git fetch and push and every gitdb API call, and gitdb's own grants count for nothing:
 - principals and repos are named by gitdb's ids. `hagane sync-gitdb-users` creates Hagane's users and bots in gitdb and records their ids (agents act through Hagane's API). A re-run is safe: a user gitdb already has is looked up, and one a gitdb admin disabled stays disabled, with a warning. An account gitdb has and Hagane doesn't is refused;

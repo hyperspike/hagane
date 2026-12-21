@@ -8,7 +8,7 @@ package specmeta
 type Operation struct {
 	ID, Method, Path string
 	Permission       string
-	Resource         string   // repo, org or self
+	Resource         string   // repo, org, team or self
 	Surface          string   // both, public or ui
 	AuditEvent       string   // empty for reads
 	Agent            string   // allow, approve or deny
@@ -18,7 +18,7 @@ type Operation struct {
 // Operations by operationId.
 var Operations = map[string]Operation{
 	"acceptRepositoryTransfer": {ID: "acceptRepositoryTransfer", Method: "POST", Path: "/repos/{owner}/{repo}/transfer/accept", Permission: "repo.transfer.respond", Resource: "repo", Surface: "both", AuditEvent: "repo.transfer.accepted", Agent: "deny", Scopes: []string{"repo:admin"}},
-	"addTeamMember":            {ID: "addTeamMember", Method: "PUT", Path: "/orgs/{org}/teams/{team}/members/{login}", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "team.member.added", Agent: "deny", Scopes: []string{"org:teams"}},
+	"addTeamMember":            {ID: "addTeamMember", Method: "PUT", Path: "/orgs/{org}/teams/{team}/members/{login}", Permission: "team.members.write", Resource: "team", Surface: "both", AuditEvent: "team.member.added", Agent: "deny", Scopes: []string{"org:teams"}},
 	"approveApproval":          {ID: "approveApproval", Method: "POST", Path: "/approvals/{approval_id}/approve", Permission: "approvals.decide", Resource: "self", Surface: "both", AuditEvent: "approval.granted", Agent: "deny", Scopes: []string{"approvals"}},
 	"cancelRepositoryTransfer": {ID: "cancelRepositoryTransfer", Method: "DELETE", Path: "/repos/{owner}/{repo}/transfer", Permission: "repo.transfer", Resource: "repo", Surface: "both", AuditEvent: "repo.transfer.cancelled", Agent: "deny", Scopes: []string{"repo:admin"}},
 	"compareCommits":           {ID: "compareCommits", Method: "GET", Path: "/repos/{owner}/{repo}/compare", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
@@ -55,7 +55,7 @@ var Operations = map[string]Operation{
 	"listTeams":                {ID: "listTeams", Method: "GET", Path: "/orgs/{org}/teams", Permission: "org.teams.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:teams", "org:teams:read"}},
 	"rejectApproval":           {ID: "rejectApproval", Method: "POST", Path: "/approvals/{approval_id}/reject", Permission: "approvals.decide", Resource: "self", Surface: "both", AuditEvent: "approval.rejected", Agent: "deny", Scopes: []string{"approvals"}},
 	"rejectRepositoryTransfer": {ID: "rejectRepositoryTransfer", Method: "POST", Path: "/repos/{owner}/{repo}/transfer/reject", Permission: "repo.transfer.respond", Resource: "repo", Surface: "both", AuditEvent: "repo.transfer.rejected", Agent: "deny", Scopes: []string{"repo:admin"}},
-	"removeTeamMember":         {ID: "removeTeamMember", Method: "DELETE", Path: "/orgs/{org}/teams/{team}/members/{login}", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "team.member.removed", Agent: "deny", Scopes: []string{"org:teams"}},
+	"removeTeamMember":         {ID: "removeTeamMember", Method: "DELETE", Path: "/orgs/{org}/teams/{team}/members/{login}", Permission: "team.members.write", Resource: "team", Surface: "both", AuditEvent: "team.member.removed", Agent: "deny", Scopes: []string{"org:teams"}},
 	"removeTeamRepository":     {ID: "removeTeamRepository", Method: "DELETE", Path: "/orgs/{org}/teams/{team}/repos/{repo}", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "team.repo.removed", Agent: "deny", Scopes: []string{"org:teams"}},
 	"renameBranch":             {ID: "renameBranch", Method: "POST", Path: "/repos/{owner}/{repo}/branches/{branch}/rename", Permission: "repo.branches.write", Resource: "repo", Surface: "both", AuditEvent: "branch.renamed", Agent: "approve", Scopes: []string{"repo:admin", "repo:write"}},
 	"replaceProperties":        {ID: "replaceProperties", Method: "PUT", Path: "/repos/{owner}/{repo}/properties", Permission: "repo.properties.write", Resource: "repo", Surface: "both", AuditEvent: "repo.properties.updated", Agent: "deny", Scopes: []string{"repo:admin"}},
@@ -67,7 +67,7 @@ var Operations = map[string]Operation{
 	"transferRepository":       {ID: "transferRepository", Method: "POST", Path: "/repos/{owner}/{repo}/transfer", Permission: "repo.transfer", Resource: "repo", Surface: "both", AuditEvent: "repo.transfer.started", Agent: "deny", Scopes: []string{"repo:admin"}},
 	"unlinkTeamIdpGroup":       {ID: "unlinkTeamIdpGroup", Method: "DELETE", Path: "/orgs/{org}/teams/{team}/idp-group", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "team.group.unlinked", Agent: "deny", Scopes: []string{"org:teams"}},
 	"updateRepository":         {ID: "updateRepository", Method: "PATCH", Path: "/repos/{owner}/{repo}", Permission: "repo.settings.write", Resource: "repo", Surface: "both", AuditEvent: "repo.updated", Agent: "approve", Scopes: []string{"repo:admin"}},
-	"updateTeam":               {ID: "updateTeam", Method: "PATCH", Path: "/orgs/{org}/teams/{team}", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "team.updated", Agent: "deny", Scopes: []string{"org:teams"}},
+	"updateTeam":               {ID: "updateTeam", Method: "PATCH", Path: "/orgs/{org}/teams/{team}", Permission: "team.settings.write", Resource: "team", Surface: "both", AuditEvent: "team.updated", Agent: "deny", Scopes: []string{"org:teams"}},
 }
 
 // ByHandler maps the name oapi-codegen passes to strict middleware (the
@@ -146,26 +146,29 @@ var Permissions = map[string]string{
 	"repo.settings.write":   "repo",
 	"repo.transfer":         "repo",
 	"repo.transfer.respond": "repo",
+	"team.members.write":    "team",
+	"team.settings.write":   "team",
 	"user.git.token":        "self",
 	"user.repos.create":     "self",
 }
 
 // Roles are the built-in presets, as "level/role", flattened through extends.
 var Roles = map[string][]string{
-	"org/member":    {"org.repos.list", "org.teams.read"},
-	"org/owner":     {"org.repos.create", "org.repos.list", "org.teams.read", "org.teams.write"},
-	"org/viewer":    {"org.repos.list"},
-	"repo/admin":    {"repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.settings.write", "repo.transfer", "repo.transfer.respond"},
-	"repo/maintain": {"repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.settings.write"},
-	"repo/read":     {"repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read"},
-	"repo/write":    {"repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read"},
+	"org/member":      {"org.repos.list", "org.teams.read"},
+	"org/owner":       {"org.repos.create", "org.repos.list", "org.teams.read", "org.teams.write"},
+	"org/viewer":      {"org.repos.list"},
+	"repo/admin":      {"repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.settings.write", "repo.transfer", "repo.transfer.respond"},
+	"repo/maintain":   {"repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.settings.write"},
+	"repo/read":       {"repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read"},
+	"repo/write":      {"repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read"},
+	"team/maintainer": {"team.members.write", "team.settings.write"},
 }
 
 // Scopes are OAuth scopes, flattened through extends to their permissions.
 var Scopes = map[string][]string{
 	"approvals":      []string{"approvals.decide", "approvals.read"},
 	"org:repos":      []string{"org.repos.create", "org.repos.list"},
-	"org:teams":      []string{"org.teams.read", "org.teams.write"},
+	"org:teams":      []string{"org.teams.read", "org.teams.write", "team.members.write", "team.settings.write"},
 	"org:teams:read": []string{"org.teams.read"},
 	"repo:admin":     []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.settings.write", "repo.transfer", "repo.transfer.respond", "user.git.token"},
 	"repo:read":      []string{"org.repos.list", "repo.contents.read", "repo.metadata.read", "repo.properties.read", "user.git.token"},

@@ -35,11 +35,22 @@ UpdateTeam:
     description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
 TeamMember:
   type: object
-  required: [login, kind, display_name]
+  required: [login, kind, display_name, role]
   properties:
     login: {type: string}
     kind: {type: string, enum: [user, bot]}
     display_name: {type: string}
+    role: {$ref: '#/TeamRole'}
+TeamRole:
+  type: string
+  enum: [member, maintainer]
+  description: 'A maintainer manages the team''s members, name and description. Members from an IdP group are members.'
+SetTeamMember:
+  type: object
+  properties:
+    role:
+      allOf: [{$ref: '#/TeamRole'}]
+      default: member
 TeamMemberPage:
   type: object
   required: [items]

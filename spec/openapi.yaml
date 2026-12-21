@@ -143,7 +143,7 @@ components:
             repo:admin: Administer repositories.
             org:repos: List and create org repositories.
             org:teams:read: See teams, their members and repositories.
-            org:teams: Manage teams, their members, repositories and IdP group.
+            org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -384,6 +384,10 @@ components:
       $ref: components/teams.yaml#/TeamMember
     TeamMemberPage:
       $ref: components/teams.yaml#/TeamMemberPage
+    TeamRole:
+      $ref: components/teams.yaml#/TeamRole
+    SetTeamMember:
+      $ref: components/teams.yaml#/SetTeamMember
     TeamRepository:
       $ref: components/teams.yaml#/TeamRepository
     TeamRepositoryPage:

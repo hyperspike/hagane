@@ -40,7 +40,7 @@ func TestTeamsOverGit(t *testing.T) {
 	if r, _ := alice.SetTeamRepositoryWithResponse(ctx, "acme", "gadgets", "gadgets", client.SetTeamRepository{Role: "write"}); r.StatusCode() != 200 {
 		t.Fatalf("grant: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := alice.AddTeamMemberWithResponse(ctx, "acme", "gadgets", "dave"); r.StatusCode() != 204 {
+	if r, _ := alice.AddTeamMemberWithResponse(ctx, "acme", "gadgets", "dave", client.SetTeamMember{}); r.StatusCode() != 204 {
 		t.Fatalf("add dave: %d %s", r.StatusCode(), r.Body)
 	}
 	waitFor(t, "dave's team grant", reads)

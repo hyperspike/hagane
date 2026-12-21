@@ -253,12 +253,14 @@ type Team struct {
 type TeamMember struct {
 	TeamID      uuid.UUID
 	PrincipalID uuid.UUID
+	Role        string
 }
 
 type TeamMembership struct {
 	TeamID      uuid.UUID
 	OrgID       uuid.UUID
 	PrincipalID uuid.UUID
+	Role        string
 }
 
 type TeamRepoGrant struct {

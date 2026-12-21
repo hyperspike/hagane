@@ -4,13 +4,21 @@ parameters:
   - $ref: '../openapi.yaml#/components/parameters/LoginParam'
 put:
   operationId: addTeamMember
-  summary: Add a member to a team
-  description: A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+  summary: Add a member to a team, or change their role
+  description: |
+    A user or bot of the org's enterprise, as a member (the default) or a
+    maintainer. The team's maintainers and the org's owners may. 409 when
+    the team takes its members from an IdP group.
   tags: [teams]
-  x-permission: org.teams.write
+  x-permission: team.members.write
   x-surface: both
   x-agent: deny
   x-audit: {event: team.member.added}
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetTeamMember'}
   responses:
     '204': {description: 'A member, already or now.'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
@@ -19,8 +27,9 @@ put:
 delete:
   operationId: removeTeamMember
   summary: Remove a member from a team
+  description: The team's maintainers and the org's owners may; a maintainer may leave.
   tags: [teams]
-  x-permission: org.teams.write
+  x-permission: team.members.write
   x-surface: both
   x-agent: deny
   x-audit: {event: team.member.removed}

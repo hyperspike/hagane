@@ -233,6 +233,24 @@ func (e TeamMemberKind) Valid() bool {
 	}
 }
 
+// Defines values for TeamRole.
+const (
+	Maintainer TeamRole = "maintainer"
+	Member     TeamRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the TeamRole enum.
+func (e TeamRole) Valid() bool {
+	switch e {
+	case Maintainer:
+		return true
+	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TransferState.
 const (
 	TransferStateAccepted  TransferState = "accepted"
@@ -818,6 +836,11 @@ type RepositoryPage struct {
 	NextCursor *string      `json:"next_cursor"`
 }
 
+// SetTeamMember defines model for SetTeamMember.
+type SetTeamMember struct {
+	Role *TeamRole `json:"role,omitempty"`
+}
+
 // SetTeamRepository defines model for SetTeamRepository.
 type SetTeamRepository struct {
 	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own.
@@ -863,6 +886,9 @@ type TeamMember struct {
 	DisplayName string         `json:"display_name"`
 	Kind        TeamMemberKind `json:"kind"`
 	Login       string         `json:"login"`
+
+	// Role A maintainer manages the team's members, name and description. Members from an IdP group are members.
+	Role TeamRole `json:"role"`
 }
 
 // TeamMemberKind defines model for TeamMember.Kind.
@@ -894,6 +920,9 @@ type TeamRepositoryPage struct {
 	Items      []TeamRepository `json:"items"`
 	NextCursor *string          `json:"next_cursor"`
 }
+
+// TeamRole A maintainer manages the team's members, name and description. Members from an IdP group are members.
+type TeamRole string
 
 // Topics defines model for Topics.
 type Topics struct {
@@ -1294,6 +1323,9 @@ type UpdateTeamJSONRequestBody = UpdateTeam
 // LinkTeamIdpGroupJSONRequestBody defines body for LinkTeamIdpGroup for application/json ContentType.
 type LinkTeamIdpGroupJSONRequestBody = LinkIdpGroup
 
+// AddTeamMemberJSONRequestBody defines body for AddTeamMember for application/json ContentType.
+type AddTeamMemberJSONRequestBody = SetTeamMember
+
 // SetTeamRepositoryJSONRequestBody defines body for SetTeamRepository for application/json ContentType.
 type SetTeamRepositoryJSONRequestBody = SetTeamRepository
 
@@ -1588,12 +1620,16 @@ type ClientInterface interface {
 
 	// UpdateTeamWithBody Rename or describe a team
 	//
+	// Its maintainers, and the org's owners.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PATCH /orgs/{org}/teams/{team} (the `UpdateTeam` operationId).
 	UpdateTeamWithBody(ctx context.Context, org OrgParam, team TeamParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateTeam Rename or describe a team
+	//
+	// Its maintainers, and the org's owners.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1636,15 +1672,32 @@ type ClientInterface interface {
 
 	// RemoveTeamMember Remove a member from a team
 	//
+	// The team's maintainers and the org's owners may; a maintainer may leave.
+	//
 	// Corresponds with DELETE /orgs/{org}/teams/{team}/members/{login} (the `RemoveTeamMember` operationId).
 	RemoveTeamMember(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddTeamMember Add a member to a team
+	// AddTeamMemberWithBody Add a member to a team, or change their role
 	//
-	// A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+	// A user or bot of the org's enterprise, as a member (the default) or a
+	// maintainer. The team's maintainers and the org's owners may. 409 when
+	// the team takes its members from an IdP group.
+	//
+	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
-	AddTeamMember(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AddTeamMemberWithBody(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTeamMember Add a member to a team, or change their role
+	//
+	// A user or bot of the org's enterprise, as a member (the default) or a
+	// maintainer. The team's maintainers and the org's owners may. 409 when
+	// the team takes its members from an IdP group.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
+	AddTeamMember(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, body AddTeamMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTeamRepositories List a team's repositories and roles
 	//
@@ -2222,6 +2275,8 @@ func (c *Client) GetTeam(ctx context.Context, org OrgParam, team TeamParam, reqE
 
 // UpdateTeamWithBody Rename or describe a team
 //
+// Its maintainers, and the org's owners.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PATCH /orgs/{org}/teams/{team} (the `UpdateTeam` operationId).
@@ -2238,6 +2293,8 @@ func (c *Client) UpdateTeamWithBody(ctx context.Context, org OrgParam, team Team
 }
 
 // UpdateTeam Rename or describe a team
+//
+// Its maintainers, and the org's owners.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2330,6 +2387,8 @@ func (c *Client) ListTeamMembers(ctx context.Context, org OrgParam, team TeamPar
 
 // RemoveTeamMember Remove a member from a team
 //
+// The team's maintainers and the org's owners may; a maintainer may leave.
+//
 // Corresponds with DELETE /orgs/{org}/teams/{team}/members/{login} (the `RemoveTeamMember` operationId).
 func (c *Client) RemoveTeamMember(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoveTeamMemberRequest(c.Server, org, team, login)
@@ -2343,13 +2402,38 @@ func (c *Client) RemoveTeamMember(ctx context.Context, org OrgParam, team TeamPa
 	return c.Client.Do(req)
 }
 
-// AddTeamMember Add a member to a team
+// AddTeamMemberWithBody Add a member to a team, or change their role
 //
-// A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+// A user or bot of the org's enterprise, as a member (the default) or a
+// maintainer. The team's maintainers and the org's owners may. 409 when
+// the team takes its members from an IdP group.
+//
+// Takes any type of body and a specified content type.
 //
 // Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
-func (c *Client) AddTeamMember(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddTeamMemberRequest(c.Server, org, team, login)
+func (c *Client) AddTeamMemberWithBody(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTeamMemberRequestWithBody(c.Server, org, team, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTeamMember Add a member to a team, or change their role
+//
+// A user or bot of the org's enterprise, as a member (the default) or a
+// maintainer. The team's maintainers and the org's owners may. 409 when
+// the team takes its members from an IdP group.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
+func (c *Client) AddTeamMember(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, body AddTeamMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTeamMemberRequest(c.Server, org, team, login, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3981,8 +4065,19 @@ func NewRemoveTeamMemberRequest(server string, org OrgParam, team TeamParam, log
 	return req, nil
 }
 
-// NewAddTeamMemberRequest constructs an http.Request for the AddTeamMember method
-func NewAddTeamMemberRequest(server string, org OrgParam, team TeamParam, login LoginParam) (*http.Request, error) {
+// NewAddTeamMemberRequest calls the generic AddTeamMember builder with application/json body
+func NewAddTeamMemberRequest(server string, org OrgParam, team TeamParam, login LoginParam, body AddTeamMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTeamMemberRequestWithBody(server, org, team, login, "application/json", bodyReader)
+}
+
+// NewAddTeamMemberRequestWithBody constructs an http.Request for the AddTeamMember method, with any body, and a specified content type
+func NewAddTeamMemberRequestWithBody(server string, org OrgParam, team TeamParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4021,10 +4116,12 @@ func NewAddTeamMemberRequest(server string, org OrgParam, team TeamParam, login 
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -6459,12 +6556,16 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateTeamWithBodyWithResponse Rename or describe a team
 	//
+	// Its maintainers, and the org's owners.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /orgs/{org}/teams/{team} (the `UpdateTeam` operationId).
 	UpdateTeamWithBodyWithResponse(ctx context.Context, org OrgParam, team TeamParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTeamResponse, error)
 
 	// UpdateTeamWithResponse Rename or describe a team
+	//
+	// Its maintainers, and the org's owners.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -6511,19 +6612,34 @@ type ClientWithResponsesInterface interface {
 
 	// RemoveTeamMemberWithResponse Remove a member from a team
 	//
+	// The team's maintainers and the org's owners may; a maintainer may leave.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /orgs/{org}/teams/{team}/members/{login} (the `RemoveTeamMember` operationId).
 	RemoveTeamMemberWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveTeamMemberResponse, error)
 
-	// AddTeamMemberWithResponse Add a member to a team
+	// AddTeamMemberWithBodyWithResponse Add a member to a team, or change their role
 	//
-	// A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+	// A user or bot of the org's enterprise, as a member (the default) or a
+	// maintainer. The team's maintainers and the org's owners may. 409 when
+	// the team takes its members from an IdP group.
 	//
-	// Returns a wrapper object for the known response body format(s).
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
-	AddTeamMemberWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error)
+	AddTeamMemberWithBodyWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error)
+
+	// AddTeamMemberWithResponse Add a member to a team, or change their role
+	//
+	// A user or bot of the org's enterprise, as a member (the default) or a
+	// maintainer. The team's maintainers and the org's owners may. 409 when
+	// the team takes its members from an IdP group.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
+	AddTeamMemberWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, body AddTeamMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error)
 
 	// ListTeamRepositoriesWithResponse List a team's repositories and roles
 	//
@@ -10269,6 +10385,8 @@ func (c *ClientWithResponses) GetTeamWithResponse(ctx context.Context, org OrgPa
 
 // UpdateTeamWithBodyWithResponse Rename or describe a team
 //
+// Its maintainers, and the org's owners.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PATCH /orgs/{org}/teams/{team} (the `UpdateTeam` operationId).
@@ -10281,6 +10399,8 @@ func (c *ClientWithResponses) UpdateTeamWithBodyWithResponse(ctx context.Context
 }
 
 // UpdateTeamWithResponse Rename or describe a team
+//
+// Its maintainers, and the org's owners.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10357,6 +10477,8 @@ func (c *ClientWithResponses) ListTeamMembersWithResponse(ctx context.Context, o
 
 // RemoveTeamMemberWithResponse Remove a member from a team
 //
+// The team's maintainers and the org's owners may; a maintainer may leave.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /orgs/{org}/teams/{team}/members/{login} (the `RemoveTeamMember` operationId).
@@ -10368,15 +10490,34 @@ func (c *ClientWithResponses) RemoveTeamMemberWithResponse(ctx context.Context, 
 	return ParseRemoveTeamMemberResponse(rsp)
 }
 
-// AddTeamMemberWithResponse Add a member to a team
+// AddTeamMemberWithBodyWithResponse Add a member to a team, or change their role
 //
-// A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+// A user or bot of the org's enterprise, as a member (the default) or a
+// maintainer. The team's maintainers and the org's owners may. 409 when
+// the team takes its members from an IdP group.
 //
-// Returns a wrapper object for the known response body format(s).
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
-func (c *ClientWithResponses) AddTeamMemberWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error) {
-	rsp, err := c.AddTeamMember(ctx, org, team, login, reqEditors...)
+func (c *ClientWithResponses) AddTeamMemberWithBodyWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error) {
+	rsp, err := c.AddTeamMemberWithBody(ctx, org, team, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTeamMemberResponse(rsp)
+}
+
+// AddTeamMemberWithResponse Add a member to a team, or change their role
+//
+// A user or bot of the org's enterprise, as a member (the default) or a
+// maintainer. The team's maintainers and the org's owners may. 409 when
+// the team takes its members from an IdP group.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/teams/{team}/members/{login} (the `AddTeamMember` operationId).
+func (c *ClientWithResponses) AddTeamMemberWithResponse(ctx context.Context, org OrgParam, team TeamParam, login LoginParam, body AddTeamMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error) {
+	rsp, err := c.AddTeamMember(ctx, org, team, login, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

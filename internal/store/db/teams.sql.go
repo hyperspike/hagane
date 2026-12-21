@@ -13,17 +13,42 @@ import (
 )
 
 const addTeamMember = `-- name: AddTeamMember :exec
-INSERT INTO team_members (team_id, principal_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+INSERT INTO team_members (team_id, principal_id, role) VALUES ($1, $2, $3)
+ON CONFLICT (team_id, principal_id) DO UPDATE SET role = EXCLUDED.role
 `
 
 type AddTeamMemberParams struct {
 	TeamID      uuid.UUID
 	PrincipalID uuid.UUID
+	Role        string
 }
 
 func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, addTeamMember, arg.TeamID, arg.PrincipalID)
+	_, err := q.db.Exec(ctx, addTeamMember, arg.TeamID, arg.PrincipalID, arg.Role)
 	return err
+}
+
+const authorizeTeam = `-- name: AuthorizeTeam :one
+SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held
+FROM hagane_authorize_team($1::text, $2::text)
+`
+
+type AuthorizeTeamParams struct {
+	OrgLogin string
+	Slug     string
+}
+
+type AuthorizeTeamRow struct {
+	TeamID    uuid.UUID
+	Effective []string
+	Held      []string
+}
+
+func (q *Queries) AuthorizeTeam(ctx context.Context, arg AuthorizeTeamParams) (AuthorizeTeamRow, error) {
+	row := q.db.QueryRow(ctx, authorizeTeam, arg.OrgLogin, arg.Slug)
+	var i AuthorizeTeamRow
+	err := row.Scan(&i.TeamID, &i.Effective, &i.Held)
+	return i, err
 }
 
 const clearTeamMembers = `-- name: ClearTeamMembers :exec
@@ -215,7 +240,7 @@ func (q *Queries) ListIdpGroups(ctx context.Context, arg ListIdpGroupsParams) ([
 }
 
 const listTeamMembers = `-- name: ListTeamMembers :many
-SELECT p.id, p.login, p.kind, p.display_name
+SELECT p.id, p.login, p.kind, p.display_name, x.role::text AS role
 FROM team_membership x JOIN principals p ON p.id = x.principal_id AND p.deleted_at IS NULL
 WHERE x.team_id = $1 AND p.login COLLATE "C" > $2::text
 ORDER BY p.login COLLATE "C"
@@ -233,6 +258,7 @@ type ListTeamMembersRow struct {
 	Login       string
 	Kind        string
 	DisplayName string
+	Role        string
 }
 
 func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams) ([]ListTeamMembersRow, error) {
@@ -249,6 +275,7 @@ func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams
 			&i.Login,
 			&i.Kind,
 			&i.DisplayName,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}

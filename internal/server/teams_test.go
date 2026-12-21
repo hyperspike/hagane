@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -68,11 +70,11 @@ func TestTeams(t *testing.T) {
 	cl, err := h.as(fixture.TokenCarol).ListTeamsWithResponse(ctx, "acme", nil)
 	want(t, "other enterprise lists", cl, err, 403)
 
-	m, err := alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "erin")
+	m, err := alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "erin", client.SetTeamMember{})
 	want(t, "add erin", m, err, 204)
-	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "erin")
+	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "erin", client.SetTeamMember{})
 	want(t, "add erin again", m, err, 204)
-	mc, err := alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "carol")
+	mc, err := alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "carol", client.SetTeamMember{})
 	want(t, "add another enterprise's user", mc, err, 404)
 
 	// A team member is an org member: she can list its teams.
@@ -120,7 +122,7 @@ func TestTeams(t *testing.T) {
 	want(t, "erin lists teams, removed", l3, err, 403)
 
 	// Deleting the team takes its access away.
-	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "erin")
+	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "platform-eng", "erin", client.SetTeamMember{})
 	want(t, "add erin back", m, err, 204)
 	del, err := alice.DeleteTeamWithResponse(ctx, "acme", "platform-eng")
 	want(t, "delete", del, err, 204)
@@ -171,7 +173,7 @@ func TestTeamIdpGroup(t *testing.T) {
 
 	c, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "Eng"})
 	want(t, "create", c, err, 201)
-	m, err := alice.AddTeamMemberWithResponse(ctx, "acme", "eng", "dave")
+	m, err := alice.AddTeamMemberWithResponse(ctx, "acme", "eng", "dave", client.SetTeamMember{})
 	want(t, "add dave by hand", m, err, 204)
 	sr, err := alice.SetTeamRepositoryWithResponse(ctx, "acme", "eng", "widgets", client.SetTeamRepository{Role: "read"})
 	want(t, "grant read", sr, err, 200)
@@ -186,7 +188,7 @@ func TestTeamIdpGroup(t *testing.T) {
 	if a := h.srv.Last(t); a.Event != "team.group.linked" {
 		t.Fatalf("audit %+v", a)
 	}
-	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "eng", "erin")
+	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "eng", "erin", client.SetTeamMember{})
 	want(t, "add by hand to a linked team", m, err, 409)
 
 	// SCIM puts erin in the group: she has the team's access.
@@ -213,4 +215,89 @@ func TestTeamIdpGroup(t *testing.T) {
 	if u.JSON200.IdpGroup != nil || u.JSON200.MembersCount != 0 {
 		t.Fatalf("unlinked %+v: dave's hand-added membership came back", u.JSON200)
 	}
+}
+
+// TestTeamMaintainers: a maintainer manages the team's members, name and
+// description, and nothing an owner keeps: deleting it, its repos, its
+// IdP group. RLS holds that line too.
+func TestTeamMaintainers(t *testing.T) {
+	h := newHarness(t)
+	addErin(t, h)
+	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
+
+	c, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "Ops"})
+	want(t, "create", c, err, 201)
+	m, err := alice.AddTeamMemberWithResponse(ctx, "acme", "ops", "dave", client.SetTeamMember{Role: ptr(client.Maintainer)})
+	want(t, "dave as maintainer", m, err, 204)
+	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "ops", "bob", client.SetTeamMember{})
+	want(t, "bob as member", m, err, 204)
+
+	ms, err := dave.ListTeamMembersWithResponse(ctx, "acme", "ops", nil)
+	want(t, "members", ms, err, 200)
+	roles := map[string]client.TeamRole{}
+	for _, x := range ms.JSON200.Items {
+		roles[x.Login] = x.Role
+	}
+	if roles["dave"] != client.Maintainer || roles["bob"] != client.Member {
+		t.Fatalf("roles %v", roles)
+	}
+
+	m, err = bob.AddTeamMemberWithResponse(ctx, "acme", "ops", "erin", client.SetTeamMember{})
+	want(t, "a member adds", m, err, 403)
+	m, err = dave.AddTeamMemberWithResponse(ctx, "acme", "ops", "erin", client.SetTeamMember{})
+	want(t, "the maintainer adds", m, err, 204)
+	rm, err := dave.RemoveTeamMemberWithResponse(ctx, "acme", "ops", "bob")
+	want(t, "the maintainer removes", rm, err, 204)
+	u, err := dave.UpdateTeamWithResponse(ctx, "acme", "ops", client.UpdateTeam{Description: ptr("on call")})
+	want(t, "the maintainer describes", u, err, 200)
+	if u.JSON200.Description != "on call" {
+		t.Fatalf("updated %+v", u.JSON200)
+	}
+	if a := h.srv.Last(t); a.Event != "team.updated" || a.Actor != "dave" {
+		t.Fatalf("audit %+v", a)
+	}
+
+	d, err := dave.DeleteTeamWithResponse(ctx, "acme", "ops")
+	want(t, "the maintainer deletes", d, err, 403)
+	sr, err := dave.SetTeamRepositoryWithResponse(ctx, "acme", "ops", "handbook", client.SetTeamRepository{Role: "admin"})
+	want(t, "the maintainer grants a repo", sr, err, 403)
+	o, err := dave.AddTeamMemberWithResponse(ctx, "acme", "other", "erin", client.SetTeamMember{})
+	want(t, "no such team", o, err, 404)
+	cr, err := h.as(fixture.TokenCarol).AddTeamMemberWithResponse(ctx, "acme", "ops", "erin", client.SetTeamMember{})
+	want(t, "another enterprise", cr, err, 404)
+
+	// Under RLS, a maintainer can't delete or relink the team either.
+	tx, err := h.srv.DB.App.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('hagane.principal_id', $1, true)`, fixture.Dave); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE teams SET deleted_at = now() WHERE slug = 'ops'`); err == nil ||
+		!strings.Contains(err.Error(), "org.teams.write") {
+		t.Fatalf("a maintainer soft-deletes the team in SQL: %v", err)
+	}
+
+	// No body at all is a member.
+	req, _ := http.NewRequest(http.MethodPut, h.ts.URL+"/api/v1/orgs/acme/teams/ops/members/bob", nil)
+	req.Header.Set("Authorization", "Bearer "+fixture.TokenDave)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != 204 {
+		t.Fatalf("add with no body: %d", res.StatusCode)
+	}
+
+	// Demoted, dave is a plain member.
+	m, err = alice.AddTeamMemberWithResponse(ctx, "acme", "ops", "dave", client.SetTeamMember{Role: ptr(client.Member)})
+	want(t, "demote dave", m, err, 204)
+	m, err = dave.AddTeamMemberWithResponse(ctx, "acme", "ops", "bob", client.SetTeamMember{})
+	want(t, "demoted dave adds", m, err, 403)
+	// An owner token narrowed to reading teams can't manage them.
+	m, err = h.as(fixture.TokenBobReadOnly).AddTeamMemberWithResponse(ctx, "acme", "ops", "bob", client.SetTeamMember{})
+	want(t, "read-only token", m, err, 403)
 }

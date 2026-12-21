@@ -163,6 +163,17 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if !slices.Contains(a.Effective, meta.Permission) {
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
+		case "team":
+			a, err := q(ctx).AuthorizeTeam(ctx, db.AuthorizeTeamParams{OrgLogin: r.PathValue("org"), Slug: r.PathValue("team")})
+			if store.NotFound(err) {
+				return nil, notFound()
+			}
+			if err != nil {
+				return nil, internalError(err)
+			}
+			if !slices.Contains(a.Effective, meta.Permission) {
+				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
+			}
 		case "self":
 			if p == nil {
 				return nil, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")

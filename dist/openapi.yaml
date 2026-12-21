@@ -230,9 +230,10 @@ paths:
     patch:
       operationId: updateTeam
       summary: Rename or describe a team
+      description: Its maintainers, and the org's owners.
       tags:
         - teams
-      x-permission: org.teams.write
+      x-permission: team.settings.write
       x-surface: both
       x-agent: deny
       x-audit:
@@ -306,15 +307,24 @@ paths:
       - $ref: '#/components/parameters/LoginParam'
     put:
       operationId: addTeamMember
-      summary: Add a member to a team
-      description: A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+      summary: Add a member to a team, or change their role
+      description: |
+        A user or bot of the org's enterprise, as a member (the default) or a
+        maintainer. The team's maintainers and the org's owners may. 409 when
+        the team takes its members from an IdP group.
       tags:
         - teams
-      x-permission: org.teams.write
+      x-permission: team.members.write
       x-surface: both
       x-agent: deny
       x-audit:
         event: team.member.added
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTeamMember'
       responses:
         '204':
           description: A member, already or now.
@@ -327,9 +337,10 @@ paths:
     delete:
       operationId: removeTeamMember
       summary: Remove a member from a team
+      description: The team's maintainers and the org's owners may; a maintainer may leave.
       tags:
         - teams
-      x-permission: org.teams.write
+      x-permission: team.members.write
       x-surface: both
       x-agent: deny
       x-audit:
@@ -1639,7 +1650,7 @@ components:
             repo:admin: Administer repositories.
             org:repos: List and create org repositories.
             org:teams:read: See teams, their members and repositories.
-            org:teams: Manage teams, their members, repositories and IdP group.
+            org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
     session:
@@ -2723,6 +2734,7 @@ components:
         - login
         - kind
         - display_name
+        - role
       properties:
         login:
           type: string
@@ -2733,6 +2745,8 @@ components:
             - bot
         display_name:
           type: string
+        role:
+          $ref: '#/components/schemas/TeamRole'
     TeamMemberPage:
       type: object
       required:
@@ -2745,6 +2759,19 @@ components:
         next_cursor:
           type: string
           nullable: true
+    TeamRole:
+      type: string
+      enum:
+        - member
+        - maintainer
+      description: A maintainer manages the team's members, name and description. Members from an IdP group are members.
+    SetTeamMember:
+      type: object
+      properties:
+        role:
+          allOf:
+            - $ref: '#/components/schemas/TeamRole'
+          default: member
     TeamRepository:
       type: object
       required:

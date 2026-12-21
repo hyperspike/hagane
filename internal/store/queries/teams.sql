@@ -31,7 +31,7 @@ RETURNING id;
 UPDATE teams SET deleted_at = sqlc.arg(now)::timestamptz WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: ListTeamMembers :many
-SELECT p.id, p.login, p.kind, p.display_name
+SELECT p.id, p.login, p.kind, p.display_name, x.role::text AS role
 FROM team_membership x JOIN principals p ON p.id = x.principal_id AND p.deleted_at IS NULL
 WHERE x.team_id = sqlc.arg(team_id) AND p.login COLLATE "C" > sqlc.arg(after)::text
 ORDER BY p.login COLLATE "C"
@@ -43,7 +43,8 @@ SELECT p.id FROM principals p JOIN teams t ON t.id = sqlc.arg(team_id) AND t.ent
 WHERE lower(p.login) = lower(sqlc.arg(login)) AND p.kind IN ('user', 'bot') AND p.deleted_at IS NULL;
 
 -- name: AddTeamMember :exec
-INSERT INTO team_members (team_id, principal_id) VALUES (sqlc.arg(team_id), sqlc.arg(principal_id)) ON CONFLICT DO NOTHING;
+INSERT INTO team_members (team_id, principal_id, role) VALUES (sqlc.arg(team_id), sqlc.arg(principal_id), sqlc.arg(role))
+ON CONFLICT (team_id, principal_id) DO UPDATE SET role = EXCLUDED.role;
 
 -- name: RemoveTeamMember :exec
 DELETE FROM team_members WHERE team_id = sqlc.arg(team_id) AND principal_id = sqlc.arg(principal_id);
@@ -100,3 +101,7 @@ WHERE g.deleted_at IS NULL
   AND (g.display_name COLLATE "C", g.id::text) > (sqlc.arg(after_name)::text, sqlc.arg(after_id)::text)
 ORDER BY g.display_name COLLATE "C", g.id::text
 LIMIT sqlc.arg(lim);
+
+-- name: AuthorizeTeam :one
+SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held
+FROM hagane_authorize_team(sqlc.arg(org_login)::text, sqlc.arg(slug)::text);

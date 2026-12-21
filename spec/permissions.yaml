@@ -5,6 +5,7 @@
 # middleware finds it in the request:
 #   repo: the {owner}/{repo} or {repo_id} path parameters
 #   org:  the {org} path parameter
+#   team: the {org}/{team} path parameters
 #   self: the caller (no resource in the path)
 #
 # Roles are data: built-in roles are presets, and custom roles (enterprise,
@@ -57,7 +58,13 @@ permissions:
     description: See the org's teams, their members and their repositories.
   org.teams.write:
     resource: org
-    description: Create, change and delete teams; manage their members, repositories and IdP group.
+    description: Create and delete teams; give them repositories and an IdP group. Holds team maintainer on every team.
+  team.members.write:
+    resource: team
+    description: Add, promote and remove a team's members.
+  team.settings.write:
+    resource: team
+    description: Rename and describe a team.
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
@@ -91,7 +98,7 @@ scopes:
     permissions: [org.teams.read]
   org:teams:
     extends: org:teams:read
-    permissions: [org.teams.write]
+    permissions: [org.teams.write, team.members.write, team.settings.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -123,3 +130,8 @@ roles:
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write]
+  team:
+    # A team's maintainers, and the org's owners (org.teams.write) on every
+    # team in the org.
+    maintainer:
+      permissions: [team.members.write, team.settings.write]

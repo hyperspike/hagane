@@ -85,7 +85,10 @@ export interface paths {
         delete: operations["deleteTeam"];
         options?: never;
         head?: never;
-        /** Rename or describe a team */
+        /**
+         * Rename or describe a team
+         * @description Its maintainers, and the org's owners.
+         */
         patch: operations["updateTeam"];
         trace?: never;
     };
@@ -128,12 +131,17 @@ export interface paths {
         };
         get?: never;
         /**
-         * Add a member to a team
-         * @description A user or bot of the org's enterprise. 409 when the team takes its members from an IdP group.
+         * Add a member to a team, or change their role
+         * @description A user or bot of the org's enterprise, as a member (the default) or a
+         *     maintainer. The team's maintainers and the org's owners may. 409 when
+         *     the team takes its members from an IdP group.
          */
         put: operations["addTeamMember"];
         post?: never;
-        /** Remove a member from a team */
+        /**
+         * Remove a member from a team
+         * @description The team's maintainers and the org's owners may; a maintainer may leave.
+         */
         delete: operations["removeTeamMember"];
         options?: never;
         head?: never;
@@ -1257,10 +1265,20 @@ export interface components {
             /** @enum {string} */
             kind: "user" | "bot";
             display_name: string;
+            role: components["schemas"]["TeamRole"];
         };
         TeamMemberPage: {
             items: components["schemas"]["TeamMember"][];
             next_cursor?: string | null;
+        };
+        /**
+         * @description A maintainer manages the team's members, name and description. Members from an IdP group are members.
+         * @enum {string}
+         */
+        TeamRole: "member" | "maintainer";
+        SetTeamMember: {
+            /** @default member */
+            role: components["schemas"]["TeamRole"];
         };
         TeamRepository: {
             /** @description The repository's name in the org. */
@@ -1723,7 +1741,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetTeamMember"];
+            };
+        };
         responses: {
             /** @description A member, already or now. */
             204: {

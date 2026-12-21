@@ -19,8 +19,9 @@ get:
 patch:
   operationId: updateTeam
   summary: Rename or describe a team
+  description: Its maintainers, and the org's owners.
   tags: [teams]
-  x-permission: org.teams.write
+  x-permission: team.settings.write
   x-surface: both
   x-agent: deny
   x-audit: {event: team.updated}
