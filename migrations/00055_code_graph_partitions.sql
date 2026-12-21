@@ -38,6 +38,19 @@
 -- stack) and adds a column to code_node_embeddings and code_external_refs.
 -- One transaction: it applies whole or not at all. Graph ingests and reads
 -- stop while it runs.
+--
+-- It takes every lock it needs first, so servers still running the previous
+-- release wait for it instead of deadlocking with it. Without this, setup.sh
+-- on the LAN stack failed with 40P01: the graph worker's DueSimilarityGraphs
+-- held code_graphs and waited on code_node_embeddings (locked by the first
+-- ALTER below), while DROP TABLE code_edges_unpartitioned, dropping its
+-- foreign key, waited on code_graphs. code_graphs comes first because readers
+-- take it first. scopes is only referenced by the new foreign keys, so it is
+-- locked against writes, not reads.
+LOCK TABLE code_graphs, code_nodes, code_edges, code_node_embeddings,
+    code_external_refs, code_callback_summaries, code_edge_vias
+    IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE scopes IN SHARE ROW EXCLUSIVE MODE;
 
 -- Foreign keys into the old tables.
 ALTER TABLE code_node_embeddings DROP CONSTRAINT code_node_embeddings_node_id_graph_id_scope_id_fkey;

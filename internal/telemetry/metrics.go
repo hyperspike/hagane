@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,6 +48,9 @@ type Metrics struct {
 
 	agents  *agentMetrics
 	lookups *lookupMetrics
+
+	poolsOnce sync.Once
+	pools     *poolCollector
 }
 
 // New registers the process, Go and build collectors and every metric.
@@ -247,9 +251,16 @@ func (x *MirrorMetrics) PushFailed(repo string, _ error) {
 func (x *MirrorMetrics) SecretDetected(repo string) { x.m.mirrorSecrets.WithLabelValues(repo).Inc() }
 func (x *MirrorMetrics) Held(repo string)           { x.m.mirrorHeld.WithLabelValues(repo).Inc() }
 
-// RegisterPool exports pgxpool statistics for one pool.
+// RegisterPool exports pgxpool statistics for one pool, labelled name. A
+// process may register several pools (serve has app and app_dependency):
+// they share one collector, since Prometheus refuses a second collector
+// with the same descriptors.
 func (m *Metrics) RegisterPool(pool *pgxpool.Pool, name string) {
-	m.Registry.MustRegister(&poolCollector{pool: pool, name: name})
+	m.poolsOnce.Do(func() {
+		m.pools = &poolCollector{}
+		m.Registry.MustRegister(m.pools)
+	})
+	m.pools.add(pool, name)
 }
 
 var (
@@ -264,8 +275,19 @@ var (
 )
 
 type poolCollector struct {
+	mu    sync.Mutex
+	pools []namedPool
+}
+
+type namedPool struct {
 	pool *pgxpool.Pool
 	name string
+}
+
+func (c *poolCollector) add(pool *pgxpool.Pool, name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pools = append(c.pools, namedPool{pool, name})
 }
 
 func (c *poolCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -275,12 +297,21 @@ func (c *poolCollector) Describe(ch chan<- *prometheus.Desc) {
 }
 
 func (c *poolCollector) Collect(ch chan<- prometheus.Metric) {
-	s := c.pool.Stat()
+	c.mu.Lock()
+	pools := append([]namedPool(nil), c.pools...)
+	c.mu.Unlock()
+	for _, p := range pools {
+		collectPool(ch, p.pool, p.name)
+	}
+}
+
+func collectPool(ch chan<- prometheus.Metric, pool *pgxpool.Pool, name string) {
+	s := pool.Stat()
 	g := func(d *prometheus.Desc, v float64) {
-		ch <- prometheus.MustNewConstMetric(d, prometheus.GaugeValue, v, c.name)
+		ch <- prometheus.MustNewConstMetric(d, prometheus.GaugeValue, v, name)
 	}
 	k := func(d *prometheus.Desc, v float64) {
-		ch <- prometheus.MustNewConstMetric(d, prometheus.CounterValue, v, c.name)
+		ch <- prometheus.MustNewConstMetric(d, prometheus.CounterValue, v, name)
 	}
 	g(poolAcquired, float64(s.AcquiredConns()))
 	g(poolIdle, float64(s.IdleConns()))

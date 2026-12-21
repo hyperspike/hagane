@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestRoute(t *testing.T) {
@@ -66,5 +68,34 @@ func TestGraphCollector(t *testing.T) {
 	fail = true
 	if g := got(); g["codeboard_graph_scrape_error"] != 1 || len(g) != 2 {
 		t.Fatalf("on error: %v", g)
+	}
+}
+
+// serve registers two pools (app and app_dependency); a collector per pool
+// panicked with "duplicate metrics collector registration attempted".
+func TestRegisterPoolTwice(t *testing.T) {
+	m := New("serve", "test")
+	for _, name := range []string{"app", "app_dependency"} {
+		pool, err := pgxpool.New(context.Background(), "postgres://u@127.0.0.1:1/db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		m.RegisterPool(pool, name)
+	}
+	mfs, err := m.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, mf := range mfs {
+		if mf.GetName() == "codeboard_db_pool_max_connections" {
+			for _, metric := range mf.GetMetric() {
+				got = append(got, metric.GetLabel()[0].GetValue())
+			}
+		}
+	}
+	if strings.Join(got, ",") != "app,app_dependency" {
+		t.Fatalf("pool series = %v, want app and app_dependency", got)
 	}
 }
