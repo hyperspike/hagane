@@ -1,0 +1,43 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getAuditSettings
+  summary: Get the audit log's retention and status
+  tags: [audit]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateAuditSettings
+  summary: Set how long audit records are kept
+  description: |
+    Records older than retention_days are removed, but only through a
+    record anchored in object storage that every enabled stream has
+    delivered, so the chain still verifies and the SIEM has them.
+  tags: [audit]
+  x-permission: enterprise.audit.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: audit.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateAuditSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

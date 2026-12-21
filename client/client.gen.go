@@ -83,6 +83,24 @@ func (e ApprovalState) Valid() bool {
 	}
 }
 
+// Defines values for AuditStreamKind.
+const (
+	Https     AuditStreamKind = "https"
+	SplunkHec AuditStreamKind = "splunk_hec"
+)
+
+// Valid indicates whether the value is a known member of the AuditStreamKind enum.
+func (e AuditStreamKind) Valid() bool {
+	switch e {
+	case Https:
+		return true
+	case SplunkHec:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BlobViewMode.
 const (
 	BlobViewModeN100644 BlobViewMode = "100644"
@@ -584,6 +602,42 @@ func (e Visibility) Valid() bool {
 	}
 }
 
+// Defines values for ExportEnterpriseAuditLogParamsFormat.
+const (
+	ExportEnterpriseAuditLogParamsFormatCsv   ExportEnterpriseAuditLogParamsFormat = "csv"
+	ExportEnterpriseAuditLogParamsFormatJsonl ExportEnterpriseAuditLogParamsFormat = "jsonl"
+)
+
+// Valid indicates whether the value is a known member of the ExportEnterpriseAuditLogParamsFormat enum.
+func (e ExportEnterpriseAuditLogParamsFormat) Valid() bool {
+	switch e {
+	case ExportEnterpriseAuditLogParamsFormatCsv:
+		return true
+	case ExportEnterpriseAuditLogParamsFormatJsonl:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportOrgAuditLogParamsFormat.
+const (
+	ExportOrgAuditLogParamsFormatCsv   ExportOrgAuditLogParamsFormat = "csv"
+	ExportOrgAuditLogParamsFormatJsonl ExportOrgAuditLogParamsFormat = "jsonl"
+)
+
+// Valid indicates whether the value is a known member of the ExportOrgAuditLogParamsFormat enum.
+func (e ExportOrgAuditLogParamsFormat) Valid() bool {
+	switch e {
+	case ExportOrgAuditLogParamsFormatCsv:
+		return true
+	case ExportOrgAuditLogParamsFormatJsonl:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListOrgRepositoriesParamsState.
 const (
 	ListOrgRepositoriesParamsStateActive  ListOrgRepositoriesParamsState = "active"
@@ -740,6 +794,27 @@ type ApprovalPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
+// AuditAnchor defines model for AuditAnchor.
+type AuditAnchor struct {
+	At time.Time `json:"at"`
+
+	// Hash The chain's hash at seq, hex.
+	Hash string `json:"hash"`
+
+	// Location Where it is kept, such as s3://bucket/key?versionId=...
+	Location string `json:"location"`
+
+	// RetainUntil Object Lock keeps it unchangeable until then.
+	RetainUntil time.Time `json:"retain_until"`
+	Seq         int64     `json:"seq"`
+}
+
+// AuditAnchorPage defines model for AuditAnchorPage.
+type AuditAnchorPage struct {
+	Items      []AuditAnchor `json:"items"`
+	NextCursor *string       `json:"next_cursor"`
+}
+
 // AuditEvent defines model for AuditEvent.
 type AuditEvent struct {
 	// Actor The principal's login when it acted (kept after it is gone).
@@ -791,11 +866,66 @@ type AuditEventPage struct {
 	NextCursor *string      `json:"next_cursor"`
 }
 
+// AuditSettings defines model for AuditSettings.
+type AuditSettings struct {
+	AnchoredAt *time.Time `json:"anchored_at"`
+
+	// AnchoredSeq The newest record anchored in object storage; 0 for none.
+	AnchoredSeq int64 `json:"anchored_seq"`
+	HeadSeq     int64 `json:"head_seq"`
+
+	// PrunedThrough The last record removed by retention; 0 for none.
+	PrunedThrough int64 `json:"pruned_through"`
+
+	// RetentionDays Records older than this are removed, once anchored and delivered to every enabled stream. Null keeps them.
+	RetentionDays *int `json:"retention_days"`
+}
+
+// AuditStream defines model for AuditStream.
+type AuditStream struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeliveredSeq Records through this seq have been delivered.
+	DeliveredSeq int64              `json:"delivered_seq"`
+	Enabled      bool               `json:"enabled"`
+	Id           openapi_types.UUID `json:"id"`
+
+	// Kind https: POSTs batches of JSON lines (application/x-ndjson), each an
+	// AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
+	// under the secret (X-Hagane-Signature: sha256=<hex>). splunk_hec: POSTs
+	// to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
+	Kind          AuditStreamKind `json:"kind"`
+	LastAttemptAt *time.Time      `json:"last_attempt_at"`
+
+	// LastError The last attempt's error; empty once one succeeds.
+	LastError     string     `json:"last_error"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	Name          string     `json:"name"`
+	Url           string     `json:"url"`
+}
+
+// AuditStreamKind https: POSTs batches of JSON lines (application/x-ndjson), each an
+// AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
+// under the secret (X-Hagane-Signature: sha256=<hex>). splunk_hec: POSTs
+// to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
+type AuditStreamKind string
+
+// AuditStreamPage defines model for AuditStreamPage.
+type AuditStreamPage struct {
+	Items []AuditStream `json:"items"`
+}
+
 // AuditVerification defines model for AuditVerification.
 type AuditVerification struct {
+	// AnchorsChecked Records checked against their anchor in object storage.
+	AnchorsChecked int64 `json:"anchors_checked"`
+
 	// BrokenAt The first record (or gap) that doesn't.
 	BrokenAt *int64 `json:"broken_at"`
 	Checked  int64  `json:"checked"`
+
+	// FirstSeq Where it started: from_seq, or the first record kept after retention removed older ones.
+	FirstSeq int64 `json:"first_seq"`
 
 	// LastHash The hash of the last record checked, hex: anchor it to compare later.
 	LastHash string `json:"last_hash"`
@@ -953,6 +1083,24 @@ type CreateAgent struct {
 	DisplayName  *string            `json:"display_name,omitempty"`
 	Login        string             `json:"login"`
 	Repositories *[]AgentRepository `json:"repositories,omitempty"`
+}
+
+// CreateAuditStream defines model for CreateAuditStream.
+type CreateAuditStream struct {
+	// Backfill Deliver every record kept, not only those from now on.
+	Backfill *bool `json:"backfill,omitempty"`
+	Enabled  *bool `json:"enabled,omitempty"`
+
+	// Kind https: POSTs batches of JSON lines (application/x-ndjson), each an
+	// AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
+	// under the secret (X-Hagane-Signature: sha256=<hex>). splunk_hec: POSTs
+	// to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
+	Kind AuditStreamKind `json:"kind"`
+	Name string          `json:"name"`
+
+	// Secret The HMAC key, or the HEC token. It is never shown again.
+	Secret string `json:"secret"`
+	Url    string `json:"url"`
 }
 
 // CreateBot defines model for CreateBot.
@@ -1656,6 +1804,19 @@ type UpdateAgent struct {
 	DisplayName *string `json:"display_name,omitempty"`
 }
 
+// UpdateAuditSettings defines model for UpdateAuditSettings.
+type UpdateAuditSettings struct {
+	RetentionDays *int `json:"retention_days"`
+}
+
+// UpdateAuditStream defines model for UpdateAuditStream.
+type UpdateAuditStream struct {
+	Enabled *bool   `json:"enabled,omitempty"`
+	Name    *string `json:"name,omitempty"`
+	Secret  *string `json:"secret,omitempty"`
+	Url     *string `json:"url,omitempty"`
+}
+
 // UpdateBot defines model for UpdateBot.
 type UpdateBot struct {
 	Description *string `json:"description,omitempty"`
@@ -1790,6 +1951,9 @@ type RoleNameParam = string
 // RulesetIDParam defines model for RulesetIDParam.
 type RulesetIDParam = openapi_types.UUID
 
+// StreamIDParam defines model for StreamIDParam.
+type StreamIDParam = openapi_types.UUID
+
 // TeamParam defines model for TeamParam.
 type TeamParam = string
 
@@ -1840,6 +2004,33 @@ type ListEnterpriseAuditLogParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListAuditAnchorsParams defines parameters for ListAuditAnchors.
+type ListAuditAnchorsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ExportEnterpriseAuditLogParams defines parameters for ExportEnterpriseAuditLog.
+type ExportEnterpriseAuditLogParams struct {
+	Format *ExportEnterpriseAuditLogParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+	Actor  *string                               `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Event An event, or a prefix ending in a dot.
+	Event    *string    `form:"event,omitempty" json:"event,omitempty"`
+	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
+	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	Until    *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// FromSeq The first record, by seq (oldest first).
+	FromSeq *int64  `form:"from_seq,omitempty" json:"from_seq,omitempty"`
+	Limit   *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Org     *string `form:"org,omitempty" json:"org,omitempty"`
+}
+
+// ExportEnterpriseAuditLogParamsFormat defines parameters for ExportEnterpriseAuditLog.
+type ExportEnterpriseAuditLogParamsFormat string
+
 // VerifyEnterpriseAuditLogParams defines parameters for VerifyEnterpriseAuditLog.
 type VerifyEnterpriseAuditLogParams struct {
 	FromSeq *int64 `form:"from_seq,omitempty" json:"from_seq,omitempty"`
@@ -1887,6 +2078,25 @@ type ListOrgAuditLogParams struct {
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ExportOrgAuditLogParams defines parameters for ExportOrgAuditLog.
+type ExportOrgAuditLogParams struct {
+	Format *ExportOrgAuditLogParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+	Actor  *string                        `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Event An event, or a prefix ending in a dot.
+	Event    *string    `form:"event,omitempty" json:"event,omitempty"`
+	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
+	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	Until    *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// FromSeq The first record, by seq (oldest first).
+	FromSeq *int64 `form:"from_seq,omitempty" json:"from_seq,omitempty"`
+	Limit   *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ExportOrgAuditLogParamsFormat defines parameters for ExportOrgAuditLog.
+type ExportOrgAuditLogParamsFormat string
 
 // ListBotsParams defines parameters for ListBots.
 type ListBotsParams struct {
@@ -2156,6 +2366,15 @@ type ApproveApprovalJSONRequestBody = ApprovalDecision
 
 // RejectApprovalJSONRequestBody defines body for RejectApproval for application/json ContentType.
 type RejectApprovalJSONRequestBody = ApprovalDecision
+
+// UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
+type UpdateAuditSettingsJSONRequestBody = UpdateAuditSettings
+
+// CreateAuditStreamJSONRequestBody defines body for CreateAuditStream for application/json ContentType.
+type CreateAuditStreamJSONRequestBody = CreateAuditStream
+
+// UpdateAuditStreamJSONRequestBody defines body for UpdateAuditStream for application/json ContentType.
+type UpdateAuditStreamJSONRequestBody = UpdateAuditStream
 
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = CreateRole
@@ -2469,6 +2688,101 @@ type ClientInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log (the `ListEnterpriseAuditLog` operationId).
 	ListEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAuditAnchors List the audit log's anchors
+	//
+	// The chain heads Hagane wrote to object storage under Object Lock.
+	// Compare one with the object it names (and with verify) to show the
+	// chain wasn't rewritten since.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/anchors (the `ListAuditAnchors` operationId).
+	ListAuditAnchors(ctx context.Context, enterprise EnterpriseParam, params *ListAuditAnchorsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportEnterpriseAuditLog Export the enterprise's audit log
+	//
+	// One page of up to limit records, as JSON lines (each an AuditEvent) or
+	// CSV, for a SIEM import or an auditor. Filters as in the list.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
+	ExportEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAuditSettings Get the audit log's retention and status
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
+	GetAuditSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditSettingsWithBody Set how long audit records are kept
+	//
+	// Records older than retention_days are removed, but only through a
+	// record anchored in object storage that every enabled stream has
+	// delivered, so the chain still verifies and the SIEM has them.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettingsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditSettings Set how long audit records are kept
+	//
+	// Records older than retention_days are removed, but only through a
+	// record anchored in object storage that every enabled stream has
+	// delivered, so the chain still verifies and the SIEM has them.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAuditStreams List the audit log's streams
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/streams (the `ListAuditStreams` operationId).
+	ListAuditStreams(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAuditStreamWithBody Stream the audit log to a SIEM
+	//
+	// Hagane delivers the enterprise's records in order, at least once, and
+	// retries a failed delivery with backoff. The URL must resolve to a
+	// public address unless the operator allows private ones.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+	CreateAuditStreamWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAuditStream Stream the audit log to a SIEM
+	//
+	// Hagane delivers the enterprise's records in order, at least once, and
+	// retries a failed delivery with backoff. The URL must resolve to a
+	// public address unless the operator allows private ones.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+	CreateAuditStream(ctx context.Context, enterprise EnterpriseParam, body CreateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteAuditStream Stop and remove an audit stream
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `DeleteAuditStream` operationId).
+	DeleteAuditStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAuditStream Get an audit stream
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `GetAuditStream` operationId).
+	GetAuditStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditStreamWithBody Change an audit stream
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+	UpdateAuditStreamWithBody(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditStream Change an audit stream
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+	UpdateAuditStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// VerifyEnterpriseAuditLog Verify the audit log's hash chain
 	//
 	// Recomputes every record's hash from from_seq on: each is
@@ -2714,6 +3028,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
 	ListOrgAuditLog(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportOrgAuditLog Export an org's audit log
+	//
+	// One page of up to limit records, as JSON lines (each an AuditEvent) or
+	// CSV, for a SIEM import or an auditor. Filters as in the list.
+	//
+	// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
+	ExportOrgAuditLog(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBots List the org's bots
 	//
@@ -3595,6 +3917,221 @@ func (c *Client) ListEnterpriseAuditLog(ctx context.Context, enterprise Enterpri
 	return c.Client.Do(req)
 }
 
+// ListAuditAnchors List the audit log's anchors
+//
+// The chain heads Hagane wrote to object storage under Object Lock.
+// Compare one with the object it names (and with verify) to show the
+// chain wasn't rewritten since.
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/anchors (the `ListAuditAnchors` operationId).
+func (c *Client) ListAuditAnchors(ctx context.Context, enterprise EnterpriseParam, params *ListAuditAnchorsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditAnchorsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportEnterpriseAuditLog Export the enterprise's audit log
+//
+// One page of up to limit records, as JSON lines (each an AuditEvent) or
+// CSV, for a SIEM import or an auditor. Filters as in the list.
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
+func (c *Client) ExportEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportEnterpriseAuditLogRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAuditSettings Get the audit log's retention and status
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
+func (c *Client) GetAuditSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAuditSettingsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditSettingsWithBody Set how long audit records are kept
+//
+// Records older than retention_days are removed, but only through a
+// record anchored in object storage that every enabled stream has
+// delivered, so the chain still verifies and the SIEM has them.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+func (c *Client) UpdateAuditSettingsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditSettingsRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditSettings Set how long audit records are kept
+//
+// Records older than retention_days are removed, but only through a
+// record anchored in object storage that every enabled stream has
+// delivered, so the chain still verifies and the SIEM has them.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+func (c *Client) UpdateAuditSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditSettingsRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAuditStreams List the audit log's streams
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/streams (the `ListAuditStreams` operationId).
+func (c *Client) ListAuditStreams(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditStreamsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAuditStreamWithBody Stream the audit log to a SIEM
+//
+// Hagane delivers the enterprise's records in order, at least once, and
+// retries a failed delivery with backoff. The URL must resolve to a
+// public address unless the operator allows private ones.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+func (c *Client) CreateAuditStreamWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAuditStreamRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAuditStream Stream the audit log to a SIEM
+//
+// Hagane delivers the enterprise's records in order, at least once, and
+// retries a failed delivery with backoff. The URL must resolve to a
+// public address unless the operator allows private ones.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+func (c *Client) CreateAuditStream(ctx context.Context, enterprise EnterpriseParam, body CreateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAuditStreamRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteAuditStream Stop and remove an audit stream
+//
+// Corresponds with DELETE /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `DeleteAuditStream` operationId).
+func (c *Client) DeleteAuditStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAuditStreamRequest(c.Server, enterprise, streamId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAuditStream Get an audit stream
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `GetAuditStream` operationId).
+func (c *Client) GetAuditStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAuditStreamRequest(c.Server, enterprise, streamId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditStreamWithBody Change an audit stream
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+func (c *Client) UpdateAuditStreamWithBody(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditStreamRequestWithBody(c.Server, enterprise, streamId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditStream Change an audit stream
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+func (c *Client) UpdateAuditStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditStreamRequest(c.Server, enterprise, streamId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // VerifyEnterpriseAuditLog Verify the audit log's hash chain
 //
 // Recomputes every record's hash from from_seq on: each is
@@ -4131,6 +4668,24 @@ func (c *Client) RevokeAgentToken(ctx context.Context, org OrgParam, login Login
 // Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
 func (c *Client) ListOrgAuditLog(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListOrgAuditLogRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportOrgAuditLog Export an org's audit log
+//
+// One page of up to limit records, as JSON lines (each an AuditEvent) or
+// CSV, for a SIEM import or an auditor. Filters as in the list.
+//
+// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
+func (c *Client) ExportOrgAuditLog(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportOrgAuditLogRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -6182,6 +6737,534 @@ func NewListEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam,
 	return req, nil
 }
 
+// NewListAuditAnchorsRequest constructs an http.Request for the ListAuditAnchors method
+func NewListAuditAnchorsRequest(server string, enterprise EnterpriseParam, params *ListAuditAnchorsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/anchors"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewExportEnterpriseAuditLogRequest constructs an http.Request for the ExportEnterpriseAuditLog method
+func NewExportEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Event != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "event", *params.Event, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.FromSeq != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from_seq", *params.FromSeq, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Org != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "org", *params.Org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAuditSettingsRequest constructs an http.Request for the GetAuditSettings method
+func NewGetAuditSettingsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateAuditSettingsRequest calls the generic UpdateAuditSettings builder with application/json body
+func NewUpdateAuditSettingsRequest(server string, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAuditSettingsRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateAuditSettingsRequestWithBody constructs an http.Request for the UpdateAuditSettings method, with any body, and a specified content type
+func NewUpdateAuditSettingsRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListAuditStreamsRequest constructs an http.Request for the ListAuditStreams method
+func NewListAuditStreamsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/streams"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAuditStreamRequest calls the generic CreateAuditStream builder with application/json body
+func NewCreateAuditStreamRequest(server string, enterprise EnterpriseParam, body CreateAuditStreamJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAuditStreamRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateAuditStreamRequestWithBody constructs an http.Request for the CreateAuditStream method, with any body, and a specified content type
+func NewCreateAuditStreamRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/streams"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteAuditStreamRequest constructs an http.Request for the DeleteAuditStream method
+func NewDeleteAuditStreamRequest(server string, enterprise EnterpriseParam, streamId StreamIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "stream_id", streamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/streams/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAuditStreamRequest constructs an http.Request for the GetAuditStream method
+func NewGetAuditStreamRequest(server string, enterprise EnterpriseParam, streamId StreamIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "stream_id", streamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/streams/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateAuditStreamRequest calls the generic UpdateAuditStream builder with application/json body
+func NewUpdateAuditStreamRequest(server string, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateAuditStreamJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAuditStreamRequestWithBody(server, enterprise, streamId, "application/json", bodyReader)
+}
+
+// NewUpdateAuditStreamRequestWithBody constructs an http.Request for the UpdateAuditStream method, with any body, and a specified content type
+func NewUpdateAuditStreamRequestWithBody(server string, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "stream_id", streamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/streams/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewVerifyEnterpriseAuditLogRequest constructs an http.Request for the VerifyEnterpriseAuditLog method
 func NewVerifyEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams) (*http.Request, error) {
 	var err error
@@ -7394,6 +8477,151 @@ func NewListOrgAuditLogRequest(server string, org OrgParam, params *ListOrgAudit
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewExportOrgAuditLogRequest constructs an http.Request for the ExportOrgAuditLog method
+func NewExportOrgAuditLogRequest(server string, org OrgParam, params *ExportOrgAuditLogParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/audit-log/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Event != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "event", *params.Event, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.FromSeq != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from_seq", *params.FromSeq, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -12065,6 +13293,113 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log (the `ListEnterpriseAuditLog` operationId).
 	ListEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAuditLogResponse, error)
 
+	// ListAuditAnchorsWithResponse List the audit log's anchors
+	//
+	// The chain heads Hagane wrote to object storage under Object Lock.
+	// Compare one with the object it names (and with verify) to show the
+	// chain wasn't rewritten since.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/anchors (the `ListAuditAnchors` operationId).
+	ListAuditAnchorsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListAuditAnchorsParams, reqEditors ...RequestEditorFn) (*ListAuditAnchorsResponse, error)
+
+	// ExportEnterpriseAuditLogWithResponse Export the enterprise's audit log
+	//
+	// One page of up to limit records, as JSON lines (each an AuditEvent) or
+	// CSV, for a SIEM import or an auditor. Filters as in the list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
+	ExportEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ExportEnterpriseAuditLogResponse, error)
+
+	// GetAuditSettingsWithResponse Get the audit log's retention and status
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
+	GetAuditSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetAuditSettingsResponse, error)
+
+	// UpdateAuditSettingsWithBodyWithResponse Set how long audit records are kept
+	//
+	// Records older than retention_days are removed, but only through a
+	// record anchored in object storage that every enabled stream has
+	// delivered, so the chain still verifies and the SIEM has them.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettingsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
+	// UpdateAuditSettingsWithResponse Set how long audit records are kept
+	//
+	// Records older than retention_days are removed, but only through a
+	// record anchored in object storage that every enabled stream has
+	// delivered, so the chain still verifies and the SIEM has them.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
+	// ListAuditStreamsWithResponse List the audit log's streams
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/streams (the `ListAuditStreams` operationId).
+	ListAuditStreamsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAuditStreamsResponse, error)
+
+	// CreateAuditStreamWithBodyWithResponse Stream the audit log to a SIEM
+	//
+	// Hagane delivers the enterprise's records in order, at least once, and
+	// retries a failed delivery with backoff. The URL must resolve to a
+	// public address unless the operator allows private ones.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+	CreateAuditStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAuditStreamResponse, error)
+
+	// CreateAuditStreamWithResponse Stream the audit log to a SIEM
+	//
+	// Hagane delivers the enterprise's records in order, at least once, and
+	// retries a failed delivery with backoff. The URL must resolve to a
+	// public address unless the operator allows private ones.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+	CreateAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAuditStreamResponse, error)
+
+	// DeleteAuditStreamWithResponse Stop and remove an audit stream
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `DeleteAuditStream` operationId).
+	DeleteAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*DeleteAuditStreamResponse, error)
+
+	// GetAuditStreamWithResponse Get an audit stream
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `GetAuditStream` operationId).
+	GetAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*GetAuditStreamResponse, error)
+
+	// UpdateAuditStreamWithBodyWithResponse Change an audit stream
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+	UpdateAuditStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditStreamResponse, error)
+
+	// UpdateAuditStreamWithResponse Change an audit stream
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+	UpdateAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditStreamResponse, error)
+
 	// VerifyEnterpriseAuditLogWithResponse Verify the audit log's hash chain
 	//
 	// Recomputes every record's hash from from_seq on: each is
@@ -12338,6 +13673,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
 	ListOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ListOrgAuditLogResponse, error)
+
+	// ExportOrgAuditLogWithResponse Export an org's audit log
+	//
+	// One page of up to limit records, as JSON lines (each an AuditEvent) or
+	// CSV, for a SIEM import or an auditor. Filters as in the list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
+	ExportOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ExportOrgAuditLogResponse, error)
 
 	// ListBotsWithResponse List the org's bots
 	//
@@ -13436,6 +14781,564 @@ func (r ListEnterpriseAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListEnterpriseAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAuditAnchorsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditAnchorPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditAnchorsResponse) GetJSON200() *AuditAnchorPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAuditAnchorsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditAnchorsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditAnchorsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditAnchorsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditAnchorsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditAnchorsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportEnterpriseAuditLogResponse200Headers the declared response headers of an HTTP 200 response for ExportEnterpriseAuditLog
+type ExportEnterpriseAuditLogResponse200Headers struct {
+	XHaganeNextSeq *int64
+}
+
+type ExportEnterpriseAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *ErrorResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *ErrorResponse
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ExportEnterpriseAuditLogResponse200Headers
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON401() *ErrorResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON429() *ErrorResponse {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON500() *ErrorResponse {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ExportEnterpriseAuditLogResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportEnterpriseAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportEnterpriseAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportEnterpriseAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportEnterpriseAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAuditSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAuditSettingsResponse) GetJSON200() *AuditSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAuditSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAuditSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAuditSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAuditSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAuditSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAuditSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateAuditSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateAuditSettingsResponse) GetJSON200() *AuditSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateAuditSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateAuditSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateAuditSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateAuditSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAuditSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAuditSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateAuditSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAuditStreamsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditStreamPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditStreamsResponse) GetJSON200() *AuditStreamPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAuditStreamsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditStreamsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditStreamsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditStreamsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditStreamsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditStreamsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAuditStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AuditStream
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAuditStreamResponse) GetJSON201() *AuditStream {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateAuditStreamResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateAuditStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateAuditStreamResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAuditStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAuditStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAuditStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAuditStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAuditStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteAuditStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteAuditStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteAuditStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAuditStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAuditStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAuditStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAuditStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAuditStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditStream
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAuditStreamResponse) GetJSON200() *AuditStream {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAuditStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAuditStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAuditStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAuditStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAuditStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAuditStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateAuditStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditStream
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateAuditStreamResponse) GetJSON200() *AuditStream {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateAuditStreamResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateAuditStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateAuditStreamResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateAuditStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateAuditStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAuditStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAuditStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateAuditStreamResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14695,6 +16598,96 @@ func (r ListOrgAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListOrgAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportOrgAuditLogResponse200Headers the declared response headers of an HTTP 200 response for ExportOrgAuditLog
+type ExportOrgAuditLogResponse200Headers struct {
+	XHaganeNextSeq *int64
+}
+
+type ExportOrgAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *ErrorResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *ErrorResponse
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ExportOrgAuditLogResponse200Headers
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON401() *ErrorResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON429() *ErrorResponse {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON500() *ErrorResponse {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ExportOrgAuditLogResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportOrgAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportOrgAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportOrgAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportOrgAuditLogResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -19337,6 +21330,185 @@ func (c *ClientWithResponses) ListEnterpriseAuditLogWithResponse(ctx context.Con
 	return ParseListEnterpriseAuditLogResponse(rsp)
 }
 
+// ListAuditAnchorsWithResponse List the audit log's anchors
+//
+// The chain heads Hagane wrote to object storage under Object Lock.
+// Compare one with the object it names (and with verify) to show the
+// chain wasn't rewritten since.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/anchors (the `ListAuditAnchors` operationId).
+func (c *ClientWithResponses) ListAuditAnchorsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListAuditAnchorsParams, reqEditors ...RequestEditorFn) (*ListAuditAnchorsResponse, error) {
+	rsp, err := c.ListAuditAnchors(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditAnchorsResponse(rsp)
+}
+
+// ExportEnterpriseAuditLogWithResponse Export the enterprise's audit log
+//
+// One page of up to limit records, as JSON lines (each an AuditEvent) or
+// CSV, for a SIEM import or an auditor. Filters as in the list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
+func (c *ClientWithResponses) ExportEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ExportEnterpriseAuditLogResponse, error) {
+	rsp, err := c.ExportEnterpriseAuditLog(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportEnterpriseAuditLogResponse(rsp)
+}
+
+// GetAuditSettingsWithResponse Get the audit log's retention and status
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
+func (c *ClientWithResponses) GetAuditSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetAuditSettingsResponse, error) {
+	rsp, err := c.GetAuditSettings(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAuditSettingsResponse(rsp)
+}
+
+// UpdateAuditSettingsWithBodyWithResponse Set how long audit records are kept
+//
+// Records older than retention_days are removed, but only through a
+// record anchored in object storage that every enabled stream has
+// delivered, so the chain still verifies and the SIEM has them.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+func (c *ClientWithResponses) UpdateAuditSettingsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error) {
+	rsp, err := c.UpdateAuditSettingsWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
+// UpdateAuditSettingsWithResponse Set how long audit records are kept
+//
+// Records older than retention_days are removed, but only through a
+// record anchored in object storage that every enabled stream has
+// delivered, so the chain still verifies and the SIEM has them.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
+func (c *ClientWithResponses) UpdateAuditSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error) {
+	rsp, err := c.UpdateAuditSettings(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
+// ListAuditStreamsWithResponse List the audit log's streams
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/streams (the `ListAuditStreams` operationId).
+func (c *ClientWithResponses) ListAuditStreamsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAuditStreamsResponse, error) {
+	rsp, err := c.ListAuditStreams(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditStreamsResponse(rsp)
+}
+
+// CreateAuditStreamWithBodyWithResponse Stream the audit log to a SIEM
+//
+// Hagane delivers the enterprise's records in order, at least once, and
+// retries a failed delivery with backoff. The URL must resolve to a
+// public address unless the operator allows private ones.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+func (c *ClientWithResponses) CreateAuditStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAuditStreamResponse, error) {
+	rsp, err := c.CreateAuditStreamWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAuditStreamResponse(rsp)
+}
+
+// CreateAuditStreamWithResponse Stream the audit log to a SIEM
+//
+// Hagane delivers the enterprise's records in order, at least once, and
+// retries a failed delivery with backoff. The URL must resolve to a
+// public address unless the operator allows private ones.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/streams (the `CreateAuditStream` operationId).
+func (c *ClientWithResponses) CreateAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAuditStreamResponse, error) {
+	rsp, err := c.CreateAuditStream(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAuditStreamResponse(rsp)
+}
+
+// DeleteAuditStreamWithResponse Stop and remove an audit stream
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `DeleteAuditStream` operationId).
+func (c *ClientWithResponses) DeleteAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*DeleteAuditStreamResponse, error) {
+	rsp, err := c.DeleteAuditStream(ctx, enterprise, streamId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAuditStreamResponse(rsp)
+}
+
+// GetAuditStreamWithResponse Get an audit stream
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `GetAuditStream` operationId).
+func (c *ClientWithResponses) GetAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*GetAuditStreamResponse, error) {
+	rsp, err := c.GetAuditStream(ctx, enterprise, streamId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAuditStreamResponse(rsp)
+}
+
+// UpdateAuditStreamWithBodyWithResponse Change an audit stream
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+func (c *ClientWithResponses) UpdateAuditStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditStreamResponse, error) {
+	rsp, err := c.UpdateAuditStreamWithBody(ctx, enterprise, streamId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditStreamResponse(rsp)
+}
+
+// UpdateAuditStreamWithResponse Change an audit stream
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/audit-log/streams/{stream_id} (the `UpdateAuditStream` operationId).
+func (c *ClientWithResponses) UpdateAuditStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateAuditStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditStreamResponse, error) {
+	rsp, err := c.UpdateAuditStream(ctx, enterprise, streamId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditStreamResponse(rsp)
+}
+
 // VerifyEnterpriseAuditLogWithResponse Verify the audit log's hash chain
 //
 // Recomputes every record's hash from from_seq on: each is
@@ -19789,6 +21961,22 @@ func (c *ClientWithResponses) ListOrgAuditLogWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseListOrgAuditLogResponse(rsp)
+}
+
+// ExportOrgAuditLogWithResponse Export an org's audit log
+//
+// One page of up to limit records, as JSON lines (each an AuditEvent) or
+// CSV, for a SIEM import or an auditor. Filters as in the list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
+func (c *ClientWithResponses) ExportOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ExportOrgAuditLogResponse, error) {
+	rsp, err := c.ExportOrgAuditLog(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportOrgAuditLogResponse(rsp)
 }
 
 // ListBotsWithResponse List the org's bots
@@ -21433,6 +23621,438 @@ func ParseListEnterpriseAuditLogResponse(rsp *http.Response) (*ListEnterpriseAud
 	return response, nil
 }
 
+// ParseListAuditAnchorsResponse parses an HTTP response from a ListAuditAnchorsWithResponse call
+func ParseListAuditAnchorsResponse(rsp *http.Response) (*ListAuditAnchorsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditAnchorsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditAnchorPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseExportEnterpriseAuditLogResponse parses an HTTP response from a ExportEnterpriseAuditLogWithResponse call
+func ParseExportEnterpriseAuditLogResponse(rsp *http.Response) (*ExportEnterpriseAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportEnterpriseAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ExportEnterpriseAuditLogResponse200Headers
+		if values := rsp.Header.Values("X-Hagane-Next-Seq"); len(values) > 0 {
+			var value int64
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Hagane-Next-Seq", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			}
+			headers.XHaganeNextSeq = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetAuditSettingsResponse parses an HTTP response from a GetAuditSettingsWithResponse call
+func ParseGetAuditSettingsResponse(rsp *http.Response) (*GetAuditSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAuditSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAuditSettingsResponse parses an HTTP response from a UpdateAuditSettingsWithResponse call
+func ParseUpdateAuditSettingsResponse(rsp *http.Response) (*UpdateAuditSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAuditSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAuditStreamsResponse parses an HTTP response from a ListAuditStreamsWithResponse call
+func ParseListAuditStreamsResponse(rsp *http.Response) (*ListAuditStreamsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditStreamsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditStreamPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAuditStreamResponse parses an HTTP response from a CreateAuditStreamWithResponse call
+func ParseCreateAuditStreamResponse(rsp *http.Response) (*CreateAuditStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAuditStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AuditStream
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteAuditStreamResponse parses an HTTP response from a DeleteAuditStreamWithResponse call
+func ParseDeleteAuditStreamResponse(rsp *http.Response) (*DeleteAuditStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAuditStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAuditStreamResponse parses an HTTP response from a GetAuditStreamWithResponse call
+func ParseGetAuditStreamResponse(rsp *http.Response) (*GetAuditStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAuditStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditStream
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAuditStreamResponse parses an HTTP response from a UpdateAuditStreamWithResponse call
+func ParseUpdateAuditStreamResponse(rsp *http.Response) (*UpdateAuditStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAuditStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditStream
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseVerifyEnterpriseAuditLogResponse parses an HTTP response from a VerifyEnterpriseAuditLogWithResponse call
 func ParseVerifyEnterpriseAuditLogResponse(rsp *http.Response) (*VerifyEnterpriseAuditLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -22372,6 +24992,87 @@ func ParseListOrgAuditLogResponse(rsp *http.Response) (*ListOrgAuditLogResponse,
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseExportOrgAuditLogResponse parses an HTTP response from a ExportOrgAuditLogWithResponse call
+func ParseExportOrgAuditLogResponse(rsp *http.Response) (*ExportOrgAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportOrgAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ExportOrgAuditLogResponse200Headers
+		if values := rsp.Header.Values("X-Hagane-Next-Seq"); len(values) > 0 {
+			var value int64
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Hagane-Next-Seq", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			}
+			headers.XHaganeNextSeq = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

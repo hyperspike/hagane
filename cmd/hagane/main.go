@@ -2,8 +2,9 @@
 //
 //	hagane migrate   apply migrations and sync the built-in roles, as the schema owner
 //	hagane serve     serve the API (/api/v1, /api/ui), OIDC sign-in (/login, /logout),
-//	                 SCIM provisioning (/scim/v2) and the MCP gateway (/mcp),
-//	                 and gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
+//	                 SCIM provisioning (/scim/v2), the MCP gateway (/mcp) and the
+//	                 web UI (everything else, from the embedded web/dist), and
+//	                 gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
 //	hagane rotate-signing-key
 //	                 sign new tokens with a new key; the previous key stays
 //	                 published, and the one before it is retired (so rotate
@@ -38,6 +39,18 @@
 //	                             host:port with HAGANE_AUTHZ_TLS_CERT and _KEY
 //	                             (gitdb refuses plaintext except on a socket);
 //	                             gitdb's policy hook is served there too
+//	HAGANE_AUDIT_ANCHOR_BUCKET   s3://bucket/prefix: where each enterprise's audit
+//	                             chain head is anchored, hourly, under Object
+//	                             Lock (the bucket must have it on); unset
+//	                             anchors nothing, so retention removes nothing.
+//	                             AWS_* configure the client; with it:
+//	HAGANE_AUDIT_S3_ENDPOINT     an S3-compatible endpoint, such as MinIO's
+//	HAGANE_AUDIT_S3_PATH_STYLE   "1" addresses the bucket in the path
+//	HAGANE_AUDIT_ANCHOR_RETAIN_DAYS
+//	                             how long anchors are locked (default 2557)
+//	HAGANE_AUDIT_STREAM_ALLOW_PRIVATE
+//	                             "1" lets audit streams reach private and
+//	                             loopback addresses (otherwise refused)
 //	HAGANE_GITDB_POLICY_HOOK     "1" once gitdb's policy_hook_addr names that
 //	                             address: rulesets' creation and update rules
 //	                             are then decided by the hook, exactly; unset,
@@ -72,6 +85,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
+	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
@@ -82,6 +96,7 @@ import (
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/web"
 )
 
 func main() {
@@ -222,6 +237,8 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil))
+	// The SPA owns every path the mounts above don't claim.
+	mux.Handle("/", web.Handler())
 
 	if l := os.Getenv("HAGANE_AUTHZ_LISTEN"); l != "" {
 		stopAuthz, err := serveAuthz(ctx, pool, l)
@@ -230,6 +247,12 @@ func serve(ctx context.Context, args []string) error {
 		}
 		defer stopAuthz()
 	}
+
+	worker, err := auditWorker(ctx, pool)
+	if err != nil {
+		return err
+	}
+	go worker.Run(ctx, 15*time.Second)
 
 	hs := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
@@ -243,6 +266,34 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	return nil
+}
+
+// auditWorker is the audit log's background worker: anchors (with
+// HAGANE_AUDIT_ANCHOR_BUCKET), SIEM streams and retention.
+func auditWorker(ctx context.Context, pool *pgxpool.Pool) (*auditlog.Worker, error) {
+	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1"}
+	if b := os.Getenv("HAGANE_AUDIT_ANCHOR_BUCKET"); b != "" {
+		st, err := auditlog.NewS3(ctx, auditlog.S3Options{URL: b, Endpoint: os.Getenv("HAGANE_AUDIT_S3_ENDPOINT"),
+			PathStyle: os.Getenv("HAGANE_AUDIT_S3_PATH_STYLE") == "1"})
+		if err != nil {
+			return nil, err
+		}
+		if err := st.Check(ctx); err != nil {
+			return nil, err
+		}
+		opt.Anchors = st
+		slog.Info("audit anchors", "bucket", b)
+	} else {
+		slog.Warn("audit log: no HAGANE_AUDIT_ANCHOR_BUCKET, so no anchors, and retention removes nothing")
+	}
+	if d := os.Getenv("HAGANE_AUDIT_ANCHOR_RETAIN_DAYS"); d != "" {
+		n, err := strconv.Atoi(d)
+		if err != nil || n < 1 {
+			return nil, errors.New("HAGANE_AUDIT_ANCHOR_RETAIN_DAYS must be a number of days")
+		}
+		opt.Retain = time.Duration(n) * 24 * time.Hour
+	}
+	return auditlog.New(pool, opt), nil
 }
 
 func dialGitdb() (*gitdb.Git, error) {

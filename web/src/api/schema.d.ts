@@ -718,6 +718,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/audit-log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Export the enterprise's audit log
+         * @description One page of up to limit records, as JSON lines (each an AuditEvent) or
+         *     CSV, for a SIEM import or an auditor. Filters as in the list.
+         */
+        get: operations["exportEnterpriseAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/anchors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the audit log's anchors
+         * @description The chain heads Hagane wrote to object storage under Object Lock.
+         *     Compare one with the object it names (and with verify) to show the
+         *     chain wasn't rewritten since.
+         */
+        get: operations["listAuditAnchors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** Get the audit log's retention and status */
+        get: operations["getAuditSettings"];
+        /**
+         * Set how long audit records are kept
+         * @description Records older than retention_days are removed, but only through a
+         *     record anchored in object storage that every enabled stream has
+         *     delivered, so the chain still verifies and the SIEM has them.
+         */
+        put: operations["updateAuditSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the audit log's streams */
+        get: operations["listAuditStreams"];
+        put?: never;
+        /**
+         * Stream the audit log to a SIEM
+         * @description Hagane delivers the enterprise's records in order, at least once, and
+         *     retries a failed delivery with backoff. The URL must resolve to a
+         *     public address unless the operator allows private ones.
+         */
+        post: operations["createAuditStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/streams/{stream_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an audit stream */
+        get: operations["getAuditStream"];
+        put?: never;
+        post?: never;
+        /** Stop and remove an audit stream */
+        delete: operations["deleteAuditStream"];
+        options?: never;
+        head?: never;
+        /** Change an audit stream */
+        patch: operations["updateAuditStream"];
+        trace?: never;
+    };
     "/orgs/{org}/audit-log": {
         parameters: {
             query?: never;
@@ -733,6 +857,29 @@ export interface paths {
          *     and its repos.
          */
         get: operations["listOrgAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/audit-log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Export an org's audit log
+         * @description One page of up to limit records, as JSON lines (each an AuditEvent) or
+         *     CSV, for a SIEM import or an auditor. Filters as in the list.
+         */
+        get: operations["exportOrgAuditLog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2263,6 +2410,108 @@ export interface components {
             last_seq: number;
             /** @description The hash of the last record checked, hex: anchor it to compare later. */
             last_hash: string;
+            /**
+             * Format: int64
+             * @description Records checked against their anchor in object storage.
+             */
+            anchors_checked: number;
+            /**
+             * Format: int64
+             * @description Where it started: from_seq, or the first record kept after retention removed older ones.
+             */
+            first_seq: number;
+        };
+        AuditAnchor: {
+            /** Format: int64 */
+            seq: number;
+            /** @description The chain's hash at seq, hex. */
+            hash: string;
+            /** Format: date-time */
+            at: string;
+            /** @description Where it is kept, such as s3://bucket/key?versionId=... */
+            location: string;
+            /**
+             * Format: date-time
+             * @description Object Lock keeps it unchangeable until then.
+             */
+            retain_until: string;
+        };
+        AuditAnchorPage: {
+            items: components["schemas"]["AuditAnchor"][];
+            next_cursor?: string | null;
+        };
+        AuditSettings: {
+            /** @description Records older than this are removed, once anchored and delivered to every enabled stream. Null keeps them. */
+            retention_days: number | null;
+            /** Format: int64 */
+            head_seq: number;
+            /**
+             * Format: int64
+             * @description The newest record anchored in object storage; 0 for none.
+             */
+            anchored_seq: number;
+            /** Format: date-time */
+            anchored_at?: string | null;
+            /**
+             * Format: int64
+             * @description The last record removed by retention; 0 for none.
+             */
+            pruned_through: number;
+        };
+        UpdateAuditSettings: {
+            retention_days: number | null;
+        };
+        /**
+         * @description https: POSTs batches of JSON lines (application/x-ndjson), each an
+         *     AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
+         *     under the secret (X-Hagane-Signature: sha256=<hex>). splunk_hec: POSTs
+         *     to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
+         * @enum {string}
+         */
+        AuditStreamKind: "https" | "splunk_hec";
+        AuditStream: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["AuditStreamKind"];
+            url: string;
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Records through this seq have been delivered.
+             */
+            delivered_seq: number;
+            /** @description The last attempt's error; empty once one succeeds. */
+            last_error: string;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            /** Format: date-time */
+            last_success_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AuditStreamPage: {
+            items: components["schemas"]["AuditStream"][];
+        };
+        CreateAuditStream: {
+            name: string;
+            kind: components["schemas"]["AuditStreamKind"];
+            url: string;
+            /** @description The HMAC key, or the HEC token. It is never shown again. */
+            secret: string;
+            /** @default true */
+            enabled: boolean;
+            /**
+             * @description Deliver every record kept, not only those from now on.
+             * @default false
+             */
+            backfill: boolean;
+        };
+        UpdateAuditStream: {
+            name?: string;
+            url?: string;
+            secret?: string;
+            enabled?: boolean;
         };
         Bot: {
             login: string;
@@ -2486,6 +2735,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        StreamIDParam: string;
         TokenIDParam: string;
         RulesetIDParam: string;
         RepoIDParam: string;
@@ -3929,6 +4179,276 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    exportEnterpriseAuditLog: {
+        parameters: {
+            query?: {
+                format?: "jsonl" | "csv";
+                actor?: string;
+                /** @description An event, or a prefix ending in a dot. */
+                event?: string;
+                resource?: string;
+                since?: string;
+                until?: string;
+                /** @description The first record, by seq (oldest first). */
+                from_seq?: number;
+                limit?: number;
+                org?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description Records oldest first. CSV has a header row, the columns of
+             *     AuditEvent (detail as JSON). X-Hagane-Next-Seq is the from_seq for
+             *     the rest, or 0 when this is the last of it.
+             */
+            200: {
+                headers: {
+                    "X-Hagane-Next-Seq"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAuditAnchors: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Anchors, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditAnchorPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAuditSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateAuditSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAuditSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAuditStreams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its streams. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStreamPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAuditStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAuditStream"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStream"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAuditStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStream"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAuditStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateAuditStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAuditStream"];
+            };
+        };
+        responses: {
+            /** @description The stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStream"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listOrgAuditLog: {
         parameters: {
             query?: {
@@ -3964,6 +4484,52 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
+        };
+    };
+    exportOrgAuditLog: {
+        parameters: {
+            query?: {
+                format?: "jsonl" | "csv";
+                actor?: string;
+                /** @description An event, or a prefix ending in a dot. */
+                event?: string;
+                resource?: string;
+                since?: string;
+                until?: string;
+                /** @description The first record, by seq (oldest first). */
+                from_seq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description Records oldest first. CSV has a header row, the columns of
+             *     AuditEvent (detail as JSON). X-Hagane-Next-Seq is the from_seq for
+             *     the rest, or 0 when this is the last of it.
+             */
+            200: {
+                headers: {
+                    "X-Hagane-Next-Seq"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
         };
     };
     listEnterpriseRulesets: {

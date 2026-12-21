@@ -116,7 +116,10 @@ permissions:
     description: Create, change and delete the enterprise's custom roles.
   enterprise.audit.read:
     resource: enterprise
-    description: Read the enterprise's whole audit log, and verify its hash chain.
+    description: Read and export the enterprise's whole audit log, verify its hash chain, and see its anchors, streams and retention.
+  enterprise.audit.write:
+    resource: enterprise
+    description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
   enterprise.rulesets.read:
     resource: enterprise
     description: See the enterprise's rulesets.
@@ -172,13 +175,16 @@ scopes:
     permissions: [enterprise.roles.read, enterprise.rulesets.read]
   enterprise:admin:
     extends: enterprise:read
-    permissions: [enterprise.roles.write, enterprise.rulesets.write]
+    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
     permissions: [approvals.read, approvals.decide]
   audit:read:
     permissions: [enterprise.audit.read, org.audit.read]
+  audit:admin:
+    extends: audit:read
+    permissions: [enterprise.audit.write]
 
 roles:
   repo:
@@ -219,4 +225,5 @@ roles:
     # Made with `hagane enterprise-owner`.
     owner:
       extends: member
-      permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read]
+      permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
+                    enterprise.audit.write]

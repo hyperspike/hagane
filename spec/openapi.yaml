@@ -137,8 +137,20 @@ paths:
     $ref: paths/enterprise-audit-log.yaml
   /enterprises/{enterprise}/audit-log/verify:
     $ref: paths/enterprise-audit-verify.yaml
+  /enterprises/{enterprise}/audit-log/export:
+    $ref: paths/enterprise-audit-export.yaml
+  /enterprises/{enterprise}/audit-log/anchors:
+    $ref: paths/enterprise-audit-anchors.yaml
+  /enterprises/{enterprise}/audit-log/settings:
+    $ref: paths/enterprise-audit-settings.yaml
+  /enterprises/{enterprise}/audit-log/streams:
+    $ref: paths/enterprise-audit-streams.yaml
+  /enterprises/{enterprise}/audit-log/streams/{stream_id}:
+    $ref: paths/enterprise-audit-stream.yaml
   /orgs/{org}/audit-log:
     $ref: paths/org-audit-log.yaml
+  /orgs/{org}/audit-log/export:
+    $ref: paths/org-audit-export.yaml
   /enterprises/{enterprise}/rulesets:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
@@ -235,6 +247,7 @@ components:
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
+            audit:admin: Stream the enterprise's audit log and set its retention.
     session:
       type: apiKey
       in: cookie
@@ -285,6 +298,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    StreamIDParam:
+      name: stream_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     TokenIDParam:
       name: token_id
       in: path
@@ -578,6 +596,24 @@ components:
       $ref: components/audit.yaml#/AuditEventPage
     AuditVerification:
       $ref: components/audit.yaml#/AuditVerification
+    AuditAnchor:
+      $ref: components/audit.yaml#/AuditAnchor
+    AuditAnchorPage:
+      $ref: components/audit.yaml#/AuditAnchorPage
+    AuditSettings:
+      $ref: components/audit.yaml#/AuditSettings
+    UpdateAuditSettings:
+      $ref: components/audit.yaml#/UpdateAuditSettings
+    AuditStreamKind:
+      $ref: components/audit.yaml#/AuditStreamKind
+    AuditStream:
+      $ref: components/audit.yaml#/AuditStream
+    AuditStreamPage:
+      $ref: components/audit.yaml#/AuditStreamPage
+    CreateAuditStream:
+      $ref: components/audit.yaml#/CreateAuditStream
+    UpdateAuditStream:
+      $ref: components/audit.yaml#/UpdateAuditStream
     Bot:
       $ref: components/workloads.yaml#/Bot
     BotPage:

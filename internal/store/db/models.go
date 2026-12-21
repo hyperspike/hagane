@@ -29,6 +29,21 @@ type Approval struct {
 	DecidedAt     *time.Time
 }
 
+type AuditAnchor struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	Hash         []byte
+	At           time.Time
+	Location     string
+	RetainUntil  time.Time
+}
+
+type AuditChainStart struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	Hash         []byte
+}
+
 type AuditLog struct {
 	ID              int64
 	EnterpriseID    uuid.UUID
@@ -52,6 +67,24 @@ type AuditLog struct {
 	Seq             int64
 	PrevHash        []byte
 	Hash            []byte
+}
+
+type AuditStream struct {
+	ID            uuid.UUID
+	EnterpriseID  uuid.UUID
+	Name          string
+	Kind          string
+	Url           string
+	Secret        string
+	Enabled       bool
+	DeliveredSeq  int64
+	LastError     string
+	LastAttemptAt *time.Time
+	LastSuccessAt *time.Time
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     *time.Time
 }
 
 type Credential struct {
@@ -81,10 +114,11 @@ type DeletedBranch struct {
 }
 
 type Enterprise struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
+	ID                 uuid.UUID
+	Slug               string
+	Name               string
+	CreatedAt          time.Time
+	AuditRetentionDays *int32
 }
 
 type EnterpriseMember struct {

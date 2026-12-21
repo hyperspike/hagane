@@ -1,0 +1,353 @@
+package auditlog
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Store keeps anchors where the database's owner can't change them: an
+// object store with write-once retention (S3 Object Lock in compliance
+// mode). Put writes body at key, unchangeable until retainUntil, and says
+// where it is.
+type Store interface {
+	Put(ctx context.Context, key string, body []byte, retainUntil time.Time) (location string, err error)
+}
+
+// Options configure a Worker.
+type Options struct {
+	// Anchors is where chain heads go. Nil anchors nothing, and so (as
+	// retention removes only anchored records) removes nothing either.
+	Anchors Store
+	// Retain is how long an anchor is locked (default 7 years).
+	Retain time.Duration
+	// AnchorEvery is how often each enterprise's head is anchored, when it
+	// has moved (default 1h).
+	AnchorEvery time.Duration
+	// PruneEvery is how often retention runs (default 24h).
+	PruneEvery time.Duration
+	// HTTP delivers to streams. Nil uses a client that refuses private,
+	// loopback and link-local addresses unless AllowPrivate.
+	HTTP         *http.Client
+	AllowPrivate bool
+	// Batch is the most records one delivery carries (default 500).
+	Batch int
+	// Now is the clock (default time.Now).
+	Now func() time.Time
+}
+
+// Worker runs the audit log's background work, as hagane_app with no
+// principal (the functions it calls refuse a request's).
+type Worker struct {
+	pool *pgxpool.Pool
+	opt  Options
+
+	mu      sync.Mutex
+	backoff map[uuid.UUID]retry
+}
+
+type retry struct {
+	after time.Time
+	wait  time.Duration
+}
+
+// New returns a worker on pool, connected as hagane_app.
+func New(pool *pgxpool.Pool, opt Options) *Worker {
+	if opt.Retain <= 0 {
+		opt.Retain = 7 * 365 * 24 * time.Hour
+	}
+	if opt.AnchorEvery <= 0 {
+		opt.AnchorEvery = time.Hour
+	}
+	if opt.PruneEvery <= 0 {
+		opt.PruneEvery = 24 * time.Hour
+	}
+	if opt.Batch <= 0 {
+		opt.Batch = 500
+	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	if opt.HTTP == nil {
+		opt.HTTP = StreamClient(opt.AllowPrivate)
+	}
+	return &Worker{pool: pool, opt: opt, backoff: map[uuid.UUID]retry{}}
+}
+
+// StreamClient is an HTTP client for SIEM streams: a 30s timeout, no
+// redirects, and unless allowPrivate no connections to private, loopback
+// or link-local addresses, checked on the address actually dialled (so a
+// name can't resolve its way past it).
+func StreamClient(allowPrivate bool) *http.Client {
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	if !allowPrivate {
+		d.Control = func(_, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			ip := net.ParseIP(host)
+			if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+				ip.IsUnspecified() || ip.IsMulticast() {
+				return fmt.Errorf("auditlog: %s is not a public address", host)
+			}
+			return nil
+		}
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = d.DialContext
+	tr.Proxy = nil
+	return &http.Client{Timeout: 30 * time.Second, Transport: tr,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// Run anchors, delivers and prunes until ctx ends, delivering every tick.
+func (w *Worker) Run(ctx context.Context, tick time.Duration) {
+	var lastAnchor, lastPrune time.Time
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	for {
+		now := w.opt.Now()
+		if w.opt.Anchors != nil && now.Sub(lastAnchor) >= w.opt.AnchorEvery {
+			if _, err := w.Anchor(ctx); err != nil {
+				slog.Error("audit: anchor", "err", err)
+			} else {
+				lastAnchor = now
+			}
+			if now.Sub(lastPrune) >= w.opt.PruneEvery {
+				if rows, err := w.Prune(ctx); err != nil {
+					slog.Error("audit: prune", "err", err)
+				} else {
+					lastPrune = now
+					for _, r := range rows {
+						slog.Info("audit: pruned", "enterprise", r.EnterpriseID, "through", r.Through, "removed", r.Removed)
+					}
+				}
+			}
+		}
+		if _, err := w.Deliver(ctx); err != nil {
+			slog.Error("audit: deliver", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// lock runs f in a transaction holding a transaction-scoped advisory lock
+// on name, so two Hagane replicas don't do the same work at once; it skips
+// f when another holds it.
+func (w *Worker) lock(ctx context.Context, name string, f func(q *db.Queries) error) error {
+	return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, "hagane_audit_worker:"+name).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+		return f(db.New(tx))
+	})
+}
+
+// anchor is an anchor object's content.
+type anchor struct {
+	EnterpriseID string    `json:"enterprise_id"`
+	Enterprise   string    `json:"enterprise"`
+	Seq          int64     `json:"seq"`
+	Hash         string    `json:"hash"`
+	At           time.Time `json:"at"`
+}
+
+// Anchor writes each enterprise's chain head to the store, where it has
+// moved since its last anchor, and records it. It returns how many.
+func (w *Worker) Anchor(ctx context.Context) (int, error) {
+	if w.opt.Anchors == nil {
+		return 0, nil
+	}
+	n := 0
+	err := w.lock(ctx, "anchor", func(q *db.Queries) error {
+		heads, err := q.AuditUnanchored(ctx)
+		if err != nil {
+			return err
+		}
+		for _, h := range heads {
+			now := w.opt.Now().UTC()
+			body, _ := json.Marshal(anchor{EnterpriseID: h.EnterpriseID.String(), Enterprise: h.Slug, Seq: h.Seq,
+				Hash: hex.EncodeToString(h.Hash), At: now})
+			until := now.Add(w.opt.Retain)
+			key := fmt.Sprintf("%s/%020d.json", h.EnterpriseID, h.Seq)
+			loc, err := w.opt.Anchors.Put(ctx, key, body, until)
+			if err != nil {
+				return fmt.Errorf("anchor %s at %d: %w", h.Slug, h.Seq, err)
+			}
+			ok, err := q.RecordAuditAnchor(ctx, db.RecordAuditAnchorParams{EnterpriseID: h.EnterpriseID, Seq: h.Seq, Hash: h.Hash,
+				At: now, Location: loc, RetainUntil: until})
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("anchor %s at %d: the record changed", h.Slug, h.Seq)
+			}
+			n++
+		}
+		return nil
+	})
+	return n, err
+}
+
+// Prune removes records past each enterprise's retention (the database
+// decides how far it may go) and returns what it removed.
+func (w *Worker) Prune(ctx context.Context) ([]db.PruneAuditLogRow, error) {
+	var rows []db.PruneAuditLogRow
+	err := w.lock(ctx, "prune", func(q *db.Queries) error {
+		var err error
+		rows, err = q.PruneAuditLog(ctx, w.opt.Now().UTC())
+		return err
+	})
+	return rows, err
+}
+
+// Deliver sends each enabled stream its next records, in order, and
+// returns how many records it delivered. A stream that failed waits,
+// doubling from 10s up to 15 minutes, before it is tried again.
+func (w *Worker) Deliver(ctx context.Context) (int, error) {
+	streams, err := db.New(w.pool).PendingAuditStreams(ctx)
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	var errs []error
+	for _, s := range streams {
+		if !w.due(s.ID) {
+			continue
+		}
+		err := w.lock(ctx, "stream:"+s.ID.String(), func(q *db.Queries) error {
+			rows, err := q.AuditStreamBatch(ctx, db.AuditStreamBatchParams{ID: s.ID, Lim: int32(w.opt.Batch)})
+			if err != nil || len(rows) == 0 {
+				return err
+			}
+			recs := make([]Row, len(rows))
+			for i, r := range rows {
+				recs[i] = Row(r)
+			}
+			now := w.opt.Now().UTC()
+			if derr := w.send(ctx, s, recs); derr != nil {
+				w.failed(s.ID)
+				slog.Warn("audit: stream delivery failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
+				return q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Err: derr.Error(), At: now})
+			}
+			w.succeeded(s.ID)
+			total += len(recs)
+			return q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Through: recs[len(recs)-1].Seq, At: now})
+		})
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return total, errors.Join(errs...)
+}
+
+func (w *Worker) due(id uuid.UUID) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return !w.opt.Now().Before(w.backoff[id].after)
+}
+
+func (w *Worker) failed(id uuid.UUID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	r := w.backoff[id]
+	r.wait = min(max(2*r.wait, 10*time.Second), 15*time.Minute)
+	r.after = w.opt.Now().Add(r.wait)
+	w.backoff[id] = r
+}
+
+func (w *Worker) succeeded(id uuid.UUID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.backoff, id)
+}
+
+// streamEvent is a record as a stream carries it: the API's AuditEvent and
+// its enterprise.
+type streamEvent struct {
+	Enterprise string `json:"enterprise"`
+	Event      any    `json:"event"`
+}
+
+// Signature is the X-Hagane-Signature of body under secret.
+func Signature(secret string, body []byte) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write(body)
+	return "sha256=" + hex.EncodeToString(m.Sum(nil))
+}
+
+func (w *Worker) send(ctx context.Context, s db.PendingAuditStreamsRow, rows []Row) error {
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	for _, r := range rows {
+		e := Event(r)
+		var err error
+		switch s.Kind {
+		case "splunk_hec":
+			err = enc.Encode(map[string]any{"time": float64(e.At.UnixMicro()) / 1e6, "source": "hagane",
+				"sourcetype": "hagane:audit", "host": s.Slug, "event": streamEvent{Enterprise: s.Slug, Event: e}})
+		default:
+			err = enc.Encode(struct {
+				Enterprise string `json:"enterprise"`
+				api.AuditEvent
+			}{s.Slug, e})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Url, bytes.NewReader(body.Bytes()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "Hagane-Audit-Stream")
+	switch s.Kind {
+	case "splunk_hec":
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Splunk "+s.Secret)
+	default:
+		req.Header.Set("Content-Type", "application/x-ndjson")
+		req.Header.Set("X-Hagane-Signature", Signature(s.Secret, body.Bytes()))
+		req.Header.Set("X-Hagane-Enterprise", s.Slug)
+		req.Header.Set("X-Hagane-Seq-Range", fmt.Sprintf("%d-%d", rows[0].Seq, rows[len(rows)-1].Seq))
+	}
+	resp, err := w.opt.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}

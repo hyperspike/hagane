@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listAuditStreams
+  summary: List the audit log's streams
+  tags: [audit]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its streams.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditStreamPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createAuditStream
+  summary: Stream the audit log to a SIEM
+  description: |
+    Hagane delivers the enterprise's records in order, at least once, and
+    retries a failed delivery with backoff. The URL must resolve to a
+    public address unless the operator allows private ones.
+  tags: [audit]
+  x-permission: enterprise.audit.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: audit.stream.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAuditStream'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditStream'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

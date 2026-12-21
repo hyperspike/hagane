@@ -1468,6 +1468,318 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/export:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: exportEnterpriseAuditLog
+      summary: Export the enterprise's audit log
+      description: |
+        One page of up to limit records, as JSON lines (each an AuditEvent) or
+        CSV, for a SIEM import or an auditor. Filters as in the list.
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - jsonl
+              - csv
+            default: jsonl
+        - name: actor
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: event
+          in: query
+          description: An event, or a prefix ending in a dot.
+          schema:
+            type: string
+            maxLength: 100
+        - name: resource
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: from_seq
+          in: query
+          description: The first record, by seq (oldest first).
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50000
+            default: 10000
+        - name: org
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: |
+            Records oldest first. CSV has a header row, the columns of
+            AuditEvent (detail as JSON). X-Hagane-Next-Seq is the from_seq for
+            the rest, or 0 when this is the last of it.
+          headers:
+            X-Hagane-Next-Seq:
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/anchors:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listAuditAnchors
+      summary: List the audit log's anchors
+      description: |
+        The chain heads Hagane wrote to object storage under Object Lock.
+        Compare one with the object it names (and with verify) to show the
+        chain wasn't rewritten since.
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Anchors, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAnchorPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/settings:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getAuditSettings
+      summary: Get the audit log's retention and status
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateAuditSettings
+      summary: Set how long audit records are kept
+      description: |
+        Records older than retention_days are removed, but only through a
+        record anchored in object storage that every enabled stream has
+        delivered, so the chain still verifies and the SIEM has them.
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAuditSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/streams:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listAuditStreams
+      summary: List the audit log's streams
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Its streams.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditStreamPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createAuditStream
+      summary: Stream the audit log to a SIEM
+      description: |
+        Hagane delivers the enterprise's records in order, at least once, and
+        retries a failed delivery with backoff. The URL must resolve to a
+        public address unless the operator allows private ones.
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.stream.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAuditStream'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditStream'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/streams/{stream_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/StreamIDParam'
+    get:
+      operationId: getAuditStream
+      summary: Get an audit stream
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditStream'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateAuditStream
+      summary: Change an audit stream
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.stream.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAuditStream'
+      responses:
+        '200':
+          description: The stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditStream'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteAuditStream
+      summary: Stop and remove an audit stream
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.stream.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/audit-log:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -1524,6 +1836,101 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/audit-log/export:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: exportOrgAuditLog
+      summary: Export an org's audit log
+      description: |
+        One page of up to limit records, as JSON lines (each an AuditEvent) or
+        CSV, for a SIEM import or an auditor. Filters as in the list.
+      tags:
+        - audit
+      x-permission: org.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - jsonl
+              - csv
+            default: jsonl
+        - name: actor
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: event
+          in: query
+          description: An event, or a prefix ending in a dot.
+          schema:
+            type: string
+            maxLength: 100
+        - name: resource
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: from_seq
+          in: query
+          description: The first record, by seq (oldest first).
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50000
+            default: 10000
+      responses:
+        '200':
+          description: |
+            Records oldest first. CSV has a header row, the columns of
+            AuditEvent (detail as JSON). X-Hagane-Next-Seq is the from_seq for
+            the rest, or 0 when this is the last of it.
+          headers:
+            X-Hagane-Next-Seq:
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '429':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/rulesets:
     parameters:
@@ -3118,6 +3525,7 @@ components:
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
+            audit:admin: Stream the enterprise's audit log and set its retention.
     session:
       type: apiKey
       in: cookie
@@ -3183,6 +3591,13 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    StreamIDParam:
+      name: stream_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     TokenIDParam:
       name: token_id
       in: path
@@ -4970,6 +5385,8 @@ components:
       required:
         - verified
         - checked
+        - anchors_checked
+        - first_seq
         - last_seq
         - last_hash
       properties:
@@ -4990,6 +5407,201 @@ components:
         last_hash:
           type: string
           description: 'The hash of the last record checked, hex: anchor it to compare later.'
+        anchors_checked:
+          type: integer
+          format: int64
+          description: Records checked against their anchor in object storage.
+        first_seq:
+          type: integer
+          format: int64
+          description: 'Where it started: from_seq, or the first record kept after retention removed older ones.'
+    AuditAnchor:
+      type: object
+      required:
+        - seq
+        - hash
+        - at
+        - location
+        - retain_until
+      properties:
+        seq:
+          type: integer
+          format: int64
+        hash:
+          type: string
+          description: The chain's hash at seq, hex.
+        at:
+          type: string
+          format: date-time
+        location:
+          type: string
+          description: Where it is kept, such as s3://bucket/key?versionId=...
+        retain_until:
+          type: string
+          format: date-time
+          description: Object Lock keeps it unchangeable until then.
+    AuditAnchorPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditAnchor'
+        next_cursor:
+          type: string
+          nullable: true
+    AuditSettings:
+      type: object
+      required:
+        - retention_days
+        - head_seq
+        - anchored_seq
+        - pruned_through
+      properties:
+        retention_days:
+          type: integer
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: Records older than this are removed, once anchored and delivered to every enabled stream. Null keeps them.
+        head_seq:
+          type: integer
+          format: int64
+        anchored_seq:
+          type: integer
+          format: int64
+          description: The newest record anchored in object storage; 0 for none.
+        anchored_at:
+          type: string
+          format: date-time
+          nullable: true
+        pruned_through:
+          type: integer
+          format: int64
+          description: The last record removed by retention; 0 for none.
+    UpdateAuditSettings:
+      type: object
+      required:
+        - retention_days
+      properties:
+        retention_days:
+          type: integer
+          nullable: true
+          minimum: 30
+          maximum: 36500
+          x-go-type-skip-optional-pointer: false
+    AuditStreamKind:
+      type: string
+      enum:
+        - https
+        - splunk_hec
+      description: |
+        https: POSTs batches of JSON lines (application/x-ndjson), each an
+        AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
+        under the secret (X-Hagane-Signature: sha256=<hex>). splunk_hec: POSTs
+        to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
+    AuditStream:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - url
+        - enabled
+        - delivered_seq
+        - last_error
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AuditStreamKind'
+        url:
+          type: string
+        enabled:
+          type: boolean
+        delivered_seq:
+          type: integer
+          format: int64
+          description: Records through this seq have been delivered.
+        last_error:
+          type: string
+          description: The last attempt's error; empty once one succeeds.
+        last_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_success_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    AuditStreamPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditStream'
+    CreateAuditStream:
+      type: object
+      required:
+        - name
+        - kind
+        - url
+        - secret
+      properties:
+        name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$
+        kind:
+          $ref: '#/components/schemas/AuditStreamKind'
+        url:
+          type: string
+          maxLength: 2048
+          pattern: ^https://
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 512
+          description: The HMAC key, or the HEC token. It is never shown again.
+        enabled:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+        backfill:
+          type: boolean
+          default: false
+          description: Deliver every record kept, not only those from now on.
+    UpdateAuditStream:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$
+          x-go-type-skip-optional-pointer: false
+        url:
+          type: string
+          maxLength: 2048
+          pattern: ^https://
+          x-go-type-skip-optional-pointer: false
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 512
+          x-go-type-skip-optional-pointer: false
+        enabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
     Bot:
       type: object
       required:

@@ -1,0 +1,65 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: exportEnterpriseAuditLog
+  summary: Export the enterprise's audit log
+  description: |
+    One page of up to limit records, as JSON lines (each an AuditEvent) or
+    CSV, for a SIEM import or an auditor. Filters as in the list.
+  tags: [audit]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: format
+      in: query
+      schema: {type: string, enum: [jsonl, csv], default: jsonl}
+    - name: actor
+      in: query
+      schema: {type: string, maxLength: 100}
+    - name: event
+      in: query
+      description: An event, or a prefix ending in a dot.
+      schema: {type: string, maxLength: 100}
+    - name: resource
+      in: query
+      schema: {type: string, maxLength: 200}
+    - name: since
+      in: query
+      schema: {type: string, format: date-time}
+    - name: until
+      in: query
+      schema: {type: string, format: date-time}
+    - name: from_seq
+      in: query
+      description: The first record, by seq (oldest first).
+      schema: {type: integer, format: int64, minimum: 1}
+    - name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 50000, default: 10000}
+    - name: org
+      in: query
+      schema: {type: string, maxLength: 100}
+  # Errors are listed, not a default: generated clients read any JSON-ish
+  # body as the default response, a JSON-lines export included.
+  responses:
+    '200':
+      description: |
+        Records oldest first. CSV has a header row, the columns of
+        AuditEvent (detail as JSON). X-Hagane-Next-Seq is the from_seq for
+        the rest, or 0 when this is the last of it.
+      headers:
+        X-Hagane-Next-Seq:
+          schema: {type: integer, format: int64}
+      content:
+        application/x-ndjson:
+          schema: {type: string}
+        text/csv:
+          schema: {type: string}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '429': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '500': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

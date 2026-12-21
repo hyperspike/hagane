@@ -31,10 +31,90 @@ AuditEventPage:
     next_cursor: {type: string, nullable: true}
 AuditVerification:
   type: object
-  required: [verified, checked, last_seq, last_hash]
+  required: [verified, checked, anchors_checked, first_seq, last_seq, last_hash]
   properties:
     verified: {type: boolean, description: 'Every record from from_seq links to the one before and hashes to its hash.'}
     checked: {type: integer, format: int64}
     broken_at: {type: integer, format: int64, nullable: true, description: 'The first record (or gap) that doesn''t.'}
     last_seq: {type: integer, format: int64}
     last_hash: {type: string, description: 'The hash of the last record checked, hex: anchor it to compare later.'}
+    anchors_checked: {type: integer, format: int64, description: 'Records checked against their anchor in object storage.'}
+    first_seq: {type: integer, format: int64, description: 'Where it started: from_seq, or the first record kept after retention removed older ones.'}
+AuditAnchor:
+  type: object
+  required: [seq, hash, at, location, retain_until]
+  properties:
+    seq: {type: integer, format: int64}
+    hash: {type: string, description: 'The chain''s hash at seq, hex.'}
+    at: {type: string, format: date-time}
+    location: {type: string, description: 'Where it is kept, such as s3://bucket/key?versionId=...'}
+    retain_until: {type: string, format: date-time, description: 'Object Lock keeps it unchangeable until then.'}
+AuditAnchorPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/AuditAnchor'}}
+    next_cursor: {type: string, nullable: true}
+AuditSettings:
+  type: object
+  required: [retention_days, head_seq, anchored_seq, pruned_through]
+  properties:
+    retention_days:
+      type: integer
+      nullable: true
+      x-go-type-skip-optional-pointer: false
+      description: 'Records older than this are removed, once anchored and delivered to every enabled stream. Null keeps them.'
+    head_seq: {type: integer, format: int64}
+    anchored_seq: {type: integer, format: int64, description: 'The newest record anchored in object storage; 0 for none.'}
+    anchored_at: {type: string, format: date-time, nullable: true}
+    pruned_through: {type: integer, format: int64, description: 'The last record removed by retention; 0 for none.'}
+UpdateAuditSettings:
+  type: object
+  required: [retention_days]
+  properties:
+    retention_days: {type: integer, nullable: true, minimum: 30, maximum: 36500, x-go-type-skip-optional-pointer: false}
+AuditStreamKind:
+  type: string
+  enum: [https, splunk_hec]
+  description: |
+    https: POSTs batches of JSON lines (application/x-ndjson), each an
+    AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
+    under the secret (X-Hagane-Signature: sha256=<hex>). splunk_hec: POSTs
+    to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
+AuditStream:
+  type: object
+  required: [id, name, kind, url, enabled, delivered_seq, last_error, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    kind: {$ref: '#/AuditStreamKind'}
+    url: {type: string}
+    enabled: {type: boolean}
+    delivered_seq: {type: integer, format: int64, description: 'Records through this seq have been delivered.'}
+    last_error: {type: string, description: 'The last attempt''s error; empty once one succeeds.'}
+    last_attempt_at: {type: string, format: date-time, nullable: true}
+    last_success_at: {type: string, format: date-time, nullable: true}
+    created_at: {type: string, format: date-time}
+AuditStreamPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/AuditStream'}}
+CreateAuditStream:
+  type: object
+  required: [name, kind, url, secret]
+  properties:
+    name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$'}
+    kind: {$ref: '#/AuditStreamKind'}
+    url: {type: string, maxLength: 2048, pattern: '^https://'}
+    secret: {type: string, minLength: 16, maxLength: 512, description: 'The HMAC key, or the HEC token. It is never shown again.'}
+    enabled: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
+    backfill: {type: boolean, default: false, description: 'Deliver every record kept, not only those from now on.'}
+UpdateAuditStream:
+  type: object
+  minProperties: 1
+  properties:
+    name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$', x-go-type-skip-optional-pointer: false}
+    url: {type: string, maxLength: 2048, pattern: '^https://', x-go-type-skip-optional-pointer: false}
+    secret: {type: string, minLength: 16, maxLength: 512, x-go-type-skip-optional-pointer: false}
+    enabled: {type: boolean, x-go-type-skip-optional-pointer: false}

@@ -35,6 +35,11 @@ type conformance struct {
 	errs    []string
 }
 
+// The audit export's JSON lines are, to the validator, a string.
+func init() {
+	openapi3filter.RegisterBodyDecoder("application/x-ndjson", openapi3filter.PlainBodyDecoder)
+}
+
 func newConformance(t *testing.T) *conformance {
 	t.Helper()
 	spec, err := api.GetSwagger()
