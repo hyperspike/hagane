@@ -1,0 +1,58 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getIssue
+  summary: Get an issue
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issue.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateIssue
+  summary: Change an issue
+  description: |
+    Who may change what is in UpdateIssue; past that, 403. 409 locked when the author edits a locked issue, and archived on an archived repo.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateIssue'}
+  responses:
+    '200':
+      description: The issue as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteIssue
+  summary: Delete an issue
+  description: |
+    Soft: the issue is gone from reads, its number is never reused, and the audit log keeps the record.
+  tags: [issues]
+  x-permission: repo.issues.delete
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

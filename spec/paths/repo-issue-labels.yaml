@@ -1,0 +1,54 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+post:
+  operationId: addIssueLabels
+  summary: Add labels to an issue
+  description: |
+    By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.labels.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/IssueLabelNames'}
+  responses:
+    '200':
+      description: The issue as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setIssueLabels
+  summary: Replace an issue's labels
+  description: |
+    At most one label per exclusive scope (400 otherwise).
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.labels.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/IssueLabelNames'}
+  responses:
+    '200':
+      description: The issue as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

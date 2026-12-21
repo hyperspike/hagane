@@ -90,6 +90,14 @@ tags:
     description: |
       Access to git itself. gitdb serves git over HTTPS and SSH and asks
       Hagane about every fetch and push; Hagane signs the tokens it accepts.
+  - name: issues
+    description: Issues, their comments, reactions and timeline
+  - name: labels
+    description: A repo's labels
+  - name: milestones
+    description: A repo's milestones
+  - name: events
+    description: The event outbox
 paths:
   /repositories/{repo_id}:
     parameters:
@@ -3388,6 +3396,919 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listIssues
+      summary: List the repo's issues
+      description: |
+        Newest first by default. Filters combine; labels must all be on the issue.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/IssueStateFilterParam'
+        - $ref: '#/components/parameters/IssueLabelsFilterParam'
+        - $ref: '#/components/parameters/IssueMilestoneFilterParam'
+        - $ref: '#/components/parameters/IssueAssigneeFilterParam'
+        - $ref: '#/components/parameters/IssueAuthorFilterParam'
+        - $ref: '#/components/parameters/IssueQueryParam'
+        - $ref: '#/components/parameters/IssueSortParam'
+        - $ref: '#/components/parameters/DirectionParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of issues.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createIssue
+      summary: Open an issue
+      description: |
+        Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssue'
+      responses:
+        '201':
+          description: Opened.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getIssue
+      summary: Get an issue
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateIssue
+      summary: Change an issue
+      description: |
+        Who may change what is in UpdateIssue; past that, 403. 409 locked when the author edits a locked issue, and archived on an archived repo.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssue'
+      responses:
+        '200':
+          description: The issue as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteIssue
+      summary: Delete an issue
+      description: |
+        Soft: the issue is gone from reads, its number is never reused, and the audit log keeps the record.
+      tags:
+        - issues
+      x-permission: repo.issues.delete
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/lock:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: lockIssue
+      summary: Lock an issue
+      description: |
+        Then only triagers comment, react or edit.
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.locked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LockIssue'
+      responses:
+        '200':
+          description: Locked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unlockIssue
+      summary: Unlock an issue
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.unlocked
+      responses:
+        '200':
+          description: Unlocked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/labels:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: addIssueLabels
+      summary: Add labels to an issue
+      description: |
+        By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.labels.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueLabelNames'
+      responses:
+        '200':
+          description: The issue as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setIssueLabels
+      summary: Replace an issue's labels
+      description: |
+        At most one label per exclusive scope (400 otherwise).
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.labels.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueLabelNames'
+      responses:
+        '200':
+          description: The issue as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/labels/{label_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/LabelIDParam'
+    delete:
+      operationId: removeIssueLabel
+      summary: Remove a label from an issue
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.labels.updated
+      responses:
+        '200':
+          description: The issue as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/assignees:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: addIssueAssignees
+      summary: Assign people to an issue
+      description: |
+        Each must be able to read the repo's issues; at most 10 per issue (400).
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.assignees.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueAssigneeLogins'
+      responses:
+        '200':
+          description: The issue as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/assignees/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/LoginParam'
+    delete:
+      operationId: removeIssueAssignee
+      summary: Unassign someone from an issue
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.assignees.updated
+      responses:
+        '200':
+          description: The issue as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/comments:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listIssueComments
+      summary: List an issue's comments
+      description: |
+        Oldest first.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueCommentPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createIssueComment
+      summary: Comment on an issue
+      description: |
+        409 locked on a locked issue, unless you can triage; archived on an archived repo.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.comment.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCommentBody'
+      responses:
+        '201':
+          description: Commented.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueComment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/IssueCommentIDParam'
+    patch:
+      operationId: updateIssueComment
+      summary: Edit a comment
+      description: |
+        Its author (while the issue is unlocked) or a triager.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.comment.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCommentBody'
+      responses:
+        '200':
+          description: The comment as edited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueComment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteIssueComment
+      summary: Delete a comment
+      description: |
+        Its author or a triager. Soft, and audited.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.comment.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/IssueCommentIDParam'
+    post:
+      operationId: addIssueCommentReaction
+      summary: React to a comment
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.comment.reaction.added
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReaction'
+      responses:
+        '200':
+          description: The comment's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/IssueCommentIDParam'
+      - $ref: '#/components/parameters/ReactionContentParam'
+    delete:
+      operationId: removeIssueCommentReaction
+      summary: Take back your reaction to a comment
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.comment.reaction.removed
+      responses:
+        '200':
+          description: The comment's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/timeline:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listIssueTimeline
+      summary: An issue's timeline
+      description: |
+        Comments and changes (closed, labeled, assigned, ...), oldest first.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of the timeline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelinePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/reactions:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: addIssueReaction
+      summary: React to an issue
+      description: |
+        Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.reaction.added
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReaction'
+      responses:
+        '200':
+          description: The issue's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/reactions/{content}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ReactionContentParam'
+    delete:
+      operationId: removeIssueReaction
+      summary: Take back your reaction to an issue
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.reaction.removed
+      responses:
+        '200':
+          description: The issue's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/labels:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listLabels
+      summary: List the repo's labels
+      description: |
+        By name.
+      tags:
+        - labels
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of labels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabelPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createLabel
+      summary: Create a label
+      description: |
+        409 when the repo has a label of that name (case-insensitive).
+      tags:
+        - labels
+      x-permission: repo.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: label.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLabel'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Label'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/labels/{label_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LabelIDParam'
+    patch:
+      operationId: updateLabel
+      summary: Change a label
+      tags:
+        - labels
+      x-permission: repo.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: label.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLabel'
+      responses:
+        '200':
+          description: The label as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Label'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteLabel
+      summary: Delete a label
+      description: |
+        It comes off every issue (archive it to keep it on them).
+      tags:
+        - labels
+      x-permission: repo.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: label.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/milestones:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listMilestones
+      summary: List the repo's milestones
+      description: |
+        Open ones by due date, then the rest.
+      tags:
+        - milestones
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/MilestoneStateFilterParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of milestones.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestonePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createMilestone
+      summary: Create a milestone
+      tags:
+        - milestones
+      x-permission: repo.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: milestone.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMilestone'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/milestones/{milestone_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/MilestoneIDParam'
+    patch:
+      operationId: updateMilestone
+      summary: Change a milestone
+      tags:
+        - milestones
+      x-permission: repo.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: milestone.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMilestone'
+      responses:
+        '200':
+          description: The milestone as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteMilestone
+      summary: Delete a milestone
+      description: |
+        Its issues keep everything else.
+      tags:
+        - milestones
+      x-permission: repo.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: milestone.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/events:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoEvents
+      summary: Read the repo's events
+      description: |
+        From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).
+      tags:
+        - events
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/EventAfterParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Events after after.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/rules:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -4915,6 +5836,8 @@ components:
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
+            issues:read: Read issues, their comments, labels and milestones.
+            issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
     session:
       type: apiKey
       in: cookie
@@ -5150,6 +6073,140 @@ components:
       schema:
         type: string
         maxLength: 128
+    IssueNumberParam:
+      name: number
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    IssueCommentIDParam:
+      name: comment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LabelIDParam:
+      name: label_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MilestoneIDParam:
+      name: milestone_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReactionContentParam:
+      name: content
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ReactionContent'
+    IssueStateFilterParam:
+      name: state
+      in: query
+      schema:
+        type: string
+        enum:
+          - open
+          - closed
+          - all
+        default: open
+        x-enum-varnames:
+          - IssueStateOpen
+          - IssueStateClosed
+          - IssueStateAll
+    IssueLabelsFilterParam:
+      name: labels
+      in: query
+      description: Comma-separated label names, all of which must be on the issue.
+      schema:
+        type: string
+        maxLength: 1000
+    IssueMilestoneFilterParam:
+      name: milestone
+      in: query
+      description: A milestone id, none (no milestone) or any.
+      schema:
+        type: string
+        maxLength: 64
+    IssueAssigneeFilterParam:
+      name: assignee
+      in: query
+      description: A login, none (unassigned) or any.
+      schema:
+        type: string
+        maxLength: 100
+    IssueAuthorFilterParam:
+      name: author
+      in: query
+      description: The author's login.
+      schema:
+        type: string
+        maxLength: 100
+    IssueQueryParam:
+      name: q
+      in: query
+      description: Words that must be in the title or body.
+      schema:
+        type: string
+        maxLength: 256
+    IssueSortParam:
+      name: sort
+      in: query
+      description: created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.
+      schema:
+        type: string
+        enum:
+          - created
+          - updated
+          - comments
+        default: created
+        x-enum-varnames:
+          - IssueSortCreated
+          - IssueSortUpdated
+          - IssueSortComments
+    DirectionParam:
+      name: direction
+      in: query
+      schema:
+        type: string
+        enum:
+          - asc
+          - desc
+        default: desc
+        x-enum-varnames:
+          - DirectionAsc
+          - DirectionDesc
+    MilestoneStateFilterParam:
+      name: state
+      in: query
+      schema:
+        type: string
+        enum:
+          - open
+          - closed
+          - all
+        default: open
+        x-enum-varnames:
+          - MilestoneStateOpen
+          - MilestoneStateClosed
+          - MilestoneStateAll
+    EventAfterParam:
+      name: after
+      in: query
+      description: The seq of the last event you handled; 0 from the start.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        default: 0
   headers:
     ETag:
       description: Version of the resource, for If-Match.
@@ -5229,6 +6286,650 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    PrincipalRef:
+      type: object
+      description: Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+      required:
+        - login
+        - kind
+      properties:
+        login:
+          type: string
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+          description: On this host, carrying its hash; absent when none is set.
+        on_behalf_of:
+          type: string
+          description: 'An agent''s: the login of the user it acts for.'
+    IssueState:
+      type: string
+      enum:
+        - open
+        - closed
+    StateReason:
+      type: string
+      description: Why the issue is in its state; reopened after a reopen.
+      enum:
+        - completed
+        - not_planned
+        - duplicate
+        - reopened
+    LockReason:
+      type: string
+      enum:
+        - off_topic
+        - too_heated
+        - resolved
+        - spam
+    ReactionContent:
+      type: string
+      enum:
+        - '+1'
+        - '-1'
+        - laugh
+        - hooray
+        - confused
+        - heart
+        - rocket
+        - eyes
+      x-enum-varnames:
+        - ReactionPlusOne
+        - ReactionMinusOne
+        - ReactionLaugh
+        - ReactionHooray
+        - ReactionConfused
+        - ReactionHeart
+        - ReactionRocket
+        - ReactionEyes
+    Reactions:
+      type: object
+      description: How many of each reaction, and which of them the caller gave.
+      required:
+        - counts
+        - viewer
+      properties:
+        counts:
+          type: object
+          description: Count per reaction content; a content nobody gave is absent.
+          additionalProperties:
+            type: integer
+        viewer:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReactionContent'
+    Label:
+      type: object
+      required:
+        - id
+        - name
+        - color
+        - description
+        - exclusive
+        - archived
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: kind/bug
+        color:
+          type: string
+          pattern: ^#[0-9a-f]{6}$
+          example: '#d73a4a'
+        description:
+          type: string
+        exclusive:
+          type: boolean
+          description: 'An issue has at most one label of an exclusive label''s scope: its name up to the last "/".'
+        archived:
+          type: boolean
+          description: Hidden from pickers; stays on the issues it is on.
+    LabelPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Label'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateLabel:
+      type: object
+      required:
+        - name
+        - color
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        color:
+          type: string
+          pattern: ^#?[0-9a-fA-F]{6}$
+        description:
+          type: string
+          maxLength: 200
+        exclusive:
+          type: boolean
+    UpdateLabel:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          x-go-type-skip-optional-pointer: false
+        color:
+          type: string
+          pattern: ^#?[0-9a-fA-F]{6}$
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 200
+          x-go-type-skip-optional-pointer: false
+        exclusive:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        archived:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    Milestone:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - state
+        - open_issues
+        - closed_issues
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        due_on:
+          type: string
+          format: date
+          nullable: true
+        state:
+          $ref: '#/components/schemas/IssueState'
+        open_issues:
+          type: integer
+        closed_issues:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+    MilestonePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Milestone'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateMilestone:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 10000
+        due_on:
+          type: string
+          format: date
+    UpdateMilestone:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 10000
+          x-go-type-skip-optional-pointer: false
+        due_on:
+          type: string
+          format: date
+          x-go-type-skip-optional-pointer: false
+        clear_due_on:
+          type: boolean
+          description: Remove the due date.
+          x-go-type-skip-optional-pointer: false
+        state:
+          allOf:
+            - $ref: '#/components/schemas/IssueState'
+          x-go-type-skip-optional-pointer: false
+    Issue:
+      type: object
+      required:
+        - id
+        - number
+        - title
+        - body
+        - state
+        - author
+        - labels
+        - assignees
+        - locked
+        - comments
+        - reactions
+        - created_at
+        - updated_at
+        - viewer_can
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+          description: Per repo, shared with pull requests; never reused.
+        title:
+          type: string
+        body:
+          type: string
+          description: Markdown.
+        state:
+          $ref: '#/components/schemas/IssueState'
+        state_reason:
+          $ref: '#/components/schemas/StateReason'
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        labels:
+          type: array
+          items:
+            $ref: '#/components/schemas/Label'
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        milestone:
+          $ref: '#/components/schemas/Milestone'
+        locked:
+          type: boolean
+        lock_reason:
+          $ref: '#/components/schemas/LockReason'
+        comments:
+          type: integer
+        reactions:
+          $ref: '#/components/schemas/Reactions'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        viewer_can:
+          type: object
+          description: What the caller may do to this issue, so a client can show only that.
+          required:
+            - edit
+            - close
+            - triage
+            - comment
+            - delete
+          properties:
+            edit:
+              type: boolean
+              description: Change the title and body.
+            close:
+              type: boolean
+              description: Close or reopen it.
+            triage:
+              type: boolean
+              description: Labels, assignees, milestone and the lock.
+            comment:
+              type: boolean
+            delete:
+              type: boolean
+    IssuePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateIssue:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+        body:
+          type: string
+          maxLength: 65536
+        labels:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+          description: 'Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.'
+        assignees:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Logins.
+        milestone:
+          type: string
+          format: uuid
+    UpdateIssue:
+      type: object
+      description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+          x-go-type-skip-optional-pointer: false
+        body:
+          type: string
+          maxLength: 65536
+          x-go-type-skip-optional-pointer: false
+        state:
+          allOf:
+            - $ref: '#/components/schemas/IssueState'
+          x-go-type-skip-optional-pointer: false
+        state_reason:
+          type: string
+          description: With state closed (default completed).
+          enum:
+            - completed
+            - not_planned
+            - duplicate
+          x-go-type-skip-optional-pointer: false
+        milestone:
+          type: string
+          format: uuid
+          x-go-type-skip-optional-pointer: false
+        clear_milestone:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    LockIssue:
+      type: object
+      properties:
+        reason:
+          $ref: '#/components/schemas/LockReason'
+    IssueLabelNames:
+      type: object
+      required:
+        - labels
+      properties:
+        labels:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+    IssueAssigneeLogins:
+      type: object
+      required:
+        - assignees
+      properties:
+        assignees:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+    IssueComment:
+      type: object
+      required:
+        - id
+        - body
+        - author
+        - reactions
+        - created_at
+        - updated_at
+        - viewer_can
+      properties:
+        id:
+          type: string
+          format: uuid
+        body:
+          type: string
+          description: Markdown.
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        reactions:
+          $ref: '#/components/schemas/Reactions'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        viewer_can:
+          type: object
+          required:
+            - edit
+            - delete
+          properties:
+            edit:
+              type: boolean
+            delete:
+              type: boolean
+    IssueCommentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueComment'
+        next_cursor:
+          type: string
+          nullable: true
+    IssueCommentBody:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 65536
+    CreateReaction:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          $ref: '#/components/schemas/ReactionContent'
+    TimelineItem:
+      type: object
+      description: |
+        One entry in an issue's history, oldest first. kind comment carries
+        comment; the others carry actor and what changed in data:
+        closed and reopened (state_reason), renamed (from, to), labeled and
+        unlabeled (label: name, color), assigned and unassigned (assignee:
+        login), milestoned and demilestoned (milestone: title), locked
+        (reason) and unlocked.
+      required:
+        - id
+        - kind
+        - at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - comment
+            - closed
+            - reopened
+            - renamed
+            - labeled
+            - unlabeled
+            - assigned
+            - unassigned
+            - milestoned
+            - demilestoned
+            - locked
+            - unlocked
+          x-enum-varnames:
+            - TimelineComment
+            - TimelineClosed
+            - TimelineReopened
+            - TimelineRenamed
+            - TimelineLabeled
+            - TimelineUnlabeled
+            - TimelineAssigned
+            - TimelineUnassigned
+            - TimelineMilestoned
+            - TimelineDemilestoned
+            - TimelineLocked
+            - TimelineUnlocked
+        at:
+          type: string
+          format: date-time
+        actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        comment:
+          $ref: '#/components/schemas/IssueComment'
+        data:
+          type: object
+          additionalProperties: true
+    TimelinePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineItem'
+        next_cursor:
+          type: string
+          nullable: true
+    Event:
+      type: object
+      description: |
+        An event from the outbox. seq orders an enterprise's events; it is
+        gapless in commit order, so resume with after=<the last seq you
+        handled>. id is the same in every delivery of the event: dedupe on it.
+        payload is the resource as it was after the change (issue, comment,
+        label), with what changed in changes.
+      required:
+        - id
+        - seq
+        - type
+        - at
+        - actor
+        - repository
+        - payload
+      properties:
+        id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          format: int64
+        type:
+          type: string
+          example: issue.opened
+          description: |
+            issue.opened, issue.edited, issue.closed, issue.reopened,
+            issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
+            issue.unassigned, issue.milestoned, issue.demilestoned,
+            issue.locked, issue.unlocked, issue_comment.created,
+            issue_comment.edited, issue_comment.deleted.
+        at:
+          type: string
+          format: date-time
+        actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        repository:
+          type: object
+          required:
+            - id
+            - full_name
+          properties:
+            id:
+              type: string
+              format: uuid
+            full_name:
+              type: string
+        payload:
+          type: object
+          additionalProperties: true
+    EventPage:
+      type: object
+      required:
+        - items
+        - next_after
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_after:
+          type: integer
+          format: int64
+          description: 'Pass as after for the next page: the last seq here, or after itself when there were none.'
     Problem:
       description: An error, as RFC 9457 problem details.
       type: object

@@ -90,6 +90,14 @@ tags:
     description: |
       Access to git itself. gitdb serves git over HTTPS and SSH and asks
       Hagane about every fetch and push; Hagane signs the tokens it accepts.
+  - name: issues
+    description: Issues, their comments, reactions and timeline
+  - name: labels
+    description: A repo's labels
+  - name: milestones
+    description: A repo's milestones
+  - name: events
+    description: The event outbox
 paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
@@ -213,6 +221,44 @@ paths:
     $ref: paths/repo-rulesets.yaml
   /repos/{owner}/{repo}/rulesets/{ruleset_id}:
     $ref: paths/repo-ruleset.yaml
+  /repos/{owner}/{repo}/issues:
+    $ref: paths/repo-issues.yaml
+  /repos/{owner}/{repo}/issues/{number}:
+    $ref: paths/repo-issue.yaml
+  /repos/{owner}/{repo}/issues/{number}/lock:
+    $ref: paths/repo-issue-lock.yaml
+  /repos/{owner}/{repo}/issues/{number}/labels:
+    $ref: paths/repo-issue-labels.yaml
+  /repos/{owner}/{repo}/issues/{number}/labels/{label_id}:
+    $ref: paths/repo-issue-label.yaml
+  /repos/{owner}/{repo}/issues/{number}/assignees:
+    $ref: paths/repo-issue-assignees.yaml
+  /repos/{owner}/{repo}/issues/{number}/assignees/{login}:
+    $ref: paths/repo-issue-assignee.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments:
+    $ref: paths/repo-issue-comments.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}:
+    $ref: paths/repo-issue-comment.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions:
+    $ref: paths/repo-issue-comment-reactions.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content}:
+    $ref: paths/repo-issue-comment-reaction.yaml
+  /repos/{owner}/{repo}/issues/{number}/timeline:
+    $ref: paths/repo-issue-timeline.yaml
+  /repos/{owner}/{repo}/issues/{number}/reactions:
+    $ref: paths/repo-issue-reactions.yaml
+  /repos/{owner}/{repo}/issues/{number}/reactions/{content}:
+    $ref: paths/repo-issue-reaction.yaml
+  /repos/{owner}/{repo}/labels:
+    $ref: paths/repo-labels.yaml
+  /repos/{owner}/{repo}/labels/{label_id}:
+    $ref: paths/repo-label.yaml
+  /repos/{owner}/{repo}/milestones:
+    $ref: paths/repo-milestones.yaml
+  /repos/{owner}/{repo}/milestones/{milestone_id}:
+    $ref: paths/repo-milestone.yaml
+  /repos/{owner}/{repo}/events:
+    $ref: paths/repo-events.yaml
   /repos/{owner}/{repo}/rules:
     $ref: paths/repo-rules.yaml
   /user:
@@ -322,6 +368,8 @@ components:
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
+            issues:read: Read issues, their comments, labels and milestones.
+            issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
     session:
       type: apiKey
       in: cookie
@@ -493,6 +541,78 @@ components:
       in: header
       description: Retrying with the same key returns the first result.
       schema: {type: string, maxLength: 128}
+    IssueNumberParam:
+      name: number
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    IssueCommentIDParam:
+      name: comment_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    LabelIDParam:
+      name: label_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    MilestoneIDParam:
+      name: milestone_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ReactionContentParam:
+      name: content
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ReactionContent'}
+    IssueStateFilterParam:
+      name: state
+      in: query
+      schema: {type: string, enum: [open, closed, all], default: open, x-enum-varnames: [IssueStateOpen, IssueStateClosed, IssueStateAll]}
+    IssueLabelsFilterParam:
+      name: labels
+      in: query
+      description: Comma-separated label names, all of which must be on the issue.
+      schema: {type: string, maxLength: 1000}
+    IssueMilestoneFilterParam:
+      name: milestone
+      in: query
+      description: A milestone id, none (no milestone) or any.
+      schema: {type: string, maxLength: 64}
+    IssueAssigneeFilterParam:
+      name: assignee
+      in: query
+      description: A login, none (unassigned) or any.
+      schema: {type: string, maxLength: 100}
+    IssueAuthorFilterParam:
+      name: author
+      in: query
+      description: The author's login.
+      schema: {type: string, maxLength: 100}
+    IssueQueryParam:
+      name: q
+      in: query
+      description: Words that must be in the title or body.
+      schema: {type: string, maxLength: 256}
+    IssueSortParam:
+      name: sort
+      in: query
+      description: 'created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.'
+      schema: {type: string, enum: [created, updated, comments], default: created, x-enum-varnames: [IssueSortCreated, IssueSortUpdated, IssueSortComments]}
+    DirectionParam:
+      name: direction
+      in: query
+      schema: {type: string, enum: [asc, desc], default: desc, x-enum-varnames: [DirectionAsc, DirectionDesc]}
+    MilestoneStateFilterParam:
+      name: state
+      in: query
+      schema: {type: string, enum: [open, closed, all], default: open, x-enum-varnames: [MilestoneStateOpen, MilestoneStateClosed, MilestoneStateAll]}
+    EventAfterParam:
+      name: after
+      in: query
+      description: The seq of the last event you handled; 0 from the start.
+      schema: {type: integer, format: int64, minimum: 0, default: 0}
   headers:
     ETag:
       description: Version of the resource, for If-Match.
@@ -553,6 +673,64 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
   schemas:
+    PrincipalRef:
+      $ref: components/issues.yaml#/PrincipalRef
+    IssueState:
+      $ref: components/issues.yaml#/IssueState
+    StateReason:
+      $ref: components/issues.yaml#/StateReason
+    LockReason:
+      $ref: components/issues.yaml#/LockReason
+    ReactionContent:
+      $ref: components/issues.yaml#/ReactionContent
+    Reactions:
+      $ref: components/issues.yaml#/Reactions
+    Label:
+      $ref: components/issues.yaml#/Label
+    LabelPage:
+      $ref: components/issues.yaml#/LabelPage
+    CreateLabel:
+      $ref: components/issues.yaml#/CreateLabel
+    UpdateLabel:
+      $ref: components/issues.yaml#/UpdateLabel
+    Milestone:
+      $ref: components/issues.yaml#/Milestone
+    MilestonePage:
+      $ref: components/issues.yaml#/MilestonePage
+    CreateMilestone:
+      $ref: components/issues.yaml#/CreateMilestone
+    UpdateMilestone:
+      $ref: components/issues.yaml#/UpdateMilestone
+    Issue:
+      $ref: components/issues.yaml#/Issue
+    IssuePage:
+      $ref: components/issues.yaml#/IssuePage
+    CreateIssue:
+      $ref: components/issues.yaml#/CreateIssue
+    UpdateIssue:
+      $ref: components/issues.yaml#/UpdateIssue
+    LockIssue:
+      $ref: components/issues.yaml#/LockIssue
+    IssueLabelNames:
+      $ref: components/issues.yaml#/IssueLabelNames
+    IssueAssigneeLogins:
+      $ref: components/issues.yaml#/IssueAssigneeLogins
+    IssueComment:
+      $ref: components/issues.yaml#/IssueComment
+    IssueCommentPage:
+      $ref: components/issues.yaml#/IssueCommentPage
+    IssueCommentBody:
+      $ref: components/issues.yaml#/IssueCommentBody
+    CreateReaction:
+      $ref: components/issues.yaml#/CreateReaction
+    TimelineItem:
+      $ref: components/issues.yaml#/TimelineItem
+    TimelinePage:
+      $ref: components/issues.yaml#/TimelinePage
+    Event:
+      $ref: components/issues.yaml#/Event
+    EventPage:
+      $ref: components/issues.yaml#/EventPage
     Problem:
       $ref: components/problem.yaml#/Problem
     FieldError:

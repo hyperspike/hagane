@@ -59,6 +59,21 @@ permissions:
   repo.properties.write:
     resource: repo
     description: Set custom properties. A policy change, so admin-only by default.
+  repo.issues.read:
+    resource: repo
+    description: Read issues, their comments, reactions and timeline, and the repo's labels and milestones.
+  repo.issues.create:
+    resource: repo
+    description: Open issues, comment and react; edit and close your own while unlocked.
+  repo.issues.triage:
+    resource: repo
+    description: Label, assign, set the milestone of, close, reopen, edit and lock anyone's issues and comments.
+  repo.issues.delete:
+    resource: repo
+    description: Soft-delete issues.
+  repo.labels.write:
+    resource: repo
+    description: Create, change and delete the repo's labels and milestones.
   org.read:
     resource: org
     description: See the org's profile.
@@ -211,6 +226,11 @@ scopes:
   repo:write:
     extends: repo:read
     permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read]
+  issues:read:
+    permissions: [repo.issues.read, repo.metadata.read]
+  issues:write:
+    extends: issues:read
+    permissions: [repo.issues.create, repo.issues.triage, repo.labels.write, repo.issues.delete]
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
@@ -270,17 +290,19 @@ scopes:
 roles:
   repo:
     read:
-      permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read]
+      permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read,
+                    repo.issues.read, repo.issues.create]
     write:
       extends: read
-      permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read]
+      permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
+                    repo.issues.triage, repo.labels.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]
     admin:
       extends: maintain
       permissions: [repo.delete, repo.restore, repo.transfer,
-                    repo.properties.write, repo.collaborators.write, repo.rulesets.write]
+                    repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.

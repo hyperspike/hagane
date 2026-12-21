@@ -1,5 +1,314 @@
 [
   {
+    "name": "add_issue_assignees",
+    "title": "Assign people to an issue",
+    "description": "Assign people to an issue. Each must be able to read the repo's issues; at most 10 per issue (400).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "assignees": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            }
+          },
+          "required": [
+            "assignees"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueAssignees",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/assignees"
+    }
+  },
+  {
+    "name": "add_issue_comment_reaction",
+    "title": "React to a comment",
+    "description": "React to a comment.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "content": {
+              "enum": [
+                "+1",
+                "-1",
+                "laugh",
+                "hooray",
+                "confused",
+                "heart",
+                "rocket",
+                "eyes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "type": "object"
+        },
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueCommentReaction",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions"
+    }
+  },
+  {
+    "name": "add_issue_labels",
+    "title": "Add labels to an issue",
+    "description": "Add labels to an issue. By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "labels": {
+              "items": {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            }
+          },
+          "required": [
+            "labels"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueLabels",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/labels"
+    }
+  },
+  {
+    "name": "add_issue_reaction",
+    "title": "React to an issue",
+    "description": "React to an issue. Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "content": {
+              "enum": [
+                "+1",
+                "-1",
+                "laugh",
+                "hooray",
+                "confused",
+                "heart",
+                "rocket",
+                "eyes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueReaction",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/reactions"
+    }
+  },
+  {
     "name": "compare_commits",
     "title": "Compare two revisions",
     "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",
@@ -226,6 +535,300 @@
     }
   },
   {
+    "name": "create_issue",
+    "title": "Open an issue",
+    "description": "Open an issue. Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "assignees": {
+              "description": "Logins.",
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "body": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "labels": {
+              "description": "Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.",
+              "items": {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "milestone": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createIssue",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues"
+    }
+  },
+  {
+    "name": "create_issue_comment",
+    "title": "Comment on an issue",
+    "description": "Comment on an issue. 409 locked on a locked issue, unless you can triage; archived on an archived repo.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 65536,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createIssueComment",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments"
+    }
+  },
+  {
+    "name": "create_label",
+    "title": "Create a label",
+    "description": "Create a label. 409 when the repo has a label of that name (case-insensitive).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "color": {
+              "pattern": "^#?[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "exclusive": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "color"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createLabel",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/labels"
+    }
+  },
+  {
+    "name": "create_milestone",
+    "title": "Create a milestone",
+    "description": "Create a milestone.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "description": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "due_on": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createMilestone",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/milestones"
+    }
+  },
+  {
     "name": "create_org_repository",
     "title": "Create a repository in an org",
     "description": "Create a repository in an org. Needs a human's approval before it runs.",
@@ -382,6 +985,178 @@
       "id": "deleteBranch",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "delete_issue_comment",
+    "title": "Delete a comment",
+    "description": "Delete a comment. Its author or a triager. Soft, and audited.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteIssueComment",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}"
+    }
+  },
+  {
+    "name": "delete_label",
+    "title": "Delete a label",
+    "description": "Delete a label. It comes off every issue (archive it to keep it on them).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "label_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "label_id": {
+          "in": "path",
+          "name": "label_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteLabel",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/labels/{label_id}"
+    }
+  },
+  {
+    "name": "delete_milestone",
+    "title": "Delete a milestone",
+    "description": "Delete a milestone. Its issues keep everything else.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "milestone_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "milestone_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "milestone_id": {
+          "in": "path",
+          "name": "milestone_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteMilestone",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
     }
   },
   {
@@ -932,6 +1707,61 @@
       "id": "getEnterpriseRuleset",
       "method": "GET",
       "path": "/enterprises/{enterprise}/rulesets/{ruleset_id}"
+    }
+  },
+  {
+    "name": "get_issue",
+    "title": "Get an issue",
+    "description": "Get an issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getIssue",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}"
     }
   },
   {
@@ -2511,6 +3341,443 @@
     }
   },
   {
+    "name": "list_issue_comments",
+    "title": "List an issue's comments",
+    "description": "List an issue's comments. Oldest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueComments",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments"
+    }
+  },
+  {
+    "name": "list_issue_timeline",
+    "title": "An issue's timeline",
+    "description": "An issue's timeline. Comments and changes (closed, labeled, assigned, ...), oldest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueTimeline",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/timeline"
+    }
+  },
+  {
+    "name": "list_issues",
+    "title": "List the repo's issues",
+    "description": "List the repo's issues. Newest first by default. Filters combine; labels must all be on the issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "assignee": {
+          "description": "A login, none (unassigned) or any.",
+          "maxLength": 100,
+          "type": "string"
+        },
+        "author": {
+          "description": "The author's login.",
+          "maxLength": 100,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "direction": {
+          "default": "desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        },
+        "labels": {
+          "description": "Comma-separated label names, all of which must be on the issue.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "milestone": {
+          "description": "A milestone id, none (no milestone) or any.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "q": {
+          "description": "Words that must be in the title or body.",
+          "maxLength": 256,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sort": {
+          "default": "created",
+          "description": "created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.",
+          "enum": [
+            "created",
+            "updated",
+            "comments"
+          ],
+          "type": "string"
+        },
+        "state": {
+          "default": "open",
+          "enum": [
+            "open",
+            "closed",
+            "all"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "assignee": {
+          "in": "query",
+          "name": "assignee"
+        },
+        "author": {
+          "in": "query",
+          "name": "author"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "direction": {
+          "in": "query",
+          "name": "direction"
+        },
+        "labels": {
+          "in": "query",
+          "name": "labels"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "milestone": {
+          "in": "query",
+          "name": "milestone"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sort": {
+          "in": "query",
+          "name": "sort"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listIssues",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues"
+    }
+  },
+  {
+    "name": "list_labels",
+    "title": "List the repo's labels",
+    "description": "List the repo's labels. By name.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listLabels",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/labels"
+    }
+  },
+  {
+    "name": "list_milestones",
+    "title": "List the repo's milestones",
+    "description": "List the repo's milestones. Open ones by due date, then the rest.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "open",
+          "enum": [
+            "open",
+            "closed",
+            "all"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listMilestones",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/milestones"
+    }
+  },
+  {
     "name": "list_my_approvals",
     "title": "List approval requests you must decide, or that you (an agent) made",
     "description": "List approval requests you must decide, or that you (an agent) made.",
@@ -2885,6 +4152,72 @@
       "id": "listPropertyDefinitions",
       "method": "GET",
       "path": "/enterprises/{enterprise}/properties"
+    }
+  },
+  {
+    "name": "list_repo_events",
+    "title": "Read the repo's events",
+    "description": "Read the repo's events. From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "default": 0,
+          "description": "The seq of the last event you handled; 0 from the start.",
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "after": {
+          "in": "query",
+          "name": "after"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoEvents",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/events"
     }
   },
   {
@@ -3280,6 +4613,360 @@
     }
   },
   {
+    "name": "lock_issue",
+    "title": "Lock an issue",
+    "description": "Lock an issue. Then only triagers comment, react or edit.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "reason": {
+              "enum": [
+                "off_topic",
+                "too_heated",
+                "resolved",
+                "spam"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "lockIssue",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/issues/{number}/lock"
+    }
+  },
+  {
+    "name": "remove_issue_assignee",
+    "title": "Unassign someone from an issue",
+    "description": "Unassign someone from an issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeIssueAssignee",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/assignees/{login}"
+    }
+  },
+  {
+    "name": "remove_issue_comment_reaction",
+    "title": "Take back your reaction to a comment",
+    "description": "Take back your reaction to a comment.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "content": {
+          "enum": [
+            "+1",
+            "-1",
+            "laugh",
+            "hooray",
+            "confused",
+            "heart",
+            "rocket",
+            "eyes"
+          ],
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "content",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "content": {
+          "in": "path",
+          "name": "content"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeIssueCommentReaction",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content}"
+    }
+  },
+  {
+    "name": "remove_issue_label",
+    "title": "Remove a label from an issue",
+    "description": "Remove a label from an issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "label_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "label_id": {
+          "in": "path",
+          "name": "label_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeIssueLabel",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/labels/{label_id}"
+    }
+  },
+  {
+    "name": "remove_issue_reaction",
+    "title": "Take back your reaction to an issue",
+    "description": "Take back your reaction to an issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "enum": [
+            "+1",
+            "-1",
+            "laugh",
+            "hooray",
+            "confused",
+            "heart",
+            "rocket",
+            "eyes"
+          ],
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "content": {
+          "in": "path",
+          "name": "content"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeIssueReaction",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/reactions/{content}"
+    }
+  },
+  {
     "name": "rename_branch",
     "title": "Rename a branch",
     "description": "Rename a branch. Updates open pull request bases and rulesets that name the branch. Needs a human's approval before it runs.",
@@ -3477,6 +5164,79 @@
     }
   },
   {
+    "name": "set_issue_labels",
+    "title": "Replace an issue's labels",
+    "description": "Replace an issue's labels. At most one label per exclusive scope (400 otherwise).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "labels": {
+              "items": {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            }
+          },
+          "required": [
+            "labels"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "setIssueLabels",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/issues/{number}/labels"
+    }
+  },
+  {
     "name": "sync_fork_branch",
     "title": "Fast-forward a fork's branch from its upstream",
     "description": "Fast-forward a fork's branch from its upstream.",
@@ -3530,6 +5290,384 @@
       "id": "syncForkBranch",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/branches/{branch}/sync"
+    }
+  },
+  {
+    "name": "unlock_issue",
+    "title": "Unlock an issue",
+    "description": "Unlock an issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "unlockIssue",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/lock"
+    }
+  },
+  {
+    "name": "update_issue",
+    "title": "Change an issue",
+    "description": "Change an issue. Who may change what is in UpdateIssue; past that, 403. 409 locked when the author edits a locked issue, and archived on an archived repo.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.",
+          "properties": {
+            "body": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "clear_milestone": {
+              "type": "boolean"
+            },
+            "milestone": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "state": {},
+            "state_reason": {
+              "description": "With state closed (default completed).",
+              "enum": [
+                "completed",
+                "not_planned",
+                "duplicate"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateIssue",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/issues/{number}"
+    }
+  },
+  {
+    "name": "update_issue_comment",
+    "title": "Edit a comment",
+    "description": "Edit a comment. Its author (while the issue is unlocked) or a triager.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 65536,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateIssueComment",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}"
+    }
+  },
+  {
+    "name": "update_label",
+    "title": "Change a label",
+    "description": "Change a label.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "archived": {
+              "type": "boolean"
+            },
+            "color": {
+              "pattern": "^#?[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "exclusive": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "label_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "label_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "label_id": {
+          "in": "path",
+          "name": "label_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateLabel",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/labels/{label_id}"
+    }
+  },
+  {
+    "name": "update_milestone",
+    "title": "Change a milestone",
+    "description": "Change a milestone.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "clear_due_on": {
+              "description": "Remove the due date.",
+              "type": "boolean"
+            },
+            "description": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "due_on": {
+              "format": "date",
+              "type": "string"
+            },
+            "state": {},
+            "title": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "milestone_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "milestone_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "milestone_id": {
+          "in": "path",
+          "name": "milestone_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateMilestone",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
     }
   },
   {

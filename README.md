@@ -196,6 +196,18 @@ A **legal hold** (`/enterprises/{enterprise}/legal-holds`, `enterprise.holds.wri
 
 Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 
+**Issues** (S3; `/repos/{owner}/{repo}/issues`). Issues share one number sequence per repo with the pull requests to come, and a number is never reused.
+- **Who may do what:** reading takes `repo.issues.read`. Opening, commenting and reacting take `repo.issues.create`. Both are in the read role, so anyone signed in who can read a public repo may open an issue in it. Authors edit and close their own issues and comments; an agent's human counts as the author. `repo.issues.triage` (the write role) does all that to anyone's, and sets labels, assignees, the milestone and the lock. Setting any of those without triage is a 403, never dropped silently. Deleting (`repo.issues.delete`, admin) is soft and audited. The scopes are `issues:read` and `issues:write`.
+- **Locked and archived:** while an issue is locked, only triagers comment, react or edit (409 `locked`). An archived repo takes no writes (409 `archived`). `viewer_can` on each issue and comment says what the caller may do.
+- **Labels and milestones** (`repo.labels.write`): an exclusive label allows one label of its scope per issue (its name up to the last `/`, like `kind/bug`). Adding another replaces it. Archived labels stay on their issues.
+- **Assignees:** at most 10, each of whom must be able to read the repo's issues themselves.
+- **Timeline and search:** the timeline (`listIssueTimeline`) interleaves comments with what changed: closed, reopened, renamed, labeled, assigned, milestoned and locked, and their reverses. `q` searches titles and bodies with Postgres full-text search.
+- **Bylines:** authors, assignees and actors appear even across enterprises on a public repo, through `hagane_principal_refs`. A purged principal is `ghost`.
+
+**Event outbox** (`listRepoEvents`, 00035). Every issue, comment, label and milestone change writes an event in the same transaction: `issue.opened`, `issue.labeled`, `issue_comment.created` and so on, each carrying the resource after the change and what changed. Each enterprise's events are numbered gapless in commit order, so a consumer resumes with `after=<last seq>` and never skips one. Delivery is at least once, so dedupe on `id`. A reader sees only the events about what they may read: issue events need `repo.issues.read`.
+
+Not yet: webhooks (the outbox's first consumer, next), pull requests and reviews, cross-references and closing keywords, notifications and mentions, body edit history, issue templates, dependencies, pins, org-wide labels, and search across repos.
+
 **How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members, which includes team members), the repo role an org role carries, team repo roles, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 
 ## Where the design lives

@@ -1,0 +1,49 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listIssueComments
+  summary: List an issue's comments
+  description: |
+    Oldest first.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of comments.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueCommentPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createIssueComment
+  summary: Comment on an issue
+  description: |
+    409 locked on a locked issue, unless you can triage; archived on an archived repo.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.comment.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/IssueCommentBody'}
+  responses:
+    '201':
+      description: Commented.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueComment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

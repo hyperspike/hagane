@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listRepoEvents
+  summary: Read the repo's events
+  description: |
+    From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).
+  tags: [events]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/EventAfterParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: Events after after.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EventPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

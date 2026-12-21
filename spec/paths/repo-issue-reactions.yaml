@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+post:
+  operationId: addIssueReaction
+  summary: React to an issue
+  description: |
+    Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.reaction.added}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateReaction'}
+  responses:
+    '200':
+      description: The issue's reactions.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Reactions'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

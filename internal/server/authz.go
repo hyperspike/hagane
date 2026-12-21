@@ -112,6 +112,7 @@ type requestState struct {
 	replayed bool
 	resource string         // set by handlers that create the resource
 	detail   map[string]any // what changed, for the audit record
+	events   []outEvent     // for the outbox, written after the audit record
 	// From the request, for the audit record.
 	sourceIP, userAgent, org string
 }
@@ -324,6 +325,10 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID
 		}
 		if err := s.record(ctx, rec, approvedBy); err != nil {
+			return nil, internalError(err)
+		}
+		// After the audit record: the audit lock, then the outbox's.
+		if err := s.writeEvents(ctx, st.events); err != nil {
 			return nil, internalError(err)
 		}
 		return resp, nil

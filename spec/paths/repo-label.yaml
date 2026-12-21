@@ -1,0 +1,41 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LabelIDParam'}
+patch:
+  operationId: updateLabel
+  summary: Change a label
+  tags: [labels]
+  x-permission: repo.labels.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: label.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateLabel'}
+  responses:
+    '200':
+      description: The label as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Label'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteLabel
+  summary: Delete a label
+  description: |
+    It comes off every issue (archive it to keep it on them).
+  tags: [labels]
+  x-permission: repo.labels.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: label.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

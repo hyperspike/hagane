@@ -139,6 +139,23 @@ type EnterpriseMember struct {
 	RoleID       uuid.UUID
 }
 
+type Event struct {
+	EnterpriseID  uuid.UUID
+	Seq           int64
+	ID            uuid.UUID
+	Type          string
+	OrgID         *uuid.UUID
+	RepoID        *uuid.UUID
+	Perm          string
+	ActorID       *uuid.UUID
+	ActorLogin    string
+	ActorKind     string
+	OnBehalfOf    *uuid.UUID
+	OnBehalfLogin string
+	Payload       []byte
+	At            time.Time
+}
+
 type ExternalIdentity struct {
 	ProviderID  uuid.UUID
 	Subject     string
@@ -190,6 +207,83 @@ type IdpGroupMember struct {
 	PrincipalID uuid.UUID
 }
 
+type Issue struct {
+	ID          uuid.UUID
+	RepoID      uuid.UUID
+	Number      int64
+	Kind        string
+	Title       string
+	Body        string
+	State       string
+	StateReason *string
+	AuthorID    *uuid.UUID
+	OnBehalfOf  *uuid.UUID
+	MilestoneID *uuid.UUID
+	LockedAt    *time.Time
+	LockReason  *string
+	Comments    int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	ClosedAt    *time.Time
+	ClosedBy    *uuid.UUID
+	DeletedAt   *time.Time
+	DeletedBy   *uuid.UUID
+}
+
+type IssueAssignee struct {
+	IssueID     uuid.UUID
+	PrincipalID uuid.UUID
+}
+
+type IssueComment struct {
+	ID         uuid.UUID
+	IssueID    uuid.UUID
+	RepoID     uuid.UUID
+	AuthorID   *uuid.UUID
+	OnBehalfOf *uuid.UUID
+	Body       string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	EditedAt   *time.Time
+	DeletedAt  *time.Time
+	DeletedBy  *uuid.UUID
+	Pos        int64
+}
+
+type IssueEvent struct {
+	ID         uuid.UUID
+	IssueID    uuid.UUID
+	RepoID     uuid.UUID
+	Kind       string
+	ActorID    *uuid.UUID
+	OnBehalfOf *uuid.UUID
+	Data       []byte
+	At         time.Time
+	Pos        int64
+}
+
+type IssueLabel struct {
+	IssueID uuid.UUID
+	LabelID uuid.UUID
+}
+
+type IssueNumber struct {
+	RepoID uuid.UUID
+	Last   int64
+}
+
+type Label struct {
+	ID          uuid.UUID
+	RepoID      uuid.UUID
+	Name        string
+	Color       string
+	Description string
+	Exclusive   bool
+	ArchivedAt  *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type LegalHold struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -212,6 +306,18 @@ type LoginState struct {
 	Verifier   string
 	ReturnTo   string
 	ExpiresAt  time.Time
+}
+
+type Milestone struct {
+	ID          uuid.UUID
+	RepoID      uuid.UUID
+	Title       string
+	Description string
+	DueOn       pgtype.Date
+	State       string
+	ClosedAt    *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type Namespace struct {
@@ -268,6 +374,16 @@ type PropertyDefinition struct {
 	EditableBy    string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type Reaction struct {
+	ID          uuid.UUID
+	RepoID      uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   *uuid.UUID
+	PrincipalID uuid.UUID
+	Content     string
+	CreatedAt   time.Time
 }
 
 type Repo struct {

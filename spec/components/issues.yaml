@@ -1,0 +1,283 @@
+PrincipalRef:
+  type: object
+  description: Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+  required: [login, kind]
+  properties:
+    login: {type: string}
+    kind: {type: string, enum: [user, bot, agent]}
+    display_name: {type: string}
+    avatar_url: {type: string, description: 'On this host, carrying its hash; absent when none is set.'}
+    on_behalf_of: {type: string, description: 'An agent''s: the login of the user it acts for.'}
+IssueState:
+  type: string
+  enum: [open, closed]
+StateReason:
+  type: string
+  description: Why the issue is in its state; reopened after a reopen.
+  enum: [completed, not_planned, duplicate, reopened]
+LockReason:
+  type: string
+  enum: [off_topic, too_heated, resolved, spam]
+ReactionContent:
+  type: string
+  enum: ['+1', '-1', laugh, hooray, confused, heart, rocket, eyes]
+  x-enum-varnames: [ReactionPlusOne, ReactionMinusOne, ReactionLaugh, ReactionHooray, ReactionConfused, ReactionHeart, ReactionRocket, ReactionEyes]
+Reactions:
+  type: object
+  description: How many of each reaction, and which of them the caller gave.
+  required: [counts, viewer]
+  properties:
+    counts:
+      type: object
+      description: Count per reaction content; a content nobody gave is absent.
+      additionalProperties: {type: integer}
+    viewer:
+      type: array
+      items: {$ref: '#/ReactionContent'}
+Label:
+  type: object
+  required: [id, name, color, description, exclusive, archived]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string, example: kind/bug}
+    color: {type: string, pattern: '^#[0-9a-f]{6}$', example: '#d73a4a'}
+    description: {type: string}
+    exclusive: {type: boolean, description: 'An issue has at most one label of an exclusive label''s scope: its name up to the last "/".'}
+    archived: {type: boolean, description: Hidden from pickers; stays on the issues it is on.}
+LabelPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Label'}}
+    next_cursor: {type: string, nullable: true}
+CreateLabel:
+  type: object
+  required: [name, color]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50}
+    color: {type: string, pattern: '^#?[0-9a-fA-F]{6}$'}
+    description: {type: string, maxLength: 200}
+    exclusive: {type: boolean}
+UpdateLabel:
+  type: object
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50, x-go-type-skip-optional-pointer: false}
+    color: {type: string, pattern: '^#?[0-9a-fA-F]{6}$', x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 200, x-go-type-skip-optional-pointer: false}
+    exclusive: {type: boolean, x-go-type-skip-optional-pointer: false}
+    archived: {type: boolean, x-go-type-skip-optional-pointer: false}
+Milestone:
+  type: object
+  required: [id, title, description, state, open_issues, closed_issues, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    title: {type: string}
+    description: {type: string}
+    due_on: {type: string, format: date, nullable: true}
+    state: {$ref: '#/IssueState'}
+    open_issues: {type: integer}
+    closed_issues: {type: integer}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    closed_at: {type: string, format: date-time, nullable: true}
+MilestonePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Milestone'}}
+    next_cursor: {type: string, nullable: true}
+CreateMilestone:
+  type: object
+  required: [title]
+  properties:
+    title: {type: string, minLength: 1, maxLength: 100}
+    description: {type: string, maxLength: 10000}
+    due_on: {type: string, format: date}
+UpdateMilestone:
+  type: object
+  properties:
+    title: {type: string, minLength: 1, maxLength: 100, x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 10000, x-go-type-skip-optional-pointer: false}
+    due_on: {type: string, format: date, x-go-type-skip-optional-pointer: false}
+    clear_due_on: {type: boolean, description: Remove the due date., x-go-type-skip-optional-pointer: false}
+    state:
+      allOf: [{$ref: '#/IssueState'}]
+      x-go-type-skip-optional-pointer: false
+Issue:
+  type: object
+  required: [id, number, title, body, state, author, labels, assignees, locked, comments, reactions,
+             created_at, updated_at, viewer_can]
+  properties:
+    id: {type: string, format: uuid}
+    number: {type: integer, format: int64, description: 'Per repo, shared with pull requests; never reused.'}
+    title: {type: string}
+    body: {type: string, description: Markdown.}
+    state: {$ref: '#/IssueState'}
+    state_reason: {$ref: '#/StateReason'}
+    author: {$ref: '#/PrincipalRef'}
+    labels: {type: array, items: {$ref: '#/Label'}}
+    assignees: {type: array, items: {$ref: '#/PrincipalRef'}}
+    milestone: {$ref: '#/Milestone'}
+    locked: {type: boolean}
+    lock_reason: {$ref: '#/LockReason'}
+    comments: {type: integer}
+    reactions: {$ref: '#/Reactions'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    closed_at: {type: string, format: date-time, nullable: true}
+    closed_by: {$ref: '#/PrincipalRef'}
+    viewer_can:
+      type: object
+      description: What the caller may do to this issue, so a client can show only that.
+      required: [edit, close, triage, comment, delete]
+      properties:
+        edit: {type: boolean, description: Change the title and body.}
+        close: {type: boolean, description: Close or reopen it.}
+        triage: {type: boolean, description: 'Labels, assignees, milestone and the lock.'}
+        comment: {type: boolean}
+        delete: {type: boolean}
+IssuePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Issue'}}
+    next_cursor: {type: string, nullable: true}
+CreateIssue:
+  type: object
+  required: [title]
+  properties:
+    title: {type: string, minLength: 1, maxLength: 256}
+    body: {type: string, maxLength: 65536}
+    labels: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 50}, description: 'Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.'}
+    assignees: {type: array, maxItems: 10, items: {type: string, minLength: 1, maxLength: 100}, description: Logins.}
+    milestone: {type: string, format: uuid}
+UpdateIssue:
+  type: object
+  description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.'
+  properties:
+    title: {type: string, minLength: 1, maxLength: 256, x-go-type-skip-optional-pointer: false}
+    body: {type: string, maxLength: 65536, x-go-type-skip-optional-pointer: false}
+    state:
+      allOf: [{$ref: '#/IssueState'}]
+      x-go-type-skip-optional-pointer: false
+    state_reason:
+      type: string
+      description: With state closed (default completed).
+      enum: [completed, not_planned, duplicate]
+      x-go-type-skip-optional-pointer: false
+    milestone: {type: string, format: uuid, x-go-type-skip-optional-pointer: false}
+    clear_milestone: {type: boolean, x-go-type-skip-optional-pointer: false}
+LockIssue:
+  type: object
+  properties:
+    reason: {$ref: '#/LockReason'}
+IssueLabelNames:
+  type: object
+  required: [labels]
+  properties:
+    labels: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 50}}
+IssueAssigneeLogins:
+  type: object
+  required: [assignees]
+  properties:
+    assignees: {type: array, minItems: 1, maxItems: 10, items: {type: string, minLength: 1, maxLength: 100}}
+IssueComment:
+  type: object
+  required: [id, body, author, reactions, created_at, updated_at, viewer_can]
+  properties:
+    id: {type: string, format: uuid}
+    body: {type: string, description: Markdown.}
+    author: {$ref: '#/PrincipalRef'}
+    reactions: {$ref: '#/Reactions'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    edited_at: {type: string, format: date-time, nullable: true}
+    viewer_can:
+      type: object
+      required: [edit, delete]
+      properties:
+        edit: {type: boolean}
+        delete: {type: boolean}
+IssueCommentPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/IssueComment'}}
+    next_cursor: {type: string, nullable: true}
+IssueCommentBody:
+  type: object
+  required: [body]
+  properties:
+    body: {type: string, minLength: 1, maxLength: 65536}
+CreateReaction:
+  type: object
+  required: [content]
+  properties:
+    content: {$ref: '#/ReactionContent'}
+TimelineItem:
+  type: object
+  description: |
+    One entry in an issue's history, oldest first. kind comment carries
+    comment; the others carry actor and what changed in data:
+    closed and reopened (state_reason), renamed (from, to), labeled and
+    unlabeled (label: name, color), assigned and unassigned (assignee:
+    login), milestoned and demilestoned (milestone: title), locked
+    (reason) and unlocked.
+  required: [id, kind, at]
+  properties:
+    id: {type: string, format: uuid}
+    kind:
+      type: string
+      enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked]
+      x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
+                        TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked]
+    at: {type: string, format: date-time}
+    actor: {$ref: '#/PrincipalRef'}
+    comment: {$ref: '#/IssueComment'}
+    data:
+      type: object
+      additionalProperties: true
+TimelinePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/TimelineItem'}}
+    next_cursor: {type: string, nullable: true}
+Event:
+  type: object
+  description: |
+    An event from the outbox. seq orders an enterprise's events; it is
+    gapless in commit order, so resume with after=<the last seq you
+    handled>. id is the same in every delivery of the event: dedupe on it.
+    payload is the resource as it was after the change (issue, comment,
+    label), with what changed in changes.
+  required: [id, seq, type, at, actor, repository, payload]
+  properties:
+    id: {type: string, format: uuid}
+    seq: {type: integer, format: int64}
+    type:
+      type: string
+      example: issue.opened
+      description: |
+        issue.opened, issue.edited, issue.closed, issue.reopened,
+        issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
+        issue.unassigned, issue.milestoned, issue.demilestoned,
+        issue.locked, issue.unlocked, issue_comment.created,
+        issue_comment.edited, issue_comment.deleted.
+    at: {type: string, format: date-time}
+    actor: {$ref: '#/PrincipalRef'}
+    repository:
+      type: object
+      required: [id, full_name]
+      properties:
+        id: {type: string, format: uuid}
+        full_name: {type: string}
+    payload:
+      type: object
+      additionalProperties: true
+EventPage:
+  type: object
+  required: [items, next_after]
+  properties:
+    items: {type: array, items: {$ref: '#/Event'}}
+    next_after: {type: integer, format: int64, description: 'Pass as after for the next page: the last seq here, or after itself when there were none.'}
