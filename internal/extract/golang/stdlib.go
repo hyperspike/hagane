@@ -10,6 +10,8 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
+	"slices"
 	"sync"
 
 	"golang.org/x/tools/go/gcexportdata"
@@ -36,6 +38,16 @@ func stdlib() (map[string][]byte, error) {
 		stdIndex, stdVersion, stdErr = decodeStdlib(stdlibData)
 	})
 	return stdIndex, stdErr
+}
+
+// StdlibPackages are the import paths of the embedded standard library
+// packages, sorted, or nil if the embedded data cannot be read.
+func StdlibPackages() []string {
+	index, err := stdlib()
+	if err != nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(index))
 }
 
 // StdlibVersion is the Go version the embedded standard library types come

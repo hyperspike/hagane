@@ -24,7 +24,10 @@ type RulesCheck struct {
 	Rules    []codegraph.RuleResult `json:"rules"`
 	// Unmapped lists modules no declared component holds.
 	Unmapped []string `json:"unmapped,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	// PatternWarnings are std: patterns that name nothing in the standard
+	// library (StdPatternWarnings).
+	PatternWarnings []string `json:"pattern_warnings,omitempty"`
+	Warnings        []string `json:"warnings,omitempty"`
 }
 
 // RulesOptions say what to check.
@@ -89,6 +92,7 @@ func (r *Repo) CheckRules(ctx context.Context, o RulesOptions) (RulesCheck, erro
 	mg := codegraph.ModuleGraphFromFiles(files)
 	out.Rules = codegraph.CheckRules(rules, mg, baseline, o.Limit)
 	out.Unmapped = codegraph.Unmapped(rules, mg)
+	out.PatternWarnings = StdPatternWarnings(rules)
 	if out.Rules == nil {
 		out.Rules = []codegraph.RuleResult{}
 	}

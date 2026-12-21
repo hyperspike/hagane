@@ -122,6 +122,9 @@ func writeRulesCheck(w io.Writer, res client.RulesCheck) {
 	if len(res.Unmapped) > 0 {
 		fmt.Fprintf(w, "not in any component (%d): %s\n", len(res.Unmapped), strings.Join(res.Unmapped, ", "))
 	}
+	for _, pw := range res.PatternWarnings {
+		fmt.Fprintf(w, "warning: %s\n", pw)
+	}
 	s := res.Summary
 	fmt.Fprintf(w, "%d rules: %d hold, %d violated, %d invalid; %d new violations", s.Rules, s.Holds, s.Violated, s.Invalid, s.New)
 	if res.Baseline != "" {

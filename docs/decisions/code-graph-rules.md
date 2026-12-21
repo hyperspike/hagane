@@ -340,8 +340,18 @@ and with `CodeStdImports` on the server. It becomes `ModuleGraph.Std`:
 Three details:
 - **A `std:` pattern that matches nothing does not make a rule
   invalid.** `forbid … -> std:go:os/exec` holds best where nothing imports
-  it. A misspelt package then passes; path patterns keep the loud
-  failure.
+  it. A misspelt package would then pass silently. So `codeboard client
+  rules check` warns, in its text and as `pattern_warnings` in its JSON,
+  on a `std:` pattern that matches nothing the standard library has:
+  - Go: against the embedded package list;
+  - Python: the top-level module, against `sys.stdlib_module_names`;
+  - Rust: the crate and its top module, against a list in
+    `internal/client/stdpatterns.go`.
+
+  It also warns on an ecosystem with no recorded imports (`std:java:`).
+  These are warnings, not rule results, so the client and the server
+  never disagree on a rule's status. The server has no catalogue and
+  does not warn.
 - **Bounds.** Each path is listed once, paths over 64 bytes are skipped,
   and at most 128 are kept per file. A file cannot then push its
   attributes past the 16 KiB limit, which would fail the whole ingest.
