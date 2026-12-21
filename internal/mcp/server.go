@@ -269,6 +269,7 @@ func NewServer(svc *memory.Service, srch *search.Service, opts Options) *mcp.Ser
 	t.register(s)
 	if opts.Graph != nil {
 		(&graphTools{t: t, graph: opts.Graph, findings: opts.Findings}).register(s)
+		registerPrompts(s)
 	}
 	if opts.Agents != nil {
 		(&agentTools{t: t, agents: opts.Agents}).register(s)

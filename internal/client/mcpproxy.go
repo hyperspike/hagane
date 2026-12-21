@@ -103,6 +103,7 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 		// background, never inline.
 		ToolListChangedHandler:     func(context.Context, *mcp.ToolListChangedRequest) { go p.refresh(ctx) },
 		ResourceListChangedHandler: func(context.Context, *mcp.ResourceListChangedRequest) { go p.refresh(ctx) },
+		PromptListChangedHandler:   func(context.Context, *mcp.PromptListChangedRequest) { go p.refresh(ctx) },
 	}
 
 	lists := o.Tools.get(key)
@@ -200,12 +201,13 @@ func (r *remoteSession) close() {
 }
 
 // remoteLists is what the local server mirrors from the server: its
-// instructions, tools, resource templates and resources.
+// instructions, tools, resource templates, resources and prompts.
 type remoteLists struct {
 	Instructions string
 	Tools        []*mcp.Tool
 	Templates    []*mcp.ResourceTemplate
 	Resources    []*mcp.Resource
+	Prompts      []*mcp.Prompt
 	Fetched      time.Time
 }
 
@@ -259,6 +261,15 @@ func fetchLists(ctx context.Context, remote *mcp.ClientSession, logger *slog.Log
 		}
 		l.Tools = append(l.Tools, tool)
 	}
+	if ir != nil && ir.Capabilities != nil && ir.Capabilities.Prompts != nil {
+		for pr, err := range remote.Prompts(ctx, nil) {
+			if err != nil {
+				logger.Warn("list the server's prompts", "err", err)
+				break
+			}
+			l.Prompts = append(l.Prompts, pr)
+		}
+	}
 	if ir == nil || ir.Capabilities == nil || ir.Capabilities.Resources == nil {
 		return l, nil
 	}
@@ -291,9 +302,10 @@ type proxy struct {
 	tools     map[string]string // name: JSON, to see changes
 	templates map[string]string
 	resources map[string]string
+	prompts   map[string]string
 }
 
-// refresh lists the server's tools and resources again, updates the local
+// refresh lists the server's tools, resources and prompts again, updates the local
 // server and the cache.
 func (p *proxy) refresh(ctx context.Context) {
 	s, err := p.remote.get(ctx)
@@ -311,9 +323,9 @@ func (p *proxy) refresh(ctx context.Context) {
 	p.reconcile(l)
 }
 
-// reconcile makes the local server's forwarded tools and resources l's,
-// adding, replacing and removing only what changed. It returns how many
-// tools and resources it mirrors.
+// reconcile makes the local server's forwarded tools, resources and
+// prompts l's, adding, replacing and removing only what changed. It
+// returns how many tools and resources it mirrors.
 func (p *proxy) reconcile(l *remoteLists) (tools, resources int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -372,6 +384,15 @@ func (p *proxy) reconcile(l *remoteLists) (tools, resources int) {
 	p.resources = sync1(p.resources, wantResources, p.local.RemoveResources, func(r *mcp.Resource) {
 		rc := *r
 		p.local.AddResource(&rc, read)
+	})
+	wantPrompts := map[string]*mcp.Prompt{}
+	for _, pr := range l.Prompts {
+		wantPrompts[pr.Name] = pr
+	}
+	get := forwardPrompt(p.remote)
+	p.prompts = sync1(p.prompts, wantPrompts, p.local.RemovePrompts, func(pr *mcp.Prompt) {
+		pc := *pr
+		p.local.AddPrompt(&pc, get)
 	})
 	return len(p.tools), len(p.templates) + len(p.resources)
 }
@@ -439,6 +460,16 @@ func forwardResource(remote *remoteSession) mcp.ResourceHandler {
 			return nil, fmt.Errorf("the Codeboard server could not be reached: %w", err)
 		}
 		return s.ReadResource(ctx, &mcp.ReadResourceParams{URI: req.Params.URI})
+	}
+}
+
+func forwardPrompt(remote *remoteSession) mcp.PromptHandler {
+	return func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		s, err := remote.get(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("the Codeboard server could not be reached: %w", err)
+		}
+		return s.GetPrompt(ctx, &mcp.GetPromptParams{Name: req.Params.Name, Arguments: req.Params.Arguments})
 	}
 }
 

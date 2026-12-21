@@ -14,8 +14,9 @@ module graph cannot be rebuilt. `graph_node` on a package or file lists
 the rules that name its module or that it breaks (an `allow` rule names
 only the modules allowed), with the violations involving it
 (`RulesForModule`); declarations carry none, so that the common lookup
-does not read the whole module graph. Not yet built: the signal on
-introduction and the MCP prompts. Code:
+does not read the whole module graph. The MCP prompts are built
+(`internal/mcp/prompts.go`, mirrored by the client proxy; see "MCP
+prompts"). Not yet built: the signal on introduction. Code:
 `internal/codegraph/rules.go` (parsing and evaluation, shared by server
 and client), `internal/codegraph/rules_read.go`, `internal/extract/rules`,
 `internal/client/rules.go`, `cmd/codeboard/client_rules.go`. The
@@ -264,6 +265,11 @@ cycles, Rust is kept: a rule about layering inside a crate is meaningful.
 A pattern must match a module that imports or is imported, or a package.
 
 ## MCP prompts: asking the questions
+
+Built 2026-12-21 as the table below describes. Arguments are filled in as
+one-line code spans, so a typed value cannot end the span or add a
+paragraph of instructions. A unit test checks that every tool a prompt
+names exists. `why-linked` tries `graph_lookup`'s call chain first.
 
 The rules, and most of what the graph can answer, are only used by
 people who already know the tool names. `graph_report` already ends with

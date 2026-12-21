@@ -388,6 +388,22 @@ places that do not render Mermaid. For two branches already synced,
 `graph_diff` with `diagram: mermaid` or `diagram: svg` returns the same
 diagram from the server (`docs/decisions/module-diff-diagram.md`).
 
+## Prompts
+
+The server's MCP prompts reach the session through `codeboard client run`,
+which mirrors them as it mirrors tools and resources. Claude Code lists
+them as `/mcp__codeboard__<name>` commands. Each asks the agent the
+question with the tool calls that answer it:
+
+| Prompt | Arguments | Asks for |
+| --- | --- | --- |
+| `before-change` | `node` | dependents, tests, co-changing files, documents and rules, from `graph_affected` and `graph_node` |
+| `review-branch` | `branch`, `base` | `graph_impact` with the rules introduced and fixed, and the module diagram from `graph_diff` |
+| `orient` | none | a tour from `graph_report` and its two largest communities |
+| `check-rules` | `ref`, `baseline` | `graph_rules`, each violation's import chain, and a fix for each |
+| `upgrade` | `dependency`, `version` | `graph_advisories`, `graph_upgrade_impact` and the tests to run |
+| `why-linked` | `from`, `to` | a call chain (`graph_lookup`) or a path with the edge kinds that answer it (`graph_path`) |
+
 ## Graph hints before reads and searches
 
 `codeboard client hook-guard` is a Claude Code hook that steers the agent to
