@@ -79,6 +79,35 @@ Per question on the live server, anchors reached:
   clone would run `git-upload-pack`, which this repository's code never
   does.
 
+## Tried and dropped: rarity-weighted name matching
+
+Tried 2026-12-21, on the test server without embeddings, and not kept. The
+change to `graph_query`:
+
+- weigh each query word by how rare its matches are in the graph,
+  ln(nodes / matches);
+- also search adjacent words joined, so "rust crate" finds `RustCrates`;
+- when there are more than eight words, keep the eight rarest.
+
+It was tuned on the dev half and then measured once on held-out:
+
+| Half | Before | After |
+| --- | --- | --- |
+| Dev | 0 of 17 anchors | 8 of 17 |
+| Held-out | 1 of 9 | 0 of 9 |
+
+On held-out, the rarest words were incidental ones, and their matches came
+first: `entries.single`, `GuardOptions.Unchanged`, `todos::mustJSON`. Rare
+is not relevant. On dev, most of the gain came from joined pairs that
+happened to name the functions asked about.
+
+The held-out half has now been seen for this idea. The next ranking change
+needs new held-out questions, written before the change and ideally by
+someone who did not write the code.
+
+Running one half: `CODEBOARD_TOKENBENCH_SPLIT=dev`. Keeping the raw tool
+results: `CODEBOARD_TOKENBENCH_DUMP=<dir>`.
+
 ## Next
 
 1. Tier 2 pilot: arms A and B, one run each (build-order step 3). It
@@ -88,5 +117,5 @@ Per question on the live server, anchors reached:
 2. Tier 1 with an embedding provider in the runner, so `make
    eval-tokens` measures what deployments with embeddings get.
 3. Lexical ranking in `graph_query`: question words such as "line",
-   "rule" and "node" should not outrank code. Any change made because of
-   this report is judged on the held-out half only.
+   "rule" and "node" should not outrank code. Rarity weighting did not
+   help (above). The next attempt needs a fresh held-out set first.

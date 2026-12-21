@@ -184,7 +184,14 @@ func TestTokenBenchTier1(t *testing.T) {
 	rep := tier1Report{Corpus: set.Corpus, Commit: set.Commit, Model: benchModel, Counting: counter.method(),
 		Sequence: "graph_query {query: question} (default budget), then graph_source on its first node that is not a package or module"}
 	rep.CorpusTokens = corpusEstimate(t, dir)
+	// CODEBOARD_TOKENBENCH_SPLIT=dev measures one half only, so that
+	// ranking work can be tuned on dev without looking at held-out.
+	split := os.Getenv("CODEBOARD_TOKENBENCH_SPLIT")
+	dump := os.Getenv("CODEBOARD_TOKENBENCH_DUMP") // a directory for the raw results
 	for _, q := range set.Questions {
+		if split != "" && q.Split != split {
+			continue
+		}
 		var anchors []benchAnchor
 		files := map[string]bool{}
 		for _, s := range q.Anchors {
@@ -204,6 +211,11 @@ func TestTokenBenchTier1(t *testing.T) {
 		if top != "" {
 			material = append(material, callText("graph_source", map[string]any{"node": top}))
 			calls = append(calls, "graph_source "+top)
+		}
+		if dump != "" {
+			if err := os.WriteFile(filepath.Join(dump, q.ID+".txt"), []byte(strings.Join(material, "\n\n")), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 		r := tier1Result{ID: q.ID, Category: q.Category, Split: q.Split, Anchors: len(anchors), TopHit: top, Calls: calls,
 			Codeboard: counter.count(ctx, strings.Join(material, "\n"))}
