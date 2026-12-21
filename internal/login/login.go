@@ -7,7 +7,8 @@
 //	POST /logout                        revoke this browser's session
 //
 // A person is linked to an IdP subject (external_identities) by SCIM or,
-// where the IdP allows it, on first sign-in. A sign-in makes a session
+// where the IdP allows it, on first sign-in. The subject is the ID token's
+// sub, or the claim the IdP names in subject_claim. A sign-in makes a session
 // credential, sent as the __Host-session cookie that /api/ui reads. It ends
 // at the IdP's session lifetime or idle timeout, or at sign-out. Every
 // sign-in, failed sign-in and sign-out is audited with the IdP's amr and
@@ -207,10 +208,15 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		ev.failed(w, "bad_id_token", "", "The sign-in provider's answer didn't verify.")
 		return
 	}
-	ev.subject, ev.amr, ev.acr = idt.Subject, c.AMR, c.ACR
+	subject, ok := subjectOf(idt, idp.SubjectClaim)
+	if !ok {
+		ev.failed(w, "no_subject", c.PreferredUsername, "The sign-in provider's answer has no "+idp.SubjectClaim+" claim.")
+		return
+	}
+	ev.subject, ev.amr, ev.acr = subject, c.AMR, c.ACR
 
 	secret := random()
-	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: idt.Subject,
+	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: subject,
 		Login: c.PreferredUsername, DisplayName: c.Name, SecretHash: hash(secret), Amr: nonNil(c.AMR), Acr: c.ACR, At: h.now()})
 	if err != nil {
 		fail(w, err)
@@ -240,6 +246,21 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: secret, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, st.ReturnTo, http.StatusFound)
+}
+
+// subjectOf is the person's subject at the IdP: the ID token's sub, or the
+// claim the IdP names instead (identity_providers.subject_claim), such as
+// Entra's oid, so it matches the externalId SCIM provisioned.
+func subjectOf(idt *oidc.IDToken, claim string) (string, bool) {
+	if claim == "" || claim == "sub" {
+		return idt.Subject, idt.Subject != ""
+	}
+	var all map[string]any
+	if err := idt.Claims(&all); err != nil {
+		return "", false
+	}
+	v, ok := all[claim].(string)
+	return v, ok && v != ""
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {

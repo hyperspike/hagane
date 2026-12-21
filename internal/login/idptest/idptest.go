@@ -26,6 +26,8 @@ type User struct {
 	Subject, PreferredUsername, Name string
 	AMR                              []string
 	ACR                              string
+	// Extra are more claims for its ID tokens, such as Entra's oid.
+	Extra map[string]any
 }
 
 // IdP is a running provider.
@@ -167,6 +169,9 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	}
 	if g.user.ACR != "" {
 		claims["acr"] = g.user.ACR
+	}
+	for k, v := range g.user.Extra {
+		claims[k] = v
 	}
 	idToken, err := jwt.Signed(signer).Claims(claims).Serialize()
 	if err != nil {

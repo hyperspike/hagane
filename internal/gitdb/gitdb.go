@@ -777,3 +777,16 @@ func (g *Git) CheckActAs(ctx context.Context) error {
 	}
 	return statusError(err)
 }
+
+// ProvisionUser is CreateUser for SCIM (scim.Gitdb): login's gitdb user,
+// made or found, by id and name.
+func (g *Git) ProvisionUser(ctx context.Context, login string) (int64, string, error) {
+	u, err := g.CreateUser(ctx, login)
+	if err != nil {
+		return 0, "", err
+	}
+	if u.Disabled {
+		slog.Warn("gitdb: provisioned user is disabled in gitdb", "login", login, "gitdb_id", u.ID)
+	}
+	return u.ID, u.Name, nil
+}

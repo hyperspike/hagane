@@ -46,7 +46,8 @@ func (q *Queries) AuditAuth(ctx context.Context, arg AuditAuthParams) error {
 const identityProvider = `-- name: IdentityProvider :one
 
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, issuer::text AS issuer,
-  client_id::text AS client_id, client_secret::text AS client_secret, scopes::text[] AS scopes
+  client_id::text AS client_id, client_secret::text AS client_secret, scopes::text[] AS scopes,
+  subject_claim::text AS subject_claim
 FROM hagane_identity_provider($1::text)
 `
 
@@ -57,6 +58,7 @@ type IdentityProviderRow struct {
 	ClientID     string
 	ClientSecret string
 	Scopes       []string
+	SubjectClaim string
 }
 
 // OIDC sign-in, before there is a principal: each is a SECURITY DEFINER
@@ -71,6 +73,7 @@ func (q *Queries) IdentityProvider(ctx context.Context, slug string) (IdentityPr
 		&i.ClientID,
 		&i.ClientSecret,
 		&i.Scopes,
+		&i.SubjectClaim,
 	)
 	return i, err
 }

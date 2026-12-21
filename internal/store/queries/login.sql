@@ -3,7 +3,8 @@
 
 -- name: IdentityProvider :one
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, issuer::text AS issuer,
-  client_id::text AS client_id, client_secret::text AS client_secret, scopes::text[] AS scopes
+  client_id::text AS client_id, client_secret::text AS client_secret, scopes::text[] AS scopes,
+  subject_claim::text AS subject_claim
 FROM hagane_identity_provider(sqlc.arg(slug)::text);
 
 -- name: LoginBegin :exec

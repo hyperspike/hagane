@@ -1,8 +1,8 @@
 // Command hagane is the Hagane forge server.
 //
 //	hagane migrate   apply migrations and sync the built-in roles, as the schema owner
-//	hagane serve     serve the API (/api/v1, /api/ui), OIDC sign-in (/login, /logout)
-//	                 and the MCP gateway (/mcp),
+//	hagane serve     serve the API (/api/v1, /api/ui), OIDC sign-in (/login, /logout),
+//	                 SCIM provisioning (/scim/v2) and the MCP gateway (/mcp),
 //	                 and gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
 //	hagane rotate-signing-key
 //	                 sign new tokens with a new key; the previous key stays
@@ -11,6 +11,9 @@
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
+//	hagane scim-token <idp>
+//	                 mint the identity provider's SCIM token, as the schema
+//	                 owner; its earlier tokens work for a day more
 //
 // Configuration is by environment:
 //
@@ -63,6 +66,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mcpgw"
+	"github.com/hyperspike/hagane/internal/scim"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
@@ -70,7 +74,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -85,6 +89,8 @@ func main() {
 		err = syncUsers(ctx)
 	case "rotate-signing-key":
 		err = rotateKey(ctx)
+	case "scim-token":
+		err = scimToken(ctx, os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -185,6 +191,11 @@ func serve(ctx context.Context, args []string) error {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	login.New(pool, login.Options{BaseURL: base}).Register(mux)
+	so := scim.Options{BaseURL: base, Issuer: base}
+	if g, ok := git.(*gitdb.Git); ok {
+		so.Gitdb = g
+	}
+	scim.New(pool, so).Register(mux)
 	is.Register(mux)
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second})
 	if err != nil {
@@ -279,6 +290,27 @@ func syncUsers(ctx context.Context) error {
 	n, err := g.SyncPrincipals(ctx, pool, baseURL(listenAddr()))
 	slog.Info("synced users into gitdb", "count", n)
 	return err
+}
+
+func scimToken(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: hagane scim-token <idp-slug>")
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	tok, err := scim.MintToken(ctx, pool, args[0], time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("SCIM base URL: %s/scim/v2\nToken: %s\n", baseURL(listenAddr()), tok)
+	return nil
 }
 
 func rotateKey(ctx context.Context) error {

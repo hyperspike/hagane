@@ -108,6 +108,24 @@ type IdentityProvider struct {
 	SessionTtl    pgtype.Interval
 	IdleTimeout   pgtype.Interval
 	DisabledAt    *time.Time
+	SubjectClaim  string
+}
+
+type IdpGroup struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	ProviderID   uuid.UUID
+	DisplayName  string
+	ExternalID   *string
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    *time.Time
+}
+
+type IdpGroupMember struct {
+	GroupID     uuid.UUID
+	PrincipalID uuid.UUID
 }
 
 type LoginState struct {
@@ -188,6 +206,26 @@ type Role struct {
 type RolePermission struct {
 	RoleID     uuid.UUID
 	Permission string
+}
+
+type ScimToken struct {
+	ID         uuid.UUID
+	ProviderID uuid.UUID
+	SecretHash []byte
+	CreatedAt  time.Time
+	ExpiresAt  *time.Time
+}
+
+type ScimUser struct {
+	PrincipalID uuid.UUID
+	ProviderID  uuid.UUID
+	UserName    string
+	ExternalID  *string
+	Name        []byte
+	Emails      []byte
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type SigningKey struct {

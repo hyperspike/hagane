@@ -324,3 +324,27 @@ func mustURL(s string) *url.URL {
 	}
 	return u
 }
+
+// TestSubjectClaim: an IdP whose sub doesn't match what SCIM provisioned
+// (Entra's is pairwise) names another claim as the subject.
+func TestSubjectClaim(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET subject_claim = 'oid'`); err != nil {
+		t.Fatal(err)
+	}
+	resp := h.signIn(h.browser(), idptest.User{Subject: "pairwise-1", PreferredUsername: "alice",
+		Extra: map[string]any{"oid": "sub-alice"}}, widgets)
+	if resp.StatusCode != 200 || resp.Request.URL.Path != widgets {
+		t.Fatalf("sign-in by oid ended at %s with %d", resp.Request.URL, resp.StatusCode)
+	}
+	if ev, who, detail := h.lastAuth(); ev != "auth.login" || who != "alice" || !strings.Contains(detail, `"subject": "sub-alice"`) {
+		t.Errorf("audit: %s %s %s", ev, who, detail)
+	}
+	resp = h.signIn(h.browser(), idptest.User{Subject: "sub-alice", PreferredUsername: "alice"}, widgets)
+	if resp.StatusCode != 403 {
+		t.Errorf("sign-in without the oid claim: %d", resp.StatusCode)
+	}
+	if ev, _, detail := h.lastAuth(); ev != "auth.login.failed" || !strings.Contains(detail, "no_subject") {
+		t.Errorf("audit: %s %s", ev, detail)
+	}
+}

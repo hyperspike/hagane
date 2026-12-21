@@ -17,6 +17,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 | `internal/authz` | gitdb's AuthzProvider (`gitdb.authz.v1`): gitdb asks Hagane who may read, push, force-push, delete a ref or administer a repo |
 | `internal/issuer` | Hagane as a token issuer: ES256 signing keys, `/.well-known/openid-configuration` and JWKS, and the tokens gitdb verifies |
 | `internal/login` | OIDC sign-in for the SPA (`/login/{idp}`, `/logout`); `idptest` is a mock IdP for tests |
+| `internal/scim` | SCIM 2.0 provisioning (`/scim/v2/Users`, `/Groups`): IdPs create, change and deactivate users and push their groups |
 | `internal/gitdb` | `server.Git` on gitdb: gitdb's gRPC API through the `github.com/hyperspike/gitdb/api` client: `gitdb.git.v1` for repo contents and refs, `gitdb.admin.v1` for creating and renaming repos and syncing users |
 | `tools/` | A separate module for heavy build tools (sqlc) |
 | `web/src/api` | The SPA's generated types and client |
@@ -48,11 +49,21 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 - users, bots, agents and orgs share one namespace, as in gitdb (every gitdb user has a personal org).
 
 **Signing in.** Each enterprise names its OIDC identity providers (`identity_providers`, configured in SQL for now). `GET /login/{idp}` runs the authorization-code flow with PKCE, a nonce, and a state bound to the browser by a cookie. The callback verifies the ID token and signs in the person linked to its subject (`external_identities`):
+- the subject is the ID token's `sub`, or the claim the IdP's `subject_claim` names (Entra's `oid`, say, since its `sub` is pairwise), so it matches what SCIM provisioned;
 - an unknown subject is refused unless the IdP has `auto_provision`, which creates a user in the IdP's enterprise named by `preferred_username`. The name must be free (users and orgs share one namespace) and follow gitdb's rules;
 - the session is the `__Host-session` cookie (Secure, HttpOnly, SameSite=Lax), which only `/api/ui` reads. It ends at the IdP's lifetime (12h by default), after its idle timeout (2h), at `POST /logout`, or when the IdP is disabled;
 - every sign-in, refused sign-in and sign-out is audited with the IdP's `amr` and `acr`, the source address and the user agent.
 
 Not yet: an API to manage IdPs, client secrets in a secret store (they sit in the table), per-org SSO enforcement and required `acr`, and honouring a trusted proxy's forwarded address.
+
+**Provisioning (SCIM 2.0).** An IdP provisions its enterprise's people at `/scim/v2` with a bearer token of its own (`hagane scim-token <idp>`, as the schema owner; an earlier token keeps working for a day, so rotating breaks nothing). It sees and changes only the users and groups it provisioned. Filters are `attribute eq "value"` (`userName`, `externalId` or `id` on users; `displayName`, `externalId` or `id` on groups), which is what Entra and Okta send; PATCH takes both their styles (paths with string booleans, or a value object). Bulk, sorting and ETags aren't offered.
+- **Users.** A user's login is its `userName`, or the part before `@`, and doesn't change. It signs in as its `externalId` (its `userName` when the IdP sends none), which must be the subject the IdP's ID tokens carry: set `subject_claim` to match. A person already linked to that subject (who signed in before SCIM) is adopted, not duplicated. Attributes Hagane doesn't keep are ignored.
+- **Deprovisioning.** `active: false`, or a DELETE, takes effect in the same transaction: the account and its agents are soft-deleted, and every token and session they hold is revoked. gitdb's AuthzProvider is told at once and refuses them, and their gitdb identity is unlinked, so a git token already issued stops on its next use. Reactivating restores the account, not its old credentials or its agents. A DELETE also drops the user from its groups; the IdP creating it again adopts the same account.
+- **gitdb.** Creating or reactivating a user makes its gitdb user and links it to Hagane's issuer then, so it needn't wait for `hagane sync-gitdb-users`. A gitdb failure is logged and the sync catches up.
+- **Groups** are the enterprise's IdP groups, with their members (users of the same IdP). Nothing grants access through them yet: teams and org memberships will link to them.
+- Every change is audited (`scim.user.created`, `.updated`, `.deleted`, `scim.group.*`, `scim.token.created`) with the IdP as the actor.
+
+Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL/scim/v2`) and the token for the IdP's provisioning settings.
 
 **gitdb asks Hagane.** With `HAGANE_AUTHZ_LISTEN` set, `hagane serve` also serves gitdb's AuthzProvider. gitdb's router then asks Hagane about every git fetch and push and every gitdb API call, and gitdb's own grants count for nothing:
 - principals and repos are named by gitdb's ids. `hagane sync-gitdb-users` creates Hagane's users and bots in gitdb and records their ids (agents act through Hagane's API). A re-run is safe: a user gitdb already has is looked up, and one a gitdb admin disabled stays disabled, with a warning. An account gitdb has and Hagane doesn't is refused;
