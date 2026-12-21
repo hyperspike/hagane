@@ -167,6 +167,12 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if a.Deleted && operationID != "RestoreRepository" {
 				return nil, notFound()
 			}
+			// Someone who holds the permission but hasn't met the org's
+			// sign-on is told where to sign in, even for a private repo:
+			// they have access, and nobody else learns anything.
+			if a.Sso != "" && !slices.Contains(a.Effective, meta.Permission) && slices.Contains(a.Held, meta.Permission) {
+				return nil, ssoRequired(a.Sso)
+			}
 			if !slices.Contains(a.Effective, "repo.metadata.read") && !slices.Contains(a.Effective, meta.Permission) {
 				return nil, notFound()
 			}
@@ -187,6 +193,9 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if err != nil {
 				return nil, internalError(err)
 			}
+			if a.Sso != "" && !slices.Contains(a.Effective, meta.Permission) && slices.Contains(a.Held, meta.Permission) {
+				return nil, ssoRequired(a.Sso)
+			}
 			if !slices.Contains(a.Effective, meta.Permission) {
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
@@ -198,6 +207,9 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			}
 			if err != nil {
 				return nil, internalError(err)
+			}
+			if a.Sso != "" && !slices.Contains(a.Effective, meta.Permission) && slices.Contains(a.Held, meta.Permission) {
+				return nil, ssoRequired(a.Sso)
 			}
 			if !slices.Contains(a.Effective, meta.Permission) {
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))

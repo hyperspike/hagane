@@ -29,7 +29,7 @@ func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) er
 }
 
 const authorizeTeam = `-- name: AuthorizeTeam :one
-SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held
+SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held, sso::text AS sso
 FROM hagane_authorize_team($1::text, $2::text)
 `
 
@@ -42,12 +42,18 @@ type AuthorizeTeamRow struct {
 	TeamID    uuid.UUID
 	Effective []string
 	Held      []string
+	Sso       string
 }
 
 func (q *Queries) AuthorizeTeam(ctx context.Context, arg AuthorizeTeamParams) (AuthorizeTeamRow, error) {
 	row := q.db.QueryRow(ctx, authorizeTeam, arg.OrgLogin, arg.Slug)
 	var i AuthorizeTeamRow
-	err := row.Scan(&i.TeamID, &i.Effective, &i.Held)
+	err := row.Scan(
+		&i.TeamID,
+		&i.Effective,
+		&i.Held,
+		&i.Sso,
+	)
 	return i, err
 }
 

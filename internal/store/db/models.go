@@ -161,6 +161,7 @@ type IdentityProvider struct {
 	Kind          string
 	TenantID      *string
 	DisplayName   string
+	RequiredAcr   []string
 }
 
 type IdpGroup struct {
@@ -211,14 +212,15 @@ type Namespace struct {
 }
 
 type Org struct {
-	ID           uuid.UUID
-	EnterpriseID uuid.UUID
-	Login        string
-	Name         string
-	CreatedAt    time.Time
-	DeletedAt    *time.Time
-	GitdbOrg     string
-	PurgedAt     *time.Time
+	ID            uuid.UUID
+	EnterpriseID  uuid.UUID
+	Login         string
+	Name          string
+	CreatedAt     time.Time
+	DeletedAt     *time.Time
+	GitdbOrg      string
+	PurgedAt      *time.Time
+	SsoProviderID *uuid.UUID
 }
 
 type OrgMember struct {

@@ -318,6 +318,24 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for IdpKind.
+const (
+	IdpKindEntra IdpKind = "entra"
+	IdpKindOidc  IdpKind = "oidc"
+)
+
+// Valid indicates whether the value is a known member of the IdpKind enum.
+func (e IdpKind) Valid() bool {
+	switch e {
+	case IdpKindEntra:
+		return true
+	case IdpKindOidc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LegalHoldScope.
 const (
 	LegalHoldScopeEnterprise LegalHoldScope = "enterprise"
@@ -1266,6 +1284,32 @@ type CreateBranch struct {
 	Name string `json:"name"`
 }
 
+// CreateEnterpriseIdentityProvider defines model for CreateEnterpriseIdentityProvider.
+type CreateEnterpriseIdentityProvider struct {
+	AutoProvision *bool   `json:"auto_provision,omitempty"`
+	ClientId      string  `json:"client_id"`
+	DisplayName   *string `json:"display_name,omitempty"`
+	IdleTimeout   *int    `json:"idle_timeout,omitempty"`
+
+	// Issuer An https URL; not for kind entra, whose issuer follows from its tenant.
+	Issuer *string `json:"issuer,omitempty"`
+
+	// Kind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+	Kind        *IdpKind  `json:"kind,omitempty"`
+	RequiredAcr *[]string `json:"required_acr,omitempty"`
+
+	// Scopes Must include openid; openid, profile and email by default.
+	Scopes     *[]string `json:"scopes,omitempty"`
+	SessionTtl *int      `json:"session_ttl,omitempty"`
+	Slug       string    `json:"slug"`
+
+	// SubjectClaim The ID-token claim that is the subject; sub by default. Not for kind entra (oid).
+	SubjectClaim *string `json:"subject_claim,omitempty"`
+
+	// TenantId For kind entra: the tenant's id, a GUID (not common or organizations).
+	TenantId *string `json:"tenant_id,omitempty"`
+}
+
 // CreateFork defines model for CreateFork.
 type CreateFork struct {
 	DefaultBranchOnly *bool   `json:"default_branch_only,omitempty"`
@@ -1441,6 +1485,52 @@ type DeletedOrgPage struct {
 	Items []DeletedOrg `json:"items"`
 }
 
+// EnterpriseIdentityProvider defines model for EnterpriseIdentityProvider.
+type EnterpriseIdentityProvider struct {
+	// AutoProvision An unknown subject's first sign-in creates a user.
+	AutoProvision bool `json:"auto_provision"`
+
+	// CallbackPath The redirect URI to register at the provider, under this site.
+	CallbackPath string `json:"callback_path"`
+	ClientId     string `json:"client_id"`
+
+	// Disabled Nobody signs in with it, and its sessions stop working.
+	Disabled bool `json:"disabled"`
+
+	// DisplayName What the sign-in button says.
+	DisplayName string `json:"display_name"`
+
+	// HasClientSecret Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS.
+	HasClientSecret bool `json:"has_client_secret"`
+
+	// IdleTimeout Seconds a session may sit unused.
+	IdleTimeout int    `json:"idle_timeout"`
+	Issuer      string `json:"issuer"`
+
+	// Kind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+	Kind IdpKind `json:"kind"`
+
+	// RequiredAcr Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none.
+	RequiredAcr []string `json:"required_acr"`
+	Scopes      []string `json:"scopes"`
+
+	// SessionTtl Seconds a session lives.
+	SessionTtl int `json:"session_ttl"`
+
+	// SignInPath /login/{slug}.
+	SignInPath   string `json:"sign_in_path"`
+	Slug         string `json:"slug"`
+	SubjectClaim string `json:"subject_claim"`
+
+	// TenantId The Entra tenant, for kind entra.
+	TenantId *string `json:"tenant_id,omitempty"`
+}
+
+// EnterpriseIdentityProviderPage defines model for EnterpriseIdentityProviderPage.
+type EnterpriseIdentityProviderPage struct {
+	Items []EnterpriseIdentityProvider `json:"items"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Field   string `json:"field"`
@@ -1580,6 +1670,9 @@ type IdpGroupPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
+// IdpKind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+type IdpKind string
+
 // JWKS A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
 type JWKS struct {
 	Keys                 []map[string]any `json:"keys"`
@@ -1675,6 +1768,13 @@ type OrgMemberKind string
 type OrgMemberPage struct {
 	Items      []OrgMember `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
+}
+
+// OrgSSO defines model for OrgSSO.
+type OrgSSO struct {
+	// IdentityProvider The provider the org requires; "" for none.
+	IdentityProvider string `json:"identity_provider"`
+	Org              string `json:"org"`
 }
 
 // Organization defines model for Organization.
@@ -1992,6 +2092,12 @@ type SetOrgMember struct {
 	Role *string `json:"role,omitempty"`
 }
 
+// SetOrgSSO defines model for SetOrgSSO.
+type SetOrgSSO struct {
+	// IdentityProvider A provider of the enterprise; "" lifts the requirement.
+	IdentityProvider string `json:"identity_provider"`
+}
+
 // SetTeamMember defines model for SetTeamMember.
 type SetTeamMember struct {
 	Role *TeamRole `json:"role,omitempty"`
@@ -2253,6 +2359,18 @@ type UpdateBot struct {
 	SpiffeId *string `json:"spiffe_id,omitempty"`
 }
 
+// UpdateEnterpriseIdentityProvider Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer.
+type UpdateEnterpriseIdentityProvider struct {
+	AutoProvision *bool     `json:"auto_provision,omitempty"`
+	ClientId      *string   `json:"client_id,omitempty"`
+	Disabled      *bool     `json:"disabled,omitempty"`
+	DisplayName   *string   `json:"display_name,omitempty"`
+	IdleTimeout   *int      `json:"idle_timeout,omitempty"`
+	RequiredAcr   *[]string `json:"required_acr,omitempty"`
+	Scopes        *[]string `json:"scopes,omitempty"`
+	SessionTtl    *int      `json:"session_ttl,omitempty"`
+}
+
 // UpdatePropertyDefinition The type and name can't change.
 type UpdatePropertyDefinition struct {
 	AllowedValues *[]string `json:"allowed_values,omitempty"`
@@ -2374,6 +2492,9 @@ type FilePathParam = string
 
 // IdempotencyKeyParam defines model for IdempotencyKeyParam.
 type IdempotencyKeyParam = string
+
+// IdpParam defines model for IdpParam.
+type IdpParam = string
 
 // IfMatchParam defines model for IfMatchParam.
 type IfMatchParam = string
@@ -2922,8 +3043,17 @@ type UpdateEnterpriseBotJSONRequestBody = UpdateBot
 // CreateEnterpriseBotTokenJSONRequestBody defines body for CreateEnterpriseBotToken for application/json ContentType.
 type CreateEnterpriseBotTokenJSONRequestBody = CreateWorkloadToken
 
+// CreateEnterpriseIdentityProviderJSONRequestBody defines body for CreateEnterpriseIdentityProvider for application/json ContentType.
+type CreateEnterpriseIdentityProviderJSONRequestBody = CreateEnterpriseIdentityProvider
+
+// UpdateEnterpriseIdentityProviderJSONRequestBody defines body for UpdateEnterpriseIdentityProvider for application/json ContentType.
+type UpdateEnterpriseIdentityProviderJSONRequestBody = UpdateEnterpriseIdentityProvider
+
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
+
+// SetOrgSsoJSONRequestBody defines body for SetOrgSso for application/json ContentType.
+type SetOrgSsoJSONRequestBody = SetOrgSSO
 
 // CreatePropertyDefinitionJSONRequestBody defines body for CreatePropertyDefinition for application/json ContentType.
 type CreatePropertyDefinitionJSONRequestBody = CreatePropertyDefinition
@@ -3534,6 +3664,66 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseIdentityProviders List the enterprise's identity providers
+	//
+	// Their settings, never their client secrets.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/identity-providers (the `ListEnterpriseIdentityProviders` operationId).
+	ListEnterpriseIdentityProviders(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseIdentityProviderWithBody Add an identity provider
+	//
+	// An OIDC provider people of the enterprise sign in with. It has no
+	// client secret: a confidential client gets one with
+	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+	// taken, or the issuer and client id are already a provider.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+	CreateEnterpriseIdentityProviderWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseIdentityProvider Add an identity provider
+	//
+	// An OIDC provider people of the enterprise sign in with. It has no
+	// client secret: a confidential client gets one with
+	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+	// taken, or the issuer and client id are already a provider.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+	CreateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseIdentityProvider Get an identity provider
+	//
+	// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp} (the `GetEnterpriseIdentityProvider` operationId).
+	GetEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseIdentityProviderWithBody Change or disable an identity provider
+	//
+	// Disabling it stops sign-in with it and its sessions at once, and an
+	// org that requires it can't be reached past what anyone may see until
+	// its requirement changes. An org can't be made to require a disabled
+	// provider.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+	UpdateEnterpriseIdentityProviderWithBody(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseIdentityProvider Change or disable an identity provider
+	//
+	// Disabling it stops sign-in with it and its sessions at once, and an
+	// org that requires it can't be reached past what anyone may see until
+	// its requirement changes. An org can't be made to require a disabled
+	// provider.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+	UpdateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLegalHolds List the enterprise's legal holds
 	//
 	// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -3572,6 +3762,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgSso The identity provider an org requires
+	//
+	// Corresponds with GET /enterprises/{enterprise}/orgs/{org}/sso (the `GetOrgSso` operationId).
+	GetOrgSso(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgSsoWithBody Require an identity provider for an org
+	//
+	// People then reach the org's teams and repos, past what anyone may see,
+	// only with a session from that provider, or with a token while they
+	// have an identity there (from SCIM or a sign-in). An agent is held to
+	// its human's identity; bots aren't held. Over the API a person who
+	// hasn't met it is told 403 sso_required, naming where to sign in. The
+	// enterprise's operations aren't held, so its owners can always change
+	// this.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+	SetOrgSsoWithBody(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgSso Require an identity provider for an org
+	//
+	// People then reach the org's teams and repos, past what anyone may see,
+	// only with a session from that provider, or with a token while they
+	// have an identity there (from SCIM or a sign-in). An agent is held to
+	// its human's identity; bots aren't held. Over the API a person who
+	// hasn't met it is told 403 sso_required, naming where to sign in. The
+	// enterprise's operations aren't held, so its owners can always change
+	// this.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+	SetOrgSso(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPropertyDefinitions List the enterprise's custom repository properties
 	//
@@ -5386,6 +5611,126 @@ func (c *Client) RestoreOrganization(ctx context.Context, enterprise EnterpriseP
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseIdentityProviders List the enterprise's identity providers
+//
+// Their settings, never their client secrets.
+//
+// Corresponds with GET /enterprises/{enterprise}/identity-providers (the `ListEnterpriseIdentityProviders` operationId).
+func (c *Client) ListEnterpriseIdentityProviders(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseIdentityProvidersRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseIdentityProviderWithBody Add an identity provider
+//
+// An OIDC provider people of the enterprise sign in with. It has no
+// client secret: a confidential client gets one with
+// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+// taken, or the issuer and client id are already a provider.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+func (c *Client) CreateEnterpriseIdentityProviderWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseIdentityProviderRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseIdentityProvider Add an identity provider
+//
+// An OIDC provider people of the enterprise sign in with. It has no
+// client secret: a confidential client gets one with
+// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+// taken, or the issuer and client id are already a provider.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+func (c *Client) CreateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseIdentityProviderRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseIdentityProvider Get an identity provider
+//
+// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp} (the `GetEnterpriseIdentityProvider` operationId).
+func (c *Client) GetEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseIdentityProviderRequest(c.Server, enterprise, idp)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseIdentityProviderWithBody Change or disable an identity provider
+//
+// Disabling it stops sign-in with it and its sessions at once, and an
+// org that requires it can't be reached past what anyone may see until
+// its requirement changes. An org can't be made to require a disabled
+// provider.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+func (c *Client) UpdateEnterpriseIdentityProviderWithBody(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseIdentityProviderRequestWithBody(c.Server, enterprise, idp, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseIdentityProvider Change or disable an identity provider
+//
+// Disabling it stops sign-in with it and its sessions at once, and an
+// org that requires it can't be reached past what anyone may see until
+// its requirement changes. An org can't be made to require a disabled
+// provider.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+func (c *Client) UpdateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseIdentityProviderRequest(c.Server, enterprise, idp, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLegalHolds List the enterprise's legal holds
 //
 // Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -5465,6 +5810,71 @@ func (c *Client) GetLegalHold(ctx context.Context, enterprise EnterpriseParam, h
 // Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 func (c *Client) ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReleaseLegalHoldRequest(c.Server, enterprise, holdId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgSso The identity provider an org requires
+//
+// Corresponds with GET /enterprises/{enterprise}/orgs/{org}/sso (the `GetOrgSso` operationId).
+func (c *Client) GetOrgSso(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgSsoRequest(c.Server, enterprise, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgSsoWithBody Require an identity provider for an org
+//
+// People then reach the org's teams and repos, past what anyone may see,
+// only with a session from that provider, or with a token while they
+// have an identity there (from SCIM or a sign-in). An agent is held to
+// its human's identity; bots aren't held. Over the API a person who
+// hasn't met it is told 403 sso_required, naming where to sign in. The
+// enterprise's operations aren't held, so its owners can always change
+// this.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+func (c *Client) SetOrgSsoWithBody(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgSsoRequestWithBody(c.Server, enterprise, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgSso Require an identity provider for an org
+//
+// People then reach the org's teams and repos, past what anyone may see,
+// only with a session from that provider, or with a token while they
+// have an identity there (from SCIM or a sign-in). An agent is held to
+// its human's identity; bots aren't held. Over the API a person who
+// hasn't met it is told 403 sso_required, naming where to sign in. The
+// enterprise's operations aren't held, so its owners can always change
+// this.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+func (c *Client) SetOrgSso(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgSsoRequest(c.Server, enterprise, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9625,6 +10035,182 @@ func NewRestoreOrganizationRequest(server string, enterprise EnterpriseParam, de
 	return req, nil
 }
 
+// NewListEnterpriseIdentityProvidersRequest constructs an http.Request for the ListEnterpriseIdentityProviders method
+func NewListEnterpriseIdentityProvidersRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateEnterpriseIdentityProviderRequest calls the generic CreateEnterpriseIdentityProvider builder with application/json body
+func NewCreateEnterpriseIdentityProviderRequest(server string, enterprise EnterpriseParam, body CreateEnterpriseIdentityProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEnterpriseIdentityProviderRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateEnterpriseIdentityProviderRequestWithBody constructs an http.Request for the CreateEnterpriseIdentityProvider method, with any body, and a specified content type
+func NewCreateEnterpriseIdentityProviderRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetEnterpriseIdentityProviderRequest constructs an http.Request for the GetEnterpriseIdentityProvider method
+func NewGetEnterpriseIdentityProviderRequest(server string, enterprise EnterpriseParam, idp IdpParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idp", idp, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEnterpriseIdentityProviderRequest calls the generic UpdateEnterpriseIdentityProvider builder with application/json body
+func NewUpdateEnterpriseIdentityProviderRequest(server string, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEnterpriseIdentityProviderRequestWithBody(server, enterprise, idp, "application/json", bodyReader)
+}
+
+// NewUpdateEnterpriseIdentityProviderRequestWithBody constructs an http.Request for the UpdateEnterpriseIdentityProvider method, with any body, and a specified content type
+func NewUpdateEnterpriseIdentityProviderRequestWithBody(server string, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idp", idp, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLegalHoldsRequest constructs an http.Request for the ListLegalHolds method
 func NewListLegalHoldsRequest(server string, enterprise EnterpriseParam, params *ListLegalHoldsParams) (*http.Request, error) {
 	var err error
@@ -9811,6 +10397,101 @@ func NewReleaseLegalHoldRequest(server string, enterprise EnterpriseParam, holdI
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetOrgSsoRequest constructs an http.Request for the GetOrgSso method
+func NewGetOrgSsoRequest(server string, enterprise EnterpriseParam, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/orgs/" + pathParam1 + "/sso"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgSsoRequest calls the generic SetOrgSso builder with application/json body
+func NewSetOrgSsoRequest(server string, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgSsoRequestWithBody(server, enterprise, org, "application/json", bodyReader)
+}
+
+// NewSetOrgSsoRequestWithBody constructs an http.Request for the SetOrgSso method, with any body, and a specified content type
+func NewSetOrgSsoRequestWithBody(server string, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/orgs/" + pathParam1 + "/sso"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -17031,6 +17712,70 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganizationWithResponse(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*RestoreOrganizationResponse, error)
 
+	// ListEnterpriseIdentityProvidersWithResponse List the enterprise's identity providers
+	//
+	// Their settings, never their client secrets.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/identity-providers (the `ListEnterpriseIdentityProviders` operationId).
+	ListEnterpriseIdentityProvidersWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseIdentityProvidersResponse, error)
+
+	// CreateEnterpriseIdentityProviderWithBodyWithResponse Add an identity provider
+	//
+	// An OIDC provider people of the enterprise sign in with. It has no
+	// client secret: a confidential client gets one with
+	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+	// taken, or the issuer and client id are already a provider.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+	CreateEnterpriseIdentityProviderWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseIdentityProviderResponse, error)
+
+	// CreateEnterpriseIdentityProviderWithResponse Add an identity provider
+	//
+	// An OIDC provider people of the enterprise sign in with. It has no
+	// client secret: a confidential client gets one with
+	// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+	// taken, or the issuer and client id are already a provider.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+	CreateEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseIdentityProviderResponse, error)
+
+	// GetEnterpriseIdentityProviderWithResponse Get an identity provider
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp} (the `GetEnterpriseIdentityProvider` operationId).
+	GetEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*GetEnterpriseIdentityProviderResponse, error)
+
+	// UpdateEnterpriseIdentityProviderWithBodyWithResponse Change or disable an identity provider
+	//
+	// Disabling it stops sign-in with it and its sessions at once, and an
+	// org that requires it can't be reached past what anyone may see until
+	// its requirement changes. An org can't be made to require a disabled
+	// provider.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+	UpdateEnterpriseIdentityProviderWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseIdentityProviderResponse, error)
+
+	// UpdateEnterpriseIdentityProviderWithResponse Change or disable an identity provider
+	//
+	// Disabling it stops sign-in with it and its sessions at once, and an
+	// org that requires it can't be reached past what anyone may see until
+	// its requirement changes. An org can't be made to require a disabled
+	// provider.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+	UpdateEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseIdentityProviderResponse, error)
+
 	// ListLegalHoldsWithResponse List the enterprise's legal holds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -17075,6 +17820,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*ReleaseLegalHoldResponse, error)
+
+	// GetOrgSsoWithResponse The identity provider an org requires
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/orgs/{org}/sso (the `GetOrgSso` operationId).
+	GetOrgSsoWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgSsoResponse, error)
+
+	// SetOrgSsoWithBodyWithResponse Require an identity provider for an org
+	//
+	// People then reach the org's teams and repos, past what anyone may see,
+	// only with a session from that provider, or with a token while they
+	// have an identity there (from SCIM or a sign-in). An agent is held to
+	// its human's identity; bots aren't held. Over the API a person who
+	// hasn't met it is told 403 sso_required, naming where to sign in. The
+	// enterprise's operations aren't held, so its owners can always change
+	// this.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+	SetOrgSsoWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgSsoResponse, error)
+
+	// SetOrgSsoWithResponse Require an identity provider for an org
+	//
+	// People then reach the org's teams and repos, past what anyone may see,
+	// only with a session from that provider, or with a token while they
+	// have an identity there (from SCIM or a sign-in). An agent is held to
+	// its human's identity; bots aren't held. Over the API a person who
+	// hasn't met it is told 403 sso_required, naming where to sign in. The
+	// enterprise's operations aren't held, so its owners can always change
+	// this.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+	SetOrgSsoWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgSsoResponse, error)
 
 	// ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
 	//
@@ -19888,6 +20670,247 @@ func (r RestoreOrganizationResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseIdentityProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseIdentityProviderPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseIdentityProvidersResponse) GetJSON200() *EnterpriseIdentityProviderPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseIdentityProvidersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseIdentityProvidersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseIdentityProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseIdentityProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseIdentityProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseIdentityProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateEnterpriseIdentityProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *EnterpriseIdentityProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateEnterpriseIdentityProviderResponse) GetJSON201() *EnterpriseIdentityProvider {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateEnterpriseIdentityProviderResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateEnterpriseIdentityProviderResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateEnterpriseIdentityProviderResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateEnterpriseIdentityProviderResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateEnterpriseIdentityProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEnterpriseIdentityProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEnterpriseIdentityProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateEnterpriseIdentityProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseIdentityProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseIdentityProvider
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseIdentityProviderResponse) GetJSON200() *EnterpriseIdentityProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseIdentityProviderResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseIdentityProviderResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseIdentityProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseIdentityProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseIdentityProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseIdentityProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateEnterpriseIdentityProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseIdentityProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateEnterpriseIdentityProviderResponse) GetJSON200() *EnterpriseIdentityProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateEnterpriseIdentityProviderResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateEnterpriseIdentityProviderResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateEnterpriseIdentityProviderResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateEnterpriseIdentityProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEnterpriseIdentityProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEnterpriseIdentityProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateEnterpriseIdentityProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLegalHoldsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -20116,6 +21139,123 @@ func (r ReleaseLegalHoldResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReleaseLegalHoldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgSsoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSSO
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgSsoResponse) GetJSON200() *OrgSSO {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgSsoResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgSsoResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgSsoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgSsoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgSsoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgSsoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgSsoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSSO
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgSsoResponse) GetJSON200() *OrgSSO {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgSsoResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgSsoResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgSsoResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgSsoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgSsoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgSsoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgSsoResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -27647,6 +28787,106 @@ func (c *ClientWithResponses) RestoreOrganizationWithResponse(ctx context.Contex
 	return ParseRestoreOrganizationResponse(rsp)
 }
 
+// ListEnterpriseIdentityProvidersWithResponse List the enterprise's identity providers
+//
+// Their settings, never their client secrets.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/identity-providers (the `ListEnterpriseIdentityProviders` operationId).
+func (c *ClientWithResponses) ListEnterpriseIdentityProvidersWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseIdentityProvidersResponse, error) {
+	rsp, err := c.ListEnterpriseIdentityProviders(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseIdentityProvidersResponse(rsp)
+}
+
+// CreateEnterpriseIdentityProviderWithBodyWithResponse Add an identity provider
+//
+// An OIDC provider people of the enterprise sign in with. It has no
+// client secret: a confidential client gets one with
+// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+// taken, or the issuer and client id are already a provider.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+func (c *ClientWithResponses) CreateEnterpriseIdentityProviderWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseIdentityProviderResponse, error) {
+	rsp, err := c.CreateEnterpriseIdentityProviderWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseIdentityProviderResponse(rsp)
+}
+
+// CreateEnterpriseIdentityProviderWithResponse Add an identity provider
+//
+// An OIDC provider people of the enterprise sign in with. It has no
+// client secret: a confidential client gets one with
+// `hagane idp add`, until secrets move to KMS. 409 when the slug is
+// taken, or the issuer and client id are already a provider.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/identity-providers (the `CreateEnterpriseIdentityProvider` operationId).
+func (c *ClientWithResponses) CreateEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseIdentityProviderResponse, error) {
+	rsp, err := c.CreateEnterpriseIdentityProvider(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseIdentityProviderResponse(rsp)
+}
+
+// GetEnterpriseIdentityProviderWithResponse Get an identity provider
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp} (the `GetEnterpriseIdentityProvider` operationId).
+func (c *ClientWithResponses) GetEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*GetEnterpriseIdentityProviderResponse, error) {
+	rsp, err := c.GetEnterpriseIdentityProvider(ctx, enterprise, idp, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseIdentityProviderResponse(rsp)
+}
+
+// UpdateEnterpriseIdentityProviderWithBodyWithResponse Change or disable an identity provider
+//
+// Disabling it stops sign-in with it and its sessions at once, and an
+// org that requires it can't be reached past what anyone may see until
+// its requirement changes. An org can't be made to require a disabled
+// provider.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseIdentityProviderWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseIdentityProviderResponse, error) {
+	rsp, err := c.UpdateEnterpriseIdentityProviderWithBody(ctx, enterprise, idp, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseIdentityProviderResponse(rsp)
+}
+
+// UpdateEnterpriseIdentityProviderWithResponse Change or disable an identity provider
+//
+// Disabling it stops sign-in with it and its sessions at once, and an
+// org that requires it can't be reached past what anyone may see until
+// its requirement changes. An org can't be made to require a disabled
+// provider.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseIdentityProviderResponse, error) {
+	rsp, err := c.UpdateEnterpriseIdentityProvider(ctx, enterprise, idp, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseIdentityProviderResponse(rsp)
+}
+
 // ListLegalHoldsWithResponse List the enterprise's legal holds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -27720,6 +28960,61 @@ func (c *ClientWithResponses) ReleaseLegalHoldWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseReleaseLegalHoldResponse(rsp)
+}
+
+// GetOrgSsoWithResponse The identity provider an org requires
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/orgs/{org}/sso (the `GetOrgSso` operationId).
+func (c *ClientWithResponses) GetOrgSsoWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgSsoResponse, error) {
+	rsp, err := c.GetOrgSso(ctx, enterprise, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgSsoResponse(rsp)
+}
+
+// SetOrgSsoWithBodyWithResponse Require an identity provider for an org
+//
+// People then reach the org's teams and repos, past what anyone may see,
+// only with a session from that provider, or with a token while they
+// have an identity there (from SCIM or a sign-in). An agent is held to
+// its human's identity; bots aren't held. Over the API a person who
+// hasn't met it is told 403 sso_required, naming where to sign in. The
+// enterprise's operations aren't held, so its owners can always change
+// this.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+func (c *ClientWithResponses) SetOrgSsoWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgSsoResponse, error) {
+	rsp, err := c.SetOrgSsoWithBody(ctx, enterprise, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgSsoResponse(rsp)
+}
+
+// SetOrgSsoWithResponse Require an identity provider for an org
+//
+// People then reach the org's teams and repos, past what anyone may see,
+// only with a session from that provider, or with a token while they
+// have an identity there (from SCIM or a sign-in). An agent is held to
+// its human's identity; bots aren't held. Over the API a person who
+// hasn't met it is told 403 sso_required, naming where to sign in. The
+// enterprise's operations aren't held, so its owners can always change
+// this.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
+func (c *ClientWithResponses) SetOrgSsoWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgSsoResponse, error) {
+	rsp, err := c.SetOrgSso(ctx, enterprise, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgSsoResponse(rsp)
 }
 
 // ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
@@ -31127,6 +32422,187 @@ func ParseRestoreOrganizationResponse(rsp *http.Response) (*RestoreOrganizationR
 	return response, nil
 }
 
+// ParseListEnterpriseIdentityProvidersResponse parses an HTTP response from a ListEnterpriseIdentityProvidersWithResponse call
+func ParseListEnterpriseIdentityProvidersResponse(rsp *http.Response) (*ListEnterpriseIdentityProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseIdentityProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseIdentityProviderPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateEnterpriseIdentityProviderResponse parses an HTTP response from a CreateEnterpriseIdentityProviderWithResponse call
+func ParseCreateEnterpriseIdentityProviderResponse(rsp *http.Response) (*CreateEnterpriseIdentityProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEnterpriseIdentityProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest EnterpriseIdentityProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseIdentityProviderResponse parses an HTTP response from a GetEnterpriseIdentityProviderWithResponse call
+func ParseGetEnterpriseIdentityProviderResponse(rsp *http.Response) (*GetEnterpriseIdentityProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseIdentityProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseIdentityProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEnterpriseIdentityProviderResponse parses an HTTP response from a UpdateEnterpriseIdentityProviderWithResponse call
+func ParseUpdateEnterpriseIdentityProviderResponse(rsp *http.Response) (*UpdateEnterpriseIdentityProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEnterpriseIdentityProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseIdentityProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListLegalHoldsResponse parses an HTTP response from a ListLegalHoldsWithResponse call
 func ParseListLegalHoldsResponse(rsp *http.Response) (*ListLegalHoldsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -31288,6 +32764,93 @@ func ParseReleaseLegalHoldResponse(rsp *http.Response) (*ReleaseLegalHoldRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgSsoResponse parses an HTTP response from a GetOrgSsoWithResponse call
+func ParseGetOrgSsoResponse(rsp *http.Response) (*GetOrgSsoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgSsoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSSO
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgSsoResponse parses an HTTP response from a SetOrgSsoWithResponse call
+func ParseSetOrgSsoResponse(rsp *http.Response) (*SetOrgSsoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgSsoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSSO
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

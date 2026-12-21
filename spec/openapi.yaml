@@ -179,6 +179,12 @@ paths:
     $ref: paths/enterprise-legal-hold-release.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
+  /enterprises/{enterprise}/identity-providers:
+    $ref: paths/enterprise-idps.yaml
+  /enterprises/{enterprise}/identity-providers/{idp}:
+    $ref: paths/enterprise-idp.yaml
+  /enterprises/{enterprise}/orgs/{org}/sso:
+    $ref: paths/enterprise-org-sso.yaml
   /enterprises/{enterprise}/bots:
     $ref: paths/enterprise-bots.yaml
   /enterprises/{enterprise}/bots/{login}:
@@ -292,6 +298,7 @@ components:
             org:rulesets: See and manage an org's rulesets.
             org:bots: See and manage an org's bots and their tokens.
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
+            enterprise:sso: Manage the enterprise's identity providers, and which one each org requires.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -355,6 +362,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    IdpParam:
+      name: idp
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
     PropertyParam:
       name: property
       in: path
@@ -754,6 +766,20 @@ components:
       $ref: components/legal.yaml#/Retention
     DeletedOrg:
       $ref: components/legal.yaml#/DeletedOrg
+    IdpKind:
+      $ref: components/sso.yaml#/IdpKind
+    EnterpriseIdentityProvider:
+      $ref: components/sso.yaml#/EnterpriseIdentityProvider
+    EnterpriseIdentityProviderPage:
+      $ref: components/sso.yaml#/EnterpriseIdentityProviderPage
+    CreateEnterpriseIdentityProvider:
+      $ref: components/sso.yaml#/CreateEnterpriseIdentityProvider
+    UpdateEnterpriseIdentityProvider:
+      $ref: components/sso.yaml#/UpdateEnterpriseIdentityProvider
+    OrgSSO:
+      $ref: components/sso.yaml#/OrgSSO
+    SetOrgSSO:
+      $ref: components/sso.yaml#/SetOrgSSO
     PropertyType:
       $ref: components/properties.yaml#/PropertyType
     PropertyEditableBy:

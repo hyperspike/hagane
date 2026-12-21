@@ -1,0 +1,48 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgSso
+  summary: The identity provider an org requires
+  tags: [users]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its requirement.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgSSO'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgSso
+  summary: Require an identity provider for an org
+  description: |
+    People then reach the org's teams and repos, past what anyone may see,
+    only with a session from that provider, or with a token while they
+    have an identity there (from SCIM or a sign-in). An agent is held to
+    its human's identity; bots aren't held. Over the API a person who
+    hasn't met it is told 403 sso_required, naming where to sign in. The
+    enterprise's operations aren't held, so its owners can always change
+    this.
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.sso.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetOrgSSO'}
+  responses:
+    '200':
+      description: Its requirement, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgSSO'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

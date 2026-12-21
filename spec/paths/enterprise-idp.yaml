@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/IdpParam'
+get:
+  operationId: getEnterpriseIdentityProvider
+  summary: Get an identity provider
+  tags: [users]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The provider.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProvider'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateEnterpriseIdentityProvider
+  summary: Change or disable an identity provider
+  description: |
+    Disabling it stops sign-in with it and its sessions at once, and an
+    org that requires it can't be reached past what anyone may see until
+    its requirement changes. An org can't be made to require a disabled
+    provider.
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: idp.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateEnterpriseIdentityProvider'}
+  responses:
+    '200':
+      description: The provider, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProvider'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

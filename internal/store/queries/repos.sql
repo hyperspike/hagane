@@ -2,11 +2,12 @@
 -- the caller can't see is simply absent.
 
 -- name: AuthorizeRepo :one
-SELECT repo_id::uuid AS repo_id, deleted::boolean AS deleted, effective::text[] AS effective, held::text[] AS held
+SELECT repo_id::uuid AS repo_id, deleted::boolean AS deleted, effective::text[] AS effective, held::text[] AS held,
+  sso::text AS sso
 FROM hagane_authorize_repo(sqlc.arg(owner)::text, sqlc.arg(name)::text, sqlc.narg(id)::uuid);
 
 -- name: AuthorizeOrg :one
-SELECT org_id::uuid AS org_id, effective::text[] AS effective, held::text[] AS held
+SELECT org_id::uuid AS org_id, effective::text[] AS effective, held::text[] AS held, sso::text AS sso
 FROM hagane_authorize_org(sqlc.arg(login)::text);
 
 -- name: GetRepo :one

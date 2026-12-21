@@ -40,6 +40,8 @@ type IdP struct {
 	Deny string
 	// WrongNonce signs the next ID token with another nonce.
 	WrongNonce bool
+	// ACRValues is the acr_values the last authorize asked for.
+	ACRValues string
 
 	srv  *httptest.Server
 	key  *rsa.PrivateKey
@@ -117,6 +119,7 @@ func (p *IdP) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	v := url.Values{"state": {q.Get("state")}}
 	p.mu.Lock()
+	p.ACRValues = q.Get("acr_values")
 	if p.Deny != "" {
 		v.Set("error", p.Deny)
 		p.Deny = ""

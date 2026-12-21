@@ -1,0 +1,76 @@
+IdpKind:
+  type: string
+  enum: [oidc, entra]
+  x-enum-varnames: [IdpKindOidc, IdpKindEntra]
+  description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.'
+EnterpriseIdentityProvider:
+  type: object
+  required: [slug, kind, issuer, client_id, subject_claim, scopes, display_name, auto_provision, session_ttl,
+             idle_timeout, required_acr, has_client_secret, disabled, sign_in_path, callback_path]
+  properties:
+    slug: {type: string}
+    kind: {$ref: '../openapi.yaml#/components/schemas/IdpKind'}
+    issuer: {type: string}
+    tenant_id: {type: string, description: 'The Entra tenant, for kind entra.'}
+    client_id: {type: string}
+    subject_claim: {type: string}
+    scopes: {type: array, items: {type: string}}
+    display_name: {type: string, description: 'What the sign-in button says.'}
+    auto_provision: {type: boolean, description: 'An unknown subject''s first sign-in creates a user.'}
+    session_ttl: {type: integer, description: 'Seconds a session lives.'}
+    idle_timeout: {type: integer, description: 'Seconds a session may sit unused.'}
+    required_acr:
+      type: array
+      items: {type: string}
+      description: 'Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none.'
+    has_client_secret: {type: boolean, description: 'Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS.'}
+    disabled: {type: boolean, description: 'Nobody signs in with it, and its sessions stop working.'}
+    sign_in_path: {type: string, description: '/login/{slug}.'}
+    callback_path: {type: string, description: 'The redirect URI to register at the provider, under this site.'}
+EnterpriseIdentityProviderPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProvider'}
+CreateEnterpriseIdentityProvider:
+  type: object
+  required: [slug, client_id]
+  properties:
+    slug: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    kind: {$ref: '../openapi.yaml#/components/schemas/IdpKind'}
+    issuer: {type: string, maxLength: 500, description: 'An https URL; not for kind entra, whose issuer follows from its tenant.'}
+    tenant_id: {type: string, description: 'For kind entra: the tenant''s id, a GUID (not common or organizations).'}
+    client_id: {type: string, minLength: 1, maxLength: 500}
+    subject_claim: {type: string, maxLength: 100, description: 'The ID-token claim that is the subject; sub by default. Not for kind entra (oid).'}
+    scopes: {type: array, maxItems: 20, items: {type: string, maxLength: 100}, description: 'Must include openid; openid, profile and email by default.'}
+    display_name: {type: string, maxLength: 100}
+    auto_provision: {type: boolean}
+    session_ttl: {type: integer, minimum: 300, maximum: 2592000}
+    idle_timeout: {type: integer, minimum: 300, maximum: 2592000}
+    required_acr: {type: array, maxItems: 10, items: {type: string, minLength: 1, maxLength: 200}}
+UpdateEnterpriseIdentityProvider:
+  type: object
+  minProperties: 1
+  description: 'Its kind, issuer and subject claim can''t change: the identities linked to it are subjects at that issuer.'
+  properties:
+    client_id: {type: string, minLength: 1, maxLength: 500, x-go-type-skip-optional-pointer: false}
+    scopes: {type: array, maxItems: 20, items: {type: string, maxLength: 100}, x-go-type-skip-optional-pointer: false}
+    display_name: {type: string, maxLength: 100, x-go-type-skip-optional-pointer: false}
+    auto_provision: {type: boolean, x-go-type-skip-optional-pointer: false}
+    session_ttl: {type: integer, minimum: 300, maximum: 2592000, x-go-type-skip-optional-pointer: false}
+    idle_timeout: {type: integer, minimum: 300, maximum: 2592000, x-go-type-skip-optional-pointer: false}
+    required_acr: {type: array, maxItems: 10, items: {type: string, minLength: 1, maxLength: 200}, x-go-type-skip-optional-pointer: false}
+    disabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+OrgSSO:
+  type: object
+  required: [org, identity_provider]
+  properties:
+    org: {type: string}
+    identity_provider: {type: string, description: 'The provider the org requires; "" for none.'}
+SetOrgSSO:
+  type: object
+  required: [identity_provider]
+  properties:
+    identity_provider: {type: string, maxLength: 63, description: 'A provider of the enterprise; "" lifts the requirement.'}

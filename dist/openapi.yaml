@@ -2369,6 +2369,182 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/identity-providers:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseIdentityProviders
+      summary: List the enterprise's identity providers
+      description: Their settings, never their client secrets.
+      tags:
+        - users
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The providers, by slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseIdentityProviderPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createEnterpriseIdentityProvider
+      summary: Add an identity provider
+      description: |
+        An OIDC provider people of the enterprise sign in with. It has no
+        client secret: a confidential client gets one with
+        `hagane idp add`, until secrets move to KMS. 409 when the slug is
+        taken, or the issuer and client id are already a provider.
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: idp.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnterpriseIdentityProvider'
+      responses:
+        '201':
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseIdentityProvider'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/identity-providers/{idp}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/IdpParam'
+    get:
+      operationId: getEnterpriseIdentityProvider
+      summary: Get an identity provider
+      tags:
+        - users
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseIdentityProvider'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateEnterpriseIdentityProvider
+      summary: Change or disable an identity provider
+      description: |
+        Disabling it stops sign-in with it and its sessions at once, and an
+        org that requires it can't be reached past what anyone may see until
+        its requirement changes. An org can't be made to require a disabled
+        provider.
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: idp.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEnterpriseIdentityProvider'
+      responses:
+        '200':
+          description: The provider, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseIdentityProvider'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/orgs/{org}/sso:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgSso
+      summary: The identity provider an org requires
+      tags:
+        - users
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Its requirement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSSO'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgSso
+      summary: Require an identity provider for an org
+      description: |
+        People then reach the org's teams and repos, past what anyone may see,
+        only with a session from that provider, or with a token while they
+        have an identity there (from SCIM or a sign-in). An agent is held to
+        its human's identity; bots aren't held. Over the API a person who
+        hasn't met it is told 403 sso_required, naming where to sign in. The
+        enterprise's operations aren't held, so its owners can always change
+        this.
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.sso.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetOrgSSO'
+      responses:
+        '200':
+          description: Its requirement, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSSO'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/bots:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -4504,6 +4680,7 @@ components:
             org:rulesets: See and manage an org's rulesets.
             org:bots: See and manage an org's bots and their tokens.
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
+            enterprise:sso: Manage the enterprise's identity providers, and which one each org requires.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -4582,6 +4759,13 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    IdpParam:
+      name: idp
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z0-9][a-z0-9-]{0,62}$
     PropertyParam:
       name: property
       in: path
@@ -7179,6 +7363,207 @@ components:
         repos:
           type: integer
           description: How many repos were deleted with it.
+    IdpKind:
+      type: string
+      enum:
+        - oidc
+        - entra
+      x-enum-varnames:
+        - IdpKindOidc
+        - IdpKindEntra
+      description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.'
+    EnterpriseIdentityProvider:
+      type: object
+      required:
+        - slug
+        - kind
+        - issuer
+        - client_id
+        - subject_claim
+        - scopes
+        - display_name
+        - auto_provision
+        - session_ttl
+        - idle_timeout
+        - required_acr
+        - has_client_secret
+        - disabled
+        - sign_in_path
+        - callback_path
+      properties:
+        slug:
+          type: string
+        kind:
+          $ref: '#/components/schemas/IdpKind'
+        issuer:
+          type: string
+        tenant_id:
+          type: string
+          description: The Entra tenant, for kind entra.
+        client_id:
+          type: string
+        subject_claim:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        display_name:
+          type: string
+          description: What the sign-in button says.
+        auto_provision:
+          type: boolean
+          description: An unknown subject's first sign-in creates a user.
+        session_ttl:
+          type: integer
+          description: Seconds a session lives.
+        idle_timeout:
+          type: integer
+          description: Seconds a session may sit unused.
+        required_acr:
+          type: array
+          items:
+            type: string
+          description: Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none.
+        has_client_secret:
+          type: boolean
+          description: Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS.
+        disabled:
+          type: boolean
+          description: Nobody signs in with it, and its sessions stop working.
+        sign_in_path:
+          type: string
+          description: /login/{slug}.
+        callback_path:
+          type: string
+          description: The redirect URI to register at the provider, under this site.
+    EnterpriseIdentityProviderPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnterpriseIdentityProvider'
+    CreateEnterpriseIdentityProvider:
+      type: object
+      required:
+        - slug
+        - client_id
+      properties:
+        slug:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        kind:
+          $ref: '#/components/schemas/IdpKind'
+        issuer:
+          type: string
+          maxLength: 500
+          description: An https URL; not for kind entra, whose issuer follows from its tenant.
+        tenant_id:
+          type: string
+          description: 'For kind entra: the tenant''s id, a GUID (not common or organizations).'
+        client_id:
+          type: string
+          minLength: 1
+          maxLength: 500
+        subject_claim:
+          type: string
+          maxLength: 100
+          description: The ID-token claim that is the subject; sub by default. Not for kind entra (oid).
+        scopes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 100
+          description: Must include openid; openid, profile and email by default.
+        display_name:
+          type: string
+          maxLength: 100
+        auto_provision:
+          type: boolean
+        session_ttl:
+          type: integer
+          minimum: 300
+          maximum: 2592000
+        idle_timeout:
+          type: integer
+          minimum: 300
+          maximum: 2592000
+        required_acr:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+    UpdateEnterpriseIdentityProvider:
+      type: object
+      minProperties: 1
+      description: 'Its kind, issuer and subject claim can''t change: the identities linked to it are subjects at that issuer.'
+      properties:
+        client_id:
+          type: string
+          minLength: 1
+          maxLength: 500
+          x-go-type-skip-optional-pointer: false
+        scopes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        display_name:
+          type: string
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        auto_provision:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        session_ttl:
+          type: integer
+          minimum: 300
+          maximum: 2592000
+          x-go-type-skip-optional-pointer: false
+        idle_timeout:
+          type: integer
+          minimum: 300
+          maximum: 2592000
+          x-go-type-skip-optional-pointer: false
+        required_acr:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          x-go-type-skip-optional-pointer: false
+        disabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    OrgSSO:
+      type: object
+      required:
+        - org
+        - identity_provider
+      properties:
+        org:
+          type: string
+        identity_provider:
+          type: string
+          description: The provider the org requires; "" for none.
+    SetOrgSSO:
+      type: object
+      required:
+        - identity_provider
+      properties:
+        identity_provider:
+          type: string
+          maxLength: 63
+          description: A provider of the enterprise; "" lifts the requirement.
     PropertyType:
       type: string
       enum:

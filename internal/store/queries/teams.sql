@@ -105,7 +105,7 @@ ORDER BY g.display_name COLLATE "C", g.id::text
 LIMIT sqlc.arg(lim);
 
 -- name: AuthorizeTeam :one
-SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held
+SELECT team_id::uuid AS team_id, effective::text[] AS effective, held::text[] AS held, sso::text AS sso
 FROM hagane_authorize_team(sqlc.arg(org_login)::text, sqlc.arg(slug)::text);
 
 -- name: SetTeamParent :exec

@@ -1120,6 +1120,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/identity-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's identity providers
+         * @description Their settings, never their client secrets.
+         */
+        get: operations["listEnterpriseIdentityProviders"];
+        put?: never;
+        /**
+         * Add an identity provider
+         * @description An OIDC provider people of the enterprise sign in with. It has no
+         *     client secret: a confidential client gets one with
+         *     `hagane idp add`, until secrets move to KMS. 409 when the slug is
+         *     taken, or the issuer and client id are already a provider.
+         */
+        post: operations["createEnterpriseIdentityProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/identity-providers/{idp}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an identity provider */
+        get: operations["getEnterpriseIdentityProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change or disable an identity provider
+         * @description Disabling it stops sign-in with it and its sessions at once, and an
+         *     org that requires it can't be reached past what anyone may see until
+         *     its requirement changes. An org can't be made to require a disabled
+         *     provider.
+         */
+        patch: operations["updateEnterpriseIdentityProvider"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/orgs/{org}/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** The identity provider an org requires */
+        get: operations["getOrgSso"];
+        /**
+         * Require an identity provider for an org
+         * @description People then reach the org's teams and repos, past what anyone may see,
+         *     only with a session from that provider, or with a token while they
+         *     have an identity there (from SCIM or a sign-in). An agent is held to
+         *     its human's identity; bots aren't held. Over the API a person who
+         *     hasn't met it is told 403 sso_required, naming where to sign in. The
+         *     enterprise's operations aren't held, so its owners can always change
+         *     this.
+         */
+        put: operations["setOrgSso"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/bots": {
         parameters: {
             query?: never;
@@ -3295,6 +3384,80 @@ export interface components {
             /** @description How many repos were deleted with it. */
             repos: number;
         };
+        /**
+         * @description entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+         * @enum {string}
+         */
+        IdpKind: "oidc" | "entra";
+        EnterpriseIdentityProvider: {
+            slug: string;
+            kind: components["schemas"]["IdpKind"];
+            issuer: string;
+            /** @description The Entra tenant, for kind entra. */
+            tenant_id?: string;
+            client_id: string;
+            subject_claim: string;
+            scopes: string[];
+            /** @description What the sign-in button says. */
+            display_name: string;
+            /** @description An unknown subject's first sign-in creates a user. */
+            auto_provision: boolean;
+            /** @description Seconds a session lives. */
+            session_ttl: number;
+            /** @description Seconds a session may sit unused. */
+            idle_timeout: number;
+            /** @description Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none. */
+            required_acr: string[];
+            /** @description Whether it has a client secret. Only `hagane idp add` sets one, until secrets move to KMS. */
+            has_client_secret: boolean;
+            /** @description Nobody signs in with it, and its sessions stop working. */
+            disabled: boolean;
+            /** @description /login/{slug}. */
+            sign_in_path: string;
+            /** @description The redirect URI to register at the provider, under this site. */
+            callback_path: string;
+        };
+        EnterpriseIdentityProviderPage: {
+            items: components["schemas"]["EnterpriseIdentityProvider"][];
+        };
+        CreateEnterpriseIdentityProvider: {
+            slug: string;
+            kind?: components["schemas"]["IdpKind"];
+            /** @description An https URL; not for kind entra, whose issuer follows from its tenant. */
+            issuer?: string;
+            /** @description For kind entra: the tenant's id, a GUID (not common or organizations). */
+            tenant_id?: string;
+            client_id: string;
+            /** @description The ID-token claim that is the subject; sub by default. Not for kind entra (oid). */
+            subject_claim?: string;
+            /** @description Must include openid; openid, profile and email by default. */
+            scopes?: string[];
+            display_name?: string;
+            auto_provision?: boolean;
+            session_ttl?: number;
+            idle_timeout?: number;
+            required_acr?: string[];
+        };
+        /** @description Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer. */
+        UpdateEnterpriseIdentityProvider: {
+            client_id?: string;
+            scopes?: string[];
+            display_name?: string;
+            auto_provision?: boolean;
+            session_ttl?: number;
+            idle_timeout?: number;
+            required_acr?: string[];
+            disabled?: boolean;
+        };
+        OrgSSO: {
+            org: string;
+            /** @description The provider the org requires; "" for none. */
+            identity_provider: string;
+        };
+        SetOrgSSO: {
+            /** @description A provider of the enterprise; "" lifts the requirement. */
+            identity_provider: string;
+        };
         /** @enum {string} */
         PropertyType: "string" | "single_select" | "multi_select" | "true_false";
         /**
@@ -3541,6 +3704,7 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        IdpParam: string;
         PropertyParam: string;
         DeletedOrgParam: string;
         LegalHoldParam: string;
@@ -5743,6 +5907,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Retention"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseIdentityProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers, by slug. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseIdentityProviderPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createEnterpriseIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEnterpriseIdentityProvider"];
+            };
+        };
+        responses: {
+            /** @description The provider. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseIdentityProvider"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseIdentityProvider"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateEnterpriseIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEnterpriseIdentityProvider"];
+            };
+        };
+        responses: {
+            /** @description The provider, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseIdentityProvider"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgSso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its requirement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgSSO"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgSso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrgSSO"];
+            };
+        };
+        responses: {
+            /** @description Its requirement, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgSSO"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

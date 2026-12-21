@@ -15,6 +15,9 @@
 //	hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url>) --client-id <id>
 //	                 add an OIDC identity provider, as the schema owner;
 //	                 --entra-tenant pins an Entra ID provider to its tenant
+//	hagane idp secret <slug> --client-secret-file <file>
+//	                 set a provider's client secret, as the schema owner
+//	                 (the API can't hold secrets until they move to KMS)
 //	hagane enterprise-owner <enterprise> <login> [-remove]
 //	                 make a user an owner of its enterprise (who manages the
 //	                 enterprise's custom roles), or no longer one, as the
@@ -113,7 +116,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | enterprise-owner <enterprise> <login>")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | enterprise-owner <enterprise> <login>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -133,11 +136,14 @@ func main() {
 	case "enterprise-owner":
 		err = enterpriseOwner(ctx, os.Args[2:])
 	case "idp":
-		if len(os.Args) < 3 || os.Args[2] != "add" {
-			err = errors.New("usage: hagane idp add <slug> ...")
-			break
+		switch {
+		case len(os.Args) >= 3 && os.Args[2] == "add":
+			err = idpAdd(ctx, os.Args[3:])
+		case len(os.Args) >= 3 && os.Args[2] == "secret":
+			err = idpSecret(ctx, os.Args[3:])
+		default:
+			err = errors.New("usage: hagane idp add <slug> ... | idp secret <slug> --client-secret-file <file>")
 		}
-		err = idpAdd(ctx, os.Args[3:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}

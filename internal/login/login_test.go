@@ -404,3 +404,55 @@ func TestEntraPinned(t *testing.T) {
 		}
 	}
 }
+
+func TestRequiredACR(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET required_acr = '{phr,phrh}' WHERE slug = 'acme'`); err != nil {
+		t.Fatal(err)
+	}
+	b := h.browser()
+	resp := h.signIn(b, idptest.User{Subject: "sub-alice", PreferredUsername: "alice", ACR: "pwd"}, widgets)
+	if resp.StatusCode != 403 {
+		t.Fatalf("a password sign-in: %d", resp.StatusCode)
+	}
+	if h.idp.ACRValues != "phr phrh" {
+		t.Errorf("acr_values %q", h.idp.ACRValues)
+	}
+	if ev, _, detail := h.lastAuth(); ev != "auth.login.failed" || !strings.Contains(detail, "acr_insufficient") {
+		t.Errorf("audit: %s %s", ev, detail)
+	}
+	if got := h.get(b, widgets); got != 404 {
+		t.Errorf("after the refusal: %d", got)
+	}
+	resp = h.signIn(b, idptest.User{Subject: "sub-alice", PreferredUsername: "alice", ACR: "phrh"}, widgets)
+	if resp.StatusCode != 200 {
+		t.Fatalf("a phishing-resistant sign-in: %d", resp.StatusCode)
+	}
+}
+
+func TestOrgSSOSession(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.db.Super.Exec(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id)
+		VALUES ($1, 'other', $2, 'other-client')`, fixture.EnterpriseAcme, h.idp.Issuer); err != nil {
+		t.Fatal(err)
+	}
+	require := func(slug string) {
+		t.Helper()
+		if _, err := h.db.Super.Exec(ctx, `UPDATE orgs SET sso_provider_id = (SELECT id FROM identity_providers WHERE slug = $1)
+			WHERE id = $2`, slug, fixture.OrgAcme); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := h.browser()
+	if resp := h.signIn(b, idptest.User{Subject: "sub-alice", PreferredUsername: "alice"}, widgets); resp.StatusCode != 200 {
+		t.Fatalf("sign-in: %d", resp.StatusCode)
+	}
+	require("other")
+	if got := h.get(b, widgets); got != 403 {
+		t.Errorf("a session from another provider: %d", got)
+	}
+	require("acme")
+	if got := h.get(b, widgets); got != 200 {
+		t.Errorf("a session from the org's provider: %d", got)
+	}
+}

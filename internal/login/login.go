@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -147,8 +148,12 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 	// else started can't sign this browser in (login CSRF).
 	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: state, Path: "/", MaxAge: int(stateTTL / time.Second),
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, h.config(p, idp, r.PathValue("idp")).AuthCodeURL(state, oidc.Nonce(nonce),
-		oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if len(idp.RequiredAcr) > 0 {
+		// Ask for what will be required; the ID token's acr is checked.
+		opts = append(opts, oauth2.SetAuthURLParam("acr_values", strings.Join(idp.RequiredAcr, " ")))
+	}
+	http.Redirect(w, r, h.config(p, idp, r.PathValue("idp")).AuthCodeURL(state, opts...), http.StatusFound)
 }
 
 // claims are the ID token's claims Hagane reads.
@@ -228,6 +233,13 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ev.subject, ev.amr, ev.acr = subject, c.AMR, c.ACR
+	// The provider may require an authentication context (MFA, a
+	// phishing-resistant method): an ID token without one of them signs
+	// nobody in, whatever the provider was asked.
+	if len(idp.RequiredAcr) > 0 && !slices.Contains(idp.RequiredAcr, c.ACR) {
+		ev.failed(w, "acr_insufficient", c.PreferredUsername, "Sign in again with a stronger method: this provider requires one.")
+		return
+	}
 
 	secret := random()
 	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: subject,

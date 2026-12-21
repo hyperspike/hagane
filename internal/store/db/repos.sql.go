@@ -13,7 +13,7 @@ import (
 )
 
 const authorizeOrg = `-- name: AuthorizeOrg :one
-SELECT org_id::uuid AS org_id, effective::text[] AS effective, held::text[] AS held
+SELECT org_id::uuid AS org_id, effective::text[] AS effective, held::text[] AS held, sso::text AS sso
 FROM hagane_authorize_org($1::text)
 `
 
@@ -21,18 +21,25 @@ type AuthorizeOrgRow struct {
 	OrgID     uuid.UUID
 	Effective []string
 	Held      []string
+	Sso       string
 }
 
 func (q *Queries) AuthorizeOrg(ctx context.Context, login string) (AuthorizeOrgRow, error) {
 	row := q.db.QueryRow(ctx, authorizeOrg, login)
 	var i AuthorizeOrgRow
-	err := row.Scan(&i.OrgID, &i.Effective, &i.Held)
+	err := row.Scan(
+		&i.OrgID,
+		&i.Effective,
+		&i.Held,
+		&i.Sso,
+	)
 	return i, err
 }
 
 const authorizeRepo = `-- name: AuthorizeRepo :one
 
-SELECT repo_id::uuid AS repo_id, deleted::boolean AS deleted, effective::text[] AS effective, held::text[] AS held
+SELECT repo_id::uuid AS repo_id, deleted::boolean AS deleted, effective::text[] AS effective, held::text[] AS held,
+  sso::text AS sso
 FROM hagane_authorize_repo($1::text, $2::text, $3::uuid)
 `
 
@@ -47,6 +54,7 @@ type AuthorizeRepoRow struct {
 	Deleted   bool
 	Effective []string
 	Held      []string
+	Sso       string
 }
 
 // Every query runs as hagane_app inside store.Tx, so RLS applies: a repo
@@ -59,6 +67,7 @@ func (q *Queries) AuthorizeRepo(ctx context.Context, arg AuthorizeRepoParams) (A
 		&i.Deleted,
 		&i.Effective,
 		&i.Held,
+		&i.Sso,
 	)
 	return i, err
 }
@@ -153,7 +162,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org, purged_at FROM orgs WHERE id = $1
+SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org, purged_at, sso_provider_id FROM orgs WHERE id = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
@@ -168,6 +177,7 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 		&i.DeletedAt,
 		&i.GitdbOrg,
 		&i.PurgedAt,
+		&i.SsoProviderID,
 	)
 	return i, err
 }

@@ -149,6 +149,12 @@ permissions:
   enterprise.retention.write:
     resource: enterprise
     description: Set how long deleted repos and branches stay restorable before they are purged.
+  enterprise.idps.read:
+    resource: enterprise
+    description: See the enterprise's identity providers (never their secrets) and which one each org requires.
+  enterprise.idps.write:
+    resource: enterprise
+    description: Add, change and disable identity providers, and require one for an org. Who controls sign-in controls every account.
   enterprise.bots.read:
     resource: enterprise
     description: See the enterprise's own bots.
@@ -213,6 +219,8 @@ scopes:
     permissions: [org.bots.read, org.bots.write]
   enterprise:bots:
     permissions: [enterprise.bots.read, enterprise.bots.write]
+  enterprise:sso:
+    permissions: [enterprise.idps.read, enterprise.idps.write]
   org:agents:
     permissions: [org.agents.read, org.agents.create, org.agents.write]
   org:teams:read:
@@ -222,7 +230,7 @@ scopes:
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
     permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.retention.read,
-                  enterprise.properties.read, enterprise.bots.read]
+                  enterprise.properties.read, enterprise.bots.read, enterprise.idps.read]
   enterprise:admin:
     extends: enterprise:read
     permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
@@ -288,4 +296,4 @@ roles:
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
                     enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
-                    enterprise.properties.write, enterprise.bots.write]
+                    enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write]

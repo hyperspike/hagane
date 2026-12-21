@@ -1,0 +1,46 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseIdentityProviders
+  summary: List the enterprise's identity providers
+  description: Their settings, never their client secrets.
+  tags: [users]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The providers, by slug.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProviderPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createEnterpriseIdentityProvider
+  summary: Add an identity provider
+  description: |
+    An OIDC provider people of the enterprise sign in with. It has no
+    client secret: a confidential client gets one with
+    `hagane idp add`, until secrets move to KMS. 409 when the slug is
+    taken, or the issuer and client id are already a provider.
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: idp.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateEnterpriseIdentityProvider'}
+  responses:
+    '201':
+      description: The provider.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProvider'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
