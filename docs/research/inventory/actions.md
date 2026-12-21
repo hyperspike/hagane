@@ -6,7 +6,7 @@ Paths are relative to Forgejo v17.0.4. The proto is `code.forgejo.org/forgejo/ac
 
 ### Workflow parsing
 - **Parsing is the runner's own act fork**, imported as a library: `code.forgejo.org/forgejo/runner/v13` (`act/jobparser`, `act/model`, `act/workflowpattern`), pinned at v13.3.0.
-  - **Recommendation:** import the same library rather than reimplement it. It handles matrix expansion, reusable workflows, `SupportIncompleteRunsOn`, job namespaces and expressions.
+  - **Recommendation:** import the same library rather than reimplement it. *Superseded:* the runner is GPL-3.0-or-later, so the S4 design vendors Gitea's MIT jobparser instead ([design §1.1](../../design/s4-actions.md)). It handles matrix expansion, reusable workflows, `SupportIncompleteRunsOn`, job namespaces and expressions.
   - Refs: `modules/actions/{workflows.go,job_parser.go,github.go}`, `services/actions/{workflows.go,reusable_workflows.go}`.
 - **Workflow files:** `*.yml`/`*.yaml` in `.forgejo/workflows`, `.gitea/workflows` or `.github/workflows`. Only the first of these directories that exists is used.
 - **Events:** push, create, delete, fork, issues, issue_comment, pull_request_comment, pull_request, pull_request_target, pull_request_review, pull_request_review_comment, release, registry_package, gollum, schedule, workflow_dispatch.

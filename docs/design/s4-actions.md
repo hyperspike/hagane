@@ -1,0 +1,268 @@
+# S4: Actions
+
+*Design, 2026-12-21. Nothing here is built yet.*
+
+S4's exit is **CI, plus the agent sandbox, on Hagane** (architecture §8): stock forgejo-runner and gitea-runner register with Hagane and run GitHub-Actions workflows, and agent work runs under the trusted-workflow policy instead of forge-operator's fork, home repo and main repo layout. The behaviour to match is in the [Actions inventory](../research/inventory/actions.md). This page settles how Hagane does it, and where it deliberately does not copy Forgejo.
+
+## 1. Decisions up front
+
+These change the dependencies, the schema or the security model, so they come before code.
+
+### 1.1 The workflow parser: Gitea's (MIT), not Forgejo's (GPL)
+
+The inventory recommends importing the runner's own `act/jobparser`. **Forgejo's runner (`code.forgejo.org/forgejo/runner/v13`) is GPL-3.0-or-later**, file by file. Importing it would bind Hagane's licence, which the architecture keeps a free choice (§7, open question 1).
+
+- **Use Gitea's parser instead.** `code.gitea.io/gitea/modules/actions/jobparser` (about 3,100 lines) is MIT and covers the same ground: matrix expansion, reusable workflows (`workflow_call`), `needs`, expressions and `uses`. It builds on `gitea.com/gitea/runner/act` (`model`, `exprparser`), also MIT, and on `rhysd/actionlint` (MIT).
+- **Vendor it** into `internal/actions/jobparser`, with its licence notice. Importing `code.gitea.io/gitea` would pull in all of Gitea for one package. Its two small internal helpers (`modules/container`, `modules/util`) get replaced by the standard library.
+- **Workflow filters** (`branches`, `paths`, `types` and so on) come from the same `act` module's `workflowpattern`.
+- The runners themselves stay whatever their projects license them as. Hagane only speaks their protocol.
+
+### 1.2 One runner service for both runners
+
+The runner-protocol diff (spike 5, done here) compared Forgejo's `actions-proto` v0.8.0 with Gitea's `actions-proto-go` v0.6.0, descriptor by descriptor.
+
+- **69 fields, enums and RPCs are identical**, with the same numbers.
+- **Forgejo adds:**
+  - `FetchSingleTask`, for targeting one job attempt.
+  - `UpdateStepSummary`, for step summaries.
+  - `FetchTaskRequest.task_capacity` (2) and `FetchTaskResponse.additional_tasks` (3), for several tasks per poll.
+- **Gitea adds** `capabilities`, as `RegisterRequest` 8 and `DeclareRequest` 3.
+- **None of these clash.** Hagane's `proto/runner/v1` is Forgejo's v0.8.0 plus Gitea's two `capabilities` fields. It's served once, by connect-go at `/api/actions`, and both runners talk to it unchanged. The protos are MIT; Hagane keeps its own copy under `proto/` (buf, like gitdb's), and buf breaking checks it against both upstreams.
+
+### 1.3 Where it runs
+
+- **The Actions engine is part of Hagane**, in the same stateless pods: the runner service, the trigger worker and the API.
+- **Postgres holds** all state, under the same RLS (the enterprise is the tenant).
+- **Blobs** (finished logs, artifacts) go to **S3**, or a directory in development, behind one small `blobstore` interface. The architecture already has S3 for blobs (§3).
+- **Long-polls** (`FetchTask`) wake on a Postgres `LISTEN`/`NOTIFY` per runner scope, so any pod can answer any runner.
+
+### 1.4 What isn't copied from Forgejo
+
+These are the inventory's decisions, kept:
+
+- **`permissions:` is enforced**, and the job token defaults to read.
+- **Variables are gated like secrets** for untrusted runs.
+- **Registration tokens are hashed**, single-scope, and expire.
+- Bot-caused events don't trigger workflows, except under the trusted-workflow policy (§4).
+- Base-commit workflows for untrusted fork PRs.
+- OIDC is off for untrusted runs.
+- Tokens work only while their task runs.
+
+## 2. Data model
+
+There's one migration per milestone. Every table carries `enterprise_id` and is under RLS for `hagane_app`. Writes that cross tenants, or that need a permission check, go through SECURITY DEFINER functions, as elsewhere.
+
+| Table | Holds |
+|---|---|
+| `runners` | id, scope (enterprise, org or repo) and its id, name, labels[], **class** (`standard` or `agent`), version, capabilities[], ephemeral, token hash, last seen, deleted_at |
+| `runner_tokens` | Registration tokens: sha256 hash, scope, class, expires_at, uses left. Shown once, at creation. |
+| `workflow_runs` | repo, workflow path, the source commit the workflow was read from, head sha and ref, event and payload, actor and on-behalf-of, **trust** (§4), status, run number, attempt, concurrency group, timestamps |
+| `workflow_jobs` | run, job id, name, the single-job YAML, `runs-on` labels, needs[], status, result, outputs, required class |
+| `job_attempts` | The protocol's *task*: job, attempt, runner, request key, token id, status, step states, log index, timestamps. Assignment is a compare-and-swap on `runner_id IS NULL`. |
+| `job_logs` | While running: chunks of (task, first line, lines). On `no_more`, they're zstd-compressed into one blob and the rows go. |
+| `artifacts` | run, name, size, blob key, expires_at, finalized |
+| `actions_secrets` | scope (org, repo, later environment), name, **sealed value** (`hgs1:`, through `secrets.Sealer`, like 00031), updated_by |
+| `actions_variables` | The same, in the clear |
+| `workflow_schedules` | repo, workflow, cron spec, next_at. Rebuilt on default-branch pushes. |
+| `workflow_settings` | Per repo and workflow: disabled. Per repo: Actions on or off, and the fork-PR approval policy. |
+| `actions_trust` | (repo, principal): trusted with fork PRs (Forgejo's explicit trust), granted_by |
+
+Retention and legal hold work as for every entity:
+
+- Runs and logs: 365 days.
+- Artifacts: 90 days, or the upload's own retention.
+- A hold on the repo or org blocks the purge.
+- Principal purge removes their runners and trust rows.
+
+## 3. Triggering
+
+The **trigger worker** is a consumer of the event outbox (00035), like webhooks, with its own cursor, so a crash loses nothing.
+
+1. **Events:**
+   - `push` and `create`/`delete` (from 00044's push events)
+   - `pull_request` (opened, synchronize, reopened, closed, labeled and so on) and `pull_request_target`
+   - `pull_request_review` and `pull_request_review_comment`
+   - `issues` and `issue_comment`
+   - `release` (later)
+   - `schedule`
+   - `workflow_dispatch`
+   - `workflow_run` (later)
+2. **Read the workflows from gitdb** at the event's source commit (§4 picks which commit). It reads `*.yml` and `*.yaml` in the first of `.forgejo/workflows`, `.gitea/workflows` and `.github/workflows` that exists, with one tree read and one blob read per file. Only blobs under 256 KiB are parsed.
+3. **Filter and plan:**
+   - Match `on:` and the filters (`branches`, `tags`, `paths` against the push's or PR's changed paths, `types`).
+   - Skip-CI markers in the commit message or PR title skip the run.
+   - A `synchronize` for a sha that already has a `pull_request` run is skipped.
+   - Parse errors still make a run, failed, with the error as its message.
+4. **Create** the run and its jobs in one transaction, with the outbox event `workflow_run.requested`. Jobs whose `needs` are met are `queued`; that `NOTIFY`s their scopes.
+5. **Required workflows** (architecture §5, item 6) join here (§6).
+
+**Events Hagane itself causes** carry their actor:
+
+- A merge-queue landing is attributed to whoever queued each pull request (00049).
+- An auto-merge is attributed to whoever turned it on.
+- Events from bots and agents go through §4's policy.
+
+An event with no principal behind it (Hagane itself, per 00049) triggers nothing.
+
+## 4. Trust: which workflows, which secrets, which runners
+
+Every run is given one **trust level** when it's created. Everything downstream reads that level, not the event, so the policy lives in one function (`actions.Trust`) with a table test.
+
+| Who and what | Workflows from | Secrets and variables | OIDC | Runners | Job token cap | Approval |
+|---|---|---|---|---|---|---|
+| A **person with write**: push, or a same-repo PR | the head commit | yes | yes | standard | as `permissions:` asks | none |
+| A **fork PR** from a person who is trusted (write on the base, or an `actions_trust` row) | the head commit | no (fork) | no | standard | read | none |
+| A **fork PR**, untrusted poster | the **base** commit | no | no | standard | read | **needed**, with actions.approve: once, always (writes trust), or deny |
+| `pull_request_target`, and default-branch events (`issues*`, `issue_comment`, `schedule`, `workflow_dispatch`, `delete`, `fork`) | the **default branch** tip | yes | yes | standard | as asked | none |
+| **A bot or agent**: push, or its PR, from a fork or not (**trusted-workflow policy**) | the **default branch** tip, never the pushed ref | **no** | only if a ruleset grants it | **`agent` class only**, and only org- or repo-scoped | read, unless a ruleset widens it | **none** for review tiers at or below the policy's threshold, else as a fork PR |
+
+Notes:
+
+- **The trusted-workflow policy is what replaces forge-operator's three-repo layout.** It closes both escapes the layout was built for:
+  - Workflows from the pushed branch running with secrets: a bot's push never picks its own workflows.
+  - Job tokens that can always write: tokens are capped, and the cap is enforced (§5).
+- Agent runs schedule **only on `agent`-class runners**, which can't be enterprise-scoped. So an instance-wide runner never takes agent work (architecture §5, #2). A standard runner never takes an agent run, even when the labels match.
+- **The escape spike** (architecture §5, #10) runs against this table before A5 lands: an agent PR that edits `.github/workflows` must not run its edit, see a secret, or write with its token.
+
+## 5. Tokens
+
+### 5.1 The job token (`GITHUB_TOKEN`, `GITEA_TOKEN`, `FORGEJO_TOKEN`)
+
+- **A Hagane credential**, made for the task: a `credentials` row with `run = actions:<run>/<job>/<attempt>` (00028), so every audit record a job makes names its run.
+  - Its principal is the enterprise's **Actions bot**, a `bot` principal Hagane makes per enterprise.
+  - On-behalf-of is the run's actor, so audit says "Actions, for alice, in run 123".
+- **Scoped to the run's repo**, with permissions mapped from `permissions:` onto Hagane's catalogue, and capped by the trust level:
+  - `contents` maps to repo.contents and repo.branches.
+  - `pull-requests` maps to repo.pulls.
+  - `issues` maps to repo.issues.
+  - `statuses` maps to repo.statuses.
+  - `actions` maps to repo.actions.
+  - The default is `contents: read` and metadata read.
+  - Any key Hagane doesn't know fails the job up front rather than being dropped silently.
+- **Revoked when the task ends**, and refused outside the running state.
+- **It works for git too.** gitdb asks Hagane's AuthzProvider for every op, so the same token checks out over HTTPS, and stops working the moment the task ends. That needs no gitdb change, because gitdb already accepts Hagane's tokens (M5.A2).
+- It's sent to the runner once, in `Task.secrets`/`context.token`. The **request-key recovery** path re-issues it, bound to the runner and the key, as Forgejo does.
+
+### 5.2 The runtime token
+
+The runtime token (artifacts, and the cache scope) is an HS256 JWT keyed from a sealed per-enterprise secret, valid only while the task runs, with Forgejo's claims (`scp`, task, run and job ids, `ac`).
+
+### 5.3 OIDC (`id-token: write`)
+
+- **Endpoint:** `GET /api/actions/_apis/pipelines/workflows/{run}/idtoken?audience=`, signed by **Hagane's issuer**, under its own issuer URL `…/api/actions`, with its own discovery and JWKS.
+- **Claims** are GitHub-shaped (`repository`, `ref`, `sha`, `workflow`, `job_workflow_ref`, `run_id`, `actor`, `event_name`, `environment` and so on). Clouds' trust policies are written against those claims.
+- **`sub`** is `repo:<org>/<repo>:ref:<ref>`, `:pull_request` or `:environment:<name>`, as on GitHub. Forgejo's id-laden form isn't copied. The id-based claims (`repository_id`, `repository_owner_id`) are there for policies that want rename safety.
+- **Not for untrusted runs**, nor for bots and agents unless a ruleset grants it.
+- **Key type:** the issuer signs ES256 today. Clouds differ on what they accept, so A6 starts by confirming AWS, GCP and Azure. If any of them refuses ES256, the Actions issuer gets an RS256 key in the same keyring (Transit supports both).
+
+## 6. The rules engine
+
+Two new rule types join the rulesets, next to required_status_checks and the commit rules:
+
+- **`required_workflows`**: `{repository, path, ref}`, where the ref is pinned to a sha or tag. Every PR, and every push to a matching branch, runs that workflow from its own repository, whatever the target repo's files say, with the target's trust level.
+  - Its jobs' statuses are required, as if listed in required_status_checks.
+  - The repo can't edit it, and can't skip it with skip-CI.
+  - Evaluate mode runs it without blocking.
+- **`workflow_policy`** sets the trusted-workflow knobs per org or repo:
+  - the agent approval threshold (a review tier);
+  - whether OIDC is granted to agent runs;
+  - the most an agent job token may hold;
+  - whether fork PRs need approval for first-time contributors only, or for everyone untrusted.
+
+**Statuses:**
+
+- Jobs report as commit statuses (00045), with context `<workflow> / <job> (<event>)` and the description "Successful in 1m3s" or "Failing after 12s".
+- A status isn't re-posted when unchanged.
+- Cron runs post none.
+- So required checks, auto-merge and the merge queue already work with Actions, with no new code on that side.
+
+## 7. The runner protocol
+
+| RPC | Hagane |
+|---|---|
+| `Ping` | as is |
+| `Register` | Takes a registration token (hashed lookup, single scope, expiry). Stores the runner's labels, version and capabilities, and gives back its uuid and token. The token is sha256-hashed at rest and compared in constant time. |
+| `Declare` | Updates the labels, version and capabilities. |
+| `FetchTask` | Long-polls on the runner's scopes' `tasks_version` and returns a task only when it moved. Picks queued attempts the runner may take: scope (repo, then org, then enterprise), **class**, `runs-on` ⊆ labels (empty on either side matches nothing), concurrency. Order is priority, then queued time. `task_capacity` and `additional_tasks` are honoured. Assignment is `UPDATE … WHERE runner_id IS NULL … FOR UPDATE SKIP LOCKED`. |
+| `FetchSingleTask` | The same, for one attempt's handle. |
+| `UpdateTask` | Step states and the result. On the final result: revoke the token, post the status, release `needs`, finish the run, and add outbox events `workflow_job.completed` and `workflow_run.completed`. |
+| `UpdateLog` | Acks by stored line count. A duplicate is ignored; a gap returns the ack. `no_more` seals the log into a blob; writes after it get `AlreadyExists`. |
+| `UpdateStepSummary` | 1 MiB per step. |
+
+**Housekeeping** runs as a leader-elected job (a Postgres advisory lock):
+
+- Zombie tasks after 10 minutes without an update.
+- Endless tasks after the job's `timeout-minutes`, 6 hours at most.
+- Abandoned queued jobs after 24 hours.
+- Offline runners after 24 hours, and ephemeral runners when their task ends.
+
+**Concurrency** (`concurrency:` on the workflow or job) supports both queue-behind and `cancel-in-progress`.
+
+## 8. Secrets, variables, artifacts, cache, logs
+
+- **Secrets:**
+  - Write-only through the API (`PUT …/actions/secrets/{name}`), sealed by the server.
+  - Unsealed only when a task is assigned, and only for a trust level that gets them.
+  - The repo overrides the org.
+  - The audit log records **which secrets each task received** (`actions.secrets.delivered`, by name). The architecture requires secret access by Actions to be audited (§4.6).
+  - Runners mask them; Hagane also masks exact values in sealed logs before they're stored as blobs, as a second line.
+- **Variables:** org then repo, the repo winning, in `vars`. Withheld from untrusted runs.
+- **Artifacts v4** (the Twirp `ArtifactService` that `actions/upload-artifact@v4` uses):
+  - Uploads go through Hagane to the blob store.
+  - Download URLs are HMAC-SHA256 over length-prefixed fields, valid 60 minutes, and only while the task runs, as in Forgejo.
+  - There's a per-org quota.
+  - **v3 is left out** at first. Only `upload-artifact@v3` uses it, and GitHub has retired it.
+- **Cache:** **the runner's**, since both runners ship a cache server. Hagane only puts the `ac` scope claim in the runtime token, so caches don't cross repos, or cross trust levels within one.
+- **Logs:**
+  - The API serves a running log from Postgres (`?offset=`) and a finished one from the blob store, with Range support.
+  - The SPA tails by polling with an ETag, like the other pages.
+
+## 9. API
+
+These are new operations in the spec, each with `x-permission` and `x-audit` as usual. The new permissions get the security review that every policy loosening gets.
+
+- **Runs and jobs:**
+  - `listWorkflowRuns`, `getWorkflowRun`, `listRunJobs`, `getJobLogs`
+  - `rerunWorkflowRun`, `rerunFailedJobs`, `cancelWorkflowRun`
+  - `approveWorkflowRun` (once or always), `denyWorkflowRun`
+- **Workflows:** `listWorkflows`, `enableWorkflow`, `disableWorkflow`, `dispatchWorkflow` (inputs validated against `workflow_dispatch.inputs`).
+- **Artifacts:** `listRunArtifacts`, `downloadArtifact` (a redirect to a signed URL), `deleteArtifact`.
+- **Runners:** list, get, delete, and `createRunnerToken`, at repo, org and enterprise scope.
+- **Secrets and variables:** list (names only for secrets), put, delete, at repo and org scope.
+- **Settings:** Actions on or off per repo, and the fork-approval policy.
+- **New permissions** (resources repo, org and enterprise):
+  - repo.actions.read and repo.actions.write (rerun, cancel, dispatch)
+  - repo.actions.approve
+  - repo.secrets.write, org.secrets.write
+  - repo.runners.write, org.runners.write, enterprise.runners.write
+  - **Agents are denied** the secret and runner writes, and approval.
+- **Events and webhooks:** `workflow_run` and `workflow_job` events in the outbox, with Gitea- and GitHub-shaped webhook payloads (Woodpecker and Argo CD read them).
+
+## 10. forge-operator
+
+- **Runners stay the operator's.** It deploys gitea-runner with the Kubernetes backend and Cilium FQDN egress, unchanged.
+- **The operator's Hagane driver** creates registration tokens through the generated client (`createRunnerToken` with `class: agent` for agent pools), and declares runners as CRs. It drops the three-repo layout for ForgeAgents.
+  - That's open question 4 in the architecture, and the escape spike decides it.
+- The operator gets its tokens with SPIFFE (S2 already accepts JWT-SVIDs for bots), so no long-lived admin token is involved.
+
+## 11. Milestones
+
+Each is one or more commits on main, with tests against real gitdb and, from A2 on, **real runner binaries**. The runners are built from the module cache in a test helper, like gitdbtest, and never shipped.
+
+| | Milestone | Exit |
+|---|---|---|
+| **A1** | Runner service: the proto, Register, Declare, FetchTask with a hand-made task, UpdateTask, UpdateLog; runner tokens; tables | forgejo-runner **and** gitea-runner register and run a one-step `echo` job; its log is readable |
+| **A2** | The trigger worker, the vendored jobparser, runs and jobs, `needs`, matrix, statuses | A push runs the repo's workflow; its statuses gate a required check |
+| **A3** | Job tokens and `permissions:`; checkout through gitdb | `actions/checkout` works; a job's write with a read token is refused; the token dies when the job ends |
+| **A4** | Secrets and variables, sealed and audited; the run, job and log API; rerun and cancel | A secret reaches a trusted job and is masked; the audit log shows its delivery |
+| **A5** | The trust table: fork PRs, approval, `pull_request_target`, the trusted-workflow policy, agent runners | **The escape spike passes**: an agent PR's workflow edit doesn't run, sees no secret, and can't write |
+| **A6** | OIDC (after the key-type check), artifacts v4 | A job gets a token a cloud trust policy accepts; upload and download an artifact |
+| **A7** | Schedules, dispatch, concurrency, housekeeping, retention | Cron and dispatch runs; cancel-in-progress; zombie cleanup |
+| **A8** | `required_workflows` and `workflow_policy` rules; `workflow_*` webhooks; the forge-operator driver | An org's required workflow runs on every repo's PRs and blocks merge |
+
+## 12. Open questions
+
+1. **The parser's licence (§1.1).** Vendoring Gitea's MIT jobparser keeps Hagane's licence open. If Hagane is going to be GPLv3 anyway, importing Forgejo's is less code to own. Recommended: vendor Gitea's.
+2. **Blob storage in v1:** S3 only (MinIO in development and tests), or also a plain directory for small self-hosted installs. Recommended: both, behind one interface.
+3. **OIDC key type (§5.3):** confirm before A6.
+4. **The Gitea API compat shim** (architecture open question 3) matters here: tea, forgejo-release and Renovate in jobs call the Gitea API with the job token. A4 can measure what they call.

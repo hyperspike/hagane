@@ -2,6 +2,10 @@
 
 [Architecture](README.md)
 
+# Design
+
+- [S4: Actions](design/s4-actions.md)
+
 # Research
 
 - [gitdb](research/gitdb.md)
