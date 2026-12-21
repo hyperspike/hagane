@@ -775,3 +775,10 @@ FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@kinds::text[]) AS kind,
              unnest(@origin_paths::text[]) AS origin_path, unnest(@lines::integer[]) AS line,
              unnest(@bounds::uuid[]) AS bound) u
 ON CONFLICT (graph_id, src, kind, ecosystem, package, target_key, bound_node) DO NOTHING;
+
+-- How many nodes of each file are in each community, for comparing
+-- declared components with discovered communities (graph_report).
+-- name: CodeFileCommunities :many
+SELECT file_path, community::integer AS community, count(*)::bigint AS nodes
+FROM code_nodes WHERE graph_id = @graph_id AND community IS NOT NULL
+GROUP BY file_path, community;

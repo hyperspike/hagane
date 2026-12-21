@@ -1052,6 +1052,40 @@ func (q *Queries) CodeFileChurn(ctx context.Context, arg CodeFileChurnParams) (i
 	return commits, err
 }
 
+const codeFileCommunities = `-- name: CodeFileCommunities :many
+SELECT file_path, community::integer AS community, count(*)::bigint AS nodes
+FROM code_nodes WHERE graph_id = $1 AND community IS NOT NULL
+GROUP BY file_path, community
+`
+
+type CodeFileCommunitiesRow struct {
+	FilePath  string
+	Community int32
+	Nodes     int64
+}
+
+// How many nodes of each file are in each community, for comparing
+// declared components with discovered communities (graph_report).
+func (q *Queries) CodeFileCommunities(ctx context.Context, graphID uuid.UUID) ([]CodeFileCommunitiesRow, error) {
+	rows, err := q.db.Query(ctx, codeFileCommunities, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeFileCommunitiesRow
+	for rows.Next() {
+		var i CodeFileCommunitiesRow
+		if err := rows.Scan(&i.FilePath, &i.Community, &i.Nodes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeFileCount = `-- name: CodeFileCount :one
 SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = $1
 `

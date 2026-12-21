@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -210,5 +211,45 @@ func TestCodeGraphIngestIntroducesViolation(t *testing.T) {
 	res = f.ingest(t, f.writer, codegraph.IngestInput{Commit: c4, BaseCommit: c3, Files: []codegraph.File{goPkg("svc", "svc/svc.go", "db")}})
 	if len(res.RulesIntroduced) != 0 {
 		t.Fatalf("no change: %+v", res.RulesIntroduced)
+	}
+}
+
+// TestCodeGraphReportComponentsAgainstCommunities: graph_report says when a
+// declared component's code falls into several discovered communities.
+func TestCodeGraphReportComponentsAgainstCommunities(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	// Three unconnected packages, each a package, a file and four calling
+	// functions: three communities, all in one declared component.
+	pkg := func(name string) codegraph.File {
+		file := name + "/" + name + ".go"
+		g := codegraph.File{Path: file, Language: "go", Nodes: []codegraph.Node{{Key: file, Kind: "file", Name: file},
+			{Key: name, Kind: "package", Name: name}}}
+		g.Edges = append(g.Edges, codegraph.Edge{Src: name, Dst: file, Kind: "contains", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+		for i := range 4 {
+			key := fmt.Sprintf("%s::F%d", name, i)
+			g.Nodes = append(g.Nodes, codegraph.Node{Key: key, Kind: "function", Name: fmt.Sprintf("F%d", i), StartLine: i + 1})
+			g.Edges = append(g.Edges, codegraph.Edge{Src: file, Dst: key, Kind: "contains", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+			if i > 0 {
+				g.Edges = append(g.Edges, codegraph.Edge{Src: fmt.Sprintf("%s::F%d", name, i-1), Dst: key, Kind: "calls",
+					Provenance: codegraph.ProvenanceExtracted, Confidence: 100, Line: i})
+			}
+		}
+		return g
+	}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: []codegraph.File{pkg("alpha"), pkg("beta"), pkg("gamma"),
+		rules.File("component core alpha beta gamma\n")}})
+	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.ComponentSplits) != 1 || r.ComponentSplits[0].Component != "core" || r.ComponentSplits[0].Communities != 3 {
+		t.Fatalf("splits %+v (communities %+v)", r.ComponentSplits, r.Communities)
+	}
+	if md := r.Markdown(g); !strings.Contains(md, "component `core` is split across 3 communities") {
+		t.Fatalf("markdown:\n%s", md)
 	}
 }

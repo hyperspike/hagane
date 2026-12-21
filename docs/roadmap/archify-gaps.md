@@ -79,8 +79,14 @@ operators, short-circuit operators).
 
 ## 2. Intended architecture, and drift
 
-**Built** 2026-12-20, except the comparison with communities: see
-"Components and drift" in [architecture rules](../decisions/code-graph-rules.md).
+**Built** 2026-12-20: see "Components and drift" in
+[architecture rules](../decisions/code-graph-rules.md). The comparison with
+communities was built 2026-12-21 (`CompareComponents`). `graph_report`
+lists two cases, worst first, at most five of each:
+- a component of 10 or more nodes spread over 3 or more communities, none
+  of which holds half of it (`component_splits`);
+- a community of 10 or more nodes in which two or more components each
+  hold a fifth (`community_spreads`).
 Drift is checked on direct imports between components, rather than
 compiling `depends` to transitive `forbid` rules, so layers need not
 list what they reach only through another layer.

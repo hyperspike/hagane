@@ -68,6 +68,11 @@ type Report struct {
 	// Unmapped counts the modules no declared component holds (graph_rules
 	// lists them), when the rules declare components.
 	Unmapped int `json:"unmapped_modules,omitempty"`
+	// ComponentSplits and CommunitySpreads compare the declared components
+	// with the discovered communities (CompareComponents): components no
+	// community holds half of, and communities several components share.
+	ComponentSplits  []ComponentSplit  `json:"component_splits,omitempty"`
+	CommunitySpreads []CommunitySpread `json:"community_spreads,omitempty"`
 	// Resolution says, per language, what extraction could not resolve:
 	// calls whose target is unknown, and declarations whose callers may be
 	// incomplete. Languages with neither are left out.
@@ -212,7 +217,7 @@ func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref Graph
 // with any change to what a report holds or how it is computed, so a stored
 // report would differ from a fresh one: readers then ignore the stored
 // reports, and the graph worker rebuilds them.
-const reportFormat = 4 // 2: architecture rules; 3: resolution; 4: hotspots
+const reportFormat = 5 // 2: architecture rules; 3: resolution; 4: hotspots; 5: components against communities
 
 // Tag identifies a stored report's contents, for an HTTP ETag: the same tag
 // means the same report. It is empty for a report built per request (the
@@ -505,6 +510,25 @@ func reportRules(ctx context.Context, q *db.Queries, g Graph, r *Report) error {
 			r.Broken = append(r.Broken, x)
 		}
 	}
+	if !slices.ContainsFunc(rules, func(x Rule) bool { return x.Kind == RuleComponent }) {
+		return nil
+	}
+	rows, err := q.CodeFileCommunities(ctx, g.ID)
+	if err != nil {
+		return err
+	}
+	files := make([]FileCommunity, len(rows))
+	for i, x := range rows {
+		files[i] = FileCommunity{File: x.FilePath, Community: int(x.Community), Nodes: x.Nodes}
+	}
+	r.ComponentSplits, r.CommunitySpreads = CompareComponents(rules, mg, files)
+	label := map[int]string{}
+	for _, c := range r.Communities {
+		label[c.ID] = c.Label
+	}
+	for i := range r.CommunitySpreads {
+		r.CommunitySpreads[i].Label = label[r.CommunitySpreads[i].Community]
+	}
 	return nil
 }
 
@@ -616,6 +640,20 @@ func (r Report) Markdown(g Graph) string {
 				fmt.Fprintf(&b, ". %s", mdCell(x.Reason))
 			}
 			b.WriteString("\n")
+		}
+		if len(r.ComponentSplits)+len(r.CommunitySpreads) > 0 {
+			b.WriteString("\nDeclared components against discovered communities:\n\n")
+		}
+		for _, s := range r.ComponentSplits {
+			fmt.Fprintf(&b, "- component %s is split across %d communities; the largest, %d, holds %.0f%% of its %d nodes.\n",
+				mdCode(s.Component), s.Communities, s.Top, s.TopShare*100, s.Nodes)
+		}
+		for _, s := range r.CommunitySpreads {
+			parts := make([]string, len(s.Components))
+			for i, c := range s.Components {
+				parts[i] = fmt.Sprintf("%s %.0f%%", mdCode(c.Component), c.Share*100)
+			}
+			fmt.Fprintf(&b, "- %s spans components: %s.\n", mdCell(quoteLabel(s.Label, s.Community)), strings.Join(parts, ", "))
 		}
 	}
 	if len(r.Hubs) > 0 {
