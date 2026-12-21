@@ -1,0 +1,57 @@
+// Webhook event subscriptions: "*", whole families ("issue.*"), or exact
+// event types ("pull.merged"), as the API takes them.
+
+export interface EventGroup {
+  pattern: string;
+  label: string;
+  help: string;
+}
+
+/** The families a repo's events come in, for the picker. */
+export const EVENT_GROUPS: EventGroup[] = [
+  { pattern: "push.*", label: "Pushes", help: "Branches and tags created, moved or deleted." },
+  { pattern: "branch.*", label: "Branches", help: "Created or deleted here." },
+  { pattern: "pull.*", label: "Pull requests", help: "Opened, edited, closed, merged, pushed to, review requests, auto-merge." },
+  { pattern: "pull_review.*", label: "Reviews", help: "Submitted or dismissed." },
+  { pattern: "pull_review_comment.*", label: "Review comments", help: "Line comments made, edited or deleted." },
+  { pattern: "pull_review_thread.*", label: "Review threads", help: "Resolved or unresolved." },
+  { pattern: "status.*", label: "Commit statuses", help: "Checks reporting on commits." },
+  { pattern: "issue.*", label: "Issues", help: "Opened, edited, closed, labelled, assigned and the rest." },
+  { pattern: "issue_comment.*", label: "Issue comments", help: "Made, edited or deleted, on issues and pull requests." },
+  { pattern: "label.*", label: "Labels", help: "Created, edited or deleted." },
+  { pattern: "milestone.*", label: "Milestones", help: "Created, edited or deleted." },
+  { pattern: "repo.*", label: "Repository", help: "Its settings, collaborators and lifecycle." },
+];
+
+const PATTERN = /^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$/;
+
+export interface EventChoice {
+  all: boolean;
+  groups: string[];
+  /** Exact types, and families the picker doesn't list. */
+  other: string;
+}
+
+/** A hook's events as the picker shows them. */
+export function toChoice(events: readonly string[]): EventChoice {
+  if (events.includes("*")) return { all: true, groups: [], other: "" };
+  const known = new Set(EVENT_GROUPS.map((g) => g.pattern));
+  return { all: false, groups: events.filter((e) => known.has(e)), other: events.filter((e) => !known.has(e)).join(" ") };
+}
+
+/** The picker's choice as the API's list, or the first word it won't take. */
+export function fromChoice(c: EventChoice): { events: string[] } | { bad: string } {
+  if (c.all) return { events: ["*"] };
+  const other = c.other.split(/[\s,]+/).filter(Boolean);
+  const bad = other.find((e) => !PATTERN.test(e) || e.length > 100);
+  if (bad) return { bad };
+  const events = [...new Set([...EVENT_GROUPS.map((g) => g.pattern).filter((p) => c.groups.includes(p)), ...other])];
+  return { events };
+}
+
+/** "Pushes, Pull requests and 2 more", or "Everything". */
+export function describeEvents(events: readonly string[]): string {
+  if (events.includes("*")) return "Everything";
+  const names = events.map((e) => EVENT_GROUPS.find((g) => g.pattern === e)?.label ?? e);
+  return names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}

@@ -41,3 +41,5 @@ export type MergeMethod = S["MergeMethod"];
 export type StatusState = S["StatusState"];
 export type CommitStatus = S["CommitStatus"];
 export type CombinedStatus = S["CombinedStatus"];
+export type Webhook = S["Webhook"];
+export type WebhookDelivery = S["WebhookDelivery"];

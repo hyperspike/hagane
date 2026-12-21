@@ -97,12 +97,12 @@ async function create() {
         <legend class="label">Visibility</legend>
         <label v-for="v in visibilities" :key="v.value" class="choice">
           <input v-model="form.visibility" type="radio" name="nr-vis" :value="v.value" />
-          <span><strong>{{ v.label }}</strong><span class="help">{{ v.help }}</span></span>
+          <span><strong>{{ v.label }}</strong> <span class="help">{{ v.help }}</span></span>
         </label>
       </fieldset>
       <label class="choice">
         <input v-model="form.auto_init" type="checkbox" />
-        <span><strong>Start with a README</strong><span class="help">So it can be cloned right away.</span></span>
+        <span><strong>Start with a README</strong> <span class="help">So it can be cloned right away.</span></span>
       </label>
       <div class="field">
         <label for="nr-branch">Default branch</label>

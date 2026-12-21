@@ -148,14 +148,14 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
       <textarea id="rv-body" v-model="reviewing.body" class="input" rows="4" placeholder="Markdown is supported" />
       <fieldset class="field">
         <legend class="sr-only">Your verdict</legend>
-        <label class="choice"><input v-model="reviewing.event" type="radio" value="comment" /><span><strong>Comment</strong><span class="help">Feedback, without a verdict.</span></span></label>
+        <label class="choice"><input v-model="reviewing.event" type="radio" value="comment" /><span><strong>Comment</strong> <span class="help">Feedback, without a verdict.</span></span></label>
         <label class="choice" :class="{ off: !canReview }">
           <input v-model="reviewing.event" type="radio" value="approve" :disabled="!canReview" />
-          <span><strong>Approve</strong><span class="help">{{ canReview ? "It can be merged." : "Not on your own pull request." }}</span></span>
+          <span><strong>Approve</strong> <span class="help">{{ canReview ? "It can be merged." : "Not on your own pull request." }}</span></span>
         </label>
         <label class="choice" :class="{ off: !canReview }">
           <input v-model="reviewing.event" type="radio" value="request_changes" :disabled="!canReview" />
-          <span><strong>Request changes</strong><span class="help">{{ canReview ? "It must change before it can merge." : "Not on your own pull request." }}</span></span>
+          <span><strong>Request changes</strong> <span class="help">{{ canReview ? "It must change before it can merge." : "Not on your own pull request." }}</span></span>
         </label>
       </fieldset>
       <div class="form-actions">

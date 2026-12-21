@@ -68,6 +68,8 @@ const ICONS = [
   // Issues, pull requests and reviews (S3).
   "checklist", "comment", "comment-discussion", "filter", "git-merge", "git-pull-request", "git-pull-request-closed",
   "issue-closed", "issue-opened", "issue-reopened", "mention", "milestone", "skip",
+  // Webhooks and forks.
+  "webhook", "eye-closed",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

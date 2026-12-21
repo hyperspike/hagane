@@ -32,7 +32,16 @@ export const router = createRouter({
         { path: "pulls/:number(\\d+)/files", name: "pull-files", component: () => import("@/pages/PullPage.vue") },
         { path: "labels", name: "labels", component: () => import("@/pages/LabelsPage.vue") },
         { path: "milestones", name: "milestones", component: () => import("@/pages/MilestonesPage.vue") },
-        { path: "settings", name: "settings", component: () => import("@/pages/SettingsPage.vue") },
+        {
+          path: "settings",
+          component: () => import("@/pages/SettingsLayout.vue"),
+          children: [
+            { path: "", name: "settings", component: () => import("@/pages/SettingsPage.vue") },
+            { path: "hooks", name: "settings-hooks", component: () => import("@/pages/HooksPage.vue") },
+            { path: "hooks/new", name: "settings-hook-new", component: () => import("@/pages/HookPage.vue") },
+            { path: "hooks/:id", name: "settings-hook", component: () => import("@/pages/HookPage.vue") },
+          ],
+        },
       ],
     },
     { path: "/:rest(.*)*", name: "not-found", component: () => import("@/pages/NotFoundPage.vue") },

@@ -6,10 +6,12 @@ import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
+import ForkButton from "@/components/ForkButton.vue";
 import Loading from "@/components/Loading.vue";
 import { branchesLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
+import { SETTINGS_PERMS } from "@/lib/settings";
 
 const route = useRoute();
 const ref = computed(() => ({ owner: param(route.params.owner), repo: param(route.params.repo) }));
@@ -17,10 +19,9 @@ const repo = useLoad(ref, () => call(api.GET("/repos/{owner}/{repo}", { params: 
 provideRepo({ ref, repo });
 
 const codeActive = computed(() => ["repo", "tree", "blob", "blame", "commits", "commit"].includes(String(route.name)));
-const settingsActive = computed(() => route.name === "settings");
-const canSettings = computed(() =>
-  ["repo.settings.write", "repo.collaborators.read", "repo.transfer", "repo.delete"].some((p) => repo.data?.viewer_permissions?.includes(p)),
-);
+const settingsActive = computed(() => String(route.name).startsWith("settings"));
+const canSettings = computed(() => SETTINGS_PERMS.some((p) => repo.data?.viewer_permissions?.includes(p)));
+const canFork = computed(() => !!repo.data?.viewer_permissions?.includes("repo.fork"));
 const canIssues = computed(() => !!repo.data?.viewer_permissions?.includes("repo.issues.read"));
 const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "milestones"].includes(String(route.name)));
 const canPulls = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.read"));
@@ -43,6 +44,8 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
             <span v-if="repo.data.visibility !== 'public'" class="tag tag-outline">{{ repo.data.visibility === "private" ? "Private" : "Internal" }}</span>
             <span v-if="repo.data.archived" class="tag tag-outline">Archived</span>
             <span v-if="repo.data.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
+            <span class="spacer" />
+            <ForkButton v-if="canFork" :repo="repo.data" />
           </template>
         </div>
         <nav class="tabs" aria-label="Repository">
@@ -75,6 +78,10 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
 <style scoped>
 .repo-header {
   border-bottom: var(--border-width) solid var(--color-border-default);
+}
+
+.spacer {
+  flex: 1;
 }
 
 .title-row {

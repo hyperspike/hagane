@@ -130,7 +130,7 @@ async function openPR() {
             <label for="pr-body">Description</label>
             <textarea id="pr-body" v-model="pr.body" class="input" rows="8" placeholder="Markdown is supported" />
           </div>
-          <label class="choice"><input v-model="pr.draft" type="checkbox" /><span><strong>Draft</strong><span class="help">Not ready to merge yet.</span></span></label>
+          <label class="choice"><input v-model="pr.draft" type="checkbox" /><span><strong>Draft</strong> <span class="help">Not ready to merge yet.</span></span></label>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" :disabled="pr.busy || !pr.title.trim()">Open pull request</button>
             <button type="button" class="btn" @click="pr.open = false">Cancel</button>

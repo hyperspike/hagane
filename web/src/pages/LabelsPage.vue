@@ -95,7 +95,7 @@ const remove = (l: Label) =>
         </div>
         <label class="choice">
           <input v-model="form.exclusive" type="checkbox" />
-          <span><strong>Exclusive</strong><span class="help">One label of its scope per issue: kind/bug and kind/feature never together.</span></span>
+          <span><strong>Exclusive</strong> <span class="help">One label of its scope per issue: kind/bug and kind/feature never together.</span></span>
         </label>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary btn-small" :disabled="busy || !form.name.trim() || !colorOk">{{ form.id ? "Save" : "Create label" }}</button>
