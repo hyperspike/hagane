@@ -23,7 +23,8 @@ func (s *Server) GetAuthenticatedUser(ctx context.Context, _ api.GetAuthenticate
 		return nil, internalError(err)
 	}
 	return api.GetAuthenticatedUser200JSONResponse(api.AuthenticatedUser{Login: row.Login, DisplayName: row.DisplayName,
-		Kind: api.AuthenticatedUserKind(row.Kind), Enterprise: row.Enterprise, OnBehalfOf: row.OnBehalfOf}), nil
+		Kind: api.AuthenticatedUserKind(row.Kind), Enterprise: row.Enterprise, OnBehalfOf: row.OnBehalfOf,
+		AvatarUrl: userAvatarURL(ctx, row.Login, row.AvatarHash)}), nil
 }
 
 // GetUser: RLS keeps principals to the caller's enterprise, so someone
@@ -40,7 +41,7 @@ func (s *Server) GetUser(ctx context.Context, req api.GetUserRequestObject) (api
 		return nil, internalError(err)
 	}
 	return api.GetUser200JSONResponse(api.UserProfile{Login: row.Login, DisplayName: row.DisplayName, Kind: api.UserProfileKind(row.Kind),
-		OnBehalfOf: row.OnBehalfOf, CreatedAt: row.CreatedAt}), nil
+		OnBehalfOf: row.OnBehalfOf, CreatedAt: row.CreatedAt, AvatarUrl: userAvatarURL(ctx, row.Login, row.AvatarHash)}), nil
 }
 
 func (s *Server) ListIdentityProviders(ctx context.Context, _ api.ListIdentityProvidersRequestObject) (api.ListIdentityProvidersResponseObject, error) {
@@ -87,5 +88,10 @@ func (s *Server) GetOrganization(ctx context.Context, req api.GetOrganizationReq
 		}
 	}
 	slices.Sort(perms)
-	return api.GetOrganization200JSONResponse{Id: o.ID, Login: o.Login, Name: o.Name, CreatedAt: o.CreatedAt, ViewerPermissions: perms}, nil
+	hash, err := q(ctx).OrgAvatarHash(ctx, o.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return api.GetOrganization200JSONResponse{Id: o.ID, Login: o.Login, Name: o.Name, CreatedAt: o.CreatedAt, ViewerPermissions: perms,
+		AvatarUrl: orgAvatarURL(ctx, o.Login, hash)}, nil
 }

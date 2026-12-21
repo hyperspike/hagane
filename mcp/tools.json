@@ -1059,6 +1059,57 @@
     }
   },
   {
+    "name": "get_organization_avatar",
+    "title": "Get an org's avatar",
+    "description": "Get an org's avatar. 404 when none is set.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "v": {
+          "description": "The picture's hash, as avatar_url carries it; a URL with it is cached for good.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "v": {
+          "in": "query",
+          "name": "v"
+        }
+      },
+      "id": "getOrganizationAvatar",
+      "method": "GET",
+      "path": "/orgs/{org}/avatar"
+    }
+  },
+  {
     "name": "get_properties",
     "title": "Get a repository's custom properties",
     "description": "Get a repository's custom properties.",
@@ -1770,6 +1821,58 @@
       "id": "getUser",
       "method": "GET",
       "path": "/users/{login}"
+    }
+  },
+  {
+    "name": "get_user_avatar",
+    "title": "Get a user's avatar",
+    "description": "Get a user's avatar. As getUser, only for someone signed in to the same enterprise; 404 also when none is set.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "v": {
+          "description": "The picture's hash, as avatar_url carries it; a URL with it is cached for good.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "v": {
+          "in": "query",
+          "name": "v"
+        }
+      },
+      "id": "getUserAvatar",
+      "method": "GET",
+      "path": "/users/{login}/avatar"
     }
   },
   {

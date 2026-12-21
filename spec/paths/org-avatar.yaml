@@ -1,0 +1,63 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrganizationAvatar
+  summary: Get an org's avatar
+  description: 404 when none is set.
+  tags: [members]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: v
+      in: query
+      description: The picture's hash, as avatar_url carries it; a URL with it is cached for good.
+      schema: {type: string}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: A 256x256 PNG.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        image/png:
+          schema: {type: string, format: binary}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrganizationAvatar
+  summary: Set an org's avatar
+  tags: [members]
+  x-permission: org.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.avatar.updated}
+  requestBody:
+    required: true
+    description: A PNG, JPEG, GIF (its first frame) or WebP, at most 5 MiB and 8192 pixels on a side. It is cropped to its middle square and stored as a 256x256 PNG; nothing else of the file is kept.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary}
+  responses:
+    '200':
+      description: The new picture's URL.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AvatarRef'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteOrganizationAvatar
+  summary: Remove an org's avatar
+  tags: [members]
+  x-permission: org.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.avatar.deleted}
+  responses:
+    '204': {description: 'Removed, or there was none.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

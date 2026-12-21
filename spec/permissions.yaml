@@ -104,6 +104,9 @@ permissions:
   org.teams.write:
     resource: org
     description: Create and delete teams; give them repositories and an IdP group. Holds team maintainer on every team.
+  org.profile.write:
+    resource: org
+    description: Set or remove the org's avatar.
   org.delete:
     resource: org
     description: Delete the org, with its repos, bots and agents.
@@ -176,6 +179,9 @@ permissions:
   user.read:
     resource: self
     description: See who you are signed in as.
+  user.profile.write:
+    resource: self
+    description: Set or remove your avatar.
   users.read:
     resource: anyone
     description: See the profiles of users, bots and agents in your enterprise.
@@ -240,6 +246,8 @@ scopes:
                   enterprise.retention.write, enterprise.orgs.restore, enterprise.properties.write]
   user:read:
     permissions: [user.read]
+  user:profile:
+    permissions: [user.profile.write]
   user:repos:
     permissions: [user.repos.create]
   approvals:
@@ -249,6 +257,8 @@ scopes:
   audit:admin:
     extends: audit:read
     permissions: [enterprise.audit.write]
+  org:profile:
+    permissions: [org.profile.write]
   org:delete:
     permissions: [org.delete]
   legal:read:
@@ -283,7 +293,8 @@ roles:
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
-                    org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete]
+                    org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
+                    org.profile.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

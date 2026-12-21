@@ -88,6 +88,15 @@ type AuditStream struct {
 	DeletedAt     *time.Time
 }
 
+type Avatar struct {
+	PrincipalID  *uuid.UUID
+	OrgID        *uuid.UUID
+	EnterpriseID uuid.UUID
+	Hash         string
+	Image        []byte
+	UpdatedAt    time.Time
+}
+
 type Credential struct {
 	ID          uuid.UUID
 	PrincipalID uuid.UUID

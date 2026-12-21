@@ -65,10 +65,12 @@ func (q *Queries) Authenticate(ctx context.Context, arg AuthenticateParams) (Aut
 }
 
 const currentPrincipal = `-- name: CurrentPrincipal :one
-SELECT p.login, p.kind, p.display_name, e.slug AS enterprise, coalesce(h.login, '')::text AS on_behalf_of
+SELECT p.login, p.kind, p.display_name, e.slug AS enterprise, coalesce(h.login, '')::text AS on_behalf_of,
+  coalesce(a.hash, '')::text AS avatar_hash
 FROM principals p
 JOIN enterprises e ON e.id = p.enterprise_id
 LEFT JOIN principals h ON h.id = p.on_behalf_of
+LEFT JOIN avatars a ON a.principal_id = p.id
 WHERE p.id = $1 AND p.deleted_at IS NULL
 `
 
@@ -78,6 +80,7 @@ type CurrentPrincipalRow struct {
 	DisplayName string
 	Enterprise  string
 	OnBehalfOf  string
+	AvatarHash  string
 }
 
 // The caller, for getAuthenticatedUser.
@@ -90,6 +93,7 @@ func (q *Queries) CurrentPrincipal(ctx context.Context, id uuid.UUID) (CurrentPr
 		&i.DisplayName,
 		&i.Enterprise,
 		&i.OnBehalfOf,
+		&i.AvatarHash,
 	)
 	return i, err
 }
@@ -191,9 +195,11 @@ func (q *Queries) GetApproval(ctx context.Context, arg GetApprovalParams) (GetAp
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT p.login, p.kind, p.display_name, p.created_at, coalesce(h.login, '')::text AS on_behalf_of
+SELECT p.login, p.kind, p.display_name, p.created_at, coalesce(h.login, '')::text AS on_behalf_of,
+  coalesce(a.hash, '')::text AS avatar_hash
 FROM principals p
 LEFT JOIN principals h ON h.id = p.on_behalf_of
+LEFT JOIN avatars a ON a.principal_id = p.id
 WHERE lower(p.login) = lower($1) AND p.deleted_at IS NULL
 `
 
@@ -203,6 +209,7 @@ type GetProfileRow struct {
 	DisplayName string
 	CreatedAt   time.Time
 	OnBehalfOf  string
+	AvatarHash  string
 }
 
 // A user, bot or agent by login, for getUser. RLS keeps it to the caller's
@@ -216,6 +223,7 @@ func (q *Queries) GetProfile(ctx context.Context, login string) (GetProfileRow, 
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.OnBehalfOf,
+		&i.AvatarHash,
 	)
 	return i, err
 }

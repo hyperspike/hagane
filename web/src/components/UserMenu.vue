@@ -41,7 +41,7 @@ async function out() {
 <template>
   <div v-if="session.user" ref="root" class="user-menu">
     <button type="button" class="trigger" :aria-expanded="open" aria-haspopup="true" :aria-label="`Account: ${session.user.login}`" @click="open = !open">
-      <Avatar :name="session.user.login" :size="24" />
+      <Avatar :name="session.user.login" :src="session.user.avatar_url" :size="24" />
       <Icon name="chevron-down" :size="12" />
     </button>
     <div v-if="open" class="menu" role="menu">

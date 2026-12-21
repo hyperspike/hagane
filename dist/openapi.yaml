@@ -164,6 +164,92 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/avatar:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrganizationAvatar
+      summary: Get an org's avatar
+      description: 404 when none is set.
+      tags:
+        - members
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: v
+          in: query
+          description: The picture's hash, as avatar_url carries it; a URL with it is cached for good.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: A 256x256 PNG.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrganizationAvatar
+      summary: Set an org's avatar
+      tags:
+        - members
+      x-permission: org.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.avatar.updated
+      requestBody:
+        required: true
+        description: A PNG, JPEG, GIF (its first frame) or WebP, at most 5 MiB and 8192 pixels on a side. It is cropped to its middle square and stored as a 256x256 PNG; nothing else of the file is kept.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The new picture's URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarRef'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrganizationAvatar
+      summary: Remove an org's avatar
+      tags:
+        - members
+      x-permission: org.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.avatar.deleted
+      responses:
+        '204':
+          description: Removed, or there was none.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/repos:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -3361,6 +3447,53 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/avatar:
+    put:
+      operationId: setAuthenticatedUserAvatar
+      summary: Set your avatar
+      tags:
+        - users
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.avatar.updated
+      requestBody:
+        required: true
+        description: A PNG, JPEG, GIF (its first frame) or WebP, at most 5 MiB and 8192 pixels on a side. It is cropped to its middle square and stored as a 256x256 PNG; nothing else of the file is kept.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The new picture's URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarRef'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteAuthenticatedUserAvatar
+      summary: Remove your avatar
+      tags:
+        - users
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.avatar.deleted
+      responses:
+        '204':
+          description: Removed, or there was none.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /users/{login}:
     parameters:
       - $ref: '#/components/parameters/LoginParam'
@@ -3383,6 +3516,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfile'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /users/{login}/avatar:
+    parameters:
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getUserAvatar
+      summary: Get a user's avatar
+      description: As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
+      tags:
+        - users
+      x-permission: users.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: v
+          in: query
+          description: The picture's hash, as avatar_url carries it; a URL with it is cached for good.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: A 256x256 PNG.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -4735,10 +4906,12 @@ components:
             enterprise:read: See the enterprise's roles and rulesets.
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:read: See who you are signed in as.
+            user:profile: Set or remove your avatar.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
+            org:profile: Set or remove the avatars of orgs you own.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -5561,6 +5734,17 @@ components:
         on_behalf_of:
           type: string
           description: 'For an agent: the login of the human it acts for.'
+        avatar_url:
+          type: string
+          description: The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+    AvatarRef:
+      type: object
+      required:
+        - avatar_url
+      properties:
+        avatar_url:
+          type: string
+          description: The new avatar's URL, which carries its hash.
     UserProfile:
       type: object
       required:
@@ -5586,6 +5770,9 @@ components:
         created_at:
           type: string
           format: date-time
+        avatar_url:
+          type: string
+          description: The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
     IdentityProvider:
       type: object
       required:
@@ -5635,6 +5822,9 @@ components:
           items:
             type: string
           description: The caller's org-level permissions (permissions.yaml), so a client can show only what will work.
+        avatar_url:
+          type: string
+          description: The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
     CommitPage:
       type: object
       required:

@@ -4,7 +4,10 @@
 import { computed } from "vue";
 import { api } from "@/api/client";
 import { call, useLoad } from "@/lib/load";
+import { withAvatar } from "@/lib/avatars";
+import { session } from "@/lib/session";
 import Avatar from "./Avatar.vue";
+import AvatarEditor from "./AvatarEditor.vue";
 import ErrorState from "./ErrorState.vue";
 import Loading from "./Loading.vue";
 import RelTime from "./RelTime.vue";
@@ -14,6 +17,11 @@ const user = useLoad(
   () => props.login,
   () => call(api.GET("/users/{login}", { params: { path: { login: props.login } } })),
 );
+const mine = computed(() => !!user.data && session.user?.login === user.data.login);
+function changed(url: string | undefined) {
+  if (user.data) user.data = withAvatar(user.data, url);
+  if (session.user && mine.value) session.user = withAvatar(session.user, url);
+}
 const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data?.kind ?? "user"]);
 </script>
 
@@ -22,7 +30,7 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
     <ErrorState v-if="user.error" :error="user.error" />
     <Loading v-else-if="!user.data" />
     <section v-else class="profile" :aria-label="`Profile of ${user.data.login}`">
-      <Avatar :name="user.data.login" :size="96" :square="user.data.kind !== 'user'" />
+      <Avatar :name="user.data.login" :src="user.data.avatar_url" :size="96" :square="user.data.kind !== 'user'" />
       <div class="stack-tight">
         <h1 class="name">
           {{ user.data.display_name || user.data.login }}
@@ -33,6 +41,7 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
           Acts for <RouterLink :to="`/${user.data.on_behalf_of}`">{{ user.data.on_behalf_of }}</RouterLink>
         </p>
         <p class="muted small">Joined <RelTime :at="user.data.created_at" /></p>
+        <AvatarEditor v-if="mine" :target="{ kind: 'user' }" :has="!!user.data.avatar_url" @changed="changed" />
       </div>
     </section>
   </div>

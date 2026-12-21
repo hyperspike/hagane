@@ -55,6 +55,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an org's avatar
+         * @description 404 when none is set.
+         */
+        get: operations["getOrganizationAvatar"];
+        /** Set an org's avatar */
+        put: operations["setOrganizationAvatar"];
+        post?: never;
+        /** Remove an org's avatar */
+        delete: operations["deleteOrganizationAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/repos": {
         parameters: {
             query?: never;
@@ -1577,6 +1601,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set your avatar */
+        put: operations["setAuthenticatedUserAvatar"];
+        post?: never;
+        /** Remove your avatar */
+        delete: operations["deleteAuthenticatedUserAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{login}": {
         parameters: {
             query?: never;
@@ -1594,6 +1636,29 @@ export interface paths {
          *     exist or is deleted.
          */
         get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{login}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a user's avatar
+         * @description As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
+         */
+        get: operations["getUserAvatar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2581,6 +2646,12 @@ export interface components {
             enterprise: string;
             /** @description For an agent: the login of the human it acts for. */
             on_behalf_of?: string;
+            /** @description The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set. */
+            avatar_url?: string;
+        };
+        AvatarRef: {
+            /** @description The new avatar's URL, which carries its hash. */
+            avatar_url: string;
         };
         UserProfile: {
             login: string;
@@ -2592,6 +2663,8 @@ export interface components {
             on_behalf_of?: string;
             /** Format: date-time */
             created_at: string;
+            /** @description The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set. */
+            avatar_url?: string;
         };
         IdentityProvider: {
             slug: string;
@@ -2613,6 +2686,8 @@ export interface components {
             created_at: string;
             /** @description The caller's org-level permissions (permissions.yaml), so a client can show only what will work. */
             viewer_permissions: string[];
+            /** @description The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set. */
+            avatar_url?: string;
         };
         CommitPage: {
             items: components["schemas"]["GitCommit"][];
@@ -3878,6 +3953,91 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrganizationAvatar: {
+        parameters: {
+            query?: {
+                /** @description The picture's hash, as avatar_url carries it; a URL with it is cached for good. */
+                v?: string;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A 256x256 PNG. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrganizationAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** @description A PNG, JPEG, GIF (its first frame) or WebP, at most 5 MiB and 8192 pixels on a side. It is cropped to its middle square and stored as a 256x256 PNG; nothing else of the file is kept. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The new picture's URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarRef"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrganizationAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or there was none. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -7019,6 +7179,53 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    setAuthenticatedUserAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A PNG, JPEG, GIF (its first frame) or WebP, at most 5 MiB and 8192 pixels on a side. It is cropped to its middle square and stored as a 256x256 PNG; nothing else of the file is kept. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The new picture's URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarRef"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAuthenticatedUserAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or there was none. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getUser: {
         parameters: {
             query?: never;
@@ -7040,6 +7247,40 @@ export interface operations {
                     "application/json": components["schemas"]["UserProfile"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getUserAvatar: {
+        parameters: {
+            query?: {
+                /** @description The picture's hash, as avatar_url carries it; a URL with it is cached for good. */
+                v?: string;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A 256x256 PNG. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

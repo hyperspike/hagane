@@ -1106,6 +1106,9 @@ type AuditVerification struct {
 
 // AuthenticatedUser defines model for AuthenticatedUser.
 type AuthenticatedUser struct {
+	// AvatarUrl The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+	AvatarUrl *string `json:"avatar_url,omitempty"`
+
 	// DisplayName Empty when the IdP and SCIM gave none.
 	DisplayName string `json:"display_name"`
 
@@ -1120,6 +1123,12 @@ type AuthenticatedUser struct {
 
 // AuthenticatedUserKind defines model for AuthenticatedUser.Kind.
 type AuthenticatedUserKind string
+
+// AvatarRef defines model for AvatarRef.
+type AvatarRef struct {
+	// AvatarUrl The new avatar's URL, which carries its hash.
+	AvatarUrl string `json:"avatar_url"`
+}
 
 // BlameRange defines model for BlameRange.
 type BlameRange struct {
@@ -1829,6 +1838,8 @@ type OrgSSO struct {
 
 // Organization defines model for Organization.
 type Organization struct {
+	// AvatarUrl The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+	AvatarUrl *string            `json:"avatar_url,omitempty"`
 	CreatedAt time.Time          `json:"created_at"`
 	Id        openapi_types.UUID `json:"id"`
 	Login     string             `json:"login"`
@@ -2498,6 +2509,8 @@ type UpdateTrustDomain struct {
 
 // UserProfile defines model for UserProfile.
 type UserProfile struct {
+	// AvatarUrl The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+	AvatarUrl *string   `json:"avatar_url,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 
 	// DisplayName May be empty.
@@ -2797,6 +2810,15 @@ type ExportOrgAuditLogParams struct {
 
 // ExportOrgAuditLogParamsFormat defines parameters for ExportOrgAuditLog.
 type ExportOrgAuditLogParamsFormat string
+
+// GetOrganizationAvatarParams defines parameters for GetOrganizationAvatar.
+type GetOrganizationAvatarParams struct {
+	// V The picture's hash, as avatar_url carries it; a URL with it is cached for good.
+	V *string `form:"v,omitempty" json:"v,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
 
 // ListBotsParams defines parameters for ListBots.
 type ListBotsParams struct {
@@ -3116,6 +3138,15 @@ type ListMyApprovalsParamsState string
 type CreateUserRepositoryParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
+}
+
+// GetUserAvatarParams defines parameters for GetUserAvatar.
+type GetUserAvatarParams struct {
+	// V The picture's hash, as avatar_url carries it; a URL with it is cached for good.
+	V *string `form:"v,omitempty" json:"v,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
 // ApproveApprovalJSONRequestBody defines body for ApproveApproval for application/json ContentType.
@@ -4321,6 +4352,25 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
 	ExportOrgAuditLog(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteOrganizationAvatar Remove an org's avatar
+	//
+	// Corresponds with DELETE /orgs/{org}/avatar (the `DeleteOrganizationAvatar` operationId).
+	DeleteOrganizationAvatar(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrganizationAvatar Get an org's avatar
+	//
+	// 404 when none is set.
+	//
+	// Corresponds with GET /orgs/{org}/avatar (the `GetOrganizationAvatar` operationId).
+	GetOrganizationAvatar(ctx context.Context, org OrgParam, params *GetOrganizationAvatarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrganizationAvatarWithBody Set an org's avatar
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
+	SetOrganizationAvatarWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListBots List the org's bots
 	//
 	// Corresponds with GET /orgs/{org}/bots (the `ListBots` operationId).
@@ -5083,6 +5133,18 @@ type ClientInterface interface {
 	// Corresponds with GET /user/approvals (the `ListMyApprovals` operationId).
 	ListMyApprovals(ctx context.Context, params *ListMyApprovalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteAuthenticatedUserAvatar Remove your avatar
+	//
+	// Corresponds with DELETE /user/avatar (the `DeleteAuthenticatedUserAvatar` operationId).
+	DeleteAuthenticatedUserAvatar(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAuthenticatedUserAvatarWithBody Set your avatar
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
+	SetAuthenticatedUserAvatarWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateGitTokenWithBody Get a short-lived token for git over HTTPS
 	//
 	// Hagane signs a token for gitdb, the git server, for the caller. Use it
@@ -5135,6 +5197,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users/{login} (the `GetUser` operationId).
 	GetUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUserAvatar Get a user's avatar
+	//
+	// As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
+	//
+	// Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
+	GetUserAvatar(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetApproval Get an approval request
@@ -6937,6 +7006,55 @@ func (c *Client) ExportOrgAuditLog(ctx context.Context, org OrgParam, params *Ex
 	return c.Client.Do(req)
 }
 
+// DeleteOrganizationAvatar Remove an org's avatar
+//
+// Corresponds with DELETE /orgs/{org}/avatar (the `DeleteOrganizationAvatar` operationId).
+func (c *Client) DeleteOrganizationAvatar(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrganizationAvatarRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrganizationAvatar Get an org's avatar
+//
+// 404 when none is set.
+//
+// Corresponds with GET /orgs/{org}/avatar (the `GetOrganizationAvatar` operationId).
+func (c *Client) GetOrganizationAvatar(ctx context.Context, org OrgParam, params *GetOrganizationAvatarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrganizationAvatarRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrganizationAvatarWithBody Set an org's avatar
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
+func (c *Client) SetOrganizationAvatarWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrganizationAvatarRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListBots List the org's bots
 //
 // Corresponds with GET /orgs/{org}/bots (the `ListBots` operationId).
@@ -8699,6 +8817,38 @@ func (c *Client) ListMyApprovals(ctx context.Context, params *ListMyApprovalsPar
 	return c.Client.Do(req)
 }
 
+// DeleteAuthenticatedUserAvatar Remove your avatar
+//
+// Corresponds with DELETE /user/avatar (the `DeleteAuthenticatedUserAvatar` operationId).
+func (c *Client) DeleteAuthenticatedUserAvatar(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAuthenticatedUserAvatarRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAuthenticatedUserAvatarWithBody Set your avatar
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
+func (c *Client) SetAuthenticatedUserAvatarWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAuthenticatedUserAvatarRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateGitTokenWithBody Get a short-lived token for git over HTTPS
 //
 // Hagane signs a token for gitdb, the git server, for the caller. Use it
@@ -8792,6 +8942,23 @@ func (c *Client) CreateUserRepository(ctx context.Context, params *CreateUserRep
 // Corresponds with GET /users/{login} (the `GetUser` operationId).
 func (c *Client) GetUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetUserRequest(c.Server, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUserAvatar Get a user's avatar
+//
+// As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
+//
+// Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
+func (c *Client) GetUserAvatar(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUserAvatarRequest(c.Server, login, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12631,6 +12798,152 @@ func NewExportOrgAuditLogRequest(server string, org OrgParam, params *ExportOrgA
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDeleteOrganizationAvatarRequest constructs an http.Request for the DeleteOrganizationAvatar method
+func NewDeleteOrganizationAvatarRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrganizationAvatarRequest constructs an http.Request for the GetOrganizationAvatar method
+func NewGetOrganizationAvatarRequest(server string, org OrgParam, params *GetOrganizationAvatarParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.V != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "v", *params.V, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetOrganizationAvatarRequestWithBody constructs an http.Request for the SetOrganizationAvatar method, with any body, and a specified content type
+func NewSetOrganizationAvatarRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -17469,6 +17782,62 @@ func NewListMyApprovalsRequest(server string, params *ListMyApprovalsParams) (*h
 	return req, nil
 }
 
+// NewDeleteAuthenticatedUserAvatarRequest constructs an http.Request for the DeleteAuthenticatedUserAvatar method
+func NewDeleteAuthenticatedUserAvatarRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetAuthenticatedUserAvatarRequestWithBody constructs an http.Request for the SetAuthenticatedUserAvatar method, with any body, and a specified content type
+func NewSetAuthenticatedUserAvatarRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateGitTokenRequest calls the generic CreateGitToken builder with application/json body
 func NewCreateGitTokenRequest(server string, body CreateGitTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -17593,6 +17962,82 @@ func NewGetUserRequest(server string, login LoginParam) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetUserAvatarRequest constructs an http.Request for the GetUserAvatar method
+func NewGetUserAvatarRequest(server string, login LoginParam, params *GetUserAvatarParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/users/" + pathParam0 + "/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.V != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "v", *params.V, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -18554,6 +18999,29 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
 	ExportOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ExportOrgAuditLogResponse, error)
 
+	// DeleteOrganizationAvatarWithResponse Remove an org's avatar
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/avatar (the `DeleteOrganizationAvatar` operationId).
+	DeleteOrganizationAvatarWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrganizationAvatarResponse, error)
+
+	// GetOrganizationAvatarWithResponse Get an org's avatar
+	//
+	// 404 when none is set.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/avatar (the `GetOrganizationAvatar` operationId).
+	GetOrganizationAvatarWithResponse(ctx context.Context, org OrgParam, params *GetOrganizationAvatarParams, reqEditors ...RequestEditorFn) (*GetOrganizationAvatarResponse, error)
+
+	// SetOrganizationAvatarWithBodyWithResponse Set an org's avatar
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
+	SetOrganizationAvatarWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrganizationAvatarResponse, error)
+
 	// ListBotsWithResponse List the org's bots
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -19424,6 +19892,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /user/approvals (the `ListMyApprovals` operationId).
 	ListMyApprovalsWithResponse(ctx context.Context, params *ListMyApprovalsParams, reqEditors ...RequestEditorFn) (*ListMyApprovalsResponse, error)
 
+	// DeleteAuthenticatedUserAvatarWithResponse Remove your avatar
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/avatar (the `DeleteAuthenticatedUserAvatar` operationId).
+	DeleteAuthenticatedUserAvatarWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteAuthenticatedUserAvatarResponse, error)
+
+	// SetAuthenticatedUserAvatarWithBodyWithResponse Set your avatar
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
+	SetAuthenticatedUserAvatarWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAuthenticatedUserAvatarResponse, error)
+
 	// CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
 	//
 	// Hagane signs a token for gitdb, the git server, for the caller. Use it
@@ -19478,6 +19960,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users/{login} (the `GetUser` operationId).
 	GetUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*GetUserResponse, error)
+
+	// GetUserAvatarWithResponse Get a user's avatar
+	//
+	// As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
+	GetUserAvatarWithResponse(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*GetUserAvatarResponse, error)
 }
 
 type GetApprovalResponse struct {
@@ -23742,6 +24233,179 @@ func (r ExportOrgAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ExportOrgAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrganizationAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrganizationAvatarResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrganizationAvatarResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrganizationAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrganizationAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrganizationAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrganizationAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetOrganizationAvatarResponse200Headers the declared response headers of an HTTP 200 response for GetOrganizationAvatar
+type GetOrganizationAvatarResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetOrganizationAvatarResponse304Headers the declared response headers of an HTTP 304 response for GetOrganizationAvatar
+type GetOrganizationAvatarResponse304Headers struct {
+	ETag *string
+}
+
+type GetOrganizationAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetOrganizationAvatarResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetOrganizationAvatarResponse304Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrganizationAvatarResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrganizationAvatarResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrganizationAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrganizationAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrganizationAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrganizationAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrganizationAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AvatarRef
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrganizationAvatarResponse) GetJSON200() *AvatarRef {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrganizationAvatarResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrganizationAvatarResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrganizationAvatarResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrganizationAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrganizationAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrganizationAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrganizationAvatarResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -28440,6 +29104,109 @@ func (r ListMyApprovalsResponse) ContentType() string {
 	return ""
 }
 
+type DeleteAuthenticatedUserAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteAuthenticatedUserAvatarResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteAuthenticatedUserAvatarResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAuthenticatedUserAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAuthenticatedUserAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAuthenticatedUserAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAuthenticatedUserAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAuthenticatedUserAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AvatarRef
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAuthenticatedUserAvatarResponse) GetJSON200() *AvatarRef {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetAuthenticatedUserAvatarResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAuthenticatedUserAvatarResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAuthenticatedUserAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAuthenticatedUserAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAuthenticatedUserAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAuthenticatedUserAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateGitTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -28613,6 +29380,69 @@ func (r GetUserResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetUserAvatarResponse200Headers the declared response headers of an HTTP 200 response for GetUserAvatar
+type GetUserAvatarResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetUserAvatarResponse304Headers the declared response headers of an HTTP 304 response for GetUserAvatar
+type GetUserAvatarResponse304Headers struct {
+	ETag *string
+}
+
+type GetUserAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetUserAvatarResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetUserAvatarResponse304Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetUserAvatarResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetUserAvatarResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUserAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUserAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUserAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUserAvatarResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30119,6 +30949,47 @@ func (c *ClientWithResponses) ExportOrgAuditLogWithResponse(ctx context.Context,
 	return ParseExportOrgAuditLogResponse(rsp)
 }
 
+// DeleteOrganizationAvatarWithResponse Remove an org's avatar
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/avatar (the `DeleteOrganizationAvatar` operationId).
+func (c *ClientWithResponses) DeleteOrganizationAvatarWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrganizationAvatarResponse, error) {
+	rsp, err := c.DeleteOrganizationAvatar(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrganizationAvatarResponse(rsp)
+}
+
+// GetOrganizationAvatarWithResponse Get an org's avatar
+//
+// 404 when none is set.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/avatar (the `GetOrganizationAvatar` operationId).
+func (c *ClientWithResponses) GetOrganizationAvatarWithResponse(ctx context.Context, org OrgParam, params *GetOrganizationAvatarParams, reqEditors ...RequestEditorFn) (*GetOrganizationAvatarResponse, error) {
+	rsp, err := c.GetOrganizationAvatar(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrganizationAvatarResponse(rsp)
+}
+
+// SetOrganizationAvatarWithBodyWithResponse Set an org's avatar
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
+func (c *ClientWithResponses) SetOrganizationAvatarWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrganizationAvatarResponse, error) {
+	rsp, err := c.SetOrganizationAvatarWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrganizationAvatarResponse(rsp)
+}
+
 // ListBotsWithResponse List the org's bots
 //
 // Returns a wrapper object for the known response body format(s).
@@ -31589,6 +32460,32 @@ func (c *ClientWithResponses) ListMyApprovalsWithResponse(ctx context.Context, p
 	return ParseListMyApprovalsResponse(rsp)
 }
 
+// DeleteAuthenticatedUserAvatarWithResponse Remove your avatar
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/avatar (the `DeleteAuthenticatedUserAvatar` operationId).
+func (c *ClientWithResponses) DeleteAuthenticatedUserAvatarWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteAuthenticatedUserAvatarResponse, error) {
+	rsp, err := c.DeleteAuthenticatedUserAvatar(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAuthenticatedUserAvatarResponse(rsp)
+}
+
+// SetAuthenticatedUserAvatarWithBodyWithResponse Set your avatar
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
+func (c *ClientWithResponses) SetAuthenticatedUserAvatarWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAuthenticatedUserAvatarResponse, error) {
+	rsp, err := c.SetAuthenticatedUserAvatarWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAuthenticatedUserAvatarResponse(rsp)
+}
+
 // CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
 //
 // Hagane signs a token for gitdb, the git server, for the caller. Use it
@@ -31672,6 +32569,21 @@ func (c *ClientWithResponses) GetUserWithResponse(ctx context.Context, login Log
 		return nil, err
 	}
 	return ParseGetUserResponse(rsp)
+}
+
+// GetUserAvatarWithResponse Get a user's avatar
+//
+// As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
+func (c *ClientWithResponses) GetUserAvatarWithResponse(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*GetUserAvatarResponse, error) {
+	rsp, err := c.GetUserAvatar(ctx, login, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUserAvatarResponse(rsp)
 }
 
 // ParseGetApprovalResponse parses an HTTP response from a GetApprovalWithResponse call
@@ -34908,6 +35820,155 @@ func ParseExportOrgAuditLogResponse(rsp *http.Response) (*ExportOrgAuditLogRespo
 			headers.XHaganeNextSeq = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrganizationAvatarResponse parses an HTTP response from a DeleteOrganizationAvatarWithResponse call
+func ParseDeleteOrganizationAvatarResponse(rsp *http.Response) (*DeleteOrganizationAvatarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrganizationAvatarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrganizationAvatarResponse parses an HTTP response from a GetOrganizationAvatarWithResponse call
+func ParseGetOrganizationAvatarResponse(rsp *http.Response) (*GetOrganizationAvatarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrganizationAvatarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetOrganizationAvatarResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetOrganizationAvatarResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSetOrganizationAvatarResponse parses an HTTP response from a SetOrganizationAvatarWithResponse call
+func ParseSetOrganizationAvatarResponse(rsp *http.Response) (*SetOrganizationAvatarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrganizationAvatarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AvatarRef
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -38696,6 +39757,82 @@ func ParseListMyApprovalsResponse(rsp *http.Response) (*ListMyApprovalsResponse,
 	return response, nil
 }
 
+// ParseDeleteAuthenticatedUserAvatarResponse parses an HTTP response from a DeleteAuthenticatedUserAvatarWithResponse call
+func ParseDeleteAuthenticatedUserAvatarResponse(rsp *http.Response) (*DeleteAuthenticatedUserAvatarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAuthenticatedUserAvatarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAuthenticatedUserAvatarResponse parses an HTTP response from a SetAuthenticatedUserAvatarWithResponse call
+func ParseSetAuthenticatedUserAvatarResponse(rsp *http.Response) (*SetAuthenticatedUserAvatarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAuthenticatedUserAvatarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AvatarRef
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateGitTokenResponse parses an HTTP response from a CreateGitTokenWithResponse call
 func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -38831,6 +39968,72 @@ func ParseGetUserResponse(rsp *http.Response) (*GetUserResponse, error) {
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetUserAvatarResponse parses an HTTP response from a GetUserAvatarWithResponse call
+func ParseGetUserAvatarResponse(rsp *http.Response) (*GetUserAvatarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUserAvatarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetUserAvatarResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetUserAvatarResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

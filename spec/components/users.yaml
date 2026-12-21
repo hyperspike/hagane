@@ -7,6 +7,7 @@ AuthenticatedUser:
     kind: {type: string, enum: [user, bot, agent]}
     enterprise: {type: string, description: The enterprise's slug.}
     on_behalf_of: {type: string, description: 'For an agent: the login of the human it acts for.'}
+    avatar_url: {type: string, description: 'The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.'}
 IdentityProvider:
   type: object
   required: [slug, name, url]
@@ -31,6 +32,7 @@ Organization:
       type: array
       items: {type: string}
       description: The caller's org-level permissions (permissions.yaml), so a client can show only what will work.
+    avatar_url: {type: string, description: 'The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.'}
 UserProfile:
   type: object
   required: [login, display_name, kind, created_at]
@@ -40,3 +42,9 @@ UserProfile:
     kind: {type: string, enum: [user, bot, agent]}
     on_behalf_of: {type: string, description: 'An agent''s: the login of the user it acts for.'}
     created_at: {type: string, format: date-time}
+    avatar_url: {type: string, description: 'The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.'}
+AvatarRef:
+  type: object
+  required: [avatar_url]
+  properties:
+    avatar_url: {type: string, description: "The new avatar's URL, which carries its hash."}

@@ -95,6 +95,8 @@ paths:
     $ref: paths/repo-by-id.yaml
   /orgs/{org}:
     $ref: paths/org.yaml
+  /orgs/{org}/avatar:
+    $ref: paths/org-avatar.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
   /orgs/{org}/teams:
@@ -215,8 +217,12 @@ paths:
     $ref: paths/repo-rules.yaml
   /user:
     $ref: paths/user.yaml
+  /user/avatar:
+    $ref: paths/user-avatar.yaml
   /users/{login}:
     $ref: paths/users-login.yaml
+  /users/{login}/avatar:
+    $ref: paths/users-avatar.yaml
   /identity-providers:
     $ref: paths/identity-providers.yaml
   /user/repos:
@@ -307,10 +313,12 @@ components:
             enterprise:read: See the enterprise's roles and rulesets.
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:read: See who you are signed in as.
+            user:profile: Set or remove your avatar.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
+            org:profile: Set or remove the avatars of orgs you own.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -595,6 +603,8 @@ components:
       $ref: components/code.yaml#/GitCommit
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
+    AvatarRef:
+      $ref: components/users.yaml#/AvatarRef
     UserProfile:
       $ref: components/users.yaml#/UserProfile
     IdentityProvider:

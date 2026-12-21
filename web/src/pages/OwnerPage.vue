@@ -5,6 +5,8 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import Avatar from "@/components/Avatar.vue";
+import AvatarEditor from "@/components/AvatarEditor.vue";
+import { withAvatar } from "@/lib/avatars";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
@@ -19,6 +21,10 @@ import { usePaged } from "@/lib/paged";
 const route = useRoute();
 const org = computed(() => param(route.params.owner));
 const info = useLoad(org, () => call(api.GET("/orgs/{org}", { params: { path: { org: org.value } } })));
+const canProfile = computed(() => !!info.data?.viewer_permissions.includes("org.profile.write"));
+function changed(url: string | undefined) {
+  if (info.data) info.data = withAvatar(info.data, url);
+}
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
 const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : "repos"));
 
@@ -48,11 +54,12 @@ const teams = usePaged(
     <div class="owner-header">
       <div class="container">
         <div class="title-row">
-          <Avatar :name="org" :size="56" />
+          <Avatar :name="org" :src="info.data?.avatar_url" :size="56" />
           <h1 class="title">
             {{ info.data?.name || org }}
             <span v-if="info.data?.name && info.data.name !== info.data.login" class="login muted">{{ info.data.login }}</span>
           </h1>
+          <AvatarEditor v-if="canProfile" class="edit" :target="{ kind: 'org', org }" :has="!!info.data?.avatar_url" @changed="changed" />
         </div>
         <nav class="tabs" aria-label="Organization">
           <RouterLink :to="{ query: {} }" class="tab" :class="{ active: tab === 'repos' }" :aria-current="tab === 'repos' ? 'page' : undefined">
@@ -118,6 +125,10 @@ const teams = usePaged(
   gap: var(--space-3);
   padding-top: var(--space-4);
   padding-bottom: var(--space-2);
+}
+
+.edit {
+  margin-left: auto;
 }
 
 .title {

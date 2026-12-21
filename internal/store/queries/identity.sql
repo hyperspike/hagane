@@ -79,16 +79,20 @@ SELECT * FROM audit_log WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(li
 
 -- name: CurrentPrincipal :one
 -- The caller, for getAuthenticatedUser.
-SELECT p.login, p.kind, p.display_name, e.slug AS enterprise, coalesce(h.login, '')::text AS on_behalf_of
+SELECT p.login, p.kind, p.display_name, e.slug AS enterprise, coalesce(h.login, '')::text AS on_behalf_of,
+  coalesce(a.hash, '')::text AS avatar_hash
 FROM principals p
 JOIN enterprises e ON e.id = p.enterprise_id
 LEFT JOIN principals h ON h.id = p.on_behalf_of
+LEFT JOIN avatars a ON a.principal_id = p.id
 WHERE p.id = sqlc.arg(id) AND p.deleted_at IS NULL;
 
 -- name: GetProfile :one
 -- A user, bot or agent by login, for getUser. RLS keeps it to the caller's
 -- enterprise; a purged principal's tombstone keeps deleted_at.
-SELECT p.login, p.kind, p.display_name, p.created_at, coalesce(h.login, '')::text AS on_behalf_of
+SELECT p.login, p.kind, p.display_name, p.created_at, coalesce(h.login, '')::text AS on_behalf_of,
+  coalesce(a.hash, '')::text AS avatar_hash
 FROM principals p
 LEFT JOIN principals h ON h.id = p.on_behalf_of
+LEFT JOIN avatars a ON a.principal_id = p.id
 WHERE lower(p.login) = lower(sqlc.arg(login)) AND p.deleted_at IS NULL;
