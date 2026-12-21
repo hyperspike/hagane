@@ -142,6 +142,9 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 			return err
 		}
 		for _, pr := range prs {
+			if err := qs.AutoMergeNudge(ctx, db.AutoMergeNudgeParams{RepoID: pr.BaseRepo, At: s.now()}); err != nil {
+				return err
+			}
 			baseKey := RepoKey{ID: pr.BaseRepo.String(), GitdbID: pr.BaseGitdb}
 			pull := map[string]any{"number": pr.Number, "head": map[string]any{"ref": pr.HeadRef, "sha": pr.HeadSha},
 				"base": map[string]any{"ref": pr.BaseRef, "sha": pr.BaseSha}}

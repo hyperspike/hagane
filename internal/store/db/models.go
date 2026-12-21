@@ -412,6 +412,21 @@ type Pull struct {
 	CrossRepo      bool
 }
 
+type PullAutoMerge struct {
+	IssueID        uuid.UUID
+	RepoID         uuid.UUID
+	EnabledBy      uuid.UUID
+	CredentialID   *uuid.UUID
+	CredentialKind string
+	Method         string
+	CommitTitle    string
+	CommitMessage  string
+	EnabledAt      time.Time
+	NextAttemptAt  time.Time
+	Attempts       int32
+	LastError      string
+}
+
 type PullReview struct {
 	ID             uuid.UUID
 	IssueID        uuid.UUID

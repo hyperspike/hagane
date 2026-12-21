@@ -2107,6 +2107,41 @@ export interface paths {
         patch: operations["updatePull"];
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/auto-merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Merge a pull request once nothing blocks it
+         * @description Hagane merges the pull request by method, as you, once its
+         *     merge_blockers clear, it isn't a draft and it merges cleanly: with the
+         *     same checks, audit record and events as mergePull. Enabling again
+         *     replaces the settings. Auto-merge ends when the pull request merges or
+         *     closes, when it's disabled, or when you can no longer merge it (or the
+         *     token you enabled it with ends). Agents can't enable it: their merges
+         *     wait for approval. 409 not_open, merged.
+         */
+        put: operations["enablePullAutoMerge"];
+        post?: never;
+        /**
+         * Stop a pull request's auto-merge
+         * @description Idempotent: 200 whether or not it was enabled.
+         */
+        delete: operations["disablePullAutoMerge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}/merge": {
         parameters: {
             query?: never;
@@ -3753,10 +3788,14 @@ export interface components {
             review_decision: components["schemas"]["ReviewDecision"];
             /** @description What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you. */
             merge_blockers?: components["schemas"]["MergeBlocker"][];
+            /** @description Set while Hagane will merge it once nothing blocks it. */
+            auto_merge?: components["schemas"]["AutoMerge"];
             viewer_can: {
                 /** @description Change the title, body, base, draft or state. */
                 edit: boolean;
                 merge: boolean;
+                /** @description Enable or disable auto-merge: you may merge it, though something may block it now. */
+                auto_merge?: boolean;
                 /** @description Approve or request changes (not on your own). */
                 review: boolean;
                 update_branch: boolean;
@@ -3793,6 +3832,22 @@ export interface components {
             sha?: string;
             /** @description Delete the head branch once merged. */
             delete_branch?: boolean;
+        };
+        EnableAutoMerge: {
+            method?: components["schemas"]["MergeMethod"];
+            /** @description As mergePull's. */
+            commit_title?: string;
+            commit_message?: string;
+        };
+        AutoMerge: {
+            enabled_by: components["schemas"]["PrincipalRef"];
+            method: components["schemas"]["MergeMethod"];
+            commit_title?: string;
+            commit_message?: string;
+            /** Format: date-time */
+            enabled_at: string;
+            /** @description Why the last try didn't merge, such as a blocker's message; empty before one. */
+            last_error?: string;
         };
         UpdatePullBranch: {
             /**
@@ -4222,7 +4277,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -10147,6 +10202,67 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    enablePullAutoMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableAutoMerge"];
+            };
+        };
+        responses: {
+            /** @description Enabled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    disablePullAutoMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

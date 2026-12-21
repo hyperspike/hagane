@@ -963,6 +963,8 @@ func (e TeamRole) Valid() bool {
 // Defines values for TimelineItemKind.
 const (
 	TimelineAssigned             TimelineItemKind = "assigned"
+	TimelineAutoMergeDisabled    TimelineItemKind = "auto_merge_disabled"
+	TimelineAutoMergeEnabled     TimelineItemKind = "auto_merge_enabled"
 	TimelineBaseChanged          TimelineItemKind = "base_changed"
 	TimelineClosed               TimelineItemKind = "closed"
 	TimelineComment              TimelineItemKind = "comment"
@@ -989,6 +991,10 @@ const (
 func (e TimelineItemKind) Valid() bool {
 	switch e {
 	case TimelineAssigned:
+		return true
+	case TimelineAutoMergeDisabled:
+		return true
+	case TimelineAutoMergeEnabled:
 		return true
 	case TimelineBaseChanged:
 		return true
@@ -1945,6 +1951,24 @@ type AuthenticatedUser struct {
 // AuthenticatedUserKind defines model for AuthenticatedUser.Kind.
 type AuthenticatedUserKind string
 
+// AutoMerge defines model for AutoMerge.
+type AutoMerge struct {
+	CommitMessage *string   `json:"commit_message,omitempty"`
+	CommitTitle   *string   `json:"commit_title,omitempty"`
+	EnabledAt     time.Time `json:"enabled_at"`
+
+	// EnabledBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	EnabledBy PrincipalRef `json:"enabled_by"`
+
+	// LastError Why the last try didn't merge, such as a blocker's message; empty before one.
+	LastError *string `json:"last_error,omitempty"`
+
+	// Method merge: a merge commit. squash: one commit of the change. rebase: the
+	// pull request's commits replayed onto the base. fast_forward: the base
+	// moves to the head, which must contain it.
+	Method MergeMethod `json:"method"`
+}
+
 // AvatarRef defines model for AvatarRef.
 type AvatarRef struct {
 	// AvatarUrl The new avatar's URL, which carries its hash.
@@ -2496,6 +2520,15 @@ type DeletedOrgPage struct {
 // DismissPullReview defines model for DismissPullReview.
 type DismissPullReview struct {
 	Message string `json:"message"`
+}
+
+// EnableAutoMerge defines model for EnableAutoMerge.
+type EnableAutoMerge struct {
+	CommitMessage *string `json:"commit_message,omitempty"`
+
+	// CommitTitle As mergePull's.
+	CommitTitle *string      `json:"commit_title,omitempty"`
+	Method      *MergeMethod `json:"method,omitempty"`
 }
 
 // EnterpriseIdentityProvider defines model for EnterpriseIdentityProvider.
@@ -3176,7 +3209,10 @@ type PropertyType string
 
 // Pull defines model for Pull.
 type Pull struct {
-	Additions int64      `json:"additions"`
+	Additions int64 `json:"additions"`
+
+	// AutoMerge Set while Hagane will merge it once nothing blocks it.
+	AutoMerge *AutoMerge `json:"auto_merge,omitempty"`
 	Base      PullBranch `json:"base"`
 
 	// Behind Commits on base that head doesn't have.
@@ -3219,6 +3255,9 @@ type Pull struct {
 	// approves.
 	ReviewDecision ReviewDecision `json:"review_decision"`
 	ViewerCan      struct {
+		// AutoMerge Enable or disable auto-merge: you may merge it, though something may block it now.
+		AutoMerge *bool `json:"auto_merge,omitempty"`
+
 		// Edit Change the title, body, base, draft or state.
 		Edit  bool `json:"edit"`
 		Merge bool `json:"merge"`
@@ -5270,6 +5309,9 @@ type CreatePullJSONRequestBody = CreatePull
 
 // UpdatePullJSONRequestBody defines body for UpdatePull for application/json ContentType.
 type UpdatePullJSONRequestBody = UpdatePull
+
+// EnablePullAutoMergeJSONRequestBody defines body for EnablePullAutoMerge for application/json ContentType.
+type EnablePullAutoMergeJSONRequestBody = EnableAutoMerge
 
 // CreatePullReviewCommentJSONRequestBody defines body for CreatePullReviewComment for application/json ContentType.
 type CreatePullReviewCommentJSONRequestBody = CreatePullReviewComment
@@ -7549,6 +7591,43 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
 	UpdatePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DisablePullAutoMerge Stop a pull request's auto-merge
+	//
+	// Idempotent: 200 whether or not it was enabled.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `DisablePullAutoMerge` operationId).
+	DisablePullAutoMerge(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnablePullAutoMergeWithBody Merge a pull request once nothing blocks it
+	//
+	// Hagane merges the pull request by method, as you, once its
+	// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+	// same checks, audit record and events as mergePull. Enabling again
+	// replaces the settings. Auto-merge ends when the pull request merges or
+	// closes, when it's disabled, or when you can no longer merge it (or the
+	// token you enabled it with ends). Agents can't enable it: their merges
+	// wait for approval. 409 not_open, merged.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+	EnablePullAutoMergeWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnablePullAutoMerge Merge a pull request once nothing blocks it
+	//
+	// Hagane merges the pull request by method, as you, once its
+	// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+	// same checks, audit record and events as mergePull. Enabling again
+	// replaces the settings. Auto-merge ends when the pull request merges or
+	// closes, when it's disabled, or when you can no longer merge it (or the
+	// token you enabled it with ends). Agents can't enable it: their merges
+	// wait for approval. 409 not_open, merged.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+	EnablePullAutoMerge(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body EnablePullAutoMergeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPullReviewComments List a pull request's line comments
 	//
@@ -12527,6 +12606,73 @@ func (c *Client) UpdatePullWithBody(ctx context.Context, owner OwnerParam, repo 
 // Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
 func (c *Client) UpdatePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdatePullRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DisablePullAutoMerge Stop a pull request's auto-merge
+//
+// Idempotent: 200 whether or not it was enabled.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `DisablePullAutoMerge` operationId).
+func (c *Client) DisablePullAutoMerge(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisablePullAutoMergeRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnablePullAutoMergeWithBody Merge a pull request once nothing blocks it
+//
+// Hagane merges the pull request by method, as you, once its
+// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+// same checks, audit record and events as mergePull. Enabling again
+// replaces the settings. Auto-merge ends when the pull request merges or
+// closes, when it's disabled, or when you can no longer merge it (or the
+// token you enabled it with ends). Agents can't enable it: their merges
+// wait for approval. 409 not_open, merged.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+func (c *Client) EnablePullAutoMergeWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnablePullAutoMergeRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnablePullAutoMerge Merge a pull request once nothing blocks it
+//
+// Hagane merges the pull request by method, as you, once its
+// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+// same checks, audit record and events as mergePull. Enabling again
+// replaces the settings. Auto-merge ends when the pull request merges or
+// closes, when it's disabled, or when you can no longer merge it (or the
+// token you enabled it with ends). Agents can't enable it: their merges
+// wait for approval. 409 not_open, merged.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+func (c *Client) EnablePullAutoMerge(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body EnablePullAutoMergeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnablePullAutoMergeRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -24502,6 +24648,115 @@ func NewUpdatePullRequestWithBody(server string, owner OwnerParam, repo RepoPara
 	return req, nil
 }
 
+// NewDisablePullAutoMergeRequest constructs an http.Request for the DisablePullAutoMerge method
+func NewDisablePullAutoMergeRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/auto-merge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnablePullAutoMergeRequest calls the generic EnablePullAutoMerge builder with application/json body
+func NewEnablePullAutoMergeRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body EnablePullAutoMergeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEnablePullAutoMergeRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewEnablePullAutoMergeRequestWithBody constructs an http.Request for the EnablePullAutoMerge method, with any body, and a specified content type
+func NewEnablePullAutoMergeRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/auto-merge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListPullReviewCommentsRequest constructs an http.Request for the ListPullReviewComments method
 func NewListPullReviewCommentsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewCommentsParams) (*http.Request, error) {
 	var err error
@@ -29402,6 +29657,45 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
 	UpdatePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullResponse, error)
+
+	// DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
+	//
+	// Idempotent: 200 whether or not it was enabled.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `DisablePullAutoMerge` operationId).
+	DisablePullAutoMergeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*DisablePullAutoMergeResponse, error)
+
+	// EnablePullAutoMergeWithBodyWithResponse Merge a pull request once nothing blocks it
+	//
+	// Hagane merges the pull request by method, as you, once its
+	// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+	// same checks, audit record and events as mergePull. Enabling again
+	// replaces the settings. Auto-merge ends when the pull request merges or
+	// closes, when it's disabled, or when you can no longer merge it (or the
+	// token you enabled it with ends). Agents can't enable it: their merges
+	// wait for approval. 409 not_open, merged.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+	EnablePullAutoMergeWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnablePullAutoMergeResponse, error)
+
+	// EnablePullAutoMergeWithResponse Merge a pull request once nothing blocks it
+	//
+	// Hagane merges the pull request by method, as you, once its
+	// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+	// same checks, audit record and events as mergePull. Enabling again
+	// replaces the settings. Auto-merge ends when the pull request merges or
+	// closes, when it's disabled, or when you can no longer merge it (or the
+	// token you enabled it with ends). Agents can't enable it: their merges
+	// wait for approval. 409 not_open, merged.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+	EnablePullAutoMergeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body EnablePullAutoMergeJSONRequestBody, reqEditors ...RequestEditorFn) (*EnablePullAutoMergeResponse, error)
 
 	// ListPullReviewCommentsWithResponse List a pull request's line comments
 	//
@@ -40985,6 +41279,137 @@ func (r UpdatePullResponse) ContentType() string {
 	return ""
 }
 
+type DisablePullAutoMergeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DisablePullAutoMergeResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DisablePullAutoMergeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DisablePullAutoMergeResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DisablePullAutoMergeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DisablePullAutoMergeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisablePullAutoMergeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisablePullAutoMergeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisablePullAutoMergeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EnablePullAutoMergeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Pull
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EnablePullAutoMergeResponse) GetJSON200() *Pull {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r EnablePullAutoMergeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EnablePullAutoMergeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r EnablePullAutoMergeResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EnablePullAutoMergeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnablePullAutoMergeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnablePullAutoMergeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnablePullAutoMergeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnablePullAutoMergeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListPullReviewCommentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -47355,6 +47780,63 @@ func (c *ClientWithResponses) UpdatePullWithResponse(ctx context.Context, owner 
 		return nil, err
 	}
 	return ParseUpdatePullResponse(rsp)
+}
+
+// DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
+//
+// Idempotent: 200 whether or not it was enabled.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `DisablePullAutoMerge` operationId).
+func (c *ClientWithResponses) DisablePullAutoMergeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*DisablePullAutoMergeResponse, error) {
+	rsp, err := c.DisablePullAutoMerge(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisablePullAutoMergeResponse(rsp)
+}
+
+// EnablePullAutoMergeWithBodyWithResponse Merge a pull request once nothing blocks it
+//
+// Hagane merges the pull request by method, as you, once its
+// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+// same checks, audit record and events as mergePull. Enabling again
+// replaces the settings. Auto-merge ends when the pull request merges or
+// closes, when it's disabled, or when you can no longer merge it (or the
+// token you enabled it with ends). Agents can't enable it: their merges
+// wait for approval. 409 not_open, merged.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+func (c *ClientWithResponses) EnablePullAutoMergeWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnablePullAutoMergeResponse, error) {
+	rsp, err := c.EnablePullAutoMergeWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnablePullAutoMergeResponse(rsp)
+}
+
+// EnablePullAutoMergeWithResponse Merge a pull request once nothing blocks it
+//
+// Hagane merges the pull request by method, as you, once its
+// merge_blockers clear, it isn't a draft and it merges cleanly: with the
+// same checks, audit record and events as mergePull. Enabling again
+// replaces the settings. Auto-merge ends when the pull request merges or
+// closes, when it's disabled, or when you can no longer merge it (or the
+// token you enabled it with ends). Agents can't enable it: their merges
+// wait for approval. 409 not_open, merged.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/auto-merge (the `EnablePullAutoMerge` operationId).
+func (c *ClientWithResponses) EnablePullAutoMergeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body EnablePullAutoMergeJSONRequestBody, reqEditors ...RequestEditorFn) (*EnablePullAutoMergeResponse, error) {
+	rsp, err := c.EnablePullAutoMerge(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnablePullAutoMergeResponse(rsp)
 }
 
 // ListPullReviewCommentsWithResponse List a pull request's line comments
@@ -56772,6 +57254,107 @@ func ParseUpdatePullResponse(rsp *http.Response) (*UpdatePullResponse, error) {
 	}
 
 	response := &UpdatePullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDisablePullAutoMergeResponse parses an HTTP response from a DisablePullAutoMergeWithResponse call
+func ParseDisablePullAutoMergeResponse(rsp *http.Response) (*DisablePullAutoMergeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisablePullAutoMergeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnablePullAutoMergeResponse parses an HTTP response from a EnablePullAutoMergeWithResponse call
+func ParseEnablePullAutoMergeResponse(rsp *http.Response) (*EnablePullAutoMergeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnablePullAutoMergeResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

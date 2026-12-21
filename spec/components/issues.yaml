@@ -233,11 +233,12 @@ TimelineItem:
       type: string
       enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked,
              merged, base_changed, head_updated, converted_to_draft, ready_for_review, reviewed, review_dismissed,
-             review_requested, review_request_removed]
+             review_requested, review_request_removed, auto_merge_enabled, auto_merge_disabled]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
-                        TimelineReviewed, TimelineReviewDismissed, TimelineReviewRequested, TimelineReviewRequestRemoved]
+                        TimelineReviewed, TimelineReviewDismissed, TimelineReviewRequested, TimelineReviewRequestRemoved,
+                        TimelineAutoMergeEnabled, TimelineAutoMergeDisabled]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}

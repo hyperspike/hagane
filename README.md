@@ -247,7 +247,12 @@ Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 - **Reading:** each POST adds a record; a commit's status in a context is its latest. `getCombinedStatus` (`GET .../commits/{sha}/status`) lists them and combines them: failure if any failed or errored, pending if any is pending or none reported, else success. Each status writes `status.created` to the outbox. A commit takes at most 1000.
 - **Required:** a `required_status_checks` rule names its contexts (`required_status_checks: [{context}]`). Until each has succeeded on the head, the pull request's `merge_blockers` include `status_checks`. With `strict_required_status_checks_policy`, a head missing commits of the base is blocked as `behind` until the branch is updated, so the checks ran on what will merge. Statuses for a fork's head are set on the base repo.
 
-Not yet for pull requests: the merge queue (gitdb's `SpeculativeMerge`) and auto-merge.
+**Auto-merge** (00046, `internal/server/automerge.go`). `enablePullAutoMerge` (`PUT .../pulls/{number}/auto-merge`) asks Hagane to merge a pull request once nothing blocks it, with a method and commit title and message; `disablePullAutoMerge` stops it. It needs `repo.pulls.merge`; agents can't enable it, since their merges wait for approval. `auto_merge` on the pull request shows who enabled it and, after a try that didn't merge, why (`last_error`).
+- **The merge:** a worker in `hagane serve` runs `mergePull` as the enabler, through the same authorization, rules, audit record (`pull.merged`, by them) and events as their own request would. A token they enabled it with narrows the merge as it narrowed them. A session doesn't narrow.
+- **When:** at once, then whenever a write may have unblocked it: a successful status on the head, a review, a resolved thread, ready for review, or a push to its branches. Otherwise it backs off from 30 seconds to 15 minutes. A try that's blocked, a draft or conflicted waits.
+- **Ending:** it ends when the pull request merges or closes, when it's disabled, when the enabler can no longer merge it, or when the token it was enabled with is revoked or expires. Each end other than a merge leaves an `auto_merge_disabled` timeline entry with a reason, and `pull.automerge.disabled`.
+
+Not yet for pull requests: the merge queue (gitdb's `SpeculativeMerge`).
 
 Not yet: cross-references and closing keywords, notifications and mentions, body edit history, issue templates, dependencies, pins, org-wide labels, and search across repos.
 

@@ -62,6 +62,11 @@ func (s *Server) CreateCommitStatus(ctx context.Context, req api.CreateCommitSta
 	if err != nil {
 		return nil, internalError(err)
 	}
+	if row.State == "success" {
+		if err := s.nudgeAutoMerge(ctx, sc.rid, req.Sha); err != nil {
+			return nil, internalError(err)
+		}
+	}
 	by, err := refs(ctx, idsOf(row.CreatorID))
 	if err != nil {
 		return nil, internalError(err)

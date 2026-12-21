@@ -59,12 +59,16 @@ Pull:
       type: array
       items: {$ref: '#/MergeBlocker'}
       description: 'What the base''s pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you.'
+    auto_merge:
+      allOf: [{$ref: '#/AutoMerge'}]
+      description: Set while Hagane will merge it once nothing blocks it.
     viewer_can:
       type: object
       required: [edit, merge, review, update_branch]
       properties:
         edit: {type: boolean, description: 'Change the title, body, base, draft or state.'}
         merge: {type: boolean}
+        auto_merge: {type: boolean, description: 'Enable or disable auto-merge: you may merge it, though something may block it now.'}
         review: {type: boolean, description: Approve or request changes (not on your own).}
         update_branch: {type: boolean}
 PullPage:
@@ -103,6 +107,24 @@ MergePull:
     commit_message: {type: string, maxLength: 65536}
     sha: {type: string, pattern: '^[0-9a-f]{40}$', description: 'The head commit you reviewed: 409 head_moved when it has moved since.'}
     delete_branch: {type: boolean, description: Delete the head branch once merged.}
+EnableAutoMerge:
+  type: object
+  properties:
+    method:
+      allOf: [{$ref: '#/MergeMethod'}]
+      x-go-type-skip-optional-pointer: false
+    commit_title: {type: string, maxLength: 256, description: As mergePull's.}
+    commit_message: {type: string, maxLength: 65536}
+AutoMerge:
+  type: object
+  required: [enabled_by, method, enabled_at]
+  properties:
+    enabled_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    method: {$ref: '#/MergeMethod'}
+    commit_title: {type: string}
+    commit_message: {type: string}
+    enabled_at: {type: string, format: date-time}
+    last_error: {type: string, description: 'Why the last try didn''t merge, such as a blocker''s message; empty before one.'}
 UpdatePullBranch:
   type: object
   properties:

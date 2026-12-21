@@ -1,0 +1,54 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: enablePullAutoMerge
+  summary: Merge a pull request once nothing blocks it
+  description: |
+    Hagane merges the pull request by method, as you, once its
+    merge_blockers clear, it isn't a draft and it merges cleanly: with the
+    same checks, audit record and events as mergePull. Enabling again
+    replaces the settings. Auto-merge ends when the pull request merges or
+    closes, when it's disabled, or when you can no longer merge it (or the
+    token you enabled it with ends). Agents can't enable it: their merges
+    wait for approval. 409 not_open, merged.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: pull.automerge.enabled}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/EnableAutoMerge'}
+  responses:
+    '200':
+      description: Enabled.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Pull'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: disablePullAutoMerge
+  summary: Stop a pull request's auto-merge
+  description: |
+    Idempotent: 200 whether or not it was enabled.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.automerge.disabled}
+  responses:
+    '200':
+      description: Disabled.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Pull'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

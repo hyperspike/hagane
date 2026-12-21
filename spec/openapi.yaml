@@ -267,6 +267,8 @@ paths:
     $ref: paths/repo-pulls.yaml
   /repos/{owner}/{repo}/pulls/{number}:
     $ref: paths/repo-pull.yaml
+  /repos/{owner}/{repo}/pulls/{number}/auto-merge:
+    $ref: paths/repo-pull-auto-merge.yaml
   /repos/{owner}/{repo}/pulls/{number}/merge:
     $ref: paths/repo-pull-merge.yaml
   /repos/{owner}/{repo}/pulls/{number}/update-branch:
@@ -822,6 +824,10 @@ components:
       $ref: components/pulls.yaml#/UpdatePull
     MergePull:
       $ref: components/pulls.yaml#/MergePull
+    EnableAutoMerge:
+      $ref: components/pulls.yaml#/EnableAutoMerge
+    AutoMerge:
+      $ref: components/pulls.yaml#/AutoMerge
     UpdatePullBranch:
       $ref: components/pulls.yaml#/UpdatePullBranch
     PullReviewState:

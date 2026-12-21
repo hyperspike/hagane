@@ -159,6 +159,27 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 	for _, h := range heads {
 		headRepos[h.IssueID] = h.OwnerLogin + "/" + h.Name
 	}
+	ams, err := q(ctx).AutoMerges(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	autos := map[uuid.UUID]db.PullAutoMerge{}
+	var enablers []uuid.UUID
+	for _, a := range ams {
+		autos[a.IssueID] = a
+		if _, ok := by[a.EnabledBy]; !ok {
+			enablers = append(enablers, a.EnabledBy)
+		}
+	}
+	if len(enablers) > 0 {
+		more, err := refs(ctx, enablers)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for id, r := range more {
+			by[id] = r
+		}
+	}
 	canWrite := sc.p != nil && !sc.repo.Archived
 	for n, i := range issues {
 		p := pulls[i.ID]
@@ -222,6 +243,10 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		a.ViewerCan.Merge = canWrite && open && !p.Draft && sc.has("repo.pulls.merge") && len(blocking(a.MergeBlockers)) == 0
 		a.ViewerCan.Review = canWrite && open && !mine && sc.has("repo.pulls.create") && (!locked || sc.triage())
 		a.ViewerCan.UpdateBranch = canWrite && open && sc.has("repo.pulls.merge")
+		a.ViewerCan.AutoMerge = canWrite && open && sc.has("repo.pulls.merge") && sc.p.Kind != "agent"
+		if am, ok := autos[i.ID]; ok && open {
+			a.AutoMerge = autoMergeAPI(am, by)
+		}
 		out = append(out, a)
 	}
 	return out, nil
@@ -501,6 +526,9 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		}
 		typs = append(typs, typ)
 		tl = append(tl, func() error { return s.timeline(ctx, sc, i.ID, kind, map[string]any{}) })
+		if !d {
+			tl = append(tl, func() error { return s.nudgeAutoMerge(ctx, sc.rid, "") })
+		}
 	}
 	if b.State != nil && string(*b.State) != i.State {
 		actor, _ := sc.actor()
@@ -684,6 +712,9 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	if err := s.timeline(ctx, sc, i.ID, "merged", map[string]any{"sha": sha, "method": method, "base": p.BaseRef}); err != nil {
 		return nil, internalError(err)
 	}
+	if _, err := q(ctx).DisableAutoMerge(ctx, i.ID); err != nil { // done with
+		return nil, internalError(err)
+	}
 	if b.DeleteBranch {
 		// The merge stands even if this fails: the branch just stays.
 		if err := s.git.UpdateRefs(ctx, sc.repo.key(), RefUpdate{Name: p.HeadRef, Old: head}); err != nil {
@@ -694,7 +725,11 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	pullAudited(ctx, i, map[string]any{"method": method, "sha": sha, "base": p.BaseRef, "head": p.HeadRef, "head_sha": head})
+	detail := map[string]any{"method": method, "sha": sha, "base": p.BaseRef, "head": p.HeadRef, "head_sha": head}
+	if autoMerging(ctx) {
+		detail["auto_merge"] = true
+	}
+	pullAudited(ctx, i, detail)
 	pullEvent(ctx, "pull.merged", out, nil)
 	return api.MergePull200JSONResponse(out), nil
 }

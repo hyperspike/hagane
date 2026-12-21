@@ -1772,6 +1772,61 @@
     }
   },
   {
+    "name": "disable_pull_auto_merge",
+    "title": "Stop a pull request's auto-merge",
+    "description": "Stop a pull request's auto-merge. Idempotent: 200 whether or not it was enabled.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "disablePullAutoMerge",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/auto-merge"
+    }
+  },
+  {
     "name": "dismiss_pull_review",
     "title": "Dismiss a review",
     "description": "Dismiss a review. It no longer counts toward the review decision.",

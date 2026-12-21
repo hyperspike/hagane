@@ -4446,6 +4446,75 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/auto-merge:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: enablePullAutoMerge
+      summary: Merge a pull request once nothing blocks it
+      description: |
+        Hagane merges the pull request by method, as you, once its
+        merge_blockers clear, it isn't a draft and it merges cleanly: with the
+        same checks, audit record and events as mergePull. Enabling again
+        replaces the settings. Auto-merge ends when the pull request merges or
+        closes, when it's disabled, or when you can no longer merge it (or the
+        token you enabled it with ends). Agents can't enable it: their merges
+        wait for approval. 409 not_open, merged.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: pull.automerge.enabled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnableAutoMerge'
+      responses:
+        '200':
+          description: Enabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: disablePullAutoMerge
+      summary: Stop a pull request's auto-merge
+      description: |
+        Idempotent: 200 whether or not it was enabled.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.automerge.disabled
+      responses:
+        '200':
+          description: Disabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pull'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/pulls/{number}/merge:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -7933,6 +8002,10 @@ components:
           items:
             $ref: '#/components/schemas/MergeBlocker'
           description: What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you.
+        auto_merge:
+          allOf:
+            - $ref: '#/components/schemas/AutoMerge'
+          description: Set while Hagane will merge it once nothing blocks it.
         viewer_can:
           type: object
           required:
@@ -7946,6 +8019,9 @@ components:
               description: Change the title, body, base, draft or state.
             merge:
               type: boolean
+            auto_merge:
+              type: boolean
+              description: 'Enable or disable auto-merge: you may merge it, though something may block it now.'
             review:
               type: boolean
               description: Approve or request changes (not on your own).
@@ -8038,6 +8114,41 @@ components:
         delete_branch:
           type: boolean
           description: Delete the head branch once merged.
+    EnableAutoMerge:
+      type: object
+      properties:
+        method:
+          allOf:
+            - $ref: '#/components/schemas/MergeMethod'
+          x-go-type-skip-optional-pointer: false
+        commit_title:
+          type: string
+          maxLength: 256
+          description: As mergePull's.
+        commit_message:
+          type: string
+          maxLength: 65536
+    AutoMerge:
+      type: object
+      required:
+        - enabled_by
+        - method
+        - enabled_at
+      properties:
+        enabled_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        method:
+          $ref: '#/components/schemas/MergeMethod'
+        commit_title:
+          type: string
+        commit_message:
+          type: string
+        enabled_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+          description: Why the last try didn't merge, such as a blocker's message; empty before one.
     UpdatePullBranch:
       type: object
       properties:
@@ -9093,6 +9204,8 @@ components:
             - review_dismissed
             - review_requested
             - review_request_removed
+            - auto_merge_enabled
+            - auto_merge_disabled
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -9115,6 +9228,8 @@ components:
             - TimelineReviewDismissed
             - TimelineReviewRequested
             - TimelineReviewRequestRemoved
+            - TimelineAutoMergeEnabled
+            - TimelineAutoMergeDisabled
         at:
           type: string
           format: date-time

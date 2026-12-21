@@ -168,6 +168,9 @@ func lineRange(start, line int) (*int32, error) {
 // the reviewer's request (and their teams'), records the head it saw, and
 // goes in the timeline and the outbox.
 func (s *Server) submitted(ctx context.Context, sc scope, i db.Issue, p db.Pull, r db.PullReview, head string) (api.PullReview, error) {
+	if err := s.nudgeAutoMerge(ctx, sc.rid, ""); err != nil {
+		return api.PullReview{}, internalError(err)
+	}
 	if actor, _ := sc.actor(); actor != nil {
 		if _, err := q(ctx).RemoveReviewRequest(ctx, db.RemoveReviewRequestParams{IssueID: i.ID, PrincipalID: *actor}); err != nil {
 			return api.PullReview{}, internalError(err)
@@ -605,6 +608,9 @@ func (s *Server) resolve(ctx context.Context, number int64, id uuid.UUID, resolv
 	c, err := s.reviewComment(ctx, sc, i, id)
 	if err != nil {
 		return api.PullReviewComment{}, err
+	}
+	if err := s.nudgeAutoMerge(ctx, sc.rid, ""); err != nil {
+		return api.PullReviewComment{}, internalError(err)
 	}
 	switch {
 	case c.InReplyTo != nil:
