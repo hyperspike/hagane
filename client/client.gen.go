@@ -1118,8 +1118,11 @@ type Bot struct {
 	DisplayName string    `json:"display_name"`
 	Login       string    `json:"login"`
 
-	// Org The org it belongs to.
-	Org string `json:"org"`
+	// MemberOf An enterprise bot's orgs, as their owners have added it; absent for an org's bot, or one in no org.
+	MemberOf *[]string `json:"member_of,omitempty"`
+
+	// Org The org it belongs to; absent for one of the enterprise's own.
+	Org *string `json:"org,omitempty"`
 
 	// SpiffeId The SPIFFE ID it is bound to, for workload identity.
 	SpiffeId *string `json:"spiffe_id"`
@@ -1407,7 +1410,7 @@ type CreateWorkloadToken struct {
 	ExpiresIn *int    `json:"expires_in,omitempty"`
 	Name      *string `json:"name,omitempty"`
 
-	// Repositories Repositories of the org to narrow it to.
+	// Repositories Repositories to narrow it to: by name in the org, or for an enterprise bot as org/name (ones you can see).
 	Repositories *[]string `json:"repositories,omitempty"`
 
 	// Scopes OAuth scopes to narrow it to.
@@ -2493,6 +2496,13 @@ type VerifyEnterpriseAuditLogParams struct {
 	FromSeq *int64 `form:"from_seq,omitempty" json:"from_seq,omitempty"`
 }
 
+// ListEnterpriseBotsParams defines parameters for ListEnterpriseBots.
+type ListEnterpriseBotsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListLegalHoldsParams defines parameters for ListLegalHolds.
 type ListLegalHoldsParams struct {
 	State *ListLegalHoldsParamsState `form:"state,omitempty" json:"state,omitempty"`
@@ -2878,6 +2888,15 @@ type CreateAuditStreamJSONRequestBody = CreateAuditStream
 
 // UpdateAuditStreamJSONRequestBody defines body for UpdateAuditStream for application/json ContentType.
 type UpdateAuditStreamJSONRequestBody = UpdateAuditStream
+
+// CreateEnterpriseBotJSONRequestBody defines body for CreateEnterpriseBot for application/json ContentType.
+type CreateEnterpriseBotJSONRequestBody = CreateBot
+
+// UpdateEnterpriseBotJSONRequestBody defines body for UpdateEnterpriseBot for application/json ContentType.
+type UpdateEnterpriseBotJSONRequestBody = UpdateBot
+
+// CreateEnterpriseBotTokenJSONRequestBody defines body for CreateEnterpriseBotToken for application/json ContentType.
+type CreateEnterpriseBotTokenJSONRequestBody = CreateWorkloadToken
 
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
@@ -3388,6 +3407,92 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 	VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseBots List the enterprise's own bots
+	//
+	// Corresponds with GET /enterprises/{enterprise}/bots (the `ListEnterpriseBots` operationId).
+	ListEnterpriseBots(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseBotsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseBotWithBody Create an enterprise bot
+	//
+	// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+	// anyone does, through teams and collaborator roles, and authenticates with
+	// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+	// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+	// ID by another bot.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+	CreateEnterpriseBotWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseBot Create an enterprise bot
+	//
+	// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+	// anyone does, through teams and collaborator roles, and authenticates with
+	// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+	// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+	// ID by another bot.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+	CreateEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteEnterpriseBot Delete an enterprise bot
+	//
+	// Revokes its tokens and takes its teams and roles away at once. Its
+	// login stays taken.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/bots/{login} (the `DeleteEnterpriseBot` operationId).
+	DeleteEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseBot Get an enterprise bot
+	//
+	// Corresponds with GET /enterprises/{enterprise}/bots/{login} (the `GetEnterpriseBot` operationId).
+	GetEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseBotWithBody Change an enterprise bot
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+	UpdateEnterpriseBotWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseBot Change an enterprise bot
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+	UpdateEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UpdateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseBotTokens List an enterprise bot's tokens
+	//
+	// Corresponds with GET /enterprises/{enterprise}/bots/{login}/tokens (the `ListEnterpriseBotTokens` operationId).
+	ListEnterpriseBotTokens(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseBotTokenWithBody Mint a token for an enterprise bot
+	//
+	// Every bot token expires, in at most 30 days.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+	CreateEnterpriseBotTokenWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseBotToken Mint a token for an enterprise bot
+	//
+	// Every bot token expires, in at most 30 days.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+	CreateEnterpriseBotToken(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body CreateEnterpriseBotTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeEnterpriseBotToken Revoke an enterprise bot's token
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/bots/{login}/tokens/{token_id} (the `RevokeEnterpriseBotToken` operationId).
+	RevokeEnterpriseBotToken(ctx context.Context, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDeletedOrgs List the enterprise's deleted orgs
 	//
@@ -5015,6 +5120,202 @@ func (c *Client) UpdateAuditStream(ctx context.Context, enterprise EnterprisePar
 // Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 func (c *Client) VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyEnterpriseAuditLogRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseBots List the enterprise's own bots
+//
+// Corresponds with GET /enterprises/{enterprise}/bots (the `ListEnterpriseBots` operationId).
+func (c *Client) ListEnterpriseBots(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseBotsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseBotsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseBotWithBody Create an enterprise bot
+//
+// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+// anyone does, through teams and collaborator roles, and authenticates with
+// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+// ID by another bot.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+func (c *Client) CreateEnterpriseBotWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseBotRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseBot Create an enterprise bot
+//
+// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+// anyone does, through teams and collaborator roles, and authenticates with
+// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+// ID by another bot.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+func (c *Client) CreateEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseBotRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteEnterpriseBot Delete an enterprise bot
+//
+// Revokes its tokens and takes its teams and roles away at once. Its
+// login stays taken.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/bots/{login} (the `DeleteEnterpriseBot` operationId).
+func (c *Client) DeleteEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteEnterpriseBotRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseBot Get an enterprise bot
+//
+// Corresponds with GET /enterprises/{enterprise}/bots/{login} (the `GetEnterpriseBot` operationId).
+func (c *Client) GetEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseBotRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseBotWithBody Change an enterprise bot
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+func (c *Client) UpdateEnterpriseBotWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseBotRequestWithBody(c.Server, enterprise, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseBot Change an enterprise bot
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+func (c *Client) UpdateEnterpriseBot(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UpdateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseBotRequest(c.Server, enterprise, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseBotTokens List an enterprise bot's tokens
+//
+// Corresponds with GET /enterprises/{enterprise}/bots/{login}/tokens (the `ListEnterpriseBotTokens` operationId).
+func (c *Client) ListEnterpriseBotTokens(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseBotTokensRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseBotTokenWithBody Mint a token for an enterprise bot
+//
+// Every bot token expires, in at most 30 days.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+func (c *Client) CreateEnterpriseBotTokenWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseBotTokenRequestWithBody(c.Server, enterprise, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseBotToken Mint a token for an enterprise bot
+//
+// Every bot token expires, in at most 30 days.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+func (c *Client) CreateEnterpriseBotToken(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body CreateEnterpriseBotTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseBotTokenRequest(c.Server, enterprise, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeEnterpriseBotToken Revoke an enterprise bot's token
+//
+// Corresponds with DELETE /enterprises/{enterprise}/bots/{login}/tokens/{token_id} (the `RevokeEnterpriseBotToken` operationId).
+func (c *Client) RevokeEnterpriseBotToken(ctx context.Context, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeEnterpriseBotTokenRequest(c.Server, enterprise, login, tokenId)
 	if err != nil {
 		return nil, err
 	}
@@ -8795,6 +9096,405 @@ func NewVerifyEnterpriseAuditLogRequest(server string, enterprise EnterprisePara
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListEnterpriseBotsRequest constructs an http.Request for the ListEnterpriseBots method
+func NewListEnterpriseBotsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseBotsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateEnterpriseBotRequest calls the generic CreateEnterpriseBot builder with application/json body
+func NewCreateEnterpriseBotRequest(server string, enterprise EnterpriseParam, body CreateEnterpriseBotJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEnterpriseBotRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateEnterpriseBotRequestWithBody constructs an http.Request for the CreateEnterpriseBot method, with any body, and a specified content type
+func NewCreateEnterpriseBotRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteEnterpriseBotRequest constructs an http.Request for the DeleteEnterpriseBot method
+func NewDeleteEnterpriseBotRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseBotRequest constructs an http.Request for the GetEnterpriseBot method
+func NewGetEnterpriseBotRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEnterpriseBotRequest calls the generic UpdateEnterpriseBot builder with application/json body
+func NewUpdateEnterpriseBotRequest(server string, enterprise EnterpriseParam, login LoginParam, body UpdateEnterpriseBotJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEnterpriseBotRequestWithBody(server, enterprise, login, "application/json", bodyReader)
+}
+
+// NewUpdateEnterpriseBotRequestWithBody constructs an http.Request for the UpdateEnterpriseBot method, with any body, and a specified content type
+func NewUpdateEnterpriseBotRequestWithBody(server string, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEnterpriseBotTokensRequest constructs an http.Request for the ListEnterpriseBotTokens method
+func NewListEnterpriseBotTokensRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots/" + pathParam1 + "/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateEnterpriseBotTokenRequest calls the generic CreateEnterpriseBotToken builder with application/json body
+func NewCreateEnterpriseBotTokenRequest(server string, enterprise EnterpriseParam, login LoginParam, body CreateEnterpriseBotTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEnterpriseBotTokenRequestWithBody(server, enterprise, login, "application/json", bodyReader)
+}
+
+// NewCreateEnterpriseBotTokenRequestWithBody constructs an http.Request for the CreateEnterpriseBotToken method, with any body, and a specified content type
+func NewCreateEnterpriseBotTokenRequestWithBody(server string, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots/" + pathParam1 + "/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeEnterpriseBotTokenRequest constructs an http.Request for the RevokeEnterpriseBotToken method
+func NewRevokeEnterpriseBotTokenRequest(server string, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "token_id", tokenId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/bots/" + pathParam1 + "/tokens/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -16143,6 +16843,102 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
 	VerifyEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseAuditLogResponse, error)
 
+	// ListEnterpriseBotsWithResponse List the enterprise's own bots
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/bots (the `ListEnterpriseBots` operationId).
+	ListEnterpriseBotsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseBotsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseBotsResponse, error)
+
+	// CreateEnterpriseBotWithBodyWithResponse Create an enterprise bot
+	//
+	// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+	// anyone does, through teams and collaborator roles, and authenticates with
+	// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+	// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+	// ID by another bot.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+	CreateEnterpriseBotWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotResponse, error)
+
+	// CreateEnterpriseBotWithResponse Create an enterprise bot
+	//
+	// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+	// anyone does, through teams and collaborator roles, and authenticates with
+	// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+	// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+	// ID by another bot.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+	CreateEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotResponse, error)
+
+	// DeleteEnterpriseBotWithResponse Delete an enterprise bot
+	//
+	// Revokes its tokens and takes its teams and roles away at once. Its
+	// login stays taken.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/bots/{login} (the `DeleteEnterpriseBot` operationId).
+	DeleteEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteEnterpriseBotResponse, error)
+
+	// GetEnterpriseBotWithResponse Get an enterprise bot
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/bots/{login} (the `GetEnterpriseBot` operationId).
+	GetEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*GetEnterpriseBotResponse, error)
+
+	// UpdateEnterpriseBotWithBodyWithResponse Change an enterprise bot
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+	UpdateEnterpriseBotWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseBotResponse, error)
+
+	// UpdateEnterpriseBotWithResponse Change an enterprise bot
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+	UpdateEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UpdateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseBotResponse, error)
+
+	// ListEnterpriseBotTokensWithResponse List an enterprise bot's tokens
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/bots/{login}/tokens (the `ListEnterpriseBotTokens` operationId).
+	ListEnterpriseBotTokensWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListEnterpriseBotTokensResponse, error)
+
+	// CreateEnterpriseBotTokenWithBodyWithResponse Mint a token for an enterprise bot
+	//
+	// Every bot token expires, in at most 30 days.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+	CreateEnterpriseBotTokenWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotTokenResponse, error)
+
+	// CreateEnterpriseBotTokenWithResponse Mint a token for an enterprise bot
+	//
+	// Every bot token expires, in at most 30 days.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+	CreateEnterpriseBotTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body CreateEnterpriseBotTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotTokenResponse, error)
+
+	// RevokeEnterpriseBotTokenWithResponse Revoke an enterprise bot's token
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/bots/{login}/tokens/{token_id} (the `RevokeEnterpriseBotToken` operationId).
+	RevokeEnterpriseBotTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeEnterpriseBotTokenResponse, error)
+
 	// ListDeletedOrgsWithResponse List the enterprise's deleted orgs
 	//
 	// Deleted orgs not yet purged, newest first, with when each will be.
@@ -18436,6 +19232,467 @@ func (r VerifyEnterpriseAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyEnterpriseAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseBotsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BotPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseBotsResponse) GetJSON200() *BotPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseBotsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseBotsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseBotsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseBotsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseBotsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseBotsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateEnterpriseBotResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Bot
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateEnterpriseBotResponse) GetJSON201() *Bot {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateEnterpriseBotResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateEnterpriseBotResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateEnterpriseBotResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateEnterpriseBotResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateEnterpriseBotResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEnterpriseBotResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEnterpriseBotResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateEnterpriseBotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteEnterpriseBotResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteEnterpriseBotResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteEnterpriseBotResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteEnterpriseBotResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteEnterpriseBotResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteEnterpriseBotResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteEnterpriseBotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseBotResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Bot
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseBotResponse) GetJSON200() *Bot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseBotResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseBotResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseBotResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseBotResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseBotResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseBotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateEnterpriseBotResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Bot
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateEnterpriseBotResponse) GetJSON200() *Bot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateEnterpriseBotResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateEnterpriseBotResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateEnterpriseBotResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateEnterpriseBotResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateEnterpriseBotResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEnterpriseBotResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEnterpriseBotResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateEnterpriseBotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseBotTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkloadTokenPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseBotTokensResponse) GetJSON200() *WorkloadTokenPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseBotTokensResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseBotTokensResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseBotTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseBotTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseBotTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseBotTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateEnterpriseBotTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *NewWorkloadToken
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateEnterpriseBotTokenResponse) GetJSON201() *NewWorkloadToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateEnterpriseBotTokenResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateEnterpriseBotTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateEnterpriseBotTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateEnterpriseBotTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEnterpriseBotTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEnterpriseBotTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateEnterpriseBotTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeEnterpriseBotTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeEnterpriseBotTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeEnterpriseBotTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeEnterpriseBotTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeEnterpriseBotTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeEnterpriseBotTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeEnterpriseBotTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26103,6 +27360,168 @@ func (c *ClientWithResponses) VerifyEnterpriseAuditLogWithResponse(ctx context.C
 	return ParseVerifyEnterpriseAuditLogResponse(rsp)
 }
 
+// ListEnterpriseBotsWithResponse List the enterprise's own bots
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/bots (the `ListEnterpriseBots` operationId).
+func (c *ClientWithResponses) ListEnterpriseBotsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseBotsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseBotsResponse, error) {
+	rsp, err := c.ListEnterpriseBots(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseBotsResponse(rsp)
+}
+
+// CreateEnterpriseBotWithBodyWithResponse Create an enterprise bot
+//
+// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+// anyone does, through teams and collaborator roles, and authenticates with
+// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+// ID by another bot.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+func (c *ClientWithResponses) CreateEnterpriseBotWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotResponse, error) {
+	rsp, err := c.CreateEnterpriseBotWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseBotResponse(rsp)
+}
+
+// CreateEnterpriseBotWithResponse Create an enterprise bot
+//
+// A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+// anyone does, through teams and collaborator roles, and authenticates with
+// short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+// 409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+// ID by another bot.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/bots (the `CreateEnterpriseBot` operationId).
+func (c *ClientWithResponses) CreateEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotResponse, error) {
+	rsp, err := c.CreateEnterpriseBot(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseBotResponse(rsp)
+}
+
+// DeleteEnterpriseBotWithResponse Delete an enterprise bot
+//
+// Revokes its tokens and takes its teams and roles away at once. Its
+// login stays taken.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/bots/{login} (the `DeleteEnterpriseBot` operationId).
+func (c *ClientWithResponses) DeleteEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteEnterpriseBotResponse, error) {
+	rsp, err := c.DeleteEnterpriseBot(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteEnterpriseBotResponse(rsp)
+}
+
+// GetEnterpriseBotWithResponse Get an enterprise bot
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/bots/{login} (the `GetEnterpriseBot` operationId).
+func (c *ClientWithResponses) GetEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*GetEnterpriseBotResponse, error) {
+	rsp, err := c.GetEnterpriseBot(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseBotResponse(rsp)
+}
+
+// UpdateEnterpriseBotWithBodyWithResponse Change an enterprise bot
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseBotWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseBotResponse, error) {
+	rsp, err := c.UpdateEnterpriseBotWithBody(ctx, enterprise, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseBotResponse(rsp)
+}
+
+// UpdateEnterpriseBotWithResponse Change an enterprise bot
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/bots/{login} (the `UpdateEnterpriseBot` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseBotWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UpdateEnterpriseBotJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseBotResponse, error) {
+	rsp, err := c.UpdateEnterpriseBot(ctx, enterprise, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseBotResponse(rsp)
+}
+
+// ListEnterpriseBotTokensWithResponse List an enterprise bot's tokens
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/bots/{login}/tokens (the `ListEnterpriseBotTokens` operationId).
+func (c *ClientWithResponses) ListEnterpriseBotTokensWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListEnterpriseBotTokensResponse, error) {
+	rsp, err := c.ListEnterpriseBotTokens(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseBotTokensResponse(rsp)
+}
+
+// CreateEnterpriseBotTokenWithBodyWithResponse Mint a token for an enterprise bot
+//
+// Every bot token expires, in at most 30 days.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+func (c *ClientWithResponses) CreateEnterpriseBotTokenWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotTokenResponse, error) {
+	rsp, err := c.CreateEnterpriseBotTokenWithBody(ctx, enterprise, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseBotTokenResponse(rsp)
+}
+
+// CreateEnterpriseBotTokenWithResponse Mint a token for an enterprise bot
+//
+// Every bot token expires, in at most 30 days.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/bots/{login}/tokens (the `CreateEnterpriseBotToken` operationId).
+func (c *ClientWithResponses) CreateEnterpriseBotTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body CreateEnterpriseBotTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseBotTokenResponse, error) {
+	rsp, err := c.CreateEnterpriseBotToken(ctx, enterprise, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseBotTokenResponse(rsp)
+}
+
+// RevokeEnterpriseBotTokenWithResponse Revoke an enterprise bot's token
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/bots/{login}/tokens/{token_id} (the `RevokeEnterpriseBotToken` operationId).
+func (c *ClientWithResponses) RevokeEnterpriseBotTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeEnterpriseBotTokenResponse, error) {
+	rsp, err := c.RevokeEnterpriseBotToken(ctx, enterprise, login, tokenId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeEnterpriseBotTokenResponse(rsp)
+}
+
 // ListDeletedOrgsWithResponse List the enterprise's deleted orgs
 //
 // Deleted orgs not yet purged, newest first, with when each will be.
@@ -29158,6 +30577,353 @@ func ParseVerifyEnterpriseAuditLogResponse(rsp *http.Response) (*VerifyEnterpris
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseBotsResponse parses an HTTP response from a ListEnterpriseBotsWithResponse call
+func ParseListEnterpriseBotsResponse(rsp *http.Response) (*ListEnterpriseBotsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseBotsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BotPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateEnterpriseBotResponse parses an HTTP response from a CreateEnterpriseBotWithResponse call
+func ParseCreateEnterpriseBotResponse(rsp *http.Response) (*CreateEnterpriseBotResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEnterpriseBotResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Bot
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteEnterpriseBotResponse parses an HTTP response from a DeleteEnterpriseBotWithResponse call
+func ParseDeleteEnterpriseBotResponse(rsp *http.Response) (*DeleteEnterpriseBotResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteEnterpriseBotResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseBotResponse parses an HTTP response from a GetEnterpriseBotWithResponse call
+func ParseGetEnterpriseBotResponse(rsp *http.Response) (*GetEnterpriseBotResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseBotResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Bot
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEnterpriseBotResponse parses an HTTP response from a UpdateEnterpriseBotWithResponse call
+func ParseUpdateEnterpriseBotResponse(rsp *http.Response) (*UpdateEnterpriseBotResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEnterpriseBotResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Bot
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseBotTokensResponse parses an HTTP response from a ListEnterpriseBotTokensWithResponse call
+func ParseListEnterpriseBotTokensResponse(rsp *http.Response) (*ListEnterpriseBotTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseBotTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkloadTokenPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateEnterpriseBotTokenResponse parses an HTTP response from a CreateEnterpriseBotTokenWithResponse call
+func ParseCreateEnterpriseBotTokenResponse(rsp *http.Response) (*CreateEnterpriseBotTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEnterpriseBotTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest NewWorkloadToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeEnterpriseBotTokenResponse parses an HTTP response from a RevokeEnterpriseBotTokenWithResponse call
+func ParseRevokeEnterpriseBotTokenResponse(rsp *http.Response) (*RevokeEnterpriseBotTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeEnterpriseBotTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

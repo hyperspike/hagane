@@ -106,7 +106,9 @@ A JWT-SVID is accepted when all of these hold:
 
 A verified SVID becomes a credential of kind `svid` that expires with it. Its later requests take the ordinary lookup, and the audit names the bot and that credential. New keys, unbinding the bot, or no longer trusting the domain revoke these credentials at once. Agents and users can't authenticate this way. SVID credentials are forgotten a week after they expire.
 
-Not yet: per-run agent identity (a token per run, named in the audit), and bots owned by the enterprise rather than an org.
+The enterprise's owners also keep **bots of the enterprise's own** (`/api/v1/enterprises/{enterprise}/bots`, `enterprise.bots.write`, scope `enterprise:bots`): service identities, such as CI or a scanner, that outlive any one org. One is in no org until an org's owners add it (`setOrgMember`), and then gets access through teams and collaborator roles as any bot does. Deleting an org leaves it be. Its tokens name repositories as `org/name`, and only ones the minter can see.
+
+Not yet: per-run agent identity (a token per run, named in the audit).
 
 **Rulesets** are the skeleton of the rules engine (`internal/rules`). A ruleset belongs to the enterprise (`/api/v1/enterprises/{enterprise}/rulesets`), an org (`/orgs/{org}/rulesets`) or a repo (`/repos/{owner}/{repo}/rulesets`). It restricts what may happen to the branches or tags it matches, in the repos it matches:
 - rules: `creation` (nobody may create a matching ref), `update` (nobody may move an existing one), `deletion`, `non_fast_forward` (no force-push) and `agents` (agents may not change a matching ref);

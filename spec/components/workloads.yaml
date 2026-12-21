@@ -1,11 +1,15 @@
 Bot:
   type: object
-  required: [login, display_name, description, org, created_at]
+  required: [login, display_name, description, created_at]
   properties:
     login: {type: string}
     display_name: {type: string}
     description: {type: string}
-    org: {type: string, description: 'The org it belongs to.'}
+    org: {type: string, description: 'The org it belongs to; absent for one of the enterprise''s own.'}
+    member_of:
+      type: array
+      items: {type: string}
+      description: 'An enterprise bot''s orgs, as their owners have added it; absent for an org''s bot, or one in no org.'
     spiffe_id: {type: string, nullable: true, description: 'The SPIFFE ID it is bound to, for workload identity.'}
     created_at: {type: string, format: date-time}
 BotPage:
@@ -97,7 +101,7 @@ CreateWorkloadToken:
       minimum: 60
       description: 'Seconds. A bot''s token lives at most 30 days (default 1 day), an agent''s 7 days (default 8 hours).'
     scopes: {type: array, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes to narrow it to.'}
-    repositories: {type: array, maxItems: 100, items: {type: string, maxLength: 100}, description: 'Repositories of the org to narrow it to.'}
+    repositories: {type: array, maxItems: 100, items: {type: string, maxLength: 201}, description: 'Repositories to narrow it to: by name in the org, or for an enterprise bot as org/name (ones you can see).'}
 NewWorkloadToken:
   type: object
   required: [id, name, token, expires_at]

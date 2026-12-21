@@ -241,9 +241,13 @@ func checkSPIFFE(ctx context.Context, oid uuid.UUID, id string) error {
 		return internalError(err)
 	}
 	if !ok {
-		return &Problem{Status: 400, Code: "untrusted_trust_domain", Title: "Bad Request",
-			Detail: "The enterprise doesn't trust the trust domain " + td + ".",
-			Errors: []FieldError{{Field: "spiffe_id", Message: "not in a trusted trust domain"}}}
+		return untrustedDomain(td)
 	}
 	return nil
+}
+
+func untrustedDomain(td string) *Problem {
+	return &Problem{Status: 400, Code: "untrusted_trust_domain", Title: "Bad Request",
+		Detail: "The enterprise doesn't trust the trust domain " + td + ".",
+		Errors: []FieldError{{Field: "spiffe_id", Message: "not in a trusted trust domain"}}}
 }

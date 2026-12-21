@@ -22,7 +22,7 @@ func TestBots(t *testing.T) {
 	want(t, "an agent creates a bot", r, err, 403)
 	r, err = alice.CreateBotWithResponse(ctx, "acme", nb)
 	want(t, "the owner creates a bot", r, err, 201)
-	if r.JSON201.Login != "ci-bot" || r.JSON201.Org != "acme" || r.JSON201.SpiffeId == nil || *r.JSON201.SpiffeId != "spiffe://acme.example/ci" {
+	if r.JSON201.Login != "ci-bot" || r.JSON201.Org == nil || *r.JSON201.Org != "acme" || r.JSON201.SpiffeId == nil || *r.JSON201.SpiffeId != "spiffe://acme.example/ci" {
 		t.Fatalf("bot %+v", r.JSON201)
 	}
 	if a := h.srv.Last(t); a.Event != "bot.created" {

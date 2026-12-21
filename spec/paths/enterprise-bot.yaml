@@ -1,0 +1,56 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: getEnterpriseBot
+  summary: Get an enterprise bot
+  tags: [workloads]
+  x-permission: enterprise.bots.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The bot.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Bot'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateEnterpriseBot
+  summary: Change an enterprise bot
+  tags: [workloads]
+  x-permission: enterprise.bots.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: bot.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateBot'}
+  responses:
+    '200':
+      description: The bot, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Bot'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteEnterpriseBot
+  summary: Delete an enterprise bot
+  description: |
+    Revokes its tokens and takes its teams and roles away at once. Its
+    login stays taken.
+  tags: [workloads]
+  x-permission: enterprise.bots.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: bot.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

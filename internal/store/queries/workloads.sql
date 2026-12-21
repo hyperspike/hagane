@@ -58,3 +58,34 @@ SELECT id, name FROM repos WHERE org_id = sqlc.arg(org_id) AND lower(name) = low
 
 -- name: RepoNames :many
 SELECT id, name FROM repos WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: ListEnterpriseBots :many
+-- The enterprise's own bots (no org), by login; login '' lists every one.
+SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.created_at
+FROM principals p
+WHERE p.enterprise_id = sqlc.arg(enterprise_id)::uuid AND p.org_id IS NULL AND p.kind = 'bot' AND p.deleted_at IS NULL
+  AND (sqlc.arg(login)::text = '' OR lower(p.login) = lower(sqlc.arg(login)::text))
+  AND p.login COLLATE "C" > sqlc.arg(after)::text
+ORDER BY p.login COLLATE "C"
+LIMIT sqlc.arg(lim);
+
+-- name: CreateEnterpriseBot :one
+SELECT coalesce(hagane_create_enterprise_bot(sqlc.arg(enterprise_id)::uuid, sqlc.arg(login)::text,
+  sqlc.arg(display_name)::text, sqlc.arg(description)::text, sqlc.narg(spiffe_id)::text, sqlc.arg(at)::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id;
+
+-- name: EnterpriseTrustsDomain :one
+SELECT hagane_enterprise_trusts_domain(sqlc.arg(enterprise_id)::uuid, sqlc.arg(trust_domain)::text)::boolean AS ok;
+
+-- name: BotOrgs :many
+SELECT login::text AS login FROM hagane_bot_orgs(sqlc.arg(id)::uuid);
+
+-- name: EnterpriseRepoID :one
+-- A repo of the enterprise the caller can see, by org and name.
+SELECT r.id, (o.login || '/' || r.name)::text AS name FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+WHERE r.enterprise_id = sqlc.arg(enterprise_id) AND lower(o.login) = lower(sqlc.arg(org)::text)
+  AND lower(r.name) = lower(sqlc.arg(name)::text) AND r.deleted_at IS NULL;
+
+-- name: RepoFullNames :many
+SELECT r.id, (o.login || '/' || r.name)::text AS name FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);

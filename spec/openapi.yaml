@@ -179,6 +179,14 @@ paths:
     $ref: paths/enterprise-legal-hold-release.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
+  /enterprises/{enterprise}/bots:
+    $ref: paths/enterprise-bots.yaml
+  /enterprises/{enterprise}/bots/{login}:
+    $ref: paths/enterprise-bot.yaml
+  /enterprises/{enterprise}/bots/{login}/tokens:
+    $ref: paths/enterprise-bot-tokens.yaml
+  /enterprises/{enterprise}/bots/{login}/tokens/{token_id}:
+    $ref: paths/enterprise-bot-token.yaml
   /enterprises/{enterprise}/properties:
     $ref: paths/enterprise-properties.yaml
   /enterprises/{enterprise}/properties/{property}:
@@ -283,6 +291,7 @@ components:
             org:members: Manage an org's members and their org roles.
             org:rulesets: See and manage an org's rulesets.
             org:bots: See and manage an org's bots and their tokens.
+            enterprise:bots: See and manage the enterprise's own bots and their tokens.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.

@@ -1,0 +1,16 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+  - $ref: '../openapi.yaml#/components/parameters/TokenIDParam'
+delete:
+  operationId: revokeEnterpriseBotToken
+  summary: Revoke an enterprise bot's token
+  tags: [workloads]
+  x-permission: enterprise.bots.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: bot.token.revoked}
+  responses:
+    '204': {description: Revoked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

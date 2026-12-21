@@ -2341,6 +2341,218 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/bots:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseBots
+      summary: List the enterprise's own bots
+      tags:
+        - workloads
+      x-permission: enterprise.bots.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of bots, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createEnterpriseBot
+      summary: Create an enterprise bot
+      description: |
+        A service identity of the enterprise, in no org until an org's owners add it (setOrgMember); deleting an org leaves it be. It gets access as
+        anyone does, through teams and collaborator roles, and authenticates with
+        short-lived tokens (or, bound to a SPIFFE ID, its JWT-SVIDs, later).
+        409 when the login is taken by a user, bot, agent or org, or the SPIFFE
+        ID by another bot.
+      tags:
+        - workloads
+      x-permission: enterprise.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBot'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bot'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/bots/{login}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getEnterpriseBot
+      summary: Get an enterprise bot
+      tags:
+        - workloads
+      x-permission: enterprise.bots.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The bot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bot'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateEnterpriseBot
+      summary: Change an enterprise bot
+      tags:
+        - workloads
+      x-permission: enterprise.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBot'
+      responses:
+        '200':
+          description: The bot, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bot'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteEnterpriseBot
+      summary: Delete an enterprise bot
+      description: |
+        Revokes its tokens and takes its teams and roles away at once. Its
+        login stays taken.
+      tags:
+        - workloads
+      x-permission: enterprise.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/bots/{login}/tokens:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listEnterpriseBotTokens
+      summary: List an enterprise bot's tokens
+      tags:
+        - workloads
+      x-permission: enterprise.bots.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Its tokens, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadTokenPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createEnterpriseBotToken
+      summary: Mint a token for an enterprise bot
+      description: |
+        Every bot token expires, in at most 30 days.
+      tags:
+        - workloads
+      x-permission: enterprise.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.token.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkloadToken'
+      responses:
+        '201':
+          description: The token, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewWorkloadToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/bots/{login}/tokens/{token_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/TokenIDParam'
+    delete:
+      operationId: revokeEnterpriseBotToken
+      summary: Revoke an enterprise bot's token
+      tags:
+        - workloads
+      x-permission: enterprise.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: bot.token.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/properties:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -4261,6 +4473,7 @@ components:
             org:members: Manage an org's members and their org roles.
             org:rulesets: See and manage an org's rulesets.
             org:bots: See and manage an org's bots and their tokens.
+            enterprise:bots: See and manage the enterprise's own bots and their tokens.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -6545,7 +6758,6 @@ components:
         - login
         - display_name
         - description
-        - org
         - created_at
       properties:
         login:
@@ -6556,7 +6768,12 @@ components:
           type: string
         org:
           type: string
-          description: The org it belongs to.
+          description: The org it belongs to; absent for one of the enterprise's own.
+        member_of:
+          type: array
+          items:
+            type: string
+          description: An enterprise bot's orgs, as their owners have added it; absent for an org's bot, or one in no org.
         spiffe_id:
           type: string
           nullable: true
@@ -6775,8 +6992,8 @@ components:
           maxItems: 100
           items:
             type: string
-            maxLength: 100
-          description: Repositories of the org to narrow it to.
+            maxLength: 201
+          description: 'Repositories to narrow it to: by name in the org, or for an enterprise bot as org/name (ones you can see).'
     NewWorkloadToken:
       type: object
       required:

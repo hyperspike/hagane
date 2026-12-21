@@ -826,6 +826,52 @@
     }
   },
   {
+    "name": "get_enterprise_bot",
+    "title": "Get an enterprise bot",
+    "description": "Get an enterprise bot.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        }
+      },
+      "id": "getEnterpriseBot",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/bots/{login}"
+    }
+  },
+  {
     "name": "get_enterprise_ruleset",
     "title": "Get one of the enterprise's rulesets",
     "description": "Get one of the enterprise's rulesets.",
@@ -2100,6 +2146,61 @@
       "id": "listCompareFiles",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/compare/files"
+    }
+  },
+  {
+    "name": "list_enterprise_bots",
+    "title": "List the enterprise's own bots",
+    "description": "List the enterprise's own bots.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listEnterpriseBots",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/bots"
     }
   },
   {

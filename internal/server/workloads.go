@@ -6,18 +6,21 @@ import (
 	"encoding/base64"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Bots and agents (00019). Each belongs to an org and is a member of it.
-// The org's owners manage its bots. A member creates agents that act for
+// Bots and agents (00019). Each belongs to an org and is a member of it,
+// but for the enterprise's own bots (00027), which belong to none. The
+// org's owners manage its bots, the enterprise's owners the enterprise's. A member creates agents that act for
 // them, and they and the org's owners manage those. The functions behind
 // every write check who may manage the principal (hagane_can_manage), so
 // these handlers only turn their refusals into problems.
@@ -32,30 +35,73 @@ const (
 
 var nilID uuid.UUID
 
-func workload(ctx context.Context, oid uuid.UUID, kind, login string) (db.ListWorkloadsRow, error) {
-	rows, err := q(ctx).ListWorkloads(ctx, db.ListWorkloadsParams{OrgID: oid, Kind: kind, Login: login, Lim: 1})
+// home is where a bot or agent belongs: an org, or (org "") the
+// enterprise itself.
+type home struct {
+	org string
+	oid uuid.UUID
+	eid uuid.UUID
+}
+
+func orgHome(ctx context.Context, org string) (home, error) {
+	oid, err := orgID(ctx, org)
+	return home{org: org, oid: oid}, err
+}
+
+func enterpriseHome(ctx context.Context, enterprise string) (home, error) {
+	eid, err := enterpriseID(ctx, enterprise)
+	return home{eid: eid}, err
+}
+
+func (h home) enterprise() bool { return h.org == "" }
+
+func (h home) where() string {
+	if h.enterprise() {
+		return "The enterprise"
+	}
+	return "The org"
+}
+
+func workloads(ctx context.Context, h home, kind, login, after string, lim int32) ([]db.ListWorkloadsRow, error) {
+	if !h.enterprise() {
+		rows, err := q(ctx).ListWorkloads(ctx, db.ListWorkloadsParams{OrgID: h.oid, Kind: kind, Login: login, After: after, Lim: lim})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		return rows, nil
+	}
+	rows, err := q(ctx).ListEnterpriseBots(ctx, db.ListEnterpriseBotsParams{EnterpriseID: h.eid, Login: login, After: after, Lim: lim})
 	if err != nil {
-		return db.ListWorkloadsRow{}, internalError(err)
+		return nil, internalError(err)
+	}
+	out := make([]db.ListWorkloadsRow, len(rows))
+	for i, r := range rows {
+		out[i] = db.ListWorkloadsRow{ID: r.ID, Login: r.Login, DisplayName: r.DisplayName, Description: r.Description,
+			SpiffeID: r.SpiffeID, CreatedAt: r.CreatedAt}
+	}
+	return out, nil
+}
+
+func workload(ctx context.Context, h home, kind, login string) (db.ListWorkloadsRow, error) {
+	rows, err := workloads(ctx, h, kind, login, "", 1)
+	if err != nil {
+		return db.ListWorkloadsRow{}, err
 	}
 	if len(rows) == 0 {
-		return db.ListWorkloadsRow{}, problem(http.StatusNotFound, "not_found", "The org has no "+kind+" with that login.")
+		return db.ListWorkloadsRow{}, problem(http.StatusNotFound, "not_found", h.where()+" has no "+kind+" with that login.")
 	}
 	return rows[0], nil
 }
 
-func listWorkloads(ctx context.Context, org, kind string, cursor api.CursorParam, lim api.LimitParam) ([]db.ListWorkloadsRow, api.CursorParam, error) {
+func listWorkloads(ctx context.Context, h home, kind string, cursor api.CursorParam, lim api.LimitParam) ([]db.ListWorkloadsRow, api.CursorParam, error) {
 	after, err := cursorOr(cursor)
 	if err != nil {
 		return nil, "", err
 	}
-	oid, err := orgID(ctx, org)
+	limit := limitOr(lim)
+	rows, err := workloads(ctx, h, kind, "", after, int32(limit+1))
 	if err != nil {
 		return nil, "", err
-	}
-	limit := limitOr(lim)
-	rows, err := q(ctx).ListWorkloads(ctx, db.ListWorkloadsParams{OrgID: oid, Kind: kind, After: after, Lim: int32(limit + 1)})
-	if err != nil {
-		return nil, "", internalError(err)
 	}
 	var next api.CursorParam
 	if len(rows) > limit {
@@ -64,8 +110,11 @@ func listWorkloads(ctx context.Context, org, kind string, cursor api.CursorParam
 	return rows, next, nil
 }
 
-func cannotManage(kind string) *Problem {
-	if kind == "bot" {
+func cannotManage(h home, kind string) *Problem {
+	switch {
+	case kind == "bot" && h.enterprise():
+		return problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners manage its bots.")
+	case kind == "bot":
 		return problem(http.StatusForbidden, "forbidden", "Only the org's owners manage its bots.")
 	}
 	return problem(http.StatusForbidden, "forbidden", "Only the agent's human and the org's owners manage it.")
@@ -88,140 +137,199 @@ func spiffeProblem() *Problem {
 		Errors: []FieldError{{Field: "spiffe_id", Message: "must be spiffe://trust-domain/path"}}}
 }
 
-func (s *Server) createWorkload(ctx context.Context, org, kind, login, display, descr string, spiffe *string) (uuid.UUID, uuid.UUID, error) {
-	oid, err := orgID(ctx, org)
-	if err != nil {
-		return nilID, nilID, err
-	}
+func (s *Server) createWorkload(ctx context.Context, h home, kind, login, display, descr string, spiffe *string) (uuid.UUID, error) {
 	if kind == "agent" && principalFrom(ctx).Kind != "user" {
-		return nilID, nilID, problem(http.StatusForbidden, "forbidden", "Only users create agents.")
+		return nilID, problem(http.StatusForbidden, "forbidden", "Only users create agents.")
 	}
-	id, err := q(ctx).CreateWorkload(ctx, db.CreateWorkloadParams{OrgID: oid, Kind: kind, Login: login,
-		DisplayName: display, Description: descr, SpiffeID: spiffe, At: s.now()})
+	var id uuid.UUID
+	var err error
+	if h.enterprise() {
+		id, err = q(ctx).CreateEnterpriseBot(ctx, db.CreateEnterpriseBotParams{EnterpriseID: h.eid, Login: login,
+			DisplayName: display, Description: descr, SpiffeID: spiffe, At: s.now()})
+	} else {
+		id, err = q(ctx).CreateWorkload(ctx, db.CreateWorkloadParams{OrgID: h.oid, Kind: kind, Login: login,
+			DisplayName: display, Description: descr, SpiffeID: spiffe, At: s.now()})
+	}
 	switch {
 	case loginTaken(err):
-		return nilID, nilID, problem(http.StatusConflict, "name_taken", "A user, bot, agent or org already has that login.")
+		return nilID, problem(http.StatusConflict, "name_taken", "A user, bot, agent or org already has that login.")
 	case spiffeTaken(err):
-		return nilID, nilID, problem(http.StatusConflict, "spiffe_id_taken", "Another bot is bound to that SPIFFE ID.")
+		return nilID, problem(http.StatusConflict, "spiffe_id_taken", "Another bot is bound to that SPIFFE ID.")
 	case badSPIFFE(err):
-		return nilID, nilID, spiffeProblem()
+		return nilID, spiffeProblem()
 	case err != nil:
-		return nilID, nilID, internalError(err)
+		return nilID, internalError(err)
 	case id == nilID:
-		return nilID, nilID, cannotManage(kind)
+		return nilID, cannotManage(h, kind)
 	}
 	st := stateFrom(ctx)
 	st.resource = "principal:" + id.String()
 	st.detail = map[string]any{"login": login, "kind": kind}
-	return oid, id, nil
+	if h.enterprise() {
+		st.detail["enterprise_bot"] = true
+	}
+	return id, nil
 }
 
 // --- bots ---
 
-func botAPI(org string, r db.ListWorkloadsRow) api.Bot {
-	b := api.Bot{Login: r.Login, DisplayName: r.DisplayName, Description: r.Description, Org: org, CreatedAt: r.CreatedAt}
+func (s *Server) botAPI(ctx context.Context, h home, r db.ListWorkloadsRow) (api.Bot, error) {
+	b := api.Bot{Login: r.Login, DisplayName: r.DisplayName, Description: r.Description, Org: h.org, CreatedAt: r.CreatedAt}
 	if r.SpiffeID != nil {
 		b.SpiffeId = *r.SpiffeID
 	}
-	return b
+	if h.enterprise() {
+		orgs, err := q(ctx).BotOrgs(ctx, r.ID)
+		if err != nil {
+			return api.Bot{}, internalError(err)
+		}
+		b.MemberOf = orgs
+	}
+	return b, nil
 }
 
-func (s *Server) ListBots(ctx context.Context, req api.ListBotsRequestObject) (api.ListBotsResponseObject, error) {
-	rows, next, err := listWorkloads(ctx, req.Org, "bot", req.Params.Cursor, req.Params.Limit)
+func (s *Server) listBots(ctx context.Context, h home, cursor api.CursorParam, lim api.LimitParam) (api.BotPage, error) {
+	rows, next, err := listWorkloads(ctx, h, "bot", cursor, lim)
 	if err != nil {
-		return nil, err
+		return api.BotPage{}, err
 	}
 	page := api.BotPage{Items: []api.Bot{}, NextCursor: next}
 	for _, r := range rows {
-		page.Items = append(page.Items, botAPI(req.Org, r))
-	}
-	return api.ListBots200JSONResponse(page), nil
-}
-
-func (s *Server) GetBot(ctx context.Context, req api.GetBotRequestObject) (api.GetBotResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
-	if err != nil {
-		return nil, err
-	}
-	b, err := workload(ctx, oid, "bot", req.Login)
-	if err != nil {
-		return nil, err
-	}
-	return api.GetBot200JSONResponse(botAPI(req.Org, b)), nil
-}
-
-func (s *Server) CreateBot(ctx context.Context, req api.CreateBotRequestObject) (api.CreateBotResponseObject, error) {
-	var spiffe *string
-	if req.Body.SpiffeId != "" {
-		spiffe = &req.Body.SpiffeId
-		oid, err := orgID(ctx, req.Org)
+		b, err := s.botAPI(ctx, h, r)
 		if err != nil {
-			return nil, err
+			return api.BotPage{}, err
 		}
-		if err := checkSPIFFE(ctx, oid, *spiffe); err != nil {
-			return nil, err
-		}
+		page.Items = append(page.Items, b)
 	}
-	oid, _, err := s.createWorkload(ctx, req.Org, "bot", req.Body.Login, req.Body.DisplayName, req.Body.Description, spiffe)
-	if err != nil {
-		return nil, err
-	}
-	b, err := workload(ctx, oid, "bot", req.Body.Login)
-	if err != nil {
-		return nil, err
-	}
-	return api.CreateBot201JSONResponse(botAPI(req.Org, b)), nil
+	return page, nil
 }
 
-func (s *Server) UpdateBot(ctx context.Context, req api.UpdateBotRequestObject) (api.UpdateBotResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+func (s *Server) getBot(ctx context.Context, h home, login string) (api.Bot, error) {
+	b, err := workload(ctx, h, "bot", login)
 	if err != nil {
-		return nil, err
+		return api.Bot{}, err
 	}
-	b, err := workload(ctx, oid, "bot", req.Login)
+	return s.botAPI(ctx, h, b)
+}
+
+// checkHomeSPIFFE checks the bot's enterprise trusts the SPIFFE ID's trust domain.
+func checkHomeSPIFFE(ctx context.Context, h home, id string) error {
+	if !h.enterprise() {
+		return checkSPIFFE(ctx, h.oid, id)
+	}
+	td, err := spiffe.TrustDomain(id)
 	if err != nil {
-		return nil, err
+		return spiffeProblem()
 	}
-	arg := db.UpdateWorkloadParams{ID: b.ID, DisplayName: req.Body.DisplayName, Description: req.Body.Description}
-	if req.Body.SpiffeId != nil {
+	ok, err := q(ctx).EnterpriseTrustsDomain(ctx, db.EnterpriseTrustsDomainParams{EnterpriseID: h.eid, TrustDomain: td})
+	if err != nil {
+		return internalError(err)
+	}
+	if !ok {
+		return untrustedDomain(td)
+	}
+	return nil
+}
+
+func (s *Server) createBot(ctx context.Context, h home, body api.CreateBot) (api.Bot, error) {
+	var sp *string
+	if body.SpiffeId != "" {
+		sp = &body.SpiffeId
+		if err := checkHomeSPIFFE(ctx, h, *sp); err != nil {
+			return api.Bot{}, err
+		}
+	}
+	if _, err := s.createWorkload(ctx, h, "bot", body.Login, body.DisplayName, body.Description, sp); err != nil {
+		return api.Bot{}, err
+	}
+	return s.getBot(ctx, h, body.Login)
+}
+
+func (s *Server) updateBot(ctx context.Context, h home, login string, body api.UpdateBot) (api.Bot, error) {
+	b, err := workload(ctx, h, "bot", login)
+	if err != nil {
+		return api.Bot{}, err
+	}
+	arg := db.UpdateWorkloadParams{ID: b.ID, DisplayName: body.DisplayName, Description: body.Description}
+	if body.SpiffeId != nil {
 		arg.SetSpiffe = true
-		if *req.Body.SpiffeId != "" {
-			if err := checkSPIFFE(ctx, oid, *req.Body.SpiffeId); err != nil {
-				return nil, err
+		if *body.SpiffeId != "" {
+			if err := checkHomeSPIFFE(ctx, h, *body.SpiffeId); err != nil {
+				return api.Bot{}, err
 			}
-			arg.SpiffeID = req.Body.SpiffeId
+			arg.SpiffeID = body.SpiffeId
 		}
 	}
 	ok, err := q(ctx).UpdateWorkload(ctx, arg)
 	switch {
 	case spiffeTaken(err):
-		return nil, problem(http.StatusConflict, "spiffe_id_taken", "Another bot is bound to that SPIFFE ID.")
+		return api.Bot{}, problem(http.StatusConflict, "spiffe_id_taken", "Another bot is bound to that SPIFFE ID.")
 	case badSPIFFE(err):
-		return nil, spiffeProblem()
+		return api.Bot{}, spiffeProblem()
 	case err != nil:
-		return nil, internalError(err)
+		return api.Bot{}, internalError(err)
 	case !ok:
-		return nil, cannotManage("bot")
+		return api.Bot{}, cannotManage(h, "bot")
 	}
 	st := stateFrom(ctx)
 	st.resource = "principal:" + b.ID.String()
 	st.detail = map[string]any{"login": b.Login}
 	if arg.SetSpiffe {
-		st.detail["spiffe_id"] = req.Body.SpiffeId
+		st.detail["spiffe_id"] = body.SpiffeId
 	}
-	b, err = workload(ctx, oid, "bot", req.Login)
+	return s.getBot(ctx, h, login)
+}
+
+func (s *Server) ListBots(ctx context.Context, req api.ListBotsRequestObject) (api.ListBotsResponseObject, error) {
+	h, err := orgHome(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
-	return api.UpdateBot200JSONResponse(botAPI(req.Org, b)), nil
+	page, err := s.listBots(ctx, h, req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListBots200JSONResponse(page), nil
 }
 
-func (s *Server) deleteWorkload(ctx context.Context, org, kind, login string) error {
-	oid, err := orgID(ctx, org)
+func (s *Server) GetBot(ctx context.Context, req api.GetBotRequestObject) (api.GetBotResponseObject, error) {
+	h, err := orgHome(ctx, req.Org)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	w, err := workload(ctx, oid, kind, login)
+	b, err := s.getBot(ctx, h, req.Login)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetBot200JSONResponse(b), nil
+}
+
+func (s *Server) CreateBot(ctx context.Context, req api.CreateBotRequestObject) (api.CreateBotResponseObject, error) {
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.createBot(ctx, h, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateBot201JSONResponse(b), nil
+}
+
+func (s *Server) UpdateBot(ctx context.Context, req api.UpdateBotRequestObject) (api.UpdateBotResponseObject, error) {
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.updateBot(ctx, h, req.Login, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateBot200JSONResponse(b), nil
+}
+
+func (s *Server) deleteWorkload(ctx context.Context, h home, kind, login string) error {
+	w, err := workload(ctx, h, kind, login)
 	if err != nil {
 		return err
 	}
@@ -230,7 +338,7 @@ func (s *Server) deleteWorkload(ctx context.Context, org, kind, login string) er
 		return internalError(err)
 	}
 	if !ok {
-		return cannotManage(kind)
+		return cannotManage(h, kind)
 	}
 	st := stateFrom(ctx)
 	st.resource = "principal:" + w.ID.String()
@@ -239,52 +347,186 @@ func (s *Server) deleteWorkload(ctx context.Context, org, kind, login string) er
 }
 
 func (s *Server) DeleteBot(ctx context.Context, req api.DeleteBotRequestObject) (api.DeleteBotResponseObject, error) {
-	if err := s.deleteWorkload(ctx, req.Org, "bot", req.Login); err != nil {
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deleteWorkload(ctx, h, "bot", req.Login); err != nil {
 		return nil, err
 	}
 	return api.DeleteBot204Response{}, nil
 }
 
+// --- the enterprise's own bots ---
+
+func (s *Server) ListEnterpriseBots(ctx context.Context, req api.ListEnterpriseBotsRequestObject) (api.ListEnterpriseBotsResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.listBots(ctx, h, req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListEnterpriseBots200JSONResponse(page), nil
+}
+
+func (s *Server) GetEnterpriseBot(ctx context.Context, req api.GetEnterpriseBotRequestObject) (api.GetEnterpriseBotResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.getBot(ctx, h, req.Login)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetEnterpriseBot200JSONResponse(b), nil
+}
+
+func (s *Server) CreateEnterpriseBot(ctx context.Context, req api.CreateEnterpriseBotRequestObject) (api.CreateEnterpriseBotResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.createBot(ctx, h, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateEnterpriseBot201JSONResponse(b), nil
+}
+
+func (s *Server) UpdateEnterpriseBot(ctx context.Context, req api.UpdateEnterpriseBotRequestObject) (api.UpdateEnterpriseBotResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.updateBot(ctx, h, req.Login, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateEnterpriseBot200JSONResponse(b), nil
+}
+
+func (s *Server) DeleteEnterpriseBot(ctx context.Context, req api.DeleteEnterpriseBotRequestObject) (api.DeleteEnterpriseBotResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deleteWorkload(ctx, h, "bot", req.Login); err != nil {
+		return nil, err
+	}
+	return api.DeleteEnterpriseBot204Response{}, nil
+}
+
+func (s *Server) ListEnterpriseBotTokens(ctx context.Context, req api.ListEnterpriseBotTokensRequestObject) (api.ListEnterpriseBotTokensResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.listTokens(ctx, h, "bot", req.Login)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListEnterpriseBotTokens200JSONResponse(page), nil
+}
+
+func (s *Server) CreateEnterpriseBotToken(ctx context.Context, req api.CreateEnterpriseBotTokenRequestObject) (api.CreateEnterpriseBotTokenResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.mintToken(ctx, h, "bot", req.Login, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateEnterpriseBotToken201JSONResponse(t), nil
+}
+
+func (s *Server) RevokeEnterpriseBotToken(ctx context.Context, req api.RevokeEnterpriseBotTokenRequestObject) (api.RevokeEnterpriseBotTokenResponseObject, error) {
+	h, err := enterpriseHome(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.revokeToken(ctx, h, "bot", req.Login, req.TokenId); err != nil {
+		return nil, err
+	}
+	return api.RevokeEnterpriseBotToken204Response{}, nil
+}
+
 // --- tokens ---
 
-// managed is the org's bot or agent, if the caller may manage it.
-func managed(ctx context.Context, org, kind, login string) (uuid.UUID, db.ListWorkloadsRow, error) {
-	oid, err := orgID(ctx, org)
+// managed is the bot or agent, if the caller may manage it.
+func managed(ctx context.Context, h home, kind, login string) (db.ListWorkloadsRow, error) {
+	w, err := workload(ctx, h, kind, login)
 	if err != nil {
-		return nilID, db.ListWorkloadsRow{}, err
-	}
-	w, err := workload(ctx, oid, kind, login)
-	if err != nil {
-		return nilID, db.ListWorkloadsRow{}, err
+		return db.ListWorkloadsRow{}, err
 	}
 	ok, err := q(ctx).CanManage(ctx, w.ID)
 	if err != nil {
-		return nilID, db.ListWorkloadsRow{}, internalError(err)
+		return db.ListWorkloadsRow{}, internalError(err)
 	}
 	if !ok {
-		return nilID, db.ListWorkloadsRow{}, cannotManage(kind)
+		return db.ListWorkloadsRow{}, cannotManage(h, kind)
 	}
-	return oid, w, nil
+	return w, nil
 }
 
-func repoNames(ctx context.Context, ids []uuid.UUID) ([]string, error) {
+// repoNames names a token's repos: by name in an org, org/name for the
+// enterprise's own bots.
+func repoNames(ctx context.Context, h home, ids []uuid.UUID) ([]string, error) {
 	if ids == nil {
 		return nil, nil
 	}
-	rows, err := q(ctx).RepoNames(ctx, ids)
-	if err != nil {
-		return nil, internalError(err)
-	}
 	names := []string{}
-	for _, r := range rows {
-		names = append(names, r.Name)
+	if h.enterprise() {
+		rows, err := q(ctx).RepoFullNames(ctx, ids)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for _, r := range rows {
+			names = append(names, r.Name)
+		}
+	} else {
+		rows, err := q(ctx).RepoNames(ctx, ids)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for _, r := range rows {
+			names = append(names, r.Name)
+		}
 	}
 	slices.Sort(names)
 	return names, nil
 }
 
-func (s *Server) listTokens(ctx context.Context, org, kind, login string) (api.WorkloadTokenPage, error) {
-	_, w, err := managed(ctx, org, kind, login)
+// tokenRepo resolves a repository a token is narrowed to.
+func tokenRepo(ctx context.Context, h home, name string) (uuid.UUID, error) {
+	if !h.enterprise() {
+		r, err := q(ctx).OrgRepoID(ctx, db.OrgRepoIDParams{OrgID: h.oid, Name: name})
+		if store.NotFound(err) {
+			return nilID, tokenField("repositories", "The org has no repository called "+name+".")
+		}
+		if err != nil {
+			return nilID, internalError(err)
+		}
+		return r.ID, nil
+	}
+	org, repo, ok := strings.Cut(name, "/")
+	if !ok {
+		return nilID, tokenField("repositories", "Name an enterprise bot's repositories as org/name: "+name+".")
+	}
+	r, err := q(ctx).EnterpriseRepoID(ctx, db.EnterpriseRepoIDParams{EnterpriseID: h.eid, Org: org, Name: repo})
+	if store.NotFound(err) {
+		return nilID, tokenField("repositories", "The enterprise has no repository "+name+" you can see.")
+	}
+	if err != nil {
+		return nilID, internalError(err)
+	}
+	return r.ID, nil
+}
+
+func (s *Server) listTokens(ctx context.Context, h home, kind, login string) (api.WorkloadTokenPage, error) {
+	w, err := managed(ctx, h, kind, login)
 	if err != nil {
 		return api.WorkloadTokenPage{}, err
 	}
@@ -299,7 +541,7 @@ func (s *Server) listTokens(ctx context.Context, org, kind, login string) (api.W
 		if !r.LastUsedAt.Equal(time.Unix(0, 0)) {
 			t.LastUsedAt = r.LastUsedAt
 		}
-		if t.Repositories, err = repoNames(ctx, r.RepoIds); err != nil {
+		if t.Repositories, err = repoNames(ctx, h, r.RepoIds); err != nil {
 			return api.WorkloadTokenPage{}, err
 		}
 		page.Items = append(page.Items, t)
@@ -312,13 +554,13 @@ func tokenField(field, detail string) *Problem {
 		Errors: []FieldError{{Field: field, Message: detail}}}
 }
 
-// mintToken makes a token for the org's bot or agent. Scopes and
+// mintToken makes a token for a bot or agent. Scopes and
 // repositories narrow it. When the caller's own credential is narrowed,
 // what it mints is narrowed within it, so a narrowed token can't mint a
 // broader one: it holds at most the caller's permissions, and naming a
 // repository outside the caller's is a 400.
-func (s *Server) mintToken(ctx context.Context, org, kind, login string, body api.CreateWorkloadToken) (api.NewWorkloadToken, error) {
-	oid, w, err := managed(ctx, org, kind, login)
+func (s *Server) mintToken(ctx context.Context, h home, kind, login string, body api.CreateWorkloadToken) (api.NewWorkloadToken, error) {
+	w, err := managed(ctx, h, kind, login)
 	if err != nil {
 		return api.NewWorkloadToken{}, err
 	}
@@ -354,14 +596,11 @@ func (s *Server) mintToken(ctx context.Context, org, kind, login string, body ap
 	if body.Repositories != nil {
 		repos = []uuid.UUID{}
 		for _, name := range body.Repositories {
-			r, err := q(ctx).OrgRepoID(ctx, db.OrgRepoIDParams{OrgID: oid, Name: name})
-			if store.NotFound(err) {
-				return api.NewWorkloadToken{}, tokenField("repositories", "The org has no repository called "+name+".")
-			}
+			id, err := tokenRepo(ctx, h, name)
 			if err != nil {
-				return api.NewWorkloadToken{}, internalError(err)
+				return api.NewWorkloadToken{}, err
 			}
-			repos = append(repos, r.ID)
+			repos = append(repos, id)
 		}
 	}
 	if cred := credentialFrom(ctx); cred != nil {
@@ -403,9 +642,9 @@ func (s *Server) mintToken(ctx context.Context, org, kind, login string, body ap
 		return api.NewWorkloadToken{}, internalError(err)
 	}
 	if id == nilID {
-		return api.NewWorkloadToken{}, cannotManage(kind)
+		return api.NewWorkloadToken{}, cannotManage(h, kind)
 	}
-	names, err := repoNames(ctx, repos)
+	names, err := repoNames(ctx, h, repos)
 	if err != nil {
 		return api.NewWorkloadToken{}, err
 	}
@@ -417,8 +656,8 @@ func (s *Server) mintToken(ctx context.Context, org, kind, login string, body ap
 		ExpiresAt: expires}, nil
 }
 
-func (s *Server) revokeToken(ctx context.Context, org, kind, login string, tid uuid.UUID) error {
-	_, w, err := managed(ctx, org, kind, login)
+func (s *Server) revokeToken(ctx context.Context, h home, kind, login string, tid uuid.UUID) error {
+	w, err := managed(ctx, h, kind, login)
 	if err != nil {
 		return err
 	}
@@ -436,7 +675,11 @@ func (s *Server) revokeToken(ctx context.Context, org, kind, login string, tid u
 }
 
 func (s *Server) ListBotTokens(ctx context.Context, req api.ListBotTokensRequestObject) (api.ListBotTokensResponseObject, error) {
-	page, err := s.listTokens(ctx, req.Org, "bot", req.Login)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.listTokens(ctx, h, "bot", req.Login)
 	if err != nil {
 		return nil, err
 	}
@@ -444,7 +687,11 @@ func (s *Server) ListBotTokens(ctx context.Context, req api.ListBotTokensRequest
 }
 
 func (s *Server) CreateBotToken(ctx context.Context, req api.CreateBotTokenRequestObject) (api.CreateBotTokenResponseObject, error) {
-	t, err := s.mintToken(ctx, req.Org, "bot", req.Login, *req.Body)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.mintToken(ctx, h, "bot", req.Login, *req.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +699,11 @@ func (s *Server) CreateBotToken(ctx context.Context, req api.CreateBotTokenReque
 }
 
 func (s *Server) RevokeBotToken(ctx context.Context, req api.RevokeBotTokenRequestObject) (api.RevokeBotTokenResponseObject, error) {
-	if err := s.revokeToken(ctx, req.Org, "bot", req.Login, req.TokenId); err != nil {
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.revokeToken(ctx, h, "bot", req.Login, req.TokenId); err != nil {
 		return nil, err
 	}
 	return api.RevokeBotToken204Response{}, nil
@@ -483,7 +734,7 @@ func (s *Server) agentsAPI(ctx context.Context, org string, rows []db.ListWorklo
 }
 
 func (s *Server) agent(ctx context.Context, org string, oid uuid.UUID, login string) (api.Agent, error) {
-	a, err := workload(ctx, oid, "agent", login)
+	a, err := workload(ctx, home{org: org, oid: oid}, "agent", login)
 	if err != nil {
 		return api.Agent{}, err
 	}
@@ -495,7 +746,11 @@ func (s *Server) agent(ctx context.Context, org string, oid uuid.UUID, login str
 }
 
 func (s *Server) ListAgents(ctx context.Context, req api.ListAgentsRequestObject) (api.ListAgentsResponseObject, error) {
-	rows, next, err := listWorkloads(ctx, req.Org, "agent", req.Params.Cursor, req.Params.Limit)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	rows, next, err := listWorkloads(ctx, h, "agent", req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -544,13 +799,18 @@ func setAgentRepo(ctx context.Context, oid, id uuid.UUID, repo, role string) (st
 		return "", internalError(err)
 	}
 	if !ok {
-		return "", cannotManage("agent")
+		return "", cannotManage(home{}, "agent")
 	}
 	return r.Name, nil
 }
 
 func (s *Server) CreateAgent(ctx context.Context, req api.CreateAgentRequestObject) (api.CreateAgentResponseObject, error) {
-	oid, id, err := s.createWorkload(ctx, req.Org, "agent", req.Body.Login, req.Body.DisplayName, req.Body.Description, nil)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	oid := h.oid
+	id, err := s.createWorkload(ctx, h, "agent", req.Body.Login, req.Body.DisplayName, req.Body.Description, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +828,12 @@ func (s *Server) CreateAgent(ctx context.Context, req api.CreateAgentRequestObje
 }
 
 func (s *Server) UpdateAgent(ctx context.Context, req api.UpdateAgentRequestObject) (api.UpdateAgentResponseObject, error) {
-	oid, w, err := managed(ctx, req.Org, "agent", req.Login)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	oid := h.oid
+	w, err := managed(ctx, h, "agent", req.Login)
 	if err != nil {
 		return nil, err
 	}
@@ -578,7 +843,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req api.UpdateAgentRequestObje
 		return nil, internalError(err)
 	}
 	if !ok {
-		return nil, cannotManage("agent")
+		return nil, cannotManage(h, "agent")
 	}
 	st := stateFrom(ctx)
 	st.resource = "principal:" + w.ID.String()
@@ -591,14 +856,22 @@ func (s *Server) UpdateAgent(ctx context.Context, req api.UpdateAgentRequestObje
 }
 
 func (s *Server) DeleteAgent(ctx context.Context, req api.DeleteAgentRequestObject) (api.DeleteAgentResponseObject, error) {
-	if err := s.deleteWorkload(ctx, req.Org, "agent", req.Login); err != nil {
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deleteWorkload(ctx, h, "agent", req.Login); err != nil {
 		return nil, err
 	}
 	return api.DeleteAgent204Response{}, nil
 }
 
 func (s *Server) ListAgentTokens(ctx context.Context, req api.ListAgentTokensRequestObject) (api.ListAgentTokensResponseObject, error) {
-	page, err := s.listTokens(ctx, req.Org, "agent", req.Login)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.listTokens(ctx, h, "agent", req.Login)
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +879,11 @@ func (s *Server) ListAgentTokens(ctx context.Context, req api.ListAgentTokensReq
 }
 
 func (s *Server) CreateAgentToken(ctx context.Context, req api.CreateAgentTokenRequestObject) (api.CreateAgentTokenResponseObject, error) {
-	t, err := s.mintToken(ctx, req.Org, "agent", req.Login, *req.Body)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.mintToken(ctx, h, "agent", req.Login, *req.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -614,14 +891,23 @@ func (s *Server) CreateAgentToken(ctx context.Context, req api.CreateAgentTokenR
 }
 
 func (s *Server) RevokeAgentToken(ctx context.Context, req api.RevokeAgentTokenRequestObject) (api.RevokeAgentTokenResponseObject, error) {
-	if err := s.revokeToken(ctx, req.Org, "agent", req.Login, req.TokenId); err != nil {
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.revokeToken(ctx, h, "agent", req.Login, req.TokenId); err != nil {
 		return nil, err
 	}
 	return api.RevokeAgentToken204Response{}, nil
 }
 
 func (s *Server) SetAgentRepository(ctx context.Context, req api.SetAgentRepositoryRequestObject) (api.SetAgentRepositoryResponseObject, error) {
-	oid, w, err := managed(ctx, req.Org, "agent", req.Login)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	oid := h.oid
+	w, err := managed(ctx, h, "agent", req.Login)
 	if err != nil {
 		return nil, err
 	}
@@ -636,7 +922,12 @@ func (s *Server) SetAgentRepository(ctx context.Context, req api.SetAgentReposit
 }
 
 func (s *Server) RemoveAgentRepository(ctx context.Context, req api.RemoveAgentRepositoryRequestObject) (api.RemoveAgentRepositoryResponseObject, error) {
-	oid, w, err := managed(ctx, req.Org, "agent", req.Login)
+	h, err := orgHome(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	oid := h.oid
+	w, err := managed(ctx, h, "agent", req.Login)
 	if err != nil {
 		return nil, err
 	}

@@ -47,6 +47,30 @@ func (q *Queries) AgentRepos(ctx context.Context, agentIds []uuid.UUID) ([]Agent
 	return items, nil
 }
 
+const botOrgs = `-- name: BotOrgs :many
+SELECT login::text AS login FROM hagane_bot_orgs($1::uuid)
+`
+
+func (q *Queries) BotOrgs(ctx context.Context, id uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, botOrgs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var login string
+		if err := rows.Scan(&login); err != nil {
+			return nil, err
+		}
+		items = append(items, login)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const canManage = `-- name: CanManage :one
 SELECT hagane_can_manage($1::uuid)::boolean AS ok
 `
@@ -56,6 +80,35 @@ func (q *Queries) CanManage(ctx context.Context, id uuid.UUID) (bool, error) {
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const createEnterpriseBot = `-- name: CreateEnterpriseBot :one
+SELECT coalesce(hagane_create_enterprise_bot($1::uuid, $2::text,
+  $3::text, $4::text, $5::text, $6::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id
+`
+
+type CreateEnterpriseBotParams struct {
+	EnterpriseID uuid.UUID
+	Login        string
+	DisplayName  string
+	Description  string
+	SpiffeID     *string
+	At           time.Time
+}
+
+func (q *Queries) CreateEnterpriseBot(ctx context.Context, arg CreateEnterpriseBotParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createEnterpriseBot,
+		arg.EnterpriseID,
+		arg.Login,
+		arg.DisplayName,
+		arg.Description,
+		arg.SpiffeID,
+		arg.At,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const createWorkload = `-- name: CreateWorkload :one
@@ -103,6 +156,106 @@ func (q *Queries) DeleteWorkload(ctx context.Context, arg DeleteWorkloadParams) 
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const enterpriseRepoID = `-- name: EnterpriseRepoID :one
+SELECT r.id, (o.login || '/' || r.name)::text AS name FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+WHERE r.enterprise_id = $1 AND lower(o.login) = lower($2::text)
+  AND lower(r.name) = lower($3::text) AND r.deleted_at IS NULL
+`
+
+type EnterpriseRepoIDParams struct {
+	EnterpriseID uuid.UUID
+	Org          string
+	Name         string
+}
+
+type EnterpriseRepoIDRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// A repo of the enterprise the caller can see, by org and name.
+func (q *Queries) EnterpriseRepoID(ctx context.Context, arg EnterpriseRepoIDParams) (EnterpriseRepoIDRow, error) {
+	row := q.db.QueryRow(ctx, enterpriseRepoID, arg.EnterpriseID, arg.Org, arg.Name)
+	var i EnterpriseRepoIDRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
+const enterpriseTrustsDomain = `-- name: EnterpriseTrustsDomain :one
+SELECT hagane_enterprise_trusts_domain($1::uuid, $2::text)::boolean AS ok
+`
+
+type EnterpriseTrustsDomainParams struct {
+	EnterpriseID uuid.UUID
+	TrustDomain  string
+}
+
+func (q *Queries) EnterpriseTrustsDomain(ctx context.Context, arg EnterpriseTrustsDomainParams) (bool, error) {
+	row := q.db.QueryRow(ctx, enterpriseTrustsDomain, arg.EnterpriseID, arg.TrustDomain)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const listEnterpriseBots = `-- name: ListEnterpriseBots :many
+SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.created_at
+FROM principals p
+WHERE p.enterprise_id = $1::uuid AND p.org_id IS NULL AND p.kind = 'bot' AND p.deleted_at IS NULL
+  AND ($2::text = '' OR lower(p.login) = lower($2::text))
+  AND p.login COLLATE "C" > $3::text
+ORDER BY p.login COLLATE "C"
+LIMIT $4
+`
+
+type ListEnterpriseBotsParams struct {
+	EnterpriseID uuid.UUID
+	Login        string
+	After        string
+	Lim          int32
+}
+
+type ListEnterpriseBotsRow struct {
+	ID          uuid.UUID
+	Login       string
+	DisplayName string
+	Description string
+	SpiffeID    *string
+	CreatedAt   time.Time
+}
+
+// The enterprise's own bots (no org), by login; login ” lists every one.
+func (q *Queries) ListEnterpriseBots(ctx context.Context, arg ListEnterpriseBotsParams) ([]ListEnterpriseBotsRow, error) {
+	rows, err := q.db.Query(ctx, listEnterpriseBots,
+		arg.EnterpriseID,
+		arg.Login,
+		arg.After,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEnterpriseBotsRow{}
+	for rows.Next() {
+		var i ListEnterpriseBotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.DisplayName,
+			&i.Description,
+			&i.SpiffeID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listWorkloads = `-- name: ListWorkloads :many
@@ -223,6 +376,36 @@ func (q *Queries) OrgRepoID(ctx context.Context, arg OrgRepoIDParams) (OrgRepoID
 	var i OrgRepoIDRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const repoFullNames = `-- name: RepoFullNames :many
+SELECT r.id, (o.login || '/' || r.name)::text AS name FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE r.id = ANY($1::uuid[])
+`
+
+type RepoFullNamesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) RepoFullNames(ctx context.Context, ids []uuid.UUID) ([]RepoFullNamesRow, error) {
+	rows, err := q.db.Query(ctx, repoFullNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepoFullNamesRow{}
+	for rows.Next() {
+		var i RepoFullNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const repoNames = `-- name: RepoNames :many
