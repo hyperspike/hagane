@@ -60,6 +60,16 @@ type bypassActor struct {
 	Name string `json:"name"`
 }
 
+func prParamsAPI(p rules.PullRequestParams) *api.PullRequestRuleParameters {
+	return &api.PullRequestRuleParameters{RequiredApprovingReviewCount: p.RequiredApprovals, DismissStaleReviewsOnPush: p.DismissStale,
+		RequireCodeOwnerReview: p.CodeOwners, RequiredReviewThreadResolution: p.Threads}
+}
+
+func prParams(p api.PullRequestRuleParameters) rules.PullRequestParams {
+	return rules.PullRequestParams{RequiredApprovals: p.RequiredApprovingReviewCount, DismissStale: p.DismissStaleReviewsOnPush,
+		CodeOwners: p.RequireCodeOwnerReview, Threads: p.RequiredReviewThreadResolution}
+}
+
 func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 	out := api.Ruleset{Id: r.ID, Name: r.Name, Level: api.RulesetLevel(l.level), Source: l.source,
 		Target: api.RulesetTarget(r.Target), Enforcement: api.RulesetEnforcement(r.Enforcement),
@@ -77,10 +87,13 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 	if len(r.RepoInclude) > 0 && !byPropOnly {
 		out.Conditions.RepositoryName = api.PatternCondition{Include: r.RepoInclude, Exclude: r.RepoExclude}
 	}
-	var types []string
-	_ = json.Unmarshal(r.Rules, &types)
+	types, pr := rules.ParseRules(r.Rules)
 	for _, t := range types {
-		out.Rules = append(out.Rules, api.RulesetRule{Type: api.RulesetRuleType(t)})
+		rule := api.RulesetRule{Type: api.RulesetRuleType(t)}
+		if t == rules.PullRequest && pr != nil {
+			rule.Parameters = prParamsAPI(*pr)
+		}
+		out.Rules = append(out.Rules, rule)
 	}
 	var actors []bypassActor
 	_ = json.Unmarshal(r.Bypass, &actors)
@@ -192,12 +205,26 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 	}
 	if rs != nil {
 		var types []string
+		var pr *rules.PullRequestParams
 		for _, r := range *rs {
+			if r.Parameters != nil && r.Type != rules.PullRequest {
+				return invalid("rules", "only a pull_request rule has parameters")
+			}
+			if r.Type == rules.PullRequest {
+				p := rules.PullRequestParams{}
+				if r.Parameters != nil {
+					p = prParams(*r.Parameters)
+				}
+				if pr != nil {
+					p = pr.Merge(p)
+				}
+				pr = &p
+			}
 			if !slices.Contains(types, string(r.Type)) {
 				types = append(types, string(r.Type))
 			}
 		}
-		f.rules, _ = json.Marshal(types)
+		f.rules = rules.EncodeRules(types, pr)
 	}
 	if actors != nil {
 		out := []bypassActor{}
@@ -537,7 +564,7 @@ func repoRulesets(rows []db.RepoRulesetsRow) []rules.Ruleset {
 		rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
 			RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude,
 			Bypassed: r.Bypassed}
-		_ = json.Unmarshal(r.Rules, &rs.Rules)
+		rs.Rules, rs.PullRequest = rules.ParseRules(r.Rules)
 		out = append(out, rs)
 	}
 	return out

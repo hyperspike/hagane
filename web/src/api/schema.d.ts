@@ -3438,6 +3438,28 @@ export interface components {
             /** @description Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged. */
             sha: string;
         };
+        PullRequestRuleParameters: {
+            /** @description Approvals from those who may merge, other than the author. */
+            required_approving_review_count?: number;
+            /** @description Count only approvals of the head as it is now. */
+            dismiss_stale_reviews_on_push?: boolean;
+            /** @description An approval from an owner (CODEOWNERS on the base) of each changed file that has one. */
+            require_code_owner_review?: boolean;
+            /** @description Every line-comment thread resolved. */
+            required_review_thread_resolution?: boolean;
+        };
+        MergeBlocker: {
+            /** @enum {string} */
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads";
+            message: string;
+            ruleset: string;
+            /** Format: uuid */
+            ruleset_id: string;
+            /** @description The ruleset is in evaluate mode; this only reports. */
+            evaluate: boolean;
+            /** @description You are one of its bypass actors; this doesn't block you. */
+            bypassed: boolean;
+        };
         /**
          * @description merge: a merge commit. squash: one commit of the change. rebase: the
          *     pull request's commits replayed onto the base. fast_forward: the base
@@ -3481,6 +3503,8 @@ export interface components {
             deletions: number;
             requested_reviewers: components["schemas"]["PrincipalRef"][];
             review_decision: components["schemas"]["ReviewDecision"];
+            /** @description What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you. */
+            merge_blockers?: components["schemas"]["MergeBlocker"][];
             viewer_can: {
                 /** @description Change the title, body, base, draft or state. */
                 edit: boolean;
@@ -4696,14 +4720,18 @@ export interface components {
         RulesetRule: {
             /**
              * @description creation: nobody may create a matching ref. update: nobody may move
-             *     an existing one. deletion: nobody may delete one. non_fast_forward:
-             *     nobody may force-push one. agents: agents may not create, update or
-             *     delete one. Over git, creation and update are told apart only when
-             *     gitdb runs Hagane's policy hook; without it, either refuses any
-             *     write to a matching ref.
+             *     an existing one (merging included). deletion: nobody may delete one.
+             *     non_fast_forward: nobody may force-push one. agents: agents may not
+             *     create, update or delete one. pull_request: an existing branch moves
+             *     only by merging a pull request (mergePull), which must meet the
+             *     rule's parameters. Over git, creation and update are told apart
+             *     only when gitdb runs Hagane's policy hook; without it, either
+             *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents";
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request";
+            /** @description The pull_request rule's; no other rule has any. */
+            parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
         BypassActor: {
@@ -4748,6 +4776,7 @@ export interface components {
             enforcement: "active" | "evaluate";
             /** @description You are one of its bypass actors. */
             bypassed: boolean;
+            parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         RefRules: {
             /** @description The full ref name. */

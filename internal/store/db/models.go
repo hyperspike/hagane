@@ -403,6 +403,7 @@ type PullReview struct {
 	DismissedAt    *time.Time
 	DismissedBy    *uuid.UUID
 	DismissMessage string
+	Pos            int64
 }
 
 type PullReviewComment struct {

@@ -771,6 +771,10 @@ components:
   schemas:
     PullBranch:
       $ref: components/pulls.yaml#/PullBranch
+    PullRequestRuleParameters:
+      $ref: components/rulesets.yaml#/PullRequestRuleParameters
+    MergeBlocker:
+      $ref: components/pulls.yaml#/MergeBlocker
     MergeMethod:
       $ref: components/pulls.yaml#/MergeMethod
     ReviewDecision:

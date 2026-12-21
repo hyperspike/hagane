@@ -51,10 +51,10 @@ VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.narg(author_id), sqlc.narg(o
 RETURNING *;
 
 -- name: ListPullReviews :many
-SELECT * FROM pull_reviews WHERE issue_id = sqlc.arg(issue_id) ORDER BY submitted_at, id;
+SELECT * FROM pull_reviews WHERE issue_id = sqlc.arg(issue_id) ORDER BY submitted_at, pos;
 
 -- name: ReviewsByPull :many
-SELECT * FROM pull_reviews WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY submitted_at, id;
+SELECT * FROM pull_reviews WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY submitted_at, pos;
 
 -- name: GetPullReview :one
 SELECT * FROM pull_reviews WHERE id = sqlc.arg(id) AND issue_id = sqlc.arg(issue_id);
@@ -106,3 +106,10 @@ DELETE FROM pull_review_requests WHERE issue_id = sqlc.arg(issue_id) AND princip
 
 -- name: ReviewRequests :many
 SELECT * FROM pull_review_requests WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY at, principal_id;
+
+-- name: PrincipalsWithRepoPerm :many
+SELECT id::uuid AS id FROM hagane_principals_with_repo_perm(sqlc.arg(repo_id)::uuid, sqlc.arg(ids)::uuid[], sqlc.arg(perm)::text) AS id;
+
+-- name: UnresolvedThreads :one
+SELECT count(*)::int FROM pull_review_comments
+WHERE issue_id = sqlc.arg(issue_id) AND in_reply_to IS NULL AND resolved_at IS NULL AND deleted_at IS NULL;

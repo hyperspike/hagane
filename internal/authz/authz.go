@@ -151,7 +151,7 @@ func (p *Provider) decideRules(ctx context.Context, who, repoID int64, ref strin
 		rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
 			RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude,
 			Bypassed: r.Bypassed}
-		_ = json.Unmarshal(r.Rules, &rs.Rules)
+		rs.Rules, rs.PullRequest = rules.ParseRules(r.Rules)
 		sets = append(sets, rs)
 	}
 	repo := rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}

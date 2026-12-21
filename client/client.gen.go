@@ -441,6 +441,30 @@ func (e LockReason) Valid() bool {
 	}
 }
 
+// Defines values for MergeBlockerKind.
+const (
+	BlockerApprovals        MergeBlockerKind = "approvals"
+	BlockerChangesRequested MergeBlockerKind = "changes_requested"
+	BlockerCodeOwners       MergeBlockerKind = "code_owners"
+	BlockerThreads          MergeBlockerKind = "threads"
+)
+
+// Valid indicates whether the value is a known member of the MergeBlockerKind enum.
+func (e MergeBlockerKind) Valid() bool {
+	switch e {
+	case BlockerApprovals:
+		return true
+	case BlockerChangesRequested:
+		return true
+	case BlockerCodeOwners:
+		return true
+	case BlockerThreads:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MergeMethod.
 const (
 	MergeMethodFastForward MergeMethod = "fast_forward"
@@ -774,6 +798,7 @@ const (
 	Creation       RulesetRuleType = "creation"
 	Deletion       RulesetRuleType = "deletion"
 	NonFastForward RulesetRuleType = "non_fast_forward"
+	PullRequest    RulesetRuleType = "pull_request"
 	Update         RulesetRuleType = "update"
 )
 
@@ -787,6 +812,8 @@ func (e RulesetRuleType) Valid() bool {
 	case Deletion:
 		return true
 	case NonFastForward:
+		return true
+	case PullRequest:
 		return true
 	case Update:
 		return true
@@ -1591,12 +1618,13 @@ type AgentRepository struct {
 // AppliedRule defines model for AppliedRule.
 type AppliedRule struct {
 	// Bypassed You are one of its bypass actors.
-	Bypassed    bool                   `json:"bypassed"`
-	Enforcement AppliedRuleEnforcement `json:"enforcement"`
-	Level       AppliedRuleLevel       `json:"level"`
-	Ruleset     string                 `json:"ruleset"`
-	RulesetId   openapi_types.UUID     `json:"ruleset_id"`
-	Type        string                 `json:"type"`
+	Bypassed    bool                       `json:"bypassed"`
+	Enforcement AppliedRuleEnforcement     `json:"enforcement"`
+	Level       AppliedRuleLevel           `json:"level"`
+	Parameters  *PullRequestRuleParameters `json:"parameters,omitempty"`
+	Ruleset     string                     `json:"ruleset"`
+	RulesetId   openapi_types.UUID         `json:"ruleset_id"`
+	Type        string                     `json:"type"`
 }
 
 // AppliedRuleEnforcement defines model for AppliedRule.Enforcement.
@@ -2738,6 +2766,22 @@ type LockIssue struct {
 // LockReason defines model for LockReason.
 type LockReason string
 
+// MergeBlocker defines model for MergeBlocker.
+type MergeBlocker struct {
+	// Bypassed You are one of its bypass actors; this doesn't block you.
+	Bypassed bool `json:"bypassed"`
+
+	// Evaluate The ruleset is in evaluate mode; this only reports.
+	Evaluate  bool               `json:"evaluate"`
+	Kind      MergeBlockerKind   `json:"kind"`
+	Message   string             `json:"message"`
+	Ruleset   string             `json:"ruleset"`
+	RulesetId openapi_types.UUID `json:"ruleset_id"`
+}
+
+// MergeBlockerKind defines model for MergeBlocker.Kind.
+type MergeBlockerKind string
+
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
 // pull request's commits replayed onto the base. fast_forward: the base
 // moves to the head, which must contain it.
@@ -2991,9 +3035,12 @@ type Pull struct {
 	Head            PullBranch `json:"head"`
 
 	// Issue The conversation: title, body, state, labels, assignees, milestone, comments and lock, through the issues API at the same number.
-	Issue          Issue   `json:"issue"`
-	MergeBaseSha   string  `json:"merge_base_sha"`
-	MergeCommitSha *string `json:"merge_commit_sha,omitempty"`
+	Issue        Issue  `json:"issue"`
+	MergeBaseSha string `json:"merge_base_sha"`
+
+	// MergeBlockers What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you.
+	MergeBlockers  *[]MergeBlocker `json:"merge_blockers,omitempty"`
+	MergeCommitSha *string         `json:"merge_commit_sha,omitempty"`
 
 	// MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
 	// pull request's commits replayed onto the base. fast_forward: the base
@@ -3038,6 +3085,21 @@ type PullBranch struct {
 type PullPage struct {
 	Items      []Pull  `json:"items"`
 	NextCursor *string `json:"next_cursor"`
+}
+
+// PullRequestRuleParameters defines model for PullRequestRuleParameters.
+type PullRequestRuleParameters struct {
+	// DismissStaleReviewsOnPush Count only approvals of the head as it is now.
+	DismissStaleReviewsOnPush *bool `json:"dismiss_stale_reviews_on_push,omitempty"`
+
+	// RequireCodeOwnerReview An approval from an owner (CODEOWNERS on the base) of each changed file that has one.
+	RequireCodeOwnerReview *bool `json:"require_code_owner_review,omitempty"`
+
+	// RequiredApprovingReviewCount Approvals from those who may merge, other than the author.
+	RequiredApprovingReviewCount *int `json:"required_approving_review_count,omitempty"`
+
+	// RequiredReviewThreadResolution Every line-comment thread resolved.
+	RequiredReviewThreadResolution *bool `json:"required_review_thread_resolution,omitempty"`
 }
 
 // PullReview defines model for PullReview.
@@ -3297,21 +3359,28 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
+	// Parameters The pull_request rule's; no other rule has any.
+	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
+
 	// Type creation: nobody may create a matching ref. update: nobody may move
-	// an existing one. deletion: nobody may delete one. non_fast_forward:
-	// nobody may force-push one. agents: agents may not create, update or
-	// delete one. Over git, creation and update are told apart only when
-	// gitdb runs Hagane's policy hook; without it, either refuses any
-	// write to a matching ref.
+	// an existing one (merging included). deletion: nobody may delete one.
+	// non_fast_forward: nobody may force-push one. agents: agents may not
+	// create, update or delete one. pull_request: an existing branch moves
+	// only by merging a pull request (mergePull), which must meet the
+	// rule's parameters. Over git, creation and update are told apart
+	// only when gitdb runs Hagane's policy hook; without it, either
+	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
 }
 
 // RulesetRuleType creation: nobody may create a matching ref. update: nobody may move
-// an existing one. deletion: nobody may delete one. non_fast_forward:
-// nobody may force-push one. agents: agents may not create, update or
-// delete one. Over git, creation and update are told apart only when
-// gitdb runs Hagane's policy hook; without it, either refuses any
-// write to a matching ref.
+// an existing one (merging included). deletion: nobody may delete one.
+// non_fast_forward: nobody may force-push one. agents: agents may not
+// create, update or delete one. pull_request: an existing branch moves
+// only by merging a pull request (mergePull), which must meet the
+// rule's parameters. Over git, creation and update are told apart
+// only when gitdb runs Hagane's policy hook; without it, either
+// refuses any write to a matching ref.
 type RulesetRuleType string
 
 // RulesetTarget defines model for RulesetTarget.

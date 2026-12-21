@@ -169,6 +169,13 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 					if open {
 						m := view.Mergeable.Mergeable
 						a.Mergeable, a.ConflictedPaths = &m, view.Mergeable.ConflictedPaths
+						files := make([]string, len(view.Files))
+						for n, f := range view.Files {
+							files[n] = f.Path
+						}
+						if a.MergeBlockers, err = s.mergeBlockers(ctx, sc, i, p, a.Head.Sha, a.Base.Sha, files); err != nil {
+							return nil, err
+						}
 					}
 				} else if prob := (*Problem)(nil); !errors.As(err, &prob) {
 					return nil, gitError(err) // a refusal (unrelated histories) leaves the comparison out
@@ -177,7 +184,7 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		}
 		mine, locked := sc.mine(i.AuthorID, i.OnBehalfOf), i.LockedAt != nil
 		a.ViewerCan.Edit = canWrite && sc.has("repo.pulls.create") && (sc.triage() || (mine && !locked))
-		a.ViewerCan.Merge = canWrite && open && !p.Draft && sc.has("repo.pulls.merge")
+		a.ViewerCan.Merge = canWrite && open && !p.Draft && sc.has("repo.pulls.merge") && len(blocking(a.MergeBlockers)) == 0
 		a.ViewerCan.Review = canWrite && open && !mine && sc.has("repo.pulls.create") && (!locked || sc.triage())
 		a.ViewerCan.UpdateBranch = canWrite && open && sc.has("repo.pulls.merge")
 		out = append(out, a)
@@ -340,6 +347,13 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if err := q(ctx).CreatePull(ctx, db.CreatePullParams{IssueID: i.ID, RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base,
 		HeadSha: head, BaseSha: base, Draft: b.Draft}); err != nil {
 		return nil, internalError(err)
+	}
+	files := make([]string, len(view.Files))
+	for n, f := range view.Files {
+		files[n] = f.Path
+	}
+	if err := s.requestOwners(ctx, sc, i, base, files); err != nil {
+		return nil, err
 	}
 	out, err := s.pullAPI(ctx, sc, i, p)
 	if err != nil {
@@ -532,7 +546,29 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	case b.Sha != "" && b.Sha != head:
 		return nil, headMoved(head)
 	}
-	if err := s.checkRules(ctx, sc.repo, fullRef(p.BaseRef), rules.Update, "mergePull"); err != nil {
+	// The base's pull_request rules: what they still need blocks the merge
+	// (evaluate-mode ones are audited instead).
+	cur, err := s.pullAPI(ctx, sc, i, p)
+	if err != nil {
+		return nil, err
+	}
+	if bl := blocking(cur.MergeBlockers); len(bl) > 0 {
+		msgs := make([]string, len(bl))
+		for n, x := range bl {
+			msgs[n] = x.Message + " (ruleset " + x.Ruleset + ")"
+		}
+		return nil, problem(http.StatusConflict, "merge_blocked", strings.Join(msgs, " "))
+	}
+	for _, x := range cur.MergeBlockers {
+		if x.Evaluate && !x.Bypassed {
+			if err := s.record(ctx, AuditRecord{Event: "ruleset.evaluated", Operation: "mergePull", Resource: "repo:" + sc.repo.ID,
+				Detail: map[string]any{"ruleset": x.RulesetId, "op": "merge", "ref": fullRef(p.BaseRef), "rule": rules.PullRequest,
+					"blocker": x.Kind}}, ""); err != nil {
+				return nil, internalError(err)
+			}
+		}
+	}
+	if err := s.checkRules(ctx, sc.repo, fullRef(p.BaseRef), rules.Merge, "mergePull"); err != nil {
 		return nil, err
 	}
 	if b.DeleteBranch {
@@ -567,8 +603,10 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	}
 	now := s.now()
 	who := authorOf(sc.p, now)
-	// The merge commits in gitdb now, outside this transaction.
-	sha, err := s.git.Merge(ctx, sc.repo.key(), Merge{Target: p.BaseRef, ExpectedTarget: base, Source: head, Method: string(method),
+	// The merge commits in gitdb now, outside this transaction, as the
+	// service account: Hagane has checked the caller and the rules (gitdb
+	// would refuse the pull_request rule's branch to the caller).
+	sha, err := s.git.Merge(AsService(ctx), sc.repo.key(), Merge{Target: p.BaseRef, ExpectedTarget: base, Source: head, Method: string(method),
 		Message: msg, Author: who})
 	if err != nil {
 		return nil, mergeProblem(err, p.BaseRef)

@@ -1,0 +1,246 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/codeowners"
+	"github.com/hyperspike/hagane/internal/rules"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Required reviews: the pull_request rule (internal/rules) on a pull
+// request's base. Each rule that applies is checked on its own, so a
+// blocker names its ruleset: approvals (from those who may merge, not the
+// author; with dismiss_stale only of the head as it is), no request for
+// changes outstanding, a code owner's approval of each owned file
+// (CODEOWNERS on the base), and every thread resolved.
+
+// codeOwnersAt is the CODEOWNERS file on commit, or none.
+func (s *Server) codeOwnersAt(ctx context.Context, sc scope, commit string) (codeowners.File, bool, error) {
+	for _, path := range codeowners.Files {
+		b, _, err := s.git.BlobView(ctx, sc.repo.key(), commit, path)
+		var p *Problem
+		if errors.As(err, &p) && p.Status == http.StatusNotFound {
+			continue
+		}
+		if err != nil {
+			return codeowners.File{}, false, gitError(err)
+		}
+		if b.File.Binary || b.File.Encoding != "utf-8" && b.File.Encoding != "" {
+			continue
+		}
+		return codeowners.Parse(b.File.Content), true, nil
+	}
+	return codeowners.File{}, false, nil
+}
+
+// ownerSet resolves owners (logins, and org/team) to principals: a team
+// of the repo's org counts its members.
+func (s *Server) ownerSet(ctx context.Context, sc scope, owners []string, logins map[string]uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	for _, o := range owners {
+		org, slug, isTeam := strings.Cut(o, "/")
+		if !isTeam {
+			if id, ok := logins[o]; ok {
+				out[id] = true
+			}
+			continue
+		}
+		if !strings.EqualFold(org, sc.repo.Owner) {
+			continue
+		}
+		t, err := team(ctx, sc.repo.Owner, slug)
+		if err != nil {
+			continue // no such team: it owns nothing
+		}
+		ms, err := q(ctx).ListTeamMembers(ctx, db.ListTeamMembersParams{TeamID: t.ID, After: "", Lim: 1000})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for _, m := range ms {
+			out[m.ID] = true
+		}
+	}
+	return out, nil
+}
+
+// mergeBlockers are what the base's pull_request rules still need.
+func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.Pull, head, base string, files []string) ([]api.MergeBlocker, error) {
+	rows, err := q(ctx).RepoRulesets(ctx, sc.rid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	prs := rules.PullRequests(repoRulesets(rows), rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}, fullRef(p.BaseRef))
+	if len(prs) == 0 {
+		return []api.MergeBlocker{}, nil
+	}
+	reviews, err := q(ctx).ListPullReviews(ctx, i.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	who := idSet{}
+	for _, r := range reviews {
+		who.add(r.AuthorID)
+	}
+	ids := who.list()
+	mergers := map[uuid.UUID]bool{}
+	if len(ids) > 0 {
+		ms, err := q(ctx).PrincipalsWithRepoPerm(ctx, db.PrincipalsWithRepoPermParams{RepoID: sc.rid, Ids: ids, Perm: "repo.pulls.merge"})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for _, m := range ms {
+			mergers[m] = true
+		}
+	}
+	by, err := refs(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	logins := map[string]uuid.UUID{}
+	for id, r := range by {
+		logins[strings.ToLower(r.Login)] = id
+	}
+	author := func(id uuid.UUID) bool {
+		return (i.AuthorID != nil && *i.AuthorID == id) || (i.OnBehalfOf != nil && *i.OnBehalfOf == id)
+	}
+	var owners *codeowners.File
+	out := []api.MergeBlocker{}
+	for _, pr := range prs {
+		add := func(kind api.MergeBlockerKind, msg string) {
+			out = append(out, api.MergeBlocker{Kind: kind, Message: msg, Ruleset: pr.Ruleset, RulesetId: uuid.MustParse(pr.RulesetID),
+				Evaluate: pr.Evaluate, Bypassed: pr.Bypassed})
+		}
+		// Each reviewer's latest approval or request for changes.
+		latest := map[uuid.UUID]db.PullReview{}
+		for _, r := range reviews {
+			if r.AuthorID == nil || r.DismissedAt != nil || r.State == "commented" || author(*r.AuthorID) || !mergers[*r.AuthorID] {
+				continue
+			}
+			latest[*r.AuthorID] = r
+		}
+		approvers := map[uuid.UUID]bool{}
+		var asked []string
+		for id, r := range latest {
+			switch {
+			case r.State == "changes_requested":
+				asked = append(asked, by[id].Login)
+			case !pr.Params.DismissStale || r.CommitSha == head:
+				approvers[id] = true
+			}
+		}
+		if n := len(approvers); n < pr.Params.RequiredApprovals {
+			add(api.BlockerApprovals, fmt.Sprintf("%d of %d required approvals.", n, pr.Params.RequiredApprovals))
+		}
+		if len(asked) > 0 {
+			slices.Sort(asked)
+			add(api.BlockerChangesRequested, strings.Join(asked, ", ")+" requested changes.")
+		}
+		if pr.Params.CodeOwners {
+			if owners == nil {
+				f, _, err := s.codeOwnersAt(ctx, sc, base)
+				if err != nil {
+					return nil, err
+				}
+				owners = &f
+			}
+			var pending []string
+			for _, path := range files {
+				o := owners.Owners(path)
+				if len(o) == 0 {
+					continue
+				}
+				set, err := s.ownerSet(ctx, sc, o, logins)
+				if err != nil {
+					return nil, err
+				}
+				ok := false
+				for id := range approvers {
+					if set[id] {
+						ok = true
+						break
+					}
+				}
+				if !ok {
+					pending = append(pending, path+" (@"+strings.Join(o, ", @")+")")
+				}
+			}
+			if len(pending) > 0 {
+				if len(pending) > 5 {
+					pending = append(pending[:5], fmt.Sprintf("and %d more", len(pending)-5))
+				}
+				add(api.BlockerCodeOwners, "Needs a code owner's approval: "+strings.Join(pending, "; ")+".")
+			}
+		}
+		if pr.Params.Threads {
+			n, err := q(ctx).UnresolvedThreads(ctx, i.ID)
+			if err != nil {
+				return nil, internalError(err)
+			}
+			if n > 0 {
+				add(api.BlockerThreads, fmt.Sprintf("%d unresolved conversation(s).", n))
+			}
+		}
+	}
+	return out, nil
+}
+
+// blocking are the blockers that stop the caller.
+func blocking(bs []api.MergeBlocker) []api.MergeBlocker {
+	var out []api.MergeBlocker
+	for _, b := range bs {
+		if !b.Evaluate && !b.Bypassed {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// requestOwners asks the code owners of a new pull request's files for
+// their reviews: those users (and team members come with team reviewers)
+// who can read it and didn't write it.
+func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base string, files []string) error {
+	f, ok, err := s.codeOwnersAt(ctx, sc, base)
+	if err != nil || !ok {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, path := range files {
+		for _, o := range f.Owners(path) {
+			if strings.Contains(o, "/") || seen[o] {
+				continue
+			}
+			seen[o] = true
+			id, err := q(ctx).PullReviewer(ctx, db.PullReviewerParams{RepoID: sc.rid, Login: o})
+			if err != nil {
+				return internalError(err)
+			}
+			if id == "" {
+				continue
+			}
+			pid := uuid.MustParse(id)
+			if (i.AuthorID != nil && *i.AuthorID == pid) || (i.OnBehalfOf != nil && *i.OnBehalfOf == pid) {
+				continue
+			}
+			actor, _ := sc.actor()
+			n, err := q(ctx).RequestReview(ctx, db.RequestReviewParams{IssueID: i.ID, PrincipalID: pid, RequestedBy: actor, At: s.now()})
+			if err != nil {
+				return internalError(err)
+			}
+			if n > 0 {
+				if err := s.timeline(ctx, sc, i.ID, "review_requested", map[string]any{"reviewer": o, "code_owner": true}); err != nil {
+					return internalError(err)
+				}
+			}
+		}
+	}
+	return nil
+}

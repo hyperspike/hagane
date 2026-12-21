@@ -13,6 +13,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"strings"
 )
 
@@ -37,10 +38,14 @@ const (
 	// when Hagane's policy hook sees the push): only the agents rule,
 	// which refuses any change, applies.
 	Touch
+	// Merge moves a branch by merging a pull request into it: the
+	// pull_request rule lets it through (its requirements are checked by
+	// the merge), the update rule doesn't.
+	Merge
 )
 
 func (o Op) String() string {
-	return [...]string{"create", "update", "force_push", "delete", "write", "touch"}[o]
+	return [...]string{"create", "update", "force_push", "delete", "write", "touch", "merge"}[o]
 }
 
 // Rule types.
@@ -55,10 +60,13 @@ const (
 	NonFastForward = "non_fast_forward"
 	// Agents: agents may not create, update or delete a matching ref.
 	Agents = "agents"
+	// PullRequest: a matching branch moves only by merging a pull request,
+	// which must meet the rule's parameters.
+	PullRequest = "pull_request"
 )
 
 // Types are the rule types, for validation.
-var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents}
+var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -68,7 +76,85 @@ type Ruleset struct {
 	RefInclude, RefExclude   []string
 	RepoInclude, RepoExclude []string
 	Rules                    []string // rule types
-	Bypassed                 bool     // the caller is one of its bypass actors
+	PullRequest              *PullRequestParams
+	Bypassed                 bool // the caller is one of its bypass actors
+}
+
+// PullRequestParams are the pull_request rule's: what a pull request needs
+// before it merges.
+type PullRequestParams struct {
+	// RequiredApprovals is how many approvals, from those who may merge
+	// (not the author), it needs: 0-10.
+	RequiredApprovals int `json:"required_approving_review_count"`
+	// DismissStale counts only approvals of the head as it is now.
+	DismissStale bool `json:"dismiss_stale_reviews_on_push"`
+	// CodeOwners needs an approval from an owner (CODEOWNERS) of each
+	// changed file that has one.
+	CodeOwners bool `json:"require_code_owner_review"`
+	// Threads needs every line-comment thread resolved.
+	Threads bool `json:"required_review_thread_resolution"`
+}
+
+// Merge combines params, most restrictive.
+func (p PullRequestParams) Merge(o PullRequestParams) PullRequestParams {
+	p.RequiredApprovals = max(p.RequiredApprovals, o.RequiredApprovals)
+	p.DismissStale = p.DismissStale || o.DismissStale
+	p.CodeOwners = p.CodeOwners || o.CodeOwners
+	p.Threads = p.Threads || o.Threads
+	return p
+}
+
+// storedRule is one element of a ruleset's stored rules: a type alone, or
+// (pull_request) a type with parameters.
+type storedRule struct {
+	Type       string             `json:"type"`
+	Parameters *PullRequestParams `json:"parameters,omitempty"`
+}
+
+// ParseRules reads a ruleset's stored rules: their types, and the
+// pull_request rule's parameters if it has one.
+func ParseRules(raw []byte) (types []string, pr *PullRequestParams) {
+	var elems []json.RawMessage
+	_ = json.Unmarshal(raw, &elems)
+	for _, e := range elems {
+		var t string
+		if json.Unmarshal(e, &t) == nil {
+			types = append(types, t)
+			continue
+		}
+		var r storedRule
+		if json.Unmarshal(e, &r) != nil || r.Type == "" {
+			continue
+		}
+		types = append(types, r.Type)
+		if r.Type == PullRequest {
+			p := PullRequestParams{}
+			if r.Parameters != nil {
+				p = *r.Parameters
+			}
+			pr = &p
+		}
+	}
+	return types, pr
+}
+
+// EncodeRules is ParseRules' inverse: types as strings, pull_request with
+// its parameters.
+func EncodeRules(types []string, pr *PullRequestParams) []byte {
+	out := make([]any, 0, len(types))
+	for _, t := range types {
+		if t == PullRequest {
+			p := PullRequestParams{}
+			if pr != nil {
+				p = *pr
+			}
+			out = append(out, storedRule{Type: t, Parameters: &p})
+			continue
+		}
+		out = append(out, t)
+	}
+	b, _ := json.Marshal(out)
+	return b
 }
 
 // Hit is a rule that refuses (or, evaluated, would refuse) an operation.
@@ -88,6 +174,7 @@ var describe = map[string]string{
 	Deletion:       "the ref can't be deleted",
 	NonFastForward: "the ref can't be force-pushed",
 	Agents:         "agents can't change the ref",
+	PullRequest:    "the ref changes only through a pull request",
 }
 
 // Repo is what a ruleset's conditions see of the repo.
@@ -125,12 +212,36 @@ func Check(sets []Ruleset, repo Repo, ref string, op Op, agent bool) (blocking, 
 	return blocking, evaluated
 }
 
+// PRRule is a pull_request rule that applies to a merge.
+type PRRule struct {
+	Hit
+	Params   PullRequestParams
+	Bypassed bool
+}
+
+// PullRequests are the pull_request rules that apply to a merge into ref:
+// those the caller bypasses are marked (they don't block, and evaluate-mode
+// ones only report).
+func PullRequests(sets []Ruleset, repo Repo, ref string) []PRRule {
+	var out []PRRule
+	for _, rs := range sets {
+		if rs.PullRequest == nil || !Applies(rs, repo, ref) {
+			continue
+		}
+		out = append(out, PRRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: PullRequest,
+			Evaluate: rs.Enforcement == "evaluate"}, Params: *rs.PullRequest, Bypassed: rs.Bypassed})
+	}
+	return out
+}
+
 func refuses(rule string, op Op, agent bool) bool {
 	switch rule {
 	case Creation:
 		return op == Create || op == Write
 	case UpdateRule:
-		return op == Update || op == Write
+		return op == Update || op == Write || op == Merge
+	case PullRequest:
+		return op == Update || op == Write || op == ForcePush
 	case Deletion:
 		return op == Delete
 	case NonFastForward:

@@ -308,3 +308,106 @@ func TestPulls(t *testing.T) {
 		}
 	}
 }
+
+// TestRequiredReviews: a pull_request rule on widgets' default branch,
+// with a CODEOWNERS that names a team and a user. Its blockers come and
+// go with approvals, threads and pushes; evaluate mode only reports.
+func TestRequiredReviews(t *testing.T) {
+	h := newHarness(t)
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	git := h.srv.Git
+	W := fixture.RepoWidgets
+	git.Push(W, "main", "Owners", map[string]string{"CODEOWNERS": "# who owns what\npkg/ @acme/core\n*.md @alice\n"})
+	tm, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "core"})
+	want(t, "team", tm, err, 201)
+	am, err := alice.AddTeamMemberWithResponse(ctx, "acme", "core", "alice", client.SetTeamMember{})
+	want(t, "alice joins core", am, err, 204)
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "main needs review",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
+			RequiredApprovingReviewCount: ptr(1), DismissStaleReviewsOnPush: ptr(true), RequireCodeOwnerReview: ptr(true),
+			RequiredReviewThreadResolution: ptr(true)}}}})
+	want(t, "the ruleset", rs, err, 201)
+	if r := rs.JSON201.Rules[0]; r.Type != client.PullRequest || r.Parameters == nil || *r.Parameters.RequiredApprovingReviewCount != 1 ||
+		!*r.Parameters.RequireCodeOwnerReview {
+		t.Fatalf("rule %+v", r)
+	}
+	bad, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "x",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"x"}}},
+		Rules:      []client.RulesetRule{{Type: client.Deletion, Parameters: &client.PullRequestRuleParameters{}}}})
+	want(t, "parameters on another rule", bad, err, 400)
+
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})
+	want(t, "open", cr, err, 201)
+	if rr := cr.JSON201.RequestedReviewers; len(rr) != 1 || rr[0].Login != "alice" {
+		t.Fatalf("code owners asked: %+v", rr)
+	}
+	kinds := func() ([]string, bool) {
+		t.Helper()
+		r, err := bob.GetPullWithResponse(ctx, "acme", "widgets", 1)
+		want(t, "get", r, err, 200)
+		var out []string
+		if r.JSON200.MergeBlockers == nil {
+			return nil, r.JSON200.ViewerCan.Merge
+		}
+		for _, b := range *r.JSON200.MergeBlockers {
+			out = append(out, string(b.Kind))
+		}
+		return out, r.JSON200.ViewerCan.Merge
+	}
+	if k, can := kinds(); !slices.Equal(k, []string{"approvals", "code_owners"}) || can {
+		t.Fatalf("blockers %v, can merge %v", k, can)
+	}
+	m, err := bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{})
+	want(t, "merge while blocked", m, err, 409)
+	if code(t, m.Body) != "merge_blocked" {
+		t.Fatalf("problem %s", m.Body)
+	}
+	// A line comment opens a thread; alice approves.
+	lc, err := alice.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{Body: "Hmm.",
+		Path: ptr("pkg/w/w.go"), Line: ptr(1)})
+	want(t, "a thread", lc, err, 201)
+	ap, err := alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{Event: client.ReviewEventApprove})
+	want(t, "alice approves", ap, err, 201)
+	if k, can := kinds(); !slices.Equal(k, []string{"threads"}) || can {
+		t.Fatalf("after approving: %v, %v", k, can)
+	}
+	rv, err := bob.ResolvePullReviewThreadWithResponse(ctx, "acme", "widgets", 1, lc.JSON201.Id)
+	want(t, "resolve", rv, err, 200)
+	if k, can := kinds(); len(k) != 0 || !can {
+		t.Fatalf("after resolving: %v, %v", k, can)
+	}
+	// A push makes the approval stale.
+	tip := git.Push(W, "feature/x", "More", map[string]string{"pkg/w/more.go": "package w\n"})
+	if k, _ := kinds(); !slices.Equal(k, []string{"approvals", "code_owners"}) {
+		t.Fatalf("after a push: %v", k)
+	}
+	ap, err = alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{Event: client.ReviewEventApprove, CommitSha: &tip})
+	want(t, "alice approves again", ap, err, 201)
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{})
+	want(t, "merge", m, err, 200)
+
+	// Evaluate mode reports and audits, and blocks nothing.
+	up, err := alice.UpdateRepoRulesetWithResponse(ctx, "acme", "widgets", rs.JSON201.Id,
+		client.UpdateRuleset{Enforcement: ptr(client.RulesetEnforcementEvaluate)})
+	want(t, "evaluate", up, err, 200)
+	br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "e", From: "main"})
+	want(t, "branch", br, err, 201)
+	git.Push(W, "e", "E", map[string]string{"pkg/e.go": "package w\n"})
+	cr, err = bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "E", Head: "e", Base: "main"})
+	want(t, "open e", cr, err, 201)
+	g, err := bob.GetPullWithResponse(ctx, "acme", "widgets", cr.JSON201.Number)
+	want(t, "get e", g, err, 200)
+	if bl := g.JSON200.MergeBlockers; bl == nil || len(*bl) == 0 || !(*bl)[0].Evaluate || !g.JSON200.ViewerCan.Merge {
+		t.Fatalf("evaluate blockers %+v", g.JSON200)
+	}
+	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", cr.JSON201.Number, nil, client.MergePull{})
+	want(t, "merge under evaluate", m, err, 200)
+	evaluated := false
+	for _, a := range h.srv.Audit(t) {
+		evaluated = evaluated || (a.Event == "ruleset.evaluated" && a.Operation == "mergePull")
+	}
+	if !evaluated {
+		t.Fatal("no ruleset.evaluated for the merge")
+	}
+}

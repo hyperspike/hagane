@@ -44,7 +44,7 @@ const createPullReview = `-- name: CreatePullReview :one
 INSERT INTO pull_reviews (issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8)
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos
 `
 
 type CreatePullReviewParams struct {
@@ -83,6 +83,7 @@ func (q *Queries) CreatePullReview(ctx context.Context, arg CreatePullReviewPara
 		&i.DismissedAt,
 		&i.DismissedBy,
 		&i.DismissMessage,
+		&i.Pos,
 	)
 	return i, err
 }
@@ -168,7 +169,7 @@ func (q *Queries) DeleteReviewComment(ctx context.Context, arg DeleteReviewComme
 const dismissPullReview = `-- name: DismissPullReview :one
 UPDATE pull_reviews SET dismissed_at = $1::timestamptz, dismissed_by = $2, dismiss_message = $3
 WHERE id = $4 AND issue_id = $5 AND dismissed_at IS NULL
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos
 `
 
 type DismissPullReviewParams struct {
@@ -201,6 +202,7 @@ func (q *Queries) DismissPullReview(ctx context.Context, arg DismissPullReviewPa
 		&i.DismissedAt,
 		&i.DismissedBy,
 		&i.DismissMessage,
+		&i.Pos,
 	)
 	return i, err
 }
@@ -229,7 +231,7 @@ func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) 
 }
 
 const getPullReview = `-- name: GetPullReview :one
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message FROM pull_reviews WHERE id = $1 AND issue_id = $2
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE id = $1 AND issue_id = $2
 `
 
 type GetPullReviewParams struct {
@@ -253,6 +255,7 @@ func (q *Queries) GetPullReview(ctx context.Context, arg GetPullReviewParams) (P
 		&i.DismissedAt,
 		&i.DismissedBy,
 		&i.DismissMessage,
+		&i.Pos,
 	)
 	return i, err
 }
@@ -294,7 +297,7 @@ func (q *Queries) GetReviewComment(ctx context.Context, arg GetReviewCommentPara
 }
 
 const listPullReviews = `-- name: ListPullReviews :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message FROM pull_reviews WHERE issue_id = $1 ORDER BY submitted_at, id
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE issue_id = $1 ORDER BY submitted_at, pos
 `
 
 func (q *Queries) ListPullReviews(ctx context.Context, issueID uuid.UUID) ([]PullReview, error) {
@@ -319,6 +322,7 @@ func (q *Queries) ListPullReviews(ctx context.Context, issueID uuid.UUID) ([]Pul
 			&i.DismissedAt,
 			&i.DismissedBy,
 			&i.DismissMessage,
+			&i.Pos,
 		); err != nil {
 			return nil, err
 		}
@@ -509,6 +513,36 @@ func (q *Queries) OpenPullFor(ctx context.Context, arg OpenPullForParams) (int64
 	return number, err
 }
 
+const principalsWithRepoPerm = `-- name: PrincipalsWithRepoPerm :many
+SELECT id::uuid AS id FROM hagane_principals_with_repo_perm($1::uuid, $2::uuid[], $3::text) AS id
+`
+
+type PrincipalsWithRepoPermParams struct {
+	RepoID uuid.UUID
+	Ids    []uuid.UUID
+	Perm   string
+}
+
+func (q *Queries) PrincipalsWithRepoPerm(ctx context.Context, arg PrincipalsWithRepoPermParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, principalsWithRepoPerm, arg.RepoID, arg.Ids, arg.Perm)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pullReviewer = `-- name: PullReviewer :one
 SELECT coalesce(hagane_pull_reviewer($1::uuid, $2::text)::text, '')::text AS id
 `
@@ -689,7 +723,7 @@ func (q *Queries) ReviewRequests(ctx context.Context, ids []uuid.UUID) ([]PullRe
 }
 
 const reviewsByPull = `-- name: ReviewsByPull :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message FROM pull_reviews WHERE issue_id = ANY($1::uuid[]) ORDER BY submitted_at, id
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE issue_id = ANY($1::uuid[]) ORDER BY submitted_at, pos
 `
 
 func (q *Queries) ReviewsByPull(ctx context.Context, ids []uuid.UUID) ([]PullReview, error) {
@@ -714,6 +748,7 @@ func (q *Queries) ReviewsByPull(ctx context.Context, ids []uuid.UUID) ([]PullRev
 			&i.DismissedAt,
 			&i.DismissedBy,
 			&i.DismissMessage,
+			&i.Pos,
 		); err != nil {
 			return nil, err
 		}
@@ -723,6 +758,18 @@ func (q *Queries) ReviewsByPull(ctx context.Context, ids []uuid.UUID) ([]PullRev
 		return nil, err
 	}
 	return items, nil
+}
+
+const unresolvedThreads = `-- name: UnresolvedThreads :one
+SELECT count(*)::int FROM pull_review_comments
+WHERE issue_id = $1 AND in_reply_to IS NULL AND resolved_at IS NULL AND deleted_at IS NULL
+`
+
+func (q *Queries) UnresolvedThreads(ctx context.Context, issueID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, unresolvedThreads, issueID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const updatePull = `-- name: UpdatePull :exec

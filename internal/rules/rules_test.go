@@ -1,6 +1,9 @@
 package rules
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestMatch(t *testing.T) {
 	for _, c := range []struct {
@@ -96,5 +99,37 @@ func TestCheck(t *testing.T) {
 	}
 	if b, _ := Check(sets, repo, "refs/notes/x", Delete, true); len(b) != 0 {
 		t.Fatalf("other refs: %+v", b)
+	}
+}
+
+func TestPullRequestRule(t *testing.T) {
+	pr := &PullRequestParams{RequiredApprovals: 1}
+	sets := []Ruleset{{ID: "1", Name: "review", Level: "repo", Target: "branch", Enforcement: "active",
+		RefInclude: []string{"~DEFAULT_BRANCH"}, Rules: []string{PullRequest}, PullRequest: pr}}
+	repo := Repo{Name: "widgets", DefaultBranch: "main"}
+	for op, refused := range map[Op]bool{Create: false, Update: true, Write: true, ForcePush: true, Delete: false, Merge: false} {
+		if b, _ := Check(sets, repo, "refs/heads/main", op, false); (len(b) > 0) != refused {
+			t.Errorf("%s: refused %v, want %v", op, len(b) > 0, refused)
+		}
+	}
+	if b, _ := Check(sets, repo, "refs/heads/dev", Update, false); len(b) > 0 {
+		t.Error("refused a branch the rule doesn't match")
+	}
+	if got := PullRequests(sets, repo, "refs/heads/main"); len(got) != 1 || got[0].Params.RequiredApprovals != 1 {
+		t.Errorf("PullRequests %+v", got)
+	}
+	upd := []Ruleset{{ID: "2", Name: "frozen", Level: "repo", Target: "branch", Enforcement: "active",
+		RefInclude: []string{"main"}, Rules: []string{UpdateRule}}}
+	if b, _ := Check(upd, repo, "refs/heads/main", Merge, false); len(b) == 0 {
+		t.Error("the update rule let a merge through")
+	}
+	// Stored rules: strings, and pull_request with parameters, both ways.
+	raw := EncodeRules([]string{Deletion, PullRequest}, &PullRequestParams{RequiredApprovals: 2, CodeOwners: true})
+	types, p := ParseRules(raw)
+	if !slices.Equal(types, []string{Deletion, PullRequest}) || p == nil || p.RequiredApprovals != 2 || !p.CodeOwners {
+		t.Errorf("round trip %s: %v %+v", raw, types, p)
+	}
+	if types, p := ParseRules([]byte(`["update","agents"]`)); !slices.Equal(types, []string{UpdateRule, Agents}) || p != nil {
+		t.Errorf("legacy: %v %+v", types, p)
 	}
 }
