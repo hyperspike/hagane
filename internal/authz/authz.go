@@ -58,7 +58,8 @@ type Provider struct {
 	q    *db.Queries
 	opt  Options
 
-	forge atomic.Int64
+	forge   atomic.Int64
+	history atomic.Pointer[History]
 
 	mu       sync.Mutex
 	watchers map[chan *authzv1.Invalidation]struct{}
@@ -66,6 +67,19 @@ type Provider struct {
 
 // SetForge sets the forge's gitdb id, for when it is learned after New.
 func (p *Provider) SetForge(id int64) { p.forge.Store(id) }
+
+// History answers the policy hook's questions about what a repo already
+// has, through gitdb's public API (a push's own commits are in quarantine,
+// which only the hook's stream reads). repo is gitdb's id.
+type History interface {
+	IsAncestor(ctx context.Context, repo int64, ancestor, descendant string) (bool, error)
+	BranchTip(ctx context.Context, repo int64, branch string) (string, bool, error)
+}
+
+// SetHistory sets where the hook reads a repo's history; without one,
+// commit rules (required_linear_history) refuse every update they apply
+// to, as nothing can be checked.
+func (p *Provider) SetHistory(h History) { p.history.Store(&h) }
 
 // New returns a provider on pool (connected as hagane_app).
 func New(pool *pgxpool.Pool, opt Options) *Provider {

@@ -716,6 +716,22 @@ var conflictTypes = map[gitv1.Conflict_Type]string{
 	gitv1.Conflict_TYPE_FILE_DIRECTORY: "file_directory", gitv1.Conflict_TYPE_BINARY: "binary",
 }
 
+// IsAncestor says whether ancestor is descendant or one of its ancestors,
+// in the repo with gitdb id repo: for the policy hook (authz.History).
+func (g *Git) IsAncestor(ctx context.Context, repo int64, ancestor, descendant string) (bool, error) {
+	r, err := g.c.Commit.IsAncestor(ctx, &gitv1.IsAncestorRequest{Header: read(server.RepoKey{GitdbID: repo}),
+		Ancestor: ancestor, Descendant: descendant})
+	if err != nil {
+		return false, statusError(err)
+	}
+	return r.GetAncestor(), nil
+}
+
+// BranchTip is a branch's commit, by the repo's gitdb id (authz.History).
+func (g *Git) BranchTip(ctx context.Context, repo int64, branch string) (string, bool, error) {
+	return g.Branch(ctx, server.RepoKey{GitdbID: repo}, branch)
+}
+
 // ListConflicts lists how merging source into target conflicts.
 func (g *Git) ListConflicts(ctx context.Context, k server.RepoKey, target, source string) ([]server.Conflict, error) {
 	r, err := g.c.Conflict.ListConflicts(as(ctx), &gitv1.ListConflictsRequest{Header: read(k), Target: target, Source: source,

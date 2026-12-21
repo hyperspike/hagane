@@ -73,6 +73,14 @@ func TestLinearHistoryOverGit(t *testing.T) {
 	if out, err := git("push", "origin", "HEAD:refs/heads/dev"); err != nil {
 		t.Fatalf("the merge on dev: %v\n%s", err, out)
 	}
+	// main moved to dev's commits brings no new object, and is refused too.
+	if out, err := git("push", "origin", "refs/remotes/origin/dev:refs/heads/"+main); err == nil || !strings.Contains(out, "ruleset linear") {
+		t.Fatalf("main moved to dev's merge: %v\n%s", err, out)
+	}
+	// A new branch at the merge is checked against main's history.
+	if out, err := git("push", "origin", "HEAD:refs/heads/other"); err != nil {
+		t.Fatalf("other (not linear-protected): %v\n%s", err, out)
+	}
 	must("reset", "-q", "--hard", "HEAD^1")
 	if out, err := git("push", "origin", "HEAD:"+main); err != nil {
 		t.Fatalf("a linear push: %v\n%s", err, out)

@@ -137,6 +137,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = git.Close() })
+	prov.SetHistory(git)
 
 	mux := http.NewServeMux()
 	ts := httptest.NewServer(mux)
